@@ -50,10 +50,10 @@ func TestIssue2988_ATypedNameThatIsNoPersonOrPersonaIsRefused(t *testing.T) {
 func TestIssue2988_AnExternalPersonaIsRefused(t *testing.T) {
 	owner := connectAs(t, keyOwner2892)
 	id := project2892(t, owner, "Client work", "")
-	if text := refused2892(t, owner, map[string]any{"command": "set_member", "project": id, "persona": "client", "role": "viewer"}); !strings.Contains(text, "external persona") {
+	if text := refused2892(t, owner, map[string]any{"command": "set_member", "project": id, "persona": "client", "role": "viewer"}); !strings.Contains(text, "is an external persona and cannot be added to a project team") {
 		t.Errorf("an external persona: %s", text)
 	}
-	if status, out := owner.rest(http.MethodPut, "/api/v1/portal/projects/"+id+"/members", jsonBody(t, map[string]any{"persona": "client", "role": "viewer"})); status != http.StatusBadRequest || !strings.Contains(text2892(out), "external persona") {
+	if status, out := owner.rest(http.MethodPut, "/api/v1/portal/projects/"+id+"/members", jsonBody(t, map[string]any{"persona": "client", "role": "viewer"})); status != http.StatusBadRequest || !strings.Contains(text2892(out), "is an external persona and cannot be added to a project team") {
 		t.Errorf("the portal route and an external persona: %d %v", status, out)
 	}
 }

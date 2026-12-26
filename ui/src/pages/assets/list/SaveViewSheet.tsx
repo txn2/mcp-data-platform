@@ -20,7 +20,7 @@ export function SaveViewSheet({ state, says, onClose, onSaved }: { state: ListSt
   const taken = (text: string) => every.some((v) => v.mine && v.name.toLowerCase() === text.trim().toLowerCase());
   const save = () => make.mutate({ name: name.trim(), description: purpose.trim(), list: questionOf(state), layout: state.layout === "pictures" ? "grid" : "table" }, {
     onSuccess: (v) => {
-      toast({ text: `View ${quoted(v.name)} saved. It is under Views.` });
+      toast({ text: `View ${quoted(v.name)} saved.` });
       onSaved(v.id);
     },
   });
@@ -29,17 +29,17 @@ export function SaveViewSheet({ state, says, onClose, onSaved }: { state: ListSt
       open
       onClose={onClose}
       kind="small"
-      title="Save as a view"
-      about="A view saves your search, filters and sort order. New assets that match appear automatically."
+      title="Save view"
+      about="A view saves the search, filters and sort order of this list."
       dirty={name !== "" || purpose !== ""}
       busy={make.isPending}
-      failure={make.error && <Note tone="error">The view was not saved. {make.error.message}</Note>}
+      failure={make.error && <Note tone="error">The view could not be saved. {make.error.message}</Note>}
       onSubmit={save}
       footer={<><Button type="button" variant="outline" disabled={make.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={make.isPending && "Saving…"}>Save view</Button></>}
     >
-      {says && <p className="text-muted-foreground">It keeps: {says}.</p>}
-      <TextField label="Name" required max={200} missing="Type a name for the view." check={(v) => (taken(v) ? TAKEN : "")} value={name} onChange={setName} />
-      <TextAreaField label="Purpose" rows={2} max={2000} help="Only you can see this view until you share it from the Views tab." value={purpose} onChange={setPurpose} />
+      {says && <p className="text-muted-foreground">Saved with this view: {says}.</p>}
+      <TextField label="Name" required max={200} missing="Enter a name for the view." check={(v) => (taken(v) ? TAKEN : "")} value={name} onChange={setName} />
+      <TextAreaField label="Description" rows={2} max={2000} help="The view is visible only to you until you share it on the Views tab." value={purpose} onChange={setPurpose} />
     </Sheet>
   );
 }

@@ -377,7 +377,7 @@ func TestIssue2745_OAuthDynamicRegistrationAndConsent(t *testing.T) {
 		again := f.answer(t, page, "allow")
 		body, _ := io.ReadAll(again.Body)
 		_ = again.Body.Close()
-		if again.StatusCode != http.StatusBadRequest || again.Header.Get("Location") != "" || !strings.Contains(string(body), "This question was answered before") {
+		if again.StatusCode != http.StatusBadRequest || again.Header.Get("Location") != "" || !strings.Contains(string(body), "This request was already answered") {
 			t.Errorf("the consent page was answered twice: %d %q", again.StatusCode, again.Header.Get("Location"))
 		}
 	})

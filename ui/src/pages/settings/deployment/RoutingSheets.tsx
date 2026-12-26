@@ -38,8 +38,8 @@ interface Props {
 export function HowTo() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <p>The first line says what it is for. <code className="font-mono text-code">route</code> gets the addresses, and returns “ready” or “failed” for each, with a short message that owners of the site can read.</p>
-      <CopyLine title="An example" text={EXAMPLE} />
+      <p>The first line marks the automation for site routing. <code className="font-mono text-code">route</code> gets the addresses, and returns “ready” or “failed” for each, with a short message that owners of the site can read.</p>
+      <CopyLine title="Example" text={EXAMPLE} />
       <div><GoTo to={PLACES.automations} variant="outline">Open Automations</GoTo></div>
     </div>
   );
@@ -50,8 +50,8 @@ function useAutomations() {
   const { data, isError, refetch } = useCandidates(JOB, useDebounced(text.trim(), PAUSE_MS));
   const source: PickSource = {
     word: ["automation", "automations"],
-    placeholder: "Search the automations",
-    hint: "An automation can be chosen when it is written for this job.",
+    placeholder: "Search automations",
+    hint: "Only automations written for site routing can be selected.",
     loading: !data && !isError,
     failed: isError,
     onRetry: () => void refetch(),
@@ -65,7 +65,7 @@ function useAutomations() {
 }
 
 /** Said until the newer version is approved too. */
-const sayNewer = (n: NewerVersion | null, agreed: boolean) => n && !agreed && `Nothing was changed. There is a version ${n.latest_version} now, and you read version ${n.version}. Read what is new first.`;
+const sayNewer = (n: NewerVersion | null, agreed: boolean) => n && !agreed && `Nothing was changed. Version ${n.latest_version} was saved after version ${n.version}, which you reviewed. Review the new version first.`;
 
 /** What was picked, and the version of it whose code was read and approved. */
 function useChoice(binding: IntegrationBinding | undefined) {
@@ -92,7 +92,7 @@ function useChoice(binding: IntegrationBinding | undefined) {
   return { source, none, id: picked.id, pick, automation, approve, goOn, newer, every, setEvery, agreed: agreed !== null && agreed === automation?.version, setAgreed, dirty: picked.id !== start.id || every !== start.every };
 }
 
-const withHowMany = (addresses: number) => (addresses === 0 ? "no address, because there are none yet" : addresses === 1 ? "the 1 address" : `all ${plural(addresses, "address", "addresses")}`);
+const withHowMany = (addresses: number) => (addresses === 0 ? "no addresses yet" : addresses === 1 ? "1 address" : `all ${plural(addresses, "address", "addresses")}`);
 
 /** Saves the choice. A version saved while its forerunner was read is shown, and not approved. */
 function useSend(c: ReturnType<typeof useChoice>, version: string, onDone: () => void) {
@@ -111,7 +111,7 @@ function useSend(c: ReturnType<typeof useChoice>, version: string, onDone: () =>
       }
     });
     if (!saved) return;
-    toast({ text: `${a.name} sets up the addresses from now on` });
+    toast({ text: `${a.name} now sets up the addresses` });
     onDone();
   };
   return { send, busy, failure };
@@ -126,7 +126,7 @@ export function RoutingSheet({ binding, version = "0", name, addresses, onClose,
   if (c.none) {
     return (
       <Sheet {...same} dirty={false} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Note><b>No automation here is written for this.</b> Write one first. It has to contain these lines.</Note><HowTo /></div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Note><b>No automation for site routing yet.</b> Create one that contains these lines.</Note><HowTo /></div>
       </Sheet>
     );
   }
@@ -137,13 +137,13 @@ export function RoutingSheet({ binding, version = "0", name, addresses, onClose,
       busy={busy}
       failure={failure || sayNewer(c.newer, c.agreed)}
       onSubmit={() => automation && void send(automation, c.every!)}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Saving…"}>Use it</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Saving…"}>Use automation</Button></>}
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-        <PickOneField label="Automation" required missing="Choose the automation." source={c.source} known={binding && [{ id: binding.script_id, name: name || "The automation used now", icon: Zap }]} value={c.id} onChange={c.pick} />
+        <PickOneField label="Automation" required missing="Choose an automation." source={c.source} known={binding && [{ id: binding.script_id, name: name || "The current automation", icon: Zap }]} value={c.id} onChange={c.pick} />
         {automation && approve && <Approve key={automation.version} automation={automation} newer={c.newer} agreed={c.agreed} onAgree={(yes) => c.setAgreed(yes ? automation.version : null)} />}
-        <DurationField {...limits} label="Run it at least every" value={c.every} onChange={c.setEvery} help="It also runs when an address is added, changed or removed. This is for repairing what somebody changed in your network by hand." />
-        <p className="text-muted-foreground">It starts at once, with {withHowMany(addresses)}.</p>
+        <DurationField {...limits} label="Run at least every" value={c.every} onChange={c.setEvery} help="The automation also runs when an address is added, changed or removed. Regular runs repair manual changes in your network." />
+        <p className="text-muted-foreground">It starts immediately, with {withHowMany(addresses)}.</p>
       </div>
     </Sheet>
   );
@@ -180,19 +180,19 @@ function Approve({ automation: a, newer, agreed, onAgree }: ApproveProps) {
         <h3 className="font-semibold">Version {a.version} is not approved yet</h3>
         <p className="text-xs text-muted-foreground">{newer ? <Since newer={newer} /> : sayRead(a)}</p>
       </div>
-      {failed && <NotLoaded what="The code" onRetry={again} small />}
+      {failed && <NotLoaded what="Code" onRetry={again} small />}
       {!failed && !ready && <LoadingRows rows={4} />}
-      {ready && newer && <CompareCode title={`What version ${a.version} changed`} before={before} after={code} none={`The code is the same as in version ${newer.version}.`} />}
-      {ready && <CodeBlock title={`The code of version ${a.version}`} language="Python" text={code} />}
-      <CheckField label="Approve this version" needed="Approve this version, or choose another automation." reason={ready ? undefined : "Its code has not been read yet."} help="It runs with your access: everything that you may read and change, it may too." value={agreed} onChange={onAgree} />
+      {ready && newer && <CompareCode title={`Changes in version ${a.version}`} before={before} after={code} none={`The code is the same as in version ${newer.version}.`} />}
+      {ready && <CodeBlock title={`Code of version ${a.version}`} language="Python" text={code} />}
+      <CheckField label="Approve this version" needed="Approve this version, or choose another automation." reason={ready ? undefined : "The code has not been reviewed yet."} help="The automation runs with your access and can read and change everything you can." value={agreed} onChange={onAgree} />
     </div>
   );
 }
 
-const sayRead = (a: Candidate) => (a.running_version ? `Version ${a.running_version} was. Read what the new one does.` : "Read what it does before you approve it.");
+const sayRead = (a: Candidate) => (a.running_version ? `Version ${a.running_version} is approved. Review the changes.` : "Review the code before you approve it.");
 
 function Since({ newer: n }: { newer: NewerVersion }) {
-  return <>{n.changed_by ? <Named email={n.changed_by} /> : "Somebody"} saved it {n.changed_at ? <When at={n.changed_at} /> : "a moment ago"}, after the version {n.version} that you read.</>;
+  return <>{n.changed_by ? <Named email={n.changed_by} /> : "Someone"} saved it {n.changed_at ? <When at={n.changed_at} /> : "a moment ago"}, after you reviewed version {n.version}.</>;
 }
 
 /** How often it runs, without choosing it again. */
@@ -203,12 +203,12 @@ export function OftenSheet({ binding, version, onClose, onDone }: Props & { bind
   const submit = async () => {
     const saved = await save({ section: "integrations", entry: JOB, version: version ?? "0", taken: "" }, (v) => put.mutateAsync({ choice: { script_id: binding.script_id, interval_seconds: every! }, version: v }));
     if (!saved) return;
-    toast({ text: `It runs ${sayEvery(every!)} now` });
+    toast({ text: `Now runs ${sayEvery(every!)}` });
     onDone();
   };
   return (
-    <Sheet open kind="small" onClose={onClose} title="How often it runs" dirty={every !== binding.interval_seconds} busy={busy} failure={failure} onSubmit={() => void submit()} footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Saving…"}>Save</Button></>}>
-      <DurationField {...limits} label="Run it at least every" value={every} onChange={setEvery} help="From 1 minute to 24 hours. It also runs when an address is added, changed or removed." />
+    <Sheet open kind="small" onClose={onClose} title="Schedule" dirty={every !== binding.interval_seconds} busy={busy} failure={failure} onSubmit={() => void submit()} footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Saving…"}>Save</Button></>}>
+      <DurationField {...limits} label="Run at least every" value={every} onChange={setEvery} help="From 1 minute to 24 hours. The automation also runs when an address is added, changed or removed." />
     </Sheet>
   );
 }

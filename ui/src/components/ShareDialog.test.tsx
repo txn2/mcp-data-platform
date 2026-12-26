@@ -146,7 +146,7 @@ describe("the Share view (#2291)", () => {
     expect(screen.getByRole("combobox", { name: BOX })).toHaveFocus();
     expect(screen.getByText("Olive Owner (you)")).toBeInTheDocument();
     expect(screen.getByText("Owner")).toBeInTheDocument();
-    expect(screen.getByText("Nobody else can open this yet.")).toBeInTheDocument();
+    expect(screen.getByText("Not shared yet.")).toBeInTheDocument();
     expect(screen.getByText("Only you can open this link. Add someone first, or change general access.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "General access: Only people added" })).toBeInTheDocument();
     for (const name of ["Copy link", "Post to a channel", "Done"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
@@ -161,8 +161,8 @@ describe("the Share view (#2291)", () => {
     expect(within(list).getByRole("option", { name: /Fiona Field.*fiona@example\.com/ })).toBeInTheDocument();
     pick(/Fiona Field/);
     expect(chips()).toHaveLength(1);
-    expect(screen.getByRole("checkbox", { name: /Tell them/ })).toBeChecked();
-    expect(screen.getByTestId("tell-them")).toHaveTextContent("They will be notified in their Inbox, and by email if they have email turned on.");
+    expect(screen.getByRole("checkbox", { name: /Notify people/ })).toBeChecked();
+    expect(screen.getByTestId("tell-them")).toHaveTextContent("They will be notified in their Inbox and by email.");
     expect(screen.getByLabelText("Message")).toBeInTheDocument();
     expect(screen.getByText(/Up to 500 characters/)).toBeInTheDocument();
   });
@@ -173,9 +173,9 @@ describe("the Share view (#2291)", () => {
     pick(/dana@client\.example\.org/);
     expect(chips()[0]).toHaveTextContent("dana@client.example.org· Guest");
     expect(screen.getByTestId("guest-note")).toHaveTextContent(
-      "dana@client.example.org has no account here. They get an email with a link, and can only view.",
+      "dana@client.example.org does not have an account yet. They will get an email with a link and can only view.",
     );
-    expect(screen.queryByRole("button", { name: /What they can do/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Role/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() =>
       expect(m.createAsset.mutateAsync).toHaveBeenCalledWith({ assetId: "ast-1", shared_with_email: "dana@client.example.org", permission: "viewer" }),
@@ -196,20 +196,20 @@ describe("the Share view (#2291)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share with 3" }));
     await waitFor(() => expect(m.createAsset.mutateAsync).toHaveBeenCalledTimes(3));
     expect(m.createAsset.mutateAsync).toHaveBeenCalledWith({ assetId: "ast-1", shared_with_persona: "finance", permission: "viewer", message: "for Friday" });
-    expect(await screen.findByText("Shared with Fiona Field and 2 others. They were told.")).toBeInTheDocument();
+    expect(await screen.findByText("Shared with Fiona Field and 2 others. They were notified.")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: BOX })).toBeInTheDocument();
   });
 
   it("keeps a refused recipient with the server's words, and shares the rest", async () => {
     m.createAsset.mutateAsync.mockImplementation(((body: { shared_with_email?: string }) =>
-      body.shared_with_email === "sam@example.com" ? Promise.reject(new Error("no persona of that name")) : Promise.resolve({})) as never);
+      body.shared_with_email === "sam@example.com" ? Promise.reject(new Error("this persona does not exist")) : Promise.resolve({})) as never);
     renderDialog();
     await type("fiona");
     pick(/Fiona Field/);
     await type("sam", screen.getAllByRole("combobox")[0]!);
     pick(/Sam Stone/);
     fireEvent.click(screen.getByRole("button", { name: "Share with 2" }));
-    expect(await screen.findByTestId("share-refusal")).toHaveTextContent("Sam Stone was not added. no persona of that name");
+    expect(await screen.findByTestId("share-refusal")).toHaveTextContent("Sam Stone could not be added. this persona does not exist");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(chips()).toHaveLength(1);
     m.createAsset.mutateAsync.mockImplementation((() => Promise.resolve({})) as never);
@@ -220,9 +220,9 @@ describe("the Share view (#2291)", () => {
     renderDialog();
     await type("finance");
     pick(/Finance/);
-    expect(screen.getByTestId("tell-them")).toHaveTextContent("Up to 412 people get it in their Inbox. Email goes to the first 200, if they have email turned on.");
+    expect(screen.getByTestId("tell-them")).toHaveTextContent("Up to 412 people will be notified in their Inbox. Emails are sent to the first 200.");
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
-    expect(await screen.findByText("Shared with Finance. They were told.")).toBeInTheDocument();
+    expect(await screen.findByText("Shared with Finance. They were notified.")).toBeInTheDocument();
   });
 
   it("treats a pasted address as the person it belongs to, not as a guest", async () => {
@@ -231,7 +231,7 @@ describe("the Share view (#2291)", () => {
     fireEvent.paste(box, { clipboardData: { getData: () => "fiona@example.com, dana@client.example.org" } });
     await waitFor(() => expect(chips()).toHaveLength(2));
     await waitFor(() => expect(chips()[0]).toHaveTextContent(/^FFFiona Field$|^Fiona Field$/));
-    expect(screen.getByTestId("guest-note")).toHaveTextContent("dana@client.example.org has no account here.");
+    expect(screen.getByTestId("guest-note")).toHaveTextContent("dana@client.example.org does not have an account yet.");
   });
 
   it("asks before several chosen people are lost, and shares with nobody left in the box", async () => {
@@ -244,7 +244,7 @@ describe("the Share view (#2291)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share with 2" }));
     expect(m.createAsset.mutateAsync).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await answer("Leave without sharing?", "Leave");
+    await answer("Leave without sharing?", "Discard");
     await waitFor(() => expect(chips()).toHaveLength(0));
   });
 
@@ -254,13 +254,13 @@ describe("the Share view (#2291)", () => {
     expect(await screen.findByRole("textbox", { name: "Link" })).toHaveValue(`${window.location.origin}/portal/assets/ast-1`);
   });
 
-  it("tells nobody and sends no message when Tell them is off", async () => {
+  it("tells nobody and sends no message when Notify people is off", async () => {
     renderDialog();
     await type("fiona");
     pick(/Fiona Field/);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "kept" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Tell them/ }));
-    expect(screen.getByTestId("tell-them")).toHaveTextContent("They are not told. They find it under Shared with me.");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Notify people/ }));
+    expect(screen.getByTestId("tell-them")).toHaveTextContent("They will not be notified. They can find it under Shared with me.");
     expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() =>
@@ -275,7 +275,7 @@ describe("changing who has access (#2291)", () => {
   it("changes a grant's permission at once", () => {
     m.shares = [fiona];
     renderDialog();
-    openMenu(screen.getByRole("button", { name: "What Fiona Field can do: Can view" }));
+    openMenu(screen.getByRole("button", { name: "Role of Fiona Field: Can view" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Can edit/ }));
     expect(m.setPermission.mutateAsync).toHaveBeenCalledWith({ shareId: "g1", permission: "editor" });
   });
@@ -283,7 +283,7 @@ describe("changing who has access (#2291)", () => {
   it("removes access, and Undo puts it back without a second email", async () => {
     m.shares = [share({ ...fiona, permission: "editor" })];
     renderDialog();
-    openMenu(screen.getByRole("button", { name: /What Fiona Field can do/ }));
+    openMenu(screen.getByRole("button", { name: /Role of Fiona Field/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove access" }));
     expect(m.revoke.mutateAsync).toHaveBeenCalledWith("g1");
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
@@ -294,8 +294,8 @@ describe("changing who has access (#2291)", () => {
     m.shares = [share({ id: "g2", shared_with_email: "dana@client.example.org" })];
     renderDialog();
     expect(screen.getByText("Guest, no account")).toBeInTheDocument();
-    openMenu(screen.getByRole("button", { name: /What dana@client\.example\.org can do/ }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: /Can edit.*Needs an account first/ }));
+    openMenu(screen.getByRole("button", { name: /Role of dana@client\.example\.org/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Can edit.*Requires an account/ }));
     expect(m.setPermission.mutateAsync).not.toHaveBeenCalled();
   });
 
@@ -303,7 +303,7 @@ describe("changing who has access (#2291)", () => {
     const soon = new Date(Date.now() + 3 * 24 * 3600 * 1000 + 3600 * 1000).toISOString();
     m.shares = [share({ id: "g3", shared_with_persona: "finance", expires_at: soon })];
     renderDialog();
-    expect(screen.getByText("Persona · 12 people · Access ends in 3 days")).toBeInTheDocument();
+    expect(screen.getByText("Persona · 12 people · Access expires in 3 days")).toBeInTheDocument();
   });
 });
 
@@ -336,14 +336,14 @@ describe("editors sharing an asset (#2940)", () => {
     expect(within(rows[2]!).queryByRole("button")).toBeNull();
     expect(screen.queryByText("General access")).toBeNull();
     expect(screen.queryByText("More sharing settings")).toBeNull();
-    const menu = screen.getByRole("button", { name: /What lee@example.com can do/ });
+    const menu = screen.getByRole("button", { name: /Role of lee@example\.com/ });
     fireEvent.keyDown(menu, { key: "Enter" });
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Remove access"]);
     fireEvent.keyDown(screen.getByRole("menuitem"), { key: "Escape" });
     await type("ann", screen.getByRole("combobox", { hidden: true, name: BOX }));
     pick(/Ann Bell/);
-    expect(screen.getByText(`People you add can view. ${OWNER}, the owner, decides who can edit.`)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /What they can do/ })).toBeNull();
+    expect(screen.getByText(`People you add can view. Only the owner, ${OWNER}, can give edit access.`)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Role/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(m.createAsset.mutateAsync).toHaveBeenCalledWith({ assetId: "ast-1", shared_with_email: "ann@example.com", permission: "viewer" }));
   });
@@ -352,7 +352,7 @@ describe("editors sharing an asset (#2940)", () => {
     m.sharing = { role: "none", editors_share: false, owner_email: OWNER };
     renderDialog();
     expect(screen.getByText("Only the owner, Olive Owner, can add people.")).toBeInTheDocument();
-    expect(screen.getByText("Copying this link does not give anyone new access. Olive Owner, the owner, decides who can open this.")).toBeInTheDocument();
+    expect(screen.getByText("Copying the link does not give anyone access. The owner, Olive Owner, manages access.")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 });
@@ -368,10 +368,10 @@ describe("sharing with someone who has access (#2947)", () => {
     m.directory = [{ email: "lee@example.com", first_name: "Lee", last_name: "Park", confirmed: true }];
     renderDialog();
     await type("lee");
-    expect(screen.getByRole("option", { name: /Lee Park.*Can edit already/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: /Lee Park.*Already can edit/ })).toHaveAttribute("aria-disabled", "true");
     pick(/Lee Park/);
     expect(chips()).toHaveLength(0);
-    openMenu(screen.getByRole("button", { name: "What Lee Park can do: Can edit", hidden: true }));
+    openMenu(screen.getByRole("button", { name: "Role of Lee Park: Can edit", hidden: true }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Can view/ }));
     await waitFor(() => expect(m.setPermission.mutateAsync).toHaveBeenCalledWith({ shareId: "lee", permission: "viewer" }));
   });
@@ -384,9 +384,9 @@ describe("sharing with someone who has access (#2947)", () => {
     m.revoke.mutateAsync.mockImplementation(() => Promise.resolve({ status: "revoked", still_opens: ["the finance group has access"] }));
     renderDialog();
     expect(screen.getAllByTestId("access-row")).toHaveLength(2);
-    fireEvent.keyDown(screen.getByRole("button", { name: /can do: Can edit/ }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: /Role of .*: Can edit/ }), { key: "Enter" });
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove access" }));
-    expect(await screen.findByText(/They can still open this: the finance group has access\./)).toBeInTheDocument();
+    expect(await screen.findByText(/They still have access: the finance group has access\./)).toBeInTheDocument();
     expect(m.revoke.mutateAsync.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["one", "two"]);
   });
 
@@ -395,11 +395,11 @@ describe("sharing with someone who has access (#2947)", () => {
     m.directory = [{ email: "lee@example.com", first_name: "Lee", last_name: "Park", confirmed: true }];
     m.revoke.mutateAsync.mockImplementation(() => Promise.resolve({ status: "revoked", still_opens: ["the finance group has access"] }));
     renderDialog({ type: "collection", id: "c1" });
-    fireEvent.keyDown(screen.getByRole("button", { name: /can do: Can view/ }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: /Role of .*: Can view/ }), { key: "Enter" });
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove access" }));
-    expect(await screen.findByText(/They can still open this: the finance group has access\./)).toBeInTheDocument();
+    expect(await screen.findByText(/They still have access: the finance group has access\./)).toBeInTheDocument();
     await type("lee");
-    expect(screen.getByRole("option", { name: /Lee Park.*Can view already/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: /Lee Park.*Already can view/ })).toHaveAttribute("aria-disabled", "true");
   });
 });
 
@@ -412,10 +412,10 @@ describe("General access (#2291)", () => {
   it("makes the one link anyone can open, with the default lifetime, only once asked", async () => {
     renderDialog();
     chooseMode("Only people added", "Anyone with the link");
-    const question = await screen.findByRole("dialog", { name: "Let anyone with the link open this?" });
-    expect(question).toHaveTextContent("can view Q3 revenue without signing in, and can forward it");
+    const question = await screen.findByRole("dialog", { name: "Make this link public?" });
+    expect(question).toHaveTextContent("can view Q3 revenue without signing in. They cannot edit it.");
     expect(m.setLink.mutateAsync).not.toHaveBeenCalled();
-    await answer("Let anyone with the link open this?", "Turn on");
+    await answer("Make this link public?", "Turn on");
     expect(m.setLink.mutateAsync).toHaveBeenCalledWith({ target: { type: "asset", id: "ast-1" }, access_mode: "public", expires_in: "24h" });
   });
 
@@ -424,10 +424,10 @@ describe("General access (#2291)", () => {
     const { unmount } = renderDialog();
     expect(screen.getByTestId("general-sentence")).toHaveTextContent("No sign-in. Anyone the link is forwarded to can open it.");
     expect(screen.getByRole("button", { name: "Copy link" }).className).toContain("bg-primary");
-    expect(screen.getByTestId("link-settings")).toHaveTextContent(/Link stops working\w+ \d+, (2099|2098)/);
+    expect(screen.getByTestId("link-settings")).toHaveTextContent(/Link expires\w+ \d+, (2099|2098)/);
     chooseMode("Anyone with the link", "Anyone who can sign in");
     expect(m.setLink.mutateAsync).not.toHaveBeenCalled();
-    await answer("Ask people to sign in?", "Ask for sign-in");
+    await answer("Require sign-in?", "Require sign-in");
     expect(m.setLink.mutateAsync).toHaveBeenCalledWith({ target: { type: "asset", id: "ast-1" }, access_mode: "authenticated" });
     unmount();
 
@@ -435,7 +435,7 @@ describe("General access (#2291)", () => {
     renderDialog();
     chooseMode("Anyone who can sign in", "Only people added");
     expect(m.removeLink.mutateAsync).not.toHaveBeenCalled();
-    await answer("Stop the link working?", "Stop the link");
+    await answer("Turn off this link?", "Turn off link");
     expect(m.removeLink.mutateAsync).toHaveBeenCalledWith({ type: "asset", id: "ast-1" });
   });
 
@@ -443,8 +443,8 @@ describe("General access (#2291)", () => {
     m.shares = [share({ id: "l1", access_mode: "authenticated", notice_text: "Proprietary" })];
     renderDialog();
     expect(screen.getByTestId("banner-text")).toHaveTextContent("Proprietary");
-    fireEvent.click(screen.getByRole("button", { name: "Edit the notice on the shared page" }));
-    fireEvent.change(screen.getByLabelText("Notice on the shared page"), { target: { value: "Board only " } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit notice on shared page" }));
+    fireEvent.change(screen.getByLabelText("Notice on shared page"), { target: { value: "Board only " } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(m.setLink.mutateAsync).toHaveBeenCalledWith({
       target: { type: "asset", id: "ast-1" }, access_mode: "authenticated", notice_text: "Board only", hide_expiration: false,
@@ -459,9 +459,9 @@ describe("General access (#2291)", () => {
     renderDialog();
     fireEvent.click(screen.getByRole("button", { name: /More sharing settings.*1 older link/ }));
     expect(screen.getByTestId("other-link")).toHaveTextContent("Anyone who can sign inOpened 4 times");
-    fireEvent.click(within(screen.getByTestId("other-link")).getByRole("button", { name: /Stop link/ }));
+    fireEvent.click(within(screen.getByTestId("other-link")).getByRole("button", { name: /Turn off link (in|created)/ }));
     expect(m.revoke.mutateAsync).not.toHaveBeenCalled();
-    await answer("Stop this older link?", "Stop the link");
+    await answer("Turn off this older link?", "Turn off link");
     expect(m.revoke.mutateAsync).toHaveBeenCalledWith("old");
   });
 });
@@ -482,7 +482,7 @@ describe("posting to a channel (#2291)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Post to a channel" }));
     expect(screen.getByRole("heading", { name: "Post to a channel" })).toBeInTheDocument();
     await chooseChannel();
-    fireEvent.change(screen.getByLabelText("Message above the link"), { target: { value: "Numbers are in" } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Numbers are in" } });
     expect(screen.getByTestId("post-preview")).toHaveTextContent("Numbers are in");
     expect(screen.getByText(/Everyone in the channel sees the title and picture/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Post to #general" }));
@@ -502,10 +502,10 @@ describe("posting to a channel (#2291)", () => {
     const row = screen.getByTestId("posted-row");
     expect(row).toHaveTextContent("#general");
     expect(row).toHaveTextContent(/Slack · posted .+ · opened 1 time/);
-    fireEvent.click(within(row).getByRole("button", { name: /Stop link/ }));
-    expect(await screen.findByRole("dialog", { name: "Stop the link posted in #general?" })).toHaveTextContent("its link stops working");
+    fireEvent.click(within(row).getByRole("button", { name: /Turn off link (in|created)/ }));
+    expect(await screen.findByRole("dialog", { name: "Turn off the link posted in #general?" })).toHaveTextContent("The message stays in the channel, but its link will stop working.");
     expect(m.revoke.mutateAsync).not.toHaveBeenCalled();
-    await answer("Stop the link posted in #general?", "Stop the link");
+    await answer("Turn off the link posted in #general?", "Turn off link");
     expect(m.revoke.mutateAsync).toHaveBeenCalledWith("p1");
   });
 
@@ -542,11 +542,11 @@ describe("what each kind of item offers (#2291)", () => {
     m.fileShares = [share({ id: "f1", resource_id: "r1", shared_with_email: "fiona@example.com" })];
     renderDialog({ type: "resource", id: "r1" });
     expect(screen.queryByRole("button", { name: /General access/ })).not.toBeInTheDocument();
-    openMenu(screen.getByRole("button", { name: /What Fiona Field can do/ }));
+    openMenu(screen.getByRole("button", { name: /Role of Fiona Field/ }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Can edit/ }));
     expect(m.setFilePermission.mutateAsync).toHaveBeenCalledWith({ shareId: "f1", permission: "editor" });
     fireEvent.click(screen.getByRole("button", { name: "Post to a channel" }));
-    fireEvent.keyDown(screen.getByRole("combobox", { name: /Who can open the link/ }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: /Access/ }), { key: "Enter" });
     expect(screen.getByRole("option", { name: "Only people with access" })).toBeInTheDocument();
   });
 });

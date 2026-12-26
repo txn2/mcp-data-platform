@@ -19,12 +19,12 @@ const LINE = 110;
 
 const isGroup = ({ kind }: DefinitionSummary) => kind === "glossary_node";
 const plainOf = (entry: DefinitionSummary) => markdownToPlainText(entry.description);
-const saysWhat = (entry: DefinitionSummary) => (isGroup(entry) ? sayInside(entry.children) || "Nothing in it" : short(plainOf(entry), LINE) || "Nothing written yet");
+const saysWhat = (entry: DefinitionSummary) => (isGroup(entry) ? sayInside(entry.children) || "Empty" : short(plainOf(entry), LINE) || "No definition");
 const holds = (entry: DefinitionSummary, typed: string) => `${entry.name} ${plainOf(entry)}`.toLowerCase().includes(typed);
 
 function None({ all, writable }: { all: number; writable: boolean }) {
-  if (all) return <p className="text-muted-foreground">Nothing by that name.</p>;
-  return <p className="text-muted-foreground">{WORDS.glossary_node.none}{writable && " Add a term, or move one here from its own page."}</p>;
+  if (all) return <p className="text-muted-foreground">No results.</p>;
+  return <p className="text-muted-foreground">{WORDS.glossary_node.none}{writable && " Add a term, or move an existing term to this group."}</p>;
 }
 
 /** The groups and terms right in a group. */

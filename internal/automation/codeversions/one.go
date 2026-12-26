@@ -231,7 +231,7 @@ func (a *api) restore(w http.ResponseWriter, r *http.Request, au *automation) {
 		a.fail(w, r, err)
 		return
 	case number == au.version:
-		httpjson.WriteError(w, http.StatusBadRequest, "This version is the newest one already.")
+		httpjson.WriteError(w, http.StatusBadRequest, "This is already the newest version.")
 		return
 	}
 	a.Save(w, r, Save{Source: s.source, Params: s.form(), Summary: said(body, fmt.Sprintf("It is version %d again.", number)), Agreed: body.UserAgreed})

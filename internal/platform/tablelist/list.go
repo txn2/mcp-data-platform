@@ -157,6 +157,8 @@ type Source struct {
 	Name string `json:"name" example:"Store targets"`
 	// Missing is a file that was deleted.
 	Missing bool `json:"missing"`
+	// MayOpen is whether the caller may open the file or the webhook itself.
+	MayOpen bool `json:"may_open"`
 }
 
 // Row is a table in the list.

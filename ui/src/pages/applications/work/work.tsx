@@ -110,11 +110,11 @@ export function DatabaseSaid({ failure }: { failure: MigrationFailure }) {
   const { message, detail, hint, sql, statement, statements } = failure;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      <p><b>The database said:</b> {[message, detail, hint].filter(Boolean).map((t) => sentence(t!)).join(" ")}</p>
+      <p><b>Error from the database:</b> {[message, detail, hint].filter(Boolean).map((t) => sentence(t!)).join(" ")}</p>
       {sql && <CodeBlock title={statements && statements > 1 ? `Statement ${statement} of ${statements} in migration ${failure.migration}` : `Migration ${failure.migration}`} text={sql} language="SQL" />}
     </div>
   );
 }
 
 /** Nobody knows how far work came that the server stopped in the middle of. */
-export const STOPPED = "The server was restarted while it ran, so nobody knows how far it came. Look at what the application shows now before you start it again.";
+export const STOPPED = "The server restarted while this was running. Check the application before you start again.";

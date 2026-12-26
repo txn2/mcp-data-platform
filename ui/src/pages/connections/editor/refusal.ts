@@ -9,11 +9,11 @@ export interface Refusal {
   said?: string;
 }
 
-const BY_HAND = "Register an app there, choose “I registered it myself”, and enter its client ID and secret.";
+const BY_HAND = "Register an app there, choose “Manual”, and enter its client ID and secret.";
 const OF_REGISTRATION: Record<string, Refusal> = {
-  "registration-not-offered": { title: "This server does not let the portal register itself.", text: BY_HAND },
-  "registration-not-trusted": { title: "What this server says about its sign-in cannot be trusted.", text: `Check the address. If it is right, ask who runs the server. ${BY_HAND}` },
-  "registration-failed": { title: "The portal could not register itself at this server.", text: `Try it again in a moment. If it fails again: ${BY_HAND.charAt(0).toLowerCase()}${BY_HAND.slice(1)}` },
+  "registration-not-offered": { title: "This server does not support automatic registration.", text: BY_HAND },
+  "registration-not-trusted": { title: "The sign-in information of this server is not valid.", text: `Check the address. If it is correct, contact the administrator of the server. ${BY_HAND}` },
+  "registration-failed": { title: "Automatic registration at this server failed.", text: `Try again in a moment. If it fails again: ${BY_HAND.charAt(0).toLowerCase()}${BY_HAND.slice(1)}` },
 };
 
 /** The last part of a problem's type, which names the refusals that have their own words. */
@@ -31,12 +31,12 @@ export function askedAgain(error: unknown): string[] {
 
 /** Why a connection was not saved, and what is still true. */
 export function sayRefusal(kind: ConnectionKind, error: unknown): Refusal {
-  if (!(error instanceof ApiError)) return { title: "It was not saved.", text: "Your network connection dropped. Everything you typed is still here." };
+  if (!(error instanceof ApiError)) return { title: "The connection could not be saved.", text: "Check your network connection. Your changes are still on this page." };
   const again = askedAgain(error);
-  if (again.length) return { title: "It was not saved.", text: `Still to enter: ${again.map((path) => sayPath(kind, path)).join(", ")}. The reason is beside each field.` };
+  if (again.length) return { title: "The connection could not be saved.", text: `Missing: ${again.map((path) => sayPath(kind, path)).join(", ")}. See the message at each field.` };
   const registering = OF_REGISTRATION[typeOf(error.body)];
-  if (registering) return { ...registering, title: `It was not saved. ${registering.title}`, said: error.detail };
-  if (error.status === 409) return { title: "It was not saved.", text: "There is already a connection with this name. Choose another name.", said: error.detail };
-  if (error.status === 400) return { title: "It was not saved.", text: "The platform cannot open a connection with these settings. It said:", said: error.detail };
-  return { title: "It was not saved.", text: "Everything you typed is still here. The platform said:", said: error.detail };
+  if (registering) return { ...registering, title: `The connection could not be saved. ${registering.title}`, said: error.detail };
+  if (error.status === 409) return { title: "The connection could not be saved.", text: "A connection with this name already exists. Choose another name.", said: error.detail };
+  if (error.status === 400) return { title: "The connection could not be saved.", text: "The connection cannot be opened with these settings. Details:", said: error.detail };
+  return { title: "The connection could not be saved.", text: "Your changes are still on this page. Details:", said: error.detail };
 }

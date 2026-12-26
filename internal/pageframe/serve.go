@@ -57,9 +57,9 @@ func (d Deployment) HelpLine(then, otherwise string) Line {
 func (d Deployment) FaultLine(number string) Line {
 	n := Span{Text: number, Bold: true, Mono: true}
 	if d.Brand.Help == "" {
-		return Say("If it goes on, keep this number: ", n, ". Whoever helps you can find the fault with it.")
+		return Say("If the problem continues, contact support with this reference number: ", n, ".")
 	}
-	return Say("If it goes on, write to us and name this number: ", n, ".")
+	return Say("If the problem continues, contact us with this reference number: ", n, ".")
 }
 
 // WantsPage reports whether a browser opened the address in a window, which is

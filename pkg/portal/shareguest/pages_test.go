@@ -48,7 +48,7 @@ func TestDeny_AnonymousIsOfferedBothWays(t *testing.T) {
 	s := newTestService(t, fixtureShare(), newMemLinkStore(), &mailRecorder{})
 	w, text := deny(s, "", refused(fixtureShare(), nil))
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, text, "Lena Fischer shared something with you")
+	assert.Contains(t, text, "Lena Fischer shared an item with you")
 	assert.Contains(t, text, "If you have an account at ACME Data")
 	assert.Contains(t, text, "Email me a link")
 	body := w.Body.String()
@@ -67,9 +67,9 @@ func TestDeny_NamesNobodyWithoutAName(t *testing.T) {
 	share.SharedBy = "unnamed@example.com"
 	s := newTestService(t, share, newMemLinkStore(), &mailRecorder{})
 	w, text := deny(s, "", refused(share, nil))
-	assert.Contains(t, text, "Someone shared something with you")
+	assert.Contains(t, text, "Someone shared an item with you")
 	_, sent := deny(s, "?link=sent", refused(share, nil))
-	assert.Contains(t, sent, "Or ask the person who sent you the link.")
+	assert.Contains(t, sent, "You can also contact the person who sent you the link.")
 	assert.NotContains(t, w.Body.String(), "unnamed@example.com")
 }
 
@@ -79,12 +79,12 @@ func TestDeny_WhatIsOffered(t *testing.T) {
 	s := newTestService(t, live, newMemLinkStore(), &mailRecorder{})
 
 	w, text := deny(s, "", refused(noAddress, nil))
-	assert.Contains(t, text, "No account? Ask Lena Fischer to share it with your email address.")
+	assert.Contains(t, text, "If you do not have an account, ask Lena Fischer to share it with your email address.")
 	assert.NotContains(t, w.Body.String(), "request-link", "there is no address to send a link to")
 
 	noLinks := New(Config{Site: pageframe.Deployment{Brand: pageframe.Brand{Name: "ACME Data"}}})
 	w, text = deny(noLinks, "", refused(live, nil))
-	assert.Contains(t, text, "It is private. Sign in to open it.")
+	assert.Contains(t, text, "Sign in to view it.")
 	assert.NotContains(t, w.Body.String(), "request-link", "a link that cannot be sent is not offered")
 
 	_, text = deny(s, "?link=invalid", refused(live, nil))
@@ -105,18 +105,18 @@ func TestDeny_Ended(t *testing.T) {
 
 	w, text := deny(s, "", gone(func(*ShareInfo) {}))
 	assert.Equal(t, http.StatusGone, w.Code)
-	assert.Contains(t, text, "This link ended on December 19")
-	assert.Contains(t, text, "Ask Lena Fischer for a new link. Have an account? Sign in, and you can ask from here.")
+	assert.Contains(t, text, "This link expired on December 19")
+	assert.Contains(t, text, "Contact Lena Fischer for a new link. If you have an account, sign in to request access.")
 
 	_, text = deny(s, "", gone(func(i *ShareInfo) { i.HideExpiration = true }))
-	assert.Contains(t, text, "This link has ended")
+	assert.Contains(t, text, "This link has expired")
 	assert.NotContains(t, text, "December", "a hidden date is not shown")
 
 	_, text = deny(s, "", gone(func(i *ShareInfo) { i.Revoked = true }))
-	assert.Contains(t, text, "This link does not work any more")
+	assert.Contains(t, text, "This link is no longer active")
 
 	_, text = deny(s, "", Denial{Status: http.StatusGone, Share: gone(func(*ShareInfo) {}).Share, Viewer: &Person{Email: "carol@example.com"}})
-	assert.Contains(t, text, "Ask Lena Fischer for a new link.")
+	assert.Contains(t, text, "Contact Lena Fischer for a new link.")
 	assert.NotContains(t, text, "Message Optional", "someone who may not ask is offered no form")
 }
 
@@ -162,7 +162,7 @@ func TestAsk_FromTheRefusal(t *testing.T) {
 	s.now = func() time.Time { return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC) }
 
 	w, text := deny(s, "", refused(fixtureShare(), carol))
-	assert.Contains(t, text, "This was shared with someone else You are signed in as carol@example.com .")
+	assert.Contains(t, text, "This item was shared with another account You are signed in as carol@example.com .")
 	assert.Contains(t, w.Body.String(), `action="/portal/view/tok1/ask"`)
 	assert.Contains(t, w.Body.String(), "prompt=select_account")
 	assert.NotContains(t, w.Body.String(), "bob@example.com")
@@ -173,19 +173,19 @@ func TestAsk_FromTheRefusal(t *testing.T) {
 	assert.Equal(t, "/portal/view/tok1?link=asked", w.Header().Get("Location"))
 	assert.Equal(t, []string{"a1 carol@example.com I need it for Monday."}, f.asked)
 	_, text = deny(s, "?link=asked", refused(fixtureShare(), carol))
-	assert.Contains(t, text, "Lena Fischer gets it now. The answer comes to carol@example.com and to your Inbox in ACME Data.")
+	assert.Contains(t, text, "Lena Fischer has been notified. The decision will be sent to carol@example.com and to your Inbox in ACME Data.")
 	_, text = deny(s, "", refused(fixtureShare(), carol))
-	assert.Contains(t, text, "You asked on December 21 with carol@example.com . Lena Fischer has not answered yet.")
+	assert.Contains(t, text, "You requested access on December 21 as carol@example.com . Lena Fischer has not responded yet.")
 
 	f.pending = false
 	_, text = deny(s, "?link=often", refused(fixtureShare(), carol))
-	assert.Contains(t, text, "You have asked three times today")
+	assert.Contains(t, text, "Too many requests today")
 	_, text = deny(s, "", refused(ShareInfo{Token: "tok1", AssetID: "a1"}, carol))
-	assert.Contains(t, text, "This was not shared with you")
+	assert.Contains(t, text, "You do not have access to this item")
 	_, text = deny(s, "", refused(fixtureShare(), &Person{Email: "carol@example.com"}))
-	assert.Contains(t, text, "If not, ask Lena Fischer to share it with carol@example.com .")
+	assert.Contains(t, text, "Otherwise ask Lena Fischer to share it with carol@example.com .")
 	w, text = deny(s, "", refused(fixtureShare(), &Person{UserID: "u4", Email: "made-up@users.example.com", Stated: "bob@example.com"}))
-	assert.Contains(t, text, "Your email address is not confirmed You signed in with bob@example.com , but your organization has not confirmed")
+	assert.Contains(t, text, "Your email address is not verified You signed in with bob@example.com , but your organization has not verified this address.")
 	assert.NotContains(t, w.Body.String(), "made-up")
 	assert.NotContains(t, w.Body.String(), "/ask")
 }
@@ -213,7 +213,7 @@ func TestAsk_Refusals(t *testing.T) {
 	f.err = ErrGone
 	w = ask(s, carol, "", func(r *http.Request) { r.Header.Set("Accept", "text/html") })
 	assert.Equal(t, http.StatusGone, w.Code)
-	assert.Contains(t, w.Body.String(), "This was deleted")
+	assert.Contains(t, w.Body.String(), "This item was deleted")
 	f.err = errors.New("db down at 10.0.0.1")
 	w = ask(s, carol, "", nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
@@ -254,9 +254,9 @@ func TestRequestLink_InABrowser(t *testing.T) {
 		assert.Equal(t, map[bool]int{false: maxLinksPerWindow, true: 0}[account], mail.sent())
 	}
 	assert.Equal(t, pages[0], pages[1], "an address with an account reads the same")
-	assert.Contains(t, pages[0][0], "Look in your email")
-	assert.Contains(t, pages[0][1], "We tried again. Use the newest email.")
-	assert.Contains(t, pages[0][5], "Use the newest email, or try again after 11:00 PM UTC.")
+	assert.Contains(t, pages[0][0], "Check your email")
+	assert.Contains(t, pages[0][1], "The link was sent again. Use the latest email.")
+	assert.Contains(t, pages[0][5], "Use the link in the latest email, or try again after 11:00 PM UTC.")
 }
 
 func TestDeny_ProgramsGetPlainText(t *testing.T) {
@@ -282,14 +282,14 @@ func TestOtherAnswers(t *testing.T) {
 		answer        func(*Service, http.ResponseWriter, *http.Request)
 	}{
 		"unknown": {http.StatusNotFound, "This link does not open anything", "404 page not found\n", func(s *Service, w http.ResponseWriter, r *http.Request) { s.Unknown(w, r) }},
-		"deleted": {http.StatusGone, "Lena Fischer shared it with you, and it has been deleted since.", "This asset has been deleted.\n", func(s *Service, w http.ResponseWriter, r *http.Request) {
+		"deleted": {http.StatusGone, "Lena Fischer shared an item with you that has since been deleted.", "This asset has been deleted.\n", func(s *Service, w http.ResponseWriter, r *http.Request) {
 			s.Deleted(w, r, http.StatusGone, "This asset has been deleted.", "lena@example.com")
 		}},
-		"taken out": {http.StatusForbidden, "This is not in the collection", "Asset not in this collection.\n", func(s *Service, w http.ResponseWriter, r *http.Request) {
-			s.NotInCollection(w, r, "tok1", "Asset not in this collection.")
+		"taken out": {http.StatusForbidden, "Item not found in this collection", "This asset is not in the collection.\n", func(s *Service, w http.ResponseWriter, r *http.Request) {
+			s.NotInCollection(w, r, "tok1", "This asset is not in the collection.")
 		}},
-		"our fault": {http.StatusInternalServerError, "The fault is on our side. Your link is fine.", "Failed to retrieve content.\n", func(s *Service, w http.ResponseWriter, r *http.Request) {
-			s.Failed(w, r, http.StatusInternalServerError, "Failed to retrieve content.", errors.New("bucket sales-prod is gone"))
+		"our fault": {http.StatusInternalServerError, "Something went wrong on our side. Your link is still valid.", "The content could not be loaded.\n", func(s *Service, w http.ResponseWriter, r *http.Request) {
+			s.Failed(w, r, http.StatusInternalServerError, "The content could not be loaded.", errors.New("bucket sales-prod is gone"))
 		}},
 	}
 	for name, c := range cases {

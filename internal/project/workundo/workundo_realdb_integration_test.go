@@ -192,7 +192,7 @@ func TestAnEpicClosesWithItsOpenWorkMovedRealDB(t *testing.T) {
 	_, err = w.work.UpdateEpic(ctx, sam, from.ID, "", workitem.EpicChange{Status: &status, MoveOpenTo: to.ID, Open: 1})
 	var conflict *workitem.ConflictError
 	require.ErrorAs(t, err, &conflict)
-	assert.Equal(t, "Open the store holds 2 open work items now, not 1. Nothing was changed.", conflict.Msg)
+	assert.Equal(t, "Open the store now has 2 open work items, not 1. Nothing was changed.", conflict.Msg)
 	assert.Equal(t, 3, w.count(`SELECT COUNT(*) FROM project_work WHERE epic_id = $1`, from.ID))
 
 	got, err := w.work.UpdateEpic(ctx, sam, from.ID, "", workitem.EpicChange{Status: &status, MoveOpenTo: to.Reference, Open: 2})
@@ -298,7 +298,7 @@ func TestAnItemShowsWhatWaitsAndWhatWasWrittenRealDB(t *testing.T) {
 	require.ErrorAs(t, err, &conflict)
 	assert.Equal(t, sam.Email, conflict.By)
 	assert.False(t, conflict.At.IsZero())
-	assert.Contains(t, conflict.Msg, "changed what it waits for")
+	assert.Contains(t, conflict.Msg, "changed its blocker")
 
 	_, err = w.work.UpdateItem(ctx, priya, waits.ID, "", workitem.ItemChange{Title: &title, Text: &text})
 	require.NoError(t, err)

@@ -1,66 +1,73 @@
-import { lazy, Suspense, useMemo, type ComponentType, type LazyExoticComponent } from "react";
+import { createContext, useContext, useMemo, type ComponentType } from "react";
 
 import { useSettingSections, type ListedSection } from "@/api/admin/hooks/settingSections";
 import { Button } from "@/components/ui/button";
-import { Loading } from "@/components/ui/say";
+import { lazyAdminPage } from "@/components/layout/lazyPage";
 import { SettingsPage as Frame } from "@/components/ui/settings";
+import { SettingsSection } from "@/components/ui/settings-section";
 import { useOwnHeading } from "@/lib/pageHeading";
 import type { SettingsGroupOf, SettingsItem } from "@/lib/settings";
 import { SEARCH_WORDS } from "./searchWords";
 import { GoContext } from "./section/go";
-import { PLACES } from "./section/places";
 import { endOf, isSection, SECTION_GROUPS, sectionPath, type SectionId } from "./sectionList";
 
+/** What the open section is called, for its title while its code is fetched. */
+const Title = createContext("");
+
+const SectionLoading = () => <SettingsSection title={useContext(Title)} load="loading" onSave={nothing}>{null}</SettingsSection>;
+const nothing = () => Promise.resolve();
+
+const section = (load: () => Promise<{ default: () => React.ReactNode }>): ComponentType => lazyAdminPage<(props: object) => React.ReactNode>(load, SectionLoading);
+
 const alerts = {
-  "run-failures": lazy(() => import("./alerts/RunFailures").then((m) => ({ default: m.RunFailures }))),
-  "api-changes": lazy(() => import("./alerts/ApiChanges").then((m) => ({ default: m.ApiChanges }))),
-  "general-feedback": lazy(() => import("./alerts/GeneralFeedback").then((m) => ({ default: m.GeneralFeedback }))),
-  "platform-feedback": lazy(() => import("./alerts/PlatformFeedback").then((m) => ({ default: m.PlatformFeedback }))),
-  "application-databases": lazy(() => import("./alerts/AppDatabases").then((m) => ({ default: m.AppDatabases }))),
-  "approvals-queue": lazy(() => import("./alerts/queues").then((m) => ({ default: m.Approvals }))),
-  "knowledge-review": lazy(() => import("./alerts/queues").then((m) => ({ default: m.KnowledgeReview }))),
-  "connection-revocations": lazy(() => import("./alerts/Revocations").then((m) => ({ default: m.Revocations }))),
-  storage: lazy(() => import("./alerts/Storage").then((m) => ({ default: m.Storage }))),
-  webhooks: lazy(() => import("./alerts/Webhooks").then((m) => ({ default: m.Webhooks }))),
+  "run-failures": section(() => import("./alerts/RunFailures").then((m) => ({ default: m.RunFailures }))),
+  "api-changes": section(() => import("./alerts/ApiChanges").then((m) => ({ default: m.ApiChanges }))),
+  "general-feedback": section(() => import("./alerts/GeneralFeedback").then((m) => ({ default: m.GeneralFeedback }))),
+  "platform-feedback": section(() => import("./alerts/PlatformFeedback").then((m) => ({ default: m.PlatformFeedback }))),
+  "application-databases": section(() => import("./alerts/AppDatabases").then((m) => ({ default: m.AppDatabases }))),
+  "approvals-queue": section(() => import("./alerts/queues").then((m) => ({ default: m.Approvals }))),
+  "knowledge-review": section(() => import("./alerts/queues").then((m) => ({ default: m.KnowledgeReview }))),
+  "connection-revocations": section(() => import("./alerts/Revocations").then((m) => ({ default: m.Revocations }))),
+  storage: section(() => import("./alerts/Storage").then((m) => ({ default: m.Storage }))),
+  webhooks: section(() => import("./alerts/Webhooks").then((m) => ({ default: m.Webhooks }))),
 };
 
 const delivery = {
-  email: lazy(() => import("./delivery/Email").then((m) => ({ default: m.Email }))),
-  channels: lazy(() => import("./delivery/Channels").then((m) => ({ default: m.Channels }))),
+  email: section(() => import("./delivery/Email").then((m) => ({ default: m.Email }))),
+  channels: section(() => import("./delivery/Channels").then((m) => ({ default: m.Channels }))),
 };
 
 const content = {
-  maps: lazy(() => import("./content/Maps").then((m) => ({ default: m.Maps }))),
-  sites: lazy(() => import("./content/Sites").then((m) => ({ default: m.Sites }))),
-  "embed-hosts": lazy(() => import("./content/EmbedHosts").then((m) => ({ default: m.EmbedHosts }))),
-  attributes: lazy(() => import("./attributeGroups/Attributes").then((m) => ({ default: m.Attributes }))),
-  resources: lazy(() => import("./content/Resources").then((m) => ({ default: m.Resources }))),
+  maps: section(() => import("./content/Maps").then((m) => ({ default: m.Maps }))),
+  sites: section(() => import("./content/Sites").then((m) => ({ default: m.Sites }))),
+  "embed-hosts": section(() => import("./content/EmbedHosts").then((m) => ({ default: m.EmbedHosts }))),
+  attributes: section(() => import("./attributeGroups/Attributes").then((m) => ({ default: m.Attributes }))),
+  resources: section(() => import("./content/Resources").then((m) => ({ default: m.Resources }))),
 };
 
 const platform = {
-  "bot-checks": lazy(() => import("./botChecks/BotChecks").then((m) => ({ default: m.BotChecks }))),
-  integrations: lazy(() => import("./deployment/Integrations").then((m) => ({ default: m.Integrations }))),
-  references: lazy(() => import("./deployment/References").then((m) => ({ default: m.References }))),
-  "file-scanner": lazy(() => import("./deployment/FileScanner").then((m) => ({ default: m.FileScanner }))),
-  "refused-addresses": lazy(() => import("./deployment/RefusedAddresses").then((m) => ({ default: m.RefusedAddresses }))),
-  personas: lazy(() => import("./access/Personas").then((m) => ({ default: m.Personas }))),
-  "access-requests": lazy(() => import("./access/AccessRequests").then((m) => ({ default: m.AccessRequests }))),
-  "draft-limits": lazy(() => import("./access/DraftLimits").then((m) => ({ default: m.DraftLimits }))),
+  "bot-checks": section(() => import("./botChecks/BotChecks").then((m) => ({ default: m.BotChecks }))),
+  integrations: section(() => import("./deployment/Integrations").then((m) => ({ default: m.Integrations }))),
+  references: section(() => import("./deployment/References").then((m) => ({ default: m.References }))),
+  "file-scanner": section(() => import("./deployment/FileScanner").then((m) => ({ default: m.FileScanner }))),
+  "refused-addresses": section(() => import("./deployment/RefusedAddresses").then((m) => ({ default: m.RefusedAddresses }))),
+  personas: section(() => import("./access/Personas").then((m) => ({ default: m.Personas }))),
+  "access-requests": section(() => import("./access/AccessRequests").then((m) => ({ default: m.AccessRequests }))),
+  "draft-limits": section(() => import("./access/DraftLimits").then((m) => ({ default: m.DraftLimits }))),
 };
 
-const SECTIONS: Record<SectionId, LazyExoticComponent<ComponentType>> = { ...delivery, ...alerts, ...content, ...platform };
+const SECTIONS: Record<SectionId, ComponentType> = { ...delivery, ...alerts, ...content, ...platform };
 
-const HISTORY: SettingsItem = { id: "delivery-history", label: "Delivery history", elsewhere: true, words: "sent emails messages log dashboard" };
+const LABELS: Record<string, string> = Object.assign({}, ...SECTION_GROUPS.map((g) => g.sections));
 
 /** The list of sections, with what is wrong in each now. */
 function groupsOf(listed: ListedSection[] | undefined): SettingsGroupOf[] {
   const trouble = new Map(listed?.map((s) => [s.id, s.attention]));
   return SECTION_GROUPS.map(({ title, sections }) => ({
     title,
-    items: Object.entries(sections).flatMap(([id, label]) => {
+    items: Object.entries(sections).map(([id, label]): SettingsItem => {
       const { words, settings } = SEARCH_WORDS[id as SectionId];
-      const item: SettingsItem = { id, label, words, settings, trouble: trouble.get(id) };
-      return id === "channels" ? [item, HISTORY] : [item];
+      return { id, label, words, settings, trouble: trouble.get(id) };
     }),
   }));
 }
@@ -77,9 +84,9 @@ export function SettingsPage({ route, onNavigate }: { route: string; onNavigate:
   const Open = isSection(current) ? SECTIONS[current] : undefined;
   return (
     <GoContext.Provider value={onNavigate}>
-      <Frame groups={groups} current={current} onGo={(id) => onNavigate(id === HISTORY.id ? PLACES.deliveryHistory : sectionPath(id))}>
+      <Frame groups={groups} current={current} onGo={(id) => onNavigate(sectionPath(id))}>
         {/* A key, so that nothing typed in one section is seen in the next. */}
-        {Open ? <Suspense key={current} fallback={<Loading />}><Open /></Suspense> : <NoSection end={end} onEmail={() => onNavigate(sectionPath("email"))} />}
+        {Open ? <Title.Provider key={current} value={LABELS[current] ?? ""}><Open /></Title.Provider> : <NoSection end={end} onEmail={() => onNavigate(sectionPath("email"))} />}
       </Frame>
     </GoContext.Provider>
   );
@@ -89,8 +96,8 @@ function NoSection({ end, onEmail }: { end: string; onEmail: () => void }) {
   useOwnHeading();
   return (
     <div className="grid justify-items-start gap-3">
-      <h1 data-settings-title tabIndex={-1} className="text-lg font-semibold outline-none">There is no section at this address</h1>
-      <p className="text-muted-foreground wrap-anywhere">The address ends in {end}. The section may have had another name before.</p>
+      <h1 data-settings-title tabIndex={-1} className="text-lg font-semibold outline-none">This settings page does not exist</h1>
+      <p className="text-muted-foreground wrap-anywhere">No settings are called “{end}”. The page may have been renamed.</p>
       <Button type="button" onClick={onEmail}>Open Email</Button>
     </div>
   );

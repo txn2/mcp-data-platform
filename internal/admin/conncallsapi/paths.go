@@ -67,7 +67,7 @@ const pathsNamed = 200
 // @Router       /admin/connections/{kind}/{name}/calls/paths [get]
 func (a *api) paths(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("kind") != "api" || a.Template == nil || a.Marks == nil {
-		httpjson.WriteError(w, http.StatusNotFound, "Only a connection of the kind API has paths.")
+		httpjson.WriteError(w, http.StatusNotFound, "Only API connections have paths.")
 		return
 	}
 	days, err := daysOf(r, pathDays)

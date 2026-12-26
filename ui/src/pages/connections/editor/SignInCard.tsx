@@ -10,8 +10,8 @@ import { useEditor } from "./context";
 function Now({ connection }: { connection?: OneConnection }) {
   const signIn = connection?.sign_in;
   const name = useName(signIn?.by);
-  if (!signIn || signIn.state === "never") return <p>Nobody has signed in yet. Calls fail until someone has.</p>;
-  if (signIn.state === "ended") return <p>The sign-in has ended. Calls fail until someone signs in again.</p>;
+  if (!signIn || signIn.state === "never") return <p>Not signed in yet. Calls fail until someone signs in.</p>;
+  if (signIn.state === "ended") return <p>The sign-in expired. Calls fail until someone signs in again.</p>;
   return <p>{signIn.by ? <>Signed in by <bdi>{name}</bdi></> : "Signed in"}{signIn.at && <> <When at={signIn.at} /></>}.</p>;
 }
 
@@ -36,10 +36,10 @@ export function SignInCard({ signIn, first, onSaveFirst }: {
     <SectionCard title="Sign-in">
       <div className="grid justify-items-start gap-3">
         <Now connection={connection} />
-        {moved && state === "ok" && <Note tone="warn">That was for the old address. After saving, someone has to sign in again.</Note>}
+        {moved && state === "ok" && <Note tone="warn">The current sign-in is for the old address. Sign in again after you save.</Note>}
         {signIn.error && <Note tone="error" title="The sign-in could not be started.">{signIn.error}</Note>}
         <Start signIn={signIn} first={first} again={again} onSaveFirst={onSaveFirst} />
-        <p className="text-xs text-muted-foreground">You sign in on the page of the other system, and come back here.</p>
+        <p className="text-xs text-muted-foreground">You sign in on the page of the other system and then return here.</p>
       </div>
     </SectionCard>
   );

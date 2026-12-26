@@ -31,7 +31,7 @@ describe("the domains of all sites", () => {
 
   it("lists the addresses that sites have by themselves", async () => {
     open("/admin/domains?show=addresses");
-    expect(await screen.findByText(/Every site gets these addresses by itself/)).toBeInTheDocument();
+    expect(await screen.findByText(/These addresses are created automatically for every site\. Visitors must sign in\./)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("link", { name: "ab.pages.example.net" }));
     await waitFor(() => expect(at()).toMatch(/^\/sites\/ab/));
   });
@@ -54,14 +54,14 @@ describe("the domains of all sites", () => {
   it("leads from a domain to its site", async () => {
     open("/admin/domains");
     await screen.findByRole("link", { name: "spring.example.com" });
-    await menu("Actions for spring.example.com", "Open the domains of the site");
+    await menu("Actions for spring.example.com", "Open site domains");
     await waitFor(() => expect(at()).toBe("/sites/marketing/domains"));
   });
 
   it("copies every name that matches, and not only this page", async () => {
     open("/admin/domains");
     await screen.findByRole("link", { name: "spring.example.com" });
-    await menu("More for this list", /^Copy these \d+ names/);
+    await menu("More actions for this list", /^Copy \d+ names/);
     await waitFor(() => expect(copied).toHaveBeenCalled());
     const names = copied.mock.calls[0]![0].split("\n");
     expect(names).toContain("www.example.com");
@@ -74,7 +74,7 @@ describe("what the settings do not say yet", () => {
     localStorage.setItem("mock-domains", "no-record");
     begin();
     open("/admin/domains");
-    fireEvent.click(await screen.findByRole("link", { name: "Open the settings for sites" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Open site settings" }));
     await waitFor(() => expect(at()).toMatch(/^\/admin\/settings\/sites/));
   });
 });
@@ -85,9 +85,9 @@ describe("adding and removing", () => {
     await press("Add domain");
     type(HOST, "new.example.com");
     await pick(/^Site/, /careers/);
-    await screen.findByLabelText(/^Environment to open/);
+    await screen.findByLabelText(/^Environment/);
     await act("Add domain");
-    await waitFor(() => expect(said()).toBe("new.example.com is added. Create its DNS record next."));
+    await waitFor(() => expect(said()).toBe("new.example.com added. Create its DNS record next."));
     expect(changes(sent)[0]?.body).toMatchObject({ hostname: "new.example.com", site: "careers", environment: "prod", public: false });
     expect(await screen.findByRole("dialog", { name: "new.example.com" })).toHaveTextContent("Create the DNS record");
   });
@@ -98,7 +98,7 @@ describe("adding and removing", () => {
     type(HOST, "parcels.example.com");
     fireEvent.click(screen.getByRole("radio", { name: /^An application/ }));
     await pick(/^Application/, /^complaints-14/);
-    expect(screen.queryByLabelText(/^Environment to open/)).toBeNull();
+    expect(screen.queryByLabelText(/^Environment/)).toBeNull();
     await act("Add domain");
     await waitFor(() => expect(changes(sent)).toHaveLength(1));
     expect(Object.keys(changes(sent)[0]!.body as object).sort()).toEqual(["application", "hostname"]);
@@ -121,7 +121,7 @@ describe("adding and removing", () => {
     const window = await screen.findByRole("dialog", { name: `Remove ${first!.hostname}?` });
     fireEvent.click(within(window).getByRole("button", { name: /^Remove/ }));
     await waitFor(() => expect(applicationDomains()).not.toContain(first));
-    expect(said()).toBe(`${first!.hostname} is removed`);
+    expect(said()).toBe(`${first!.hostname} removed`);
     useToastState.getState().shown!.undo!();
     await waitFor(() => expect(applicationDomains()).toContain(first));
   });

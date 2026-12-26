@@ -45,7 +45,7 @@ describe("a pattern", () => {
   });
 
   it.each([
-    ["a\\", "A backslash at the end"],
+    ["a\\", "Remove the backslash at the end"],
     ["[ab", "not closed"],
     ["[a\\", "not closed"],
     ["[]", "are empty"],
@@ -80,8 +80,8 @@ describe("rules", () => {
     expect(note(tools, [allow("trino_*"), allow("trino_*y")], 0)).toBe("");
     expect(note(tools, [allow("search"), deny("trino_*")], 1)).toBe("Has no effect: access to them is already denied");
     expect(note(tools, [allow("search"), deny("trino_query")], 1)).toBe("Has no effect: access is already denied");
-    expect(note(tools, [allow("trino_execute"), deny("trino_*")], 0)).toBe("Has no effect: every one it matches is denied");
-    expect(note(tools, [allow("zz_*")], 0)).toBe("Matches no tool today");
+    expect(note(tools, [allow("trino_execute"), deny("trino_*")], 0)).toBe("Has no effect: all matches are already denied");
+    expect(note(tools, [allow("zz_*")], 0)).toBe("No matching tools at the moment");
     expect(note(tools, [allow("*")], 0)).toBe("Matches every tool");
     expect(note(tables, [deny("main.finance"), deny("main.finance.budget")], 1, rows)).toBe("Already covered by main.finance");
   });
@@ -95,10 +95,10 @@ describe("rules", () => {
   });
 
   it("refuse what the platform cannot read, and give an example", () => {
-    expect(wrongPattern(tools, "trino_* s3_*")).toBe("A name has no spaces or commas. Add one pattern at a time, such as trino_*.");
+    expect(wrongPattern(tools, "trino_* s3_*")).toBe("Names cannot contain spaces or commas. Add one pattern at a time, such as trino_*.");
     expect(wrongPattern(tools, "[ab")).toContain("not closed");
-    expect(wrongPattern(tables, "*.tmp_*")).toBe("Wildcards (*) are not supported here. Write the start of the name, such as main.finance.");
-    expect(wrongPattern(tables, "main..sales")).toContain("one dot between them");
+    expect(wrongPattern(tables, "*.tmp_*")).toBe("Wildcards (*) are not supported here. Enter the start of the name, such as main.finance.");
+    expect(wrongPattern(tables, "main..sales")).toContain("Separate the parts with a single dot, such as");
     expect(wrongPattern(tables, "main.sales")).toBe("");
   });
 });
@@ -170,9 +170,9 @@ describe("an address", () => {
   it.each([
     ["10.2.3.4", "Private networks"],
     ["::1", "This computer"],
-    ["fe80::1%en0", "The local network link, and the address where a cloud keeps its keys"],
-    ["::", "No address at all"],
-    ["2002:808:808::", "An old address hidden inside a new one"],
+    ["fe80::1%en0", "Link-local addresses, including cloud metadata services"],
+    ["::", "Unspecified address"],
+    ["2002:808:808::", "IPv4 addresses embedded in IPv6"],
   ])("%s is always refused", (address, always) => expect(tryAddress(address, added)).toEqual({ refused: true, always }));
 
   it("is not refused outside every range", () => {

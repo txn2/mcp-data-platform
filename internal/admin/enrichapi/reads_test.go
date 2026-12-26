@@ -55,7 +55,7 @@ func TestARuleThatDoesMoreThanReadIsNotStored(t *testing.T) {
 	for _, sql := range []string{"DELETE FROM stores WHERE id = :store_id", "SELECT 1; DROP TABLE stores"} {
 		code, out := send(t, h, http.MethodPost, rulesPath, ruleJSON("warehouse", sql))
 		assert.Equal(t, http.StatusBadRequest, code)
-		assert.Contains(t, out["detail"], "only one query that reads can be used here, such as SELECT")
+		assert.Contains(t, out["detail"], "only a single read-only statement is allowed, such as SELECT")
 		code, _ = send(t, h, http.MethodPost, rulesPath+"/test", `{"rule":`+ruleJSON("warehouse", sql)+`,"response":{"store_id":"118"}}`)
 		assert.Equal(t, http.StatusBadRequest, code)
 	}
@@ -69,7 +69,7 @@ func TestARuleThatWasTurnedOff(t *testing.T) {
 	var ran []string
 	store := newStubStore()
 	store.items["r1"] = enrichment.Rule{
-		ID: "r1", ConnectionName: "crm", ToolName: "crm__gone", OffReason: "only one query that reads can be used here",
+		ID: "r1", ConnectionName: "crm", ToolName: "crm__gone", OffReason: "only a single read-only statement is allowed",
 		EnrichAction: enrichment.Action{Source: "trino", Operation: "query", Parameters: map[string]any{
 			"connection": "warehouse", "sql_template": "DELETE FROM stores", "store_id": "$.response.store_id",
 		}},

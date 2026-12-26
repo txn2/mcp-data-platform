@@ -17,8 +17,8 @@ const USUAL: TimeRange = { key: "24h" };
 const LONGEST = 90;
 
 const SHAPE: Shape = {
-  figures: ["Calls", "Failed", "Waited for a person", "Success rate", "Average time", "People"],
-  rows: [{ titles: ["Calls", "Why calls failed"], height: 250 }, { titles: ["Recent calls"], height: 220 }],
+  figures: ["Calls", "Failed", "Waiting for a person", "Success rate", "Average time", "People"],
+  rows: [{ titles: ["Calls", "Errors"], height: 250 }, { titles: ["Recent calls"], height: 220 }],
 };
 
 interface PartProps {
@@ -32,17 +32,17 @@ interface PartProps {
 function Reasons({ data, period, callsOf, onNavigate }: PartProps) {
   const { calls, failed } = data.now;
   const rows = useShares("reason", data.by.reason, (s) => s.failed, (s) => formatShare(s.failed, failed));
-  return <Breakdown title="Why calls failed" sub={failed > 0 ? `${plural(failed, "failed call")}, ${mid(period)}` : period} first={5} rows={rows} none={calls > 0 ? "No call failed in this time." : NO_CALLS} onOpen={(row) => onNavigate(callsOf({ st: "failed", [FILTER_OF.reason]: row.key }))} />;
+  return <Breakdown title="Errors" sub={failed > 0 ? `${plural(failed, "failed call")}, ${mid(period)}` : period} first={5} rows={rows} none={calls > 0 ? "No failed calls in this period." : NO_CALLS} onOpen={(row) => onNavigate(callsOf({ st: "failed", [FILTER_OF.reason]: row.key }))} />;
 }
 
 function Sources({ data, period, callsOf, onNavigate }: PartProps) {
   const rows = useShares("source", data.by.source, (s) => s.calls);
-  return <Breakdown title="Where the calls come from" sub={period} whole={data.now.calls} rows={rows} none={NO_CALLS} onOpen={(row) => onNavigate(callsOf({ [FILTER_OF.source]: row.key }))} />;
+  return <Breakdown title="Call sources" sub={period} whole={data.now.calls} rows={rows} none={NO_CALLS} onOpen={(row) => onNavigate(callsOf({ [FILTER_OF.source]: row.key }))} />;
 }
 
 /** How often a tool is called, by whom, what fails and how long it takes (#3442). */
 export function ActivityTab({ tool, currentPath, onNavigate }: { tool: ToolPage; currentPath: string; onNavigate: (path: string, opts?: { replace?: boolean }) => void }) {
-  if (!tool.counted) return <Note tone="warn" title="Events are not recorded on this server.">So it is not known how often this tool is used. It is turned on under “audit” in the server’s configuration file.</Note>;
+  if (!tool.counted) return <Note tone="warn" title="Events are not recorded on this server.">No usage data is available for this tool. To record events, turn on “audit” in the configuration file of the server.</Note>;
   return <Activity name={tool.name} currentPath={currentPath} onNavigate={onNavigate} />;
 }
 
@@ -54,7 +54,7 @@ function Activity({ name, currentPath, onNavigate }: { name: string; currentPath
   return (
     <>
       <TimeRangeControl ranges={RANGES} value={range} longest={LONGEST} keeps={read.data?.kept_days || undefined} onChange={(next) => onNavigate(withRange(currentPath, next), { replace: true })} />
-      <Numbers read={read} what="The numbers of this tool" shape={SHAPE} still="The other tabs still work.">
+      <Numbers read={read} what="The usage data" shape={SHAPE} still="The other tabs still work.">
         {(data) => {
           const callsOf = (filters?: Filters, when = countedIn(at, data)) => callsPath(when, { tool: name, ...filters });
           const part = { data, at, period, callsOf, onNavigate };
@@ -63,8 +63,8 @@ function Activity({ name, currentPath, onNavigate }: { name: string; currentPath
               <CallFigures {...part} />
               <div className={TWO}><CallsChart title="Calls" {...part} /><Reasons {...part} /></div>
               <RecentCalls tool={name} at={at} period={period} calls={data.now.calls} failed={data.now.failed} currentPath={currentPath} onNavigate={onNavigate} allPath={callsOf} />
-              <Section title="Who uses it and how long it takes">
-                <div className={TWO}><Latency title="How long it takes" data={data} period={period} /><TopUsers {...part} /></div>
+              <Section title="Users and duration">
+                <div className={TWO}><Latency title="Duration" data={data} period={period} /><TopUsers {...part} /></div>
                 <div className={TWO}><ByPersona {...part} /><Sources {...part} /></div>
               </Section>
             </>

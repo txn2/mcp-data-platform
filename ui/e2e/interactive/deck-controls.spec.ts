@@ -24,7 +24,7 @@ for (const size of SIZES) {
       await openDeck(page);
       const row = page.getByTestId("content-controls");
       const boxes = [];
-      for (const button of [row.getByRole("button", { name: "Present" }), row.getByRole("button", { name: "Export PDF" }), content(page).getByRole("button", { name: "Edit the HTML" }), content(page).getByRole("button", { name: "Full screen" })]) {
+      for (const button of [row.getByRole("button", { name: "Present" }), row.getByRole("button", { name: "Export PDF" }), content(page).getByRole("button", { name: "Edit HTML" }), content(page).getByRole("button", { name: "Full screen" })]) {
         await expect(button).toBeVisible();
         boxes.push((await button.boundingBox())!);
       }

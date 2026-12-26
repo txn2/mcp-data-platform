@@ -16,7 +16,7 @@ const pathPage = "page"
 // the page, or the project it was asked for in.
 func answerPage(w http.ResponseWriter, r *http.Request, v any, err error) {
 	if errors.Is(err, project.ErrNotFound) {
-		httpjson.WriteError(w, http.StatusNotFound, "This page is not here. It was deleted, or you cannot open its project.")
+		httpjson.WriteError(w, http.StatusNotFound, "This page was deleted or you do not have access to its project.")
 		return
 	}
 	answer(w, r, v, err)

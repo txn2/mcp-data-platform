@@ -8,7 +8,7 @@ import { plain } from "@/lib/picker";
 import { USES } from "./words";
 
 const NAME = /^[a-z0-9][a-z0-9_.-]{0,62}$/;
-const own: PickItem[] = Object.entries(USES).map(([id, u]) => ({ id, name: u.label, detail: u.about, group: "The portal itself", icon: Shield }));
+const own: PickItem[] = Object.entries(USES).map(([id, u]) => ({ id, name: u.label, detail: u.about, group: "Portal features", icon: Shield }));
 const connection = (c: ListedConnection): PickItem => ({ id: c.name, name: c.name, detail: [KINDS[c.kind], c.address].filter(Boolean).join(", "), group: "Connections", icon: Plug });
 const KINDS: Record<ListedConnection["kind"], string> = { trino: "Trino", s3: "S3", mcp: "MCP", api: "API", graphql: "GraphQL", appdb: "Application database" };
 
@@ -24,8 +24,8 @@ export const DESTINATIONS: PickSource = {
   word: ["connection", "connections"],
   placeholder: "Search connections",
   search,
-  accept: (text) => (NAME.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "No connection has this name yet", icon: Plug, fresh: "New" } : null),
-  hint: "You can also type the name of a connection that does not exist yet",
+  accept: (text) => (NAME.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "No connection with this name yet", icon: Plug, fresh: "New" } : null),
+  hint: "You can also enter the name of a connection that does not exist yet",
   oneWord: true,
 };
 

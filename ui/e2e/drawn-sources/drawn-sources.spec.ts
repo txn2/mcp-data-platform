@@ -95,7 +95,7 @@ async function signedIn(browser: Browser, as: "owner" | "reader" = "owner"): Pro
 async function sourceOnAssetPage(page: Page, c: Case) {
   // A scene is changed where it is drawn, so its page has no text to write in.
   if (c.kind === "excalidraw") return;
-  await page.getByRole("button", { name: "Edit the text", exact: true }).click();
+  await page.getByRole("button", { name: "Edit text", exact: true }).click();
   await expect(page.locator(".cm-line").filter({ hasText: c.sourceText }).first()).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expectDrawn(page, c, `${c.name} after returning from its text`);
@@ -103,9 +103,9 @@ async function sourceOnAssetPage(page: Page, c: Case) {
 
 /** A shared page shows the text behind the drawing, and the drawing again. */
 async function sourceOnShare(page: Page, c: Case) {
-  await page.getByRole("button", { name: "Show the text behind it", exact: true }).click();
+  await page.getByRole("button", { name: "Show source", exact: true }).click();
   await expect(page.locator("pre").filter({ hasText: c.sourceText }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Show the picture", exact: true }).click();
+  await page.getByRole("button", { name: "Show image", exact: true }).click();
   await expectDrawn(page, c, `${c.name} after returning to the drawing`);
 }
 
@@ -157,7 +157,7 @@ async function drawAndSave(page: Page) {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8, { steps: 8 });
   await page.mouse.up();
-  await page.getByRole("textbox", { name: "Describe the change" }).fill("A box was added");
+  await page.getByRole("textbox", { name: "What changed" }).fill("A box was added");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Version 2", { exact: true }).first()).toBeVisible();
 }

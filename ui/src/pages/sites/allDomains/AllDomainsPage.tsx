@@ -35,16 +35,16 @@ function useShow(currentPath: string, onNavigate: Navigate, state: ListState) {
 }
 
 const EMPTY: Record<Show, [string, string]> = {
-  all: ["No domains yet", "With a domain such as shop.example.com, people can open a site or an application at an address of your organization."],
-  attention: ["All domains work", "Domains with a problem, and domains whose certificate expires soon, are listed here."],
-  addresses: ["No site has an address yet", "A site gets its addresses when someone creates it, once the domain that all sites share is set."],
+  all: ["No domains yet", "Add a domain, such as shop.example.com, to make a site or an application available at your own address."],
+  attention: ["All domains work", "Domains with a problem or an expiring certificate appear here."],
+  addresses: ["No site addresses yet", "Addresses are created automatically for new sites once the shared domain is set."],
 };
 
 function filtersOf(list: ReturnType<typeof useAnyDomains>, addresses: boolean): ListFilter[] {
   const own: ListFilter[] = [
     { id: "status", label: "Status", options: list.choices("status", (v) => KIND_WORDS[v as keyof typeof KIND_WORDS]) },
     { id: "opens", label: "Opens", options: list.choices("opens", (v) => (v === "site" ? "A site" : "An application")) },
-    { id: "access", label: "Who can open it", options: list.choices("access", (v) => OPEN_WORDS[v as AnyDomain["access"]]) },
+    { id: "access", label: "Visible to", options: list.choices("access", (v) => OPEN_WORDS[v as AnyDomain["access"]]) },
   ];
   return [
     ...(addresses ? [] : own),
@@ -58,7 +58,7 @@ function Parts({ data, show, onShow }: { data?: AnyDomains; show: Show; onShow: 
   const phone = useIsMobile();
   if (!data || data.domains + data.addresses === 0) return null;
   const parts: [Show, string, number][] = [["all", "Domains", data.domains], ["attention", phone ? "Attention" : "Needs attention", data.need_attention], ["addresses", phone ? "Addresses" : "Site addresses", data.addresses]];
-  return <SegmentedControl label="Which addresses" value={show} onChange={onShow} options={parts.map(([value, words, n]) => ({ value, label: `${words} ${sayCount(n)}`, text: `${words} ${sayCount(n)}` }))} />;
+  return <SegmentedControl label="Addresses to show" value={show} onChange={onShow} options={parts.map(([value, words, n]) => ({ value, label: `${words} ${sayCount(n)}`, text: `${words} ${sayCount(n)}` }))} />;
 }
 
 /** One domain beside the list. A link can name one that is on another page. */
@@ -76,7 +76,7 @@ function Beside({ list, open, onRemove, onNavigate }: { list: ReturnType<typeof 
 }
 
 const OF_DOMAINS = { nameLabel: "Domain", searchLabel: "Search domains", startSort: { key: "status", dir: "asc" as const } };
-const OF_ADDRESSES = { nameLabel: "Address", searchLabel: "Search site addresses", startSort: { key: "name", dir: "asc" as const }, intro: "Every site gets these addresses by itself. Visitors must sign in there." };
+const OF_ADDRESSES = { nameLabel: "Address", searchLabel: "Search site addresses", startSort: { key: "name", dir: "asc" as const }, intro: "These addresses are created automatically for every site. Visitors must sign in." };
 
 /** The domains of every site and application, and the addresses that sites get by themselves (#3453). */
 export function AllDomainsPage({ currentPath, onNavigate }: { currentPath: string; onNavigate: Navigate }) {

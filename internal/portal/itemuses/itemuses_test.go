@@ -127,7 +127,7 @@ func TestUsesRefusals(t *testing.T) {
 		m.ExpectQuery(usedIn).WillReturnRows(found())
 	}, "a", ann)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "what uses this could not be read; try again")
+	assert.Contains(t, w.Body.String(), "the usage of this item could not be loaded; try again")
 	assert.NotContains(t, w.Body.String(), "secret")
 }
 

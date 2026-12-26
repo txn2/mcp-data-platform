@@ -9,7 +9,7 @@ import { authenticate } from "../screenshots/helpers/auth";
 // sets, both read from sessionStorage, so a reload "fetches" the build the
 // test switched to, as a reload fetches the current index.html.
 
-const NOTICE = "There is a new version of the portal.";
+const NOTICE = "A new version of the portal is available.";
 
 async function serveBuilds(page: Page, initial: string): Promise<void> {
   await page.addInitScript((first) => {
@@ -95,7 +95,7 @@ test.describe("An open portal moves to a new build (#2727)", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const notice = page.getByRole("status").filter({ hasText: NOTICE });
     await expect(notice).toBeVisible();
-    await notice.getByRole("button", { name: "Load it" }).click();
+    await notice.getByRole("button", { name: "Reload" }).click();
     await expect.poll(() => pageBuild(page)).toBe("v2+b");
     await expect(page.getByText(NOTICE)).toHaveCount(0);
   });

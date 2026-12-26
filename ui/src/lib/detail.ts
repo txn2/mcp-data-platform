@@ -9,7 +9,7 @@ export class ChangedMeanwhile<V> extends Error {
     readonly theirs: V,
     readonly by: string,
   ) {
-    super(`${by} changed it meanwhile`);
+    super(`${by} changed this in the meantime`);
     this.name = "ChangedMeanwhile";
   }
 }
@@ -25,6 +25,6 @@ export const isBlankValue = (value: unknown): boolean => {
 
 /** What went wrong with a save, said so that the person knows their text is safe. */
 export const saySaveFailed = (err: unknown): string => {
-  const why = err instanceof Error && err.message ? err.message.replace(/[.\s]+$/, "") : "the connection dropped";
-  return `It was not saved: ${why}. What you entered is still here.`;
+  const why = err instanceof Error && err.message ? err.message.replace(/[.\s]+$/, "") : "the connection was lost";
+  return `Your changes could not be saved: ${why}. Your entries are kept.`;
 };

@@ -11,7 +11,7 @@ import { sayCount } from "@/lib/values";
 
 /** Said until the newer version is decided on. */
 export const sayNewer = ({ version, latest_version: latest }: NewerVersion): string =>
-  `Nothing was changed. There is a version ${sayCount(latest)} now, and you read version ${sayCount(version)}. Read what is new first.`;
+  `Nothing was changed. There is a version ${sayCount(latest)} now, but you opened version ${sayCount(version)}. Review what is new first.`;
 
 const useChanged = (id: string, newer: NewerVersion | null) => useVersion(id, newer?.latest_version, newer?.version);
 
@@ -21,7 +21,7 @@ export const useIsShown = (id: string, newer: NewerVersion | null): boolean => u
 /** Who saved the newer version, and what it changed in the code. */
 export function SavedSince({ id, newer }: { id: string; newer: NewerVersion }) {
   const { version, latest_version: latest, changed_by: by, changed_at: at } = newer;
-  const name = useName(by) ?? by ?? "Somebody";
+  const name = useName(by) ?? by ?? "Someone";
   const { data, isError, refetch } = useChanged(id, newer);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">

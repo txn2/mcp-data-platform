@@ -15,5 +15,5 @@ export const fileSource = (of: { scope: PromptScope; personas: string[]; attache
   whenEmpty: "There are no files in Resources yet.",
 });
 
-const HELP: Record<PromptScope, string> = { personal: "Each assistant that runs this prompt gets them.", persona: "Only files that everyone who gets the prompt can open.", global: "Only files that everyone can open." };
+const HELP: Record<PromptScope, string> = { personal: "Assistants that run this prompt can use these files.", persona: "Select files that everyone with access to the prompt can open.", global: "Select files that everyone can open." };
 export const fileHelp = (scope: PromptScope) => HELP[scope];

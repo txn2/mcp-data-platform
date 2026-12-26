@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/sentence"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // Store reads changes.
@@ -109,11 +110,28 @@ type Insight struct {
 	Gone bool `json:"gone"`
 }
 
-// eachPlace lists what each change wrote, one place or several.
-const eachPlace = `knowledge_changesets c CROSS JOIN LATERAL jsonb_array_elements(
+// eachPlace lists what each change wrote, one place or several. The texts of
+// pages are most of what is stored, so a list leaves them out before anything
+// else is done with a change, and only notes whether they are different.
+func eachPlace(whole bool) string {
+	prev, next := "c.previous_value", "c.new_value"
+	if !whole {
+		prev, next = withoutBody(prev), withoutBody(next)
+	}
+	return `knowledge_changesets c CROSS JOIN LATERAL jsonb_array_elements(
 	CASE WHEN jsonb_array_length(c.targets) > 0 THEN c.targets ELSE jsonb_build_array(jsonb_build_object(
-		'target_urn', c.target_urn, 'change_type', c.change_type, 'previous_value', c.previous_value, 'new_value', c.new_value)) END
+		'target_urn', c.target_urn, 'change_type', c.change_type, 'previous_value', ` + prev + `, 'new_value', ` + next + `,
+		'body_changed', c.previous_value->>'body' IS DISTINCT FROM c.new_value->>'body')) END
 	) WITH ORDINALITY x(t, n)`
+}
+
+func withoutBody(value string) string {
+	return "(CASE WHEN jsonb_typeof(" + value + ") = 'object' THEN " + value + " - 'body' ELSE " + value + " END)"
+}
+
+// bodyChanged is whether the text of a page is different. One place of several
+// has not been asked yet.
+const bodyChanged = `COALESCE((x.t->>'body_changed')::boolean, x.t->'previous_value'->>'body' IS DISTINCT FROM x.t->'new_value'->>'body')`
 
 // bodies are the texts a list does not read.
 const bodies = ` - 'body' - 'text'`
@@ -187,7 +205,7 @@ func (c *change) shownTo(who Reader) bool {
 
 func (p *place) shownTo(who Reader, by string) bool {
 	switch {
-	case p.page != nil && !p.page.readable, p.page == nil && strings.HasPrefix(p.urn, pagePrefix) && by != who.Email, !who.Reaches(p.urn):
+	case p.page != nil && !p.page.readable, p.page == nil && strings.HasPrefix(p.urn, pagePrefix) && !user.SameAddress(by, who.Email), !who.Reaches(p.urn):
 		return false
 	}
 	return !slices.ContainsFunc(p.writes, func(w write) bool { return !who.Reaches(w.entity.reference) })
@@ -223,12 +241,12 @@ func (s *Store) places(ctx context.Context, only sq.Sqlizer, without string, int
 	}
 	q := statements().Select("c.id", "x.n", "x.t->>'target_urn'", "x.t->>'change_type'",
 		object("previous_value")+without, object("new_value")+without,
-		"x.t->'previous_value'->>'body' IS DISTINCT FROM x.t->'new_value'->>'body'",
+		bodyChanged,
 		"p.id", "p.title", "p.current_version", "p.deleted_at", "p.updated_by", "p.updated_at", "COALESCE(p.project_id, '')").
 		Column(sq.Expr("(?)", readable)).
 		Columns("e.reference", "e.name", "e.kind", "e.removed_at",
 			"g.value_text IS DISTINCT FROM x.t->'new_value'->>'text'", "g.updated_by", "g.updated_at").
-		From(eachPlace + `
+		From(eachPlace(without == "") + `
 		LEFT JOIN LATERAL (SELECT q.* FROM portal_knowledge_pages q
 			WHERE x.t->>'target_urn' LIKE 'kp:%' AND (q.slug = substr(x.t->>'target_urn', 4) OR q.id = substr(x.t->>'target_urn', 4))
 			  AND q.created_at <= c.created_at + INTERVAL '1 minute' ORDER BY q.created_at DESC LIMIT 1) p ON TRUE
@@ -291,7 +309,7 @@ func (s *Store) writes(ctx context.Context, only sq.Sqlizer) ([]func(map[string]
 	q := statements().Select("c.id", "x.n", "COALESCE(t.reference, e.reference)", "COALESCE(t.name, e.name)", "COALESCE(t.kind, e.kind)",
 		"COALESCE(t.removed_at, e.removed_at)", "e.column_name", "h.aspect", "h.previous", "h.value", "h.version",
 		"l.version", "l.written_by", "l.written_at").
-		From(eachPlace+`
+		From(eachPlace(false)+`
 		CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(x.t->'new_value'->'catalog_changes') = 'array'
 			THEN x.t->'new_value'->'catalog_changes' ELSE '[]' END) WITH ORDINALITY w(id, m)
 		JOIN catalog_aspect_history h ON h.id = CASE WHEN w.id ~ '`+anID+`' THEN w.id::uuid END

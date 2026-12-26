@@ -80,13 +80,13 @@ func (s *Service) open(ctx context.Context, src Source, stored string) (apicatal
 			return entry, err
 		}
 	case len(src.Content) > MaxText && src.File:
-		return entry, refuse(http.StatusRequestEntityTooLarge, "file", "This file is larger than 10 MB. Choose another one.")
+		return entry, refuse(http.StatusRequestEntityTooLarge, "file", "This file is larger than 10 MB. Choose a smaller file.")
 	case len(src.Content) > MaxText:
 		return entry, refuse(http.StatusRequestEntityTooLarge, "content", "The text is larger than 10 MB.")
 	}
 	entry.SpecFormat = Detect(entry.Content)
 	if err := s.Prepare(&entry); err != nil {
-		return entry, refuse(http.StatusBadRequest, fieldOf(src), "The portal could not read it. %s", whyUnread(err))
+		return entry, refuse(http.StatusBadRequest, fieldOf(src), "The API description could not be read. %s", whyUnread(err))
 	}
 	return entry, nil
 }
@@ -121,13 +121,13 @@ func checkURL(field, address string) error {
 	u, err := url.Parse(address)
 	switch {
 	case address == "":
-		return refuse(http.StatusBadRequest, field, "Type the address.")
+		return refuse(http.StatusBadRequest, field, "Enter the URL.")
 	case utf8.RuneCountInString(address) > maxURL:
-		return refuse(http.StatusBadRequest, field, "The address can have up to %s characters.", "2,000")
+		return refuse(http.StatusBadRequest, field, "The URL can have up to %s characters.", "2,000")
 	case apiknowledge.IsMasked(address):
-		return refuse(http.StatusBadRequest, field, "A part of this address is hidden. Type the whole address.")
+		return refuse(http.StatusBadRequest, field, "Part of this URL is hidden. Enter the full URL.")
 	case err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http":
-		return refuse(http.StatusBadRequest, field, "Type an address that starts with https://.")
+		return refuse(http.StatusBadRequest, field, "Enter a URL that starts with https://.")
 	}
 	return nil
 }
@@ -138,16 +138,16 @@ func notOpened(err error) error {
 	var dns *net.DNSError
 	switch {
 	case errors.Is(err, apicatalog.ErrTooLarge):
-		return refuse(http.StatusRequestEntityTooLarge, fieldURL, "The description at this address is larger than 10 MB. Use another one.")
+		return refuse(http.StatusRequestEntityTooLarge, fieldURL, "The API description at this URL is larger than 10 MB. Use a smaller one.")
 	case errors.Is(err, apicatalog.ErrUpstream):
-		return refuse(http.StatusServiceUnavailable, fieldURL, "%s. Check the address, or choose a file.", upperFirst(Why(err.Error())))
+		return refuse(http.StatusServiceUnavailable, fieldURL, "%s. Check the URL, or upload a file.", upperFirst(Why(err.Error())))
 	case strings.Contains(err.Error(), "scheme must be https"):
-		return refuse(http.StatusBadRequest, fieldURL, "Type an address that starts with https://.")
+		return refuse(http.StatusBadRequest, fieldURL, "Enter a URL that starts with https://.")
 	case errors.Is(err, apicatalog.ErrSSRFBlocked) && !errors.As(err, &dns):
 		return refuse(http.StatusBadRequest, fieldURL,
-			"This server may not open addresses inside the network. Choose a file, or ask the person who runs it.")
+			"The server is not allowed to open URLs in the internal network. Upload a file, or contact the server administrator.")
 	}
-	return refuse(http.StatusServiceUnavailable, fieldURL, "The address did not answer. Check it, or choose a file.")
+	return refuse(http.StatusServiceUnavailable, fieldURL, "The URL did not respond. Check the URL, or upload a file.")
 }
 
 var answered = regexp.MustCompile(`status (\d{3}): catalog: upstream returned non-2xx status`)
@@ -161,7 +161,7 @@ func Why(text string) string {
 	}
 	if m := answered.FindStringSubmatch(text); m != nil {
 		code, _ := strconv.Atoi(m[1]) // three digits
-		return strings.TrimSpace("the server answered " + m[1] + " " + http.StatusText(code))
+		return strings.TrimSpace("the server responded with " + m[1] + " " + http.StatusText(code))
 	}
 	return text
 }

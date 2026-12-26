@@ -3,7 +3,7 @@ package keysapi
 // Available says whether a name can be used, and why not.
 type Available struct {
 	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty" example:"There is a key with this name already."`
+	Reason    string `json:"reason,omitempty" example:"A key with this name already exists."`
 }
 
 // PreviewInput is what a key would have.

@@ -11,8 +11,9 @@ const SIGNS: Record<GeneralMode, LucideIcon> = { none: Lock, authenticated: Buil
 
 /** audience is who the link that is copied works for, as far as the reader can know. */
 function audience({ role, data, owner, groups, general }: ShareState, mode: GeneralMode): [LucideIcon, string] {
-  if (role === "none") return [Lock, `Copying this link does not give anyone new access. ${owner.name}, the owner, decides who can open this.`];
-  if (data.isLoading || data.failed || role === undefined) return [Info, "The list of people is not loaded, so this cannot say who can open the link."];
+  if (role === "none") return [Lock, `Copying the link does not give anyone access. The owner, ${owner.name}, manages access.`];
+  if (data.failed) return [Info, "It is not known who can open this link, because the access list could not be loaded."];
+  if (data.isLoading || role === undefined) return [Info, "Loading the access list…"];
   return [SIGNS[mode], whoOpens(mode, { alone: groups.grants.length === 0, general })];
 }
 
@@ -46,7 +47,7 @@ function CopyIt({ url }: { url: string }) {
   }, []);
   return (
     <div role="alert" className="grid min-w-0 gap-1.5">
-      <span>The browser did not allow copying. Select the link and copy it yourself:</span>
+      <span>The link could not be copied automatically. Copy it here:</span>
       <Input ref={box} readOnly aria-label="Link" value={url} className="font-mono text-code" onFocus={(e) => e.currentTarget.select()} />
     </div>
   );

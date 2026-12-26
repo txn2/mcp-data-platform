@@ -240,7 +240,7 @@ describe("MarkdownRenderer entity chips", () => {
     const { container } = render(
       <MarkdownRenderer content={"mcp:asset:secret and mcp:knowledge_page:kp_gone, [kp_gone](mcp:knowledge_page:kp_gone), [old plan](mcp:knowledge_page:kp_gone), [**bold**](mcp:asset:secret)"} refs={refs} onNavigate={() => {}} />,
     );
-    expect(container.textContent).toBe("an item you cannot open and an item you cannot open, an item you cannot open, old plan, bold");
+    expect(container.textContent).toBe("an item without access and an item without access, an item without access, old plan, bold");
     expect(container.innerHTML).not.toMatch(/secret|kp_gone/);
     expect(container.querySelector("a")).toBeNull();
   });

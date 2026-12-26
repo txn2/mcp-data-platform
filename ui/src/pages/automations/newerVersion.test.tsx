@@ -10,9 +10,9 @@ import { inText } from "./words";
 
 startWithMocks();
 
-const newer = (version: number) => screen.findByText(new RegExp(`There is a version ${version} now, and you read version ${version - 1}`));
+const newer = (version: number) => screen.findByText(new RegExp(`There is a version ${version} now, but you opened version ${version - 1}`));
 
-it("writes the reader small inside a sentence, and nobody else", () => {
+it("writes the reader small inside a sentence, and no one else", () => {
   expect(["You", "Young Lee", "Sam Lee"].map(inText)).toEqual(["you", "Young Lee", "Sam Lee"]);
 });
 
@@ -66,14 +66,14 @@ describe("a version saved in between", () => {
 
   it("stops going back to an old one", async () => {
     const sent = open("/automations/au-region/versions?version=2");
-    await press("Go back to this version…");
+    await press("Restore this version…");
     fireEvent.change(await screen.findByRole("textbox", { name: /^What is different/ }), { target: { value: "The old order of the regions." } });
     saveInBetween("au-region");
-    fireEvent.click(within(await dialog("Go back to version 2?")).getByRole("button", { name: "Go back to version 2" }));
+    fireEvent.click(within(await dialog("Restore version 2?")).getByRole("button", { name: "Restore version 2" }));
     expect(await newer(10)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "What version 10 changed" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /^What is different/ })).toHaveValue("The old order of the regions.");
-    fireEvent.click(within(await dialog("Go back to version 2?")).getByRole("button", { name: "Go back to version 2" }));
+    fireEvent.click(within(await dialog("Restore version 2?")).getByRole("button", { name: "Restore version 2" }));
     await waitFor(() => expect(said()).toMatch(/^Version 11 is saved, with the code of version 2/));
     expect(sentTo(sent, "POST", /restore$/)).toHaveLength(2);
   });

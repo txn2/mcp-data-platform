@@ -14,7 +14,7 @@ const longText = "a".repeat(4357);
 const onClose = vi.fn();
 const show = (text: string) => render(<CaptureInsightPanel threadId="t1" text={text} onClose={onClose} />);
 const button = () => screen.getByRole("button", { name: "Send to Knowledge" });
-const field = () => screen.getByLabelText<HTMLTextAreaElement>("What was learned?");
+const field = () => screen.getByLabelText<HTMLTextAreaElement>("Insight");
 
 beforeEach(() => {
   mutate.mockClear();

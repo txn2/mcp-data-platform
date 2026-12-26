@@ -99,7 +99,7 @@ func TestCreate(t *testing.T) {
 	require.ErrorAs(t, err, &r)
 	_, err = svc.Create(ctx, owner, "a"+strings.Repeat("b", 57), "")
 	require.ErrorAs(t, err, &r)
-	assert.Contains(t, r.Msg, "at most 57")
+	assert.Contains(t, r.Msg, "up to 57")
 	_, err = svc.Create(ctx, owner, "blog", "")
 	require.ErrorIs(t, err, site.ErrNameTaken)
 }

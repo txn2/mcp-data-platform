@@ -20,8 +20,8 @@ import { Description, Gone, TableButtons } from "./TableShown";
 import { TableWriting, type WritingTarget } from "./TableWriting";
 import { namesIn } from "./words";
 
-const CLOSED = "The address is not complete, or it is on a connection that you do not have access to. An administrator can give you access to a connection.";
-const CLOSED_ADMIN = "The address is not complete, or it is on a connection that your persona does not have. You can change that in Admin, under Personas.";
+const CLOSED = "The link is incorrect, or you do not have access to its connection. Contact an administrator for access.";
+const CLOSED_ADMIN = "The link is incorrect, or your persona does not include its connection. You can change access in Admin > Personas.";
 
 interface Shared {
   table: CatalogTable;
@@ -77,7 +77,7 @@ export function TablePage({ reference, currentPath, onNavigate }: KnowledgePageP
   const { data: table, error, refetch } = useCatalogTable(reference);
   const admin = useAuthStore((s) => s.isAdmin());
   const list = listOf(partPath("tables"), currentPath);
-  const page = { up: upTo(onNavigate, "Tables", list), word: "table", onAgain: () => void refetch(), gone: { text: admin ? CLOSED_ADMIN : CLOSED, go: "Go to all tables" } };
+  const page = { up: upTo(onNavigate, "Tables", list), word: "table", onAgain: () => void refetch(), gone: { text: admin ? CLOSED_ADMIN : CLOSED, go: "Go to Tables" } };
   if (!table) return <ThingPage {...page} name="" load={loadOf(false, error)} />;
   // Another table starts with nothing written, searched or opened.
   return <Shown key={table.reference} table={table} currentPath={currentPath} onNavigate={onNavigate} page={page} />;

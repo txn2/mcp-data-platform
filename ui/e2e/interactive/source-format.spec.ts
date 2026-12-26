@@ -16,7 +16,7 @@ const fixture = (name: string) =>
   readFileSync(path.join(here, "../../src/test/fixtures/source-format", name), "utf8");
 
 const content = (page: Page) => page.getByRole("region", { name: "Content" });
-const writeIn = (page: Page) => content(page).getByRole("button", { name: "Edit the HTML" }).click();
+const writeIn = (page: Page) => content(page).getByRole("button", { name: "Edit HTML" }).click();
 const save = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
 const editor = (page: Page) => page.locator(".cm-editor");
 
@@ -107,7 +107,7 @@ test("Tidy up reindents the report, Save stores it, and the preview renders the 
   // The formatter is not part of the page until Tidy up is pressed.
   expect(prettier).toHaveLength(0);
 
-  await page.getByRole("button", { name: "Tidy up" }).click();
+  await page.getByRole("button", { name: "Format" }).click();
 
   // The doctype is a line of its own now; the stored body below shows the rest.
   await expect(page.locator(".cm-line").first()).toHaveText("<!DOCTYPE html>");
@@ -117,7 +117,7 @@ test("Tidy up reindents the report, Save stores it, and the preview renders the 
   await expect(save(page)).toBeEnabled();
   expect(writes).toHaveLength(0);
 
-  await page.getByRole("textbox", { name: "Describe the change" }).fill("Formatted the source");
+  await page.getByRole("textbox", { name: "What changed" }).fill("Formatted the source");
   const saved = page.waitForResponse(
     (res) => res.request().method() === "PUT" && /\/assets\/ast-oneline\/content$/.test(res.url()),
   );
@@ -132,7 +132,7 @@ test("Tidy up reindents the report, Save stores it, and the preview renders the 
   // A save goes back to the page, which shows the stored version.
   await expectReportRendered(page);
   // The notice of the save stands over the bottom of the preview.
-  await page.getByRole("button", { name: "Close this message" }).click();
+  await page.getByRole("button", { name: "Close message" }).click();
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
   const after = await previewShot(page);
   expect(after.equals(before), "the preview changed after Tidy up and Save").toBe(true);
@@ -147,9 +147,9 @@ test("Tidy up refuses output that would display differently, and leaves the buff
   // reflows its text; the render check sees the difference.
   const whitespace = fixture("whitespace.html");
   await replaceBuffer(page, whitespace);
-  await page.getByRole("button", { name: "Tidy up" }).click();
+  await page.getByRole("button", { name: "Format" }).click();
 
-  await expect(page.getByRole("alert")).toContainText("would change how this document's text displays");
+  await expect(page.getByRole("alert")).toContainText("formatting would change how the text is displayed");
   await expect(page.locator(".cm-line")).toHaveCount(whitespace.split("\n").length);
   expect(writes).toHaveLength(0);
 });
@@ -159,7 +159,7 @@ test("Tidy up leaves unparseable HTML as it was and names the problem", async ({
   await writeIn(page);
 
   await replaceBuffer(page, "<p>unclosed</div>");
-  await page.getByRole("button", { name: "Tidy up" }).click();
+  await page.getByRole("button", { name: "Format" }).click();
 
   await expect(page.getByRole("alert")).toContainText("Unexpected closing tag");
   await expect(page.locator(".cm-line")).toHaveCount(1);
@@ -171,7 +171,7 @@ test("undo takes Tidy up back, and the document is unchanged again", async ({ pa
   await openReport(page);
   await writeIn(page);
 
-  await page.getByRole("button", { name: "Tidy up" }).click();
+  await page.getByRole("button", { name: "Format" }).click();
   await expect(page.locator(".cm-line").first()).toHaveText("<!DOCTYPE html>");
   await expect(save(page)).toBeEnabled();
   // Wrapping in between is a change of display, not of history.

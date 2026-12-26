@@ -46,9 +46,9 @@ export function AdminAssetsPage({ currentPath, onNavigate }: PageProps) {
         {...list}
         rows={rows.rows}
         total={rows.total}
-        title="Assets of everyone"
+        title="All assets"
         within="bar"
-        parts={<OwnerSwitch label="Which assets" state={state} onState={onState} all={data?.all} counts={data?.filters.owner_state} />}
+        parts={<OwnerSwitch label="Assets to show" state={state} onState={onState} all={data?.all} counts={data?.filters.owner_state} />}
         partFilter="owner_state"
         nouns={ASSETS}
         icon={Boxes}
@@ -63,8 +63,8 @@ export function AdminAssetsPage({ currentPath, onNavigate }: PageProps) {
         pictures
         selection={rows.selection}
         notes={<>{rows.left}<RemovedFilters removed={removed} onHide={() => onState(state)} /></>}
-        emptyTitle={left ? "No asset has an owner who left" : "No assets yet"}
-        empty={left ? "When someone leaves, their assets are listed here until they get a new owner." : "Assets that people save with their assistants appear here."}
+        emptyTitle={left ? "No assets without an active owner" : "No assets yet"}
+        empty={left ? "Assets whose owner has left are listed here until they get a new owner." : "Assets saved by people, assistants and automations appear here."}
       />
       {rows.windows}
     </AssetsFrame>

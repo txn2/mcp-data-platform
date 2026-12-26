@@ -27,6 +27,6 @@ export function useBulk(onDone?: () => void) {
     onDone?.();
   };
   /** For a line of a menu, which has nowhere to show a refusal. */
-  const now = (what: Change) => void run(what).catch((e: Error) => toast({ text: `Nothing was changed: ${e.message}` }));
+  const now = (what: Change) => void run(what).catch((e: Error) => toast({ text: `The change could not be saved: ${e.message}` }));
   return { run, now, busy: change.isPending, error: change.error, reset: change.reset };
 }

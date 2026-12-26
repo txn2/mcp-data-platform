@@ -214,7 +214,7 @@ export const appHandlers = [
     return HttpResponse.json({
       application: from, to, problem: reason || undefined, address_now: app.application.current_release ? address(from) : "", address_after: app.application.current_release ? address(to) : "", waits_on_person: false,
       changes: app.application.current_release ? [
-        `The old address stops working at once. Anyone can then create an application or site named ${from} and take that address, so update links people have saved.`,
+        `The old address will stop working immediately. Anyone can then create an application or site named ${from} and take that address, so update links people have saved.`,
         ...(from === "stock-count" ? [`prod signs people in through its own provider. Add ${address(to)}/_auth/app/callback to that provider's redirect addresses.`] : []),
         "People signed in on the old address sign in again on the new one.",
       ] : [],

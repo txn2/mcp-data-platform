@@ -44,8 +44,8 @@ func TestIssue3459_TheSettingsSayWhatIsWrongWithAnAddress(t *testing.T) {
 		return map[string]any{"url": address, "hold": true, "refresh_interval_seconds": 0}
 	}
 	for address, words := range map[string]string{
-		"kb.vendor.example/kb.zip":                 "Type a full address that starts with https://",
-		"https://me:secret@kb.vendor.example/a.gz": "without a name and a password",
+		"kb.vendor.example/kb.zip":                 "Enter a full URL that starts with https://",
+		"https://me:secret@kb.vendor.example/a.gz": "without a username and password",
 	} {
 		says(t, admin.does(http.StatusBadRequest, http.MethodPut, v.path(""), "", settings(address)), words)
 	}

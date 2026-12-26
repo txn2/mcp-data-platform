@@ -30,7 +30,7 @@ export function useAtOnce(thing: AssetThing) {
       },
       onError: (e) => {
         const to = newerVersion(e);
-        if (!to) return said("Nothing was changed")(e);
+        if (!to) return said("The change could not be saved")(e);
         setNewer(to);
         againAsset(qc, id);
       },
@@ -41,7 +41,7 @@ export function useAtOnce(thing: AssetThing) {
       const same = asset.verification?.verified_version === asset.current_version;
       unverify.mutate(id, {
         onSuccess: () => toastWithUndo("The verification was removed", same ? () => verify.mutateAsync({ id, note, expires_at }) : undefined, () => {}),
-        onError: said("Nothing was changed"),
+        onError: said("The change could not be saved"),
       });
     },
   };

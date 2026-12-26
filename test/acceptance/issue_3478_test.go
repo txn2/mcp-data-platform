@@ -38,7 +38,7 @@ func TestIssue3478_ASignInThatWasRefusedThere(t *testing.T) {
 	if status != http.StatusBadRequest {
 		t.Errorf("a refusal answers %d", status)
 	}
-	for _, want := range []string{"The sign-in was not finished", name, "Nothing was changed.", "You can also close this window."} {
+	for _, want := range []string{"Sign-in was not completed", name, "The connection has not been changed.", "You can also close this window."} {
 		if !containsAny(page, want) {
 			t.Errorf("the page does not say %q: %.900s", want, page)
 		}
@@ -46,7 +46,7 @@ func TestIssue3478_ASignInThatWasRefusedThere(t *testing.T) {
 	if containsAny(page, "<b>No</b>") || containsAny(page, "secret-of-3478") {
 		t.Error("the page repeats the service's markup, or a secret")
 	}
-	if _, page = back(url.Values{"state": {state}, "code": {"x"}}); !containsAny(page, "This sign-in is not open any more") {
+	if _, page = back(url.Values{"state": {state}, "code": {"x"}}); !containsAny(page, "This sign-in is no longer valid") {
 		t.Errorf("the same sign-in twice: %.600s", page)
 	}
 	// A person who says no has cancelled it; nothing failed.

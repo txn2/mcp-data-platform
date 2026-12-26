@@ -50,7 +50,7 @@ function Rows({ answer, at }: { answer: Answered; at: number }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {rows.length > shown && <><Button variant="link" className="-ml-1 px-1" onClick={() => setShown(shown + MORE)}>Show {sayCount(Math.min(MORE, rows.length - shown))} more</Button><span className="text-xs text-muted-foreground">{sayCount(shown)} of {sayCount(rows.length)}</span></>}
-        {visible.some((row) => row.some(isLong)) && <Button variant="link" className="-ml-1 px-1" onClick={() => setWhole(!whole)}>{whole ? "Cut long values" : "Show long values in full"}</Button>}
+        {visible.some((row) => row.some(isLong)) && <Button variant="link" className="-ml-1 px-1" onClick={() => setWhole(!whole)}>{whole ? "Shorten long values" : "Show full values"}</Button>}
       </div>
     </>
   );
@@ -60,8 +60,8 @@ const DID: Record<string, string> = { INSERT: "added", UPDATE: "changed", DELETE
 
 function titleOf({ rows, columns, command, rows_affected: affected, truncated }: Answered, undone: boolean): string {
   const did = DID[command.split(" ")[0]!.toUpperCase()];
-  if (did) return `${plural(affected, "row")} ${did}${undone ? ", then taken back" : ""}`;
-  if (!columns?.length) return undone ? "Done, then taken back" : "Done";
+  if (did) return `${plural(affected, "row")} ${did}${undone ? ", rolled back" : ""}`;
+  if (!columns?.length) return undone ? "Completed, rolled back" : "Completed";
   const count = rows?.length ?? 0;
   return truncated ? `The first ${sayCount(count)} rows` : plural(count, "row");
 }
@@ -70,7 +70,7 @@ function ResultTools({ answer, at, name }: { answer: Answered; at: number; name:
   const { copied, copy } = useCopy();
   return (
     <span className="flex flex-wrap items-center gap-1">
-      {copied === "no" && <span role="status">It could not be copied. Download the rows instead.</span>}
+      {copied === "no" && <span role="status">Copying failed. Download the rows instead.</span>}
       <Button variant="ghost" size="sm" done={copied === "yes" && "Copied"} aria-label={copied === "yes" ? "Copied" : `Copy the rows of result ${at}`} onClick={() => copy(asTabs(answer))}><Copy aria-hidden />Copy</Button>
       <Button variant="ghost" size="sm" aria-label={`Download result ${at} as a CSV file`} onClick={() => saveCsv(answer, `${name}-${at}.csv`)}><Download aria-hidden />Download</Button>
     </span>
@@ -86,7 +86,7 @@ function OneResult({ answer, sql, at, several, undone, name }: { answer: Answere
         {any && <ResultTools answer={answer} at={at} name={name} />}
       </div>
       {several && sql && <code className="line-clamp-2 text-code wrap-anywhere text-muted-foreground">{sql}</code>}
-      {answer.truncated && <p className="text-xs text-muted-foreground">There are more. Use LIMIT and WHERE to get others, or allow more rows in the settings of the connection.</p>}
+      {answer.truncated && <p className="text-xs text-muted-foreground">More rows are available. Use LIMIT and WHERE to narrow the query, or increase the maximum rows in the settings of the connection.</p>}
       {any && <Rows answer={answer} at={at} />}
     </li>
   );
@@ -94,8 +94,8 @@ function OneResult({ answer, sql, at, several, undone, name }: { answer: Answere
 
 /** What became of the data when a query failed. */
 function sayFailed({ readOnly, answer }: Outcome, count: number): string {
-  if (readOnly) return /read-only transaction/i.test(answer?.error?.detail ?? "") ? "It would change data, and “Read only” is on." : "";
-  return count > 1 ? "Nothing was saved, also not what the queries before it did." : "Nothing was saved.";
+  if (readOnly) return /read-only transaction/i.test(answer?.error?.detail ?? "") ? "The query would change data, and “Read-only” is on." : "";
+  return count > 1 ? "No changes were saved, including those of the previous queries." : "No changes were saved.";
 }
 
 function Failed({ outcome, queries }: { outcome: Outcome; queries: string[] }) {
@@ -116,10 +116,10 @@ function Failed({ outcome, queries }: { outcome: Outcome; queries: string[] }) {
 /** No answer is not the same as a refusal: then it is not known what ran. */
 function Unanswered({ outcome: { error, readOnly } }: { outcome: Outcome }) {
   const refused = error?.status !== undefined && error.status >= 400 && error.status < 500;
-  if (refused) return <Note tone="error" title="It was not run.">{error.message}</Note>;
+  if (refused) return <Note tone="error" title="The query could not be run.">{error.message}</Note>;
   return (
-    <Note tone="error" title="It is not known if the SQL ran.">
-      The connection dropped before the answer came. {readOnly ? "It only reads, so you can run it again." : "Look at the data before you run it again."}
+    <Note tone="error" title="It is not known whether the query ran.">
+      The connection was lost before a response arrived. {readOnly ? "The query is read-only, so you can run it again." : "Check the data before you run it again."}
     </Note>
   );
 }
@@ -128,16 +128,16 @@ function Running({ longest }: { longest?: number }) {
   return (
     <>
       <p role="status" className="font-semibold">Running</p>
-      {longest !== undefined && <p className="text-xs text-muted-foreground">After {spell(longest)} a query is stopped.</p>}
-      <Loading label="Running the queries" usual="A query can take up to the longest time that is set." />
+      {longest !== undefined && <p className="text-xs text-muted-foreground">Queries are stopped after {spell(longest)}.</p>}
+      <Loading label="Running the queries" usual="The query timeout is set on the connection." />
     </>
   );
 }
 
 const Saved = ({ name }: { name: string }) => (
   <div role="status">
-    <p className="flex items-center gap-1.5 font-semibold"><CircleCheck aria-hidden className="size-4.5 text-ok" />The changes are saved in {name}</p>
-    <p className="text-muted-foreground">“Read only” is on again.</p>
+    <p className="flex items-center gap-1.5 font-semibold"><CircleCheck aria-hidden className="size-4.5 text-ok" />Changes saved in {name}</p>
+    <p className="text-muted-foreground">“Read-only” is on again.</p>
   </div>
 );
 

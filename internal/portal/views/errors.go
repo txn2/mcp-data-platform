@@ -17,6 +17,6 @@ func invalidf(format string, args ...any) error {
 
 // Refusals a definition is checked against.
 var (
-	ErrNameRequired error = &InvalidError{msg: "a view needs a name"}
+	ErrNameRequired error = &InvalidError{msg: "enter a name for the view"}
 	ErrNotFound           = errors.New("view not found")
 )

@@ -313,6 +313,10 @@ type Reach struct {
 	// view shared with everyone signed in is not shared with them (#2505);
 	// nothing else reads it.
 	External bool
+	// Admin is true for an administrator, who opens every asset and collection
+	// (#3626). Only what they opened and starred themselves is read by it
+	// (Home and Favorites): every other list of theirs is their own reach.
+	Admin bool
 }
 
 // NewReach builds a person's reach. The identifiers are normalized the way

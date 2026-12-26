@@ -67,7 +67,7 @@ func TestIssue2630_RenameUatToQa(t *testing.T) {
 	served2518For(t, s, "qa", "uat")
 	pollUntil2518(t, func() (pageResponse, bool) {
 		r := onHost(t, s.host("uat"), http.MethodGet, "/", nil, "")
-		return r, strings.Contains(r.body, "There is no site here")
+		return r, strings.Contains(r.body, "Site not found")
 	})
 	member := signIn2604(t, s.host("qa"), emailKCAnalyst, passKCAnalyst)
 	opens2604(t, s.host("qa"), member, "uat")
@@ -91,9 +91,9 @@ func TestIssue2630_RenameThroughTheToolAndItsRefusals(t *testing.T) {
 	for _, tc := range []struct{ from, to, want string }{
 		{"dev", "x", "cannot be renamed"},
 		{"prod", "x", "cannot be renamed"},
-		{"review", "dev", "the platform keeps"},
-		{"review", "prod", "the platform keeps"},
-		{"review", "default", "the platform keeps"},
+		{"review", "dev", "is a reserved name"},
+		{"review", "prod", "is a reserved name"},
+		{"review", "default", "is a reserved name"},
 		{"review", "stage", "already has an environment"},
 		{"review", "bad--name", "environment name"},
 		{"review", strings.Repeat("a", 33), "at most 32"},

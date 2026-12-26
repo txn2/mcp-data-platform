@@ -119,8 +119,8 @@ func TestDirectory_PeopleAsTheySignIn(t *testing.T) {
 
 // Who can open an asset is decided as if each person signed in now: the
 // owner, and nobody without a share or an account. An administrator by an
-// assigned persona holds no grant, and the portal refuses them the asset, so
-// they cannot open it either (#3100); a share to that persona opens it.
+// assigned persona holds no grant: the asset was not shared with them, so a
+// publish shares it (#3100); a share to that persona opens it.
 func TestCanOpen_AsThePersonWouldSignIn(t *testing.T) {
 	deps := peopleDeps(t)
 	open := canOpenOf(deps, directoryOf(deps))

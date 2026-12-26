@@ -177,19 +177,19 @@ export function useStandaloneDownload(headers: AuthHeaders = noHeaders): {
 
 const WORDS: Record<Unmade["because"], { title: string; text: ReactNode; why: string }> = {
   "platform-data": {
-    title: "An offline copy would have no numbers",
-    text: <><p>This page reads its numbers from the platform each time it is opened. A copy cannot do that, so its charts and tables would be empty.</p><p>To send someone the numbers, share the page. To edit the page, get the original file.</p></>,
-    why: "What this page needs the platform for",
+    title: "An offline copy would not include data",
+    text: <><p>This page loads its data from the platform. In an offline copy, its charts and tables would be empty.</p><p>To send the data to someone, share the page. To edit the page, download the original file.</p></>,
+    why: "Content that requires the platform",
   },
   "too-large": {
-    title: "Too large for one file",
-    text: "With its pictures inside, the file would be over the limit of 32 MB. The original file is smaller, but needs the internet to show its pictures.",
-    why: "Why",
+    title: "File too large",
+    text: "With images included, the file would exceed the limit of 32 MB. The original file is smaller, but needs an internet connection to show images.",
+    why: "Details",
   },
   build: {
-    title: "The offline copy could not be made",
-    text: "Something in this page could not be put into one file. The original file still works, but needs the internet to show everything.",
-    why: "What could not be put in",
+    title: "The offline copy could not be created",
+    text: "Some content could not be included. The original file works, but needs an internet connection to show everything.",
+    why: "Content that could not be included",
   },
 };
 
@@ -198,7 +198,7 @@ const WORDS: Record<Unmade["because"], { title: string; text: ReactNode; why: st
 const FORM_OR_MAP = /embeds a form|map tiles/;
 const PARTS_ONLY = {
   title: "An offline copy would not work",
-  text: <><p>Part of this page works only on the platform, such as its form or its map. A copy cannot do that.</p><p>To send it to someone, share the page. To edit the page, get the original file.</p></>,
+  text: <><p>Parts of this page, such as forms or maps, work only on the platform.</p><p>To send it to someone, share the page. To edit the page, download the original file.</p></>,
 };
 
 /** There is no offline copy: why, and the original file instead. */
@@ -213,7 +213,7 @@ export function UnmadeDialog({ unmade, onClose, onOriginal }: { unmade: Unmade; 
       title={words.title}
       description={words.text}
       affected={reasons.length > 0 ? { label: words.why, items: reasons } : undefined}
-      confirmLabel="Get the original file"
+      confirmLabel="Download original file"
       onConfirm={onOriginal}
     />
   );

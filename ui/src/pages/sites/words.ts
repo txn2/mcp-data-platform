@@ -25,7 +25,7 @@ export const quoted = (name: string) => `“${name}”`;
 export const asSentence = (words: string) => (/^\S+@/.test(words) ? words : words.charAt(0).toUpperCase() + words.slice(1));
 
 /** The words of an error, as the server wrote them for a person. */
-export const wordsOf = (e: unknown) => (e instanceof Error && e.message ? asSentence(e.message) : "The server did not answer. Try again.");
+export const wordsOf = (e: unknown) => (e instanceof Error && e.message ? asSentence(e.message) : "The server did not respond. Try again.");
 
 /** The line an address asks for, as in "?line=14", or 0. */
 export const lineOf = (location: string) => Number(new URLSearchParams(location.split("#")[0]!.split("?")[1] ?? "").get("line")) || 0;

@@ -28,7 +28,7 @@ function WritingField({ value, onChange, form }: { value: Writing; onChange: (va
       onChange={onChange}
       options={[
         { value: "nothing", label: "Write nothing", help: "It stops before the first step that would save, change or send something. Files are not written. You see their size and number of rows." },
-        { value: "really", label: "Really write", help: form ? "It changes data, as a real submission does. This cannot be undone." : "It writes files and changes data. Only the memory for the next run stays as it is. This cannot be undone." },
+        { value: "really", label: "Write data", help: form ? "It changes data in the same way as a real submission. This cannot be undone." : "It writes files and changes data. The memory for the next run is not changed. This cannot be undone." },
       ]}
     />
   );

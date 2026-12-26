@@ -416,7 +416,7 @@ func (r Reader) callReason(h *handler, sc *script.Script) string {
 		return ""
 	}
 	if r.Connection != nil && !r.Connection(h.target) {
-		return fmt.Sprintf("The connection “%s” does not exist any more.", h.target)
+		return fmt.Sprintf("The connection “%s” no longer exists.", h.target)
 	}
 	if h.kind == kindWatch {
 		return Off(sc)

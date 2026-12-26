@@ -27,7 +27,7 @@ export function AssetCard({ item, size, acts }: { item: PlacedAsset; size: Pictu
     return (
       <li className="grid content-center rounded-lg border bg-card px-3 py-3">
         <p className="font-semibold">Asset not available</p>
-        <p className="text-muted-foreground">It was deleted, or it is not shared with you.</p>
+        <p className="text-muted-foreground">It was deleted or is not shared with you.</p>
       </li>
     );
   }

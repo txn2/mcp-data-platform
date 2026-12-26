@@ -11,7 +11,7 @@ import { done, forSite, SITES_BASE } from "./about";
 /** How long one step takes. A test sets it so that work is done at the first look. */
 export const jobPace = { ms: 1_300 };
 const PHASES = ["Reading files", "Writing files", "Rendering", "Switching dev to the new release"];
-/** localStorage["mock-job"] = "hold" keeps work at its second step, to look at it. */
+/** localStorage["mock-job"] = "hold" keeps work at its second step, to view. */
 const held = () => globalThis.localStorage?.getItem("mock-job") === "hold";
 
 const isOnce = (kind: SiteJob["kind"]) => kind === "check" || kind === "capture";

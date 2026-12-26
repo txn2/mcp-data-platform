@@ -17,9 +17,9 @@ import { WriteBox } from "./WriteBox";
 const NOUNS: Record<string, string> = { asset: "asset", collection: "collection", prompt: "prompt", resource: "resource", site: "site" };
 
 function sayAccess(r: AccessRequest): string {
-  if (r.target_type === "portal") return "asks for more access to the portal.";
-  if (r.target_type === "section") return `asks to use ${r.target_name || "a section of the portal"}.`;
-  return `wants to ${r.wanted === "editor" ? "change" : "open"} your ${NOUNS[r.target_type]}.`;
+  if (r.target_type === "portal") return "requests more access to the portal.";
+  if (r.target_type === "section") return `requests access to ${r.target_name || "a section of the portal"}.`;
+  return `requests permission to ${r.wanted === "editor" ? "edit" : "view"} your ${NOUNS[r.target_type]}.`;
 }
 
 /** Somebody asks to open something of the reader's, or for a part of the portal. */
@@ -49,9 +49,9 @@ export function AccessRow(props: RowProps) {
     <>
       <Why who={who}>{sayAccess(r)}</Why>
       {r.message && <Words text={r.message} />}
-      {r.gone && <Small>It was deleted, so this can only be declined.</Small>}
+      {r.gone && <Small>The item was deleted, so you can only decline this request.</Small>}
       {declining ? (
-        <WriteBox label={`Tell ${name} why`} help="They read it." optional max={500} send="Decline" sending="Declining…" destructive busy={busy !== ""} failure={failure} first={first} over={first !== null} onSend={(why) => void answer("decline", why)} onClose={close} />
+        <WriteBox label={`Reason (sent to ${name})`} help="Optional." optional max={500} send="Decline" sending="Declining…" destructive busy={busy !== ""} failure={failure} first={first} over={first !== null} onSend={(why) => void answer("decline", why)} onClose={close} />
       ) : (
         <>
           <Trouble failure={failure} first={null} />
@@ -66,9 +66,9 @@ export function AccessRow(props: RowProps) {
 }
 
 function sayAnswer(decision: AccessAnswer["decision"], who: string, why: boolean): string {
-  if (decision === "decline") return `You declined. ${who} was told${why ? ", with your reason" : ""}.`;
-  if (decision === "grant") return `${who} was told that they have it now.`;
-  return `${who} can ${decision === "editor" ? "change" : "look at"} it now, and was told.`;
+  if (decision === "decline") return `Declined. ${who} was notified${why ? " with your reason" : ""}.`;
+  if (decision === "grant") return `${who} was notified that access was granted.`;
+  return `${who} can now ${decision === "editor" ? "edit" : "view"} it and was notified.`;
 }
 
 /** What was asked for is the one press that stands out. */
@@ -79,7 +79,7 @@ function Let({ r, busy, onAnswer }: { r: AccessRequest; busy: string; onAnswer: 
   const button = (decision: "viewer" | "editor", label: string) => (
     <Button type="button" variant={asked === decision ? "default" : "outline"} busy={busy === decision && "Saving…"} disabled={busy !== ""} onClick={() => onAnswer(decision)}>{label}</Button>
   );
-  return <>{button("viewer", "Let them look")}{edits && button("editor", "Let them change it")}</>;
+  return <>{button("viewer", "Allow viewing")}{edits && button("editor", "Allow editing")}</>;
 }
 
 /** A part of the portal comes with a persona, which is given on the person's own page. */
@@ -87,10 +87,10 @@ function Persona({ r, name, busy, onAnswer, onNavigate }: { r: AccessRequest; na
   const at = `/admin/users/${encodeURIComponent(r.requester_email)}`;
   return (
     <>
-      <Small>Change what {name} may use first. Then tell them here.</Small>
+      <Small>Update the access of {name} first, then confirm here to notify them.</Small>
       <span className="w-full max-md:hidden" />
-      <Button asChild><a href={inBase(at)} onClick={openHere(() => onNavigate(at))}>Open their access</a></Button>
-      <Button type="button" variant="outline" busy={busy === "grant" && "Saving…"} disabled={busy !== ""} onClick={onAnswer}>Tell them they have it</Button>
+      <Button asChild><a href={inBase(at)} onClick={openHere(() => onNavigate(at))}>Open user</a></Button>
+      <Button type="button" variant="outline" busy={busy === "grant" && "Saving…"} disabled={busy !== ""} onClick={onAnswer}>Confirm access granted</Button>
     </>
   );
 }
@@ -100,7 +100,7 @@ type Asked = RequestPage["request"] & Pick<RequestPage, "asks" | "type" | "facts
 
 const sayDone = (page: RequestPage, who: string) => {
   const outcome = page.words.outcome ? ` ${page.words.outcome}` : "";
-  return page.status === "approved" ? `You approved it. ${who} was told.${outcome}` : `You declined. ${who} was told, with your reason.`;
+  return page.status === "approved" ? `Approved. ${who} was notified.${outcome}` : `Declined. ${who} was notified with your reason.`;
 };
 
 // Another time is chosen on the request's own page.
@@ -134,16 +134,16 @@ export function ApprovalRow(props: RowProps) {
   };
   const named = (r.approvers ?? []).map((a) => a.toLowerCase());
   if (open === "decline") {
-    return <WriteBox label={`Tell ${name} why`} help="They read it. Say what would have to change." missing="Say why, so that it can be done better next time." max={2000} send="Decline" sending="Declining…" destructive busy={busy !== ""} failure={failure} first={first} over={first !== null} onSend={(why) => void answer("decline", why)} onClose={close} />;
+    return <WriteBox label={`Reason (sent to ${name})`} help="Sent to the person who asked. Say what should change." missing="Enter a reason." max={2000} send="Decline" sending="Declining…" destructive busy={busy !== ""} failure={failure} first={first} over={first !== null} onSend={(why) => void answer("decline", why)} onClose={close} />;
   }
   return (
     <>
-      <Why who={who} agent={Boolean(r.by_agent)}>asks you to approve this.{!named.includes(me) && " You can decide because you are an administrator."}</Why>
+      <Why who={who} agent={Boolean(r.by_agent)}>requests your approval.{!named.includes(me) && " You can decide this as an administrator."}</Why>
       {r.reason && <Words text={r.reason} />}
       {open === "see" && <What {...props} r={r} others={named.filter((a) => a !== me)} />}
       <Trouble failure={failure} first={null} />
       <Actions>
-        {open === "" ? <Button type="button" onClick={() => show("see")}>See what it does</Button> : <Decide blocked={Boolean(r.words.blocked)} busy={busy} onApprove={() => void answer("approve")} onDecline={() => show("decline")} />}
+        {open === "" ? <Button type="button" onClick={() => show("see")}>Preview</Button> : <Decide blocked={Boolean(r.words.blocked)} busy={busy} onApprove={() => void answer("approve")} onDecline={() => show("decline")} />}
         {open === "see" && <Whole id={entry.id} onNavigate={props.onNavigate} />}
       </Actions>
     </>
@@ -161,14 +161,14 @@ function Decide({ blocked, busy, onApprove, onDecline }: { blocked: boolean; bus
 
 function Whole({ id, onNavigate }: { id: string; onNavigate: (path: string) => void }) {
   const at = `/approvals/${encodeURIComponent(id)}`;
-  return <Button asChild variant="link"><a href={inBase(at)} onClick={openHere(() => onNavigate(at))}>Open the whole request</a></Button>;
+  return <Button asChild variant="link"><a href={inBase(at)} onClick={openHere(() => onNavigate(at))}>View details</a></Button>;
 }
 
 function sayOthers(others: string[], nameOf: RowProps["nameOf"]): string {
-  if (others.length === 0) return "Any administrator can decide it too. The first answer counts.";
+  if (others.length === 0) return "Any administrator can also decide. The first decision applies.";
   const names = others.slice(0, 2).map(nameOf);
   const rest = others.length - names.length;
-  return `${names.join(rest ? ", " : " and ")}${rest ? ` and ${rest} more` : ""} can decide it too. The first answer counts.`;
+  return `${names.join(rest ? ", " : " and ")}${rest ? ` and ${rest} more` : ""} can also decide. The first decision applies.`;
 }
 
 /** What a yes does, and what cannot be taken back. */
@@ -176,9 +176,9 @@ function What({ r, others, nameOf }: RowProps & { r: Asked; others: string[] }) 
   const { approve, warning, blocked } = r.words;
   return (
     <div className="grid gap-1.5 rounded-md bg-muted p-3">
-      {blocked ? <Note tone="warn" title={blocked}>There is nothing left to approve, so it can only be declined.</Note> : approve.map((s) => <p key={s}>{sayUntil(s)}</p>)}
+      {blocked ? <Note tone="warn" title={blocked}>The item no longer exists, so you can only decline this request.</Note> : approve.map((s) => <p key={s}>{sayUntil(s)}</p>)}
       {warning && !blocked && <Note tone="warn">{warning}</Note>}
-      <Small>{sayOthers(others, nameOf)}{r.expires_at && ` It ends ${sayWhen(new Date(r.expires_at))}.`}{!blocked && " An approval cannot be undone."}</Small>
+      <Small>{sayOthers(others, nameOf)}{r.expires_at && ` The approval expires ${sayWhen(new Date(r.expires_at))}.`}{!blocked && " An approval cannot be undone."}</Small>
     </div>
   );
 }

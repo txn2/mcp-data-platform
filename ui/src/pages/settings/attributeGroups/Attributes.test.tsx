@@ -29,22 +29,22 @@ async function choose(more: string, item: string) {
 
 describe("a group of attributes", () => {
   it("that is in use cannot be deleted, and the page says where it is used", async () => {
-    await choose(`More for ${USED}`, "Delete…");
+    await choose(`More actions for ${USED}`, "Delete…");
     const said = await screen.findByRole("dialog", { name: `${USED} is in use` });
     expect(said.textContent).toContain("filled in on");
-    expect(within(said).queryByRole("button", { name: "Delete the group" })).toBeNull();
+    expect(within(said).queryByRole("button", { name: "Delete group" })).toBeNull();
     expect(changes()).toEqual([]);
   });
 
   it("that nobody uses is deleted after a question", async () => {
-    fireEvent.click(screen.getAllByRole("button", { name: "Add a group" })[0]!);
-    const sheet = await screen.findByRole("dialog", { name: "Add a group" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Add group" })[0]!);
+    const sheet = await screen.findByRole("dialog", { name: "Add group" });
     fireEvent.change(within(sheet).getByRole("textbox", { name: /^Name/ }), { target: { value: "Trade fair" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "Add" }));
     await screen.findByRole("region", { name: "Trade fair" }, WAIT);
 
-    await choose("More for Trade fair", "Delete…");
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete Trade fair?" })).getByRole("button", { name: "Delete the group" }));
+    await choose("More actions for Trade fair", "Delete…");
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete Trade fair?" })).getByRole("button", { name: "Delete group" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Trade fair" })).toBeNull(), WAIT);
     expect(changes().map((r) => r.method)).toEqual(["POST", "DELETE"]);
   });

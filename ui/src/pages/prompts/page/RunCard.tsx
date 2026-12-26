@@ -18,9 +18,9 @@ export function RunCard({ prompt }: { prompt: PromptRow }) {
   const sentence = sentenceOf(prompt, given);
   const lacks = values.some((v) => v.required && !given[v.name]?.trim());
   return (
-    <SectionCard title="Run it in a chat">
+    <SectionCard title="Run in a chat">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        <p>{values.length > 0 ? "Fill in what the prompt needs, then copy the sentence into the chat with your AI assistant." : "Copy this sentence into the chat with your AI assistant."}</p>
+        <p>{values.length > 0 ? "Fill in the values, then copy the instruction into a chat with your assistant." : "Copy the instruction into a chat with your assistant."}</p>
         {values.length > 0 && (
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {(all ? values : values.slice(0, FEW)).map((v) => <Value key={v.name} value={v} given={given[v.name] ?? ""} onGive={(text) => setGiven({ ...given, [v.name]: text })} />)}
@@ -29,9 +29,9 @@ export function RunCard({ prompt }: { prompt: PromptRow }) {
         {values.length > FEW && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${values.length} values`}</Button>}
         <div role="status" className="grid gap-1 rounded-md border bg-muted px-3 py-2.5">
           <p className="font-medium wrap-anywhere">{sentence}</p>
-          {lacks && <p className="text-muted-foreground">Your assistant asks for what is still in &lt; &gt;.</p>}
+          {lacks && <p className="text-muted-foreground">Your assistant will ask for values shown in &lt; &gt;.</p>}
         </div>
-        <Button type="button" className="justify-self-start max-md:w-full" onClick={() => copyText(sentence, "The sentence", COPIED)}><Copy aria-hidden />Copy the sentence</Button>
+        <Button type="button" className="justify-self-start max-md:w-full" onClick={() => copyText(sentence, "The instruction", COPIED)}><Copy aria-hidden />Copy instruction</Button>
       </div>
     </SectionCard>
   );

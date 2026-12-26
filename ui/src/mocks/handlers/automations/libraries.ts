@@ -56,7 +56,7 @@ export const libraryHandlers = [
     const source = sourceOf(a).replace(new RegExp(`(lib:${name}@)\\d+`), `$1${version}`);
     saveSource(a, source);
     record(a, ["code"], { source, change_summary: summary || `It uses version ${version} of ${name}.` });
-    return HttpResponse.json({ applied: true, version: a.version, message: "Saved, and this version is what runs now." });
+    return HttpResponse.json({ applied: true, version: a.version, message: "Saved. This version is now in use." });
   })),
   http.get(`${PORTAL}/scripts/:id/used-by/list`, forOne((a, request) => {
     const users = usersOf(a);

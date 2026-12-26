@@ -32,7 +32,7 @@ function State({ library: l }: { library: UsedLibrary }) {
 
 function sayProblem({ problem, vendor, version }: UsedLibrary, library: boolean): string {
   switch (problem) {
-    case "missing": return `This library does not exist any more. The ${library ? "library" : "automation"} cannot run until its code does without it.`;
+    case "missing": return `This library no longer exists. The ${library ? "library" : "automation"} cannot run until its code no longer uses it.`;
     case "not_trusted": return `It keeps using version ${sayCount(version)}. A newer version can be used when a connection to ${vendor ?? "the vendor"} is trusted again.`;
     case "hidden": return "You cannot open this library, so newer versions are not shown.";
     default: return "";
@@ -105,7 +105,7 @@ function List({ one, list }: { one: One; list: UsedLibrary[] }) {
   const sorted = [...list].sort((a, b) => Number(newerOf(b).length > 0) - Number(newerOf(a).length > 0));
   return (
     <>
-      <p><b className="font-semibold">{sayAll(list)}</b>{list.some(canMove) && ` ${row.library ? "This library" : "The automation"} stays with the version it uses until someone changes that.`}</p>
+      <p><b className="font-semibold">{sayAll(list)}</b>{list.some(canMove) && ` ${row.library ? "This library" : "The automation"} keeps using this version until someone changes it.`}</p>
       {one.writes && hasDraft(id, full.source) && <Note title="Source has changes that are not saved.">This list is about the saved code.</Note>}
       <Few items={sorted} most={LISTED}>{(shown) => <ul>{shown.map((l) => <Row key={`${l.name}@${l.version}`} library={l} one={one} nameOf={nameOf} onUse={() => setUsing(l)} />)}</ul>}</Few>
       {using && <UseVersion one={one} library={using} nameOf={nameOf} onClose={() => setUsing(null)} />}

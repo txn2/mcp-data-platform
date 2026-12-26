@@ -23,12 +23,12 @@ export function AccountCard({ user, onNavigate }: { user: UserProfile; onNavigat
       <Facts>
         <Fact label="Email">
           {email || <span className="text-muted-foreground">None</span>}
-          {email && <div><Button type="button" variant="link" className="px-0" onClick={() => onNavigate("/settings")}>Addresses and emails</Button></div>}
+          {email && <div><Button type="button" variant="link" className="px-0" onClick={() => onNavigate("/settings")}>Email settings</Button></div>}
         </Fact>
         <Fact label="Signed in">{SIGNED_IN[signedIn]}</Fact>
-        {user.is_admin && <Fact label="Administrator">Yes. You can change the settings of the portal.</Fact>}
+        {user.is_admin && <Fact label="Administrator">Yes</Fact>}
       </Facts>
-      <Button type="button" variant="link" className="mt-1 px-0" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Hide the details for support" : "Show the details for support"}</Button>
+      <Button type="button" variant="link" className="mt-1 px-0" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Hide support details" : "Show support details"}</Button>
       {more && (
         <Facts>
           <Fact label="User ID"><CopyId id={user.user_id} what="your user ID" whole /></Fact>

@@ -30,4 +30,4 @@ export function sayUse(use: ConnectionUse): string {
 }
 
 /** "and 2 prompts of other people that you cannot see" */
-export const sayHidden = ({ hidden }: ConnectionUses): string => (hidden > 0 ? `${plural(hidden, "prompt")} of other people, which you cannot see` : "");
+export const sayHidden = ({ hidden }: ConnectionUses): string => (hidden > 0 ? `${plural(hidden, "prompt")} of other people` : "");

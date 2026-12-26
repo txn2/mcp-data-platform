@@ -237,7 +237,7 @@ func (n standing) toOpen(r *Request) bool {
 
 // errNothingToDo refuses to carry out a request that waits, was declined, or
 // no longer fits the site.
-var errNothingToDo = &sitesvc.RefusedError{Msg: "This request can no longer be carried out. It is not approved, or the site was changed since. Ask again if the change is still wanted."}
+var errNothingToDo = &sitesvc.RefusedError{Msg: "This request is no longer valid because the site has been changed or the request was not approved. Send a new request if needed."}
 
 // CarryOut makes the change an approved request asked for, by the rules the
 // change itself has: the request says only what to do.
@@ -396,7 +396,7 @@ func (s *Service) Hide(ctx context.Context, st *site.Site, email, id string, hid
 		return err
 	}
 	if !slices.ContainsFunc(list, func(r Request) bool { return r.ID == id && r.Status == approval.StatusDenied }) {
-		return &sitesvc.RefusedError{Msg: "Only a declined request can be hidden."}
+		return &sitesvc.RefusedError{Msg: "Only declined requests can be hidden."}
 	}
 	q := `DELETE FROM site_requests_hidden WHERE site_id = $1 AND email = $2 AND request_id = $3`
 	if hide {

@@ -25,7 +25,7 @@ export function News({ history = [], told }: { history?: WorkChange[]; told: Omi
   return (
     <div role="status" className="flex items-center gap-2 rounded-md bg-link-surface px-3 py-1.5">
       <Info aria-hidden className="size-4 shrink-0 text-link" />
-      <span className="min-w-0 flex-1 wrap-anywhere"><b className="font-semibold">{names[last.actor.toLowerCase()] || last.actor}</b> {said} <When at={last.at} />{theirs.length > 1 && `, and ${theirs.length - 1} more ${theirs.length === 2 ? "change" : "changes"}`}. The page shows it already.</span>
+      <span className="min-w-0 flex-1 wrap-anywhere"><b className="font-semibold">{names[last.actor.toLowerCase()] || last.actor}</b> {said} <When at={last.at} />{theirs.length > 1 && `, and ${theirs.length - 1} more ${theirs.length === 2 ? "change" : "changes"}`}. The page is up to date.</span>
       <Button type="button" variant="ghost" onClick={() => setSince(newest(history))}>OK</Button>
     </div>
   );

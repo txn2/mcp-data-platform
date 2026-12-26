@@ -100,9 +100,9 @@ export interface UploadAreaProps {
 }
 
 function dropWords({ small, folders, rules }: UploadAreaProps): string {
-  if (small) return "Add more: drop them here, or";
-  if (rules.maxCount === 1) return "Drop a file here, or";
-  return folders ? "Drop files or a folder here, or" : "Drop files here, or";
+  if (small) return "Add more files: drag them here, or";
+  if (rules.maxCount === 1) return "Drag a file here, or";
+  return folders ? "Drag files or a folder here, or" : "Drag files here, or";
 }
 
 /** The ways to choose files. A phone has no pointer to drop them with. */
@@ -117,8 +117,8 @@ function Ways({ rules, onFiles, folders, camera, phone }: UploadAreaProps & { ph
           <PickFiles onFiles={onFiles} accept="image/*" many={!one}><Image aria-hidden />Choose photos</PickFiles>
         </>
       )}
-      <PickFiles onFiles={onFiles} accept={accept} many={!one} focus="choose">{one ? "Choose a file" : "Choose files"}</PickFiles>
-      {folders && !phone && <PickFiles onFiles={onFiles} folder variant="link">Choose a folder</PickFiles>}
+      <PickFiles onFiles={onFiles} accept={accept} many={!one} focus="choose">{one ? "Select a file" : "Select files"}</PickFiles>
+      {folders && !phone && <PickFiles onFiles={onFiles} folder variant="link">Select a folder</PickFiles>}
     </span>
   );
 }
@@ -131,7 +131,7 @@ export function UploadArea(props: UploadAreaProps) {
     <div data-slot="upload-area" className={cn("grid gap-2 rounded-md border border-dashed border-input text-center text-soft-foreground", small ? "justify-items-start px-3 py-2" : "justify-items-center px-3.5 py-5.5", over && "border-primary bg-selected text-foreground")}>
       {!small && <UploadIcon className="size-6" aria-hidden />}
       {over
-        ? <b role="status" className="py-1.5">Let go to add them</b>
+        ? <b role="status" className="py-1.5">Drop to add</b>
         : <div className="flex flex-wrap items-center justify-center gap-2">{!phone && <b className="text-foreground">{dropWords(props)}</b>}<Ways {...props} phone={phone} /></div>}
       {!small && <p className="text-muted-foreground">{sayRules(rules)}</p>}
     </div>

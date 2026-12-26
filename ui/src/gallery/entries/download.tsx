@@ -40,8 +40,8 @@ const TRIES: { label: string; run: DownloadJob; kind?: DownloadKind }[] = [
   { label: "Saved", run: job(null) },
   { label: "Size not known", run: job(null, { known: false }) },
   { label: "Parts missing", run: job({ missing: FIFTY }) },
-  { label: "Server error", run: job({ why: "Something went wrong on our side. Try again in a minute. If it keeps happening, tell an administrator." }) },
-  { label: "No connection", run: job({ why: "Your connection dropped. Check that you are online, then try again.", lost: true }) },
+  { label: "Server error", run: job({ why: "Something went wrong. Try again in a minute. If the problem continues, contact an administrator." }) },
+  { label: "No connection", run: job({ why: "The connection was lost. Check your connection and try again.", lost: true }) },
   { label: "Too many", run: job({ why: "", wait: 5 }) },
 ];
 
@@ -94,13 +94,13 @@ export const download: GalleryEntry = {
     { name: "The original file", show: () => <Still kind="original" name="Weekly sales by store.jsx" saved={{ bytes: 8200, missing: [] }} /> },
     { name: "One part missing", show: () => <Still saved={{ bytes: 4.2 * MB, missing: PARTS.slice(0, 1) }} /> },
     { name: "50 parts missing", show: () => <Still saved={{ bytes: 31.8 * MB, missing: FIFTY }} /> },
-    { name: "Server error", show: () => <Still failure="Something went wrong on our side. Try again in a minute. If it keeps happening, tell an administrator." /> },
-    { name: "No connection", show: () => <Still lost failure="Your connection dropped. Check that you are online, then try again." /> },
+    { name: "Server error", show: () => <Still failure="Something went wrong. Try again in a minute. If the problem continues, contact an administrator." /> },
+    { name: "No connection", show: () => <Still lost failure="The connection was lost. Check your connection and try again." /> },
     { name: "Before it starts", show: () => (
       <>
         <Ask label="Live data" unmade={{ because: "platform-data", reasons: ["it calls an endpoint, which answers it only from the platform"] }} />
         <Ask label="Too large" unmade={{ because: "too-large", reasons: [] }} />
-        <Ask label="Could not be made" unmade={{ because: "build", reasons: ['imports "lodash", which is not one of the libraries a page may use'] }} />
+        <Ask label="Creation failed" unmade={{ because: "build", reasons: ['imports "lodash", which is not one of the libraries a page may use'] }} />
       </>
     ) },
   ],

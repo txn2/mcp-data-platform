@@ -74,8 +74,8 @@ function sessionPlace({ admin, mine }: AssetThing, session?: string): string {
   return mine ? mySessionPath(session) : "";
 }
 
-const NONE = "No queries were recorded for this asset. The content was written or uploaded, so ask the owner where the numbers come from.";
-const SOME = "The queries and requests that produced this asset, newest version first.";
+const NONE = "No queries were recorded for this asset. Contact the owner for information about its data.";
+const SOME = "Queries and requests used to create this asset, latest version first.";
 
 function Sources({ thing, onNavigate }: { thing: AssetThing; onNavigate: Navigate }) {
   const { shown, some, left, more, rest } = useSources(thing);
@@ -95,11 +95,11 @@ function Sources({ thing, onNavigate }: { thing: AssetThing; onNavigate: Navigat
 function OneVersion({ of: { version, at, calls, cut }, can, onOpen }: { of: VersionCalls; can: boolean; onOpen: (one: OneCall) => void }) {
   return (
     <div className="grid gap-0.5">
-      <h3 className="font-semibold">{version === undefined ? "Before versions were kept" : can ? `Version ${version}` : "The current version"} {at && <span className="font-normal text-muted-foreground"><When at={at} /></span>}</h3>
-      {calls.length === 0 ? <p className="text-muted-foreground">No queries. Only the text or the layout was changed.</p> : (
+      <h3 className="font-semibold">{version === undefined ? "Before version history" : can ? `Version ${version}` : "The current version"} {at && <span className="font-normal text-muted-foreground"><When at={at} /></span>}</h3>
+      {calls.length === 0 ? <p className="text-muted-foreground">No queries. Only text or layout was changed.</p> : (
         <Few of={calls} most={4} keyOf={(c) => c.key} label={version === undefined ? "Queries and requests" : `Queries and requests of version ${version}`}>{(c) => <CallLine one={c} onOpen={() => onOpen(c)} />}</Few>
       )}
-      {cut && <p className="text-muted-foreground">More were made than are kept.</p>}
+      {cut && <p className="text-muted-foreground">Only the most recent ones are kept.</p>}
     </div>
   );
 }
@@ -124,19 +124,19 @@ function Live({ id, open }: { id: string; open: boolean }) {
   if (live.length === 0) return null;
   const names = live.filter((r) => r.target_kind === "endpoint").map((r) => r.display_name || r.target_id);
   return (
-    <FactCard title="Data loaded when the page opens">
+    <FactCard title="Live data">
       <ul className="divide-y">
         {live.map((r) => (
           <li key={r.target_id} className="flex items-start gap-2 py-1.5">
             <Zap aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 wrap-anywhere">
               {r.display_name || r.target_id}
-              <p className="text-xs text-muted-foreground">{r.target_kind === "form" ? "Form. What people send with it is kept" : "Endpoint. It runs with the permissions of the person who wrote it"}</p>
+              <p className="text-xs text-muted-foreground">{r.target_kind === "form" ? "Form. Submitted data is stored" : "Endpoint. Runs with the permissions of its author"}</p>
             </div>
           </li>
         ))}
       </ul>
-      {open && names.length > 0 && <Note tone="warn" title={`People who open the public link do not see data from ${names.join(", ")}.`}>{names.length === 1 ? "It answers" : "They answer"} only people who are signed in.</Note>}
+      {open && names.length > 0 && <Note tone="warn" title={`Visitors with the public link do not see data from ${names.join(", ")}.`}>{names.length === 1 ? "It answers" : "They answer"} only people who are signed in.</Note>}
     </FactCard>
   );
 }

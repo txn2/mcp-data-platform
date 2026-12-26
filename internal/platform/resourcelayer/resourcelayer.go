@@ -1,7 +1,7 @@
 // Package resourcelayer assembles the managed-resources layer behind one Handle:
 // the Postgres-backed resource store for human-uploaded reference material, the
-// S3 blob client that holds the file bytes, and the MCP-server registration that
-// makes each resource visible in the SDK's native resources/list.
+// S3 blob client that holds the file bytes, and the notice that tells the
+// connected sessions their list of resources changed.
 //
 // Construction takes explicit inputs — a *sql.DB and the resolved
 // managed-resources config (the S3 connection name, bucket, URI scheme, and the
@@ -12,11 +12,9 @@
 // caller and passed in.
 //
 // The MCP server is NOT captured at construction: the store must exist before
-// the caller wires the resources/read middleware, but the server is created
-// later in the caller's setup, so Register / Unregister / LoadAll take the
-// *mcp.Server per call (the caller passes the server it owns at the moment it
-// registers, after the server exists). A snapshot at construction would freeze a
-// nil server and silently skip every registration.
+// the caller wires the resources/list and resources/read middleware, but the
+// server is created later in the caller's setup, so Changed takes the
+// *mcp.Server per call.
 //
 // New returns (nil, nil) when db is nil: managed resources need a database, so a
 // no-DB deployment gets the nil Handle and every accessor and mutation degrades
@@ -31,13 +29,11 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"net/url"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	s3client "github.com/txn2/mcp-s3/pkg/client"
 
 	"github.com/txn2/mcp-data-platform/internal/docread"
-	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pdftext"
 	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceindex"
@@ -51,9 +47,6 @@ import (
 // cfgKeyInstances is the config map key for toolkit instances, matched when
 // resolving the default S3 instance for blob storage.
 const cfgKeyInstances = "instances"
-
-// logKeyCount is the slog key for item counts in log messages.
-const logKeyCount = "count"
 
 // Config carries the resolved managed-resources values the owner needs to
 // assemble the layer. The caller translates its own config into this shape so
@@ -78,10 +71,9 @@ type Config struct {
 
 // Handle owns the assembled managed-resources layer: the resource store and the
 // S3 blob client. Store and S3Client expose the two backends the caller hands to
-// its REST resources API; Register / Unregister / LoadAll take the *mcp.Server
-// per call (the caller owns it and passes it once the server exists) and are the
-// SDK-registration seams wired as the create/delete callbacks and called once at
-// startup. All methods are nil-safe, so a no-DB deployment (nil Handle) degrades
+// its REST resources API; Changed takes the *mcp.Server per call (the caller owns
+// it and passes it once the server exists) and is called when a file is filed or
+// deleted. All methods are nil-safe, so a no-DB deployment (nil Handle) degrades
 // cleanly.
 type Handle struct {
 	store        resource.Store
@@ -123,9 +115,7 @@ func (h *Handle) SetListChangedNotifier(n ListChangedNotifier) {
 	h.listChanged = n
 }
 
-// NotifyListChanged fires the bound notifier, if any. The caller invokes it from
-// the runtime create/delete paths (not from LoadAll at startup, before any
-// client connects). Nil-safe on a nil Handle or an unbound notifier.
+// NotifyListChanged fires the bound notifier, if any. Nil-safe on a nil Handle or an unbound notifier.
 func (h *Handle) NotifyListChanged() {
 	if h == nil || h.listChanged == nil {
 		return
@@ -349,84 +339,29 @@ func (h *Handle) URIScheme() string {
 	return h.uriScheme
 }
 
-// maxLoggedURI bounds a resource address in a log line: it can carry a name an
-// outside sender chose, of any length.
-const maxLoggedURI = 200
+// Changed tells clients that the list of resources changed: those of every
+// replica through the bound notifier, and the sessions of server, a client over
+// stdio among them, through the SDK. No-op on a nil Handle.
+func (h *Handle) Changed(server *mcp.Server) {
+	if h == nil {
+		return
+	}
+	if server != nil {
+		announce(server)
+	}
+	h.NotifyListChanged()
+}
 
-// Register registers a managed resource with the given MCP server so it appears
-// in the SDK's native resource list and triggers notifications/resources/list_changed.
-// The SDK handler is a fallback only — the resources middleware intercepts
-// resources/read with auth and the S3 fetch, and lets a read it does not serve
-// through to it. No-op on a nil Handle, a nil server, or a nil resource.
-func (h *Handle) Register(server *mcp.Server, res *resource.Resource) {
-	if h == nil || server == nil || res == nil {
-		slog.Debug("resourcelayer.Register: skipping",
-			"handle_nil", h == nil, "server_nil", server == nil, "res_nil", res == nil)
-		return
-	}
-	// A URI the SDK would refuse must not reach AddResource: it panics there, in
-	// the goroutine that filed the resource, which exits the whole replica
-	// (#3119). The address can carry a name an outside sender chose (a mailbox
-	// attachment), so a resource stored under one is left out of the SDK's
-	// native list instead; the resources middleware still serves it by URI.
-	// Contributed in #3120.
-	if _, err := url.Parse(res.URI); err != nil {
-		slog.Warn("resourcelayer.Register: skipping a resource whose URI the SDK would refuse",
-			"uri", logsan.Excerpt(res.URI, maxLoggedURI))
-		return
-	}
-	slog.Debug("resourcelayer.Register: registering with SDK",
-		"uri", logsan.Excerpt(res.URI, maxLoggedURI), "name", logsan.Excerpt(res.DisplayName, maxLoggedURI))
-	server.AddResource(&mcp.Resource{
-		URI:         res.URI,
-		Name:        res.DisplayName,
-		Description: res.Description,
-		MIMEType:    res.MIMEType,
-	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		// The middleware serves every read it can decide. One that reaches
-		// here is of a file that is gone or that the caller may not open, and
-		// it is answered as an address with nothing at it is: that the file is
-		// registered is not the caller's to learn (#3191).
+// ListChangedURI is what announce adds to a server and takes away at once. No
+// list shows it.
+const ListChangedURI = "listchanged://resources"
+
+// announce sends the notification to every session of server. The SDK sends it
+// only when a server's own resources change, and the managed ones are not
+// registered with it: they are read from the store (#3615).
+func announce(server *mcp.Server) {
+	server.AddResource(&mcp.Resource{URI: ListChangedURI, Name: "list changed"}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return nil, mcp.ResourceNotFoundError(req.Params.URI)
 	})
-}
-
-// Unregister removes a managed resource from the given MCP server's resource
-// list, triggering notifications/resources/list_changed. No-op on a nil Handle
-// or a nil server.
-func (h *Handle) Unregister(server *mcp.Server, uri string) {
-	if h == nil || server == nil {
-		slog.Debug("resourcelayer.Unregister: skipping, no server")
-		return
-	}
-	slog.Debug("resourcelayer.Unregister: removing from SDK", "uri", uri)
-	server.RemoveResources(uri)
-}
-
-// LoadAll registers every existing global managed resource from the store with
-// the given MCP server so they are visible on the first resources/list call.
-// Called once at startup. No-op on a nil Handle, a nil store, or a nil server.
-func (h *Handle) LoadAll(server *mcp.Server) {
-	if h == nil || h.store == nil {
-		slog.Debug("resourcelayer.LoadAll: no resource store, skipping")
-		return
-	}
-	if server == nil {
-		slog.Debug("resourcelayer.LoadAll: no MCP server, skipping")
-		return
-	}
-	resources, _, err := h.store.List(context.Background(), resource.Filter{
-		Scopes: []resource.ScopeFilter{{Scope: resource.ScopeGlobal}},
-		Limit:  1000,
-	})
-	if err != nil {
-		slog.Warn("managed resources: failed to load existing resources", "error", err)
-		return
-	}
-	for i := range resources {
-		h.Register(server, &resources[i])
-	}
-	if len(resources) > 0 {
-		slog.Info("managed resources: registered existing resources", logKeyCount, len(resources))
-	}
+	server.RemoveResources(ListChangedURI)
 }

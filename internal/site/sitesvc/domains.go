@@ -252,7 +252,7 @@ func (s *Service) roomForDomain(ctx context.Context, st *site.Site) error {
 		return err
 	}
 	if len(has) >= site.MaxDomains {
-		return refused("The site %q has %d domains, the most a site can have. Remove one first.", st.Name, len(has))
+		return refused("The site %q has %d domains, which is the limit. Remove one first.", st.Name, len(has))
 	}
 	return nil
 }

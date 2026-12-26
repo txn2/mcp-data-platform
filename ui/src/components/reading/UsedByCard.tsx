@@ -41,14 +41,14 @@ interface Props {
 /** Everything that would lose something with this one, a kind at a time. */
 export function UsedByCard({ noun, read, about, onNavigate }: Props) {
   if (read.isError) {
-    return <FactCard title="Used by"><NotLoaded small what="This list" still={`Check it before you delete the ${noun}.`} onRetry={() => void read.refetch()} /></FactCard>;
+    return <FactCard title="Used by"><NotLoaded small what="This list" onRetry={() => void read.refetch()} /></FactCard>;
   }
   if (!read.data) return <FactCard title="Used by"><LoadingRows rows={3} /></FactCard>;
   const { data, total, hidden } = read.data.used_by;
   const kinds = [...Object.keys(KINDS), ...new Set(data.map((d) => d.kind).filter((k) => !(k in KINDS)))].filter((k) => data.some((d) => d.kind === k));
   return (
     <FactCard title="Used by" count={total}>
-      {data.length === 0 && <p className="text-muted-foreground">{hidden > 0 ? "Nothing that you can open uses it." : `This ${noun} is not used anywhere.`}</p>}
+      {data.length === 0 && <p className="text-muted-foreground">{hidden > 0 ? "Not used by any item you have access to." : `This ${noun} is not used anywhere.`}</p>}
       {data.length > 0 && about && <p className="text-muted-foreground">{about}</p>}
       {kinds.map((kind) => (
         <div key={kind} className="grid gap-0.5">
@@ -58,7 +58,7 @@ export function UsedByCard({ noun, read, about, onNavigate }: Props) {
           </Few>
         </div>
       ))}
-      {hidden > 0 && <p className="text-muted-foreground">{plural(hidden, "more item", "more items")} that you cannot open {hidden === 1 ? "uses" : "use"} it. {hidden === 1 ? "Its owner is" : "Their owners are"} told when it is deleted.</p>}
+      {hidden > 0 && <p className="text-muted-foreground">{plural(hidden, "more item", "more items")} you do not have access to {hidden === 1 ? "uses" : "use"} it. {hidden === 1 ? "Its owner is" : "Their owners are"} notified when it is deleted.</p>}
     </FactCard>
   );
 }

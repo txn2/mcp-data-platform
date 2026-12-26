@@ -14,7 +14,7 @@ async function open(page: Page) {
 
 test("a request that waits opens where it is answered, by keyboard", async ({ page }) => {
   await open(page);
-  await part(page, "Waiting for you").getByRole("link", { name: /wants to change it/ }).press("Enter");
+  await part(page, "Waiting for you").getByRole("link", { name: /wants to edit it/ }).press("Enter");
   await expect(page).toHaveURL(/\/feedback\?open=access_request-ar-1#waiting$/);
   await expect(page.getByRole("heading", { level: 2, name: "Q4 Revenue Dashboard" }).first()).toBeFocused();
   await page.goBack();

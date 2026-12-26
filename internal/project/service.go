@@ -487,7 +487,7 @@ func projectName(raw string) (string, error) {
 func purposeOf(raw, was string) (string, error) {
 	purpose := strings.TrimSpace(raw)
 	if n := utf8.RuneCountInString(purpose); n > maxPurposeChars && purpose != was {
-		return "", refused(fmt.Sprintf("the purpose of a project has at most %d characters; this one has %d", maxPurposeChars, n))
+		return "", refused(fmt.Sprintf("the purpose of a project can have up to %d characters; this one has %d", maxPurposeChars, n))
 	}
 	return purpose, nil
 }
@@ -517,7 +517,7 @@ func named(actor Actor) error {
 		return refused("a project is made by a signed-in person")
 	}
 	if actor.External {
-		return notAllowed("people of an external persona do not work in projects yet")
+		return notAllowed("external accounts cannot create projects")
 	}
 	return nil
 }
@@ -641,7 +641,7 @@ func (s *Service) mayMove(ctx context.Context, actor Actor, p *Project, parent s
 // it, since another move may have been made meanwhile.
 func Fits(id string, height int, parent string, chain []string) error {
 	if slices.Contains(chain, id) {
-		return refused("a project cannot sit under itself or one of its own sub-projects")
+		return refused("a project cannot be moved under itself or one of its sub-projects")
 	}
 	if len(chain)+height > MaxDepth {
 		return refused(fmt.Sprintf("projects go %d levels deep; under %s this would be level %d", MaxDepth, parent, len(chain)+height))
@@ -732,7 +732,7 @@ func (s *Service) checkMembers(id string, list []MemberInput, by string, externa
 			return nil, err
 		}
 		if slices.ContainsFunc(out, func(o Member) bool { return o.Email == m.Email && o.Persona == m.Persona }) {
-			return nil, refused(m.Email + m.Persona + " is named twice; name everyone once")
+			return nil, refused(m.Email + m.Persona + " is in the list twice")
 		}
 		out = append(out, m)
 	}
@@ -746,7 +746,7 @@ func (s *Service) checkMember(id string, in MemberInput, by string, external fun
 		return Member{}, err
 	}
 	if m.Email != "" && external != nil && external(m.Email) {
-		return Member{}, refused("No one was added. " + m.Email + " is outside your organization, a person of an external persona, so they cannot be on a project. Take them out and add the others.")
+		return Member{}, refused("No one was added. " + m.Email + " has an external persona and cannot be added to a project. Remove them and add the others.")
 	}
 	return m, s.checkPersona(m.Persona)
 }
@@ -763,7 +763,7 @@ func (s *Service) checkPersona(name string) error {
 	case !exists:
 		return refused(fmt.Sprintf("there is no persona named %q; name a person by their email address, or a persona by its name", name))
 	case external:
-		return refused(fmt.Sprintf("%s is an external persona, whose people cannot be on a project's team yet", name))
+		return refused(fmt.Sprintf("%s is an external persona and cannot be added to a project team", name))
 	}
 	return nil
 }
@@ -811,7 +811,7 @@ func keepsALead(a *access, change []Member) error {
 // off it. The store asks again in the transaction of the change: two Leads may
 // leave at once.
 func LastLead(email, name string) error {
-	return refused(fmt.Sprintf("%s is the last named Lead of %s; make someone else Lead first", email, name))
+	return refused(fmt.Sprintf("%s is the only Lead of %s; assign another Lead first", email, name))
 }
 
 // RemoveMember removes a person or persona from the project's own team. A Lead
@@ -981,10 +981,10 @@ const maxLabelChars = 100
 func (s *Service) Relate(ctx context.Context, actor Actor, r Relation) error {
 	r.Label, r.LabelOther, r.CreatedBy = strings.TrimSpace(r.Label), strings.TrimSpace(r.LabelOther), actor.Email
 	if utf8.RuneCountInString(r.Label) > maxLabelChars || utf8.RuneCountInString(r.LabelOther) > maxLabelChars {
-		return refused(fmt.Sprintf("the words of a relation have at most %d characters", maxLabelChars))
+		return refused(fmt.Sprintf("the description of a relation can have up to %d characters", maxLabelChars))
 	}
 	if r.A == r.B {
-		return refused("a project is not related to itself")
+		return refused("a project cannot be related to itself")
 	}
 	if _, err := s.need(ctx, actor, r.A, RoleMember, "relating projects"); err != nil {
 		return err

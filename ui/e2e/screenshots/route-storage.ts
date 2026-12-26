@@ -12,7 +12,7 @@ export const storageRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       await page.getByRole("button", { name: "History of Bucket acme-portal-assets" }).click();
-      await page.getByRole("heading", { name: "How it grew" }).waitFor();
+      await page.getByRole("heading", { name: "Growth", exact: true }).waitFor();
     },
   },
   {
@@ -20,7 +20,7 @@ export const storageRoutes: ScreenshotRoute[] = [
     path: PATH,
     category: "admin",
     beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "2: Entries without their file, show them" }).click();
+      await page.getByRole("button", { name: "2: Missing files, view list" }).click();
       await page.getByRole("dialog").waitFor();
     },
   },

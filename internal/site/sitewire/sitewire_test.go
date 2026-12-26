@@ -546,7 +546,7 @@ func TestSave(t *testing.T) {
 		want         string
 	}{
 		{name: "not a DNS name", settings: siteconfig.Settings{PagesDomain: "*.example.net"}, want: "sites.pages_domain:"},
-		{name: "holding the portal", settings: siteconfig.Settings{PagesDomain: "example.com"}, want: "The portal itself is under this domain"},
+		{name: "holding the portal", settings: siteconfig.Settings{PagesDomain: "example.com"}, want: "The portal uses this domain"},
 		{name: "under the session cookie's domain", settings: siteconfig.Settings{PagesDomain: "pages.example.org"}, cookieDomain: ".example.org", want: "session cookie's domain"},
 		{
 			name: "a hostname as a Domain address", settings: siteconfig.Settings{DomainAddresses: []string{"198.51.100.20", "shop.example.com"}},

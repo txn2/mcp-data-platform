@@ -36,9 +36,9 @@ export function AdminCollectionsPage({ currentPath, onNavigate }: PageProps) {
         {...list}
         rows={rows.rows}
         total={rows.total}
-        title="Collections of everyone"
+        title="All collections"
         within="bar"
-        parts={<OwnerSwitch label="Which collections" state={state} onState={onState} all={data?.all} counts={data?.filters.owner_state} />}
+        parts={<OwnerSwitch label="Collections to show" state={state} onState={onState} all={data?.all} counts={data?.filters.owner_state} />}
         partFilter="owner_state"
         nouns={COLLECTIONS}
         icon={FolderOpen}
@@ -52,8 +52,8 @@ export function AdminCollectionsPage({ currentPath, onNavigate }: PageProps) {
         pictures
         selection={rows.selection}
         notes={<>{rows.left}<RemovedFilters removed={removed} onHide={() => onState(state)} /></>}
-        emptyTitle={left ? "No collection has an owner who left" : "No collections yet"}
-        empty={left ? "When someone leaves, their collections are listed here until they get a new owner." : "A collection groups related assets. Collections that people make appear here."}
+        emptyTitle={left ? "No collections without an active owner" : "No collections yet"}
+        empty={left ? "Collections whose owner has left are listed here until they get a new owner." : "A collection groups assets so that they can be shared together."}
       />
       {rows.windows}
     </AssetsFrame>

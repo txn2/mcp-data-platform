@@ -54,7 +54,7 @@ func (h *handler) inUse(ctx context.Context, id string, users []apicatalog.Using
 	if len(all) == 1 {
 		verb, them = "uses", "it"
 	}
-	text := fmt.Sprintf("%s %s “%s”. Move %s to another version first, then you can delete it.", listed(all), verb, title, them)
+	text := fmt.Sprintf("%s %s “%s”. To delete this version, move %s to another version first.", listed(all), verb, title, them)
 	switch len(file) {
 	case 0:
 		return text
@@ -79,7 +79,7 @@ func (*handler) keptByPortal(w http.ResponseWriter, id string) bool {
 	if !apicatalog.BuiltIn(id) {
 		return false
 	}
-	httpjson.WriteError(w, http.StatusConflict, "This catalog belongs to the portal. The portal renews it at every start, so it cannot be changed.")
+	httpjson.WriteError(w, http.StatusConflict, "This is the catalog of the portal itself. It is updated automatically and cannot be changed.")
 	return true
 }
 

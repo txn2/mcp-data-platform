@@ -67,7 +67,7 @@ export interface SheetProps {
   children: React.ReactNode;
 }
 
-const LOSE: SheetQuestion = { title: "Close without saving?", text: "Your text will be lost.", leave: "Close without saving", stay: "Keep editing" };
+const LOSE: SheetQuestion = { title: "Discard your changes?", text: "Your changes will be lost.", leave: "Discard", stay: "Keep editing" };
 
 const PANEL = "z-50 flex flex-col bg-card text-foreground shadow-lg outline-none";
 const MIDDLE = "max-h-[calc(100dvh-3.5rem)] w-full rounded-md border";

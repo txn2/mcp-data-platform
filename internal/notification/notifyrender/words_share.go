@@ -17,11 +17,11 @@ const (
 
 // Words of a button, or of a link in the daily email, that several letters use.
 const (
-	openIt     = "Open it"
-	openAsset  = "Open the asset"
-	openReport = "Open the report"
-	seeIt      = "See it"
-	seeRun     = "See the run"
+	openIt     = "Open"
+	openAsset  = "Open asset"
+	openReport = "Open report"
+	seeIt      = "View"
+	seeRun     = "View run"
 )
 
 // fullStop ends a sentence that is put together.
@@ -41,11 +41,11 @@ func allows(access, kind string) string {
 	many := kind == notification.KindCollection
 	switch {
 	case access == accessEditor:
-		return "You can change it."
+		return "You have edit access."
 	case access == accessViewer && many:
-		return "You can look at them, not change them."
+		return "You have view access."
 	case access == accessViewer:
-		return "You can look at it, not change it."
+		return "You have view access."
 	}
 	return ""
 }
@@ -55,11 +55,11 @@ func shareLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	with, told := "you", " with you."
 	if p.Persona != "" {
-		with, told = p.Persona, " with everyone who has the persona "+p.Persona+". You have it."
+		with, told = p.Persona, " with everyone who has the persona "+p.Persona+"."
 	}
 	first := f.full(p.Actor) + " shared this " + nouns[p.Kind] + told
 	if p.Assets > 0 {
-		first += " It has " + count(p.Assets, "asset") + "."
+		first += " It contains " + count(p.Assets, "asset") + "."
 	}
 	may := shareAllows(p)
 	if may != "" && p.Persona == "" {
@@ -70,12 +70,12 @@ func shareLetter(n notification.Notification, f facts) letter {
 		Pre: firstOf(oneLine(p.Message), may), Heading: p.ItemTitle, Paras: []para{say(first)}, Quote: p.Message, Button: openIt,
 	}
 	if p.Persona != "" {
-		l.Pre = firstOf(oneLine(p.Message), "You are one of them.")
+		l.Pre = firstOf(oneLine(p.Message), "Shared with your persona.")
 	}
 	viewed := p.Kind == notification.KindAsset || p.Kind == notification.KindCollection
 	if viewed && f.stranger(n.Recipient) {
 		l.Pre = firstOf(oneLine(p.Message), noAccountNeeded)
-		l.After = []string{noAccountNeeded + " On the page you can ask for a link that lets you in."}
+		l.After = []string{noAccountNeeded + " You can request a sign-in link on the page."}
 	}
 	return l
 }
@@ -135,23 +135,23 @@ func (r *Renderer) RenderGuestLink(l GuestLink) (*Email, error) {
 	until := timewords.Clock(l.Until, f.zone)
 	words := letter{
 		From: l.SharedBy, Subject: "Your link to " + titled(l.Item, subjectName), Heading: l.Item,
-		Pre: who + " shared it. The link works once, until " + until + ".",
+		Pre: who + " shared this with you. The link can be used once, until " + until + ".",
 		Paras: []para{
-			say(full + " shared this " + firstOf(l.Kind, "item") + " with you. This link opens it."),
-			say(bold("It works once, until "+until+","), " "+timewords.Place(f.zone)+
-				". After you have opened it, you can read it until you close the browser, 12 hours at most."),
+			say(full + " shared this " + firstOf(l.Kind, "item") + " with you."),
+			say(bold("The link can be used once, until "+until+","), " "+timewords.Place(f.zone)+
+				". After opening it, you have access until you close the browser, for up to 12 hours."),
 		},
 		Button: openIt, Link: l.URL,
-		After: []string{"Too late, or used already? Press it anyway: there you can ask for a new link. " +
-			"Some mail programs open links to check them, and then the link counts as used."},
+		After: []string{"If the link has expired or was already used, open it to request a new one. " +
+			"Some email programs open links to check them, which counts as use."},
 	}
 	if l.Again {
-		words.Paras = append(words.Paras, say("You asked for more than one link. Each one works, once."))
+		words.Paras = append(words.Paras, say("You requested more than one link. Each link can be used once."))
 	}
 	return r.execute(words, closing{
-		To: l.To, StopWords: "Stop other emails from here, or turn them on again",
+		To: l.To, StopWords: "Manage other emails from this portal",
 		UnsubURL: l.StopURL,
-		Why: "You get this because someone asked for it on the page of the shared " + firstOf(l.Kind, "item") + ". " +
-			"If it was not you, do nothing. Without this email nobody else can use the link.",
+		Why: "You are receiving this email because a link was requested for the shared " + firstOf(l.Kind, "item") + ". " +
+			"If you did not request it, you can ignore this email.",
 	})
 }

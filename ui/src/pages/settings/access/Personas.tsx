@@ -16,13 +16,13 @@ import { useSection } from "../section/useSection";
 import { peopleFound, rulePlan, sayAffected, sayHeld, type RuleForm } from "./personaRule";
 
 const RULES: { value: Combine; label: string; help: string }[] = [
-  { value: "priority", label: "Only the persona with the highest priority", help: "Priya has the roles for Data engineer (priority 80) and Analyst (priority 20). Priya works as a Data engineer only." },
-  { value: "all", label: "All of them together", help: "Priya works as both. Something is allowed when one of the two personas allows it, even if the other one forbids it. With a persona for people outside your company, a person has only that one." },
+  { value: "priority", label: "Use only the persona with the highest priority", help: "Example: Priya’s roles give her Data engineer (priority 80) and Analyst (priority 20). She gets Data engineer only." },
+  { value: "all", label: "Combine all personas", help: "Example: Priya gets both. An action is allowed if either persona allows it, even if the other one denies it. A person with a persona for people outside your company gets only that one." },
 ];
 
 const SAME = [
-  { id: "given", title: "Personas that an administrator gave a person on the page Users are always added." },
-  { id: "none", title: "People who are set to “No access” stay without access." },
+  { id: "given", title: "Personas that an administrator assigned on the Users page are always added." },
+  { id: "none", title: "People set to “No access” still have no access." },
 ];
 
 const other = (c: Combine): Combine => (c === "all" ? "priority" : "all");
@@ -40,15 +40,15 @@ export function Personas() {
     <Section
       of={s}
       title="Personas"
-      about="What a person may do whose sign-in roles give them more than one persona."
-      works="A change counts for everyone at once"
-      actions={<GoTo to={PLACES.personas} variant="outline">Open the list of personas</GoTo>}
-      side={<Beside title="Not changed by this"><Lines lines={SAME} /></Beside>}
+      about="How personas are applied when a person’s sign-in roles match more than one."
+      works="Changes apply to everyone immediately"
+      actions={<GoTo to={PLACES.personas} variant="outline">Open Personas</GoTo>}
+      side={<Beside title="Not affected by this setting"><Lines lines={SAME} /></Beside>}
     >
       {() => {
         const field = on("combine");
         return (
-          <SettingsGroup title="If the roles give more than one persona">
+          <SettingsGroup title="Priority">
             <Setting {...s.setting("combine")} wide>
               <RadioField beside {...field} onChange={(c) => { setChosen(c); field.onChange(c); }} options={RULES} />
               {s.dirty && <WhoChanges preview={preview} up={field.value === "all"} />}
@@ -65,18 +65,18 @@ const SEARCHED_FROM = 9;
 /** Whose access changes with the save, by name. */
 function WhoChanges({ preview: { data, isError, refetch }, up }: { preview: ReturnType<typeof useRulePreview>; up: boolean }) {
   const [text, setText] = useState("");
-  if (isError) return <Note tone="warn"><b>The people could not be listed.</b> You can still save, without knowing who is affected. <Button type="button" variant="link" className="px-1" onClick={() => void refetch()}>Try again</Button></Note>;
-  if (!data) return <Loading usual="">Finding the people whose access changes…</Loading>;
-  if (data.changes.length === 0) return <Note><b>Nobody’s access changes.</b> Nobody has roles for more than one persona.</Note>;
+  if (isError) return <Note tone="warn"><b>The affected people could not be loaded.</b> You can still save. <Button type="button" variant="link" className="px-1" onClick={() => void refetch()}>Try again</Button></Note>;
+  if (!data) return <Loading usual="">Checking who is affected…</Loading>;
+  if (data.changes.length === 0) return <Note><b>No one is affected.</b> No one has roles for more than one persona.</Note>;
   const fits = peopleFound(data.changes, text);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pt-2">
       <div>
         <h3 className="font-semibold">{sayAffected(data)} after you save</h3>
-        <p className="text-xs text-muted-foreground">Counted with the roles that each person had when they last signed in.</p>
+        <p className="text-xs text-muted-foreground">Based on each person’s roles at their last sign-in.</p>
       </div>
-      {data.changes.length >= SEARCHED_FROM && <SearchInput type="search" className="max-w-100" aria-label="Search the people" placeholder="Search by person or persona" value={text} onChange={(e) => setText(e.target.value)} />}
-      {fits.length === 0 && <p role="status">Nobody matches “{text.trim().slice(0, 60)}”.</p>}
+      {data.changes.length >= SEARCHED_FROM && <SearchInput type="search" className="max-w-100" aria-label="Search people" placeholder="Search by person or persona" value={text} onChange={(e) => setText(e.target.value)} />}
+      {fits.length === 0 && <p role="status">No people match “{text.trim().slice(0, 60)}”.</p>}
       <Shortened key={text} items={fits} first={8} step={25}>
         {(shown) => <ul>{shown.map((c) => <OnePerson key={c.email} change={c} up={up} />)}</ul>}
       </Shortened>
@@ -96,7 +96,7 @@ function OnePerson({ change: c, up }: { change: AccessChange; up: boolean }) {
         <p className="text-xs text-muted-foreground">{sayHeld(c)}</p>
       </div>
       <div className="grid min-w-0 content-start gap-1">
-        {some.length === 0 && <span className="text-muted-foreground">Nothing changes for this person.</span>}
+        {some.length === 0 && <span className="text-muted-foreground">No change for this person.</span>}
         {some.map(([word, [connections, tools]]) => (
           <div key={word}>
             <span className="text-xs text-muted-foreground">{word}</span>

@@ -35,19 +35,19 @@ export function CaptureFormSheet({ site, environment: e, form: first, more: open
   const [f, setForm] = useState(first);
   const [more, setMore] = useState(opened);
   const set = (change: Partial<CaptureForm>) => setForm((was) => ({ ...was, ...change }));
-  const part = f.of !== "page" ? "The picture shows only a part of the page." : undefined;
+  const part = f.of !== "page" ? "The screenshot shows only part of the page." : undefined;
   return (
-    <FormSheet title="Take a picture of a page" about={`${quoted(site.name)}, ${e.name}, release ${sayCount(e.release)}`} act="Take the picture" acting="Starting…" fault="The picture was not taken" dirty={f !== first} busy={busy} error={error} onSubmit={() => onTake(part ? { ...f, full: false } : f)} onClose={onClose}>
+    <FormSheet title="Take a screenshot" about={`${quoted(site.name)}, ${e.name}, release ${sayCount(e.release)}`} act="Take screenshot" acting="Starting…" fault="The screenshot could not be taken" dirty={f !== first} busy={busy} error={error} onSubmit={() => onTake(part ? { ...f, full: false } : f)} onClose={onClose}>
       <SignIn site={site.name} environment={e} />
-      {onEarlier && <p>Your pictures of the last days are kept. <Button type="button" variant="link" className="px-1" onClick={onEarlier}>Show them</Button></p>}
+      {onEarlier && <p>Your recent screenshots are kept. <Button type="button" variant="link" className="px-1" onClick={onEarlier}>Show screenshots</Button></p>}
       <PickOneField
-        label="Page" required missing="Choose a page, or type its address." value={f.path || null} known={f.path ? [{ id: f.path, name: f.path }] : []} onChange={(id) => set({ path: id ?? "" })}
-        source={{ word: ["page", "pages"], placeholder: "Search pages, or type an address", search: pageSource(site.name, e.name), accept: typedPage }}
+        label="Page" required missing="Select a page or enter its address." value={f.path || null} known={f.path ? [{ id: f.path, name: f.path }] : []} onChange={(id) => set({ path: id ?? "" })}
+        source={{ word: ["page", "pages"], placeholder: "Search pages or enter an address", search: pageSource(site.name, e.name), accept: typedPage }}
       />
       <ScreenFields form={f} set={set} />
       <SegmentField label="Colors" value={f.dark ? "dark" : "light"} onChange={(v) => set({ dark: v === "dark" })} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-      <CheckField label="Show the whole page, not only the first screen" reason={part} value={f.full && !part} onChange={(full) => set({ full })} />
-      <CheckField label="Look for accessibility problems" help="Finds missing labels, pale text and other problems for people with disabilities. Takes a few seconds longer." value={f.accessibility} onChange={(accessibility) => set({ accessibility })} />
+      <CheckField label="Capture the full page" reason={part} value={f.full && !part} onChange={(full) => set({ full })} />
+      <CheckField label="Check accessibility" help="Finds problems such as missing labels and low contrast. Takes a few seconds longer." value={f.accessibility} onChange={(accessibility) => set({ accessibility })} />
       <MoreOptions open={more} changed={changedOptions(f)} onOpen={setMore} />
       {more && <CaptureOptions site={site.name} environment={e.name} form={f} set={set} />}
     </FormSheet>
@@ -88,12 +88,12 @@ const namesOf = ({ application: a }: SiteEnvironment) => (a ? { application: quo
 /** As whom the page is drawn, where an application signs people in. */
 export function SignIn({ site, environment: e }: { site: string; environment: SiteEnvironment }) {
   const { data: account } = useCaptureAccount(site, e.name);
-  if (!account?.needed) return <p>The page is drawn as you see it when you are signed in.</p>;
+  if (!account?.needed) return <p>The screenshot shows the page as you see it when signed in.</p>;
   const { application, short } = namesOf(e);
   if (account.confirmed && account.signed_in) return <SignedIn site={site} environment={e.name} application={application} as={account.email || account.name} />;
   return (
     <Note tone="warn" title={account.confirmed ? `You are no longer signed in to ${application}.` : `${e.name} uses the sign-in of ${application}.`}>
-      <p>Sign in there first. Otherwise the picture shows the sign-in page.</p>
+      <p>Sign in there first. Otherwise the screenshot shows the sign-in page.</p>
       {account.address && <Button asChild variant="outline" className="mt-1.5"><a href={account.address} {...externalLinkProps(account.address)}><LogIn aria-hidden />Sign in to {short}</a></Button>}
     </Note>
   );
@@ -104,10 +104,10 @@ function SignedIn({ site, environment, application, as }: { site: string; enviro
   const [asking, setAsking] = useState(false);
   return (
     <>
-      <p>The page is drawn as you see it. You are signed in to {application} as {as}. <Button type="button" variant="link" className="px-1" onClick={() => setAsking(true)}>Remove this account…</Button></p>
+      <p>The screenshot shows the page as you see it. You are signed in to {application} as {as}. <Button type="button" variant="link" className="px-1" onClick={() => setAsking(true)}>Remove this account…</Button></p>
       {asking && (
-        <AskSheet title={`Remove your account of ${application}?`} act="Remove account" no="Keep it" busy={forget.isPending && "Removing…"} failure={forget.isError && wordsOf(forget.error)} onClose={() => setAsking(false)} onAct={() => forget.mutate(undefined, { onSuccess: () => setAsking(false) })}>
-          <p>You have to sign in again before you can take pictures of its pages. Your account in the application does not change.</p>
+        <AskSheet title={`Remove your account of ${application}?`} act="Remove account" no="Cancel" busy={forget.isPending && "Removing…"} failure={forget.isError && wordsOf(forget.error)} onClose={() => setAsking(false)} onAct={() => forget.mutate(undefined, { onSuccess: () => setAsking(false) })}>
+          <p>You will have to sign in again to take screenshots of its pages. Your account in the application does not change.</p>
         </AskSheet>
       )}
     </>

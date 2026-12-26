@@ -25,6 +25,12 @@ func (e *noOperationError) Error() string {
 	return fmt.Sprintf("%s has no operation %q", e.source, e.operation)
 }
 
+// refusedLookupError is a source's refusal of a lookup. An administrator reads
+// its text as the reason a rule is off or was not saved, so nothing is added.
+type refusedLookupError struct{ error }
+
+func (e *refusedLookupError) Unwrap() error { return e.error }
+
 // Check reports why the lookup of a rule would be refused each time it runs.
 // A source this deployment does not have cannot be asked.
 func (r *SourceRegistry) Check(a Action) error {
@@ -40,7 +46,7 @@ func (r *SourceRegistry) Check(a Action) error {
 		return nil
 	}
 	if err := checker.Check(a.Operation, a.Parameters); err != nil {
-		return fmt.Errorf("checking the lookup: %w", err)
+		return &refusedLookupError{err}
 	}
 	return nil
 }

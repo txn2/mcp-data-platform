@@ -31,7 +31,7 @@ const EVERY = "every";
 export function TeamPage(props: PartProps) {
   const team = useTeam(props.project.id);
   if (team.data) return <Loaded {...props} team={team.data} />;
-  if (team.isError) return <NotLoaded what="The team" still="Nobody’s access has changed." onRetry={() => void team.refetch()} />;
+  if (team.isError) return <NotLoaded what="The team" still="Access was not changed. Try again in a moment." onRetry={() => void team.refetch()} />;
   return <Card className="px-3.5 py-3"><LoadingRows rows={6} /></Card>;
 }
 
@@ -55,13 +55,13 @@ const without = <V,>(all: Record<string, V>, key: string) => Object.fromEntries(
 
 type Question = { what: "remove" | "leave"; line: TeamLine } | { what: "lower"; line: TeamLine; role: ProjectRole; then?: string };
 
-const sayYours = (what: TeamChange, role: ProjectRole, loses: boolean) => (loses ? `You are ${aRole(what.you?.then.role ?? role)} now` : `Your line says ${roleName(role)} now`);
+const sayYours = (what: TeamChange, role: ProjectRole, loses: boolean) => (loses ? `You are now ${aRole(what.you?.then.role ?? role)}` : `Your role on this project is now ${roleName(role)}`);
 
 /** Who else can do more or less than before. */
 function sayOthers(what: TeamChange, key: string): string {
   const others = what.shifts.filter((s) => s.email.toLowerCase() !== key && s.then.role);
   const [less, more] = [others.filter((s) => s.less), others.filter((s) => !s.less)].map((l) => names(l.map(shiftName)));
-  return `${less ? `. ${less} can do less now` : ""}${more ? `. ${more} can do more now` : ""}`;
+  return `${less ? `. ${less} now have less access` : ""}${more ? `. ${more} now have more access` : ""}`;
 }
 
 /** Changing the role of a line: what it would do is asked first, so that nobody gives up their own Lead role unseen. */
@@ -86,7 +86,7 @@ function useRoles(project: string, nameOf: (l: TeamLine) => string, onAsk: (q: Q
       if (key === me || loses) toast({ text: sayYours(what, role, loses) });
       else toastWithUndo(`${nameOf(line)}: ${roleName(role)}${sayOthers(what, key)}`, () => setTeam(project, [{ ...edit, role: line.role }]), () => void refresh());
     } catch (e) {
-      setChanges((c) => ({ ...c, [key]: { failure: `Still ${aRole(line.role)}. ${(e as Error).message}` } }));
+      setChanges((c) => ({ ...c, [key]: { failure: `The role could not be changed. ${(e as Error).message}` } }));
     }
   };
   return { changes, save };
@@ -118,7 +118,7 @@ function Loaded({ project, location, onNavigate, team }: PartProps & { team: Tea
   const found = useFound(team, nameOf);
   const row = (l: TeamLine) => {
     const mine = lineKey(l) === me;
-    const only = isOnlyLead(l, team.own) ? `${mine ? "You are" : `${nameOf(l)} is`} the only Lead. Make someone else a Lead first.` : undefined;
+    const only = isOnlyLead(l, team.own) ? `${mine ? "You are" : `${nameOf(l)} is`} the only lead. Make someone else a lead first.` : undefined;
     return <TeamLineRow key={lineKey(l)} project={project.id} line={l} me={mine} can={can} only={only} personaName={personaName} change={changes[lineKey(l)]} onRole={(r) => void save(l, r)} onRemove={can || mine ? () => setAsked({ what: mine ? "leave" : "remove", line: l }) : undefined} />;
   };
   return (
@@ -126,9 +126,9 @@ function Loaded({ project, location, onNavigate, team }: PartProps & { team: Tea
       <Card role="region" aria-labelledby="team-here" className="gap-2 px-3.5 py-3">
         <div className="flex gap-2 max-md:flex-col md:items-start md:justify-between">
           <div className="grid gap-1">
-            <h2 id="team-here" ref={heading} tabIndex={-1} className="font-semibold outline-none">On this project <span className="font-normal text-muted-foreground">{sayCount(team.own.length)}</span></h2>
+            <h2 id="team-here" ref={heading} tabIndex={-1} className="font-semibold outline-none">Project team <span className="font-normal text-muted-foreground">{sayCount(team.own.length)}</span></h2>
             <InShort team={team} all={project.people} personaName={personaName} />
-            {!can && <p className="text-muted-foreground">Only a Lead changes the team. {whomToAsk(team, me)}</p>}
+            {!can && <p className="text-muted-foreground">Only leads can manage the team. {whomToAsk(team, me)}</p>}
           </div>
           {can && <Button type="button" onClick={() => form.open("person")}><UserPlus aria-hidden />Add people</Button>}
         </div>
@@ -155,7 +155,7 @@ function InShort({ team, all, personaName }: { team: Team; /** Everyone who is o
   const groups = team.own.filter((l) => l.persona && !l.unknown_persona);
   const said = groups.length > 3 ? `${groups.length} personas` : groups.map((g) => `${personaName(g.persona!)} (${sayCount(g.people ?? 0)})`).join(", ");
   const more = groups.length > 0 || team.above.length > 0;
-  return <p><b>{people}</b>{roles && `: ${roles}`}.{said && ` Also everyone in ${said}.`}{more && ` With ${team.above.length > 0 ? "the project above" : "them"}, ${plural(all, "person", "people")} can open this project.`}</p>;
+  return <p><b>{people}</b>{roles && `: ${roles}`}.{said && ` Also everyone in ${said}.`}{more && ` In total, ${plural(all, "person", "people")} can open this project.`}</p>;
 }
 
 function Lines({ team, found: { look, setLook, found, above, narrowed }, can, row }: { team: Team; found: Found; can: boolean; row: (l: TeamLine) => React.ReactNode }) {
@@ -166,10 +166,10 @@ function Lines({ team, found: { look, setLook, found, above, narrowed }, can, ro
     <>
       {many && (
         <div className="flex flex-wrap items-center gap-2">
-          <FindBox label="Find a person or persona" value={look.q} onChange={(q) => setLook({ ...look, q })} />
+          <FindBox label="Search people and personas" value={look.q} onChange={(q) => setLook({ ...look, q })} />
           <Select value={look.role} onValueChange={(role) => setLook({ ...look, role })}>
             <SelectTrigger aria-label="Show"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value={EVERY}>Every role</SelectItem>{ROLES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}s</SelectItem>)}</SelectContent>
+            <SelectContent><SelectItem value={EVERY}>All roles</SelectItem>{ROLES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}s</SelectItem>)}</SelectContent>
           </Select>
         </div>
       )}
@@ -177,16 +177,16 @@ function Lines({ team, found: { look, setLook, found, above, narrowed }, can, ro
         ? <><div aria-hidden className={TEAM_HEAD}><span /><span>Name</span><span>Role</span><span>Added</span></div><ul className="-mt-2">{shown.map(row)}</ul></>
         : <NobodyFits look={look} below={above.some((a) => a.lines.length > 0)} onAll={() => setLook(ALL_ROLES)} />}
       {found.length > shown.length && <Button type="button" variant="outline" className="self-start justify-self-start" onClick={() => setAll(true)}>Show all {sayCount(found.length)}</Button>}
-      {team.own.length === 1 && can && !narrowed && <Say icon={Users} small title="You are the only one here">Add the people who work on this. Until you do, only you, administrators and the team of a project above this one can open it.</Say>}
+      {team.own.length === 1 && can && !narrowed && <Say icon={Users} small title="You are the only team member">Add people to give them access to this project.</Say>}
     </>
   );
 }
 
 function NobodyFits({ look: { q, role }, below, onAll }: { look: Found["look"]; below: boolean; onAll: () => void }) {
-  if (below) return <p role="status" className="text-muted-foreground">Nobody named on this project fits. Someone below does.</p>;
+  if (below) return <p role="status" className="text-muted-foreground">No matches on this project’s team. There are matches below.</p>;
   const word = q.trim().slice(0, 60);
-  const said = word ? `Nobody on the team is called “${word}”${role === EVERY ? "" : ` and is ${aRole(role)}`}.` : `Nobody here is ${aRole(role)}.`;
-  return <Say icon={SearchX} small title="Nobody fits" actions={<Button type="button" variant="outline" onClick={onAll}>Show everyone</Button>}>{said}</Say>;
+  const said = word ? `No team members match “${word}”${role === EVERY ? "" : ` with the role ${roleName(role)}`}.` : `No team members have the role ${roleName(role)}.`;
+  return <Say icon={SearchX} small title="No results" actions={<Button type="button" variant="outline" onClick={onAll}>Show everyone</Button>}>{said}</Say>;
 }
 
 function Asked({ asked, project, team, me, name, personaName, onClose, onRemoved, onRole, onNavigate }: {
@@ -212,28 +212,28 @@ function whomToAsk({ own, above }: Team, me: string): string {
   const leads = [...own, ...above.flatMap((a) => a.lines)].filter((l) => l.email && l.role === "lead" && rankOf(l.counts?.role ?? "lead") === rankOf("lead") && lineKey(l) !== me).map((l) => l.name || l.email!);
   const each = [...new Set(leads)];
   if (each.length === 0) return "";
-  return `Ask ${each.length > 3 ? `${each.slice(0, 2).join(", ")} or another Lead` : each.length > 1 ? `${each.slice(0, -1).join(", ")} or ${each[each.length - 1]}` : each[0]}.`;
+  return `Ask ${each.length > 3 ? `${each.slice(0, 2).join(", ")} or another lead` : each.length > 1 ? `${each.slice(0, -1).join(", ")} or ${each[each.length - 1]}` : each[0]}.`;
 }
 
 function OnlyLead({ onClose }: { onClose: () => void }) {
-  return <AskSheet title="You are the only Lead" no="OK" onClose={onClose}><p>A project needs one person named here who leads it. Make someone else a Lead first.</p></AskSheet>;
+  return <AskSheet title="You are the only lead" no="OK" onClose={onClose}><p>A project needs at least one lead. Make someone else a lead first.</p></AskSheet>;
 }
 
 /** The team of a project above, which has access here too and is changed there. */
 function Above({ above, project, me, second, personaName, onOpen }: { above: TeamAbove; project: string; me: string; second: boolean; personaName: (p: string) => string; onOpen: () => void }) {
   const lead = above.lines.find((l) => l.role === "lead" && l.email);
   return (
-    <Card role="region" aria-label={above.open ? `From ${above.name}` : "From a project above that you cannot open"} className="gap-2 px-3.5 py-3">
+    <Card role="region" aria-label={above.open ? `From ${above.name}` : "From a parent project without access"} className="gap-2 px-3.5 py-3">
       <div className="flex gap-2 max-md:flex-col md:items-start md:justify-between">
         <div className="grid min-w-0 gap-1">
-          <h2 className="font-semibold wrap-anywhere">{above.open ? `From “${above.name}”` : "From a project above that you cannot open"} {above.lines.length > 0 && <span className="font-normal text-muted-foreground">{above.lines.length}</span>}</h2>
+          <h2 className="font-semibold wrap-anywhere">{above.open ? `From “${above.name}”` : "From a parent project without access"} {above.lines.length > 0 && <span className="font-normal text-muted-foreground">{above.lines.length}</span>}</h2>
           <p className="text-muted-foreground">
             {above.open
-              ? `${second ? "Both projects are inside that one, so" : "This project is a sub-project of it, so"} its team also has access. Remove people or change roles in that project.`
-              : `Its team is here too. To change something there, ask ${lead ? lead.name || lead.email : "an administrator"}.`}
+              ? `${second ? "Both projects are sub-projects of it, so" : "This project is a sub-project of it, so"} its team also has access. Manage these people there.`
+              : `Its team also has access. For changes, contact ${lead ? lead.name || lead.email : "an administrator"}.`}
           </p>
         </div>
-        {above.open && <Button type="button" variant="outline" onClick={onOpen}>Open its team</Button>}
+        {above.open && <Button type="button" variant="outline" onClick={onOpen}>Open team</Button>}
       </div>
       {above.lines.length > 0 && <ul>{above.lines.map((l) => <TeamLineRow key={lineKey(l)} project={project} line={l} me={lineKey(l) === me} can={false} personaName={personaName} />)}</ul>}
     </Card>

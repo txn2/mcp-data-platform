@@ -19,7 +19,7 @@ async function open(page: Page, email: string): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("PEOPLE_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
   await page.goto(`/portal/admin/users/${encodeURIComponent(email)}`);
 }
@@ -27,11 +27,11 @@ async function open(page: Page, email: string): Promise<void> {
 test("a persona added by hand is besides the one of the role, and removing it leaves that one", async ({ page }) => {
   await open(page, env("PEOPLE_VERIFIED"));
   const line = (persona: string) => page.getByRole("list", { name: "Personas", exact: true }).getByRole("listitem").filter({ hasText: persona });
-  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText(`By the role ${env("PEOPLE_ROLE")}`);
+  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText(`Assigned by the role ${env("PEOPLE_ROLE")}`);
 
   await page.getByRole("button", { name: "Add personas" }).click();
   const dialog = page.getByRole("dialog", { name: "Add personas" });
-  await expect(dialog).toContainText("They keep what they have now.");
+  await expect(dialog).toContainText("Existing personas are kept.");
   const field = dialog.getByRole("combobox", { name: /^Personas/ });
   await field.click();
   await field.fill(env("PEOPLE_ASSIGN"));
@@ -40,10 +40,10 @@ test("a persona added by hand is besides the one of the role, and removing it le
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText("By the role");
+  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText("Assigned by the role");
   await expect(line(env("PEOPLE_ASSIGN"))).toContainText("Added by");
-  await expect(page.getByText("They can do everything that one of the personas allows.")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Personas that do not count" })).toHaveCount(0);
+  await expect(page.getByText("Permissions of all personas are combined.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Personas not in effect" })).toHaveCount(0);
 
   await page.getByRole("button", { name: `Remove the persona ${env("PEOPLE_ASSIGN")}` }).click();
   const question = page.getByRole("dialog", { name: /^Remove the persona/ });
@@ -54,8 +54,8 @@ test("a persona added by hand is besides the one of the role, and removing it le
 
 test("a persona added for an address that is not confirmed does not count, and the page says why", async ({ page }) => {
   await open(page, env("PEOPLE_UNVERIFIED"));
-  const waiting = page.getByRole("list", { name: "Personas that do not count" }).getByRole("listitem");
-  await expect(waiting.filter({ hasText: env("PEOPLE_ASSIGN") })).toContainText("Does not count");
+  const waiting = page.getByRole("list", { name: "Personas not in effect" }).getByRole("listitem");
+  await expect(waiting.filter({ hasText: env("PEOPLE_ASSIGN") })).toContainText("Not in effect");
   await expect(page.getByRole("list", { name: "Personas", exact: true })).toContainText(env("PEOPLE_FROM_ROLE"));
-  await expect(page.getByText("The sign-in system does not confirm the email address.")).toBeVisible();
+  await expect(page.getByText("The sign-in system has not confirmed this email address.")).toBeVisible();
 });

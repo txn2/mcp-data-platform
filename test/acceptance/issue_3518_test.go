@@ -32,7 +32,7 @@ func TestIssue3518_AssetsPerWebsite(t *testing.T) {
 		return strings.Contains(text, `"host":"`+host+`"`) && !strings.Contains(text, "linked-"+host), asJSON(facts)
 	})
 	status, out := c.rest(http.MethodPut, "/api/v1/admin/settings/embed-hosts", jsonBody(t, map[string]any{"hosts": []string{"a.example.com", "http://b.example.com"}}))
-	if status != http.StatusBadRequest || out["detail"] != "Website 2 has to start with https://." {
+	if status != http.StatusBadRequest || out["detail"] != "Website 2 must start with https://." {
 		t.Errorf("a website without https: %d %v", status, out)
 	}
 }

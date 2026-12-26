@@ -46,6 +46,6 @@ export const versionHandlers = [
       saveSource(a, back.source);
       record(a, ["code"], { source: back.source, params: back.params, change_summary: summary || `It is version ${version} again.` });
     }
-    return HttpResponse.json({ applied: true, version: a.version, message: "Saved, and this version is what runs now." });
+    return HttpResponse.json({ applied: true, version: a.version, message: "Saved. This version is now in use." });
   })),
 ];

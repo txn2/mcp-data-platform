@@ -51,7 +51,7 @@ describe("the list", () => {
     const sent = open("/prompts");
     await menu("Actions for Answer a complaint", /collection/);
     await dialog();
-    fireEvent.click(screen.getByRole("radio", { name: "Into a collection" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Collection" }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Stores" } });
     fireEvent.click(await screen.findByRole("option", { name: /Stores/ }));
     await press("Move");
@@ -72,15 +72,15 @@ describe("one prompt", () => {
     await heading("Weekly sales summary");
     fireEvent.change(await screen.findByRole("textbox", { name: /week_ending/ }), { target: { value: "January 3" } });
     expect(screen.getByText(/January 3/)).toBeInTheDocument();
-    expect(screen.getByText(/Your assistant asks for what is still in/)).toBeInTheDocument();
+    expect(screen.getByText(/Your assistant will ask for values shown in < >\./)).toBeInTheDocument();
   });
 
   it("offers it to others, and takes the request back", async () => {
     const sent = open("/prompts/prompt-010");
-    await menu(/^More for/, "Offer it to others…");
+    await menu("More actions", "Make available to others…");
     await dialog();
     type(/Message/, "Tested with four stores.");
-    await press("Send the request");
+    await press("Send request");
     await waitFor(() => expect(sentTo(sent, "POST", "/prompt-010/offer")?.body).toEqual({ scope: "global", personas: [], message: "Tested with four stores." }));
     await waitFor(() => expect(said()?.undo).toBeTruthy());
     said()!.undo!();
@@ -94,7 +94,7 @@ describe("one prompt", () => {
 
   it("asks before it deletes, and goes back to the list", async () => {
     const sent = open("/prompts/prompt-013");
-    await menu(/^More for/, "Delete…");
+    await menu("More actions", "Delete…");
     expect(await dialog()).toHaveTextContent("Answer a complaint");
     fireEvent.click(within(await dialog()).getByRole("button", { name: /^Delete/ }));
     await waitFor(() => expect(here()).toBe("/prompts"));
@@ -103,14 +103,14 @@ describe("one prompt", () => {
 
   it("offers to ask for a prompt that is closed", async () => {
     open("/prompts/prompt-closed");
-    expect(await screen.findByRole("button", { name: /Ask for access/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Request access/ })).toBeInTheDocument();
   });
 
   it("keeps the page when only its files do not load", async () => {
     open("/prompts/prompt-010", http.get(`${PORTAL}/prompt-010/attachments`, () => problem(400, "No storage.")));
-    await button("Copy the sentence");
+    await button("Copy instruction");
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy the sentence" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy instruction" })).toBeInTheDocument();
   });
 });
 
@@ -120,7 +120,7 @@ describe("the files of a prompt", () => {
   it("keeps a file that somebody attached before a detached one is put back", async () => {
     mockPromptStore.prompts.find((p) => p.id === "prompt-010")!.files = ["res-001", "res-008"];
     open("/prompts/prompt-010");
-    const [first] = await screen.findAllByRole("button", { name: /^More for (?!this prompt)/ });
+    const [first] = await screen.findAllByRole("button", { name: /^More actions for (?!this prompt)/ });
     fireEvent.keyDown(first!, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Detach" }));
     await waitFor(() => expect(said()?.undo).toBeTruthy());
@@ -133,16 +133,16 @@ describe("the files of a prompt", () => {
   it("counts the automations that the reader cannot open", async () => {
     Object.assign(mockPromptStore.prompts.find((p) => p.id === "prompt-010")!, { hidden_automations: 2 });
     open("/prompts/prompt-010");
-    expect(await screen.findByText("2 automations that you cannot open")).toBeInTheDocument();
+    expect(await screen.findByText("2 automations you do not have access to")).toBeInTheDocument();
   });
 });
 
 describe("writing one", () => {
   it("finds the values in the text and asks what to give for each", async () => {
     open("/prompts/prompt-013/edit");
-    const values = await screen.findByRole("list", { name: "Values it asks for" });
+    const values = await screen.findByRole("list", { name: "Input values" });
     expect(within(values).getByRole("group", { name: "complaint" })).toBeInTheDocument();
-    expect(within(values).getByRole("textbox", { name: "What to give" })).toHaveValue("Paste the message of the customer");
+    expect(within(values).getByRole("textbox", { name: "Description" })).toHaveValue("Paste the message of the customer");
   });
 
   it("sends only what changed", async () => {
@@ -160,13 +160,13 @@ describe("writing one", () => {
     await heading(/Answer a complaint/);
     type(/^Name/, "Answer a kind complaint");
     await press("Save");
-    expect(await screen.findByText(/Everything you wrote is still here/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your text is kept\./)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /^Name/ })).toHaveValue("Answer a kind complaint");
   });
 
   it("says in the field what is missing, and sends nothing", async () => {
     const sent = open("/prompts/new");
-    await press("Create the prompt");
+    await press("Create prompt");
     await waitFor(() => expect(screen.getByRole("textbox", { name: /^Name/ })).toBeInvalid());
     expect(sent.some((r) => r.method === "POST" && r.path.endsWith("/create"))).toBe(false);
   });

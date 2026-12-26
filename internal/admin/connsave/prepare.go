@@ -131,7 +131,7 @@ func (p Prepared) Told() []string {
 	out := []string{}
 	for _, name := range p.NewPlaceFor() {
 		if p.namedBefore(name) {
-			out = append(out, fmt.Sprintf("The stored secret %s is now sent to another address than before (changed: %s).", name, strings.Join(p.Moved, ", ")))
+			out = append(out, fmt.Sprintf("The stored secret %s is now sent to a different address (changed: %s).", name, strings.Join(p.Moved, ", ")))
 			continue
 		}
 		out = append(out, fmt.Sprintf("The stored secret %s is now sent to the address of this connection.", name))
@@ -237,12 +237,12 @@ func filled(kind string, config map[string]any, stored *platform.ConnectionInsta
 		return config, moved, nil
 	}
 	if len(moved) > 0 {
-		return config, moved, enterAgain(kept, "The address changed, or how it is protected. Enter again: %s. "+
-			"A secret that is kept is only sent to the address it was saved for.")
+		return config, moved, enterAgain(kept, "The address or the encryption was changed. Enter these values again: %s. "+
+			"Saved secrets are only sent to the address they were saved for.")
 	}
 	config = connredacted.Fill(config, saved)
 	if kept = held(config); len(kept) > 0 {
-		return config, moved, enterAgain(kept, "Nothing is saved for %s. Enter it.")
+		return config, moved, enterAgain(kept, "No value is saved for %s. Enter a value.")
 	}
 	return config, moved, nil
 }
@@ -270,8 +270,8 @@ func (s Service) ownPassword(kind, name string, p Prepared) error {
 		if from == "" || (p.stored != nil && len(p.Moved) == 0 && l.LentPassword(name, p.stored.Config) != "") {
 			continue
 		}
-		no := refuse(http.StatusBadRequest, "It has no password, and the one of the connection %s is only sent to the address of that one. "+
-			"Enter a password, or save it with standalone set to true to have none.", from)
+		no := refuse(http.StatusBadRequest, "The connection has no password, and the password of the connection %s is only sent to its own address. "+
+			"Enter a password, or set standalone to true to save the connection without a password.", from)
 		no.Fields = []string{"password"}
 		return no
 	}
@@ -295,8 +295,8 @@ func (s Service) lendsNoFurther(ctx context.Context, kind, name string, p Prepar
 			return refuseWith(http.StatusBadRequest, ConfigRefusal(kind, p.Config, err))
 		}
 		if len(others) > 0 {
-			return refuse(http.StatusConflict, "These connections have no password of their own and would send the one of this connection to another address: %s. "+
-				"Give each its own password, or save it with standalone set to true, and save this one again.", strings.Join(others, ", "))
+			return refuse(http.StatusConflict, "These connections have no password and would send the password of this connection to a different address: %s. "+
+				"Enter a password for each of them or set standalone to true, then save this connection again.", strings.Join(others, ", "))
 		}
 	}
 	return nil
@@ -337,9 +337,9 @@ func fileStore(kind string, config map[string]any) error {
 	case kind != "s3":
 		return nil
 	case !has("endpoint") && !has("region") && !has("profile"):
-		return refuse(http.StatusBadRequest, "Say where the files are: a region for Amazon S3, or the address of another store.")
+		return refuse(http.StatusBadRequest, "Enter a region for Amazon S3, or the address of another storage service.")
 	case has("access_key_id") != has("secret_access_key"):
-		return refuse(http.StatusBadRequest, "The keys belong together: enter both the access key and the secret key, or neither.")
+		return refuse(http.StatusBadRequest, "Enter both the access key and the secret key, or leave both empty.")
 	}
 	return nil
 }

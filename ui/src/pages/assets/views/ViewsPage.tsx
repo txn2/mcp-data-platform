@@ -18,9 +18,9 @@ import { ViewWindow, type ViewDoing } from "./ViewWindows";
 
 const VIEWS: Nouns = ["view", "views"];
 const NONE: Record<string, [string, string]> = {
-  "": ["No views yet", "Save the filters you use often, such as published reports tagged “weekly”, and open them here with one press."],
-  mine: ["You have not made a view yet", "Save the filters you use often, such as published reports tagged “weekly”, and open them here with one press."],
-  shared: ["No view is shared with you yet", "Views that other people share with you appear here."],
+  "": ["No saved views yet", "Set filters on the Assets tab, then choose Views and “Save this view”."],
+  mine: ["No saved views yet", "Set filters on the Assets tab, then choose Views and “Save this view”."],
+  shared: ["No shared views", "Views that other people share with you appear here."],
 };
 
 type NameOf = (email: string) => string;
@@ -34,10 +34,10 @@ export function filtersInWords(v: ViewRow, nameOf: NameOf, groups?: AttributeGro
 const columnsOf = (nameOf: NameOf, groups?: AttributeGroup[]): ListColumn<ViewRow>[] => [
   { id: "filters", label: "Filters", text: (v) => filtersInWords(v, nameOf, groups), width: 280 },
   { id: "owner", label: "Owner", text: (v) => nameOf(v.owner_email), width: 130, order: "text" },
-  { id: "access", label: "Who can open it", text: whoHas, width: 140 },
+  { id: "access", label: "Visible to", text: whoHas, width: 140 },
   { id: "layout", label: "Layout", text: (v) => layoutWord(v.layout), width: 120 },
   { id: "updated", label: "Updated", text: (v) => sayWhen(new Date(v.updated_at)), cell: (v) => <When at={v.updated_at} />, width: 104, order: "time" },
-  { id: "purpose", label: "Purpose", text: (v) => v.description || "None", width: 200, hidden: true },
+  { id: "purpose", label: "Description", text: (v) => v.description || "None", width: 200, hidden: true },
   { id: "created", label: "Created", text: (v) => sayWhen(new Date(v.created_at)), cell: (v) => <When at={v.created_at} />, width: 104, order: "time", hidden: true },
 ];
 
@@ -60,7 +60,7 @@ function actionsOf(view: ViewRow, onDo: (doing: ViewDoing) => void): Pick<ListRo
 const filtersOf = (choices: ReturnType<typeof useViewList>["choices"]): Filter[] => [
   { id: "owner", label: "Owner", options: choices("owner") },
   { id: "layout", label: "Layout", options: choices("layout", (v) => LAYOUTS.find((l) => l.value === v)?.label) },
-  { id: "starred", label: "Starred", kind: "only", options: choices("starred") },
+  { id: "starred", label: "Favorites", kind: "only", options: choices("starred") },
   { id: "updated", label: "Updated", kind: "days", options: choices("updated") },
 ];
 
@@ -80,7 +80,7 @@ export function ViewsPage({ currentPath, onNavigate }: PageProps) {
     onOpen: () => onNavigate(pathOf(v)),
     line: [filtersInWords(v, list.nameOf, groups), layoutWord(v.layout), v.mine ? whoHas(v) : list.nameOf(v.owner_email)],
     starred: v.starred,
-    onStar: () => star.mutate({ id: v.id, on: !v.starred }, { onError: (e) => toast({ text: `The star was not changed. ${e.message}` }) }),
+    onStar: () => star.mutate({ id: v.id, on: !v.starred }, { onError: (e) => toast({ text: `Your favorites could not be updated. ${e.message}` }) }),
     ...actionsOf(v, setDoing),
   });
   return (
@@ -89,7 +89,7 @@ export function ViewsPage({ currentPath, onNavigate }: PageProps) {
         {...list}
         title="Views"
         within="bar"
-        parts={<ScopeSwitch label="Whose views" state={state} onState={(s: ListState) => onState(s)} counts={list.query.data?.filters.scope ?? []} />}
+        parts={<ScopeSwitch label="Filter by owner" state={state} onState={(s: ListState) => onState(s)} counts={list.query.data?.filters.scope ?? []} />}
         partFilter="scope"
         nouns={VIEWS}
         icon={ListFilter}

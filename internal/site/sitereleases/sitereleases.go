@@ -512,7 +512,7 @@ func (s *Service) filesOf(ctx context.Context, st *site.Site, number int) (map[s
 		return nil, err
 	}
 	if rel.Pruned {
-		return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("The files of release %d were deleted, so it cannot be compared.", number)}
+		return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("Release %d cannot be compared because its files have been deleted.", number)}
 	}
 	list, err := s.Store.Tree(ctx, rel.ID, site.TreeOutput)
 	if err != nil {

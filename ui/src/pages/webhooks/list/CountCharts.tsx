@@ -35,16 +35,16 @@ const COUNTED: Record<SourceKind, { accepted: string; refused?: boolean; lost?: 
 };
 const countedOf = (kind: SourceKind = "http") => COUNTED[kind];
 
-const UNMEASURED = "Only posted requests are timed.";
+const UNMEASURED = "Response times are measured only for HTTP requests.";
 
 function sayWaited(waited: Waited | null, alone: boolean): string | undefined {
   if (!waited) return undefined;
-  const of = waited.more && !alone ? ` of ${waited.source}` : "";
+  const of = waited.more && !alone ? ` to ${waited.source}` : "";
   if (waited.count === 1) return "The only request";
-  return `99 of 100 requests${of}${waited.worst ? ", when it was slowest" : ""}. The slowest took ${formatTook(waited.slowest).replace(" ", "\u00a0")}`;
+  return `99th percentile${of}${waited.worst ? " in the slowest period" : ""}. Slowest request: ${formatTook(waited.slowest).replace(" ", "\u00a0")}`;
 }
 
-const sayShare = ({ accepted, refused, lost }: Sums) => (refused ? `${formatShare(refused, accepted + refused + lost)} of all` : undefined);
+const sayShare = ({ accepted, refused, lost }: Sums) => (refused ? `${formatShare(refused, accepted + refused + lost)} of all requests` : undefined);
 
 function CountFigures({ data, before, source, kind, onRefused, waited }: CountsProps & { waited: Waited | null }) {
   const now = sumsOf(data.volume);
@@ -55,9 +55,9 @@ function CountFigures({ data, before, source, kind, onRefused, waited }: CountsP
   return (
     <Figures>
       <Counted label={counted.accepted} value={now.accepted} before={earlier("accepted")} />
-      {counted.refused && <Counted label="Refused" value={now.refused} before={earlier("refused")} good="down" of={sayShare(now)} onOpen={() => onRefused()} />}
+      {counted.refused && <Counted label="Rejected" value={now.refused} before={earlier("refused")} good="down" of={sayShare(now)} onOpen={() => onRefused()} />}
       {counted.lost && <Counted label="Could not be saved" value={now.lost} before={earlier("lost")} good="down" onOpen={() => onRefused()} />}
-      {counted.timed && <Figure label="Answered within" value={waited?.most ?? null} format={formatTook} none="Nothing to time" why={source ? "No request was accepted." : UNMEASURED} of={sayWaited(waited, source !== "")} />}
+      {counted.timed && <Figure label="Response time" value={waited?.most ?? null} format={formatTook} none="No data" why={source ? "No requests were accepted." : UNMEASURED} of={sayWaited(waited, source !== "")} />}
     </Figures>
   );
 }
@@ -66,7 +66,7 @@ const seriesOf = (kind?: SourceKind) => {
   const { accepted, refused, lost } = countedOf(kind);
   return [
     { name: accepted, fate: "accepted", tone: 1 } as const,
-    ...(refused ? [{ name: "Refused", fate: "refused", tone: "warn" } as const] : []),
+    ...(refused ? [{ name: "Rejected", fate: "refused", tone: "warn" } as const] : []),
     ...(lost ? [{ name: "Could not be saved", fate: "lost", tone: "error" } as const] : []),
   ];
 };
@@ -79,8 +79,8 @@ function CameIn({ data, range, kind }: Pick<CountsProps, "data" | "range" | "kin
   return (
     <Chart
       kind="bars"
-      title="What came in"
-      sub={`For each ${name}${kind ? "" : ": requests, messages, rows and forms"}`}
+      title="Received events"
+      sub={`Per ${name}${kind ? "" : ": requests, messages, rows and forms"}`}
       moments={moments}
       step={name}
       period={sayRange(range, today())}
@@ -99,14 +99,14 @@ function WaitedChart({ data, range, source, waited }: Pick<CountsProps, "data" |
   return (
     <Chart
       kind="lines"
-      title="How long the sender waited"
-      sub={`Posted requests${waited?.more && !source ? `. ${waited.source}, which has the most` : ""}`}
+      title="Response times"
+      sub={`HTTP requests${waited?.more && !source ? `. ${waited.source}, the source with the most requests` : ""}`}
       moments={moments}
       step={name}
       period={sayRange(range, today())}
       format={formatTook}
-      nothing={{ word: "nothing to time", some: "Where there is no line, no request came in.", all: "No posted request was accepted in this time." }}
-      series={[{ name: "Half waited less than", tone: 1, values: valuesOf("p50_ms"), overall: waited?.half ?? null }, { name: "99 of 100 waited less than", tone: 2, values: valuesOf("p99_ms"), overall: waited?.most ?? null }]}
+      nothing={{ word: "no data", some: "Gaps mean that no requests were received.", all: "No HTTP requests were accepted in this period." }}
+      series={[{ name: "Median", tone: 1, values: valuesOf("p50_ms"), overall: waited?.half ?? null }, { name: "99th percentile", tone: 2, values: valuesOf("p99_ms"), overall: waited?.most ?? null }]}
     />
   );
 }
@@ -115,12 +115,12 @@ const isRefusal = (p: WebhookVolumePoint) => fateOf(p.outcome) === "refused" || 
 
 function Reasons({ data, range, onRefused }: CountsProps) {
   const rows = sumBy(data.volume.filter(isRefusal), (p) => p.outcome, (p) => p.count).map((r) => ({ ...r, name: outcomeTitle(r.key) }));
-  return <Breakdown title="Why it was refused or not saved" sub={sayRange(range, today())} rows={rows} none="Nothing was refused in this time." onOpen={(row) => onRefused(row.key)} />;
+  return <Breakdown title="Reasons for rejected and unsaved requests" sub={sayRange(range, today())} rows={rows} none="No rejected requests in this period." onOpen={(row) => onRefused(row.key)} />;
 }
 
 function BySource({ data, range, onSource }: CountsProps) {
   const rows = sumBy(data.volume.filter((p) => p.outcome === "accepted"), (p) => p.source, (p) => p.count).map((r) => ({ ...r, name: r.key }));
-  return <Breakdown title="Accepted by source" sub={sayRange(range, today())} rows={rows} none="Nothing came in during this time." onOpen={onSource && ((row) => onSource(row.key!))} />;
+  return <Breakdown title="Accepted events by source" sub={sayRange(range, today())} rows={rows} none="No events in this period." onOpen={onSource && ((row) => onSource(row.key!))} />;
 }
 
 const Shares = (props: CountsProps) => (
@@ -130,7 +130,7 @@ const Shares = (props: CountsProps) => (
   </div>
 );
 
-const SaysOff = ({ source }: { source?: WebhookSourceStatus }) => (source && !source.enabled ? <Note title={`${source.name} is turned off.`}>Nothing comes in.</Note> : null);
+const SaysOff = ({ source }: { source?: WebhookSourceStatus }) => (source && !source.enabled ? <Note title={`${source.name} is turned off.`}>No events are received.</Note> : null);
 
 /** What came in over a time, what was refused, and how long senders waited: of every source, or of one. */
 export function Counts(props: CountsProps) {
@@ -148,7 +148,7 @@ export function Counts(props: CountsProps) {
         {timed && <WaitedChart data={data} range={range} source={source} waited={waited} />}
       </div>
       {refused && !props.kind && <Shares {...props} />}
-      {(!kind || kind === "http") && <p className="text-xs text-muted-foreground">These are the answers of this portal. When something in front of it answers instead, such as a load balancer during a restart, the request is not counted here. The numbers go back 14 days.</p>}
+      {(!kind || kind === "http") && <p className="text-xs text-muted-foreground">Only responses sent by this portal are counted. Requests that were answered before they reached the portal, for example by a load balancer during a restart, are not included. Data is kept for 14 days.</p>}
     </>
   );
 }

@@ -11,7 +11,7 @@ import { mockUndo } from "./shared";
 // The knowledge of a project (#3323, #3324), as internal/project/pages answers it.
 
 const PORTAL = "/api/v1/portal";
-const GONE = "This page is not here. It was deleted, or you cannot open its project.";
+const GONE = "This page was deleted or you do not have access to its project.";
 
 /** Texts before the ones that are kept now, by page. */
 const former = new Map<string, OldPage[]>();
@@ -53,7 +53,7 @@ function linkedOf(s: Stored): StoredPage[] {
 function versionsOf(p: StoredPage): OldPage[] {
   const at = (minutes: number) => new Date(Date.parse(p.updated_at ?? now()) - minutes * 60_000).toISOString();
   const lines = (p.body ?? "").split("\n");
-  const made = former.get(p.id) ?? Array.from({ length: (p.version ?? 1) - 1 }, (_, i) => ({ version: i + 1, title: p.title, summary: p.summary, tags: p.tags, body: lines.slice(0, Math.max(1, lines.length - 2 * ((p.version ?? 1) - 1 - i))).join("\n"), change_summary: i ? "" : "First draft", created_by: i % 2 ? DANA : ME, created_at: at(1440 * ((p.version ?? 1) - i)), by_agent: i === 1 }));
+  const made = former.get(p.id) ?? Array.from({ length: (p.version ?? 1) - 1 }, (_, i) => ({ version: i + 1, title: p.title, summary: p.summary, tags: p.tags, body: lines.slice(0, Math.max(1, lines.length - 2 * ((p.version ?? 1) - 1 - i))).join("\n"), change_summary: i ? "" : "First draft", created_by: i === 2 ? undefined : i % 2 ? DANA : ME, created_at: at(1440 * ((p.version ?? 1) - i)), by_agent: i === 1 }));
   former.set(p.id, made);
   return [...made, { version: p.version ?? 1, title: p.title, summary: p.summary, tags: p.tags, body: p.body ?? "", created_by: p.updated_by ?? ME, created_at: p.updated_at ?? now(), current: true }].reverse();
 }

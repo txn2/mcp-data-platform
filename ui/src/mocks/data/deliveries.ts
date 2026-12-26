@@ -12,8 +12,8 @@ const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * MINUTE).toISOString();
 
 export const MOCK_DELIVERY_REASONS: Record<string, Pick<DeliveryReason, "name" | "help" | "where"> & { error: string }> = {
-  no_answer: { name: "The mail server does not answer", help: "Check the server in the settings, and whether it is running.", where: "email", error: "No mail server answers at this address and port." },
-  address: { name: "The mail server refused the address", help: "Check the address in the person’s account.", where: "person", error: "The mail server refused the address of the person." },
+  no_answer: { name: "The mail server did not respond", help: "Check the server address in the settings and that the server is running.", where: "email", error: "No mail server responded at this address and port." },
+  address: { name: "The mail server rejected the recipient address", help: "Check the address in the person’s account.", where: "person", error: "The mail server rejected the recipient address of the person." },
   channel_gone: { name: "The channel was deleted", help: "Choose another channel in the automation.", where: "channels", error: 'channel "store-updates" no longer exists' },
   channel_off: { name: "The channel is turned off", help: "Turn the channel on, then send it again.", where: "channels", error: 'channel "ops-alerts" is disabled' },
 };

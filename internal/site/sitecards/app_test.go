@@ -26,12 +26,12 @@ func TestInstead(t *testing.T) {
 		seen   Seen
 		says   []string
 	}{
-		"no page":      {http.StatusNotFound, Seen{}, []string{"This page does not exist", `href="/"`}},
-		"not admitted": {http.StatusForbidden, Seen{Email: "kim@example.com", Other: "/_auth/again"}, []string{"kim@example.com", "orders is not open to this account", `href="/_auth/again"`}},
-		"unknown":      {http.StatusForbidden, Seen{}, []string{"orders is not open to the account you are signed in with"}},
-		"no sign-in":   {http.StatusForbidden, Seen{NoSignIn: true}, []string{"Nobody can sign in here", "help@example.com"}},
-		"busy":         {http.StatusTooManyRequests, Seen{}, []string{"very busy just now", `href="/list?a=1"`}},
-		"broken":       {http.StatusBadGateway, Seen{}, []string{"cannot be opened just now", "The fault is on our side", `class="mono"`}},
+		"no page":      {http.StatusNotFound, Seen{}, []string{"Page not found", `href="/"`}},
+		"not admitted": {http.StatusForbidden, Seen{Email: "kim@example.com", Other: "/_auth/again"}, []string{"kim@example.com", "This account does not have access to orders.", `href="/_auth/again"`}},
+		"unknown":      {http.StatusForbidden, Seen{}, []string{"The account you are signed in with does not have access to orders."}},
+		"no sign-in":   {http.StatusForbidden, Seen{NoSignIn: true}, []string{"Sign-in is not available", "help@example.com"}},
+		"busy":         {http.StatusTooManyRequests, Seen{}, []string{"is busy", `href="/list?a=1"`}},
+		"broken":       {http.StatusBadGateway, Seen{}, []string{"is temporarily unavailable", "Something went wrong on our side", `class="mono"`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			drew, w := instead(a, ask(http.MethodGet, appAddress), c.status, c.seen)
@@ -76,7 +76,7 @@ func TestAppOfNoPages(t *testing.T) {
 	var none *Pages
 	a := none.Of("orders")
 	body := drawn(a.pages, a.NoSignIn("orders.example.com"))
-	assert.Contains(t, body, "Tell the person who sent you the address.")
+	assert.Contains(t, body, "Contact the person who sent you the address.")
 	assert.Empty(t, none.Portal("/sites"))
 	assert.Equal(t, "https://data.example.com/sites", pages(t).Portal("/sites"))
 	c := a.OnceMore("orders.example.com", "/list")

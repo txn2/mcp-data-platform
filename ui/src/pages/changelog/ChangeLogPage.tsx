@@ -12,7 +12,7 @@ import { ChangeSheet } from "./ChangeSheet";
 import { KIND_HELP } from "./words";
 
 const READY: ListView[] = [
-  { id: "texts", name: "Texts that assistants read", look: { ...EMPTY_LIST, filters: { kind: ["agent_instructions", "description", "tool_description"] } } },
+  { id: "texts", name: "Texts for assistants", look: { ...EMPTY_LIST, filters: { kind: ["agent_instructions", "description", "tool_description"] } } },
   { id: "deleted", name: "Deleted", look: { ...EMPTY_LIST, filters: { act: ["deleted"] } } },
 ];
 
@@ -37,8 +37,8 @@ export function ChangeLogPage({ currentPath, onNavigate }: { currentPath: string
   const columns: ListColumn<Change>[] = [
     dayColumn("at", "When", (c) => c.at),
     { id: "by", label: "Person", text: (c) => list.nameOf(c.by), width: 140, order: "text" },
-    { id: "did", label: "Change", text: (c) => (c.action === "original" ? "Back to the original" : c.summary), cell: (c) => <Did change={c} />, width: 160 },
-    { id: "kind", label: "Kind", text: (c) => c.kind_name, width: 170, order: "text" },
+    { id: "did", label: "Change", text: (c) => (c.action === "original" ? "Reset to original" : c.summary), cell: (c) => <Did change={c} />, width: 160 },
+    { id: "kind", label: "Type", text: (c) => c.kind_name, width: 170, order: "text" },
   ];
   const rowOf = (c: Change): ListRow => ({
     id: String(c.id),
@@ -47,8 +47,8 @@ export function ChangeLogPage({ currentPath, onNavigate }: { currentPath: string
     onOpen: () => open.onOpen(String(c.id)),
     line: [<ActionMark key="did" action={c.action} />, short(c.summary), list.nameOf(c.by)],
     only: [
-      { filter: "what", value: c.thing, label: `Only changes of ${c.name.length > LONG_NAME ? "this" : c.name}` },
-      { filter: "by", value: c.by, label: "Only changes of this person", icon: User },
+      { filter: "what", value: c.thing, label: `Show only changes of ${c.name.length > LONG_NAME ? "this item" : c.name}` },
+      { filter: "by", value: c.by, label: "Show only changes by this person", icon: User },
     ],
   });
 
@@ -59,11 +59,11 @@ export function ChangeLogPage({ currentPath, onNavigate }: { currentPath: string
         title="Change log"
         nouns={["change", "changes"]}
         icon={History}
-        intro={list.load !== "loading" && recorded && "Who changed the settings, attributes, connections, personas and platform texts. Changes in the server’s configuration file are not listed."}
+        intro={(list.load === "loading" || recorded) && "Changes to settings, attributes, connections, personas and platform texts. Changes in the configuration file of the server are not listed."}
         state={state}
         onState={onState}
         startSort={{ key: "at", dir: "desc" }}
-        nameLabel="What was changed"
+        nameLabel="Changed item"
         nameSorts={false}
         ranked={false}
         columns={columns}
@@ -72,15 +72,15 @@ export function ChangeLogPage({ currentPath, onNavigate }: { currentPath: string
         wraps
         filters={[
           { id: "at", label: "When", kind: "days", options: list.choices("at") },
-          { id: "kind", label: "Kind", options: list.choices("kind").map((o) => ({ ...o, help: KIND_HELP[o.value] })) },
-          { id: "what", label: "What was changed", options: list.choices("what") },
+          { id: "kind", label: "Type", options: list.choices("kind").map((o) => ({ ...o, help: KIND_HELP[o.value] })) },
+          { id: "what", label: "Changed item", options: list.choices("what") },
           { id: "by", label: "Person", options: list.choices("by") },
-          { id: "act", label: "What was done", options: list.choices("act") },
+          { id: "act", label: "Action", options: list.choices("act") },
         ]}
         searchLabel="Search by name, person or text"
         views={recorded ? views : undefined}
         emptyTitle={recorded ? undefined : "Changes are not recorded on this server"}
-        empty={recorded ? "When someone saves a setting, a connection, a persona or a platform text, it is listed here." : "It has no database. Its settings come from the configuration file."}
+        empty={recorded ? "Changes to settings, connections, personas and platform texts appear here." : "This server has no database. Its settings come from the configuration file."}
       />
       {open.id && <ChangeSheet {...one} id={open.id} state={state} onShow={open.onStep} onNavigate={onNavigate} />}
     </>

@@ -28,14 +28,14 @@ export function StepsList({ all, session, currentPath, onNavigate }: { all: bool
         onState={onState}
         startSort={{ key: "at", dir: "asc" }}
         open={open.id}
-        nameLabel="Why, and what was done"
+        nameLabel="Purpose and action"
         nameSorts={false}
         ranked={false}
         columns={columnsOf(time)}
         rowOf={(s) => ({ ...rowOf(s, time.clock), href: open.href(s.id), onOpen: () => open.onOpen(s.id) })}
-        filters={[{ id: "failed", label: "Only failed", kind: "only", options: only(list.choices("failed"), "yes") }]}
-        searchLabel="Find a step"
-        empty="Nothing was recorded in this session."
+        filters={[{ id: "failed", label: "Failed only", kind: "only", options: only(list.choices("failed"), "yes") }]}
+        searchLabel="Search steps"
+        empty="This session has no recorded steps."
       />
       {open.id && <StepDrawer all={all} id={open.id} step={list.rows.find((s) => s.id === open.id)} steps={steps} onClose={open.onClose} onNavigate={onNavigate} />}
     </>
@@ -43,7 +43,7 @@ export function StepsList({ all, session, currentPath, onNavigate }: { all: bool
 }
 
 const wordOf = ({ failed, held }: SessionStep) => (held ? "Waiting for approval" : failed ? "Failed" : "Done");
-const took = (s: SessionStep) => (s.held ? "Nothing ran yet" : sayDuration(s.duration_ms));
+const took = (s: SessionStep) => (s.held ? "No steps yet" : sayDuration(s.duration_ms));
 
 type Clock = (s: SessionStep) => string;
 
@@ -56,7 +56,7 @@ function clockOf({ started_at, last_active_at }: SessionPage): { clock: Clock; w
 const columnsOf = ({ clock, width }: ReturnType<typeof clockOf>): ListColumn<SessionStep & { id: string }>[] => [
   { id: "result", label: "Result", text: wordOf, cell: (s) => <Status word={wordOf(s)} />, width: 110 },
   { id: "at", label: "Time", text: clock, cell: (s) => <time dateTime={s.at} title={sayMomentInFull(new Date(s.at))}>{clock(s)}</time>, width, order: "time" },
-  { id: "took", label: "Took", text: took, width: 100 },
+  { id: "took", label: "Duration", text: took, width: 100 },
 ];
 
 /** Why it was done, then with what. A failed one says why it failed. */

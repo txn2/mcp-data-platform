@@ -185,20 +185,20 @@ func TestAKeyIsMadeChangedReplacedAndDeleted_RealDB(t *testing.T) {
 func TestAKeyIsRefusedInWords_RealDB(t *testing.T) {
 	p := newPage(t)
 	for body, says := range map[string]string{
-		`{"name":"","roles":["dp_admin"],"ends":"never"}`:                                                   "Type a name.",
+		`{"name":"","roles":["dp_admin"],"ends":"never"}`:                                                   "Enter a name.",
 		`{"name":"` + strings.Repeat("é", 101) + `","roles":["dp_admin"],"ends":"never"}`:                   "The name has more than 100 characters.",
-		`{"name":"User:dana","roles":["dp_admin"],"ends":"never"}`:                                          "only for keys that people make themselves",
-		`{"name":"user:dana@example.com:x","owner":"dana@example.com","ends":"never"}`:                      "only for keys that people make themselves",
-		`{"name":"Größe","roles":["dp_admin"],"ends":"never"}`:                                              "numbers, and . _ -.",
+		`{"name":"User:dana","roles":["dp_admin"],"ends":"never"}`:                                          "reserved for personal keys",
+		`{"name":"user:dana@example.com:x","owner":"dana@example.com","ends":"never"}`:                      "reserved for personal keys",
+		`{"name":"Größe","roles":["dp_admin"],"ends":"never"}`:                                              "numbers and the characters . _ -.",
 		`{"name":"a","ends":"never"}`:                                                                       "at least one role",
-		`{"name":"a","persona":"analyst","ends":"never"}`:                                                   "No role gives only this persona",
-		`{"name":"a","persona":"gone","ends":"never"}`:                                                      "does not exist any more",
-		`{"name":"a","roles":["platform-persona:admin"],"ends":"never"}`:                                    "cannot be a role",
-		`{"name":"a","roles":["dp_admin"],"ends":"2020-01-01"}`:                                             "Choose a day after today.",
-		`{"name":"a","roles":["dp_admin"]}`:                                                                 "Say when the key ends",
-		`{"name":"a","roles":["dp_admin"],"contact":"nobody","ends":"never"}`:                               "not a whole email address",
-		`{"name":"a","owner":"stranger@example.com","ends":"never"}`:                                        "Only people who have signed in",
-		`{"name":"a","roles":["dp_admin"],"ends":"never","description":"` + strings.Repeat("x", 501) + `"}`: "What it is for has more than 500 characters.",
+		`{"name":"a","persona":"analyst","ends":"never"}`:                                                   "No role is assigned only to this persona",
+		`{"name":"a","persona":"gone","ends":"never"}`:                                                      "no longer exists",
+		`{"name":"a","roles":["platform-persona:admin"],"ends":"never"}`:                                    "is not a valid role",
+		`{"name":"a","roles":["dp_admin"],"ends":"2020-01-01"}`:                                             "Choose a date in the future.",
+		`{"name":"a","roles":["dp_admin"]}`:                                                                 "Choose an expiration date",
+		`{"name":"a","roles":["dp_admin"],"contact":"nobody","ends":"never"}`:                               "not a valid email address",
+		`{"name":"a","owner":"stranger@example.com","ends":"never"}`:                                        "Keys can only be created for people who have signed in",
+		`{"name":"a","roles":["dp_admin"],"ends":"never","description":"` + strings.Repeat("x", 501) + `"}`: "has more than 500 characters.",
 	} {
 		var got struct {
 			Detail string `json:"detail"`
@@ -268,7 +268,7 @@ func TestTheListSaysWhatEachKeyCanDo_RealDB(t *testing.T) {
 	assert.Equal(t, "old", got.Keys[0].Name)
 
 	var free keysapi.Available
-	for name, want := range map[string]string{"shop-sync": "There is a key with this name already.", "Shop-Sync": "There is a key with this name already.", "User:x": "only for keys", "new one": "A name can have", "new-one": ""} {
+	for name, want := range map[string]string{"shop-sync": "A key with this name already exists.", "Shop-Sync": "A key with this name already exists.", "User:x": "reserved for personal keys", "new one": "Names can contain only letters without accents", "new-one": ""} {
 		require.Equal(t, 200, p.call("GET", "/name-available?name="+url.QueryEscape(name), "", "", &free))
 		assert.Contains(t, free.Reason, want)
 		assert.Equal(t, want == "", free.Available)
@@ -325,7 +325,7 @@ func TestAKeyIsConfirmed_RealDB(t *testing.T) {
 		Detail string `json:"detail"`
 	}
 	assert.Equal(t, 409, p.call("POST", "/of-lee/confirm", "", "", &said))
-	assert.Contains(t, said.Detail, "Nobody has signed in")
+	assert.Contains(t, said.Detail, "No user has signed in")
 	assert.Equal(t, []string{"of-lee"}, names("f.attention=unconfirmed&f.attention=was_contact"))
 	assert.Equal(t, 404, p.call("POST", "/none/confirm", "", "", nil))
 	assert.Equal(t, 409, p.call("POST", "/shop-sync/confirm", "", "", nil), "a key of the configuration file")

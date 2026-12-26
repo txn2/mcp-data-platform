@@ -61,7 +61,7 @@ function Links({ title, links, nothing, onGo }: { title: string; links: Neighbor
           return (
             <li key={`${l.node.id} ${i}`} className="py-0.5">
               {l.goes ? <Button variant="link" wrap className="min-w-11 items-start justify-start px-1 py-0.5 no-underline hover:underline max-md:-mb-3 md:min-h-6.5" onClick={() => onGo(l)}>{name}</Button> : <span className="flex gap-1.5 px-1 py-0.5 wrap-anywhere">{name}</span>}{" "}
-              {(l.why || !l.drawn) && <span className="block pl-6.5 text-xs break-words text-muted-foreground">{[l.why, !l.drawn && "not drawn here"].filter(Boolean).join(", ")}</span>}
+              {(l.why || !l.drawn) && <span className="block pl-6.5 text-xs break-words text-muted-foreground">{[l.why, !l.drawn && "not shown"].filter(Boolean).join(", ")}</span>}
             </li>
           );
         })}
@@ -102,7 +102,7 @@ export function DiagramPanel({ node, state, words, links }: { node: DiagramNode;
   const known = links.known ?? state.facts;
   const { before, after } = React.useMemo(() => reach(known.edges, node.id), [known, node.id]);
   const go = (to: Neighbor) => (to.drawn ? state.goTo(to.node.id) : links.onElsewhere?.(to.node));
-  const nothing = (text: string) => (node.hidden ? "No items you can open." : text);
+  const nothing = (text: string) => (node.hidden ? "No items available to you." : text);
   return (
     <aside aria-label={`About ${node.name}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2.5 rounded-lg border bg-card p-3">
       <div className="flex items-start gap-2">
@@ -119,7 +119,7 @@ export function DiagramPanel({ node, state, words, links }: { node: DiagramNode;
         <Links key={`to ${node.id}`} title={words.to} links={neighborsOf(node.id, "to", state, words, links)} nothing={nothing(words.end)} onGo={go} />
       </div>
       {links.reaches?.(node)}
-      {!links.reaches && before.size + after.size > 0 && <p className="text-xs text-muted-foreground">Through any number of steps: {before.size.toLocaleString("en-US")} before it, {after.size.toLocaleString("en-US")} after it.</p>}
+      {!links.reaches && before.size + after.size > 0 && <p className="text-xs text-muted-foreground">Including indirect links: {before.size.toLocaleString("en-US")} before it, {after.size.toLocaleString("en-US")} after it.</p>}
       <Actions node={node} links={links} />
     </aside>
   );

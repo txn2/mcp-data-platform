@@ -18,13 +18,13 @@ test("a vendor page runs none of its markup and loads nothing from the vendor", 
   await authenticate(page);
   await page.goto("/portal/knowledge/pages/kp-vendor-stripe-overview");
   await expect(page.getByRole("heading", { name: "When to use the Stripe API", level: 1 })).toBeVisible();
-  await expect(page.getByRole("main").getByText(/It changes when Stripe brings out a new version/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Updated when Stripe releases a new version/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
 
   // The Markdown image is named, not fetched; the diagram is not drawn.
-  await expect(page.getByText("A picture on another site is not shown here:")).toBeVisible();
+  await expect(page.getByText("External image not shown:")).toBeVisible();
   await expect(page.getByText(`${vendorHost}/flow.png`, { exact: true })).toBeVisible();
-  await expect(page.getByText("A diagram on this page is not drawn here.")).toBeVisible();
+  await expect(page.getByText("This diagram is not displayed here.")).toBeVisible();
 
   // The raw markup is never an element.
   const body = page.locator("[data-feedback-anchorable]");

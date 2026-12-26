@@ -16,7 +16,7 @@ interface Props {
   onNavigate: Navigate;
 }
 
-const sayKept = (most?: number | null) => (most === 0 ? "All versions are kept." : most ? `The newest ${plural(most, "version")} are kept.` : "Old versions are deleted after the usual number.");
+const sayKept = (most?: number | null) => (most === 0 ? "All versions are kept." : most ? `The latest ${plural(most, "version")} are kept.` : "Older versions are deleted according to the default limit.");
 
 /** Every version of the asset, and how many of them are kept. */
 export function VersionsTab({ thing, onView, onDo, onNavigate }: Props) {
@@ -42,8 +42,8 @@ export function VersionsTab({ thing, onView, onDo, onNavigate }: Props) {
         onView={onView}
       />
       {can && (
-        <FactCard title="Versions to keep" action={<CardAct about="how many versions are kept" onClick={() => onDo("keep")}>Change…</CardAct>}>
-          <p className="text-muted-foreground">{sayKept(asset.max_versions)} The version that readers see is always kept.</p>
+        <FactCard title="Version history limit" action={<CardAct about="how many versions are kept" onClick={() => onDo("keep")}>Change…</CardAct>}>
+          <p className="text-muted-foreground">{sayKept(asset.max_versions)} The version shown to readers is always kept.</p>
         </FactCard>
       )}
     </>

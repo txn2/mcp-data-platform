@@ -179,7 +179,7 @@ func (c *Config) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !found {
-		httpjson.WriteError(w, http.StatusNotFound, "There is no message with this address. Messages are removed after some time.")
+		httpjson.WriteError(w, http.StatusNotFound, "This message was not found. Old messages are deleted automatically.")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)

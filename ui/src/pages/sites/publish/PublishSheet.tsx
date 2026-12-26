@@ -28,7 +28,7 @@ export function PublishSheet({ site, asked, onClose, onNavigate }: DialogProps) 
   if (sending) return <SendingWindow site={site} sending={sending} onClose={onClose} onAgain={start} onRest={() => void send(site.name, sending.from, sending.note)} />;
   if (id && (!again || followed)) {
     return <JobWindow site={site} id={id} copy={false} onClose={onClose} onAgain={start} done={(job) => ({
-      result: { title: `Release ${sayCount(job.release)} is in dev`, text: <>{sayDone(job)}. {nextWords(site)}</> },
+      result: { title: `Release ${sayCount(job.release)} published to dev`, text: <>{sayDone(job)}. {nextWords(site)}</> },
       actions: <Made site={site} onPromote={(environment) => ask({ kind: "promote", environment, release: job.release })} />,
     })} />;
   }
@@ -37,8 +37,8 @@ export function PublishSheet({ site, asked, onClose, onNavigate }: DialogProps) 
 
 function nextWords(site: Site): string {
   const after = environmentAfter(site, DEV);
-  if (!after) return "Check it in dev.";
-  return `Check it in dev. ${after.name} ${after.release ? `still has release ${sayCount(after.release)}` : "has no release yet"} until you promote this one.`;
+  if (!after) return "Check the result in dev.";
+  return `Check the result in dev. ${after.name} ${after.release ? `still has release ${sayCount(after.release)}` : "has no release yet"} until you promote this one.`;
 }
 
 /** What to do with a release that was made just now. */

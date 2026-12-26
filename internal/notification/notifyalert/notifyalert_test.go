@@ -167,7 +167,7 @@ func TestValidate(t *testing.T) {
 	if err := Validate(ctx, nil, nil); err != nil {
 		t.Errorf("no channels and no store refused: %v", err)
 	}
-	if err := Validate(ctx, chs, []string{"gone"}); !errors.Is(err, ErrUnknownChannel) || !strings.Contains(err.Error(), "channel gone was removed") {
+	if err := Validate(ctx, chs, []string{"gone"}); !errors.Is(err, ErrUnknownChannel) || !strings.Contains(err.Error(), "channel gone no longer exists") {
 		t.Errorf("unknown channel: %v", err)
 	}
 	if err := Validate(ctx, chs, []string{"broken"}); err == nil || errors.Is(err, ErrUnknownChannel) {

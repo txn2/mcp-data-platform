@@ -14,13 +14,13 @@ function Counted({ d, set, fields }: Pick<FormProps, "d" | "set"> & { fields: Ca
   const names = [...new Set([...lists, d.counted].filter(Boolean))];
   return (
     <ListField
-      label="What is counted"
+      label="Count"
       required
-      help="The code gets this number. A call that sends 500 invoices is one call, or 500 entries."
-      reason={names.length === 0 ? "Each call counts as one: the portal knows no list that these operations send." : undefined}
+      help="The number that the code receives. A call that sends 500 invoices counts as 1 call or as 500 entries."
+      reason={names.length === 0 ? "Each call counts as one, because these operations contain no known list." : undefined}
       value={d.counted || SELF}
       onChange={(v) => set({ counted: v === SELF ? "" : v })}
-      options={[{ value: SELF, label: "The call itself. Each call counts as one" }, ...names.map((n) => ({ value: n, label: `Each entry of “${n}”` }))]}
+      options={[{ value: SELF, label: "Each call" }, ...names.map((n) => ({ value: n, label: `Each entry of “${n}”` }))]}
     />
   );
 }
@@ -28,20 +28,20 @@ function Counted({ d, set, fields }: Pick<FormProps, "d" | "set"> & { fields: Ca
 function Plan({ d, set }: Pick<FormProps, "d" | "set">) {
   return (
     <RadioField
-      label="When an automation makes the calls"
+      label="For calls of automations"
       value={d.plan}
       onChange={(plan) => set({ plan })}
       options={[
-        { value: "each", label: "Decide about each call", help: "If an automation sends 5 lists, the first two can be sent before the third one is stopped." },
-        { value: "plan", label: "Decide once for the whole run", help: "The portal collects everything the run would send, and sends nothing until the policy has decided." },
+        { value: "each", label: "Check each call", help: "If an automation sends 5 lists, the first two can be sent before the third is stopped." },
+        { value: "plan", label: "Check the whole run", help: "The portal collects all calls of the run and sends them only after the policy allows them." },
       ]}
-      under={{ plan: <NumberField label="How much more a second run may send" required unit="%" min={0} max={100} value={d.margin} onChange={(margin) => set({ margin })} help="Some automations have to run again after the approval. With 10%, a run with 100 approved calls may send 110." /> }}
+      under={{ plan: <NumberField label="Allowed increase after approval" required unit="%" min={0} max={100} value={d.margin} onChange={(margin) => set({ margin })} help="Some automations run again after approval. With 10%, a run with 100 approved calls can send up to 110." /> }}
     />
   );
 }
 
 const FIELD = /^[\w"-]+(\.[\w"-]+)+$/;
-const typed = (text: string): PickItem | null => (FIELD.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "The portal cannot check it", icon: Shield, fresh: "Typed" } : null);
+const typed = (text: string): PickItem | null => (FIELD.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "Cannot be checked", icon: Shield, fresh: "Entered" } : null);
 
 function Protected({ connection, d, set, fields }: FormProps & { fields: CallField[] }) {
   const sql = connection.kind === "trino";
@@ -50,9 +50,9 @@ function Protected({ connection, d, set, fields }: FormProps & { fields: CallFie
     <PickManyField
       label="Protected fields"
       help={sql
-        ? "People can still select these columns, and get what the code makes of them. A query that uses one in another way, for example to filter or sort, is refused. So nobody can find out the value."
-        : "The code hides these. If the code fails, people never get the answer unchanged."}
-      source={{ word: sql ? ["column", "columns"] : ["field", "fields"], placeholder: sql ? "catalog.schema.table.column" : "Search fields, or type one", items, accept: typed, hint: sql ? "Type a column with its catalog, schema and table, such as hive.hr.employees.salary." : "Or type one, such as body.customer.phone.", whenEmpty: sql ? "Type a column with its catalog, schema and table." : "The portal has no list of the fields here. Type one, such as body.phone." }}
+        ? "People can still select these columns and see the value that the code returns. Queries that use them in another way, for example to filter or sort, are rejected so that the values cannot be derived."
+        : "The code hides these fields. If the code fails, the original response is never returned."}
+      source={{ word: sql ? ["column", "columns"] : ["field", "fields"], placeholder: sql ? "catalog.schema.table.column" : "Search fields, or enter one", items, accept: typed, hint: sql ? "Enter a column with its catalog, schema and table, such as hive.hr.employees.salary." : "You can also enter one, such as body.customer.phone.", whenEmpty: sql ? "Enter a column with its catalog, schema and table." : "The fields are not known. Enter one, such as body.phone." }}
       known={d.protect.map((id) => ({ id, name: id }))}
       value={d.protect}
       max={MOST_PROTECTED}
@@ -64,17 +64,17 @@ function Protected({ connection, d, set, fields }: FormProps & { fields: CallFie
 function Failing({ kind, d, set }: FormProps) {
   const options = kind === "policy"
     ? [
-        { value: "hold", label: "The call waits for an administrator", help: "Nothing is sent without a check, and nothing is lost." },
-        { value: "deny", label: "The call is refused", help: "The person can try again." },
+        { value: "hold", label: "Hold the call for approval", help: "An administrator must approve the call before it is sent." },
+        { value: "deny", label: "Reject the call", help: "The person can try again." },
       ]
     : [
-        { value: "fail", label: "The call fails", help: "The person sees that this transform failed, and gets no data. A change that the call made stays." },
-        { value: "original", label: "People get the answer unchanged", help: "The call works, and nothing is hidden or added.", reason: d.protect.length ? "Not possible while fields are protected, because people would see them." : undefined },
+        { value: "fail", label: "Return an error", help: "The person sees an error and no data. Changes made by the call are kept." },
+        { value: "original", label: "Return the original response", help: "The call works, but no fields are hidden or added.", reason: d.protect.length ? "Not available while fields are protected, because the original response would show them." : undefined },
       ];
   return (
     <>
-      <NumberField label="Longest time" required decimals unit="seconds" min={0.1} max={60} example="2" value={d.seconds} onChange={(seconds) => set({ seconds })} help="Each call waits this long at most. Usual is 2. The most is 60." />
-      <RadioField label="If the code fails or takes too long" value={d.onFailure} onChange={(onFailure) => set({ onFailure })} options={options} />
+      <NumberField label="Timeout" required decimals unit="seconds" min={0.1} max={60} example="2" value={d.seconds} onChange={(seconds) => set({ seconds })} help="The maximum time that each call waits. Default: 2. Maximum: 60." />
+      <RadioField label="If the code fails or times out" value={d.onFailure} onChange={(onFailure) => set({ onFailure })} options={options} />
     </>
   );
 }

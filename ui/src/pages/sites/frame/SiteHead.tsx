@@ -19,12 +19,12 @@ import { useSiteDialog } from "./dialogs";
 export function useNameOf(email: string | undefined) {
   const name = useName(email ?? "");
   const me = useAuthStore((s) => s.user?.email);
-  if (!email) return "somebody";
+  if (!email) return "someone";
   return email === me ? "you" : (name ?? email);
 }
 export function PersonName({ email, start }: { email?: string; /** It begins a sentence. */ start?: boolean }) {
   const name = useNameOf(email);
-  return <bdi>{start && (name === "you" || name === "somebody") ? asSentence(name) : name}</bdi>;
+  return <bdi>{start && (name === "you" || name === "someone") ? asSentence(name) : name}</bdi>;
 }
 
 const WORDS = { offline: "is offline", redirect: "redirects", online: "" };
@@ -60,14 +60,14 @@ function useMenu(site: Site): { groups: Action[][]; destructive: Action[] } {
   return {
     groups: [
       [
-        ...on(change && !site.branch, { id: "branch", label: "New branch…", icon: GitBranch, hint: "A separate copy for a larger change", onSelect: () => ask({ kind: "branch" }) }),
-        ...on(change, { id: "copy", label: "Copy a website into dev…", icon: Globe, hint: "Get the pages of a website that is online now", onSelect: () => ask({ kind: "copy" }) }),
-        ...on(site.permissions.manage, { id: "like", label: "New site from this…", icon: Copy, hint: "A separate site with the same files", onSelect: () => ask({ kind: "like" }) }),
+        ...on(change && !site.branch, { id: "branch", label: "New branch…", icon: GitBranch, hint: "A separate copy for larger changes", onSelect: () => ask({ kind: "branch" }) }),
+        ...on(change, { id: "copy", label: "Copy an existing website…", icon: Globe, hint: "Import the pages of a website that is online", onSelect: () => ask({ kind: "copy" }) }),
+        ...on(site.permissions.manage, { id: "like", label: "Duplicate site…", icon: Copy, hint: "Create a new site with the same files", onSelect: () => ask({ kind: "like" }) }),
       ],
       [
         ...on(site.permissions.own && change, { id: "about", label: "Edit description and owner…", icon: Pencil, onSelect: () => ask({ kind: "about" }) }),
-        { id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: () => ask({ kind: "project" }) },
-        { id: "link", label: "Copy link to this page", icon: Link, onSelect: () => copyLink(window.location.pathname + window.location.search) },
+        { id: "project", label: "Add to project…", icon: FolderPlus, onSelect: () => ask({ kind: "project" }) },
+        { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(window.location.pathname + window.location.search) },
       ],
     ].filter((g) => g.length > 0),
     destructive: on(site.permissions.delete, { id: "delete", label: "Delete…", icon: Trash2, onSelect: () => ask({ kind: "delete" }) }),
@@ -95,7 +95,7 @@ export function SiteHead({ site, onNavigate }: { site: Site; onNavigate: Navigat
       actions={
         <>
           {away.target && <Button asChild variant="outline"><a href={address} {...away}><ExternalLink aria-hidden />Open website<span className="sr-only">, opens in a new tab</span></a></Button>}
-          <ActionMenu label="More for this site" {...menu} />
+          <ActionMenu label="More actions" {...menu} />
         </>
       }
     />

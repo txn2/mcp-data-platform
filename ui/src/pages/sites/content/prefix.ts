@@ -9,11 +9,11 @@ export const cleanPrefix = (text: string) => `/${text.trim().replace(/^\/+|\/+$/
 export function prefixProblem(text: string, taken: string[]): string {
   if (!text.trim()) return "";
   const p = cleanPrefix(text);
-  if (p === "//") return "Type a name after the slash, such as /photos/.";
-  if (/\s/.test(p)) return "An address cannot contain spaces. Use a dash.";
-  if (p.startsWith("/_")) return "An address cannot start with /_.";
-  if (p.startsWith("/.well-known/")) return "The site needs /.well-known/ for other purposes. Choose another address.";
-  if (/\/\.|\\|\/\//.test(p)) return "Use letters, numbers, dashes and single slashes.";
+  if (p === "//") return "Enter a name after the slash, such as /photos/.";
+  if (/\s/.test(p)) return "The address cannot contain spaces. Use hyphens instead.";
+  if (p.startsWith("/_")) return "The address cannot start with /_.";
+  if (p.startsWith("/.well-known/")) return "The address /.well-known/ is reserved. Choose another address.";
+  if (/\/\.|\\|\/\//.test(p)) return "Use only letters, numbers, hyphens and single slashes.";
   if (new Blob([p]).size > LONGEST) return "The address can have up to 512 characters.";
-  return taken.includes(p) ? `${p} shows another folder already. Choose another address.` : "";
+  return taken.includes(p) ? `${p} is already used by another folder. Choose another address.` : "";
 }

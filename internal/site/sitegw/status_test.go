@@ -47,7 +47,7 @@ func TestServe_AnOfflineEnvironmentAnswers503(t *testing.T) {
 				assert.Contains(t, body, "Back at 2pm")
 				assert.Contains(t, body, "&lt;script&gt;alert(1)&lt;/script&gt;", "the message is text")
 				assert.NotContains(t, strings.ToLower(body), "<script", "the page holds no script element")
-				assert.Contains(t, body, "marketing is closed for now")
+				assert.Contains(t, body, "marketing is temporarily offline")
 				assert.Contains(t, body, "<b>Expected back today at 2:00 PM</b> UTC.")
 				assert.Contains(t, body, `<meta http-equiv="refresh" content="60">`)
 			}
@@ -59,8 +59,8 @@ func TestServe_AnOfflineEnvironmentAnswers503(t *testing.T) {
 	rec := h.get(testSiteHost, "/")
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Empty(t, rec.Header().Get(hdrRetryAfter), "a time that has passed sends no Retry-After")
-	assert.Contains(t, rec.Body.String(), "The people who run it have not said why.")
-	assert.Contains(t, rec.Body.String(), "It was expected back today at 12:00 PM UTC. It is taking longer.")
+	assert.Contains(t, rec.Body.String(), "Please try again later.")
+	assert.Contains(t, rec.Body.String(), "The site was expected back today at 12:00 PM UTC. The work is taking longer than planned.")
 }
 
 // TestServe_ARedirectingEnvironmentAnswers302 pins #2632.

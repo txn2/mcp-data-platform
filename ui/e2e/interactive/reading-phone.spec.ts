@@ -45,7 +45,7 @@ test("a deck's buttons are in the menu", async ({ page }) => {
   await openOnPhone(page, "/portal/assets/ast-deck");
   await expect(page.locator("h1")).toHaveText("Q3 Regional Review");
   await expect(page.locator('iframe[title="HTML Preview"]')).toBeVisible();
-  await page.getByRole("button", { name: "More for this asset" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
   for (const name of ["Present", "All slides", "Export PDF", "Feedback", "Move to Trash…"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
 });
 

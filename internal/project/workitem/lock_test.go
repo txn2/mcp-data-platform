@@ -35,7 +35,7 @@ func TestEpicDecisionsHoldUnderItsLock(t *testing.T) {
 	mock.ExpectRollback()
 	_, err = s.UpdateEpic(ctx, dana, "WEB-3", "", EpicChange{Status: new(EpicClosed)})
 	require.ErrorAs(t, err, &r)
-	assert.Contains(t, r.Msg, "Survey holds 1 open work items")
+	assert.Contains(t, r.Msg, "Survey has 1 open work item; close it or move it")
 	require.NoError(t, mock.ExpectationsWereMet(), "nothing was written")
 
 	for _, step := range []string{"lock", "count"} {

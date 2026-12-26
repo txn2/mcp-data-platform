@@ -211,7 +211,7 @@ type Page struct {
 
 // List answers a request for the list of who.
 func (s *Store) List(ctx context.Context, who string, req listquery.Request) (*Page, error) {
-	found, err := records.Read(ctx, sharedtx.Over(s.DB), sq.Eq{"m.created_by": who}, req.Query != "", false)
+	found, err := records.Read(ctx, sharedtx.Over(s.DB), memory.WrittenBy("m.created_by", who), req.Query != "", false)
 	if err != nil {
 		return nil, fmt.Errorf("listing memories: %w", err)
 	}
@@ -239,7 +239,7 @@ func (s *Store) One(ctx context.Context, who, id string) (*Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r == nil || who == "" || r.By != who {
+	if r == nil || !r.WrittenBy(who) {
 		return nil, ErrNotThere
 	}
 	_, rest := sentence.First(r.Text)
@@ -259,7 +259,7 @@ func (s *Store) explain(ctx context.Context, who string, r *records.Record, out 
 	switch {
 	case out.Status == OutOfDate:
 		if out.Why = r.StaleReason; out.Why == "" || out.Why == earlierReason {
-			out.Why = "A table it is about was marked as Outdated."
+			out.Why = "A related table was marked as Outdated."
 		}
 	case out.Status == Forgotten && s.Kept > 0:
 		at := r.UpdatedAt.Add(s.Kept)
@@ -290,7 +290,7 @@ func (s *Store) newer(ctx context.Context, who, by string) (*Newer, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r == nil || r.By != who {
+	if r == nil || !r.WrittenBy(who) {
 		return &Newer{Deleted: true}, nil
 	}
 	return &Newer{ID: r.ID, Name: r.Name(), Status: statusWords[r.Status]}, nil
@@ -318,11 +318,11 @@ func (in *Correction) check() error {
 	*in.Text = records.Trimmed(*in.Text)
 	switch n := utf8.RuneCountInString(*in.Text); {
 	case n == 0:
-		return &RefusedError{"Write what your assistant should remember."}
+		return &RefusedError{"Enter what your assistant should remember."}
 	case n < memory.MinContentLen:
-		return &RefusedError{"Write at least 10 characters, so that your assistant understands it later."}
+		return &RefusedError{"Enter at least 10 characters."}
 	case n > memory.MaxContentLen:
-		return &RefusedError{"What to remember can have at most 4,000 characters."}
+		return &RefusedError{"A memory can have up to 4,000 characters."}
 	}
 	return nil
 }
@@ -330,7 +330,7 @@ func (in *Correction) check() error {
 // change makes one change to one memory of who.
 func (s *Store) change(ctx context.Context, who, id string, do func(ctx context.Context, r *records.Record) error) (*records.Changed, error) {
 	done, err := s.Own.Change(ctx, who, []string{id}, func(ctx context.Context, db sharedtx.DB, r *records.Record) (string, error) {
-		if who == "" || r.By != who {
+		if !r.WrittenBy(who) {
 			return bulkroute.ReasonHidden, nil
 		}
 		if err := basedon.Check(ctx, r.Version(), r.By, r.UpdatedAt); err != nil {
@@ -356,16 +356,16 @@ func (s *Store) Correct(ctx context.Context, who, id string, in Correction) (*re
 	return s.change(ctx, who, id, func(_ context.Context, r *records.Record) error {
 		if !rowOf(r).May.Correct {
 			if r.Insight() {
-				return &ConflictError{"This memory is also an insight. Correct it there."}
+				return &ConflictError{"This memory is also an insight. Edit the insight instead."}
 			}
-			return &ConflictError{"It is not in use, so there is nothing to correct."}
+			return &ConflictError{"It is not in use and cannot be edited."}
 		}
 		if in.Text != nil {
 			r.Text = *in.Text
 		}
 		if in.Kind != nil && *in.Kind != r.Sink {
 			if !slices.Contains(kindsFor(r), *in.Kind) {
-				return &RefusedError{"The kind can only be a preference or an event."}
+				return &RefusedError{"The type must be a preference or an event."}
 			}
 			r.Sink, r.Dimension = *in.Kind, memory.SinkClassDimension(*in.Kind)
 		}
@@ -387,7 +387,7 @@ func confirm(r *records.Record) {
 func (s *Store) StillRight(ctx context.Context, who, id string) (*records.Changed, error) {
 	return s.change(ctx, who, id, func(_ context.Context, r *records.Record) error {
 		if !rowOf(r).May.StillRight {
-			return &ConflictError{"It is not marked as out of date any more."}
+			return &ConflictError{"It is no longer marked as outdated."}
 		}
 		confirm(r)
 		return nil
@@ -400,9 +400,9 @@ func (s *Store) Remember(ctx context.Context, who, id string) (*records.Changed,
 	return s.change(ctx, who, id, func(_ context.Context, r *records.Record) error {
 		if !rowOf(r).May.Remember {
 			if r.Status == memory.StatusArchived {
-				return &ConflictError{"A reviewer declined it. Correct the insight and send it again."}
+				return &ConflictError{"A reviewer declined it. Edit the insight and submit it again."}
 			}
-			return &ConflictError{"It is not forgotten."}
+			return &ConflictError{"It has not been removed."}
 		}
 		r.Status, r.StaleReason, r.StaleAt = memory.StatusActive, "", nil
 		return nil
@@ -414,7 +414,7 @@ func (s *Store) Remember(ctx context.Context, who, id string) (*records.Changed,
 func (s *Store) Forget(ctx context.Context, who string, ids []string) (*records.Changed, error) {
 	return s.Own.Change(ctx, who, ids, func(ctx context.Context, db sharedtx.DB, r *records.Record) (string, error) {
 		switch {
-		case who == "" || r.By != who:
+		case !r.WrittenBy(who):
 			return bulkroute.ReasonHidden, nil
 		case !rowOf(r).May.Forget:
 			return "It was not in use.", nil
@@ -432,10 +432,10 @@ func (s *Store) Delete(ctx context.Context, who, id string) error {
 		switch {
 		case err != nil:
 			return err
-		case len(found) == 0 || who == "" || found[0].By != who:
+		case len(found) == 0 || !found[0].WrittenBy(who):
 			return ErrNotThere
 		case !rowOf(found[0]).May.Delete:
-			return &ConflictError{"Your assistant still uses it. Forget it first."}
+			return &ConflictError{"Your assistant still uses it. Remove it first."}
 		}
 		if err := basedon.Check(ctx, found[0].Version(), found[0].By, found[0].UpdatedAt); err != nil {
 			return err

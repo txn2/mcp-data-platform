@@ -19,18 +19,20 @@ function env(name: string): string {
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const rows = (page: Page) => page.getByRole("main").getByRole("table").getByRole("row").filter({ has: page.getByRole("link") });
 
-/** Ticks one value of a filter. Its name is followed by how many events have it. */
+/** Ticks one value of a filter, behind the one button for all of them. Its name is followed by how many events have it. */
 async function choose(page: Page, filter: string, value: string): Promise<void> {
-  await page.getByRole("button", { name: filter, exact: true }).first().click();
-  await page.getByRole("checkbox", { name: new RegExp(`^${escaped(value)}(\\s|$)`) }).check();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^(More filters|Filters)$/ }).click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  await filters.getByRole("group", { name: filter, exact: true }).getByRole("checkbox", { name: new RegExp(`^${escaped(value)}(\\s|$)`) }).check();
+  await filters.getByRole("button", { name: /^Show / }).click();
+  await expect(filters).toHaveCount(0);
 }
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("AUDIT_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 });
 

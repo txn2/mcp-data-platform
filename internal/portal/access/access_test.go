@@ -304,6 +304,8 @@ func TestCanViewAssetAndViewGrant(t *testing.T) {
 	}{
 		{name: "owner", user: owner(), want: true},
 		{name: "no grant", user: viewer(), want: false},
+		{name: "administrator without a share", user: admin(), want: true},
+		{name: "administrator, shares cannot be read", user: admin(), directErr: errStore, want: true},
 		{name: "direct viewer", user: viewer(), direct: []portaldomain.Share{share(portaldomain.PermissionViewer, "u-view", "")}, want: true},
 		{name: "collection grant only", user: viewer(), collection: portaldomain.PermissionViewer, want: true},
 		// The silent form tolerates a direct-share failure and falls through to
@@ -313,7 +315,7 @@ func TestCanViewAssetAndViewGrant(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := New(Config{Shares: &fakeShareStore{
+			c := New(Config{AdminRoles: []string{"dp_admin"}, Shares: &fakeShareStore{
 				byAsset:       map[string][]portaldomain.Share{"a1": tt.direct},
 				byAssetErr:    tt.directErr,
 				viaCollection: map[string]portaldomain.SharePermission{"a1": tt.collection},
@@ -330,6 +332,15 @@ func TestCanViewAssetAndViewGrant(t *testing.T) {
 			assert.Equal(t, tt.want, granted)
 		})
 	}
+}
+
+// What a collection's owner may keep in it is judged by DirectViewGrant
+// (#2752), which an administrator's rights must not widen (#3626).
+func TestDirectViewGrant_ReadsNoAdministratorsRights(t *testing.T) {
+	c := New(Config{AdminRoles: []string{"dp_admin"}, Shares: &fakeShareStore{}})
+	direct, err := c.DirectViewGrant(context.Background(), "a1", &portaldomain.Asset{ID: "a1", OwnerID: "u-owner"}, admin())
+	require.NoError(t, err)
+	assert.False(t, direct)
 }
 
 func TestCanEditAssetSilent(t *testing.T) {

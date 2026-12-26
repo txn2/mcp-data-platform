@@ -51,7 +51,7 @@ function placeOfResource({ scope, scope_id: id, path, uploader_email: by }: Reso
 /** The server spells an address the way its owner signed in. */
 const same = (a?: string, b?: string) => Boolean(a && b) && a!.toLowerCase() === b!.toLowerCase();
 
-const versionOf = (v: ResourceVersion): FileVersion => ({ ...resourceFileVersion(v), ...(v.restored_from !== undefined && !v.change_summary && { change_summary: `Version ${v.restored_from} again` }) });
+const versionOf = (v: ResourceVersion): FileVersion => ({ ...resourceFileVersion(v), ...(v.restored_from !== undefined && !v.change_summary && { change_summary: `Version ${v.restored_from} restored` }) });
 
 function useMe() {
   const id = useAuthStore((s) => s.user?.user_id);

@@ -223,10 +223,10 @@ var words = map[string]map[string]string{
 		platformfeedback.StatusOpen: "Open", platformfeedback.StatusPlanned: "Planned",
 		platformfeedback.StatusDone: "Shipped", platformfeedback.StatusDeclined: "Declined",
 	},
-	"del": {"failed": "Not delivered", "waiting": "Waiting", "sent": "Sent", "none": "To no channel"},
+	"del": {"failed": "Not delivered", "waiting": "Waiting", "sent": "Sent", "none": "No channel"},
 	"bk": {
-		platformfeedback.BenefitPossible: "Something new becomes possible", platformfeedback.BenefitFewerSteps: "Fewer steps",
-		platformfeedback.BenefitFewerCalls: "Fewer calls", platformfeedback.BenefitFewerTokens: "Fewer tokens", "": "Not said",
+		platformfeedback.BenefitPossible: "New capability", platformfeedback.BenefitFewerSteps: "Fewer steps",
+		platformfeedback.BenefitFewerCalls: "Fewer calls", platformfeedback.BenefitFewerTokens: "Fewer tokens", "": "Not specified",
 	},
 	fieldTool: {"": "None"},
 }
@@ -256,7 +256,7 @@ func (c *Config) title(name string) string {
 // Reason is why reports were not accepted.
 type Reason struct {
 	Reason string `json:"reason" example:"closed" enums:"closed,secret,limit,invalid,persona"`
-	Name   string `json:"name" example:"The same thing is already shipped or declined"`
+	Name   string `json:"name" example:"Already shipped or declined"`
 	Count  int    `json:"count" example:"2"`
 }
 
@@ -264,8 +264,8 @@ type Reason struct {
 const reasonHeld = "secret"
 
 var reasonNames = map[string]string{
-	"closed": "The same thing is already shipped or declined", reasonHeld: "It held a password or a key, or could not be checked",
-	"limit": "The limit of reports was reached", "invalid": "Something was missing or too long", "persona": "The persona may not report",
+	"closed": "Already shipped or declined", reasonHeld: "Contained a password or key, or could not be checked",
+	"limit": "Report limit reached", "invalid": "Incomplete or too long", "persona": "Persona has no permission to report",
 }
 
 // Week is what stands above the lists.

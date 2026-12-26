@@ -59,7 +59,7 @@ function sayRuns(f: Facts): string {
   return text(f, "cron_spec") && !("error" in cron) ? capital(cronWords(cron)) : text(f, "description");
 }
 
-const WEBHOOK: Record<string, string> = { waiting: "Waiting for its first event", disabled: "Turned off" };
+const WEBHOOK: Record<string, string> = { waiting: "No events yet", disabled: "Turned off" };
 
 function sayEvents(f: Facts): string {
   const today = count(f, "events_last_day");

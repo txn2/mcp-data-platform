@@ -68,13 +68,13 @@ func (apps) GetByName(_ context.Context, name string) (*application.Application,
 // without it.
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, application.ErrNotFound) {
-		http.Error(w, "no such application", http.StatusNotFound)
+		http.Error(w, "this application does not exist", http.StatusNotFound)
 		return
 	}
 	rec := httptest.NewRecorder()
 	sitetest.Fail(rec, r, err)
 	if rec.Code == http.StatusInternalServerError {
-		http.Error(w, "this could not be done", rec.Code)
+		http.Error(w, "something went wrong", rec.Code)
 		return
 	}
 	http.Error(w, rec.Body.String(), rec.Code)
@@ -207,7 +207,7 @@ func TestAdmin_AddAndRemoveDomain(t *testing.T) {
 		{"an application", `{"hostname":"shop.client.example","application":"books"}`, http.StatusCreated, "shop.client.example"},
 		{"a site environment", `{"hostname":"qa.client.example","site":"shop","environment":"qa"}`, http.StatusCreated, "qa.client.example"},
 		{"a reserved host", `{"hostname":"portal.example.com","site":"shop","environment":"qa"}`, http.StatusUnprocessableEntity, "answers on itself"},
-		{"an application that does not exist", `{"hostname":"x.client.example","application":"nope"}`, http.StatusNotFound, "no such application"},
+		{"an application that does not exist", `{"hostname":"x.client.example","application":"nope"}`, http.StatusNotFound, "this application does not exist"},
 		{"neither target", `{"hostname":"a.client.example"}`, http.StatusUnprocessableEntity, "maps to a site"},
 		{"an unknown site", `{"hostname":"a.client.example","site":"nope","environment":"qa"}`, http.StatusNotFound, "no such site"},
 		{"not JSON", `{`, http.StatusBadRequest, "not valid JSON"},
@@ -282,7 +282,7 @@ func TestAdmin_SaveSettings(t *testing.T) {
 		want       string
 	}{
 		{"not JSON", `{`, http.StatusBadRequest, "not valid JSON"},
-		{"holding the portal", `{"pages_domain":"example.com"}`, http.StatusUnprocessableEntity, "The portal itself is under this domain"},
+		{"holding the portal", `{"pages_domain":"example.com"}`, http.StatusUnprocessableEntity, "The portal uses this domain"},
 		{"not a DNS name", `{"pages_domain":"*.example.net"}`, http.StatusUnprocessableEntity, "sites.pages_domain"},
 		{"DNS instructions over the limit", `{"dns_instructions":"` + strings.Repeat("x", 4001) + `"}`, http.StatusUnprocessableEntity, "DNS instructions can be at most 4,000 characters"},
 	}
@@ -405,9 +405,9 @@ func TestAdmin_RunSweep(t *testing.T) {
 		body   string
 		status int
 	}{
-		"an unknown mode": {`{"mode":"sometimes"}`, http.StatusBadRequest},
-		"no such site":    {`{"mode":"report","site":"nope"}`, http.StatusNotFound},
-		"bad JSON":        {`{`, http.StatusBadRequest},
+		"an unknown mode":          {`{"mode":"sometimes"}`, http.StatusBadRequest},
+		"this site does not exist": {`{"mode":"report","site":"nope"}`, http.StatusNotFound},
+		"bad JSON":                 {`{`, http.StatusBadRequest},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := f.do(t, http.MethodPost, adminRetention+"/run", tc.body)

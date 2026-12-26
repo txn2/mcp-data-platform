@@ -29,20 +29,20 @@ interface Registration {
 export interface Leftover {
   table: string;
   location: string;
-  source?: { kind: "resource" | "asset"; id: string; name: string; exists: boolean };
+  source?: { kind: "resource" | "asset"; id: string; name?: string; exists: boolean };
   /** It can be removed. */
   provable: boolean;
 }
 
 export interface MissingTable {
   registration: Registration;
-  table: ScratchRow;
+  table?: ScratchRow;
   provable: boolean;
 }
 
 export interface Elsewhere {
   registration: Registration;
-  table: ScratchRow;
+  table?: ScratchRow;
   /** Where it reads. */
   location: string;
 }

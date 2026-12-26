@@ -8,7 +8,7 @@ describe("somebody whose address is not confirmed", () => {
   it("is named, and never by the address the platform made", () => {
     expect(sayPerson("Dana Reyes", MADE)).toBe("Dana Reyes (address not confirmed)");
     expect(sayPerson("Dana Reyes (address not confirmed)", MADE)).toBe("Dana Reyes (address not confirmed)");
-    expect(sayPerson("", MADE)).toBe("Somebody (address not confirmed)");
+    expect(sayPerson("", MADE)).toBe("Someone (address not confirmed)");
     expect(sayAddress(MADE)).toBe("Address not confirmed");
   });
 

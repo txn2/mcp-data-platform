@@ -136,7 +136,7 @@ func TestAStaleChangeSaysWhoChangedItAndHow(t *testing.T) {
 	}
 	var conflict *ConflictError
 	require.ErrorAs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "at", "archived"}).AddRow("", workversion.Ranked, "", time.Now(), false), nil), &conflict)
-	assert.Equal(t, "It changed since you opened the board: someone moved it in its column.", conflict.Msg)
+	assert.Equal(t, "The item has changed since you opened the board: someone moved it in its column.", conflict.Msg)
 	require.ErrorIs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "at", "archived"}), nil), ErrNotFound, "an item deleted since is not found")
 	require.ErrorIs(t, stale(nil, errDB), errDB)
 

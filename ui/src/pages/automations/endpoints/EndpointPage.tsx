@@ -40,7 +40,7 @@ function Totals({ of: { now, before, endpoint, callers } }: PartProps) {
       <Figure label="Requests" value={now.requests} before={before.requests} of={now.last_at && `${from}The last one came ${sayWhen(new Date(now.last_at))}`} />
       <Figure label="Failed" value={now.failed} before={before.failed} good="down" of={share} />
       <Figure label="Refused" value={now.refused} before={before.refused} good="down" of="Not included in “Requests”" />
-      <Figure label="Half answered within" value={now.half_ms ?? null} before={before.half_ms ?? null} good="down" words={["slower", "faster"]} format={sayDuration} none="No requests" why="There is no time to show." of={now.most_ms !== undefined && `95% within ${sayDuration(now.most_ms)}`} />
+      <Figure label="Median response time" value={now.half_ms ?? null} before={before.half_ms ?? null} good="down" words={["slower", "faster"]} format={sayDuration} none="No requests" why="There is no time to show." of={now.most_ms !== undefined && `95% within ${sayDuration(now.most_ms)}`} />
     </Figures>
   );
 }
@@ -112,7 +112,7 @@ function Everything({ of, at, onAt, stale, onNavigate }: { of: EndpointNumbers; 
       </div>
       <Failures of={of} titleRef={failures} onNavigate={onNavigate} />
       <div className={signedIn ? PAIR : undefined}>
-        {signedIn && <Breakdown title="Who calls it most" sub={`${period}. The first 10 at most.`} first={5} whole={now.requests} none="Nobody called this endpoint in this time." rows={callers.map((c) => ({ key: c.caller, name: c.caller.includes("@") ? nameOf(c.caller) : sayCaller(c.caller), value: c.requests }))} />}
+        {signedIn && <Breakdown title="Top callers" sub={`${period}. The first 10 at most.`} first={5} whole={now.requests} none="No one called this endpoint in this time." rows={callers.map((c) => ({ key: c.caller, name: c.caller.includes("@") ? nameOf(c.caller) : sayCaller(c.caller), value: c.requests }))} />}
         <Rules of={of} onSettings={onSettings} />
       </div>
       {question}

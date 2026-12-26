@@ -29,13 +29,13 @@ describe("paths the library refuses", () => {
     ["/data", "start or end"],
     ["data/", "start or end"],
     ["data//shows", "empty folder name"],
-    ["data/../etc", "names no folder"],
-    ["data/./shows", "names no folder"],
+    ["data/../etc", "is not a valid folder name"],
+    ["data/./shows", "is not a valid folder name"],
     ["a/b/c/d/e/f/g/h/i", "8 folders deep"],
-    ["data/Shows", '"Shows" must be lowercase'],
-    ["data/-2024", '"-2024" must be lowercase'],
-    ["data/media_manager", '"media_manager" must be lowercase'],
-    ["a".repeat(32), "must be lowercase"],
+    ["data/Shows", '"Shows" is not valid'],
+    ["data/-2024", '"-2024" is not valid'],
+    ["data/media_manager", '"media_manager" is not valid'],
+    ["a".repeat(32), "is not valid"],
   ])("refuses %s and names the rule", (path, says) => {
     expect(pathProblem(path)).toContain(says);
   });

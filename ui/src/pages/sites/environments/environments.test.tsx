@@ -43,13 +43,13 @@ describe("promoting", () => {
     const sent = open("/sites/marketing");
     await press("Promote release 41 to prod…");
     await screen.findByRole("dialog", { name: "Promote release 41 to prod?" });
-    await reads("Anyone can open prod at www.example.com and 1 more. They see the new release at once.");
+    await reads("Anyone can open prod at www.example.com and 1 more. They will see the new release immediately.");
     const window = screen.getByRole("dialog");
-    expect(within(window).getByAltText("The start page now")).toBeInTheDocument();
-    expect(within(window).getByAltText("The start page afterwards")).toBeInTheDocument();
+    expect(within(window).getByAltText("Current home page")).toBeInTheDocument();
+    expect(within(window).getByAltText("New home page")).toBeInTheDocument();
     await reads(/\d+ files? (is|are) different/);
     await act("Promote to prod");
-    await waitFor(() => expect(said()).toBe("prod has release 41"));
+    await waitFor(() => expect(said()).toBe("prod now has release 41"));
     expect(changes(sent)[0]?.body).toMatchObject({ from: "stage", to: "prod", release: 41 });
     expect(await card("prod")).toHaveTextContent("Release 41");
   });
@@ -58,7 +58,7 @@ describe("promoting", () => {
     open("/sites/marketing", http.post("*/sites/marketing/promote", () => HttpResponse.json({ detail: "stage has another release by now." }, { status: 409 })));
     await press("Promote release 41 to prod…");
     await act("Promote to prod");
-    await reads(/The release was not promoted.*Stage has another release by now\./i);
+    await reads(/The release could not be promoted.*Stage has another release by now\./i);
     expect(env("prod").release).toBe(39);
   });
 
@@ -67,41 +67,41 @@ describe("promoting", () => {
     findSite("supplier-portal")!.requests = [];
     const sent = open("/sites/supplier-portal");
     await press("Promote release 9 to prod…");
-    await reads("They see the new release after it is approved and you promote it.");
+    await reads("They will see the new release after it is approved and promoted.");
     await fill("Reason", "Corrects the form");
     await act("Request approval");
     await waitFor(() => expect(said()).toBe("Approval requested"));
     expect(changes(sent)[0]?.body).toMatchObject({ release: 9, reason: "Corrects the form" });
     expect(env("prod", "supplier-portal").release).toBe(8);
-    await reads("Release 9 waits for approval before it goes to prod.");
+    await reads("Release 9 is waiting for approval for prod.");
   });
 
   it("tells an administrator that this approves it too", async () => {
     findSite("supplier-portal")!.requests = [];
     open("/sites/supplier-portal");
     await press("Promote release 9 to prod…");
-    await reads("You are one, so this also records your approval.");
+    await reads("As an administrator, you approve the release when you promote it.");
   });
 });
 
 describe("going back", () => {
   it("advises the release before, shows both pictures, and moves back at once", async () => {
     const sent = open("/sites/marketing");
-    await menu("More for prod", "Roll back…");
+    await menu("More actions for prod", "Roll back…");
     const window = await screen.findByRole("dialog", { name: "Roll back prod" });
     const advised = await within(window).findByRole("radio", { checked: true });
     expect(advised).toHaveAccessibleName(/^Release \d+/);
     const to = Number(/\d+/.exec(within(window).getByRole("button", { name: /^Roll back to release/ }).textContent!)![0]);
-    await reads("Visitors see the earlier release at once. No files are deleted.");
+    await reads("Visitors will see the earlier release immediately. No files are deleted.");
     await act(/^Roll back to release/);
-    await waitFor(() => expect(said()).toBe(`prod has release ${to} again`));
+    await waitFor(() => expect(said()).toBe(`prod rolled back to release ${to}`));
     expect(changes(sent)[0]?.body).toMatchObject({ environment: "prod", release: to });
     expect(env("prod").release).toBe(to);
   });
 
   it("cannot go back where there is nothing earlier", async () => {
     open("/sites/careers");
-    await menu("More for dev");
+    await menu("More actions for dev");
     expect(await screen.findByRole("menuitem", { name: /^Roll back/ })).toHaveAttribute("aria-disabled", "true");
   });
 });
@@ -109,25 +109,25 @@ describe("going back", () => {
 describe("what visitors get", () => {
   it("takes prod offline with a message, shown as visitors see it, and brings it back", async () => {
     open("/sites/marketing");
-    await menu("More for prod", "Take offline…");
+    await menu("More actions for prod", "Take offline…");
     await screen.findByRole("dialog", { name: "Take prod offline" });
     type("Message for visitors", "<b>Back soon</b>");
-    expect(screen.getByRole("group", { name: "Preview of the page that visitors see" })).toHaveTextContent("<b>Back soon</b>");
+    expect(screen.getByRole("group", { name: "Preview for visitors" })).toHaveTextContent("<b>Back soon</b>");
     await act("Take offline");
     await waitFor(() => expect(env("prod").status).toBe("offline"));
-    await menu("More for prod", "Bring online");
+    await menu("More actions for prod", "Bring online");
     await waitFor(() => expect(env("prod").status).toBe("online"));
     expect(said()).toBe("prod is online with release 39");
   });
 
   it("redirects only to a web address", async () => {
     const sent = open("/sites/marketing");
-    await menu("More for prod", "Redirect to another website…");
+    await menu("More actions for prod", "Redirect to another website…");
     await screen.findByRole("dialog", { name: "Redirect prod" });
-    type(/^Web address of the other website/, "javascript:alert(1)");
+    type(/^Redirect to/, "javascript:alert(1)");
     await act("Redirect");
     expect(changes(sent)).toEqual([]);
-    type(/^Web address of the other website/, "https://status.example.com");
+    type(/^Redirect to/, "https://status.example.com");
     await act("Redirect");
     await waitFor(() => expect(env("prod")).toMatchObject({ status: "redirect", redirectTo: "https://status.example.com" }));
   });
@@ -147,9 +147,9 @@ describe("the environments themselves", () => {
 
   it("warns that a new name ends the old address", async () => {
     const sent = open("/sites/marketing");
-    await menu("More for stage", "Rename…");
+    await menu("More actions for stage", "Rename…");
     await fill(/^New name/, "review");
-    expect(await screen.findByText("The old address stops working at once.")).toBeInTheDocument();
+    expect(await screen.findByText("The old address will stop working immediately")).toBeInTheDocument();
     await act("Rename");
     await waitFor(() => expect(changes(sent)[0]?.body).toMatchObject({ rename_to: "review" }));
     expect(await card("review")).toBeInTheDocument();
@@ -157,27 +157,27 @@ describe("the environments themselves", () => {
 
   it("removes one that nothing needs, and says why another cannot go yet", async () => {
     open("/sites/marketing");
-    await menu("More for stage", "Remove…");
+    await menu("More actions for stage", "Remove…");
     expect(await screen.findByRole("dialog", { name: "stage cannot be removed yet" })).toHaveTextContent("preview.example.com");
     end();
     begin();
     findSite("marketing")!.domains = findSite("marketing")!.domains.filter((d) => d.environment !== "stage");
     open("/sites/marketing");
-    await menu("More for stage", "Remove…");
+    await menu("More actions for stage", "Remove…");
     await act("Remove environment");
     await waitFor(() => expect(findSite("marketing")!.environments.map((e) => e.name)).toEqual(["dev", "prod"]));
   });
 
   it("keeps dev and prod", async () => {
     open("/sites/marketing");
-    await menu("More for prod");
+    await menu("More actions for prod");
     expect(await screen.findByRole("menuitem", { name: /^Remove/ })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("menuitem", { name: /^Rename/ })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("changes which environment the main address opens", async () => {
     open("/sites/marketing");
-    await press("Change the main address");
+    await press("Change main address");
     fireEvent.click(await screen.findByRole("radio", { name: /^stage/ }));
     await act("Save");
     await waitFor(() => expect(findSite("marketing")!.main).toBe("stage"));
@@ -190,17 +190,17 @@ describe("requests for approval", () => {
     const r = findSite("marketing")!.requests[0]!;
     Object.assign(r, { status: "approved" });
     open("/sites/marketing", http.post("*/sites/marketing/requests/*", () => (fails ? HttpResponse.json({ detail: "The files changed since." }, { status: 409 }) : undefined)));
-    await press("Redirect now");
+    await press("Activate redirect");
     expect(await screen.findByText("The files changed since.")).toHaveAttribute("role", "alert");
     fails = false;
-    await press("Redirect now");
-    await waitFor(() => expect(said()).toBe("stage redirects now"));
+    await press("Activate redirect");
+    await waitFor(() => expect(said()).toBe("stage now redirects"));
     expect(env("stage").status).toBe("redirect");
   });
 
   it("hides one that was declined", async () => {
     open("/sites/marketing");
-    await press("Hide this request");
+    await press("Hide request");
     await waitFor(() => expect(screen.queryByText("The redirect of stage was declined.")).toBeNull());
     expect(await button("Add environment…")).toBeInTheDocument();
   });
@@ -209,12 +209,12 @@ describe("requests for approval", () => {
 describe("settings of an environment", () => {
   const settings = async (name: string, which: string | RegExp) => {
     open("/sites/marketing");
-    await menu(`More for ${name}`, "Settings…");
+    await menu(`More actions for ${name}`, "Settings…");
     await press(which);
   };
 
   it("opens one to the organization", async () => {
-    await settings("prod", /Open to$/);
+    await settings("prod", /Visible to$/);
     fireEvent.click(await screen.findByRole("radio", { name: /^Everyone in the organization/ }));
     await act("Save");
     await waitFor(() => expect(env("prod").internal).toBe(true));
@@ -222,7 +222,7 @@ describe("settings of an environment", () => {
 
   it("says how many releases are deleted before fewer are kept", async () => {
     await settings("prod", /Releases to keep$/);
-    fireEvent.click(await screen.findByRole("radio", { name: /^Another number/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^Custom number/ }));
     type(/^Number of releases/, "2");
     await reads(/releases? will be deleted permanently/);
     await act("Save");
@@ -230,7 +230,7 @@ describe("settings of an environment", () => {
   });
 
   it("warns how long an earlier page can be seen where copies are kept", async () => {
-    await settings("stage", /Copies kept by delivery networks$/);
+    await settings("stage", /CDN cache$/);
     const [, second] = await screen.findAllByRole("radio");
     fireEvent.click(second!);
     await reads(/A change can take .* to appear\./);
@@ -241,6 +241,6 @@ describe("settings of an environment", () => {
   it("lets assistants release only after a warning", async () => {
     await settings("prod", /Releases by$/);
     fireEvent.click(await screen.findByRole("radio", { name: /^People and assistants/ }));
-    await reads("Each assistant that works for a person who manages this site can change prod.");
+    await reads("Assistants of all people who can manage this site will be able to change prod.");
   });
 });

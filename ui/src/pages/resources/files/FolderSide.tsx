@@ -7,6 +7,7 @@ import { openHere } from "@/components/ui/list-name";
 import { Loading, LoadingRows, NotLoaded } from "@/components/ui/say";
 import { inBase } from "@/lib/inApp";
 import { cn } from "@/lib/utils";
+import { sayCount } from "@/lib/values";
 import { isPerson, libraryIcon, libraryName, underProjects } from "./libraries";
 import { isGroup, isUnder, type FilePlace } from "./place";
 
@@ -57,7 +58,7 @@ function Row({ place, name, depth, icon: Icon, holds, open, onFold, now, hrefOf,
   return (
     <div {...drop} className={cn("flex min-w-0 items-center rounded-md", here && "bg-selected", over && "outline-2 outline-ring outline-solid")} style={{ paddingLeft: `${Math.min(depth, DEEP) * 0.875}rem` }}>
       {holds
-        ? <IconButton size="icon-sm" variant="ghost" label={`${open ? "Hide" : "Show"} the folders in ${name}`} aria-expanded={open} onClick={onFold}><ChevronRight aria-hidden className={cn("motion-safe:transition-transform", open && "rotate-90")} /></IconButton>
+        ? <IconButton size="icon-sm" variant="ghost" label={`${open ? "Hide" : "Show"} folders in ${name}`} aria-expanded={open} onClick={onFold}><ChevronRight aria-hidden className={cn("motion-safe:transition-transform", open && "rotate-90")} /></IconButton>
         : <span aria-hidden className={holds === null ? "w-2" : "w-7 shrink-0"} />}
       <a href={inBase(hrefOf(place))} onClick={openHere(() => onOpen(place))} aria-current={here ? "page" : undefined} title={name} className={cn("flex min-h-7 min-w-0 flex-1 items-center gap-1.5 rounded-sm pr-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring", here && "font-semibold")}>
         {Icon && <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
@@ -87,7 +88,7 @@ function Folders({ place, depth, ...side }: Side & { place: FilePlace; depth: nu
   return (
     <ul>
       {data.items.slice(0, SHOWN).map((f) => <Branch key={f.path} place={{ library: place.library, path: f.path }} name={f.name} depth={depth} {...side} />)}
-      {data.total > SHOWN && <li className="py-1 pl-8 text-xs text-muted-foreground">And {data.total - SHOWN} more in the list</li>}
+      {data.total > SHOWN && <li className="py-1 pl-8 text-xs text-muted-foreground">And {sayCount(data.total - SHOWN)} more</li>}
     </ul>
   );
 }

@@ -43,7 +43,7 @@ function risksOf({ hosts: was }: Form, { hosts: now }: Form, facts: Facts | unde
   const lost = (facts?.hosts ?? []).filter((h) => allowed(was, h.host) && !allowed(now, h.host) && !AS_LINK.test(h.host));
   const assets = lost.reduce((sum, h) => sum + h.assets, 0);
   if (now.length === 0 && was.length > 0) {
-    return [{ title: "Allow no website at all?", text: `Content of other websites is blocked in every asset.${assets ? ` ${plural(assets, "asset shows", "assets show")} some now.` : ""}`, act: "Allow none" }];
+    return [{ title: "Block all embedded content?", text: `Assets can no longer show content from other websites.${assets ? ` ${plural(assets, "asset shows", "assets show")} some now.` : ""}`, act: "Block all" }];
   }
   if (assets === 0) return [];
   return [removing(lost, assets, Boolean(facts?.unread))];
@@ -55,7 +55,7 @@ function removing(lost: Facts["hosts"], assets: number, more: boolean): Risk {
   const about = others ? "Up to " : more ? "At least " : "";
   return {
     title: `Remove ${others ? plural(lost.length, "website") : one!.host}?`,
-    text: `${about}${plural(assets, "asset shows", "assets show")} content from ${others ? "them" : "it"}. There is an empty place in ${assets === 1 ? "it" : "each"} after you save.`,
+    text: `${about}${plural(assets, "asset shows", "assets show")} content from ${others ? "them" : "it"}. That content disappears when you save.`,
     act: "Remove and save",
   };
 }
@@ -63,7 +63,7 @@ function removing(lost: Facts["hosts"], assets: number, more: boolean): Risk {
 const PLAN: SectionPlan<Partial<Form>, Form, Facts> = {
   id: "embed-hosts",
   path: "/settings/embed-hosts",
-  fields: [{ id: "hosts", label: "Websites" }],
+  fields: [{ id: "hosts", label: "Allowed websites" }],
   read: (s) => ({ hosts: (s.hosts ?? []).map(bareHost) }),
   write: (f) => f,
   risks: risksOf,
@@ -75,9 +75,9 @@ export function EmbedHosts() {
   return (
     <Section
       of={s}
-      title="Embed hosts"
-      about="Websites whose content, such as a video, can be shown inside an asset. This counts in the portal and on shared links."
-      trouble={s.was?.hosts.length === 0 && s.form?.hosts.length === 0 && <><b>The list is empty.</b> No asset can show content of another website.</>}
+      title="Embedded content"
+      about="Websites whose content, such as videos, can be shown inside assets, in the portal and on shared links."
+      trouble={s.was?.hosts.length === 0 && s.form?.hosts.length === 0 && <><b>No websites are allowed.</b> Assets cannot show content from other websites.</>}
       side={<Used facts={s.facts} failed={s.factsFailed} list={s.was?.hosts ?? []} />}
     >
       {(form) => (
@@ -90,12 +90,12 @@ export function EmbedHosts() {
               placeholder="player.example.com"
               check={hostProblem}
               fix={bareHost}
-              help="Only addresses with https. An address such as *.example.com allows every subdomain. If the list is empty, no asset can show another website."
+              help="Only https addresses. Use *.example.com to allow every subdomain. If the list is empty, assets cannot show content from other websites."
             />
             {!s.section.still && <Often list={form.hosts} onChange={(hosts) => s.set({ hosts })} />}
           </Setting>
           {[...form.hosts, ...(s.facts?.hosts ?? []).map((h) => h.host)].some((h) => AS_LINK.test(h)) && (
-            <div className="col-span-full"><Note><b>YouTube and Vimeo do not play inside an asset.</b> The asset shows a picture with a link, and the video opens in a new tab.</Note></div>
+            <div className="col-span-full"><Note><b>YouTube and Vimeo videos do not play inside assets.</b> The asset shows a preview image, and the video opens in a new tab.</Note></div>
           )}
         </SettingsGroup>
       )}
@@ -107,19 +107,19 @@ function Often({ list, onChange }: { list: string[]; onChange: (hosts: string[])
   const add = ({ name, hosts }: (typeof OFTEN)[number]) => {
     const missing = hosts.filter((h) => !list.includes(h));
     if (list.length + missing.length > MOST) {
-      toast({ text: `There is no room. The list can have up to ${MOST} websites.` });
+      toast({ text: `The list is full. The limit is ${MOST} websites.` });
       return;
     }
     onChange([...list, ...missing]);
-    toast({ text: `${name} is added. Save to allow it`, undo: () => onChange(list) });
+    toast({ text: `${name} was added. Save to allow it`, undo: () => onChange(list) });
   };
   return (
-    <div role="group" aria-label="Often used" className="mt-2 grid gap-1">
-      <span className="font-semibold">Often used</span>
+    <div role="group" aria-label="Suggested websites" className="mt-2 grid gap-1">
+      <span className="font-semibold">Suggested websites</span>
       <div className="flex flex-wrap gap-1.5">
         {OFTEN.map((o) => {
           const has = o.hosts.every((h) => list.includes(h));
-          return <Button key={o.name} type="button" variant="outline" reason={has ? "It is in the list" : undefined} onClick={() => add(o)}>{has ? <Check aria-hidden /> : <Plus aria-hidden />}{o.name}</Button>;
+          return <Button key={o.name} type="button" variant="outline" reason={has ? "Already in the list" : undefined} onClick={() => add(o)}>{has ? <Check aria-hidden /> : <Plus aria-hidden />}{o.name}</Button>;
         })}
       </div>
     </div>
@@ -135,10 +135,10 @@ function Used({ facts, failed, list }: { facts?: Facts; failed: boolean; list: s
   const lines = (all: Facts["hosts"]) => <Lines lines={all.map((h) => ({ id: h.host, title: h.host, text: `${counting ? "At least " : ""}${plural(h.assets, "asset")}` }))} />;
   return (
     <>
-      {missing.length > 0 && <Beside title="Not shown now"><p>These assets ask for a website that is not in the list.</p>{lines(missing)}</Beside>}
+      {missing.length > 0 && <Beside title="Blocked content"><p>These assets include content from websites that are not in the list.</p>{lines(missing)}</Beside>}
       {(shown.length > 0 || missing.length === 0) && (
-        <Beside title="Used now" failed={failed}>
-          {shown.length > 0 ? lines(shown) : <p>{counting ? "The assets are still being looked through." : "No asset shows another website."}</p>}
+        <Beside title="In use" failed={failed}>
+          {shown.length > 0 ? lines(shown) : <p>{counting ? "Checking assets…" : "No assets show content from other websites."}</p>}
         </Beside>
       )}
     </>

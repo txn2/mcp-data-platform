@@ -43,6 +43,7 @@ func TestMCPAuditMiddleware_RecordsATaskWhenItsWorkEnds(t *testing.T) {
 	assert.Equal(t, "trino_export", events[0].ToolName)
 	assert.True(t, events[0].EnrichmentApplied, "read from the work's own PlatformContext")
 	assert.Equal(t, len("exported 10 rows"), events[0].ResponseChars)
+	assert.True(t, events[0].WorkEnded)
 }
 
 // A failed task is recorded as a failure.
@@ -60,4 +61,25 @@ func TestMCPAuditMiddleware_RecordsAFailedTask(t *testing.T) {
 	require.Len(t, events, 1)
 	assert.False(t, events[0].Success)
 	assert.Contains(t, events[0].ErrorMessage, "upstream gone")
+}
+
+// A background export's call is recorded when it is answered and again when
+// its work ends (#3614), under one id, and the second says which it is: work
+// that fails at once can end before the answer is recorded.
+func TestMCPAuditMiddleware_SaysWhichEventIsTheWorksEnd(t *testing.T) {
+	logger := newCapturingAuditLogger()
+	mw := MCPAuditMiddleware(logger)(func(ctx context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
+		mcptask.Complete(ctx, nil, errors.New("upstream gone"))
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "running"}}}, nil
+	})
+	_, err := mw(WithPlatformContext(context.Background(), NewPlatformContext("req-3")), testAuditMethodCall,
+		createAuditTestRequest(t, "api_export", nil))
+	require.NoError(t, err)
+	events := logger.Events()
+	require.Len(t, events, 2)
+	assert.Equal(t, events[0].ID, events[1].ID)
+	assert.True(t, events[0].WorkEnded)
+	assert.False(t, events[0].Success)
+	assert.False(t, events[1].WorkEnded)
+	assert.True(t, events[1].Success)
 }

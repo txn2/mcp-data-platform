@@ -17,7 +17,7 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("FEEDBACK_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // The key is kept for this tab only once it has been validated.
   await expect(key).toHaveCount(0);
 }
@@ -48,7 +48,7 @@ async function openInPanel(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
   await openFeedback(page);
   await threadRow(page).click();
-  await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
 }
 
 interface Scroller {
@@ -82,10 +82,10 @@ async function expectModeratorHeaderFits(page: Page, width?: number): Promise<vo
   if (width) expect(box.clientWidth).toBe(width);
   expect(box.scrollWidth, "the thread scrolls sideways").toBeLessThanOrEqual(box.clientWidth);
   await expectFits(page.getByRole("button", { name: /^Status:/ }), box);
-  const more = page.getByRole("button", { name: "More for this thread" });
+  const more = page.getByRole("button", { name: "More actions for this thread" });
   await expectFits(more, box);
   await more.click();
-  await expect(page.getByRole("menuitem", { name: /^Let visitors see it/ })).toHaveCount(1);
+  await expect(page.getByRole("menuitem", { name: /^Show to visitors/ })).toHaveCount(1);
   await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
   await page.keyboard.press("Escape");
 }
@@ -113,16 +113,16 @@ for (const [label, viewport] of [["448px", DESKTOP], ["375px", PHONE]] as const)
     await openInDrawer(page);
     const box = await scroller(page);
     expect(box.scrollWidth, "the thread scrolls sideways").toBeLessThanOrEqual(box.clientWidth);
-    await expect(page.getByText("Visitors with a link can see this conversation.")).toHaveCount(env("FEEDBACK_VISIBILITY") === "Shared" ? 1 : 0);
+    await expect(page.getByText("Visible to visitors with a link.")).toHaveCount(env("FEEDBACK_VISIBILITY") === "Shared" ? 1 : 0);
     await expect(page.getByRole("menuitem", { name: /visitors/ })).toHaveCount(0);
   });
 }
 
 /** openCapture opens what is sent to Knowledge from the thread's menu. */
 async function openCapture(page: Page): Promise<{ field: Locator; capture: Locator }> {
-  await page.getByRole("button", { name: "More for this thread" }).click();
+  await page.getByRole("button", { name: "More actions for this thread" }).click();
   await page.getByRole("menuitem", { name: /^Send to Knowledge/ }).click();
-  return { field: page.getByLabel("What was learned?"), capture: page.getByRole("button", { name: "Send to Knowledge" }) };
+  return { field: page.getByLabel("Insight"), capture: page.getByRole("button", { name: "Send to Knowledge" }) };
 }
 
 test("capture shortened: a thread over the limit is captured after the reviewer shortens it", async ({ page }) => {
@@ -182,8 +182,9 @@ test("capture refused: the panel shows the server's message", async ({ page }) =
   await capture.click();
 
   expect((await posted).status()).toBe(400);
-  await expect(page.getByRole("alert").filter({ hasText: env("FEEDBACK_REFUSAL") })).toBeVisible();
-  await expect(page.getByText("Could not capture this as an insight.")).toHaveCount(0);
+  const refusal = page.getByRole("alert").filter({ hasText: env("FEEDBACK_REFUSAL") });
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText("The insight could not be sent:");
 });
 
 // #2583: the item stays usable while its feedback panel is open.
@@ -200,7 +201,7 @@ async function openItemFeedback(page: Page): Promise<void> {
 }
 
 function messageBox(page: Page): Locator {
-  return page.getByPlaceholder(/Write your feedback/);
+  return page.getByPlaceholder(/Enter your feedback/);
 }
 
 /** post sends the feedback and holds that it was the text typed before reading on. */

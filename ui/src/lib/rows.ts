@@ -60,11 +60,11 @@ const same = (text: string) => text.toLowerCase();
 
 /** What is wrong with one value on its own, or "". */
 export function problemWith(column: RowColumn, value: string): string {
-  if (!value) return column.required ? `Type the ${column.label.toLowerCase()}, or remove the row.` : "";
+  if (!value) return column.required ? `Enter the ${column.label.toLowerCase()} or remove the row.` : "";
   const wrong = column.check?.(value);
   if (wrong) return wrong;
   const over = column.max === undefined ? 0 : length(value) - column.max;
-  return over > 0 ? `Up to ${column.max} characters. Take out ${over}.` : "";
+  return over > 0 ? `Up to ${column.max} characters. Remove ${over}.` : "";
 }
 
 export type RowProblems = Record<string, string>;
@@ -87,7 +87,7 @@ export function problemsIn(columns: RowColumn[], rows: Row[], unique?: string): 
       if (wrong) found[c.id] = wrong;
     }
     const twin = unique && (places.get(same(textOf(row, unique))) ?? []).find((n) => n !== i);
-    if (unique && typeof twin === "number") found[unique] ??= `Row ${twin + 1} has the same ${label}. Change one of them, or remove one.`;
+    if (unique && typeof twin === "number") found[unique] ??= `Row ${twin + 1} has the same ${label}. Change or remove one of them.`;
     return found;
   });
 }

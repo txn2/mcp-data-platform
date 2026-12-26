@@ -39,7 +39,7 @@ export function VersionsTab({ thing, approvals, onView, onDo, onNavigate }: Prop
         action={can && <Button type="button" variant="outline" onClick={() => onDo("version")}>New version…</Button>}
         onView={onView}
       />
-      {Boolean(mostVersions) && <p className="text-muted-foreground">Only the last {plural(mostVersions!, "version")} are kept.</p>}
+      {Boolean(mostVersions) && <p className="text-muted-foreground">Only the latest {plural(mostVersions!, "version")} are kept.</p>}
     </>
   );
 }

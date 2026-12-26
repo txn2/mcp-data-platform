@@ -14,7 +14,7 @@ import { sayDate } from "@/lib/values";
 import { useAuthStore } from "@/stores/auth";
 
 const LONGEST_BYTES = 64 * 1024;
-const YOUR_PART = "You are done. An administrator still has to turn on reading.";
+const YOUR_PART = "An administrator still has to turn on reading for this mailbox.";
 
 const isElsewhere = (error: Error | null) => error instanceof ApiError && error.status === 403;
 /** The card shows another mailbox by now, so the password is typed again for that one. */
@@ -61,13 +61,13 @@ export function MailboxCard({ card, named }: { card: MailboxPasswordCard; /** Wh
       id={id}
       tabIndex={-1}
       className="outline-none"
-      title={named ? <><span className="wrap-anywhere">{card.source}</span>: password for a mailbox</> : "Password for a mailbox"}
-      action={!card.set && !elsewhere && <Status tone="warn" word="Needed" />}
+      title={named ? <><span className="wrap-anywhere">{card.source}</span>: mailbox password</> : "Mailbox password"}
+      action={!card.set && !elsewhere && <Status tone="warn" word="Required" />}
     >
       {elsewhere
-        ? <Note tone="warn" title="An administrator has asked someone else for this password.">Yours was not saved, and you have nothing more to do here.</Note>
+        ? <Note tone="warn" title="Another person has been asked for this password.">Your entry was not saved. You do not need to do anything.</Note>
         : <Asked card={card} entering={entering} onEnter={start} />}
-      {open && <EnterPassword card={card} busy={save.isPending} failure={save.error ? `The password was not saved: ${save.error.message}` : undefined} onSend={entering.send} onClose={() => setOpen(false)} />}
+      {open && <EnterPassword card={card} busy={save.isPending} failure={save.error ? `The password could not be saved: ${save.error.message}` : undefined} onSend={entering.send} onClose={() => setOpen(false)} />}
     </SectionCard>
   );
 }
@@ -76,19 +76,19 @@ function Asked({ card, entering: { save, trying, replaced }, onEnter }: { card: 
   const done = card.set && trying.data?.outcome !== "refused";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-3 wrap-anywhere">
-      <p>The portal reads the emails that arrive at <b>{card.username}</b> ({card.host}) for “{card.source}”. An administrator asked you to enter the password.</p>
-      {isOtherMailbox(save.error) && <Note tone="warn" title="The password was not saved.">{save.error!.message}</Note>}
+      <p>The portal reads email sent to <b>{card.username}</b> ({card.host}) for “{card.source}”. An administrator asked you to enter the password for this mailbox.</p>
+      {isOtherMailbox(save.error) && <Note tone="warn" title="The password could not be saved.">{save.error!.message}</Note>}
       <HowItStands card={card} trying={trying} replaced={replaced} />
-      <Button type="button" variant={done ? "outline" : "default"} disabled={trying.isPending} onClick={onEnter}>{card.set ? "Replace the password…" : "Enter the password…"}</Button>
+      <Button type="button" variant={done ? "outline" : "default"} disabled={trying.isPending} onClick={onEnter}>{card.set ? "Replace password…" : "Enter password…"}</Button>
     </div>
   );
 }
 
 function HowItStands({ card, trying, replaced }: { card: MailboxPasswordCard; trying: Entering["trying"]; replaced: boolean }) {
-  if (trying.isPending) return <p role="status" className="text-muted-foreground"><Status tone="go" word="Trying to sign in to the mailbox…" /></p>;
+  if (trying.isPending) return <p role="status" className="text-muted-foreground"><Status tone="go" word="Testing the password…" /></p>;
   if (trying.error) {
     return (
-      <Note tone="warn" title="The password is saved, but it could not be tried.">
+      <Note tone="warn" title="The password was saved, but could not be tested.">
         {trying.error.message}
         <div className="mt-2"><Button type="button" variant="outline" onClick={() => trying.mutate()}>Try again</Button></div>
       </Note>
@@ -99,9 +99,9 @@ function HowItStands({ card, trying, replaced }: { card: MailboxPasswordCard; tr
 }
 
 function Tried({ tried, enabled, replaced }: { tried: TriedPassword; enabled: boolean; replaced: boolean }) {
-  if (tried.works) return <Note title="The password works.">{enabled ? "The portal uses it the next time it looks for emails." : YOUR_PART}</Note>;
-  if (tried.outcome === "unreachable") return <Note tone="warn" title="The password is saved, but it could not be tried.">{tried.message}</Note>;
-  return <Note tone="error" title="The mailbox did not accept the password.">{replaced ? "It has replaced the old one, so no emails are read until you enter the right one." : "Check it and enter it again."}</Note>;
+  if (tried.works) return <Note title="Password saved">{enabled ? "The portal uses it the next time it checks for email." : YOUR_PART}</Note>;
+  if (tried.outcome === "unreachable") return <Note tone="warn" title="The password was saved, but could not be tested.">{tried.message}</Note>;
+  return <Note tone="error" title="The mail server rejected the password.">{replaced ? "Email cannot be read until you enter the correct password." : "Check the password and enter it again."}</Note>;
 }
 
 function Entered({ card }: { card: MailboxPasswordCard }) {
@@ -120,22 +120,22 @@ function EnterPassword({ card, busy, failure, onSend, onClose }: { card: Mailbox
     <Sheet
       open
       kind="small"
-      title={card.set ? "Replace the password" : "Enter the password"}
+      title={card.set ? "Replace password" : "Enter password"}
       about={`${card.username} (${card.host})`}
       onClose={onClose}
       dirty={Boolean(password)}
       busy={busy}
       failure={failure}
       onSubmit={() => onSend(password ?? "")}
-      footer={<SheetButtons busy={busy} onClose={onClose}>Save and try it</SheetButtons>}
+      footer={<SheetButtons busy={busy} onClose={onClose}>Save and test</SheetButtons>}
     >
       <SecretField
-        label="Password of the mailbox"
+        label="Mailbox password"
         required
         stored={false}
-        missing="Type the password."
-        help="It is stored encrypted and cannot be shown again. Only the portal uses it, to read this mailbox."
-        check={(v) => (new Blob([v]).size > LONGEST_BYTES ? "This is too long for a password. It can have up to 64 KB." : "")}
+        missing="Enter the password."
+        help="Stored encrypted and never shown again. Used only to read this mailbox."
+        check={(v) => (new Blob([v]).size > LONGEST_BYTES ? "The password is too long. The limit is 64 KB." : "")}
         value={password}
         onChange={setPassword}
       />

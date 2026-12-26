@@ -17,10 +17,10 @@ export interface Verdict {
 }
 
 const say = (text: string): Verdict => ({ tone: "info", text });
-const WOULD = "It would be refused.";
+const WOULD = "The request would be rejected.";
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-const AGED = " Its age is not checked here.";
+const AGED = " The age of the request is not checked here.";
 const hasTime = (a: DraftAuth) => Boolean(a.timestamp_header || a.timestamp_path || a.header_format === "stripe" || a.header_pattern?.includes("{timestamp}"));
 
 /** The headers that a request of this sender has to have. */
@@ -51,35 +51,35 @@ function whatIsMissing(draft: Draft, example: Example): Verdict | null {
 export function beforeJudging(draft: Draft, example: Example): Verdict | null {
   const sender = senderOf(draft);
   const like = byHand(draft) || !sender ? looksLike(example) : undefined;
-  if (like) return { tone: "info", title: `This looks like ${SENDERS[like]!.name}.`, text: "Its settings are known to the portal, so you do not have to find them.", fix: { label: `Choose ${SENDERS[like]!.name} as the sender`, preset: like } };
-  if (!sender) return say("Choose the sender above, and the portal can tell whether it would accept this request.");
-  if (inAddress(draft)) return say("The secret is in the address, so the headers and the body do not show whether it fits.");
-  if (example.headers.length === 0 && neededHeaders(draft).length > 0) return say("Without the headers, the portal cannot tell whether it would accept this request.");
-  if (hasSignature(draft) && !draft.auth.signature_header) return { tone: "warn", title: "The portal does not recognize a signature here.", text: "Paste all headers. If they are all there, open the settings of the signature and enter the header." };
+  if (like) return { tone: "info", title: `This request looks like ${SENDERS[like]!.name}.`, text: "The portal has the settings for this sender.", fix: { label: `Choose ${SENDERS[like]!.name} as the sender`, preset: like } };
+  if (!sender) return say("Choose the sender above to check whether this request would be accepted.");
+  if (inAddress(draft)) return say("The secret is in the URL, so it cannot be checked with the headers and the body.");
+  if (example.headers.length === 0 && neededHeaders(draft).length > 0) return say("The headers are needed to check whether this request would be accepted.");
+  if (hasSignature(draft) && !draft.auth.signature_header) return { tone: "warn", title: "No signature was found.", text: "Paste all headers. If all headers are included, open the signature settings and enter the header." };
   return whatIsMissing(draft, example);
 }
 
 function wrongSecret(draft: Draft, known?: Sender): Verdict {
   const signature = hasSignature(draft) || Boolean(known && !known.field);
-  if (!signature) return { tone: "error", title: "It would be refused: the secret is another one.", text: `Compare it with the one at ${known?.name ?? "the sender"}.` };
-  const title = "It would be refused: the signature does not fit.";
-  if (known) return { tone: "error", title, text: `The secret is another one, or the text changed when it was copied. Copy the ${lower(known.secret)} from ${known.name} once more.` };
-  return { tone: "error", title, text: "The secret is another one, the text changed when it was copied, or the sender signs something else. Look in its instructions, then open the settings of the signature." };
+  if (!signature) return { tone: "error", title: "The request would be rejected: wrong secret.", text: `Compare the secret with the one at ${known?.name ?? "the sender"}.` };
+  const title = "The request would be rejected: the signature does not match.";
+  if (known) return { tone: "error", title, text: `The secret is wrong, or the text changed when it was copied. Copy the ${lower(known.secret)} from ${known.name} again.` };
+  return { tone: "error", title, text: "The secret is wrong, the text changed when it was copied, or the sender signs different content. Check the documentation of the sender, then open the signature settings." };
 }
 
 function refused(draft: Draft, { fits, events_error: noEvents, reason }: TriedRequest): Verdict {
   const known = isSender(senderOf(draft)) ? SENDERS[senderOf(draft)] : undefined;
-  if (noEvents && noEvents === reason) return { tone: "error", title: "The sender is right, but no event could be made of it.", text: `${WOULD} The portal said: ${reason}` };
+  if (noEvents && noEvents === reason) return { tone: "error", title: "The sender was verified, but no event could be created.", text: `${WOULD} Reason: ${reason}` };
   if (!fits) return wrongSecret(draft, known);
-  if (fits.preset && isSender(fits.preset)) return { tone: "warn", title: `It fits what ${SENDERS[fits.preset]!.name} sends.`, text: "With the settings that are chosen now it would be refused.", fix: { label: `Choose ${SENDERS[fits.preset]!.name} as the sender`, preset: fits.preset } };
-  return { tone: "warn", title: "The secret is right, but the signature is made in another way.", text: "The portal found the settings that fit this request.", fix: { label: "Use the settings that fit", fit: fits } };
+  if (fits.preset && isSender(fits.preset)) return { tone: "warn", title: `This request matches ${SENDERS[fits.preset]!.name}.`, text: "With the current settings it would be rejected.", fix: { label: `Choose ${SENDERS[fits.preset]!.name} as the sender`, preset: fits.preset } };
+  return { tone: "warn", title: "The secret is correct, but the signature settings do not match.", text: "The portal found settings that match this request.", fix: { label: "Use these settings", fit: fits } };
 }
 
 /** What the server found, in words. */
 export function judge(draft: Draft, answer: TriedRequest): Verdict {
-  if (answer.state === "setup_check") return { tone: "ok", title: "This is how the sender tests the address.", text: "The portal answers it. It makes no event." };
-  if (answer.state === "no_secret") return say(`Enter the ${lower(secretName(draft))}, and the portal can tell whether it would accept this request.`);
+  if (answer.state === "setup_check") return { tone: "ok", title: "This is a verification request.", text: "The portal answers it. No event is created." };
+  if (answer.state === "no_secret") return say(`Enter the ${lower(secretName(draft))} to check whether this request would be accepted.`);
   if (answer.state === "refused") return refused(draft, answer);
   const known = SENDERS[senderOf(draft)];
-  return { tone: "ok", title: "It would be accepted.", text: `The secret fits.${known?.aged || hasTime(draft.auth) ? AGED : ""}` };
+  return { tone: "ok", title: "The request would be accepted.", text: `The secret is correct.${known?.aged || hasTime(draft.auth) ? AGED : ""}` };
 }

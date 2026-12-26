@@ -15,7 +15,7 @@ import { NotImported } from "./NotImported";
 import { bare, broughtBy, byPortal, PORTAL, progressOf, sayFailure, skippedName, STATUS, STEPS } from "./words";
 
 /** What the portal does by itself with an import that did not come to its end. */
-const againByItself = (of: DataHubImport, otherwise = "") => (of.starts_again ? " The portal starts it again by itself after the next scan." : otherwise);
+const againByItself = (of: DataHubImport, otherwise = "") => (of.starts_again ? " The import starts again automatically after the next scan." : otherwise);
 
 /** One import beside the list: how far it is, or what came of it. */
 export function ImportSheet({ item, id, running, onImport, onNavigate, ...sheet }: ReturnType<typeof useImport> & {
@@ -55,11 +55,11 @@ function Going({ of }: { of: DataHubImport }) {
       at={at}
       done={done}
       startedAt={of.started_at}
-      leave="You can close this page. The import goes on."
+      leave="You can close this page. The import continues."
       stop={{
-        title: "Stop the import?",
-        text: `What was imported until now stays in the catalog.${againByItself(of, " You can import again later, and only the rest is written.")}`,
-        act: "Stop the import",
+        title: "Stop import?",
+        text: `Items that were already imported are kept.${againByItself(of, " You can import again later. Only the remaining items are then imported.")}`,
+        act: "Stop import",
         run: async () => { await stop.mutateAsync(of.id); },
       }}
     />
@@ -67,15 +67,15 @@ function Going({ of }: { of: DataHubImport }) {
 }
 
 function sayEnd({ status, started_at: from, finished_at: to }: DataHubImport): string {
-  if (status === "finished") return to ? `Finished in ${sayDuration(new Date(to).getTime() - new Date(from).getTime())}` : "Finished";
+  if (status === "finished") return to ? `Completed in ${sayDuration(new Date(to).getTime() - new Date(from).getTime())}` : "Completed";
   return status === "failed" ? "The import failed" : status === "stopped" ? "The import was stopped" : "The import was interrupted";
 }
 
 /** Why there is no report, and what is in the catalog all the same. */
 function sayLeft(of: DataHubImport): string {
-  if (of.status === "failed") return `${sayFailure(of)} What was imported before the problem stays in the catalog.${againByItself(of)}`;
-  const kept = `What was imported until then stays in the catalog.${againByItself(of, " Start it again to finish it.")}`;
-  return of.status === "stopped" ? kept : `The portal was restarted before the import ended, so there is no report. ${kept}`;
+  if (of.status === "failed") return `${sayFailure(of)} Items that were already imported are kept.${againByItself(of)}`;
+  const kept = `Items that were already imported are kept.${againByItself(of, " Start the import again to complete it.")}`;
+  return of.status === "stopped" ? kept : `The portal was restarted during the import, so no report is available. ${kept}`;
 }
 
 function StoppedBy({ email }: { email: string }) {
@@ -104,7 +104,7 @@ function Ways({ of, running, onImport }: { of: DataHubImport; running: boolean; 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" reason={running && "Another import is running."} onClick={() => onImport(of)}><Download aria-hidden />Import again…</Button>
-      {of.not_imported > 0 && <Button type="button" variant="outline" busy={file.saving && "Downloading…"} onClick={() => file.save(skippedPath(of.id), skippedName(of))}><Download aria-hidden />Download what was not imported</Button>}
+      {of.not_imported > 0 && <Button type="button" variant="outline" busy={file.saving && "Downloading…"} onClick={() => file.save(skippedPath(of.id), skippedName(of))}><Download aria-hidden />Download skipped items</Button>}
     </div>
   );
 }
@@ -113,12 +113,12 @@ function Report({ of, onNavigate }: { of: DataHubImport & { report: ImportReport
   return (
     <>
       <section className="grid grid-cols-[minmax(0,1fr)] gap-2">
-        <h3 className="font-semibold">What was imported</h3>
+        <h3 className="font-semibold">Imported</h3>
         <Facts>{broughtBy(of.report).map(([label, value]) => <Fact key={label} label={label}>{value}</Fact>)}</Facts>
       </section>
       {of.not_imported > 0
         ? <NotImported of={of} onNavigate={onNavigate} />
-        : <section className="grid gap-2"><h3 className="font-semibold">What was not imported</h3><p className="text-muted-foreground">Nothing was left out.</p></section>}
+        : <section className="grid gap-2"><h3 className="font-semibold">Skipped</h3><p className="text-muted-foreground">No items were skipped.</p></section>}
     </>
   );
 }

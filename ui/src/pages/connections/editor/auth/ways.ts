@@ -21,18 +21,18 @@ interface WayWords {
 }
 
 export const WAYS: Record<Way, WayWords> = {
-  none: { name: "No sign-in", gives: "It answers everybody.", group: "Nothing", icon: Circle },
-  bearer: { name: "Token", gives: "A token that is sent as “Authorization: Bearer …”.", group: "A key or a password", icon: KeyRound, words: "bearer access token header notion hubspot" },
-  apikey: { name: "API key", gives: "A key that is sent in a header of its own, or in the address.", group: "A key or a password", icon: KeyRound, words: "x-api-key" },
-  basic: { name: "User and password", gives: "A user name and a password.", group: "A key or a password", icon: User, words: "login username basic auth" },
-  path: { name: "Secret address", gives: "An address with a secret in it, such as an incoming webhook.", group: "A key or a password", icon: Link, words: "webhook url incoming" },
-  person: { name: "OAuth, a person signs in", gives: "A client ID and secret, and a page where someone signs in once.", group: "An app that you registered", icon: User, words: "oauth authorization code login pkce connect salesforce google microsoft hubspot slack" },
-  machine: { name: "OAuth, without a person", gives: "A client ID and secret, and a token address.", group: "An app that you registered", icon: Server, words: "oauth client credentials m2m jwt bearer salesforce microsoft" },
-  google: { name: "Google service account", gives: "A key file in JSON.", group: "An app that you registered", icon: FileText, words: "json key gcp workspace" },
-  jwt: { name: "Signed token (JWT)", gives: "A key to sign short tokens with.", group: "A signing key or a certificate", icon: FileText, words: "rs256 hs256 es256 private key" },
-  hmac: { name: "Signed requests (HMAC)", gives: "A secret that each request is signed with.", group: "A signing key or a certificate", icon: FileText, words: "signature webhook secret" },
-  cert: { name: "Client certificate", gives: "A certificate and its private key.", group: "A signing key or a certificate", icon: Shield, words: "mtls tls pem x509" },
-  session: { name: "Sign in for a session", gives: "An address that gives a token for some time, as a web page does.", group: "A sign-in address", icon: Clock, words: "login cookie" },
+  none: { name: "None", gives: "The API can be used without credentials.", group: "No authentication", icon: Circle },
+  bearer: { name: "Token", gives: "A token sent as “Authorization: Bearer …”.", group: "Key or password", icon: KeyRound, words: "bearer access token header notion hubspot" },
+  apikey: { name: "API key", gives: "A key sent in a header or in the URL.", group: "Key or password", icon: KeyRound, words: "x-api-key" },
+  basic: { name: "Username and password", gives: "A username and a password (basic authentication).", group: "Key or password", icon: User, words: "login username basic auth" },
+  path: { name: "Secret URL", gives: "A URL that contains a secret, such as an incoming webhook.", group: "Key or password", icon: Link, words: "webhook url incoming" },
+  person: { name: "OAuth (user sign-in)", gives: "A client ID and secret. Someone signs in once.", group: "Registered app", icon: User, words: "oauth authorization code login pkce connect salesforce google microsoft hubspot slack" },
+  machine: { name: "OAuth (client credentials)", gives: "A client ID and secret, and a token URL.", group: "Registered app", icon: Server, words: "oauth client credentials m2m jwt bearer salesforce microsoft" },
+  google: { name: "Google service account", gives: "A JSON key file.", group: "Registered app", icon: FileText, words: "json key gcp workspace" },
+  jwt: { name: "Signed token (JWT)", gives: "A key that signs short-lived tokens.", group: "Signing key or certificate", icon: FileText, words: "rs256 hs256 es256 private key" },
+  hmac: { name: "Signed requests (HMAC)", gives: "A secret that signs each request.", group: "Signing key or certificate", icon: FileText, words: "signature webhook secret" },
+  cert: { name: "Client certificate", gives: "A certificate and its private key (mTLS).", group: "Signing key or certificate", icon: Shield, words: "mtls tls pem x509" },
+  session: { name: "Session sign-in", gives: "A sign-in URL that returns a temporary token.", group: "Sign-in URL", icon: Clock, words: "login cookie" },
 };
 
 const FOR_MCP: Way[] = ["none", "bearer", "apikey", "person", "machine"];

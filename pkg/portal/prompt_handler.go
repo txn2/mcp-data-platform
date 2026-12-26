@@ -405,15 +405,15 @@ func reregisterPrompt(reg PromptRegistrar, oldName string, p *prompt.Prompt) {
 // only their own personal prompts. Returns a non-empty error message if denied.
 func checkPortalPromptPermission(user *User, existing *prompt.Prompt, isAdmin bool, verb string) string {
 	if existing.Source == prompt.SourceSystem {
-		return "this prompt is defined in server configuration and is read-only"
+		return "this prompt is defined in the server configuration and cannot be edited"
 	}
 	if isAdmin {
 		return ""
 	}
 	if existing.Scope != prompt.ScopePersonal {
-		return "non-admins can only manage personal prompts"
+		return "only administrators can manage shared prompts"
 	}
-	if existing.OwnerEmail != user.Email {
+	if !existing.OwnedBy(user.Email) {
 		return "you can only " + verb + " your own prompts"
 	}
 	return ""
@@ -620,7 +620,7 @@ func validatePromptRecipient(sharedWithEmail, ownerEmail string) string {
 		return "a recipient email is required to share a prompt"
 	}
 	if strings.EqualFold(recipient, ownerEmail) {
-		return "that address already owns this prompt"
+		return "this person already owns the prompt"
 	}
 	return ""
 }

@@ -62,8 +62,8 @@ func failed(format string, a ...any) error {
 }
 
 func notOffered(host string) error {
-	return &RefusalError{Code: CodeNotOffered, Message: host + " offers no client registration and does not accept a client metadata " +
-		"document. Register the platform with the vendor, choose Client id and secret, and enter what they give you."}
+	return &RefusalError{Code: CodeNotOffered, Message: host + " does not support client registration and does not accept a client metadata " +
+		"document. Register the platform with the provider, set Client registration to Manual, and enter the client ID and secret you receive."}
 }
 
 // Request is one client to be had.
@@ -96,7 +96,7 @@ func Register(ctx context.Context, req Request) (*Client, error) {
 	defer cancel()
 	f, err := newFetcher(req.CABundlePEM)
 	if err != nil {
-		return nil, failed("The registration could not start: the connection's certificates or the egress settings cannot be read.")
+		return nil, failed("The registration could not start because the connection's certificates or the egress settings could not be read.")
 	}
 	server, err := f.discover(ctx, req.Endpoint)
 	if err != nil {
@@ -140,7 +140,7 @@ var shownHost = regexp.MustCompile(`^[A-Za-z0-9.:_\[\]-]{1,120}$`)
 func hostOf(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || !shownHost.MatchString(u.Host) {
-		return "an address that cannot be read"
+		return "an invalid URL"
 	}
 	return u.Host
 }
@@ -153,10 +153,10 @@ const maxAddress = 2048
 func (f *fetcher) vet(ctx context.Context, what, raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > maxAddress || u.Host == "" || u.User != nil || u.Fragment != "" || !usable(raw) {
-		return nil, notTrusted("The %s is not an address the platform can use.", what)
+		return nil, notTrusted("The %s is not a valid URL.", what)
 	}
 	if u.Scheme != schemeHTTPS {
-		return nil, notTrusted("The %s, on %s, is not an https address.", what, hostOf(raw))
+		return nil, notTrusted("The %s on %s does not use https.", what, hostOf(raw))
 	}
 	if err := f.guard.Check(ctx, u.Hostname()); err != nil {
 		return nil, unreachable(what, raw, err)
@@ -172,7 +172,7 @@ func unreachable(what, raw string, err error) error {
 		return notTrusted("The %s is on %s, an address inside a network the platform does not reach. An operator can allow it with %s.",
 			what, hostOf(raw), egressguard.RegistrationField)
 	}
-	return failed("The %s, on %s, did not answer.", what, hostOf(raw))
+	return failed("The %s on %s did not respond.", what, hostOf(raw))
 }
 
 // usable reports whether a value a server returned can be stored and sent: the

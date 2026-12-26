@@ -30,8 +30,8 @@ describe("a picture in a page of the project", () => {
     renderAt("/", () => <Editor />);
     await press("Picture");
     await choose(MAP());
-    expect(await screen.findByRole("textbox", { name: "What it shows" })).toHaveValue("store map");
-    await press("Add picture");
+    expect(await screen.findByRole("textbox", { name: "Alternative text" })).toHaveValue("store map");
+    await press("Add image");
     await waitFor(() => expect(got()).toBe(JSON.stringify({ name: "store map", address: "/api/v1/resources/res-new/content" })));
     const form = vi.mocked(fetch).mock.calls.find(([path]) => path === "/api/v1/resources")?.[1]?.body as FormData;
     expect(["scope", "scope_id", "path", "display_name"].map((k) => form.get(k))).toEqual(["project", "prj_web", "pictures", "store map"]);
@@ -42,8 +42,8 @@ describe("a picture in a page of the project", () => {
     renderAt("/", () => <Editor />);
     await press("Picture");
     await choose(MAP());
-    await press("Add picture");
-    expect(await screen.findByText(/You only read this project\. Your text is unchanged\./)).toBeInTheDocument();
+    await press("Add image");
+    expect(await screen.findByText(/You only read this project\. Your text is not changed\./)).toBeInTheDocument();
     expect(screen.getByText("store-map.png")).toBeInTheDocument();
     expect(got()).toBe("");
   });
@@ -52,9 +52,9 @@ describe("a picture in a page of the project", () => {
     serveProjects(http.get("*/api/v1/portal/resources/list", () => HttpResponse.json({ items: [{ id: "res-9", name: "Logo", filename: "logo.png", library: "persona:marketing", library_name: "Marketing" }], total: 1 })), ...fileListHandlers);
     renderAt("/", () => <Editor />);
     await press("Picture");
-    await pick("Or one that is in Resources", /^Logo/);
-    expect(await screen.findByText("Only people who can open Marketing see this picture.")).toBeInTheDocument();
-    await press("Add picture");
+    await pick("Or select one from Resources", /^Logo/);
+    expect(await screen.findByText("Only people who can open Marketing can see this image.")).toBeInTheDocument();
+    await press("Add image");
     await waitFor(() => expect(got()).toContain("/api/v1/resources/res-9/content"));
   });
 });

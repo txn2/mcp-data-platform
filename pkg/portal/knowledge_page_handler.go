@@ -140,7 +140,7 @@ const problemPageExists = httpjson.ProblemTypePrefix + "page-exists"
 // writeSlugTaken refuses a slug that existing has, or, when that is nil, a page
 // the caller may not open, of which nothing more is said.
 func writeSlugTaken(w http.ResponseWriter, r *http.Request, slug string, existing *knowledgepage.Page) {
-	out := knowledgePageExists{ProblemDetail: httpjson.Problem(http.StatusConflict, fmt.Sprintf("the slug %q is taken; choose another one", slug))}
+	out := knowledgePageExists{ProblemDetail: httpjson.Problem(http.StatusConflict, fmt.Sprintf("the slug %q is already in use; enter another one", slug))}
 	out.Type = problemPageExists
 	if existing != nil {
 		one := knowledgepage.CandidateOf(r.Context(), *existing, 0)
@@ -615,7 +615,7 @@ func validateKnowledgePage(req knowledgePageRequest) string {
 		return fmt.Sprintf("summary exceeds %d characters", maxKnowledgePageSummaryLen)
 	}
 	if utf8.RuneCountInString(req.ChangeSummary) > maxKnowledgePageChangeLen {
-		return fmt.Sprintf("what changed can have at most %d characters", maxKnowledgePageChangeLen)
+		return fmt.Sprintf("the change summary can have up to %d characters", maxKnowledgePageChangeLen)
 	}
 	if len(req.Body) > maxKnowledgePageBodyLen {
 		return fmt.Sprintf("body exceeds %d bytes", maxKnowledgePageBodyLen)

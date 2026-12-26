@@ -4,15 +4,15 @@ Subject: Lena Fischer shared “Weekly sales by store” with you
 
 Weekly sales by store
 
-Lena Fischer (lena.fischer@example.com) shared this asset with you. You can look at it, not change it.
+Lena Fischer (lena.fischer@example.com) shared this asset with you. You have view access.
 
 > Here are the numbers for Monday. Old Mill comes tomorrow.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Shares” is on in your notification settings.
+You are receiving this email because “Shares” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-share
 Need help? Write to help@example.com
@@ -26,13 +26,13 @@ Subject: Lena Fischer shared “Weekly sales by store” with you
 
 Weekly sales by store
 
-Lena Fischer (lena.fischer@example.com) shared this asset with you. You can change it.
+Lena Fischer (lena.fischer@example.com) shared this asset with you. You have edit access.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Shares” is on in your notification settings.
+You are receiving this email because “Shares” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-share
 Need help? Write to help@example.com
@@ -46,13 +46,13 @@ Subject: Lena Fischer shared the collection “Monday reports” with you
 
 Monday reports
 
-Lena Fischer (lena.fischer@example.com) shared this collection with you. It has 9 assets. You can look at them, not change them.
+Lena Fischer (lena.fischer@example.com) shared this collection with you. It contains 9 assets. You have view access.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Shares” is on in your notification settings.
+You are receiving this email because “Shares” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-share
 Need help? Write to help@example.com
@@ -66,13 +66,13 @@ Subject: Lena Fischer shared “Price list 2026.csv” with Store managers
 
 Price list 2026.csv
 
-Lena Fischer (lena.fischer@example.com) shared this resource with everyone who has the persona Store managers. You have it.
+Lena Fischer (lena.fischer@example.com) shared this resource with everyone who has the persona Store managers.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Shares” is on in your notification settings.
+You are receiving this email because “Shares” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-share
 Need help? Write to help@example.com
@@ -88,11 +88,11 @@ handbook
 
 Lena Fischer (lena.fischer@example.com) shared this site with you.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Shares” is on in your notification settings.
+You are receiving this email because “Shares” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-share
 Need help? Write to help@example.com
@@ -106,15 +106,15 @@ Subject: Lena Fischer shared “Weekly sales by store” with you
 
 Weekly sales by store
 
-Lena Fischer (lena.fischer@example.com) shared this asset with you. You can look at it, not change it.
+Lena Fischer (lena.fischer@example.com) shared this asset with you. You have view access.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
-You do not need an account. On the page you can ask for a link that lets you in.
+You do not need an account. You can request a sign-in link on the page.
 
 --
-You get this because someone shared something with this address.
+You are receiving this email because someone shared an item with this address.
 Stop these emails: https://portal.example.com/unsubscribe/token-share
 Need help? Write to help@example.com
 Data Platform, run by Example Corp (https://example.com)
@@ -131,11 +131,11 @@ Marcus Webb (marcus.webb@example.com) wrote:
 
 > The March numbers look low. Can you check them?
 
-Open the comment:
+View comment:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -149,15 +149,15 @@ Subject: Marcus Webb left feedback on “Weekly sales by store”
 
 Weekly sales by store
 
-Marcus Webb (marcus.webb@example.com) left feedback on this asset. It is yours.
+Marcus Webb (marcus.webb@example.com) left feedback on your asset.
 
 > The March numbers look low. Can you check them?
 
-Open the feedback:
+View feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -175,11 +175,11 @@ Marcus Webb (marcus.webb@example.com) left feedback on this page.
 
 > The March numbers look low. Can you check them?
 
-Open the feedback:
+View feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -197,11 +197,11 @@ Marcus Webb (marcus.webb@example.com) mentioned you:
 
 > @Sam Ortiz The March numbers look low. Can you check them?
 
-Open the comment:
+View comment:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -211,19 +211,19 @@ Privacy: https://example.com/privacy
 
 ==== received
 From: Data Platform
-Subject: We got your feedback: Weekly sales by store
+Subject: Your feedback was received: Weekly sales by store
 
-We got your feedback
+Your feedback was received
 
 Weekly sales by store
 
-It went to the people who look after feedback. You get an email when someone answers.
+It was sent to the feedback team. You will receive an email when someone replies.
 
-See your feedback:
+View your feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -239,13 +239,13 @@ Your feedback was resolved
 
 Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as resolved.
 
-Is it not? Open it and write an answer.
+If the issue is not resolved, open the feedback and reply.
 
-See your feedback:
+View your feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -259,13 +259,13 @@ Subject: Resolved: the feedback on “Weekly sales by store”
 
 The feedback was resolved
 
-Priya Shah (priya.shah@example.com) marked the feedback on Weekly sales by store as resolved. You take part in this conversation.
+Priya Shah (priya.shah@example.com) marked the feedback on Weekly sales by store as resolved. You are part of this conversation.
 
-See the feedback:
+View feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -277,15 +277,15 @@ Privacy: https://example.com/privacy
 From: Priya Shah via Data Platform
 Subject: Won’t fix: your feedback on “Weekly sales by store”
 
-Your feedback will not be done
+Your feedback was closed
 
 Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as Won’t fix.
 
-See your feedback:
+View your feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -295,17 +295,17 @@ Privacy: https://example.com/privacy
 
 ==== open again
 From: Priya Shah via Data Platform
-Subject: Open again: your feedback on “Weekly sales by store”
+Subject: Reopened: your feedback on “Weekly sales by store”
 
-Your feedback is open again
+Your feedback was reopened
 
-Priya Shah (priya.shah@example.com) opened your feedback on Weekly sales by store again.
+Priya Shah (priya.shah@example.com) reopened your feedback on Weekly sales by store.
 
-See your feedback:
+View your feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -321,11 +321,11 @@ Your feedback was answered
 
 Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as answered.
 
-See your feedback:
+View your feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -337,15 +337,15 @@ Privacy: https://example.com/privacy
 From: Priya Shah via Data Platform
 Subject: Acknowledged: your feedback on “Weekly sales by store”
 
-Your feedback was seen
+Your feedback was acknowledged
 
 Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as acknowledged. It is still open.
 
-See your feedback:
+View your feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -355,17 +355,17 @@ Privacy: https://example.com/privacy
 
 ==== a status not known here
 From: Priya Shah via Data Platform
-Subject: Changed: your feedback on “Weekly sales by store”
+Subject: Updated: your feedback on “Weekly sales by store”
 
-Your feedback was changed
+Your feedback was updated
 
-Priya Shah (priya.shah@example.com) changed your feedback on Weekly sales by store.
+Priya Shah (priya.shah@example.com) updated your feedback on Weekly sales by store.
 
-See your feedback:
+View your feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -375,19 +375,19 @@ Privacy: https://example.com/privacy
 
 ==== check
 From: Priya Shah via Data Platform
-Subject: Is it solved? Your feedback on “Weekly sales by store”
+Subject: Please confirm: your feedback on “Weekly sales by store”
 
-Is it solved now?
+Has your feedback been resolved?
 
-Priya Shah (priya.shah@example.com) worked on your feedback on Weekly sales by store and asks you to check it.
+Priya Shah (priya.shah@example.com) has addressed your feedback on Weekly sales by store and asks you to confirm that it is resolved.
 
-If you say no, it is opened again.
+If it is not resolved, the feedback will be reopened.
 
-Check it:
+Review:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -397,17 +397,17 @@ Privacy: https://example.com/privacy
 
 ==== checked, solved
 From: Marcus Webb via Data Platform
-Subject: Solved: the feedback on “Weekly sales by store”
+Subject: Confirmed as resolved: feedback on “Weekly sales by store”
 
-It is solved
+Feedback confirmed as resolved
 
-Marcus Webb (marcus.webb@example.com) checked the feedback on Weekly sales by store and says that it is solved.
+Marcus Webb (marcus.webb@example.com) confirmed that the feedback on Weekly sales by store is resolved.
 
-See the feedback:
+View feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -417,19 +417,19 @@ Privacy: https://example.com/privacy
 
 ==== checked, not solved
 From: Marcus Webb via Data Platform
-Subject: Not solved: the feedback on “Weekly sales by store”
+Subject: Not resolved: feedback on “Weekly sales by store”
 
-It is not solved yet
+Feedback not resolved
 
-Marcus Webb (marcus.webb@example.com) checked the feedback on Weekly sales by store and says that it is not solved. It is open again.
+Marcus Webb (marcus.webb@example.com) reported that the feedback on Weekly sales by store is not resolved. The feedback was reopened.
 
 > April is still low.
 
-See the feedback:
+View feedback:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Feedback” is on in your notification settings.
+You are receiving this email because “Feedback” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -439,19 +439,19 @@ Privacy: https://example.com/privacy
 
 ==== approval asked
 From: Jordan Lee via Data Platform
-Subject: Jordan Lee needs your approval: Update opening hours
+Subject: Jordan Lee requests your approval: Update opening hours
 
 Update opening hours
 
-Jordan Lee (jordan.lee@example.com) asks for approval of this. It waits until you or someone else answers, until December 29 at the latest.
+Jordan Lee (jordan.lee@example.com) requests approval. The request is waiting for you or another approver. It expires on December 29.
 
 > The new hours start on January 2.
 
-Look at it and answer:
+Review request:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -461,17 +461,17 @@ Privacy: https://example.com/privacy
 
 ==== approval asked, no end
 From: Priya Shah via Data Platform
-Subject: Priya Shah needs your approval: Update opening hours
+Subject: Priya Shah requests your approval: Update opening hours
 
 Update opening hours
 
-Priya Shah (priya.shah@example.com) asks for approval of this. It waits until you or someone else answers.
+Priya Shah (priya.shah@example.com) requests approval. The request is waiting for you or another approver.
 
-Look at it and answer:
+Review request:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -487,11 +487,11 @@ Your request was approved
 
 Priya Shah (priya.shah@example.com) approved Update opening hours.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -501,19 +501,19 @@ Privacy: https://example.com/privacy
 
 ==== not approved
 From: Priya Shah via Data Platform
-Subject: Not approved: Update opening hours
+Subject: Declined: Update opening hours
 
-Your request was not approved
+Your request was declined
 
-Priya Shah (priya.shah@example.com) did not approve Update opening hours, and wrote:
+Priya Shah (priya.shah@example.com) declined Update opening hours with this comment:
 
 > Two stores are missing. Add them and ask again.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -523,19 +523,19 @@ Privacy: https://example.com/privacy
 
 ==== nobody answered
 From: Data Platform
-Subject: Nobody answered: Update opening hours
+Subject: Expired: Update opening hours
 
-Nobody answered your request
+Your request has expired
 
-Your request “Update opening hours” has ended, because nobody answered it in time. What you asked for was not done.
+Your request “Update opening hours” expired because it was not answered in time. No changes were made.
 
-Do you still need it? Run the automation again, and tell someone who can answer.
+If you still need it, run the automation again and contact an approver.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -545,17 +545,17 @@ Privacy: https://example.com/privacy
 
 ==== answered before the answer was kept
 From: Priya Shah via Data Platform
-Subject: Answered: Update opening hours
+Subject: Update: Update opening hours
 
-Your request was answered
+Update on your request
 
 priya.shah@example.com approved it.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -565,17 +565,17 @@ Privacy: https://example.com/privacy
 
 ==== requests wait
 From: Data Platform
-Subject: 4 requests wait for an answer
+Subject: 4 requests waiting for a decision
 
-4 requests wait for an answer
+4 requests waiting for a decision
 
-The oldest has waited for 3 days. 2 have waited for 2 days or more.
+The oldest has been waiting for 3 days. 2 have been waiting for 2 days or more.
 
 Open Approvals:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -585,19 +585,19 @@ Privacy: https://example.com/privacy
 
 ==== access asked
 From: Jordan Lee via Data Platform
-Subject: Jordan Lee wants to open “Weekly sales by store”
+Subject: Jordan Lee requests access to “Weekly sales by store”
 
 Weekly sales by store
 
-Jordan Lee (jordan.lee@example.com) asks for access to this asset. It is yours, so you decide.
+Jordan Lee (jordan.lee@example.com) requests access to this asset. You receive this request because you are the owner.
 
 > I need it for the store visit on Monday.
 
-Answer the request:
+Review request:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -607,17 +607,17 @@ Privacy: https://example.com/privacy
 
 ==== access asked, to change it
 From: Jordan Lee via Data Platform
-Subject: Jordan Lee wants to change “Weekly sales by store”
+Subject: Jordan Lee requests edit access to “Weekly sales by store”
 
 Weekly sales by store
 
-Jordan Lee (jordan.lee@example.com) asks for access to this asset.
+Jordan Lee (jordan.lee@example.com) requests access to this asset.
 
-Answer the request:
+Review request:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -627,17 +627,17 @@ Privacy: https://example.com/privacy
 
 ==== access given
 From: Jordan Lee via Data Platform
-Subject: Yes: you can open “Weekly sales by store”
+Subject: Access granted: “Weekly sales by store”
 
-You can open “Weekly sales by store”
+You now have access to “Weekly sales by store”
 
-Jordan Lee (jordan.lee@example.com) said yes to your request. You can look at it, not change it.
+Jordan Lee (jordan.lee@example.com) approved your request. You have view access.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -647,16 +647,16 @@ Privacy: https://example.com/privacy
 
 ==== access refused
 From: Jordan Lee via Data Platform
-Subject: No: you cannot open “Weekly sales by store”
+Subject: Access declined: “Weekly sales by store”
 
-You cannot open “Weekly sales by store”
+Access to “Weekly sales by store” was declined
 
-Jordan Lee (jordan.lee@example.com) said no to your request.
+Jordan Lee (jordan.lee@example.com) declined your request.
 
-Do you still need it? Write to them.
+If you still need access, contact them.
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -666,14 +666,14 @@ Privacy: https://example.com/privacy
 
 ==== access, answer taken back
 From: Jordan Lee via Data Platform
-Subject: Waiting again: your request to open “Weekly sales by store”
+Subject: Pending again: your request for “Weekly sales by store”
 
-Your request waits again
+Your request is pending again
 
-Jordan Lee (jordan.lee@example.com) took back the answer to your request to open Weekly sales by store. It waits again.
+Jordan Lee (jordan.lee@example.com) withdrew the decision on your request for access to Weekly sales by store. The request is pending again.
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -689,13 +689,13 @@ Your insight was approved
 
 Priya Shah (priya.shah@example.com) approved your insight “Returns count twice.”.
 
-A reviewer agrees that it is true. After it is added to a page or the catalog, everyone can find it.
+It will be available to everyone after it has been added to a page or the catalog.
 
-Open the insight:
+View insight:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -705,21 +705,21 @@ Privacy: https://example.com/privacy
 
 ==== insight declined
 From: Priya Shah via Data Platform
-Subject: Not approved: your insight “Returns count twice.”
+Subject: Declined: your insight “Returns count twice.”
 
-Your insight was not approved
+Your insight was declined
 
-Priya Shah (priya.shah@example.com) did not approve your insight “Returns count twice.”.
+Priya Shah (priya.shah@example.com) declined your insight “Returns count twice.”.
 
 > Only in the north.
 
-Your assistant no longer uses it. You can correct it and send it again.
+Your assistant no longer uses it. You can edit it and submit it again.
 
-Open the insight:
+View insight:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -741,7 +741,7 @@ https://portal.example.com/portal/admin/storage
 3 repeats of this alert were not posted.
 
 --
-You get this because “Alerts” is on in your notification settings.
+You are receiving this email because “Alerts” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-alert
 Need help? Write to help@example.com
@@ -757,19 +757,19 @@ Subject: Failed: Nightly store report
 
 It started today at 2:00 AM, Chicago time, on its schedule.
 
-Why: its code stopped with an error.
+Reason: the code stopped with an error.
 
     KeyError: "store_id"
 
-The next run is tomorrow at 2:00 AM.
+Next run: tomorrow at 2:00 AM.
 
-See the run:
+View run:
 https://portal.example.com/portal/automations/s1/runs/r1
 
-Until it works again, you get no more emails about it, whatever the reason.
+You will not receive more emails about this automation until it succeeds again.
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -785,21 +785,21 @@ Subject: Failed 14 times in a row: Nightly store report
 
 It started today at 2:00 AM, Chicago time, on its schedule.
 
-Why: its code stopped with an error, now 14 times in a row for the same reason. It does not go away by itself.
+Reason: the code stopped with an error, now 14 times in a row for the same reason. This does not resolve itself.
 
       Line 41, in load_receipts
         store = row["store_id"]
     KeyError: "store_id"
 
-Correct the code, test it, and save it. Until then every run fails.
+Correct the code, test it and save it. Until then, every run will fail.
 
-See the run:
+View run:
 https://portal.example.com/portal/automations/s1/runs/r1
 
-Until it works again, you get no more emails about it, whatever the reason.
+You will not receive more emails about this automation until it succeeds again.
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -815,19 +815,19 @@ Subject: Failed: Nightly store report
 
 It started today at 2:00 AM, Chicago time, because the file “prices.csv” arrived.
 
-Why: its code stopped with an error.
+Reason: the code stopped with an error.
 
     KeyError: "store_id"
 
-It runs again when the next file arrives. This file is not read again by itself.
+It runs again when the next file arrives. This file will not be processed again automatically.
 
-See the run:
+View run:
 https://portal.example.com/portal/automations/s1/runs/r1
 
-Until it works again, you get no more emails about it, whatever the reason.
+You will not receive more emails about this automation until it succeeds again.
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -843,19 +843,19 @@ Subject: Failed: Nightly store report
 
 It started today at 2:00 AM, Chicago time, on its schedule.
 
-Why: a service it uses did not answer, or answered with an error. This usually passes by itself.
+Reason: a service it uses did not respond or returned an error. This is usually temporary.
 
     KeyError: "store_id"
 
-The next run is tomorrow at 2:00 AM.
+Next run: tomorrow at 2:00 AM.
 
-See the run:
+View run:
 https://portal.example.com/portal/automations/s1/runs/r1
 
-Until it works again, you get no more emails about it, whatever the reason.
+You will not receive more emails about this automation until it succeeds again.
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -871,21 +871,21 @@ Subject: Failed 4 times in a row: Nightly store report
 
 It started today at 2:00 AM, Chicago time, on its schedule.
 
-Why: a service it uses did not answer, or answered with an error, now 4 times in a row for the same reason. Find out why it does not pass.
+Reason: a service it uses did not respond or returned an error, now 4 times in a row for the same reason. Check why the problem continues.
 
       Line 41, in load_receipts
         store = row["store_id"]
     KeyError: "store_id"
 
-The next run is tomorrow at 2:00 AM.
+Next run: tomorrow at 2:00 AM.
 
-See the run:
+View run:
 https://portal.example.com/portal/automations/s1/runs/r1
 
-Until it works again, you get no more emails about it, whatever the reason.
+You will not receive more emails about this automation until it succeeds again.
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -901,17 +901,17 @@ Subject: Failed: Nightly store report
 
 It started today at 2:00 AM, Chicago time, on its schedule.
 
-Why: it needed more memory than one run may use.
+Reason: it exceeded the memory limit for a run.
 
-The next run will stop in the same place, unless it reads the data in smaller parts.
+The next run will fail in the same way unless the automation processes the data in smaller parts.
 
-See the run:
+View run:
 https://portal.example.com/portal/automations/s1/runs/r1
 
-Until it works again, you get no more emails about it, whatever the reason.
+You will not receive more emails about this automation until it succeeds again.
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -925,19 +925,19 @@ Subject: Did not run: Nightly store report
 
 “Nightly store report” did not run
 
-It was planned for today at 2:00 AM, Chicago time.
+It was scheduled for today at 2:00 AM, Chicago time.
 
-Why: it was turned off after this run was planned.
+Reason: it was turned off after this run was scheduled.
 
-It does not run again until someone turns it on.
+It will not run again until someone turns it on.
 
-See the run:
+View run:
 https://portal.example.com/portal/automations/s1/runs/r1
 
-Until it works again, you get no more emails about it, whatever the reason.
+You will not receive more emails about this automation until it succeeds again.
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -951,17 +951,17 @@ Subject: Failed: Nightly store report
 
 “Nightly store report” failed
 
-It started by itself.
+It started automatically.
 
-Why: its code stopped with an error.
+Reason: the code stopped with an error.
 
     KeyError: "store_id"
 
-See the run:
+View run:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -971,23 +971,23 @@ Privacy: https://example.com/privacy
 
 ==== works again
 From: Data Platform
-Subject: Works again: Nightly store report
+Subject: Resolved: Nightly store report
 
-“Nightly store report” works again
+“Nightly store report” is working again
 
-It ran today at 2:00 AM, Chicago time, without a mistake.
+It ran successfully today at 2:00 AM, Chicago time.
 
-Before that, 3 runs had failed, since December 19 at 2:00 AM. The reason was:
+Before that, 3 runs failed since December 19 at 2:00 AM. The reason was:
 
     KeyError: "store_id"
 
-The missed work is not done later, unless the automation does that itself. Look at the runs if you need those days.
+Failed runs are not repeated automatically. Check the run history if you need the missing data.
 
-See the run:
+View run:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -1001,15 +1001,15 @@ Subject: 2 of your automations use a library that is no longer trusted
 
 The library “Payments kit” is no longer trusted
 
-These automations of yours use it: Nightly store report, Supplier orders.
+Your automations that use it: Nightly store report, Supplier orders.
 
-They still run, with the versions they have. They cannot take a newer version until an administrator trusts the library again.
+They continue to run with their current version. They cannot be updated to a newer version until an administrator trusts the library again.
 
-Open the automation:
+Open automation:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Automations” is on in your notification settings.
+You are receiving this email because “Automations” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-script_run
 Need help? Write to help@example.com
@@ -1019,21 +1019,21 @@ Privacy: https://example.com/privacy
 
 ==== sign in
 From: Data Platform
-Subject: Sign in again: the connection “Supplier orders”
+Subject: Sign in again to the connection “Supplier orders”
 
 “Supplier orders” needs a new sign-in
 
-The access of this connection ended on December 22 at 1:12 PM, Chicago time, and login.supplier.example.com refused to renew it.
+The access of this connection expired on December 22 at 1:12 PM, Chicago time. login.supplier.example.com refused to renew it.
 
-Until someone signs in again, nothing that uses this connection works, automations included. Nothing else has to be changed.
+Everything that uses this connection will fail until someone signs in again, including automations. No other changes are needed.
 
 Sign in again:
 https://portal.example.com/portal/assets/a1#thread-t1
 
-Answer of login.supplier.example.com: invalid_grant
+Response from login.supplier.example.com: invalid_grant
 
 --
-You get this because “Connections” is on in your notification settings.
+You are receiving this email because “Connections” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
 Need help? Write to help@example.com
@@ -1043,19 +1043,19 @@ Privacy: https://example.com/privacy
 
 ==== sign in, too late
 From: Data Platform
-Subject: Sign in again: the connection “Supplier orders”
+Subject: Sign in again to the connection “Supplier orders”
 
 “Supplier orders” needs a new sign-in
 
-The access of this connection ended on December 22 at 1:12 PM, Chicago time. It could no longer be renewed, because the time for that had passed.
+The access of this connection expired on December 22 at 1:12 PM, Chicago time. It could not be renewed automatically, because the refresh token has expired.
 
-Until someone signs in again, nothing that uses this connection works, automations included. Nothing else has to be changed.
+Everything that uses this connection will fail until someone signs in again, including automations. No other changes are needed.
 
 Sign in again:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Connections” is on in your notification settings.
+You are receiving this email because “Connections” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
 Need help? Write to help@example.com
@@ -1065,19 +1065,19 @@ Privacy: https://example.com/privacy
 
 ==== sign in, still
 From: Data Platform
-Subject: Still not working: the connection “Supplier orders”
+Subject: Reminder: sign in again to the connection “Supplier orders”
 
 “Supplier orders” still needs a new sign-in
 
-Priya Shah (priya.shah@example.com) signed this connection in and was told 48 hours ago that its access ended. Nobody has signed in again since, so you get this email too.
+Priya Shah (priya.shah@example.com) set up this connection and was notified 48 hours ago that its access ended. No one has signed in again since then.
 
-Until someone signs in again, nothing that uses this connection works, automations included. Nothing else has to be changed.
+Everything that uses this connection will fail until someone signs in again, including automations. No other changes are needed.
 
 Sign in again:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Connections” is on in your notification settings.
+You are receiving this email because “Connections” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
 Need help? Write to help@example.com
@@ -1087,19 +1087,19 @@ Privacy: https://example.com/privacy
 
 ==== sign in, soon
 From: Data Platform
-Subject: Sign in again before December 27: the connection “Supplier orders”
+Subject: Sign in again before December 27 to keep the connection “Supplier orders”
 
 “Supplier orders” needs a new sign-in soon
 
-Priya Shah (priya.shah@example.com) signed this connection in to login.supplier.example.com. That ends on December 27 at 10:10 AM, Chicago time, and it cannot be renewed.
+Priya Shah (priya.shah@example.com) signed in to login.supplier.example.com for this connection. The sign-in expires on December 27 at 10:10 AM, Chicago time and cannot be renewed automatically.
 
-Then nothing that uses this connection works, automations included, until someone signs in again. Signing in before that keeps it working. Nothing else has to be changed.
+After that, everything that uses this connection will fail, including automations, until someone signs in again. Sign in before then to avoid an interruption. No other changes are needed.
 
 Sign in again:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Connections” is on in your notification settings.
+You are receiving this email because “Connections” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
 Need help? Write to help@example.com
@@ -1109,25 +1109,25 @@ Privacy: https://example.com/privacy
 
 ==== no access
 From: Data Platform
-Subject: Not working: the connection “Supplier orders”
+Subject: Access refused for the connection “Supplier orders”
 
-“Supplier orders” gets no access
+“Supplier orders” was refused access
 
-login.ledger.example.com turned this connection down on December 22 at 1:12 PM, Chicago time. It said:
+login.ledger.example.com refused access for this connection on December 22 at 1:12 PM, Chicago time. The response was:
 
 > user has not approved this consumer
 
-Signing in again does not help here. The usual reasons are on the other side: the key or the user is not approved there. Or the clock of one of the two is wrong.
+Signing in again does not resolve this. Common causes are a key or user that has not been approved by the service, or a server clock that is not set correctly.
 
-The portal tries again each time the connection is used.
+The portal retries each time the connection is used.
 
-Open the connection:
+Open connection:
 https://portal.example.com/portal/assets/a1#thread-t1
 
-Answer of login.ledger.example.com: invalid_grant
+Response from login.ledger.example.com: invalid_grant
 
 --
-You get this because “Connections” is on in your notification settings.
+You are receiving this email because “Connections” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
 Need help? Write to help@example.com
@@ -1137,19 +1137,19 @@ Privacy: https://example.com/privacy
 
 ==== insights wait
 From: Data Platform
-Subject: 1 insight waits for review
+Subject: 1 insight waiting for review
 
-1 insight waits for review
+1 insight waiting for review
 
-The oldest has waited for 9 days.
+The oldest has been waiting for 9 days.
 
-They become part of the shared knowledge when someone has reviewed them.
+Approved insights can be added to the shared knowledge.
 
-Review them:
+Review insights:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Knowledge review” is on in your notification settings.
+You are receiving this email because “Knowledge review” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-review_queue
 Need help? Write to help@example.com
@@ -1159,19 +1159,19 @@ Privacy: https://example.com/privacy
 
 ==== verify
 From: Data Platform
-Subject: Verify again before December 29: “Weekly sales by store”
+Subject: Verification expires on December 29: “Weekly sales by store”
 
 Weekly sales by store
 
-This asset loses its Verified badge on December 29.
+The verification of this asset expires on December 29. The Verified badge will then be removed.
 
-Is it still right? Then verify it again.
+If the content is still correct, verify it again.
 
-Open the asset:
+Open asset:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Verification” is on in your notification settings.
+You are receiving this email because “Verification” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-verification
 Need help? Write to help@example.com
@@ -1181,17 +1181,17 @@ Privacy: https://example.com/privacy
 
 ==== asset gone
 From: Data Platform
-Subject: Something was deleted that “Weekly sales by store” uses
+Subject: An item used by “Weekly sales by store” was deleted
 
 Weekly sales by store
 
 “Returns by region”, which it uses, was moved to Trash.
 
-Open the asset:
+Open asset:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Messages” is on in your notification settings.
+You are receiving this email because “Messages” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-message
 Need help? Write to help@example.com
@@ -1216,11 +1216,11 @@ Sales were **$412,300**, 3% above last Monday. Two stores need a look.
 
 ![Sales of the last 7 days](https://elsewhere.example.net/p.png)
 
-Open the report:
+Open report:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because an administrator put this address on the channel Store operations.
+You are receiving this email because an administrator added your address to the channel Store operations.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-channel
 Need help? Write to help@example.com
@@ -1234,7 +1234,7 @@ Subject: Store report for December 21
 
 Store report for December 21
 
-Sent by Marcus Webb (marcus.webb@example.com), by the automation Nightly store report.
+Sent by Marcus Webb (marcus.webb@example.com) from the automation Nightly store report.
 
 Sales were **$412,300**, 3% above last Monday. Two stores need a look.
 
@@ -1247,11 +1247,11 @@ Sales were **$412,300**, 3% above last Monday. Two stores need a look.
 
 ![Sales of the last 7 days](https://elsewhere.example.net/p.png)
 
-Open the report:
+Open report:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Messages” is on in your notification settings.
+You are receiving this email because “Messages” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-message
 Need help? Write to help@example.com
@@ -1269,11 +1269,11 @@ Marcus Webb (marcus.webb@example.com) wrote:
 
 The March numbers look low. Can you check them?
 
-Open the report:
+Open report:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Messages” is on in your notification settings.
+You are receiving this email because “Messages” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-message
 Need help? Write to help@example.com
@@ -1287,7 +1287,7 @@ Subject: Store report for December 21
 
 Store report for December 21
 
-Sent by Marcus Webb (marcus.webb@example.com), by the automation Nightly store report.
+Sent by Marcus Webb (marcus.webb@example.com) from the automation Nightly store report.
 
 Sales were **$412,300**, 3% above last Monday. Two stores need a look.
 
@@ -1300,11 +1300,11 @@ Sales were **$412,300**, 3% above last Monday. Two stores need a look.
 
 ![Sales of the last 7 days](https://elsewhere.example.net/p.png)
 
-Open the report:
+Open report:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because this address is on the list of this report. To be taken off, write to help@example.com.
+You are receiving this email because your address is on the distribution list of this report. To be removed from the list, write to help@example.com.
 Need help? Write to help@example.com
 Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms
@@ -1312,17 +1312,17 @@ Privacy: https://example.com/privacy
 
 ==== asks for the portal
 From: Jordan Lee via Data Platform
-Subject: Jordan Lee wants to open the portal
+Subject: Jordan Lee requests access to the portal
 
 The portal
 
-Jordan Lee (jordan.lee@example.com) asks for access.
+Jordan Lee (jordan.lee@example.com) requests access.
 
-Answer the request:
+Review request:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -1332,17 +1332,17 @@ Privacy: https://example.com/privacy
 
 ==== gets the portal
 From: Priya Shah via Data Platform
-Subject: Yes: you can open the portal
+Subject: Access granted: the portal
 
-You can open the portal
+You now have access to the portal
 
-Priya Shah (priya.shah@example.com) said yes to your request.
+Priya Shah (priya.shah@example.com) approved your request.
 
-Open it:
+Open:
 https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because “Approvals” is on in your notification settings.
+You are receiving this email because “Approvals” is turned on in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-approval
 Need help? Write to help@example.com
@@ -1358,12 +1358,12 @@ An address was added to your account
 
 Priya Shah (priya.shah@example.com), an administrator, added s.ortiz@example.org on December 22 at 10:10 AM, Chicago time.
 
-Whoever signs in with that address now opens your account: everything you own, everything that was shared with you, and your personas.
+Anyone who signs in with this address has access to your account, including everything you own, everything shared with you and your personas.
 
-You do not know this address? Tell an administrator now, or write to help@example.com. They can remove it.
+If you do not recognize this address: Contact an administrator or write to help@example.com to have it removed.
 
 --
-Emails about how you sign in are always sent.
+Emails about your account security cannot be turned off.
 Need help? Write to help@example.com
 Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms
@@ -1371,35 +1371,35 @@ Privacy: https://example.com/privacy
 
 ==== day
 From: Data Platform
-Subject: 2 things need you, 3 more to read: Tuesday, December 22
+Subject: 2 items need your attention, 3 more to read: Tuesday, December 22
 
 Tuesday, December 22
 
-2 things need you, 3 more to read.
+2 items need your attention, 3 more to read.
 
-Needs you (2)
-- Jordan Lee wants to open “Returns by region”
+Action needed (2)
+- Jordan Lee requests access to “Returns by region”
   “I need it for the store visit on Monday.”
-  Answer: https://portal.example.com/portal/assets/a1#thread-t1
+  Review: https://portal.example.com/portal/assets/a1#thread-t1
 - “Nightly store report” failed at 2:00 AM
-  Its code stopped with an error.
-  See the run: https://portal.example.com/portal/automations/s1/runs/r1
+  The code stopped with an error.
+  View run: https://portal.example.com/portal/automations/s1/runs/r1
 
-Good to know (3)
+Updates (3)
 - Lena Fischer shared “Old price list.csv” with you
-  It has been deleted since.
+  This item has been deleted.
 - Lena Fischer commented on “Opening checklist.pdf”
   “Is this the new version?”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
-- 3 comments on “Weekly sales by store”, the last from Marcus Webb
+  View: https://portal.example.com/portal/assets/a1#thread-t1
+- 3 comments on “Weekly sales by store”, latest from Marcus Webb
   “The March numbers look low.”
-  Read them: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 
-Open your Inbox:
+Open Inbox:
 https://portal.example.com/portal/feedback#notifications
 
 --
-You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+You are receiving this daily summary at about 7:00 AM because you selected daily emails in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-
 Need help? Write to help@example.com
@@ -1413,18 +1413,18 @@ Subject: 10 updates about “Weekly sales by store”: Tuesday, December 22
 
 Tuesday, December 22
 
-10 updates about one asset. Nothing needs you.
+10 updates about one asset. No action needed.
 
-Good to know (1)
-- 10 comments on “Weekly sales by store”, the last from Marcus Webb
+Updates (1)
+- 10 comments on “Weekly sales by store”, latest from Marcus Webb
   “The March numbers look low.”
-  Read them: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 
-Open your Inbox:
+Open Inbox:
 https://portal.example.com/portal/feedback#notifications
 
 --
-You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+You are receiving this daily summary at about 7:00 AM because you selected daily emails in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -1438,46 +1438,46 @@ Subject: 12 updates: Tuesday, December 22
 
 Tuesday, December 22
 
-12 updates to read. Nothing needs you.
+12 updates to read. No action needed.
 
-Good to know (12)
+Updates (12)
 - Marcus Webb commented on “Report i”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report ii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iiii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iiiii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iiiiii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iiiiiii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iiiiiiii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iiiiiiiii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Report iiiiiiiiii”
   “Look.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
   and 2 more in your Inbox: https://portal.example.com/portal/feedback#notifications
 
-Open your Inbox:
+Open Inbox:
 https://portal.example.com/portal/feedback#notifications
 
 --
-You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+You are receiving this daily summary at about 7:00 AM because you selected daily emails in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -1491,18 +1491,18 @@ Subject: 1 update about “Weekly sales by store”: Tuesday, December 22
 
 Tuesday, December 22
 
-1 update about one asset. Nothing needs you.
+1 update about one asset. No action needed.
 
-Good to know (1)
+Updates (1)
 - Marcus Webb commented on “Weekly sales by store”
   “The March numbers look low.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 
-Open your Inbox:
+Open Inbox:
 https://portal.example.com/portal/feedback#notifications
 
 --
-You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+You are receiving this daily summary at about 7:00 AM because you selected daily emails in your notification settings.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
@@ -1518,17 +1518,17 @@ Tuesday, December 22
 
 2 updates to read.
 
-From people (2)
+Shared with you (2)
 - Lena Fischer shared “Old price list.csv” with you
-  Open it: https://portal.example.com/portal/assets/a1#thread-t1
+  Open: https://portal.example.com/portal/assets/a1#thread-t1
 - Marcus Webb commented on “Weekly sales by store”
   “The March numbers look low.”
-  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  View: https://portal.example.com/portal/assets/a1#thread-t1
 
-You do not need an account. If a page asks who you are, ask there for a link that lets you in.
+You do not need an account. If a page asks you to sign in, you can request a sign-in link there.
 
 --
-You get this once a day, at about 7:00 AM, because you chose one email a day.
+You are receiving this daily summary at about 7:00 AM because you selected daily emails.
 Stop these emails: https://portal.example.com/unsubscribe/token-
 Need help? Write to help@example.com
 Data Platform, run by Example Corp (https://example.com)
@@ -1546,13 +1546,13 @@ Tuesday, December 22
 From the channel Store operations (2)
 - Stock count
   All counted.
-  Open the report: https://portal.example.com/portal/assets/a1#thread-t1
+  Open report: https://portal.example.com/portal/assets/a1#thread-t1
 - Stock count
   All counted.
-  Open the report: https://portal.example.com/portal/assets/a1#thread-t1
+  Open report: https://portal.example.com/portal/assets/a1#thread-t1
 
 --
-You get this because an administrator put this address on the channel Store operations.
+You are receiving this email because an administrator added your address to the channel Store operations.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-channel
 Need help? Write to help@example.com

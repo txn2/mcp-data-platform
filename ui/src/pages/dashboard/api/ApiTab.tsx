@@ -18,17 +18,17 @@ import { Counted, Numbers, TWO, type Shape } from "../Numbers";
 import { byWeek } from "../week";
 import { Trail } from "./Trail";
 
-const NOTHING = "Nothing was sent in this time.";
+const NOTHING = "No requests in this period.";
 /** The share of failures above which a figure is marked. */
 const MANY = 0.05;
 
 const ALL: Shape = {
-  figures: ["Requests to connected APIs", "Error rate", "Server errors from connected APIs", "Requests that came in"],
-  rows: [{ titles: ["Requests", "Top connections"], height: 250 }, { titles: ["By Persona", "Usage Rhythm"], height: 220 }],
+  figures: ["Requests to connected APIs", "Error rate", "Server errors from connected APIs", "Incoming requests"],
+  rows: [{ titles: ["Requests", "Top connections"], height: 250 }, { titles: ["By Persona", "Usage by Time"], height: 220 }],
 };
 const ONE: Shape = {
-  figures: ["Requests to connected APIs", "Error rate", "Server errors from connected APIs", "Half were answered in", "19 of 20 were answered in", "99 of 100 were answered in"],
-  rows: [{ titles: ["Requests", "How long answers took"], height: 250 }],
+  figures: ["Requests to connected APIs", "Error rate", "Server errors from connected APIs", "Median response time", "95th percentile", "99th percentile"],
+  rows: [{ titles: ["Requests", "Response times"], height: 250 }],
 };
 
 const failedOf = (a: Answers) => a.refused + a.failed_there + a.no_answer;
@@ -46,7 +46,7 @@ interface ApiPart {
 /** Some of the time was not measured, so it is not compared with the time before. */
 const hasGaps = ({ steps }: ApiActivity) => steps.some((s) => !s.measured);
 
-const TIMES: [label: string, key: keyof ApiTimes][] = [["Half were answered in", "half_ms"], ["19 of 20 were answered in", "p95_ms"], ["99 of 100 were answered in", "p99_ms"]];
+const TIMES: [label: string, key: keyof ApiTimes][] = [["Median response time", "half_ms"], ["95th percentile", "p95_ms"], ["99th percentile", "p99_ms"]];
 
 function Totals({ data, one }: { data: ApiActivity; one: boolean }) {
   const { now, before } = data;
@@ -57,13 +57,13 @@ function Totals({ data, one }: { data: ApiActivity; one: boolean }) {
     <Figures>
       <Counted incomplete={incomplete} label="Requests to connected APIs" value={now.requests} before={then("requests")} of={!one && "Sent by the platform"} />
       <Figure
-        incomplete={incomplete} label="Error rate" value={rate} before={rateOf(before)} good="down" words={["higher", "lower"]} format={share} none="Nothing yet" why="Nothing was sent."
-        of={rate !== null && rate > MANY && <span className="inline-flex items-center gap-1 text-destructive"><TriangleAlert aria-hidden className="size-3.5" />More than 5 in 100</span>}
+        incomplete={incomplete} label="Error rate" value={rate} before={rateOf(before)} good="down" words={["higher", "lower"]} format={share} none="No data" why="No requests were sent."
+        of={rate !== null && rate > MANY && <span className="inline-flex items-center gap-1 text-destructive"><TriangleAlert aria-hidden className="size-3.5" />More than 5%</span>}
       />
       <Counted incomplete={incomplete} label="Server errors from connected APIs" value={now.failed_there} before={then("failed_there")} good="down" />
       {one
-        ? TIMES.map(([label, key]) => <Figure key={key} incomplete={incomplete} label={label} value={now[key] ?? null} before={then(key)} good="down" words={["slower", "faster"]} format={formatTook} none="Nothing to time" why="Nothing was sent." />)
-        : <Counted incomplete={incomplete} label="Requests that came in" value={now.came_in ?? 0} before={then("came_in")} of="From programs that use the platform to reach an API" />}
+        ? TIMES.map(([label, key]) => <Figure key={key} incomplete={incomplete} label={label} value={now[key] ?? null} before={then(key)} good="down" words={["slower", "faster"]} format={formatTook} none="No data" why="No requests were sent." />)
+        : <Counted incomplete={incomplete} label="Incoming requests" value={now.came_in ?? 0} before={then("came_in")} of="From programs that access an API through the platform" />}
     </Figures>
   );
 }
@@ -73,15 +73,15 @@ function Requests({ data: { steps }, period }: ApiPart) {
   const of = (key: keyof Answers) => steps.map((s) => (s.measured ? s[key] : null));
   return (
     <Chart
-      title="Requests" sub={`${forEach(step)}, by answer`} kind="bars" step={step} period={period}
+      title="Requests" sub={`${forEach(step)}, by result`} kind="bars" step={step} period={period}
       moments={moments.map((m, i) => ({ ...m, missing: !steps[i]!.measured }))}
-      missingWhy="The metrics server has no numbers for this time."
+      missingWhy="The metrics server has no data for this period."
       nothing={{ word: "no requests", all: NOTHING }}
       series={[
-        { name: "Answered", tone: 1, values: of("answered") },
-        { name: "Refused", tone: "warn", values: of("refused") },
-        { name: "No answer", tone: "other", values: of("no_answer") },
-        { name: "Failed there", tone: "error", values: of("failed_there") },
+        { name: "Successful", tone: 1, values: of("answered") },
+        { name: "Client error", tone: "warn", values: of("refused") },
+        { name: "No response", tone: "other", values: of("no_answer") },
+        { name: "Server error", tone: "error", values: of("failed_there") },
       ]}
     />
   );
@@ -92,10 +92,10 @@ function AnswerTimes({ data: { steps, now }, period }: ApiPart) {
   const line = (name: string, tone: 1 | 2 | 3, key: keyof ApiTimes) => ({ name, tone, values: steps.map((s) => (s.measured ? (s[key] ?? null) : null)), overall: now[key] ?? null });
   return (
     <Chart
-      title="How long answers took" sub={forEach(step)} kind="lines" step={step} period={period} format={formatTook}
+      title="Response times" sub={forEach(step)} kind="lines" step={step} period={period} format={formatTook}
       moments={moments.map((m, i) => ({ ...m, missing: !steps[i]!.measured }))}
-      nothing={{ word: "nothing to time", all: NOTHING }}
-      series={[line("Half took less than", 1, "half_ms"), line("19 of 20 took less than", 2, "p95_ms"), line("99 of 100 took less than", 3, "p99_ms")]}
+      nothing={{ word: "no data", all: NOTHING }}
+      series={[line("Median", 1, "half_ms"), line("95th percentile", 2, "p95_ms"), line("99th percentile", 3, "p99_ms")]}
     />
   );
 }
@@ -113,23 +113,23 @@ function Connections({ data: { connections = [], now }, at, period, onNavigate }
   return (
     <Breakdown
       title="Top connections" sub={period} first={8} rows={rows} onOpen={(r) => onNavigate(apiPath(at, r.key))}
-      none={now.requests > 0 ? "No request failed in this time." : NOTHING}
-      by={<ShowAs label="Order the connections by" value={by} onChange={setBy} options={[{ value: "all", label: "Most requests" }, { value: "failed", label: "Most failed" }]} />}
+      none={now.requests > 0 ? "No failed requests in this period." : NOTHING}
+      by={<ShowAs label="Sort connections by" value={by} onChange={setBy} options={[{ value: "all", label: "Most requests" }, { value: "failed", label: "Most failures" }]} />}
     />
   );
 }
 
 function Personas({ data, data: { personas, connection, now }, at, period, onNavigate }: ApiPart) {
-  const rows = ranked(personas.map((p) => ({ key: p.name, name: p.name || "Not known", value: p.requests, rest: !p.name })));
-  return <Breakdown title="By Persona" sub={`Who caused the requests, ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(countedIn(at, data), { event: "apigateway_invoke", persona: r.key, con: connection?.name }))} />;
+  const rows = ranked(personas.map((p) => ({ key: p.name, name: p.name || "Unknown", value: p.requests, rest: !p.name })));
+  return <Breakdown title="By Persona" sub={`Personas that sent requests, ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(countedIn(at, data), { event: "apigateway_invoke", persona: r.key, con: connection?.name }))} />;
 }
 
 function Rhythm() {
   const { data, isPending, isError, refetch } = useRhythm("came_in");
-  return <WeekChart title="Usage Rhythm" sub="Requests that came in, by day and hour. Always the last 7 days." period="Last 7 days" loading={isPending} failed={isError} onRetry={() => void refetch()} format={(n) => plural(n, "request")} values={byWeek(data?.hours)} />;
+  return <WeekChart title="Usage by Time" sub="Incoming requests by day and hour in the last 7 days" period="Last 7 days" loading={isPending} failed={isError} onRetry={() => void refetch()} format={(n) => plural(n, "request")} values={byWeek(data?.hours)} />;
 }
 
-const KEYS: Record<string, string> = { other: "Not in the API catalog", "not-measured": "Not known: sent before it was counted" };
+const KEYS: Record<string, string> = { other: "Not in the API catalog", "not-measured": "Unknown: sent before this data was recorded" };
 export const endpointName = (e: Pick<ApiEndpoint, "key" | "operation">) => KEYS[e.key] ?? e.key;
 
 function Endpoints({ data: { endpoints = [], connection, now }, at, period, onNavigate }: ApiPart) {
@@ -138,27 +138,27 @@ function Endpoints({ data: { endpoints = [], connection, now }, at, period, onNa
 }
 
 const ANSWERS: [key: keyof Answers, name: string][] = [
-  ["answered", "Answered (200 to 399)"],
-  ["refused", "Refused (400 to 499)"],
-  ["failed_there", "Failed there (500 to 599)"],
-  ["no_answer", "No answer in time, or no connection"],
+  ["answered", "Successful (200 to 399)"],
+  ["refused", "Client error (400 to 499)"],
+  ["failed_there", "Server error (500 to 599)"],
+  ["no_answer", "Timeout or connection error"],
 ];
 
-const callerName = ({ kind, name }: ApiCaller) => ({ key: `${name} (API key)`, people: "People who signed in", script: "Scripts", unknown: "Not known" })[kind];
+const callerName = ({ kind, name }: ApiCaller) => ({ key: `${name} (API key)`, people: "Signed-in people", script: "Scripts", unknown: "Unknown" })[kind];
 
 function WhoAsked({ data, data: { callers = [], connection, now }, at, period, onNavigate }: ApiPart) {
   const rows = ranked(callers.map((c) => ({ key: c.name || c.kind, name: callerName(c), value: c.requests, rest: c.kind !== "key" })));
-  return <Breakdown title="Who asked" sub={`Each API key, and people together, ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(countedIn(at, data), { key: r.key, con: connection?.name }))} />;
+  return <Breakdown title="Callers" sub={`By API key. Signed-in people are combined. ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(countedIn(at, data), { key: r.key, con: connection?.name }))} />;
 }
 
-const Rates = ({ data: { now }, period }: ApiPart) => <Breakdown title="Answers" sub={period} rows={ranked(ANSWERS.map(([key, name]) => ({ key, name, value: now[key] })))} none={NOTHING} />;
+const Rates = ({ data: { now }, period }: ApiPart) => <Breakdown title="Responses" sub={period} rows={ranked(ANSWERS.map(([key, name]) => ({ key, name, value: now[key] })))} none={NOTHING} />;
 
 function OneConnection(part: ApiPart & { endpoint?: string }) {
   const { connection, now } = part.data;
   return (
     <>
-      {connection?.gone && <Note tone="warn" title={`This connection was deleted${connection.gone_at ? ` ${sayWhen(new Date(connection.gone_at))}` : ""}.`}>The numbers are of the time before.</Note>}
-      {now.requests === 0 && <p role="status"><b className="font-semibold">No requests in this time.</b> Choose a longer time to look further back.</p>}
+      {connection?.gone && <Note tone="warn" title={`This connection was deleted${connection.gone_at ? ` ${sayWhen(new Date(connection.gone_at))}` : ""}.`}>The data is from before the deletion.</Note>}
+      {now.requests === 0 && <p role="status"><b className="font-semibold">No requests in this period.</b> Choose a longer time to look further back.</p>}
       <Totals data={part.data} one />
       <div className={TWO}><Requests {...part} /><AnswerTimes {...part} /></div>
       <div className={TWO}>{part.endpoint ? <><Rates {...part} /><WhoAsked {...part} /></> : <><Endpoints {...part} /><Personas {...part} /></>}</div>
@@ -167,7 +167,7 @@ function OneConnection(part: ApiPart & { endpoint?: string }) {
 }
 
 function Everything(part: ApiPart) {
-  if (part.data.now.requests === 0 && (part.data.connections ?? []).length === 0) return <Say icon={Plug} title="No request was sent to an API yet">When someone uses a connection to an API, its requests are counted here.</Say>;
+  if (part.data.now.requests === 0 && (part.data.connections ?? []).length === 0) return <Say icon={Plug} title="No API requests yet">Requests of API connections appear here.</Say>;
   return (
     <>
       <Totals data={part.data} one={false} />
@@ -184,19 +184,19 @@ function sayEndpoint(key: string | undefined, data: ApiActivity | undefined): { 
   return { endpoint: endpointName(shown ?? { key }), says: shown?.operation ?? shown?.path };
 }
 
-const Lost = ({ name }: { name: string }) => <Say icon={BarChart3} title={`There is no connection named “${name}”`}>It may have been renamed. Choose another one above.</Say>;
+const Lost = ({ name }: { name: string }) => <Say icon={BarChart3} title={`The connection “${name}” does not exist`}>The connection may have been renamed. Choose another connection above.</Say>;
 
 /** Requests to connected APIs: all, those of one connection, and those of one endpoint (#3436). */
 export function ApiTab({ place: { range, at, connection, endpoint }, onNavigate }: TabProps) {
   const read = useApiActivity(at, connection, endpoint);
   const period = sayRange(range, today());
   const lost = connection !== undefined && (read.error as { status?: number } | null)?.status === 404;
-  if (read.data?.metrics === "off") return <NoMetrics what="Numbers about API requests" />;
+  if (read.data?.metrics === "off") return <NoMetrics what="Data about API requests" />;
   return (
     <>
       <Trail at={at} connection={connection} {...sayEndpoint(endpoint, read.data)} of={lost ? undefined : read.data?.connection} onNavigate={onNavigate} />
       {lost ? <Lost name={connection} /> : (
-        <Numbers read={read} what="The numbers of the requests" shape={connection ? ONE : ALL} still="They come from a metrics server. The other tabs still work.">
+        <Numbers read={read} what="The request data" shape={connection ? ONE : ALL} still="This data comes from a metrics server. The other tabs still work.">
           {(data) => (connection ? <OneConnection data={data} at={at} period={period} endpoint={endpoint} onNavigate={onNavigate} /> : <Everything data={data} at={at} period={period} onNavigate={onNavigate} />)}
         </Numbers>
       )}

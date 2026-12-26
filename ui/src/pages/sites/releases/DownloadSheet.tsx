@@ -42,7 +42,7 @@ const zipName = (site: string, number: number, kind: Kind) => `${site}-release-$
 
 function nameProblem(name: string) {
   if (/[\\/]/.test(name)) return "A file name cannot contain a slash.";
-  return name.trim() && !/\.zip$/i.test(name.trim()) ? "End the name with .zip." : "";
+  return name.trim() && !/\.zip$/i.test(name.trim()) ? "The name has to end with .zip." : "";
 }
 
 /** The folders of Resources whose pages are in no release, by their names. */
@@ -79,23 +79,23 @@ export function DownloadSheet({ site, asked, onClose, onNavigate }: DialogProps)
   };
   if (started) return <Done site={site} number={number} name={name} saved={save.data} download={download} onClose={onClose} onNavigate={onNavigate} />;
   return (
-    <FormSheet title={`Download release ${sayCount(number)}`} about={inUse(served) || site.name} act="Download" acting="Making the .zip file…" fault="The .zip file was not made" dirty={copy || kind === "source"} busy={save.isPending} error={save.error} onSubmit={send} onClose={onClose}>
+    <FormSheet title={`Download release ${sayCount(number)}`} about={inUse(served) || site.name} act="Download" acting="Creating the .zip file…" fault="The .zip file could not be created" dirty={copy || kind === "source"} busy={save.isPending} error={save.error} onSubmit={send} onClose={onClose}>
       <RadioField
         label="Files"
         value={kind}
         onChange={(v) => setKind(v as Kind)}
         options={[
-          { value: "web", label: "The finished website", help: "The pages, pictures and styles that visitors get." },
-          { value: "source", label: "The files for changing the website", help: "The files that were published, with templates and data. You can publish them to another site." },
+          { value: "web", label: "Published website", help: "The pages, images and styles that visitors see." },
+          { value: "source", label: "Source files", help: "The original files, including templates and data. You can publish them to another site." },
         ]}
       />
       <LeftOut folders={contentFolders(site)} />
-      <CheckField label="Also save a copy in Resources" help="It goes into your own files. Nobody else sees it until you share it." value={copy} onChange={setCopy} />
+      <CheckField label="Also save a copy in Resources" help="Saved in your personal files. It is private until you share it." value={copy} onChange={setCopy} />
       {copy && (
         <>
-          <PickOneField label="Folder in My files" required missing="Choose a folder." source={FOLDERS} known={folder ? [{ id: folder, name: folder, icon: Folder }] : []} value={folder} onChange={setFolder} />
+          <PickOneField label="Folder in My files" required missing="Select a folder." source={FOLDERS} known={folder ? [{ id: folder, name: folder, icon: Folder }] : []} value={folder} onChange={setFolder} />
           <Shown site={site} folder={folder} />
-          <TextField label="File name" required missing="Type a file name." max={NAME_MOST} value={name} onChange={setTyped} check={nameProblem} />
+          <TextField label="File name" required missing="Enter a file name." max={NAME_MOST} value={name} onChange={setTyped} check={nameProblem} />
         </>
       )}
     </FormSheet>
@@ -104,7 +104,7 @@ export function DownloadSheet({ site, asked, onClose, onNavigate }: DialogProps)
 
 function LeftOut({ folders }: { folders: string[] }) {
   if (folders.length === 0) return null;
-  return <p className="text-muted-foreground wrap-anywhere">Pages that are made from {folders.length === 1 ? "the folder" : "the folders"} {folders.join(", ")} are not included, because they are not part of a release.</p>;
+  return <p className="text-muted-foreground wrap-anywhere">Pages created from {folders.length === 1 ? "the folder" : "the folders"} {folders.join(", ")} are not included, because they are not part of a release.</p>;
 }
 
 /** The person's own folder can be one that visitors of the site open. */
@@ -112,7 +112,7 @@ function Shown({ site, folder }: { site: Site; folder: string | null }) {
   const me = useAuthStore((s) => s.user?.user_id);
   const mine = site.environments.flatMap((e) => e.folders ?? []).filter((f) => f.scope === "user" && f.scope_id === me);
   if (!folder || !mine.some((f) => folder === f.folder || folder.startsWith(`${f.folder}/`))) return null;
-  return <Note tone="warn" title={`This folder is shown on the site ${quoted(site.name)}.`}>Everyone who can open the site can open the .zip file.</Note>;
+  return <Note tone="warn" title={`This folder is shown on the site ${quoted(site.name)}.`}>Everyone with access to the site will be able to open the .zip file.</Note>;
 }
 
 interface DoneProps extends Pick<DialogProps, "site" | "onClose" | "onNavigate"> {
@@ -123,8 +123,8 @@ interface DoneProps extends Pick<DialogProps, "site" | "onClose" | "onNavigate">
 }
 
 function sayProgress(download: Download): string {
-  if (download.failure) return "The .zip file was not downloaded";
-  return download.saved ? "The .zip file is downloaded" : "The .zip file is downloading";
+  if (download.failure) return "The .zip file could not be downloaded";
+  return download.saved ? "The .zip file was downloaded" : "The .zip file is downloading";
 }
 
 function Done({ site, number, name, saved, download, onClose, onNavigate }: DoneProps) {
@@ -152,9 +152,9 @@ function AboutCopy({ saved: { resource, left_out, served } }: { saved: Exported 
   const left = left_out?.pages ?? 0;
   return (
     <>
-      {left > 0 && <p>{plural(left, "page")} made from folders of Resources {left === 1 ? "is" : "are"} not in the file.</p>}
+      {left > 0 && <p>{plural(left, "page")} created from folders in Resources {left === 1 ? "is" : "are"} not in the file.</p>}
       {resource && <p className="wrap-anywhere">A copy is in My files{resource.path && <>, in the folder {quoted(resource.path)}</>}.</p>}
-      {served && <Note tone="warn" title="A site shows this folder.">Everyone who can open the site can open the .zip file.</Note>}
+      {served && <Note tone="warn" title="This folder is shown on a site">Everyone with access to the site will be able to open the .zip file.</Note>}
     </>
   );
 }

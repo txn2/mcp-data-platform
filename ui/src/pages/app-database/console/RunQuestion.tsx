@@ -12,7 +12,7 @@ function QueryItem({ sql, at }: { sql: string; at?: number }) {
     <li className="grid gap-1.5">
       {at !== undefined && <span className="font-semibold">Query {at}</span>}
       <pre className="rounded-md bg-muted px-3 py-2 font-mono text-code whitespace-pre-wrap wrap-anywhere">{sql.length > CUT ? `${sql.slice(0, CUT)}…` : sql}</pre>
-      {sql.length > CUT && <span className="text-xs text-muted-foreground">Cut here. {sayCount(sql.length)} characters in all.</span>}
+      {sql.length > CUT && <span className="text-xs text-muted-foreground">Only the beginning is shown. Total length: {sayCount(sql.length)} characters.</span>}
       {loss && <Note tone="error" title={loss} />}
     </li>
   );
@@ -32,15 +32,15 @@ export function RunQuestion({ sql, name, onClose, onRun }: { sql: string; name: 
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={some ? `Change the data of ${name}?` : "Run it with changes allowed?"}
+      title={some ? `Change the data of ${name}?` : "Run with changes allowed?"}
       description={some ? (
         <div className="grid gap-2">
           <p>{howMany(changing.length, queries.length)} the real database:</p>
-          <ol aria-label="What is run" tabIndex={0} className="grid max-h-80 gap-3 overflow-y-auto outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{queries.map((q, i) => changesData(q) && <QueryItem key={i} sql={q} at={queries.length > 1 ? i + 1 : undefined} />)}</ol>
-          <p><b>There is no undo.</b></p>
+          <ol aria-label="Queries to run" tabIndex={0} className="grid max-h-80 gap-3 overflow-y-auto outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{queries.map((q, i) => changesData(q) && <QueryItem key={i} sql={q} at={queries.length > 1 ? i + 1 : undefined} />)}</ol>
+          <p><b>This cannot be undone.</b></p>
         </div>
-      ) : <p>No change was found in it, but a function that it calls can still change the real database. To only read, turn “Read only” on.</p>}
-      confirmLabel="Run it"
+      ) : <p>No changes were found in the query, but a function that it calls can still change the database. To prevent changes, turn on “Read-only”.</p>}
+      confirmLabel="Run"
       destructive={some}
       onConfirm={() => { onClose(); onRun(); }}
     />

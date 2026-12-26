@@ -56,14 +56,14 @@ type RereadStore interface {
 
 // The sentences a re-read that stopped records.
 const (
-	stopSignIn   = "The mailbox refused the sign-in."
-	stopReach    = "The mailbox could not be reached."
-	stopAnswer   = "The mailbox stopped answering while the folder was read."
-	stopTime     = "The re-read ran longer than two hours and stopped."
-	stopFiling   = "Filing a message failed; the server log says why."
-	stopStored   = "The messages already filed could not be read; the server log says why."
+	stopSignIn   = "The mailbox rejected the sign-in."
+	stopReach    = "The mailbox server did not respond."
+	stopAnswer   = "The mailbox stopped responding while the folder was being read."
+	stopTime     = "The import was stopped after two hours."
+	stopFiling   = "A message could not be saved. See the server log for details."
+	stopStored   = "The existing messages could not be loaded. See the server log for details."
 	stopTurnOff  = "The source was turned off."
-	stopNoFolder = "The source no longer reads this folder."
+	stopNoFolder = "This folder is no longer part of the source."
 	stopNotIMAP  = "The source is not a mailbox source."
 )
 

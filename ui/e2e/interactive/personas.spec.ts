@@ -4,13 +4,13 @@ import { failing, fitsPhone, openAdmin } from "./helpers/access";
 // Personas (#3479 to #3483): what a group of people can use, and what a
 // change gives and takes before it is saved.
 
-const bar = (page: Page) => page.getByRole("region", { name: "Changes that are not saved" });
+const bar = (page: Page) => page.getByRole("region", { name: "Unsaved changes" });
 const choose = (page: Page, group: string, choice: string) => page.getByRole("radiogroup", { name: group }).getByText(choice, { exact: true }).click();
 
 test("a persona is copied, and starts with the rules of the other one", async ({ page }) => {
   await openAdmin(page, "personas", "Personas");
   await page.getByRole("button", { name: "Actions for Data Engineer" }).click();
-  await page.getByRole("menuitem", { name: "Make a copy…" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate…" }).click();
   await page.getByLabel(/^Name/).fill("Night shift");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Night shift", level: 1 })).toBeVisible();
@@ -22,8 +22,8 @@ test("a denied tool says what is lost, and is saved by keyboard", async ({ page 
   await openAdmin(page, "personas/data-engineer/tools", "Data Engineer");
   await page.getByRole("button", { name: /^Databases/ }).press("Enter");
   await choose(page, "Rule for Browse the warehouse", "Deny");
-  await expect(bar(page)).toContainText("Not saved yet: 1 tool less for up to 2 people");
-  await bar(page).getByRole("button", { name: "Show what changes" }).click();
+  await expect(bar(page)).toContainText("Not saved yet: 1 tool removed for up to 2 people");
+  await bar(page).getByRole("button", { name: "Show changes" }).click();
   await expect(bar(page).getByText("Browse the warehouse")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+s");
   await expect(bar(page)).toHaveCount(0);
@@ -44,21 +44,21 @@ test("a choice does not move the page away under the reader", async ({ page }) =
 test("leaving with changes asks first", async ({ page }) => {
   await openAdmin(page, "personas/data-engineer/portal", "Data Engineer");
   await choose(page, "Knowledge", "No access");
-  await expect(page.getByText("No longer: Knowledge")).toBeVisible();
+  await expect(bar(page)).toContainText("Not saved yet: Knowledge");
   await page.getByRole("tab", { name: "People" }).or(page.getByRole("link", { name: "People", exact: true })).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("No longer: Knowledge")).toBeVisible();
+  await expect(bar(page)).toContainText("Not saved yet: Knowledge");
 });
 
 test("rules that were not saved stay on the page and say so", async ({ page }) => {
   await failing(page, "PATCH", "/personas/data-engineer");
   await openAdmin(page, "personas/data-engineer/api", "Data Engineer");
-  await page.getByRole("radiogroup", { name: /acme-billing-api/ }).first().getByText("Only reading", { exact: true }).click();
+  await page.getByRole("radiogroup", { name: /acme-billing-api/ }).first().getByText("Read-only", { exact: true }).click();
   await bar(page).getByRole("button", { name: "Save" }).click();
-  await expect(bar(page)).toContainText("The rules were not saved.");
-  await expect(bar(page)).toContainText("Your changes are still here.");
-  await expect(bar(page)).toContainText("Not saved yet: acme-billing-api: 6 operations less");
+  await expect(bar(page)).toContainText("The rules could not be saved");
+  await expect(bar(page)).toContainText("Your changes are not lost.");
+  await expect(bar(page)).toContainText("Not saved yet: acme-billing-api: 6 operations blocked");
 });
 
 test("every part of a persona fits a phone", async ({ page }) => {
@@ -77,8 +77,8 @@ test("the question before a persona is deleted starts on the answer that keeps i
   await page.getByRole("button", { name: "Actions for Seasonal staff" }).press("Enter");
   await page.getByRole("menuitem", { name: "Delete…" }).press("Enter");
   const ask = page.getByRole("dialog", { name: /^Delete/ });
-  await expect(ask).toContainText("loses it. They have or get another one.");
-  await expect(ask.getByRole("button", { name: "Keep it" })).toBeFocused();
+  await expect(ask).toContainText("this persona. ");
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(ask).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for Seasonal staff" })).toBeFocused();
@@ -88,7 +88,7 @@ test("a link inside a sentence is as high as a finger, and leaves the lines wher
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, title, role, name] of [
     ["personas", "Personas", "link", "Change this in Settings"],
-    ["keys", "Keys", "button", /^Show them: \d+ keys do not work$/],
+    ["keys", "Keys", "button", /^Show them: \d+ keys are not working$/],
   ] as const) {
     await openAdmin(page, path, title);
     const link = page.getByRole("main").getByRole(role, { name });

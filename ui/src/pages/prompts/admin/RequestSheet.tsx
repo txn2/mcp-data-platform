@@ -58,7 +58,7 @@ function ToAnswer({ same, prompt, reason, onReason, ...props }: Props & { same: 
   return (
     <Sheet
       {...same}
-      failure={deciding.failed && `Nothing was decided: ${deciding.failed}`}
+      failure={deciding.failed && `Your decision could not be saved: ${deciding.failed}`}
       footer={<><Steps {...props} />{request && <Answers prompt={prompt} request={request} deciding={deciding} onRefuse={() => setAsking("refuse")} />}</>}
     >
       <Asks prompt={prompt} personaOf={titlesIn(prompt, personaOf)} onName={() => setAsking("name")} onNavigate={onNavigate} />
@@ -84,33 +84,33 @@ function Steps({ onPrevious, onNext, deciding }: Props) {
 
 const Answers = ({ prompt, request, deciding, onRefuse }: { prompt: PromptDetail; request: PromptRequest; deciding: Deciding; onRefuse: () => void }) => (
   <>
-    <Button type="button" variant="outline" disabled={deciding.busy} onClick={onRefuse}>Refuse…</Button>
+    <Button type="button" variant="outline" disabled={deciding.busy} onClick={onRefuse}>Decline…</Button>
     <Button type="button" reason={whyNot(prompt, request)} busy={deciding.busy && "Approving…"} onClick={() => deciding.approve(prompt)}>Approve</Button>
   </>
 );
 
 /** What is asked, or that somebody answered it while the list was open. */
 function Asks({ prompt, ...rest }: { prompt: PromptDetail; personaOf: Props["personaOf"]; onName: () => void; onNavigate: Navigate }) {
-  if (!prompt.request) return <Note title="This request is answered.">Nothing waits for this prompt any more.</Note>;
+  if (!prompt.request) return <Note title="This request was already decided.">There are no open requests for this prompt.</Note>;
   return <Whole prompt={prompt} request={prompt.request} {...rest} />;
 }
 
 function whyNot(p: PromptDetail, r: PromptRequest): string | undefined {
-  if (r.name_taken) return "The prompt needs another name first.";
-  return p.blocked_files?.length ? "Not everyone who would get it can open its files." : undefined;
+  if (r.name_taken) return "Rename the prompt first.";
+  return p.blocked_files?.length ? "Some people would not have access to its files." : undefined;
 }
 
 function Whole({ prompt: p, request: r, personaOf, onName, onNavigate }: { prompt: PromptDetail; request: PromptRequest; personaOf: Props["personaOf"]; onName: () => void; onNavigate: Navigate }) {
   const values = p.waiting && r.kind === "text" ? (p.waiting.arguments ?? p.arguments) : p.arguments;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {r.name_taken && <Note tone="warn" title="The library has a prompt with this name already.">It needs another name before it can be approved. <Button type="button" variant="link" size="text" onClick={onName}>Change the name…</Button></Note>}
-      {p.blocked_files?.map((file) => <Note key={file} tone="warn" title={`Not everyone can open the file ${quoted(file)}.`}>It is attached to this prompt. The owner has to detach it or let more people open it.</Note>)}
+      {r.name_taken && <Note tone="warn" title="A prompt with this name is already in the library">Rename the prompt before you approve it. <Button type="button" variant="link" size="text" onClick={onName}>Rename…</Button></Note>}
+      {p.blocked_files?.map((file) => <Note key={file} tone="warn" title={`Not everyone has access to the file ${quoted(file)}`}>The file is attached to this prompt. The owner has to detach it or share it with more people.</Note>)}
       <Asked prompt={p} request={r} personaOf={personaOf} />
       <Text prompt={p} isNew={r.kind === "text"} />
       <Values values={values} />
       <Files id={p.id} onNavigate={onNavigate} />
-      <Part title="About it">
+      <Part title="Details">
         <Facts>
           <Fact label="Description">{p.description || "None"}</Fact>
           <Fact label="Runs">{sayRuns(p)}</Fact>
@@ -123,12 +123,12 @@ function Whole({ prompt: p, request: r, personaOf, onName, onNavigate }: { promp
 
 function Asked({ prompt: p, request: r, personaOf }: { prompt: PromptDetail; request: PromptRequest; personaOf: Props["personaOf"] }) {
   const name = useName(r.asked_by) ?? r.asked_by;
-  const wants = r.kind === "text" ? "change the text" : `offer it to ${r.kind === "everyone" ? "everyone" : personasOf(r.personas ?? [], personaOf)}`;
+  const wants = r.kind === "text" ? "change the text" : `make it available to ${r.kind === "everyone" ? "everyone" : personasOf(r.personas ?? [], personaOf)}`;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-      <p><b className="font-semibold">{p.owner_left && r.asked_by === p.owner ? <><bdi>{name}</bdi> asked to {wants}, but is no longer here.</> : <><bdi>{name}</bdi> asks to {wants}.</>}</b> <span className="text-muted-foreground"><When at={r.asked_at} className={IN_LINE} /></span></p>
-      {r.message ? <blockquote className="border-l-2 pl-3 wrap-anywhere whitespace-pre-line">{r.message}</blockquote> : <p className="text-muted-foreground">There is no message.</p>}
-      <p>If you approve: {sayAfter(p, r, personaOf)}</p>
+      <p><b className="font-semibold">{p.owner_left && r.asked_by === p.owner ? <><bdi>{name}</bdi> requested to {wants}. This person has left.</> : <><bdi>{name}</bdi> requested to {wants}.</>}</b> <span className="text-muted-foreground"><When at={r.asked_at} className={IN_LINE} /></span></p>
+      {r.message ? <blockquote className="border-l-2 pl-3 wrap-anywhere whitespace-pre-line">{r.message}</blockquote> : <p className="text-muted-foreground">No message.</p>}
+      <p>After approval: {sayAfter(p, r, personaOf)}</p>
     </div>
   );
 }
@@ -139,11 +139,11 @@ type Shown = "difference" | "text";
 function Text({ prompt: p, isNew }: { prompt: PromptDetail; isNew: boolean }) {
   const [shown, setShown] = useState<Shown>("difference");
   const next = isNew ? p.waiting?.content : undefined;
-  if (next === undefined) return <Part title="What the assistant is told"><Told text={p.content} values={p.arguments} /></Part>;
+  if (next === undefined) return <Part title="Prompt text"><Told text={p.content} values={p.arguments} /></Part>;
   return (
-    <Part title="What changes in the text">
-      <SegmentedControl label="What is shown" value={shown} onChange={setShown} className="justify-self-start" options={[{ value: "difference", label: "Difference", text: "Difference" }, { value: "text", label: "New text", text: "New text" }]} />
-      {shown === "difference" ? <CompareText label="What changes in the text" before={p.content} after={next} /> : <Told text={next} values={p.waiting?.arguments ?? p.arguments} />}
+    <Part title="Text changes">
+      <SegmentedControl label="Display" value={shown} onChange={setShown} className="justify-self-start" options={[{ value: "difference", label: "Changes", text: "Changes" }, { value: "text", label: "New text", text: "New text" }]} />
+      {shown === "difference" ? <CompareText label="Text changes" before={p.content} after={next} /> : <Told text={next} values={p.waiting?.arguments ?? p.arguments} />}
     </Part>
   );
 }
@@ -151,15 +151,15 @@ function Text({ prompt: p, isNew }: { prompt: PromptDetail; isNew: boolean }) {
 function Files({ id, onNavigate }: { id: string; onNavigate: Navigate }) {
   const read = usePromptFiles(id);
   const files = read.data?.data ?? [];
-  if (read.isError) return <Part title="Files that go with it"><NotLoaded small what="The files" onRetry={() => void read.refetch()} /></Part>;
+  if (read.isError) return <Part title="Attached files"><NotLoaded small what="The files" onRetry={() => void read.refetch()} /></Part>;
   if (files.length === 0) return null;
   return (
-    <Part title="Files that go with it">
-      <Few items={files} few={5} label="Files that go with it" idOf={(f) => f.resource_id}>
+    <Part title="Attached files">
+      <Few items={files} few={5} label="Attached files" idOf={(f) => f.resource_id}>
         {(f) => (
           <li className="flex items-center gap-2.5 py-1.5">
             <KindPicture icon={FileText} />
-            {f.display_name ? <InnerLink to={`/resources/${encodeURIComponent(f.resource_id)}`} go={onNavigate}>{f.display_name}</InnerLink> : <span className="text-muted-foreground">{f.broken ? "A file that was deleted" : "A file that you cannot open"}</span>}
+            {f.display_name ? <InnerLink to={`/resources/${encodeURIComponent(f.resource_id)}`} go={onNavigate}>{f.display_name}</InnerLink> : <span className="text-muted-foreground">{f.broken ? "Deleted file" : "File without access"}</span>}
           </li>
         )}
       </Few>

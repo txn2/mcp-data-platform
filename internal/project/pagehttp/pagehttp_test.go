@@ -158,7 +158,7 @@ func TestThePagesOfAProject(t *testing.T) {
 	assert.Equal(t, []any{}, move["in"])
 	code, move = call(t, h, priya, "GET "+at+"/move-preview?parent="+id, "")
 	assert.Equal(t, http.StatusBadRequest, code)
-	assert.Contains(t, move["detail"], "cannot sit under itself")
+	assert.Contains(t, move["detail"], "cannot be moved under itself")
 
 	for _, path := range []string{"/header", "/team", "/people", "/move-preview"} {
 		code, _ := call(t, h, other, "GET "+at+path, "")
@@ -183,7 +183,7 @@ func TestSomeoneFromOutsideRefusesTheWholeCall(t *testing.T) {
 	id := made(t, svc, "Harbor Street", "")
 	code, out := call(t, h, priya, "POST "+base+"/"+id+"/members", `{"members":[{"email":"`+sam+`","role":"member"},{"email":"dana@printing.example","role":"viewer"}]}`)
 	assert.Equal(t, http.StatusBadRequest, code)
-	assert.Contains(t, out["detail"], "No one was added. dana@printing.example is outside your organization")
+	assert.Contains(t, out["detail"], "No one was added. dana@printing.example has an external persona and cannot be added to a project")
 	_, v := call(t, h, priya, "GET "+base+"/"+id+"/team", "")
 	assert.Len(t, v["own"], 1)
 }

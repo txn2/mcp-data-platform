@@ -5,6 +5,7 @@ package eventsapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -161,5 +162,38 @@ func TestEventsOfALargeLog_RealDB(t *testing.T) {
 		assert.Equal(t, total == Bound, l.Capped, query)
 		// Generous, since other tests share the server: an answer that reads the log per row takes minutes.
 		assert.Less(t, time.Since(began), 30*time.Second, query)
+	}
+}
+
+// manyEvents are 300,000 events of the last 30 days, 70,000 of them of the
+// last week, as wide as real ones (#3613).
+const manyEvents = `
+INSERT INTO audit_logs (id, timestamp, duration_ms, user_id, user_email, persona, tool_name, toolkit_kind, connection, parameters, success, error_message, session_id, source, event_kind, purpose, error_category, api_key)
+SELECT 'm' || i, NOW() - i * INTERVAL '8.64 seconds', i % 5000, 'u' || i % 60, 'u' || i % 60 || '@example.com', 'persona-' || i % 12, 'tool_' || i % 70, (ARRAY['trino', 'api', 's3'])[1 + i % 3],
+	'conn-' || i % 100, jsonb_build_object('sql', repeat('select something from a table where x = ' || i, 6)), i % 13 <> 0, CASE WHEN i % 13 = 0 THEN 'It answered 503.' ELSE '' END, 's' || i / 50,
+	(ARRAY['mcp', 'script', 'portal'])[1 + i % 3], 'mcp_tool_call', 'Reading the weekly report ' || i % 900, CASE WHEN i % 13 = 0 THEN 'upstream_5xx' END, CASE WHEN i % 3 = 0 THEN 'key-' || i % 23 ELSE '' END
+FROM generate_series(1, 300000) i`
+
+func TestTheEventsOpenFast_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	run := func(query string) {
+		_, err := db.ExecContext(t.Context(), query)
+		require.NoError(t, err)
+	}
+	run("ALTER TABLE audit_logs DISABLE TRIGGER audit_sessions_keep")
+	run(manyEvents)
+	require.NoError(t, auditpg.New(db, auditpg.Config{}).EnsureConnectionIndex(t.Context()))
+	run("VACUUM (ANALYZE, PARALLEL 0) audit_logs")
+	mux := http.NewServeMux()
+	Register(mux, func(h http.Handler) http.Handler { return h }, &Config{DB: db, Titles: func(context.Context) toollist.Titles { return nil }})
+	for _, query := range []string{"f.at=24h", "f.at=7d", "", "f.at=7d&f.st=failed", "f.at=24h&q=weekly"} {
+		testdb.Within(t, time.Second, "events, "+query, func() error {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/admin/audit/events/list?"+query, http.NoBody))
+			if w.Code != http.StatusOK {
+				return errors.New(w.Body.String())
+			}
+			return nil
+		})
 	}
 }

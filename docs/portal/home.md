@@ -9,20 +9,20 @@ Home is the portal's landing page, at `/`. It shows what waits for you, and brin
 Home has up to five parts, one column on a phone. Each is read on its own: one that could not be loaded says so and offers **Try again**, and the others stay.
 
 - **Sites shared with you** — The site environments shared with you, by your address or your persona, each with its address and an **Open** link that opens it in a new tab, where the site signs you in. An environment its managers took offline is marked **Offline** with their message and no link. Only what a share opens for you is listed: not a site's other environments and not who else it is shared with. With nothing shared, the section is not shown. It is how an external person, who has no Sites area, finds a site they were given (#2718).
-- **Opened last** — The assets and collections you opened in the portal, newest first. Opening an asset or collection page records it; an open is counted once even if the page reports it twice while it loads.
-- **Favorites** — What you starred. The same list opens from **Favorites** in the bar, and from **More** on a phone.
-- **My drafts** — Your assets whose status is Draft, with a link to all of them in Assets. A person who owns no assets (an external person, whose assets are the ones shared with them) does not get this section (#2724).
-- **Waiting for you** — The newest of what needs you to act (approval and access requests, feedback, mentions, validations, insights to review), with the Inbox's count, read from the same list as the Inbox's Waiting for you tab (#2907). Each says why it waits for you and since when, and opens where it can be answered; the link beside the title opens the rest in the Inbox.
+- **Recently opened** — The assets and collections you opened in the portal, newest first. Opening an asset or collection page records it; an open is counted once even if the page reports it twice while it loads.
+- **Favorites** — What you added to your favorites. The same list opens from **Favorites** in the bar, and from **More** on a phone.
+- **Drafts** — Your assets whose status is Draft, with a link to all of them in Assets. A person who owns no assets (an external person, whose assets are the ones shared with them) does not get this section (#2724).
+- **Waiting for you** — The newest of what needs you to act (approval and access requests, feedback, mentions, validations, insights to review), with the Inbox's count, read from the same list as the tab of the same name in the Inbox (#2907). Each says why it waits for you and since when, and opens where it can be answered; the link beside the title opens the rest in the Inbox.
 
 Each part says what belongs in it when it is empty. A person with nothing in any of them is told how the page fills, with a way to Assets and to Projects.
 
-In **Opened last** and **Favorites**, a line under each name says whose the item is, by name (#2734), and in Opened last when you opened it.
+In **Recently opened** and **Favorites**, a line under each name says who owns the item (#2734), and in Recently opened when you opened it.
 
 ## Favorites
 
-The star is the same control everywhere an asset or collection is shown: the round button on an asset card, **Star** in the asset viewer's action row, and **Star** in a collection's header. A filled amber star means the item is in your favorites; select it again to remove it. The Assets table has the star as its first column, and **Starred** in the Assets filters keeps only your starred assets (#3073).
+The star is the same control everywhere an asset or collection is shown: the round button on an asset card, and **Add to favorites** in the header of an asset or collection. A filled amber star means the item is in your favorites; select it again to remove it. The Assets table has the star as its first column, and **Favorites** in the Assets filters shows only your favorites (#3073).
 
-Favorites and Opened last are yours alone and grant nothing, and an external person has both for what is shared with them (#2724). Every read is made under your own access, so an item you can no longer open, because its share was revoked or it was deleted, is simply left out: no title, no placeholder, no count. If the share comes back, so does the entry. You cannot star or record an item you cannot open; the portal answers as if it did not exist.
+Favorites and Recently opened are yours alone and grant nothing, and an external person has both for what is shared with them (#2724). Every read is made under your own access, so an item you can no longer open, because its share was revoked or it was deleted, is simply left out: no title, no placeholder, no count. If the share comes back, so does the entry. You cannot star or record an item you cannot open; the portal answers as if it did not exist.
 
 ## Unused, Possible duplicates and Trash
 
@@ -50,7 +50,7 @@ The assets, collections, files and views you deleted, with how much time each ha
 - **Restore** brings a thing back as it was, with its versions, shares and collection memberships, so the people it was shared with open it again.
 - **Delete permanently…** asks first and names what is lost, then removes the thing now, with its versions, stored files, shares and comments, as happens after the time is over. It cannot be undone. **Empty Trash…** does the same for everything of yours in it.
 
-Only the owner or an administrator can restore a thing or delete it for good; to anyone else it does not exist. A deleted collection is in Trash on its own: the assets it held stay in Assets.
+Only the owner or an administrator can restore a thing or delete it for good; to anyone else it does not exist. A deleted collection is in Trash on its own: the assets in it are not deleted.
 
 ## For agents
 

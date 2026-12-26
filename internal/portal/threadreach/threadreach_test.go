@@ -168,8 +168,8 @@ func TestCanOpen(t *testing.T) {
 		{"owner by address", "owner@x.io", targetAsset, "a1", true},
 		{"email share", "emailed@x.io", targetAsset, "a1", true},
 		{"persona share", "persona@x.io", targetAsset, "a1", true},
-		// The portal's asset and collection pages admit no administrator
-		// without a grant, so neither does the decision (#3100).
+		// An administrator somebody names is not one of the people an item
+		// was shared with, although its page opens to them (#3100, #3626).
 		{"administrator, no grant", "admin@x.io", targetAsset, "a1", false},
 		{"administrator, collection no grant", "admin@x.io", targetCollection, "c1", false},
 		{"administrator, collection share", "admincoll@x.io", targetCollection, "c1", true},
@@ -200,6 +200,28 @@ func TestCanOpen(t *testing.T) {
 				t.Errorf("CanOpen(%q, %s/%s) = %v; want %v", tc.email, tc.kind, tc.id, got, tc.want)
 			}
 		})
+	}
+}
+
+// A signed-in administrator reads what is said about an asset and a collection
+// as they open its page (#3626); nothing else opens to them by it.
+func TestDecide_AnAdministratorInPerson(t *testing.T) {
+	r := newReach(&fakeShares{}, &fakePages{})
+	ada, joe := &access.User{UserID: "ada", Email: "ada@x.io", Roles: []string{"admin"}}, &access.User{UserID: "joe", Email: "joe@x.io"}
+	for _, tc := range []struct {
+		kind, id   string
+		admin, joe Outcome
+	}{
+		{targetAsset, "a1", Open, Denied},
+		{targetAsset, "gone", Missing, Missing},
+		{targetCollection, "c1", Open, Denied},
+	} {
+		if got := r.Decide(context.Background(), ada, true, tc.kind, tc.id); got != tc.admin {
+			t.Errorf("administrator, %s %s = %v; want %v", tc.kind, tc.id, got, tc.admin)
+		}
+		if got := r.Decide(context.Background(), joe, true, tc.kind, tc.id); got != tc.joe {
+			t.Errorf("person without a share, %s %s = %v; want %v", tc.kind, tc.id, got, tc.joe)
+		}
 	}
 }
 

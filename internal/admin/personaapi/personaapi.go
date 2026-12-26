@@ -101,7 +101,7 @@ func (r *refusal) Error() string { return r.msg }
 
 func invalid(msg string) error { return &refusal{status: http.StatusBadRequest, msg: msg} }
 
-var errNotThere = &refusal{status: http.StatusNotFound, msg: "This persona was not found. It was deleted, or the link is wrong."}
+var errNotThere = &refusal{status: http.StatusNotFound, msg: "This persona was not found. It was deleted, or the link is incorrect."}
 
 // fail answers a refusal in its words and logs anything else.
 func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -117,12 +117,12 @@ func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &bad):
 		httpjson.WriteError(w, http.StatusBadRequest, bad.Error())
 	case errors.Is(err, people.ErrNoPerson):
-		httpjson.WriteError(w, http.StatusNotFound, "Somebody of them is not a user here any more.")
+		httpjson.WriteError(w, http.StatusNotFound, "At least one of these people is no longer a user.")
 	case errors.Is(err, personastore.ErrNotFound):
 		httpjson.WriteError(w, errNotThere.status, errNotThere.msg)
 	default:
 		reqlog.Failed(r, "a request about personas failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The persona could not be read or changed. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The persona could not be loaded or changed. Try again.")
 	}
 }
 

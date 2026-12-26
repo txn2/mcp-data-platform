@@ -87,7 +87,7 @@ function CodeLine({ line, text, bad, places, at, rowRef }: {
       <span className="min-w-0 flex-1 pr-3 whitespace-pre group-data-wrap:wrap-anywhere group-data-wrap:whitespace-pre-wrap">
         {places.length ? <Marked text={text} places={places} at={at} /> : <Painted text={text} />}
         {text === "" && " "}
-        {bad && <span className="sr-only">This line has the mistake</span>}
+        {bad && <span className="sr-only">Error on this line</span>}
       </span>
     </div>
   );
@@ -120,7 +120,7 @@ export function WrapButton({ wrap, toggle }: ReturnType<typeof useWrap>) {
 
 function moreLabel([from, to]: Range, count: number) {
   const left = count - to;
-  if (left > MORE) return `Show ${sayCount(MORE)} more. ${sayCount(left)} are left`;
+  if (left > MORE) return `Show ${sayCount(MORE)} more (${sayCount(left)} remaining)`;
   return from > 0 ? `Show the last ${plural(left, "line")}` : `Show all ${sayCount(count)} lines`;
 }
 
@@ -134,8 +134,8 @@ function OpenInFull(block: Pick<CodeBlockProps, "title" | "text" | "language" | 
   const close = () => setOpen(false);
   return (
     <>
-      <Button type="button" variant="ghost" onClick={() => setOpen(true)}><Maximize2 aria-hidden />Open in full</Button>
-      <Sheet open={open} wide dirty={false} startAt="title" title={block.title} onClose={close} footer={<Button type="button" variant="outline" onClick={close}><ArrowLeft aria-hidden />Back to the page</Button>}>
+      <Button type="button" variant="ghost" onClick={() => setOpen(true)}><Maximize2 aria-hidden />Open full screen</Button>
+      <Sheet open={open} wide dirty={false} startAt="title" title={block.title} onClose={close} footer={<Button type="button" variant="outline" onClick={close}><ArrowLeft aria-hidden />Exit full screen</Button>}>
         <Block {...block} whole />
       </Sheet>
     </>
@@ -147,7 +147,7 @@ function MistakeNote({ mistake, onGo }: { mistake: CodeMistake; onGo: () => void
     <div className="flex flex-wrap items-center gap-2">
       <TriangleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
       <span className="min-w-0 flex-[1_1_13rem] wrap-anywhere"><b>Line {sayCount(mistake.line)}:</b> {mistake.text}</span>
-      <Button type="button" variant="link" className="px-0" onClick={onGo}>Go to the line</Button>
+      <Button type="button" variant="link" className="px-0" onClick={onGo}>Go to line</Button>
     </div>
   );
 }
@@ -177,7 +177,7 @@ function usePlaces(lines: string[], find: FindState, reach: (line: number) => vo
 
 function Block(props: CodeBlockProps & { whole?: boolean }) {
   if (props.text) return <FilledBlock {...props} />;
-  return <DocumentCard title={props.title} tools={props.lead}><p className="text-muted-foreground">{props.none ?? "It is empty."}</p></DocumentCard>;
+  return <DocumentCard title={props.title} tools={props.lead}><p className="text-muted-foreground">{props.none ?? "No content."}</p></DocumentCard>;
 }
 
 type LinesProps = {

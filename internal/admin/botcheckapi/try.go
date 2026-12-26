@@ -60,7 +60,7 @@ type TryResult struct {
 	SecretWorks  *bool `json:"secret_works,omitempty"`
 	SiteKeyWorks *bool `json:"site_key_works,omitempty"`
 	// Says is what the try shows, and what it does not.
-	Says string `json:"says" example:"The provider knows the secret key. The site key was not tried: a provider checks it only when a visitor's browser shows its box."`
+	Says string `json:"says" example:"The secret key is valid. The site key was not tested because the provider checks it only when the check is shown in a browser."`
 	// Answered are the provider's reasons in its own words.
 	Answered []string `json:"answered" example:"invalid-input-secret"`
 }
@@ -68,11 +68,11 @@ type TryResult struct {
 // What a try shows. A provider is asked with its secret key and a token of its
 // box; it says nothing of a site key without one.
 const (
-	saysTrial      = "Your browser solves the same puzzle that a visitor's does. This shows how long it takes here; a slow phone takes longer."
-	saysNoSecret   = "The provider does not know this secret key."
-	saysSecretOnly = "The provider knows the secret key. The site key was not tried: a provider checks it only when a visitor's browser shows its box."
-	saysBoth       = "The provider knows the secret key, and the site key belongs to it."
-	saysNoToken    = "The provider knows the secret key, but did not take what its box answered. The site key may belong to another secret key, or the answer was too old."
+	saysTrial       = "Your browser solves the same challenge as the browser of a visitor. Slow phones can take longer than your device."
+	saysRefused     = "The provider rejected the secret key. Check that it is correct."
+	saysHalf        = "The secret key is valid. The site key was not tested because the provider checks it only when the check is shown in a browser."
+	saysBoth        = "The secret key and the site key are valid."
+	saysNotTogether = "The secret key is valid, but the test with the site key failed. Check that both keys belong together, then try again."
 )
 
 // says is what the provider's answer shows; token reports whether one of the
@@ -80,13 +80,13 @@ const (
 func says(got botcheck.Tried, token bool) string {
 	switch {
 	case !got.Secret:
-		return saysNoSecret
+		return saysRefused
 	case !token:
-		return saysSecretOnly
+		return saysHalf
 	case got.Token:
 		return saysBoth
 	default:
-		return saysNoToken
+		return saysNotTogether
 	}
 }
 
@@ -116,7 +116,7 @@ func (h *handler) try(w http.ResponseWriter, r *http.Request) {
 	case botcheck.ProviderTurnstile, botcheck.ProviderHCaptcha:
 		h.askProvider(w, r, in)
 	default:
-		httpjson.WriteError(w, http.StatusBadRequest, "Choose a kind: pow, turnstile or hcaptcha.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Choose a type: pow, turnstile or hcaptcha.")
 	}
 }
 
@@ -138,11 +138,11 @@ func (h *handler) secretOf(ctx context.Context, in TryInput) (secret, refusal st
 	secret = strings.TrimSpace(in.Secret)
 	switch {
 	case len(secret) > maxSecret || len(in.Token) > maxToken:
-		return "", "The secret key or the token is too long to be one."
+		return "", "The secret key or the token is too long."
 	case secret != "":
 		return secret, ""
 	case in.SecretName == "":
-		return "", "Type the secret key, or choose the stored secret that holds it."
+		return "", "Enter the secret key or choose a stored secret."
 	}
 	stored, err := h.cfg.Secret(ctx, in.SecretName)
 	if err != nil {
@@ -163,7 +163,7 @@ func (h *handler) askProvider(w http.ResponseWriter, r *http.Request, in TryInpu
 	}, err)
 	if err != nil {
 		reqlog.Failed(r, "bot checks: asking the provider failed", err)
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "The provider could not be asked. Try again.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "The provider did not respond. Try again.")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, resultOf(in, got))

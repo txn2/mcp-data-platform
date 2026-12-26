@@ -55,7 +55,7 @@ func Register(mux *http.ServeMux, cfg Config) {
 // NameAnswer says whether a name is free.
 type NameAnswer struct {
 	Available bool   `json:"available" example:"false"`
-	Reason    string `json:"reason,omitempty" example:"There is already a connection of this kind with this name."`
+	Reason    string `json:"reason,omitempty" example:"A connection of this type with this name already exists."`
 }
 
 // name handles GET /api/v1/admin/connection-instances/name-available.
@@ -304,7 +304,7 @@ func certificate(text string) FileFacts {
 		}
 		cert, err := x509.ParseCertificate(block.Bytes)
 		if err != nil {
-			return FileFacts{Reason: "This certificate cannot be read."}
+			return FileFacts{Reason: "This certificate is not valid."}
 		}
 		out.Certificates++
 		if out.Certificates == 1 {
@@ -315,7 +315,7 @@ func certificate(text string) FileFacts {
 		}
 	}
 	if !out.OK {
-		return FileFacts{Reason: "This is not a certificate. It begins with -----BEGIN CERTIFICATE-----."}
+		return FileFacts{Reason: "This is not a certificate. A certificate begins with -----BEGIN CERTIFICATE-----."}
 	}
 	return out
 }
@@ -324,9 +324,9 @@ func key(text string) FileFacts {
 	block, _ := pem.Decode([]byte(text))
 	switch {
 	case block == nil || !strings.HasSuffix(block.Type, "PRIVATE KEY"):
-		return FileFacts{Reason: "This is not a key. It begins with -----BEGIN PRIVATE KEY-----."}
+		return FileFacts{Reason: "This is not a private key. A private key begins with -----BEGIN PRIVATE KEY-----."}
 	case block.Type == "ENCRYPTED PRIVATE KEY" || block.Headers["DEK-Info"] != "":
-		return FileFacts{Reason: "This key is protected with a password. Save it without one and choose it again."}
+		return FileFacts{Reason: "This key is protected with a password. Remove the password from the key, then upload it again."}
 	}
 	for _, reads := range []func([]byte) bool{
 		func(b []byte) bool { _, err := x509.ParsePKCS8PrivateKey(b); return err == nil },
@@ -337,7 +337,7 @@ func key(text string) FileFacts {
 			return FileFacts{OK: true}
 		}
 	}
-	return FileFacts{Reason: "This key cannot be read."}
+	return FileFacts{Reason: "This key is not valid."}
 }
 
 func google(text string) FileFacts {

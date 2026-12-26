@@ -58,7 +58,7 @@ function Itself({ word, hidden, children }: { word: string | false; hidden: bool
 
 function PartsList({ word, tabs }: { word: string; tabs: Omit<ReadingTab, "content">[] }) {
   return (
-    <TabsList look="choice" aria-label={`Parts of this ${word.toLowerCase()}`}>
+    <TabsList look="choice" aria-label={`Sections of this ${word.toLowerCase()}`}>
       {tabs.map(({ id, label, count }) => <TabsTrigger key={id} value={id}>{label}{Boolean(count) && <span className="font-normal text-muted-foreground">{sayCount(count!)}</span>}</TabsTrigger>)}
     </TabsList>
   );

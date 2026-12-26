@@ -66,7 +66,7 @@ const operationsNamed = 10
 func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 	var in Choice
 	if err := httpjson.DecodeBody(w, r, &in, maxBody); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The choice is not valid JSON.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The filter is not valid JSON.")
 		return
 	}
 	days, err := daysOf(r, fitDays)
@@ -97,7 +97,7 @@ func (a *api) fit(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, n.answer(looked))
 }
 
-const noHandlers = "This portal runs no handlers: it has no database, or approvals are not set up."
+const noHandlers = "Handlers are not available: the portal has no database, or approvals are not set up."
 
 // tally counts the calls a handler fits.
 type tally struct {

@@ -136,7 +136,7 @@ func TestHandleZipLinkRefusals(t *testing.T) {
 	f.asked = nil
 	rec = postZip(f.h, `{"scope":"user","scope_id":"user-123","folders":["big"]}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "up to 100,000 files beneath its folders. The folder big holds 100001")
+	assert.Contains(t, rec.Body.String(), "up to 100,000 files in folders. The folder big contains 100001")
 	assert.Nil(t, f.asked, "no link is minted")
 
 	ids := make([]string, 0, maxZipFiles+1)
@@ -144,7 +144,7 @@ func TestHandleZipLinkRefusals(t *testing.T) {
 		ids = append(ids, fmt.Sprintf("%q", fmt.Sprintf("bulk-%d", i)))
 	}
 	rec = postZip(f.h, `{"scope":"user","scope_id":"user-123","ids":[`+strings.Join(ids, ",")+`]}`)
-	assert.Contains(t, rec.Body.String(), "up to 1,000 files picked one by one. This selection has 1001")
+	assert.Contains(t, rec.Body.String(), "up to 1,000 selected files at once. You selected 1001.")
 	rec = postZip(f.h, `{"scope":"user","scope_id":"user-123","ids":["bulk-1","bulk-2"]}`)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.False(t, f.asked.Whole, "files picked one by one keep the file limit")

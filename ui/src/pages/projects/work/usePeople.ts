@@ -24,7 +24,7 @@ export function usePeople(project: string, enabled = true) {
     const people = [...(data?.people ?? [])].sort((a, b) => Number(b.email.toLowerCase() === me) - Number(a.email.toLowerCase() === me));
     const source: PickSource = {
       word: ["person", "people"],
-      placeholder: "Find someone on the team",
+      placeholder: "Search team members",
       items: people.map((p) => personOf(p, me)),
       total: data?.total,
       loading: !data && !isError,

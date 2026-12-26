@@ -32,11 +32,11 @@ export type NameOf = (email: string) => string;
 
 /** What the lists of assets say of each. */
 export const assetColumns = (nameOf: NameOf): Record<string, ListColumn<AssetRow>> => ({
-  kind: { id: "kind", label: "Kind", text: (a) => kindWord(a.kind_label), width: 104, order: "text" },
+  kind: { id: "kind", label: "Type", text: (a) => kindWord(a.kind_label), width: 104, order: "text" },
   owner: { id: "owner", label: "Owner", text: (a) => nameOf(a.owner_email), width: 130, order: "text" },
   status: { id: "status", label: "Status", text: (a) => statusWord(a.status?.value) || "None", cell: (a) => (a.status ? <Status word={statusWord(a.status.value)} /> : <Quiet />), width: 104, order: "text" },
   updated: { id: "updated", label: "Updated", text: (a) => day(a.updated_at), cell: (a) => <When at={a.updated_at} />, width: 104, order: "time" },
-  access: { id: "access", label: "Who can open it", text: (a) => whoOpens(a, nameOf), width: 140 },
+  access: { id: "access", label: "Visible to", text: (a) => whoOpens(a, nameOf), width: 140 },
   tags: { id: "tags", label: "Tags", text: (a) => a.tags.join(", ") || "None", cell: (a) => <TagChips tags={a.tags} />, width: 150 },
   collections: { id: "collections", label: "Collections", text: (a) => named(a.collections) || "None", cell: (a) => orNone(named(a.collections)), width: 150, hidden: true },
   project: { id: "project", label: "Project", text: (a) => named(a.projects) || "None", cell: (a) => orNone(named(a.projects)), width: 150, hidden: true },
@@ -49,11 +49,11 @@ type Choices = (filter: string, name?: (value: string) => string | undefined) =>
 const helped = (choices: FilterChoice[], help: (value: string) => string | undefined): FilterChoice[] => choices.map((c) => ({ ...c, help: help(c.value) }));
 
 /** A project that holds others is offered with them, and alone. */
-const projectHelp = (value: string) => (value.startsWith("only:") ? "Without the projects inside it" : undefined);
+const projectHelp = (value: string) => (value.startsWith("only:") ? "Exclude sub-projects" : undefined);
 
 const ACCESS: Record<string, string> = { owner: "Only the owner", people: "People", persona: "A persona", signed_in: "Everyone signed in", link: "Anyone with the link", shared_with_you: "Shared with you" };
 const UNOPENED: Record<string, string> = { "30d": "Not opened for 30 days", "90d": "Not opened for 90 days", "180d": "Not opened for 180 days", never: "Never opened" };
-const NOT_THERE: Record<string, string> = { left: "No longer here", key: "Not a person" };
+const NOT_THERE: Record<string, string> = { left: "Has left", key: "API key" };
 
 /** Whose it is, for a reader who looks at everybody's. */
 export function ownerColumn<T extends Pick<AssetRow, "owner_email" | "owner_state">>(nameOf: NameOf): ListColumn<T> {
@@ -71,10 +71,10 @@ export function ownerColumn<T extends Pick<AssetRow, "owner_email" | "owner_stat
 /** The same in the one line a phone has. */
 export function OwnerWords({ row, nameOf }: { row: Pick<AssetRow, "owner_email" | "owner_state">; nameOf: NameOf }) {
   if (row.owner_state !== "left") return <>{nameOf(row.owner_email)}</>;
-  return <span className="inline-flex items-center gap-1"><TriangleAlert aria-hidden className="size-3.5 text-warn" />{nameOf(row.owner_email)}, no longer here</span>;
+  return <span className="inline-flex items-center gap-1"><TriangleAlert aria-hidden className="size-3.5 text-warn" />{nameOf(row.owner_email)}, has left</span>;
 }
 
-const OWNER_STATE: Record<string, string> = { left: "The owner has left", key: "Made with a key", person: "A person" };
+const OWNER_STATE: Record<string, string> = { left: "Owner has left", key: "Created with an API key", person: "A person" };
 
 const only = (id: string, label: string, options: FilterChoice[]): ListFilter => ({ id, label, kind: "only", options });
 
@@ -84,25 +84,25 @@ export function assetFilters(choices: Choices, { known, admin = false }: { /** T
   const projects = choices("project");
   const kinds = choices("kind").map((c) => ({ ...c, label: kindWord(c.label ?? c.value) }));
   const all: ListFilter[] = [
-    { id: "kind", label: "Kind", options: helped(kinds, (v) => KIND_HELP[v]) },
+    { id: "kind", label: "Type", options: helped(kinds, (v) => KIND_HELP[v]) },
     several("tag", "Tag"),
     several("owner", "Owner"),
     { id: "status", label: "Status", options: helped(choices("status", (v) => STATUS[v as AssetStatusValue]?.word), (v) => STATUS[v as AssetStatusValue]?.help) },
     ...(!known || projects.some((c) => c.value !== "none") ? [{ id: "project", label: "Project", options: helped(projects, projectHelp) }] : []),
     several("collection", "Collection"),
     only("verified", "Verified", choices("verified")),
-    only("starred", "Starred", choices("starred")),
-    only("incomplete", "Not complete", choices("incomplete")),
-    several("access", "Who can open it", (v) => ACCESS[v]),
+    only("starred", "Favorites", choices("starred")),
+    only("incomplete", "Incomplete", choices("incomplete")),
+    several("access", "Visible to", (v) => ACCESS[v]),
     { id: "updated", label: "Updated", kind: "days", options: choices("updated") },
     { id: "created", label: "Created", kind: "days", options: choices("created") },
-    several("connection", "Made from"),
+    several("connection", "Data source"),
     several("source", "Table or operation"),
-    several("unopened", "Not opened", (v) => UNOPENED[v]),
-    ...(admin ? [several("owner_state", "Kind of owner", (v) => OWNER_STATE[v])] : []),
+    several("unopened", "Last opened", (v) => UNOPENED[v]),
+    ...(admin ? [several("owner_state", "Owner type", (v) => OWNER_STATE[v])] : []),
     // Older links and views name these two. They are shown so that they can be taken off.
-    { ...several("every_tag", "With every tag"), elsewhere: true },
-    { ...several("content_type", "File type"), elsewhere: true },
+    { ...several("every_tag", "All selected tags"), elsewhere: true },
+    { ...several("content_type", "File format"), elsewhere: true },
   ];
   return all.filter((f) => !known || f.elsewhere || f.kind === "days" || f.options.length > 0);
 }

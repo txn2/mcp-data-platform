@@ -49,11 +49,11 @@ export function TryIt({ op, trying, given, onClose, onSending, onAnswer }: {
       title="Try it"
       about={nameOf(op)}
       dirty={changed}
-      question={{ title: "Close without sending?", text: "The values you typed will be lost.", leave: "Close without sending", stay: "Keep editing" }}
+      question={{ title: "Discard this request?", text: "The values you entered will be lost.", leave: "Discard", stay: "Cancel" }}
       onSubmit={send}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">{op.reads ? "Send" : "Send and change data"}</Button></>}
     >
-      {op.reads ? <p>It reads from {trying.target}. {trying.rules}</p> : <Note tone="warn"><b>This changes real data in {trying.target}.</b> {trying.warns && `${trying.warns} `}The portal cannot undo it.</Note>}
+      {op.reads ? <p>This request reads data from {trying.target}. {trying.rules}</p> : <Note tone="warn"><b>This changes real data in {trying.target}.</b> {trying.warns && `${trying.warns} `}It cannot be undone in the portal.</Note>}
       <Inputs op={op} typed={typed} files={files} set={set} pick={pick} />
     </Sheet>
   );
@@ -74,7 +74,7 @@ export function Inputs({ op, typed, files, set, pick }: InputsProps) {
       {tryFieldsOf(op).map((f) => f.kind === "File"
         ? <UploadField key={f.id} label={f.name} help={f.description} required={f.required} rules={FILE_RULES} value={files[f.name] ?? null} onChange={pick(f.name)} />
         : <Value key={f.id} field={f} value={typed[f.id] ?? ""} onChange={set(f.id)} />)}
-      {op.kind === "graphql" && <TextAreaField label="Values, as JSON" code rows={8} required value={typed[VARIABLES] ?? ""} onChange={set(VARIABLES)} check={(v) => checkJson(v, true)} />}
+      {op.kind === "graphql" && <TextAreaField label="Values (JSON)" code rows={8} required value={typed[VARIABLES] ?? ""} onChange={set(VARIABLES)} check={(v) => checkJson(v, true)} />}
       {writesBody(op) && <BodyField op={op} value={typed[BODY] ?? ""} onChange={set(BODY)} />}
       {op.body?.as === "file" && <UploadField label="File" required={op.body.required} rules={FILE_RULES} value={files[WHOLE_FILE] ?? null} onChange={pick(WHOLE_FILE)} />}
     </>
@@ -83,8 +83,8 @@ export function Inputs({ op, typed, files, set, pick }: InputsProps) {
 
 function BodyField({ op, value, onChange }: { op: OperationDetail; value: string; onChange: (v: string) => void }) {
   const { as, required } = op.body!;
-  if (as === "text") return <TextAreaField label="Body, as text" code rows={8} required={required} value={value} onChange={onChange} />;
-  return <TextAreaField label="Body, as JSON" code rows={10} required={required} help="An example. Change it. “What to send” says what each value is." value={value} onChange={onChange} check={(v) => checkJson(v)} />;
+  if (as === "text") return <TextAreaField label="Body (text)" code rows={8} required={required} value={value} onChange={onChange} />;
+  return <TextAreaField label="Body (JSON)" code rows={10} required={required} help="This is an example. Replace the values. They are described under “Request”." value={value} onChange={onChange} check={(v) => checkJson(v)} />;
 }
 
 /** The choice that leaves a value out. */
@@ -96,9 +96,9 @@ function Value({ field, value, onChange }: { field: TryField; value: string; onC
   if (secret) return <SecretField {...shared} stored={false} value={value} onChange={(v) => onChange(v ?? "")} />;
   if (choices) return <Choice {...shared} yesNo={kind === "Yes or no"} choices={choices} value={value} onChange={onChange} />;
   if (kind === "Whole number" || kind === "Number") return <NumberField {...shared} plain decimals={kind === "Number"} value={value === "" ? null : Number(value)} onChange={(v) => onChange(v === null ? "" : String(v))} />;
-  if (kind === "Day") return <DateField {...shared} value={value} onChange={onChange} />;
-  const help = kind.startsWith("List") ? <>{description} Separate several with a comma.</> : description;
-  return <TextField {...shared} missing="Type a value." help={help} value={value} onChange={onChange} check={place === "path" ? checkPath : undefined} />;
+  if (kind === "Date") return <DateField {...shared} value={value} onChange={onChange} />;
+  const help = kind.startsWith("List") ? <>{description} Separate values with commas.</> : description;
+  return <TextField {...shared} missing="Enter a value." help={help} value={value} onChange={onChange} check={place === "path" ? checkPath : undefined} />;
 }
 
 const YES_NO: Record<string, string> = { true: "Yes", false: "No" };

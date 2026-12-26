@@ -9,7 +9,7 @@ import type { PickItem, PickSource } from "@/lib/picker";
 import { useDebounced } from "@/lib/useDebounced";
 import { HANDLER_KINDS } from "./words";
 
-const fullReason = (s: AutomationChoice, many: string) => (s.full ? `It is used in as many ${many.toLowerCase()} as are possible` : undefined);
+const fullReason = (s: AutomationChoice, many: string) => (s.full ? `Already used in the maximum number of ${many.toLowerCase()}` : undefined);
 
 /** The choices, those whose code is not written for it last. */
 function useItems(kind: CallHandlerKind, scripts: AutomationChoice[], others: AutomationChoice[]) {
@@ -19,7 +19,7 @@ function useItems(kind: CallHandlerKind, scripts: AutomationChoice[], others: Au
     id: s.id, name: s.display_name || s.name, words: s.name, icon: Zap, reason,
     detail: [s.description, s.owner_email && `By ${names[s.owner_email.toLowerCase()] ?? s.owner_email}`, ...(s.projects ?? [])].filter(Boolean).join(". "),
   });
-  return { itemOf, items: [...scripts.map((s) => itemOf(s, fullReason(s, many))), ...others.map((s) => itemOf(s, `It is not written as a ${one}`))] };
+  return { itemOf, items: [...scripts.map((s) => itemOf(s, fullReason(s, many))), ...others.map((s) => itemOf(s, `Does not contain ${one} code`))] };
 }
 
 function useAutomationSource(kind: CallHandlerKind) {
@@ -41,13 +41,13 @@ export function AutomationField({ kind, chosen, onChange }: { kind: CallHandlerK
         label="Automation"
         required
         missing="Choose an automation."
-        help={<>Only an automation that is written as a {one} can be chosen. Its code has the function <code className="font-mono text-code">{entry}</code>.</>}
+        help={<>Only automations with {one} code can be selected. The code must have the function <code className="font-mono text-code">{entry}</code>.</>}
         source={source}
         known={chosen ? [itemOf(chosen)] : []}
         value={chosen?.id ?? null}
         onChange={(id) => onChange(fit.find((s) => s.id === id) ?? null)}
       />
-      {none && <Note title={`No automation is written as a ${one} yet.`}>Ask your assistant to write one.{kind !== "watch" && " A watch can use any automation with the function main()."}</Note>}
+      {none && <Note title={`No automations for a ${one} yet.`}>Ask your assistant to write one.{kind !== "watch" && " A watch can use any automation with the function main()."}</Note>}
     </div>
   );
 }

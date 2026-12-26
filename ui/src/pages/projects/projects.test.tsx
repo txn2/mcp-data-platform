@@ -50,8 +50,8 @@ describe("an address from before", () => {
   it("says which filter of the link does not exist any more", async () => {
     serveProjects();
     showProjects("/projects?old=client-project.phase");
-    expect(await screen.findByText(/The link also had a filter by “Phase”/)).toBeInTheDocument();
-    await press("Close this note");
+    expect(await screen.findByText(/This link included a filter by “Phase” that no longer exists/)).toBeInTheDocument();
+    await press("Close");
     await waitFor(() => expect(at()).toBe("/projects"));
   });
 });
@@ -60,7 +60,7 @@ describe("the frame of a project", () => {
   it("says what a lost project is, and leads back to the list", async () => {
     serveProjects();
     showProjects("/projects/prj_gone");
-    expect(await screen.findByText("You are not on this project, or it does not exist")).toBeInTheDocument();
+    expect(await screen.findByText("You do not have access, or the project does not exist")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
@@ -69,7 +69,7 @@ describe("the frame of a project", () => {
     serveProjects();
     showProjects(WEB);
     expect(await screen.findByRole("heading", { level: 1, name: "Northwind website" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: /^You are a Viewer/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^You are a viewer/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
   });
 });
@@ -79,9 +79,9 @@ describe("the overview", () => {
     serveProjects();
     showProjects(WEB);
     const has = () => web().links.some((l) => l.kind === "prompt" && l.item === "brand-voice");
-    await menu("More for Write product copy in the brand voice", /^Take it out of the project…/);
+    await menu("More actions for Write product copy in the brand voice", /^Remove from project…/);
     const window = screen.queryByRole("dialog") ?? await screen.findByRole("dialog");
-    fireEvent.click(within(window).getByRole("button", { name: /^Take/ }));
+    fireEvent.click(within(window).getByRole("button", { name: /^Remove/ }));
     await waitFor(() => expect(has()).toBe(false));
     undo();
     await waitFor(() => expect(has()).toBe(true));
@@ -93,20 +93,20 @@ describe("the overview", () => {
       total: 2, all: 2, below: 0, hidden: 3, hidden_kinds: { resource: 3 }, filters: { kind: [{ value: "prompt", count: 2 }] },
     })));
     showProjects(WEB);
-    await menu("More for Not mine");
+    await menu("More actions for Not mine");
     expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /Take it out/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Remove/ })).toBeNull();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    await menu("More for Mine to take", /^Take it out of the project…/);
+    await menu("More actions for Mine to take", /^Remove from project…/);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText("3 more that you cannot open.")).toBeInTheDocument();
+    expect(screen.getByText("3 items not shown because you do not have access.")).toBeInTheDocument();
   });
 
   it("keeps the other parts when one is not read", async () => {
     serveProjects(http.get("*/projects/:id/items/list", () => HttpResponse.json({ detail: "it is busy" }, { status: 503 })));
     showProjects(WEB);
     expect((await screen.findAllByRole("button", { name: "Try again" })).length).toBeGreaterThan(0);
-    expect(screen.getByRole("region", { name: "How it goes" })).toHaveTextContent("2 late");
+    expect(screen.getByRole("region", { name: "Progress" })).toHaveTextContent("2 overdue");
   });
 });
 
@@ -126,7 +126,7 @@ describe("the knowledge of a project", () => {
     const asset = { id: "ast-008", name: "Regional Sales Summary", owner_email: DANA, content_type: "text/plain", size_bytes: 5, tags: [], provenance: {}, current_version: 1, created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z" };
     serveProjects(http.get("*/api/v1/portal/assets/ast-008", () => HttpResponse.json(asset)), http.get("*/api/v1/portal/assets/ast-008/content", () => new HttpResponse("hello", { headers: { "Content-Type": "text/plain" } })));
     showProjects(`${WEB}/knowledge?open=asset:ast-008`);
-    await menu("More for this", "Full screen");
+    await menu("More actions for this item", "Full screen");
     const whole = await screen.findByRole("dialog", { name: "Regional Sales Summary" });
     fireEvent.click(within(whole).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -137,7 +137,7 @@ describe("the knowledge of a project", () => {
     const tills = () => web().pages.find((p) => p.id === "kp_web_tills")!;
     serveProjects(http.get("*/api/v1/portal/knowledge-pages/kp_web_tills", () => HttpResponse.json({ ...tills(), current_version: tills().version ?? 1 })));
     showProjects(`${WEB}/knowledge/kp_web_suppliers?open=knowledge_page:kp_web_tills`, 10_000);
-    const opened = async () => within(await screen.findByRole("region", { name: "Opened here" }));
+    const opened = async () => within(await screen.findByRole("region", { name: "Opened items" }));
     fireEvent.click(await (await opened()).findByRole("button", { name: "Edit" }));
     await type("Title", "The tills, every morning");
     await press("Save");
@@ -157,7 +157,7 @@ describe("the knowledge of a project", () => {
   it("deletes a page after it was asked, and takes that back", async () => {
     serveProjects();
     showProjects(`${WEB}/knowledge/kp_web_suppliers`);
-    await menu("More for this page", "Delete…");
+    await menu("More actions for this page", "Delete…");
     await act(/^Delete/);
     const there = () => web().pages.some((p) => p.id === "kp_web_suppliers");
     await waitFor(() => expect(there()).toBe(false));
@@ -179,8 +179,8 @@ describe("the team", () => {
     const sent = serveProjects();
     showProjects(`${WEB}/team?new=person`);
     await act("Add");
-    expect(await screen.findByText("Choose at least one person or persona.")).toBeInTheDocument();
-    await pick(/^Who/, /Priya/, "priya");
+    expect(await screen.findByText("Select at least one person or persona.")).toBeInTheDocument();
+    await pick(/^People and personas/, /Priya/, "priya");
     await act(/^Add 1|^Add Priya|^Add/);
     await waitFor(() => expect(changes(sent)).toContain(`POST ${WEB}/members`));
     expect(web().members.some((m) => m.email === "priya.patel@example.com")).toBe(true);
@@ -199,7 +199,7 @@ describe("the team", () => {
   it("says who is counted on its tab", async () => {
     serveProjects();
     showProjects(`${WEB}/team`);
-    expect(await screen.findByRole("region", { name: /^On this project/ })).toHaveTextContent(/With the project above, \d+ people can open this project\./);
+    expect(await screen.findByRole("region", { name: /^Project team/ })).toHaveTextContent(/In total, \d+ people can open this project\./);
   });
 
   it("asks before it removes somebody", async () => {
@@ -227,7 +227,7 @@ describe("the details", () => {
     await press("Edit the name and purpose");
     await type("Name", "Northwind shop");
     await act("Save");
-    expect(await screen.findByText("Someone else saved first")).toBeInTheDocument();
+    expect(await screen.findByText("This project was changed")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Northwind shop");
   });
 
@@ -235,9 +235,9 @@ describe("the details", () => {
     serveProjects();
     const other = [...store.values()].find((s) => s.summary.id !== "prj_web" && s.summary.status === "active")!;
     showProjects(`${WEB}/details`);
-    await press("Change the key");
+    await press("Change key");
     await type("Key", other.key);
-    expect(await screen.findByText(`“${other.summary.name}” uses ${other.key} too. Searching for ${other.key}-42 then finds both.`)).toBeInTheDocument();
+    expect(await screen.findByText(`“${other.summary.name}” uses ${other.key} as well. Searches for ${other.key}-42 will find items in both projects.`)).toBeInTheDocument();
   });
 
   it("asks where a project moves to, and reports no failure before there is one", async () => {
@@ -245,14 +245,14 @@ describe("the details", () => {
     showProjects(`${WEB}/details`);
     await press("Move…");
     const sheet = await screen.findByRole("dialog", { name: /^Move/ });
-    expect(within(sheet).getByRole("radio", { name: "Under another project" })).toBeChecked();
+    expect(within(sheet).getByRole("radio", { name: "Sub-project of another project" })).toBeChecked();
     expect(within(sheet).queryByRole("alert")).toBeNull();
   });
 
   it("leads to the changes of the attributes", async () => {
     serveProjects();
     showProjects(`${WEB}/details`);
-    await menu("More for Client project", "See what changed");
+    await menu("More actions for Client project", "View history");
     await waitFor(() => expect(at()).toBe(`${WEB}/timeline?view=log&range=all&what=project:attr`));
   });
 
@@ -260,7 +260,7 @@ describe("the details", () => {
     serveProjects();
     showProjects("/projects/prj_report/details");
     await press("Delete…");
-    const sure = await screen.findByRole("button", { name: "Delete it" });
+    const sure = await screen.findByRole("button", { name: "Delete project" });
     expect(sure).toBeDisabled();
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Quarterly reporting" } });
     fireEvent.click(sure);
@@ -272,7 +272,7 @@ describe("the details", () => {
     serveProjects();
     showProjects(`${WEB}/details`);
     await press("Delete…");
-    expect(await screen.findByText("It cannot be deleted yet")).toBeInTheDocument();
+    expect(await screen.findByText("This project cannot be deleted yet")).toBeInTheDocument();
   });
 
   it("is only read by a viewer", async () => {
@@ -289,18 +289,18 @@ describe("the resources", () => {
   it("lists what is linked from elsewhere, and takes it out", async () => {
     serveProjects();
     showProjects(`${WEB}/resources`);
-    await menu("More for SQL Style Guide", /^Take it out of the project…/);
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Take/ }));
+    await menu("More actions for SQL Style Guide", /^Remove from project…/);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Remove/ }));
     await waitFor(() => expect(web().links.some((l) => l.item === "res-001")).toBe(false));
   });
 
   it("says what each webhook source keeps", async () => {
     serveProjects();
     showProjects(`${WEB}/resources`);
-    const files = await screen.findByRole("region", { name: "Files saved by webhooks" });
-    expect(within(files).getByRole("listitem")).toHaveTextContent("Keeps one file for each hour, with every event that came in. 12 files, 40 KB. The last one");
-    await menu("More for email-events", /^Take it out of the project…/);
-    expect(await screen.findByText(/The source goes on working, and its files stay in Resources\./)).toBeInTheDocument();
+    const files = await screen.findByRole("region", { name: "Webhook files" });
+    expect(within(files).getByRole("listitem")).toHaveTextContent("Keeps one file per hour, containing all received events. 12 files, 40 KB. Latest file");
+    await menu("More actions for email-events", /^Remove from project…/);
+    expect(await screen.findByText(/The source continues to work and its files remain in Resources\./)).toBeInTheDocument();
   });
 });
 
@@ -318,7 +318,7 @@ describe("the timeline", () => {
   it("finds by word, and says when nothing fits", async () => {
     serveProjects();
     showProjects(`${WEB}/timeline?view=log&q=zebra`);
-    expect(await screen.findByRole("textbox", { name: "Find a word or a person" }).catch(() => screen.findByRole("searchbox"))).toHaveValue("zebra");
+    expect(await screen.findByRole("textbox", { name: "Search timeline" }).catch(() => screen.findByRole("searchbox"))).toHaveValue("zebra");
     await waitFor(() => expect(screen.queryByRole("link", { name: /WEB-5/ })).toBeNull());
   });
 });
@@ -327,8 +327,8 @@ describe("leaving", () => {
   it("says what was undone", async () => {
     serveProjects();
     showProjects(`${WEB}/details`);
-    await press("Take out Quarterly reporting");
-    await waitFor(() => expect(said()).toContain("no longer related"));
+    await press("Remove Quarterly reporting");
+    await waitFor(() => expect(said()).toContain("removed"));
     expect(web().related).toEqual([]);
     undo();
     await waitFor(() => expect(web().related).toHaveLength(1));

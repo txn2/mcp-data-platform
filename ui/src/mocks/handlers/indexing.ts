@@ -29,7 +29,7 @@ const FAILED: MockList<IndexFailure> = {
   id: (f) => f.key,
 };
 
-const NOT_THERE = "It is being indexed already, or it is not on the list any more.";
+const NOT_THERE = "The item is already being indexed or is no longer on the list.";
 let rules: RulesRun = { started_at: new Date(Date.now() - 3_600_000).toISOString(), finished_at: new Date(Date.now() - 3_540_000).toISOString(), result: { examined: 2381, changed: 1204, cleared: 1190 } };
 
 export const indexingHandlers = [
@@ -42,7 +42,7 @@ export const indexingHandlers = [
   http.get(`${JOBS}/ended`, ({ request }) => HttpResponse.json(mockEnded(new URL(request.url).searchParams.get("at") ?? "7d", noDatabase()))),
   http.post(`${JOBS}/failed/bulk`, async ({ request }) => {
     const { action, keys = [], reason } = (await request.json()) as { action: string; keys?: string[]; reason?: string };
-    if (Boolean(reason) === keys.length > 0) return problem(400, "Name the items, or one reason.");
+    if (Boolean(reason) === keys.length > 0) return problem(400, "Choose the items, or a reason.");
     if (reason) {
       const done = mockRetry((f) => f.reason === reason).length;
       return HttpResponse.json({ action, requested: done, applied: [], skipped: [], done });

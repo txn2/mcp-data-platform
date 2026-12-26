@@ -30,13 +30,13 @@ const StatusOf = ({ d: { status } }: { d: Delivery }) => <Status word={STATUS[st
 
 function columnsOf(toOf: (d: Delivery) => string, mail: DeliveriesAnswer["mail_server"]): ListColumn<Delivery>[] {
   return [
-    dayColumn("at", "When", (d) => d.created_at),
+    dayColumn("at", "Time", (d) => d.created_at),
     { id: "st", label: "Status", text: (d) => STATUS[d.status].word, cell: (d) => <StatusOf d={d} />, width: 96, order: "text" },
     { id: "to", label: "To", text: toOf, width: 180, order: "text" },
-    { id: "why", label: "What happened", text: (d) => sayWhat(d, mail), width: 250, order: "text" },
-    { id: "kind", label: "Kind", text: (d) => d.kind_name, width: 136, order: "text" },
+    { id: "why", label: "Details", text: (d) => sayWhat(d, mail), width: 250, order: "text" },
+    { id: "kind", label: "Type", text: (d) => d.kind_name, width: 136, order: "text" },
     { id: "ch", label: "Channel", text: (d) => d.channel || "None", width: 140, order: "text", hidden: true },
-    { id: "tries", label: "Tries", text: (d) => plural(d.tries, "try", "tries"), width: 84, order: "amount", number: true, hidden: true },
+    { id: "tries", label: "Attempts", text: (d) => plural(d.tries, "try", "tries"), width: 84, order: "amount", number: true, hidden: true },
     { id: "sent", label: "Sent", text: (d) => (d.sent_at ? sayDateAndHour(new Date(d.sent_at)) : "Not sent"), width: 150, order: "time", hidden: true },
   ];
 }
@@ -45,18 +45,18 @@ const NOTHING: DeliveriesAnswer = { reasons: [], mail_server: "ready", kept_days
 
 function filtersOf(choices: ReturnType<typeof useDeliveries>["choices"], batch: string | undefined): Filter[] {
   return [
-    { id: "at", label: "When", kind: "days", options: choices("at") },
+    { id: "at", label: "Time", kind: "days", options: choices("at") },
     { id: "st", label: "Status", options: choices("st").map((o) => ({ ...o, help: STATUS[o.value as DeliveryStatus]?.help })) },
     { id: "to", label: "To", options: choices("to") },
-    { id: "kind", label: "Kind", options: choices("kind").map((o) => ({ ...o, help: KINDS[o.value] })) },
-    { id: "why", label: "Why it was not sent", options: choices("why") },
+    { id: "kind", label: "Type", options: choices("kind").map((o) => ({ ...o, help: KINDS[o.value] })) },
+    { id: "why", label: "Reason for failure", options: choices("why") },
     { id: "ch", label: "Channel", options: choices("ch") },
-    ...(batch ? [{ id: "batch", label: "Sent again", options: [{ value: batch, label: "Together" }] }] : []),
+    ...(batch ? [{ id: "batch", label: "Sent again", options: [{ value: batch, label: "Sent together" }] }] : []),
   ];
 }
 
 const sayKept = ({ kept_days_people: people, kept_days_channels: channels }: DeliveriesAnswer) =>
-  people > 0 && channels > 0 ? `Messages to people are kept for ${plural(people, "day")}, messages to channels for ${plural(channels, "day")}.` : undefined;
+  people > 0 && channels > 0 ? `Direct messages are kept for ${plural(people, "day")}, channel messages for ${plural(channels, "day")}.` : undefined;
 
 /** What became of every email and every message to a channel (#3440). */
 export function DeliveryTab({ currentPath, onNavigate }: TabProps) {
@@ -78,7 +78,7 @@ export function DeliveryTab({ currentPath, onNavigate }: TabProps) {
     href: open.href(d.id),
     onOpen: () => open.onOpen(d.id),
     line: [<StatusOf key="st" d={d} />, toOf(d), sayWhat(d, mail)],
-    only: d.to ? [{ filter: "to", value: d.to, label: "Only messages to this person", icon: User }] : [],
+    only: d.to ? [{ filter: "to", value: d.to, label: "Show only messages to this person", icon: User }] : [],
     actions: d.status === "failed" ? [[{ id: "again", label: "Send again…", icon: Send, reason: d.can_resend ? undefined : d.why_not, onSelect: () => setAgain({ items: [d] }) }]] : [],
   });
 
@@ -113,7 +113,7 @@ export function DeliveryTab({ currentPath, onNavigate }: TabProps) {
             <Trouble answer={answer} why={state.filters.why?.[0]} onShow={(reason) => onState(only({ why: [reason] }))} onSend={(reason) => setAgain({ reason })} onNavigate={onNavigate} />
           </div>
         )}
-        empty="When the platform sends an email or posts to a channel, it is listed here."
+        empty="Emails and channel messages appear here."
       />
       {open.id && <MessageSheet {...one} id={open.id} answer={answer} onSend={(d) => setAgain({ items: [d] })} onNavigate={onNavigate} />}
       {again && (

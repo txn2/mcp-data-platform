@@ -25,13 +25,13 @@ export function AboutCard({ project, may, about }: PartProps & { about: ProjectA
     <PartCard title="About this project" side={may.write && <Button type="button" variant="outline" aria-label="Edit the name and purpose" onClick={() => setAsked("about")}><Pencil aria-hidden />Edit</Button>}>
       <dl className="@container divide-y border-t">
         <FactLine name="Name"><span className="wrap-anywhere">{project.name}</span></FactLine>
-        <FactLine name="Purpose">
+        <FactLine name="Description">
           {project.description.trim()
             ? <Purpose text={project.description.trim()} />
-            : <span className="text-muted-foreground">Nothing written yet.{may.write && " One or two sentences help people and assistants find the right project."}</span>}
+            : <span className="text-muted-foreground">No description yet.{may.write && " Add a short description so that people and assistants can find the project."}</span>}
         </FactLine>
-        <FactLine name="Key" side={may.lead && <IconButton label="Change the key" variant="ghost" onClick={() => setAsked("key")}><Pencil aria-hidden /></IconButton>}>
-          <b className="font-semibold">{project.key}</b> <span className="text-muted-foreground">in front of the number of each work item, as in <span className="whitespace-nowrap">{project.key}-42</span></span>
+        <FactLine name="Key" side={may.lead && <IconButton label="Change key" variant="ghost" onClick={() => setAsked("key")}><Pencil aria-hidden /></IconButton>}>
+          <b className="font-semibold">{project.key}</b> <span className="text-muted-foreground">prefix of work item numbers, for example <span className="whitespace-nowrap">{project.key}-42</span></span>
         </FactLine>
       </dl>
       {asked === "about" && <AboutSheet id={project.id} name={project.name} purpose={project.description} version={about.version} may={may} onClose={close} />}
@@ -46,7 +46,7 @@ function Purpose({ text }: { text: string }) {
   return (
     <>
       <span className={cn("whitespace-pre-line wrap-anywhere", long && !all && "line-clamp-3")}>{text}</span>
-      {long && <Button type="button" variant="link" className="-ml-1 px-1 md:h-6" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 px-1 md:h-6" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );
 }
@@ -61,10 +61,10 @@ function AboutSheet({ id, name: wasName, purpose: wasPurpose, version, may, onCl
   const by = useSavedBy(save.error);
   const change = changeOf(base, { name: name.trim(), purpose: purpose.trim() });
   const dirty = Object.keys(change).length > 0;
-  const theirs = (now: string, was: string, mine: string) => (since && now !== was && mine !== was ? `${by} changed this while you were typing. Save again to put your text in its place.` : undefined);
+  const theirs = (now: string, was: string, mine: string) => (since && now !== was && mine !== was ? `${by} changed this while you were editing. Save again to overwrite their text.` : undefined);
   const send = () => {
     if (!dirty) {
-      toast({ text: "Nothing was changed" });
+      toast({ text: "No changes to save" });
       return onClose();
     }
     if (since) setBase({ name: wasName, purpose: wasPurpose });
@@ -79,7 +79,7 @@ function AboutSheet({ id, name: wasName, purpose: wasPurpose, version, may, onCl
   return (
     <Sheet
       open
-      title="Name and purpose"
+      title="Name and description"
       dirty={dirty}
       busy={save.isPending}
       onClose={onClose}
@@ -87,8 +87,8 @@ function AboutSheet({ id, name: wasName, purpose: wasPurpose, version, may, onCl
       failure={save.error && <NotSaved error={save.error} by={by} />}
       footer={<SheetButtons busy={save.isPending} onClose={onClose}>Save</SheetButtons>}
     >
-      <TextField label="Name" required max={NAME_MAX} value={name} onChange={setName} reason={may.lead ? undefined : "Only a Lead changes the name."} error={theirs(wasName, base.name, name)} />
-      <TextAreaField label="Purpose" max={PURPOSE_MAX} help="One or two sentences. Shown on the Overview. People and assistants use them to find the project." value={purpose} onChange={setPurpose} error={theirs(wasPurpose, base.purpose, purpose)} />
+      <TextField label="Name" required max={NAME_MAX} value={name} onChange={setName} reason={may.lead ? undefined : "Only leads can change the name."} error={theirs(wasName, base.name, name)} />
+      <TextAreaField label="Description" max={PURPOSE_MAX} help="One or two sentences. Shown on the overview and in search results." value={purpose} onChange={setPurpose} error={theirs(wasPurpose, base.purpose, purpose)} />
     </Sheet>
   );
 }
@@ -105,12 +105,12 @@ const changeOf = (base: { name: string; purpose: string }, now: { name: string; 
 });
 
 const NotSaved = ({ error, by }: { error: Error; by: string }) => (changedSince(error)
-  ? <Note tone="warn" title="Someone else saved first">{by} changed this project while you were typing. Nothing of yours is saved yet. Save again to use yours.</Note>
-  : <Note tone="error" title="It was not saved">{error.message}</Note>);
+  ? <Note tone="warn" title="This project was changed">{by} changed this project while you were editing. Save again to overwrite their change.</Note>
+  : <Note tone="error" title="Your changes could not be saved">{error.message}</Note>);
 
 const KEY_MAX = 10;
 const keyProblem = (v: string) => {
-  if (!/^[A-Z][A-Z0-9]*$/.test(v)) return "Use letters and digits only, and start with a letter, such as OPS.";
+  if (!/^[A-Z][A-Z0-9]*$/.test(v)) return "Use only letters and digits, starting with a letter, such as OPS.";
   return v.length > KEY_MAX ? "A key can have up to 10 letters and digits." : "";
 };
 
@@ -121,13 +121,13 @@ function KeySheet({ id, now, onClose }: { id: string; now: string; onClose: () =
   const save = useProjectChange((k: string) => setWorkKey(id, k));
   const send = () => {
     if (key === now) {
-      toast({ text: "Nothing was changed" });
+      toast({ text: "No changes to save" });
       return onClose();
     }
     save.mutate(key, {
       onSuccess: () => {
         onClose();
-        toastWithUndo(`The key is ${key} now`, () => setWorkKey(id, now), () => void save.refresh());
+        toastWithUndo(`Key changed to ${key}`, () => setWorkKey(id, now), () => void save.refresh());
       },
     });
   };
@@ -135,19 +135,19 @@ function KeySheet({ id, now, onClose }: { id: string; now: string; onClose: () =
     <Sheet
       open
       kind="small"
-      title="Change the key"
+      title="Change key"
       dirty={key !== now}
       busy={save.isPending}
       onClose={onClose}
       onSubmit={send}
-      failure={save.error && <Note tone="error" title="It was not changed">{save.error.message}</Note>}
-      footer={<SheetButtons busy={save.isPending} doing="Changing…" onClose={onClose}>Change it</SheetButtons>}
+      failure={save.error && <Note tone="error" title="The key could not be changed">{save.error.message}</Note>}
+      footer={<SheetButtons busy={save.isPending} doing="Changing…" onClose={onClose}>Change key</SheetButtons>}
     >
       <TextField label="Key" required help="1 to 10 letters and digits, starting with a letter." example="OPS" value={key} onChange={(v) => setKey(v.toUpperCase().replace(/[\s-]/g, ""))} check={keyProblem} />
       {other && (
-        <Note>{now}-42 becomes <b>{key}-42</b>, and so do all others. Links to the old numbers stop working, also where someone wrote “{now}-42” in a text.</Note>
+        <Note>{now}-42 becomes <b>{key}-42</b>. All work item numbers change. Links and mentions with the old numbers, such as “{now}-42”, will stop working.</Note>
       )}
-      {user && <Note>“{user.name}” uses {key} too. Searching for {key}-42 then finds both.</Note>}
+      {user && <Note>“{user.name}” uses {key} as well. Searches for {key}-42 will find items in both projects.</Note>}
     </Sheet>
   );
 }

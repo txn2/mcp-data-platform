@@ -13,7 +13,7 @@ function backToWork(project: string, archive: boolean, onNavigate: Navigate) {
 }
 
 export const Tag = ({ children }: { children: React.ReactNode }) => <span className="rounded-sm bg-muted px-1.5 text-xs font-medium">{children}</span>;
-export const LateTag = () => <span className="inline-flex items-center gap-1 font-medium text-destructive"><TriangleAlert aria-hidden className="size-3.5" />Late</span>;
+export const LateTag = () => <span className="inline-flex items-center gap-1 font-medium text-destructive"><TriangleAlert aria-hidden className="size-3.5" />Overdue</span>;
 
 /** The top of the page of one work item or epic. */
 export function ThingHead({ project, reference, title, epic, archived = false, tags, actions, onNavigate }: {
@@ -31,7 +31,7 @@ export function ThingHead({ project, reference, title, epic, archived = false, t
   const slash = <span aria-hidden className="text-muted-foreground">/</span>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <nav aria-label="Where this work is" className="flex min-w-0 flex-wrap items-center gap-x-2">
+      <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-x-2">
         <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => backToWork(project, archived, onNavigate)}><ArrowLeft aria-hidden />Back to {archived ? "the archive" : "Work"}</Button>
         {up && <>{slash}<a href={inBase(up)} title={epic.title} onClick={openHere(() => onNavigate(up))} className="flex max-w-80 min-w-0 items-center rounded-sm font-medium text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring max-md:min-h-11"><span className="truncate">{epic.title}</span></a></>}
         {slash}<span className="text-muted-foreground">{reference}</span>
@@ -73,4 +73,4 @@ export function Fact({ label, sub, change, children }: { label: string; sub?: Re
 }
 
 /** Said under a page of work that the reader cannot change. */
-export const OnlyRead = ({ may }: { may: May }) => !may.write && <p className="text-muted-foreground">You are a Viewer: you can read this and join the discussion. To change it, ask a Lead to make you a Member.</p>;
+export const OnlyRead = ({ may }: { may: May }) => !may.write && <p className="text-muted-foreground">You can view and comment. To make changes, ask a lead to make you a member.</p>;

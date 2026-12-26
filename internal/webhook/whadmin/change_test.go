@@ -235,7 +235,7 @@ func TestNameFree(t *testing.T) {
 	_, err := r.svc.Create(ctx, input())
 	require.NoError(t, err)
 	for name, want := range map[string]string{
-		input().Name: "Another source has this name.", "new": "new", "Bad Name": "lowercase", "free-name": "",
+		input().Name: "A source with this name already exists.", "new": "new", "Bad Name": "lowercase", "free-name": "",
 	} {
 		got, err := r.svc.NameFree(ctx, name, "scratch")
 		require.NoError(t, err)
@@ -248,7 +248,7 @@ func TestNameFree(t *testing.T) {
 	r.regs.rows["x"] = tableregister.Registration{Connection: tg.Connection, Catalog: tg.Catalog, Schema: tg.Schema, Table: whsource.Source{Name: "free-name"}.TableName()}
 	got, err := r.svc.NameFree(ctx, "free-name", "scratch")
 	require.NoError(t, err)
-	assert.Contains(t, got, "exists already")
+	assert.Contains(t, got, "already exists")
 }
 
 func TestWaiting(t *testing.T) {

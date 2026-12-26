@@ -13,9 +13,9 @@ import { PersonName } from "../parts/PersonName";
 import { CompareSheet } from "./CompareSheet";
 
 const STATES: Partial<Record<PromptVersion["state"], { word: string; tone: Tone }>> = {
-  in_use: { word: "In use", tone: "ok" },
+  in_use: { word: "Current", tone: "ok" },
   waiting: { word: "Waiting for approval", tone: "wait" },
-  refused: { word: "Refused", tone: "bad" },
+  refused: { word: "Declined", tone: "bad" },
   not_used: { word: "Not used", tone: "off" },
 };
 
@@ -41,15 +41,15 @@ function Version({ v, onCompare }: { v: PromptVersion; onCompare: () => void }) 
       <div className="grid min-w-0 gap-0.5">
         <span className="flex flex-wrap items-baseline gap-x-3"><b className="font-semibold">Version {v.version}</b>{state && <Status {...state} />}</span>
         {shown && v.note && <span className="wrap-anywhere">{v.note}</span>}
-        <span className="text-muted-foreground">By <PersonName email={v.author} />, <When at={v.created_at} className={IN_LINE} /><Decided v={v} />{!shown && ". Its text can be read after approval."}</span>
+        <span className="text-muted-foreground">By <PersonName email={v.author} />, <When at={v.created_at} className={IN_LINE} /><Decided v={v} />{!shown && ". The text is visible after approval."}</span>
         {v.refusal && <span className="wrap-anywhere">“{v.refusal}”</span>}
       </div>
-      {v.state !== "in_use" && shown && <Button type="button" variant="link" className="shrink-0 px-1" aria-label={`Compare version ${v.version} with the one in use`} onClick={onCompare}>Compare…</Button>}
+      {v.state !== "in_use" && shown && <Button type="button" variant="link" className="shrink-0 px-1" aria-label={`Compare version ${v.version} with the current version`} onClick={onCompare}>Compare…</Button>}
     </li>
   );
 }
 
 function Decided({ v }: { v: PromptVersion }) {
-  if (v.refused_by) return <>. Refused by <PersonName email={v.refused_by} /></>;
+  if (v.refused_by) return <>. Declined by <PersonName email={v.refused_by} /></>;
   return v.approved_by ? <>. Approved by <PersonName email={v.approved_by} /></> : null;
 }

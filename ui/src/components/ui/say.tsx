@@ -66,7 +66,7 @@ export function NotLoaded({ what, still, onRetry, tries = 1, details, small, cla
       actions={onRetry && <Button type="button" onClick={onRetry}>Try again</Button>}
       more={details && <SupportDetails text={details} />}
     >
-      {tries > 1 ? `We tried ${tries === 2 ? "twice" : `${tries} times`}. It may help to wait a few minutes.` : "Try again in a moment."}
+      {tries > 1 ? `Tried ${tries === 2 ? "twice" : `${tries} times`}. Wait a few minutes before trying again.` : "Try again in a moment."}
     </Say>
   );
 }
@@ -86,7 +86,7 @@ export function SupportDetails({ text }: { text: string }) {
       <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
         <pre ref={box} tabIndex={0} aria-label="Details for support" className="w-full rounded-sm border bg-muted px-3 py-2.5 font-mono text-code whitespace-pre-wrap wrap-anywhere">{text}</pre>
         <Button type="button" variant="outline" onClick={() => copy(text)}>{copied === "yes" ? <><Check />Copied</> : <><Copy />Copy</>}</Button>
-        <span role="status" className={cn("text-muted-foreground", copied !== "no" && "sr-only")}>{copied === "no" && "It could not be copied. It is selected, so copy it yourself."}{copied === "yes" && "Copied"}</span>
+        <span role="status" className={cn("text-muted-foreground", copied !== "no" && "sr-only")}>{copied === "no" && "The text could not be copied automatically. It is selected, so you can copy it manually."}{copied === "yes" && "Copied"}</span>
       </div>
     </details>
   );
@@ -97,9 +97,9 @@ const STUCK_AFTER = 15_000;
 
 /**
  * Loading: the shape of what comes, then words when it takes longer than it
- * should. Nothing is drawn at first, so a quick answer does not flicker.
+ * should.
  */
-export function Loading({ children, usual = "It usually takes about a second.", onRestart, label = "Loading", className }: {
+export function Loading({ children, usual = "You can keep waiting or try again.", onRestart, label = "Loading", className }: {
   /** The shape of what comes. Rows of a list, unless given. */
   children?: React.ReactNode;
   usual?: string;
@@ -115,14 +115,16 @@ export function Loading({ children, usual = "It usually takes about a second.", 
   return (
     <div role="status" className={className}>
       <span className="sr-only">{label}</span>
+      {/* It appears a moment later, so that a quick answer does not flash. */}
+      <div aria-hidden className="animate-in fade-in duration-1 fill-mode-both delay-150">{children ?? <LoadingRows />}</div>
+      {/* Under the shape, so that nothing moves when it is said. */}
       {slow > 0 && (
         <div className="flex flex-wrap items-center gap-2 py-3 text-soft-foreground">
           <Clock className="size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">{slow === 2 ? <><b>This takes much longer than usual.</b> {usual}</> : "Still loading…"}</span>
-          {slow === 2 && onRestart && <Button type="button" variant="outline" onClick={onRestart}>Start again</Button>}
+          <span className="min-w-0 flex-1">{slow === 2 ? <><b>This is taking longer than expected.</b> {usual}</> : "Still loading…"}</span>
+          {slow === 2 && onRestart && <Button type="button" variant="outline" onClick={onRestart}>Try again</Button>}
         </div>
       )}
-      <div aria-hidden className="motion-safe:animate-in motion-safe:fade-in motion-safe:fill-mode-both motion-safe:delay-150">{children ?? <LoadingRows />}</div>
     </div>
   );
 }

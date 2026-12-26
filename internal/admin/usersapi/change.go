@@ -80,7 +80,7 @@ func (h *handler) sort(v *view, emails []string) Checked {
 }
 
 func tooMany(n int) error {
-	return invalid(fmt.Sprintf("These are %d. Choose up to %d at once.", n, maxPeople))
+	return invalid(fmt.Sprintf("You chose %d people. Choose up to %d at once.", n, maxPeople))
 }
 
 func (h *handler) whoHas(v *view, email string) (User, bool) {
@@ -148,7 +148,7 @@ func (h *handler) add(w http.ResponseWriter, r *http.Request) {
 func newPeople(all []NewUser) ([]people.NewPerson, error) {
 	switch {
 	case len(all) == 0:
-		return nil, invalid("Type an email address.")
+		return nil, invalid("Enter an email address.")
 	case len(all) > maxPeople:
 		return nil, tooMany(len(all))
 	}
@@ -158,11 +158,11 @@ func newPeople(all []NewUser) ([]people.NewPerson, error) {
 		email := strings.ToLower(strings.TrimSpace(u.Email))
 		switch {
 		case !people.IsAddress(email) || len(email) > maxEmail:
-			return nil, invalid(fmt.Sprintf("Not a whole email address: %s.", email))
+			return nil, invalid(fmt.Sprintf("This is not a valid email address: %s.", email))
 		case utf8.RuneCountInString(u.FirstName) > maxName:
-			return nil, invalid(fmt.Sprintf("The first name has more than %d letters.", maxName))
+			return nil, invalid(fmt.Sprintf("The first name has more than %d characters.", maxName))
 		case utf8.RuneCountInString(u.LastName) > maxName:
-			return nil, invalid(fmt.Sprintf("The last name has more than %d letters.", maxName))
+			return nil, invalid(fmt.Sprintf("The last name has more than %d characters.", maxName))
 		}
 		if !seen[email] {
 			seen[email] = true
@@ -209,7 +209,7 @@ func (c Change) edit(by string) (people.Edit, error) {
 	case len(c.People) > maxPeople:
 		return people.Edit{}, tooMany(len(c.People))
 	case len(c.AddPersonas)+len(c.RemovePersonas)+len(c.AddRoles)+len(c.RemoveRoles) == 0 && c.NoAccess == nil:
-		return people.Edit{}, invalid("Say what to change.")
+		return people.Edit{}, invalid("Choose what to change.")
 	}
 	return people.Edit{
 		People: c.People, Add: c.AddPersonas, Remove: c.RemovePersonas, AddRoles: c.AddRoles, RemoveRoles: c.RemoveRoles, NoAccess: c.NoAccess, By: by,

@@ -31,7 +31,7 @@ func (s *Service) AddPeople(ctx context.Context, all []NewPerson, personas []str
 	for _, p := range all {
 		address, ok := validAddress(p.Email)
 		if !ok {
-			return Adding{}, &RefusalError{Code: RefusedNotAnAddress, Message: fmt.Sprintf("Not a whole email address: %s.", p.Email)}
+			return Adding{}, &RefusalError{Code: RefusedNotAnAddress, Message: fmt.Sprintf("This is not a valid email address: %s.", p.Email)}
 		}
 		clean = append(clean, NewPerson{
 			Email: address, FirstName: user.SanitizeName(p.FirstName), LastName: user.SanitizeName(p.LastName), Personas: names, By: by,

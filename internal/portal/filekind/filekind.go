@@ -34,7 +34,7 @@ const (
 )
 
 var groupLabels = map[string]string{
-	Pictures: "Pictures", Documents: "Documents", Tables: "Tables", Media: "Video and sound", Else: "Everything else",
+	Pictures: "Images", Documents: "Documents", Tables: "Tables", Media: "Video and audio", Else: "Other",
 }
 
 // other is the kind of a type no kind names.
@@ -48,12 +48,12 @@ var kinds = []Kind{
 	{"book", "Excel workbook", Tables, []string{contenttype.XLSX, contenttype.XLSM, contenttype.ODS, "application/vnd.ms-excel"}},
 	{"parquet", "Data file (Parquet)", Tables, []string{contenttype.Parquet}},
 	{"ndjson", "Records (NDJSON)", Tables, []string{contenttype.NDJSON}},
-	{"doc", "Text page (Markdown)", Documents, []string{contenttype.Markdown}},
+	{"doc", "Markdown", Documents, []string{contenttype.Markdown}},
 	{"pdf", "PDF", Documents, []string{contenttype.PDF}},
 	{"word", "Word document", Documents, []string{contenttype.DOCX, contenttype.ODT, "application/msword"}},
 	{"slides", "Presentation", Documents, []string{contenttype.PPTX, contenttype.ODP, "application/vnd.ms-powerpoint"}},
-	{"svg", "Drawing (SVG)", Pictures, []string{contenttype.SVG}},
-	{"picture", "Picture", Pictures, []string{"image/"}},
+	{"svg", "Image (SVG)", Pictures, []string{contenttype.SVG}},
+	{"picture", "Image", Pictures, []string{"image/"}},
 	{"chart", "Chart", Pictures, []string{contenttype.VegaLite}},
 	{"diagram", "Diagram", Pictures, []string{contenttype.D2, contenttype.Graphviz}},
 	{"board", "Whiteboard (Excalidraw)", Pictures, []string{contenttype.Excalidraw}},
@@ -71,21 +71,20 @@ func SQL(column string) string { return sqlOf(column, func(k Kind) string { retu
 // GroupSQL is the expression naming the wider kind of the type in column.
 func GroupSQL(column string) string { return sqlOf(column, func(k Kind) string { return k.Group }) }
 
+// sqlOf compares the types of their own first and the families after them,
+// which is the order of kinds: a list works it out for each of its rows.
 func sqlOf(column string, name func(Kind) string) string {
-	var b strings.Builder
-	_, _ = b.WriteString("(SELECT CASE")
+	var types, families strings.Builder
 	for _, k := range kinds {
 		for _, t := range k.types {
 			if strings.HasSuffix(t, "/") {
-				_, _ = b.WriteString(" WHEN starts_with(t, '" + t + "')")
+				_, _ = families.WriteString(" WHEN starts_with(lower(" + column + "), '" + t + "') THEN '" + name(k) + "'")
 			} else {
-				_, _ = b.WriteString(" WHEN t = '" + t + "'")
+				_, _ = types.WriteString(" WHEN '" + t + "' THEN '" + name(k) + "'")
 			}
-			_, _ = b.WriteString(" THEN '" + name(k) + "'")
 		}
 	}
-	_, _ = b.WriteString(" ELSE '" + other + "' END FROM (SELECT split_part(lower(" + column + "), ';', 1) AS t) type)")
-	return b.String()
+	return "(CASE split_part(lower(" + column + "), ';', 1)" + types.String() + " ELSE CASE" + families.String() + " ELSE '" + other + "' END END)"
 }
 
 // Of is the kind of a content type, as SQL names it.

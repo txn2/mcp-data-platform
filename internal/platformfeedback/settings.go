@@ -84,7 +84,7 @@ func (s Settings) validate(knownPersona func(string) bool, channels func([]strin
 	if _, err := (&notification.RoutingInput{People: &r.People, Personas: &r.Personas, Channels: &r.Channels}).Apply(notification.Routing{}); err != nil {
 		return &InvalidError{Msg: "recipients: " + err.Error()}
 	}
-	if err := allKnown(r.Personas, knownPersona, "The persona %s was deleted, so nobody is told through it. Take it out and save again."); err != nil {
+	if err := allKnown(r.Personas, knownPersona, "The persona %s has been deleted. Remove it and save again."); err != nil {
 		return err
 	}
 	err := channels(r.Channels)

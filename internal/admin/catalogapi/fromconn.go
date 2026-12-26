@@ -43,17 +43,17 @@ func (h *handler) fromConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(text) == "" {
-		httpjson.WriteError(w, http.StatusNotFound, "This connection has no old description.")
+		httpjson.WriteError(w, http.StatusNotFound, "This connection has no earlier API description.")
 		return
 	}
 	spec := apicatalog.SpecEntry{SpecName: oldSpecName, Content: text, SourceKind: apicatalog.SourceInline, SpecFormat: apicatalog.FormatOpenAPI}
 	if err := prepareSpec(&spec); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The old description cannot be used: "+err.Error())
+		httpjson.WriteError(w, http.StatusBadRequest, "The earlier API description cannot be used: "+err.Error())
 		return
 	}
 	made, err := h.makeFrom(r, name, spec)
 	if errors.Is(err, apicatalog.ErrConflict) {
-		httpjson.WriteError(w, http.StatusConflict, "There are already catalogs with the name of this connection. Use one of them.")
+		httpjson.WriteError(w, http.StatusConflict, "A catalog with the name of this connection already exists. Use that catalog.")
 		return
 	}
 	if err != nil {
@@ -89,5 +89,5 @@ func (h *handler) makeFrom(r *http.Request, name string, spec apicatalog.SpecEnt
 
 func (*handler) notMade(w http.ResponseWriter, r *http.Request, err error) {
 	slog.WarnContext(r.Context(), "making a catalog of an old description failed", logKeyError, logsan.SanitizeForLog(err.Error()))
-	httpjson.WriteError(w, http.StatusInternalServerError, "The catalog could not be made. Try again.")
+	httpjson.WriteError(w, http.StatusInternalServerError, "The catalog could not be created. Try again.")
 }

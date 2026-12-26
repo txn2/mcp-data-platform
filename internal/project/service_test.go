@@ -115,7 +115,7 @@ func TestProjects_DepthAndCycles(t *testing.T) {
 	assert.ErrorContains(t, err, "3 levels deep", "a fourth level is refused")
 
 	_, err = svc.Update(ctx, priya, a.ID, Patch{Parent: &c.ID})
-	assert.ErrorContains(t, err, "under itself or one of its own sub-projects")
+	assert.ErrorContains(t, err, "under itself or one of its sub-projects")
 
 	other, _ := svc.Create(ctx, priya, CreateInput{Name: "Other"})
 	_, err = svc.Update(ctx, priya, b.ID, Patch{Parent: &other.ID})
@@ -129,8 +129,8 @@ func TestProjects_LastLeadAndExternal(t *testing.T) {
 	svc, _, _ := fixture()
 	p, _ := svc.Create(ctx, priya, CreateInput{Name: "P"})
 	_, err := svc.SetMember(ctx, priya, p.ID, MemberInput{Email: "priya@example.com", Role: RoleMember}, nil)
-	assert.ErrorContains(t, err, "last named Lead")
-	assert.ErrorContains(t, svc.RemoveMember(ctx, priya, p.ID, "priya@example.com", ""), "last named Lead")
+	assert.ErrorContains(t, err, "is the only Lead of")
+	assert.ErrorContains(t, svc.RemoveMember(ctx, priya, p.ID, "priya@example.com", ""), "is the only Lead of")
 	_, err = svc.SetMember(ctx, priya, p.ID, MemberInput{Email: "guest@client.example", Role: RoleViewer}, func(string) bool { return true })
 	assert.ErrorContains(t, err, "external persona")
 	_, err = svc.SetMember(ctx, priya, p.ID, MemberInput{Email: "x@example.com", Persona: "web-team", Role: RoleViewer}, nil)

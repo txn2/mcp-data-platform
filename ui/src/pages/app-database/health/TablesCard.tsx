@@ -30,8 +30,8 @@ const COLUMNS: (Sort & { label: string; number?: boolean })[] = [
   { key: "size", label: "Size", number: true, dir: "desc" },
   { key: "rows", label: "Rows", number: true, dir: "desc" },
   { key: "dead", label: "Dead rows", number: true, dir: "desc" },
-  { key: "vacuumed", label: "Cleaned up", dir: "asc" },
-  { key: "analyzed", label: "Counted for planning", dir: "asc" },
+  { key: "vacuumed", label: "Last vacuum", dir: "asc" },
+  { key: "analyzed", label: "Last analyze", dir: "asc" },
 ];
 
 const later = (a?: string, b?: string) => (a && b ? (a > b ? a : b) : (a ?? b));
@@ -49,7 +49,7 @@ function PhoneRows({ rows }: { rows: TableStats[] }) {
         <li key={nameOf(t)} className="grid gap-0.5 border-b py-2 last:border-b-0">
           <span className="font-mono text-code font-semibold wrap-anywhere">{nameOf(t)}</span>
           <span>{formatBytes(t.size_bytes)}, {sayCount(t.row_estimate)} {t.row_estimate === 1 ? "row" : "rows"}, <Dead share={t.dead_ratio} /> dead</span>
-          <span className="text-xs text-muted-foreground">Cleaned up: <At at={cleaned(t)} />. Counted: <At at={counted(t)} /></span>
+          <span className="text-xs text-muted-foreground">Vacuum: <At at={cleaned(t)} />. Analyze: <At at={counted(t)} /></span>
         </li>
       ))}
     </ul>
@@ -105,7 +105,7 @@ function Tools({ state, set, phone, count }: Look & { count: number }) {
 }
 
 function Rows({ rows, state, set, phone }: Look & { rows: TableStats[] }) {
-  if (rows.length === 0) return <p>No table matches. <Button variant="link" size="text" onClick={() => set({ q: "" })}>Clear the search</Button></p>;
+  if (rows.length === 0) return <p>No tables match. <Button variant="link" size="text" onClick={() => set({ q: "" })}>Clear search</Button></p>;
   if (phone) return <PhoneRows rows={rows} />;
   return <WideRows rows={rows} sort={state.sort ?? COLUMNS[1]!} onSort={({ key, dir }) => set({ sort: { key, dir } })} />;
 }
@@ -118,15 +118,15 @@ export function TablesCard({ name }: { name: string }) {
   const look: Look = { state, phone: useIsMobile(), set: (change) => setState((s) => ({ ...s, ...change })) };
   const { rows, total, load, all: count = 0 } = list;
   if (load === "loading") return <Part title="Tables"><Loading /></Part>;
-  if (load === "failed") return <Part title="Tables"><NotLoaded small what="The tables" onRetry={list.onAgain} /></Part>;
-  if (count === 0) return <Part title="Tables"><p>There are no tables yet. They are made by migrations.</p></Part>;
+  if (load === "failed") return <Part title="Tables"><NotLoaded small what="Tables" onRetry={list.onAgain} /></Part>;
+  if (count === 0) return <Part title="Tables"><p>No tables yet. Tables are created by migrations.</p></Part>;
   const every = total > MOST ? `Show the first ${MOST}` : `Show all ${sayCount(total)}`;
   return (
     <Part title={withCount("Tables", count)}>
       <Tools {...look} count={count} />
       <Rows {...look} rows={rows} />
       {total > FEW && <Button variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setAll(!all)}>{all ? "Show fewer" : every}</Button>}
-      <p className="text-xs text-muted-foreground">Dead rows were changed or deleted and still take room. The database cleans them up by itself. Counted for planning is when it last looked at what the table holds, to find the fastest way for a query.</p>
+      <p className="text-xs text-muted-foreground">Dead rows are changed or deleted rows that still use disk space. The database removes them automatically (vacuum). Analyze updates the statistics that the database uses to plan queries.</p>
     </Part>
   );
 }

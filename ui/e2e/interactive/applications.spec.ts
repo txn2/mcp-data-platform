@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { fitsPhone } from "./helpers/access";
 import { authenticate } from "../screenshots/helpers/auth";
 
 // The list of applications, their parts and their releases (#3366, #3373,
@@ -27,16 +28,37 @@ test("an address from before still opens what it named", async ({ page }) => {
   await expect(page).toHaveURL(/applications\?f\.attention=yes$/);
 });
 
+test("opens on its flow: an item says what it is linked to and opens its own flow", async ({ page }) => {
+  await open(page, "/app-shop");
+  await expect(page.getByRole("tab", { name: "Flow" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Show it" }).click();
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(details).toContainText("No source");
+  await details.getByRole("button", { name: "Daily sales report" }).click();
+  await expect(details.getByRole("region", { name: "Reads" })).toContainText("refunds");
+  await details.getByRole("button", { name: "Open flow" }).click();
+  await expect(page).toHaveURL(/\/automations\/script-001$/);
+});
+
+test("the flow is a list on a phone, and an older address of it still opens", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "/app-shop/diagram?version=14");
+  const automations = page.getByRole("list", { name: "Automations" });
+  await expect(automations).toContainText("Every day at 7:00 AM");
+  await expect(page.getByRole("combobox", { name: "Version shown" })).toContainText("Release 14");
+  await fitsPhone(page);
+});
+
 test("a part is named, never shown by its id, and removed only after a question", async ({ page }) => {
   await open(page, "/app-shop/parts");
   await expect(page.getByText("Daily sales report")).toBeVisible();
   await expect(page.getByText("Sales dashboard")).toBeVisible();
   expect(await page.getByRole("main").innerText()).not.toMatch(UUID);
-  await page.getByRole("button", { name: "More for Order intake API" }).click();
+  await page.getByRole("button", { name: "More actions for Order intake API" }).click();
   await page.getByRole("menuitem", { name: "Remove from the application…" }).click();
   const asked = page.getByRole("dialog");
   await expect(asked).toContainText("The automation is kept.");
-  await asked.getByRole("button", { name: "Keep it" }).click();
+  await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("link", { name: "Order intake API" })).toBeVisible();
 });
 
@@ -45,7 +67,7 @@ test("two parts are added by name, and one of another application cannot be", as
   await page.getByRole("button", { name: "Add parts…" }).click();
   const box = page.getByRole("combobox", { name: /^Parts/ });
   await box.fill("shift");
-  await expect(page.getByRole("option", { name: /Shift reminders/ })).toContainText("Used by the application shift-planner");
+  await expect(page.getByRole("option", { name: /Shift reminders/ })).toContainText("In the application shift-planner");
   await box.fill("plan deliveries");
   await page.getByRole("option", { name: /Plan deliveries/ }).click();
   await box.fill("count returned");

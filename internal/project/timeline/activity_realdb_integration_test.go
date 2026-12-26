@@ -85,8 +85,8 @@ func TestLinesAreSentencesRealDB(t *testing.T) {
 	work := asked(t, s, dana, Ask{Kinds: []string{KindWork}})
 	assert.Equal(t, []string{
 		"closed OPS-41 Order the tills as done", "moved OPS-41 Order the tills to To Do", "closed OPS-41 Order the tills",
-		"said that OPS-41 Order the tills belongs with Open the store", "gave OPS-41 Order the tills to  priya@example.com",
-		"moved the day of OPS-41 Order the tills from December 11 2026-12-11 to December 18 2026-12-18",
+		"moved OPS-41 Order the tills to the epic Open the store", "assigned OPS-41 Order the tills to  priya@example.com",
+		"changed the due date of OPS-41 Order the tills from December 11 2026-12-11 to December 18 2026-12-18",
 	}, sentences(work))
 	assert.Equal(t, Sum{Changes: 6}, work.Sum)
 	assert.Equal(t, 6, work.Total)
@@ -94,16 +94,16 @@ func TestLinesAreSentencesRealDB(t *testing.T) {
 
 	all := sentences(asked(t, s, dana, Ask{Limit: 500}))
 	for _, want := range []string{
-		"created the project", "added  priya@example.com to the team as a Viewer", "added acme-preview to the project",
+		"created the project", "added  priya@example.com to the team as Viewer", "added acme-preview to the project",
 		"released acme-preview, release 13 to dev", "rolled acme-preview on prod back to release 13", "released version 22 of booking",
-		"rolled booking on prod back to version 21", "saved version 3 of Logo options", "marked Logo options as final", "changed Booking flow",
-		"went back to version 1 of holidays.md", "saved version 2 of weekly-summary",
+		"rolled booking on prod back to version 21", "saved version 3 of Logo options", "marked Logo options as final", "edited Booking flow",
+		"restored version 1 of holidays.md", "saved version 2 of weekly-summary",
 	} {
 		assert.Contains(t, all, want)
 	}
 	assert.NotContains(t, all, "uploaded Thrown away")
-	assert.NotContains(t, all, "changed the description")
-	assert.Contains(t, sentences(asked(t, s, dana, Ask{Limit: 500, IncludeSubProjects: true})), "changed the description")
+	assert.NotContains(t, all, "edited the description")
+	assert.Contains(t, sentences(asked(t, s, dana, Ask{Limit: 500, IncludeSubProjects: true})), "edited the description")
 }
 
 // TestThePagesOfAProjectAreInItsHistoryRealDB (#3323): a move, a delete and an
@@ -121,7 +121,7 @@ func TestThePagesOfAProjectAreInItsHistoryRealDB(t *testing.T) {
 		require.NoError(t, err)
 	}
 	pages := asked(t, s, dana, Ask{Kinds: []string{project.KindKnowledgePage}, What: []string{"knowledge_page:gone", "knowledge_page:state"}})
-	assert.Equal(t, []string{"brought back the page since removed for good", "deleted the page Old prices", "moved the page Keys to another place in Knowledge"}, sentences(pages))
+	assert.Equal(t, []string{"restored the page that no longer exists", "deleted the page Old prices", "moved the page Keys to another place in Knowledge"}, sentences(pages))
 	old, err := s.List(context.Background(), project.Actor{Email: dana}, Query{Project: "prj_a", Zone: time.UTC, To: at(20, 0, 0), Actions: []string{"page_moved", "page_deleted"}})
 	require.NoError(t, err)
 	require.Len(t, old.Entries, 2)
@@ -227,7 +227,15 @@ func TestTableAndFiltersCountTheSameRealDB(t *testing.T) {
 			}
 		}
 	}
-	_, err := s.Table(ctx, project.Actor{Email: nobody}, Ask{}.of("prj_a"))
+	// A range with nothing in it offers nothing, as empty lists: the page reads
+	// each of them (#3627).
+	none, err := s.Offer(ctx, project.Actor{Email: dana}, Ask{From: at(30, 0, 0), To: at(30, 1, 0)}.of("prj_a"))
+	require.NoError(t, err)
+	assert.NotNil(t, none.Kinds)
+	assert.NotNil(t, none.What)
+	assert.NotNil(t, none.People)
+
+	_, err = s.Table(ctx, project.Actor{Email: nobody}, Ask{}.of("prj_a"))
 	require.ErrorIs(t, err, project.ErrNotFound)
 
 	late, err := s.Offer(ctx, project.Actor{Email: dana}, Ask{From: at(18, 0, 0)}.of("prj_a"))

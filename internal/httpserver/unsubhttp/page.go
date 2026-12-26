@@ -56,9 +56,9 @@ func (h *UnsubscribeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.PostFormValue("List-Unsubscribe") == "One-Click":
 		h.oneClick(w, r, email, ok, category)
 	case !ok:
-		pageframe.Show(w, http.StatusBadRequest, h.Site, pageframe.Card{Heading: "This link is not complete", Lines: []pageframe.Line{
-			pageframe.Say("Your email program may have cut it. Open the link in the email again, or copy all of it."),
-			pageframe.Say("Nothing was changed."),
+		pageframe.Show(w, http.StatusBadRequest, h.Site, pageframe.Card{Heading: "This link is incomplete", Lines: []pageframe.Line{
+			pageframe.Say("Your email program may have shortened it. Open the link in the email again, or copy the complete address."),
+			pageframe.Say("Your settings were not changed."),
 		}})
 	case r.Method == http.MethodPost:
 		h.press(w, r, email, category)
@@ -139,17 +139,17 @@ func (h *UnsubscribeHandler) press(w http.ResponseWriter, r *http.Request, email
 
 // words is a category as a sentence says it.
 var words = map[string]string{
-	notification.CategoryShare:          "things that people share with you",
-	notification.CategoryComment:        "feedback on your things",
-	notification.CategoryMention:        "places where someone mentions you",
-	notification.CategoryApproval:       "requests that wait for your answer",
+	notification.CategoryShare:          "items shared with you",
+	notification.CategoryComment:        "feedback on your items",
+	notification.CategoryMention:        "mentions of you",
+	notification.CategoryApproval:       "requests waiting for your approval",
 	notification.CategoryAlert:          "alerts",
 	notification.CategoryScriptRun:      "your automations",
 	notification.CategoryConnectionAuth: "connections that need you to sign in again",
-	notification.CategoryReviewQueue:    "knowledge that waits for review",
-	notification.CategoryVerification:   "pages that you should check again",
+	notification.CategoryReviewQueue:    "insights waiting for review",
+	notification.CategoryVerification:   "content due for verification",
 	notification.CategoryChannel:        "messages in channels",
-	notification.CategoryMessage:        "messages that people send you",
+	notification.CategoryMessage:        "messages sent to you",
 }
 
 // page writes the cards for one address and one link.
@@ -181,7 +181,7 @@ func (h *UnsubscribeHandler) page(r *http.Request, email, category string) *page
 
 const (
 	// turnOn is the button that brings back what was stopped.
-	turnOn = "Turn them on again"
+	turnOn = "Turn on again"
 	// fullStop ends a sentence that is put together.
 	fullStop = "."
 )
@@ -205,13 +205,13 @@ func (p *page) first(act, label string) pageframe.Action {
 // Inbox, and is not told about one.
 func (p *page) inbox() string {
 	if p.account {
-		return " They still arrive in your Inbox in " + p.site.Name() + fullStop
+		return " You will still receive these notifications in your Inbox in " + p.site.Name() + fullStop
 	}
-	return " Links that people sent you keep working."
+	return " Links that were sent to you remain valid."
 }
 
 func (p *page) inboxAll() string {
-	return "Everything still arrives in your Inbox in " + p.site.Name() + fullStop
+	return "You will still receive all notifications in your Inbox in " + p.site.Name() + fullStop
 }
 
 // settings names where every kind is chosen, to someone who can open it.
@@ -219,7 +219,7 @@ func (p *page) settings() []pageframe.Line {
 	if !p.account {
 		return nil
 	}
-	return []pageframe.Line{pageframe.Say("You can choose each kind in ", pageframe.Link("Settings, Notifications", p.site.Portal+"settings"), ", after signing in.")}
+	return []pageframe.Line{pageframe.Say("Sign in to change each type of email in ", pageframe.Link("Settings, Notifications", p.site.Portal+"settings"), ".")}
 }
 
 func (p *page) home() []pageframe.Action {
@@ -237,15 +237,15 @@ func (p *page) ask() pageframe.Card {
 		}
 		return pageframe.Card{
 			Heading: "Stop all emails?", Lines: []pageframe.Line{pageframe.Say("For ", p.me, fullStop+tail)},
-			Actions: []pageframe.Action{p.first(actAll, "Stop all emails"), p.button(actDay, "One email a day instead")}, More: p.settings(),
+			Actions: []pageframe.Action{p.first(actAll, "Stop all emails"), p.button(actDay, "Send one daily email instead")}, More: p.settings(),
 		}
 	}
 	c := pageframe.Card{
 		Heading: "Stop emails about " + p.about + "?", Lines: []pageframe.Line{pageframe.Say("For ", p.me, fullStop+p.inbox())},
-		Actions: []pageframe.Action{p.first(actOne, "Stop these emails"), p.button(actDay, "One email a day instead"), p.button(actAll, "Stop all emails")},
+		Actions: []pageframe.Action{p.first(actOne, "Stop these emails"), p.button(actDay, "Send one daily email instead"), p.button(actAll, "Stop all emails")},
 	}
 	if p.category == notification.CategoryApproval {
-		c.Lines = append(c.Lines, pageframe.Say("Someone may be waiting for your answer. You will not be reminded by email."))
+		c.Lines = append(c.Lines, pageframe.Say("Someone may be waiting for your decision. You will not receive reminders by email."))
 	}
 	return c
 }
@@ -253,14 +253,14 @@ func (p *page) ask() pageframe.Card {
 func (p *page) isDaily() pageframe.Card {
 	c := p.ask()
 	if p.all {
-		line := pageframe.Say(p.me, " gets one email a day now.")
+		line := pageframe.Say(p.me, " receives one daily email.")
 		if p.account {
-			line = pageframe.Say(p.me, " gets one email a day now. "+p.inboxAll())
+			line = pageframe.Say(p.me, " receives one daily email. "+p.inboxAll())
 		}
 		c.Lines, c.Actions, c.More = []pageframe.Line{line}, c.Actions[:1], nil
 		return c
 	}
-	c.Lines = []pageframe.Line{pageframe.Say(p.me, " gets them in one email a day now."+p.inbox())}
+	c.Lines = []pageframe.Line{pageframe.Say(p.me, " receives these notifications in one daily email."+p.inbox())}
 	c.Actions = []pageframe.Action{c.Actions[0], c.Actions[2]}
 	return c
 }
@@ -268,20 +268,20 @@ func (p *page) isDaily() pageframe.Card {
 // keep is what comes although every email is off.
 func (p *page) keep() string {
 	if p.account {
-		return ", except: when an administrator changes how you sign in, a link you ask for yourself, and reports sent to a list that you are on."
+		return ", except account security emails, links you request yourself and reports sent to a distribution list that includes you."
 	}
-	return ", except a link you ask for yourself, and reports sent to a list that you are on."
+	return ", except links you request yourself and reports sent to a distribution list that includes you."
 }
 
 func (p *page) off() pageframe.Card {
 	if p.all {
 		return pageframe.Card{
-			Heading: "All emails are off already", Lines: []pageframe.Line{pageframe.Say(p.me, " gets no emails from "+p.site.Name()+p.keep())},
+			Heading: "All emails are already turned off", Lines: []pageframe.Line{pageframe.Say(p.me, " does not receive emails from "+p.site.Name()+p.keep())},
 			Actions: []pageframe.Action{p.first(actBack, turnOn)}, More: p.settings(),
 		}
 	}
 	return pageframe.Card{
-		Heading: "These emails are off already", Lines: []pageframe.Line{pageframe.Say(p.me, " gets no emails about "+p.about+fullStop+p.inbox())},
+		Heading: "These emails are already turned off", Lines: []pageframe.Line{pageframe.Say(p.me, " does not receive emails about "+p.about+fullStop+p.inbox())},
 		Actions: []pageframe.Action{p.first(actBack, turnOn), p.button(actAll, "Stop all other emails too")}, More: p.settings(),
 	}
 }
@@ -294,40 +294,40 @@ func (p *page) done(act, category string) pageframe.Card {
 			break
 		}
 		return pageframe.Card{
-			Heading: "These emails are off", Lines: []pageframe.Line{pageframe.Say(p.me, " gets no more emails about "+p.about+fullStop+p.inbox())},
+			Heading: "These emails are turned off", Lines: []pageframe.Line{pageframe.Say(p.me, " will no longer receive emails about "+p.about+fullStop+p.inbox())},
 			Actions: []pageframe.Action{p.button(actBack, turnOn), p.button(actAll, "Stop all other emails too")}, More: p.settings(),
 		}
 	case actDay:
-		what, stopAll := p.about, p.button(actOne, "Stop them completely")
+		what, stopAll := p.about, p.button(actOne, "Stop these emails")
 		if p.all {
-			what, stopAll = "everything", p.button(actAll, "Stop them completely")
+			what, stopAll = "everything", p.button(actAll, "Stop these emails")
 		}
 		return pageframe.Card{
-			Heading: "One email a day",
+			Heading: "Daily email turned on",
 			Lines: []pageframe.Line{
-				pageframe.Say(p.me, " now gets "+what+" in one email a day, at about "+p.daily+fullStop),
-				pageframe.Say("On a day with nothing new, no email comes."),
+				pageframe.Say(p.me, " will receive "+what+" in one daily email at about "+p.daily+fullStop),
+				pageframe.Say("No email is sent on days without updates."),
 			},
 			Actions: []pageframe.Action{p.button(actUndo, "Undo"), stopAll},
 		}
 	case actUndo:
 		return pageframe.Card{
-			Heading: "Changed back", Lines: []pageframe.Line{pageframe.Say(p.me, " gets the same emails as before.")},
+			Heading: "Previous settings restored", Lines: []pageframe.Line{pageframe.Say(p.me, " receives the same emails as before.")},
 			Actions: p.home(), More: []pageframe.Line{pageframe.Say("You can close this page.")},
 		}
 	case actBack:
 		also := fullStop
 		if p.fromAll && category != "" {
-			also = ", also those about " + p.about + fullStop
+			also = ", including emails about " + p.about + fullStop
 		}
 		return pageframe.Card{
-			Heading: "Emails are on again", Lines: []pageframe.Line{pageframe.Say(p.me, " gets the same emails as before"+also)},
-			Actions: append([]pageframe.Action{{Label: "Stop them after all", Href: p.self}}, p.home()...),
+			Heading: "Emails are turned on", Lines: []pageframe.Line{pageframe.Say(p.me, " receives the same emails as before"+also)},
+			Actions: append([]pageframe.Action{{Label: "Stop emails", Href: p.self}}, p.home()...),
 		}
 	}
 	p.fromAll = true
 	c := pageframe.Card{
-		Heading: "All emails are off", Lines: []pageframe.Line{pageframe.Say(p.me, " gets no more emails from "+p.site.Name()+p.keep())},
+		Heading: "All emails are turned off", Lines: []pageframe.Line{pageframe.Say(p.me, " will no longer receive emails from "+p.site.Name()+p.keep())},
 		Actions: []pageframe.Action{p.button(actBack, turnOn)},
 	}
 	if p.account {
@@ -339,13 +339,13 @@ func (p *page) done(act, category string) pageframe.Card {
 // lost is a press that could not be saved, with the same press to try again.
 func (p *page) lost(act string) pageframe.Card {
 	c := pageframe.Card{
-		Heading: "This could not be saved",
-		Lines:   []pageframe.Line{pageframe.Say("Nothing was changed, so the emails still come."), pageframe.Say("Try again in a few minutes.")},
+		Heading: "Your settings could not be saved",
+		Lines:   []pageframe.Line{pageframe.Say("The emails have not been turned off."), pageframe.Say("Try again in a few minutes.")},
 		Actions: []pageframe.Action{p.first(act, "Try again"), {Label: "Go back", Href: p.self}},
 		More:    []pageframe.Line{p.site.FaultLine(p.fault)},
 	}
 	if act == actBack || act == actUndo {
-		c.Heading, c.Lines[0] = "The emails could not be turned on", pageframe.Say("Nothing was changed.")
+		c.Heading, c.Lines[0] = "The emails could not be turned on", pageframe.Say("Your settings were not changed.")
 	}
 	return c
 }

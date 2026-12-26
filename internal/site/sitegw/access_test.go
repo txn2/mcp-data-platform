@@ -287,7 +287,7 @@ func TestAccess_TheSignInPageCarriesTheAddressEscaped(t *testing.T) {
 	rec := ah.send(http.MethodPost, testOwnHost, `/a?x="><script>alert(1)</script>`)
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 	body := rec.Body.String()
-	assert.Contains(t, body, "What you just sent was not saved,")
+	assert.Contains(t, body, "Your entries were not saved")
 	assert.Contains(t, body, testOwnHost)
 	assert.Contains(t, body, `href="/_signin?path=`, "a link, which form-action does not govern")
 	assert.NotContains(t, body, "<form", "the only form on this page was blocked in Chromium")
@@ -390,9 +390,9 @@ func TestAccess_WhoMayOpen(t *testing.T) {
 		{name: "someone else", viewer: viewerOf(strangerAddr), wantStatus: http.StatusForbidden, wantText: strangerAddr},
 		{name: "someone external with no grant on an internal site", viewer: epform.Viewer{UserID: "e", Email: strangerAddr, Persona: personaExt}, internal: true, wantStatus: http.StatusForbidden, wantText: "Ask the person who sent you the link"},
 		{name: "an empty email claiming nothing", viewer: epform.Viewer{UserID: "x", Persona: personaUser}, wantStatus: http.StatusForbidden},
-		{name: "the owner's address, not verified", viewer: epform.Viewer{UserID: "o", Email: ownerMail, Stated: ownerMail, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not confirmed that this address is yours"},
-		{name: "a grant's address, not verified", viewer: epform.Viewer{UserID: "v", Email: viewerAddr, Stated: viewerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not confirmed that this address is yours"},
-		{name: "someone else, not verified, reads the same", viewer: epform.Viewer{UserID: "s", Email: strangerAddr, Stated: strangerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not confirmed that this address is yours"},
+		{name: "the owner's address, not verified", viewer: epform.Viewer{UserID: "o", Email: ownerMail, Stated: ownerMail, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not verified this address"},
+		{name: "a grant's address, not verified", viewer: epform.Viewer{UserID: "v", Email: viewerAddr, Stated: viewerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not verified this address"},
+		{name: "someone else, not verified, reads the same", viewer: epform.Viewer{UserID: "s", Email: strangerAddr, Stated: strangerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not verified this address"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

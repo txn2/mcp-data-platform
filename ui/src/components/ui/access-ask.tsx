@@ -55,8 +55,8 @@ export function AccessAsk(props: AccessAskProps) {
   return (
     <div ref={box} tabIndex={-1} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-2.5 text-left wrap-anywhere outline-none">
       <p role="status" className="font-semibold empty:hidden">
-        {looking === "same" && "Looked just now: no change."}
-        {looking === "unknown" && "Could not look. Try again."}
+        {looking === "same" && "You still do not have access."}
+        {looking === "unknown" && "The status could not be loaded. Try again."}
       </p>
       {sent ? <Sent {...props} sent={sent} /> : asking === "limit" ? <Limit>{children}</Limit> : <Ask {...props} />}
     </div>
@@ -68,38 +68,38 @@ const Ways = ({ children }: { children: React.ReactNode }) => <div className="fl
 function Limit({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <Note tone="warn"><b>You asked for this three times today.</b> You can ask again tomorrow.</Note>
+      <Note tone="warn"><b>You have reached the limit of three requests per day.</b> You can ask again tomorrow.</Note>
       <Ways>{children}</Ways>
     </>
   );
 }
 
-const FOR_WHAT: Record<Wanted, string> = { viewer: ", to look at it", editor: ", to change it" };
+const FOR_WHAT: Record<Wanted, string> = { viewer: ", to view", editor: ", to edit" };
 
 function Sent({ reader, chooses, sent, looking, onLook, onTakeBack, takingBack = false }: AccessAskProps & { sent: NonNullable<AccessAskProps["sent"]> }) {
   return (
     <>
       <Note>
-        <b>You asked {sayWhen(sent.at)}{chooses && sent.wanted && FOR_WHAT[sent.wanted]}.</b> {reader ? `${reader} was` : "The administrators were"} told. The answer comes to your Inbox, and by email if you have that on.
-        {sent.until && ` Without one, the request ends ${sayWhen(sent.until)}, and you can ask again.`}
+        <b>Requested {sayWhen(sent.at)}{chooses && sent.wanted && FOR_WHAT[sent.wanted]}.</b> {reader ? `${reader} was` : "The administrators were"} notified. You will receive the answer in your Inbox and by email.
+        {sent.until && ` The request expires ${sayWhen(sent.until)}.`}
         {sent.message && <div className="mt-2 whitespace-pre-wrap">You wrote: “{sent.message}”</div>}
       </Note>
       <Ways>
-        <Button type="button" variant="outline" busy={looking === "busy" && "Looking…"} onClick={onLook}>Look again</Button>
-        <Button type="button" variant="ghost" busy={takingBack && "Taking it back…"} onClick={onTakeBack}>Take it back</Button>
+        <Button type="button" variant="outline" busy={looking === "busy" && "Checking…"} onClick={onLook}>Check again</Button>
+        <Button type="button" variant="ghost" busy={takingBack && "Withdrawing…"} onClick={onTakeBack}>Withdraw request</Button>
       </Ways>
     </>
   );
 }
 
 function Last({ how, by, at, reason }: NonNullable<AccessAskProps["last"]>) {
-  if (how === "expired") return <Note><b>Your last request ended without an answer</b> {sayWhen(at)}. You can ask again.</Note>;
-  return <Note tone="warn"><b>{by ? `${by} declined` : "It was declined"} {sayWhen(at)}.</b> {reason && `“${reason}” `}You can ask again.</Note>;
+  if (how === "expired") return <Note><b>Your last request expired without an answer</b> {sayWhen(at)}. You can ask again.</Note>;
+  return <Note tone="warn"><b>{by ? `${by} declined` : "The request was declined"} {sayWhen(at)}.</b> {reason && `“${reason}” `}You can ask again.</Note>;
 }
 
-const WANTS = [{ value: "viewer", label: "To look at it" }, { value: "editor", label: "To change it too" }] as const;
+const WANTS = [{ value: "viewer", label: "To view" }, { value: "editor", label: "To edit" }] as const;
 
-const askWord = (asking: AskState, more: boolean) => (asking === "failed" ? "Try again" : more ? "Send the request" : "Ask for access");
+const askWord = (asking: AskState, more: boolean) => (asking === "failed" ? "Try again" : more ? "Send request" : "Request access");
 
 function Ask({ chooses, wanted, onWanted, last, asking, onAsk, more = false, children, ...text }: AccessAskProps) {
   const busy = asking === "busy";
@@ -107,11 +107,11 @@ function Ask({ chooses, wanted, onWanted, last, asking, onAsk, more = false, chi
     <>
       {last && <Last {...last} />}
       <Form className="w-full gap-3" onSubmit={() => { if (!busy) onAsk(); }}>
-        {chooses && <RadioField label="What do you need?" options={[...WANTS]} value={wanted} onChange={onWanted} />}
+        {chooses && <RadioField label="Access" options={[...WANTS]} value={wanted} onChange={onWanted} />}
         <Message {...text} more={more} />
-        {asking === "failed" && <Note tone="error"><b>It was not sent.</b> Your text is still here.</Note>}
+        {asking === "failed" && <Note tone="error"><b>The request could not be sent.</b> Your text is kept.</Note>}
         <Ways>
-          <Button type="submit" busy={busy && "Asking…"}>{askWord(asking, more)}</Button>
+          <Button type="submit" busy={busy && "Sending…"}>{askWord(asking, more)}</Button>
           {children}
         </Ways>
       </Form>
@@ -122,10 +122,10 @@ function Ask({ chooses, wanted, onWanted, last, asking, onAsk, more = false, chi
 function Message({ reader, more, message, onMessage }: Pick<AccessAskProps, "reader" | "more" | "message" | "onMessage">) {
   return (
     <TextAreaField
-      label={more ? "What do you need, and for what?" : "Why do you need access?"}
-      help={reader ? `${reader} reads it. For example: “For the meeting on Monday.”` : "The administrators read it. Name your team and what you want to do."}
+      label="Reason"
+      help={reader ? `Shown to ${reader === "The owner" ? "the owner" : reader}. For example: “For the meeting on Monday.”` : "Shown to administrators. Include your team and what you want to do."}
       required={more}
-      missing="Say what you need."
+      missing="Enter a reason."
       max={LONGEST}
       value={message}
       onChange={onMessage}

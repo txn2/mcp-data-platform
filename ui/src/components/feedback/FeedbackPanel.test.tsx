@@ -41,7 +41,7 @@ describe("FeedbackPanel", () => {
     const sheet = { size: "default" as const, setSize: vi.fn() };
     render(<FeedbackPanel target={target} canModerate={false} onClose={vi.fn()} sheet={sheet} />);
     expect(screen.getByTestId("sheet-handle")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Make the feedback sheet bigger" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Expand feedback" })).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("open thread t1"));
     expect(screen.getByText("thread t1 on the sheet")).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe("FeedbackPanel", () => {
   it("beside the page: no handle, and the way back from a thread is the list", () => {
     render(<FeedbackPanel target={target} canModerate={false} onClose={vi.fn()} />);
     expect(screen.queryByTestId("sheet-handle")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Make the feedback sheet bigger" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Expand feedback" })).toBeNull();
     fireEvent.click(screen.getByText("open thread t1"));
     expect(screen.getByText("thread t1 in the column")).toBeInTheDocument();
     fireEvent.click(screen.getByText("back"));

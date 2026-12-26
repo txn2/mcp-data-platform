@@ -34,8 +34,8 @@ export function Told({ text, values, as = "read" }: { text: string; values: Prom
     <>
       {as === "read"
         ? <Suspense fallback={<Loading />}><MarkdownRenderer bare content={shown} values={values.map((v) => v.name)} /></Suspense>
-        : <pre tabIndex={0} aria-label="Text of the prompt" className="font-mono text-code whitespace-pre-wrap wrap-anywhere outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{shown}</pre>}
-      {long && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show the whole text"}</Button>}
+        : <pre tabIndex={0} aria-label="Prompt text" className="font-mono text-code whitespace-pre-wrap wrap-anywhere outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{shown}</pre>}
+      {long && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show full text"}</Button>}
     </>
   );
 }
@@ -44,11 +44,11 @@ export function Told({ text, values, as = "read" }: { text: string; values: Prom
 export function TextCard({ prompt }: { prompt: PromptDetail }) {
   const [as, setAs] = useState<As>("read");
   return (
-    <SectionCard title="What the assistant is told">
+    <SectionCard title="Prompt text">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedControl label="How the text is shown" value={as} onChange={setAs} options={[{ value: "read", label: "Formatted", text: "Formatted" }, { value: "written", label: "As written", text: "As written" }]} />
-          <Button type="button" variant="link" className="px-1" onClick={() => copyText(prompt.content, "The text")}><Copy aria-hidden />Copy the text</Button>
+          <SegmentedControl label="Display" value={as} onChange={setAs} options={[{ value: "read", label: "Formatted", text: "Formatted" }, { value: "written", label: "Plain text", text: "Plain text" }]} />
+          <Button type="button" variant="link" className="px-1" onClick={() => copyText(prompt.content, "The text")}><Copy aria-hidden />Copy text</Button>
         </div>
         <Told text={prompt.content} values={prompt.arguments} as={as} />
       </div>

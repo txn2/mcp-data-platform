@@ -4,7 +4,7 @@ An application often needs a credential it cannot know ahead of time: the API
 key a person pastes into a "connect your GitHub account" form, a token for
 their Stripe account, an authenticator seed. The application's script stores it
 with `platform.secret_put`, and from then on writes `{{secret:...}}` in the
-requests that need it. Nobody reads the value back: not the script, not the
+requests that need it. The value cannot be read back: not the script, not the
 application's owner, not an administrator.
 
 ```mermaid

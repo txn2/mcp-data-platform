@@ -22,14 +22,14 @@ test("an identifier is copied whole, and a refusal is said", async ({ page, cont
   await page.reload();
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("refused")); });
   await page.getByRole("button", { name: /ast_01jf…rhce/ }).click();
-  await expect(page.getByText("It could not be copied. It is selected, so copy it yourself.")).toBeVisible();
+  await expect(page.getByText("The text could not be copied automatically. It is selected, so you can copy it manually.")).toBeVisible();
   expect(await page.evaluate(() => getSelection()?.toString())).toBe("ast_01jf8q2m7x4kv9tn3b6wz5rhce");
 });
 
 test("what the words mean lists the words of the page", async ({ page }) => {
   await page.goto("/portal/gallery/values");
-  await page.getByRole("button", { name: "What the words mean" }).click();
-  await expect(page.getByRole("dialog").getByText("It finished, but part of it did not work.")).toBeVisible();
+  await page.getByRole("button", { name: "Status meanings" }).click();
+  await expect(page.getByRole("dialog").getByText("Finished, but some parts failed.")).toBeVisible();
 });
 
 test("a failed load counts the tries and keeps the details one press away", async ({ page }) => {
@@ -39,7 +39,7 @@ test("a failed load counts the tries and keeps the details one press away", asyn
   await failed.getByText("Details for support").first().click();
   await expect(failed.getByText("502 Bad Gateway")).toBeVisible();
   await failed.getByRole("button", { name: "Try again" }).click();
-  await expect(failed.getByText("We tried twice.")).toBeVisible();
+  await expect(failed.getByText("Tried twice.")).toBeVisible();
 });
 
 test("a slow load says so, then offers to wait or not", async ({ page }) => {
@@ -51,5 +51,5 @@ test("a slow load says so, then offers to wait or not", async ({ page }) => {
   await page.clock.runFor(4_500);
   await expect(loading.getByText("Still loading…")).toBeVisible();
   await page.clock.runFor(11_000);
-  await expect(loading.getByText("This takes much longer than usual.")).toBeVisible();
+  await expect(loading.getByText("This is taking longer than expected.")).toBeVisible();
 });

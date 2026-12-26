@@ -54,7 +54,7 @@ func Schedule(spec, timezone string) string {
 	}
 	switch s := parsed.(type) {
 	case cron.ConstantDelaySchedule:
-		return every(s.Delay) + ", counted from when it was saved"
+		return every(s.Delay) + ", starting when it was saved"
 	case *cron.SpecSchedule:
 		if s.Location != time.Local {
 			zone = s.Location // the expression names its own

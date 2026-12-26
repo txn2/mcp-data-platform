@@ -15,7 +15,7 @@ interface Props {
   onClose: () => void;
 }
 
-const NOT_SENT = { title: "Throw away your changes?", text: "It has not been sent to Knowledge." };
+const NOT_SENT = { title: "Discard your changes?", text: "It has not been sent to Knowledge." };
 
 /**
  * CaptureInsightPanel sends what was learned in a thread to the Knowledge
@@ -43,14 +43,14 @@ export function CaptureInsightPanel({ threadId, text: start, onClose }: Props) {
         if (check.ok && !capture.isPending) capture.mutate({ threadId, content: text }, { onSuccess: onClose });
       }}
     >
-      <label htmlFor={ids} className="font-semibold">What was learned?</label>
-      <p className="text-xs text-muted-foreground">A reviewer checks it before assistants can use it. This thread is set to Resolved, and links to it once it is accepted.</p>
+      <label htmlFor={ids} className="font-semibold">Insight</label>
+      <p className="text-xs text-muted-foreground">A reviewer has to accept the insight before assistants use it. This thread is set to Resolved.</p>
       <Textarea ref={box} id={ids} rows={4} disabled={capture.isPending} aria-invalid={!check.ok || undefined} aria-describedby={`${ids}-said`} className="max-h-80 resize-y" value={text} onChange={(e) => setText(e.target.value)} />
       <div id={`${ids}-said`} className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
         <span className={cn(!check.ok && "text-destructive")}>{check.hint}</span>
         <span className="tabular-nums">{check.count}</span>
       </div>
-      {capture.isError && <p role="alert" className="text-destructive">It was not sent: {whyNot(capture.error)} Your text is still here.</p>}
+      {capture.isError && <p role="alert" className="text-destructive">The insight could not be sent: {whyNot(capture.error)} Your text is kept.</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!check.ok} busy={capture.isPending && "Sending…"}>Send to Knowledge</Button>
         <Button type="button" variant="outline" disabled={capture.isPending} onClick={() => leave(onClose)}>Cancel</Button>

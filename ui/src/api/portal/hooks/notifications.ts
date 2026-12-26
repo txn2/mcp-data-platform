@@ -112,7 +112,7 @@ export function useReadAll() {
     mutationFn: () => apiFetch<{ marked: number; undo?: UndoTicket }>("/notifications/read-all", { method: "POST" }),
     onSuccess: ({ marked, undo }) => {
       noticesChanged(qc);
-      toastWithUndo(`${plural(marked, "notification")} marked as read`, undo && (() => undoChange(undo)), () => noticesChanged(qc), "They are not read again");
+      toastWithUndo(`${plural(marked, "notification")} marked as read`, undo && (() => undoChange(undo)), () => noticesChanged(qc), "Marked as unread");
     },
   });
 }

@@ -14,8 +14,8 @@ import { Group } from "../fields";
 import { SecretOf } from "../SecretOf";
 
 const USUAL: PickItem[] = [
-  ["X-Client-Id", "Who calls"], ["X-Api-Version", "The version of the API"], ["Accept-Language", "The language of the answers"],
-  ["X-Tenant-Id", "The part of the other system"], ["User-Agent", "The name of the program"],
+  ["X-Client-Id", "Client ID"], ["X-Api-Version", "API version"], ["Accept-Language", "Response language"],
+  ["X-Tenant-Id", "Tenant"], ["User-Agent", "Name of the client program"],
 ].map(([name = "", detail]) => ({ id: name, name, detail, icon: FileText }));
 
 /** The headers that signing in sets by itself. */
@@ -28,13 +28,13 @@ function signInHeaders({ way, config }: Pick<Editor, "way" | "config">): string[
 /** Why a header cannot be set here, or "". */
 export function wrongHeaderName(name: string, editor: Pick<Editor, "way" | "config">): string {
   const lower = name.toLowerCase();
-  if (lower === "authorization") return "Authorization is set by “Signs in with”.";
-  if (signInHeaders(editor).some((h) => h.toLowerCase() === lower)) return "This header is set by “Signs in with”.";
-  return SET_AT_EACH_REQUEST.test(name) ? `${name} is set by the portal at each request.` : "";
+  if (lower === "authorization") return "Authorization is set by the authentication method.";
+  if (signInHeaders(editor).some((h) => h.toLowerCase() === lower)) return "This header is set by the authentication method.";
+  return SET_AT_EACH_REQUEST.test(name) ? `${name} is set automatically.` : "";
 }
 
 const headersOf = (editor: Editor) => (editor.config.static_headers ?? {}) as Headers;
-const typed = (text: string): PickItem | null => (/^[\w.-]+$/.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "Typed", icon: FileText } : null);
+const typed = (text: string): PickItem | null => (/^[\w.-]+$/.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "Entered", icon: FileText } : null);
 
 /** One header whose value is entered here. */
 function OpenHeader({ name, onRemove }: { name: string; onRemove: () => void }) {
@@ -44,10 +44,10 @@ function OpenHeader({ name, onRemove }: { name: string; onRemove: () => void }) 
     <li className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-md border bg-background p-3">
       <div className="flex items-center justify-between gap-2">
         <code className="min-w-0 font-mono text-code font-semibold wrap-anywhere">{name}</code>
-        <Button type="button" variant="outline" aria-label={`Remove the header ${name}`} onClick={onRemove}>Remove</Button>
+        <Button type="button" variant="outline" aria-label={`Remove header ${name}`} onClick={onRemove}>Remove</Button>
       </div>
       {wrong && <p role="alert" className="text-xs text-destructive">{wrong}</p>}
-      <SecretOf k={`static_headers.${name}`} label={`Value of ${name}`} required missing="Type the value, or remove the header." check={() => wrong} />
+      <SecretOf k={`static_headers.${name}`} label={`Value of ${name}`} required missing="Enter a value, or remove the header." check={() => wrong} />
     </li>
   );
 }
@@ -56,10 +56,10 @@ function SavedHeader({ name, value, onChange, onRemove }: { name: string; value:
   const secret = storedSecret(value);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-3 py-2">
-      <div className="min-w-0 flex-1 wrap-anywhere"><code className="font-mono text-code">{name}</code> <span className="text-xs text-muted-foreground">{secret ? `From the stored secret ${secret}` : "The value is stored"}</span></div>
+      <div className="min-w-0 flex-1 wrap-anywhere"><code className="font-mono text-code">{name}</code> <span className="text-xs text-muted-foreground">{secret ? `From the secret ${secret}` : "Value stored"}</span></div>
       <div className="flex gap-2">
-        <Button type="button" variant="outline" aria-label={`Change the header ${name}`} onClick={onChange}>Change</Button>
-        <Button type="button" variant="outline" aria-label={`Remove the header ${name}`} onClick={onRemove}>Remove</Button>
+        <Button type="button" variant="outline" aria-label={`Edit header ${name}`} onClick={onChange}>Edit</Button>
+        <Button type="button" variant="outline" aria-label={`Remove header ${name}`} onClick={onRemove}>Remove</Button>
       </div>
     </li>
   );
@@ -71,17 +71,17 @@ function NewHeader({ onName, onCancel }: { onName: (name: string) => void; onCan
   const [refused, setRefused] = useState("");
   const choose = (name: string | null) => {
     if (!name) return;
-    const why = taken.includes(name.toLowerCase()) ? "This header is there already." : wrongHeaderName(name, editor);
+    const why = taken.includes(name.toLowerCase()) ? "This header already exists." : wrongHeaderName(name, editor);
     setRefused(why);
     if (!why) onName(name);
   };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md border bg-background p-3">
       <PickOneField
-        label="Name of the header" required missing="Choose or type the name of the header." value={null} onChange={choose} error={refused}
-        source={{ word: ["header", "headers"], placeholder: "Choose or type a name", items: USUAL, accept: typed, oneWord: true, hint: "Or type the name that the other system asks for" }}
+        label="Header name" required missing="Choose or enter a header name." value={null} onChange={choose} error={refused}
+        source={{ word: ["header", "headers"], placeholder: "Choose or enter a name", items: USUAL, accept: typed, oneWord: true, hint: "You can also enter another name" }}
       />
-      <Button type="button" variant="link" className="justify-self-start px-0" onClick={onCancel}>Do not add a header</Button>
+      <Button type="button" variant="link" className="justify-self-start px-0" onClick={onCancel}>Cancel</Button>
     </div>
   );
 }
@@ -97,13 +97,13 @@ export function HeaderFields() {
   const put = (next: Headers) => set({ static_headers: Object.keys(next).length ? next : undefined });
   const remove = (name: string) => {
     put(without(headers, [name]) as Headers);
-    toast({ text: `The header ${name} is removed. It is gone after you save.`, undo: () => put(headers) });
+    toast({ text: `The header ${name} was removed. It is deleted when you save.`, undo: () => put(headers) });
   };
   // A stored value goes only to the address it was saved for: after a change of the address it is asked for again.
   const isOpen = (name: string) => open.includes(name) || (headers[name] === HIDDEN ? again(`static_headers.${name}`) !== "" : headers[name] !== ((start.static_headers ?? {}) as Headers)[name]);
   return (
-    <Group title="Headers for every request">
-      {names.length === 0 && !adding && <p className="text-muted-foreground">None. Some systems ask for a header with a client number or a version.</p>}
+    <Group title="Additional headers">
+      {names.length === 0 && !adding && <p className="text-muted-foreground">None. Some systems require a header, for example for a client number or a version.</p>}
       {names.length > 0 && (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
           {names.map((name) => isOpen(name)
@@ -113,7 +113,7 @@ export function HeaderFields() {
       )}
       {adding
         ? <NewHeader onCancel={() => setAdding(false)} onName={(name) => { put({ ...headers, [name]: "" }); setOpen([...open, name]); setAdding(false); }} />
-        : <Button type="button" variant="outline" className="justify-self-start" onClick={() => setAdding(true)}><Plus aria-hidden />Add a header</Button>}
+        : <Button type="button" variant="outline" className="justify-self-start" onClick={() => setAdding(true)}><Plus aria-hidden />Add header</Button>}
     </Group>
   );
 }

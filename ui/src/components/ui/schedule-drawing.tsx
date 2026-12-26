@@ -128,9 +128,9 @@ function Starts({ lanes, span, place }: Pick<LanesProps, "lanes" | "span" | "pla
   return (
     <div className={COLUMNS}>
       <span className="text-xs text-muted-foreground">
-        Starts {span.days > 1 ? "every 6 hours" : "each hour"}{most > 0 && `, ${most} at most`}{lanes.some((l) => l.allDay) && ", without those that run all day"}
+        Starts {span.days > 1 ? "every 6 hours" : "each hour"}{most > 0 && `, ${most} at most`}{lanes.some((l) => l.allDay) && ", excluding those that run all day"}
       </span>
-      <div role="img" aria-label={`Most in one ${stretch}: ${most}`} className="flex h-9 items-end gap-px border-b">
+      <div role="img" aria-label={`Maximum per ${stretch}: ${most}`} className="flex h-9 items-end gap-px border-b">
         {counts.map((n, i) => <span key={i} title={String(n)} className="min-w-0 flex-1 rounded-t-[1px] bg-muted-foreground" style={{ height: percent(n / Math.max(1, most)) }} />)}
       </div>
     </div>
@@ -139,7 +139,7 @@ function Starts({ lanes, span, place }: Pick<LanesProps, "lanes" | "span" | "pla
 
 const KEY: [RunState, string][] = [
   ["done", "Done"], ["failed", "Failed"], ["missed", "Did not run"], ["running", "Running"],
-  ["late", "Has not started yet"], ["planned", "Planned"], ["off", "Paused"],
+  ["late", "Not started yet"], ["planned", "Planned"], ["off", "Paused"],
 ];
 
 /** What the marks on screen mean. */

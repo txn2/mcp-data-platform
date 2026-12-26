@@ -19,10 +19,10 @@ export function useOnTop(site: Site) {
   return {
     base,
     clashed: by !== null,
-    note: by !== null && <Note tone="warn" title={<><PersonName email={by} /> published release {sayCount(base)} while this window was open.</>}>Press the button again to save your change on top of it, as release {sayCount(base + 1)}.</Note>,
+    note: by !== null && <Note tone="warn" title={<><PersonName email={by} /> published release {sayCount(base)} while this window was open.</>}>Try again to save your change as release {sayCount(base + 1)}.</Note>,
     onError: (e: unknown) => {
       const other = changedSince(e);
-      if (other) void newest().then((n) => { setBase(n); setBy(other.by ?? "Somebody"); });
+      if (other) void newest().then((n) => { setBase(n); setBy(other.by ?? "Someone"); });
       else setBy(null);
     },
   };

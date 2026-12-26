@@ -26,9 +26,9 @@ func TestPortalSetExclusive_SavesTheSetting(t *testing.T) {
 		want runexclusive.Mode
 		msg  string
 	}{
-		{`{"exclusive":true}`, runexclusive.Refuse, "A run cannot start while another run of this script is pending or running."},
-		{`{"exclusive":false}`, runexclusive.Off, "Runs of this script may overlap."},
-		{`{"exclusive":"queue"}`, runexclusive.Queue, "waits its turn"},
+		{`{"exclusive":true}`, runexclusive.Refuse, "A run cannot start while another run is pending or running."},
+		{`{"exclusive":false}`, runexclusive.Off, "Runs of this automation can overlap."},
+		{`{"exclusive":"queue"}`, runexclusive.Queue, "New runs wait until the current run is finished."},
 	} {
 		store := newEditStore()
 		rec := servePortalRequest(t, editDeps(store, carol), http.MethodPut, exclusivePath, tc.body)

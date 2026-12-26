@@ -6,15 +6,15 @@ import { sayCount } from "@/lib/values";
 import type { WritingState } from "./useWriting";
 import { bytesOf, kilobytes, WORDS } from "./words";
 
-const MOVE = "Put long rules on a Knowledge page and link to it here with “Link”.";
+const MOVE = "Move long rules to a Knowledge page and link to it with “Link”.";
 
 function Length({ name, value, over, max }: { name: TextName; value: string; over: number; max: number }) {
-  if (over > 0) return <Note tone="error" title={`Take out ${kilobytes(over)}.`}>This is {kilobytes(bytesOf(value))}, and {kilobytes(max)} is the most. {MOVE}</Note>;
+  if (over > 0) return <Note tone="error" title={`Shorten the text by ${kilobytes(over)}.`}>The text has {kilobytes(bytesOf(value))}. The maximum is {kilobytes(max)}. {MOVE}</Note>;
   const words = countWords(value);
   if (words <= WORDS[name].longFrom) return null;
   return (
-    <Note title={`This is long: ${sayCount(words)} words.`}>
-      {name === "description" ? "Two to five sentences are enough here. Rules belong in “Agent instructions”." : `Every assistant reads all of it in every conversation. Under ${sayCount(WORDS[name].longFrom)} words is best. ${MOVE}`}
+    <Note title={`This text is long: ${sayCount(words)} words.`}>
+      {name === "description" ? "Two to five sentences are enough. Add rules under “Agent instructions”." : `Assistants load the full text in every conversation. Recommended: less than ${sayCount(WORDS[name].longFrom)} words. ${MOVE}`}
     </Note>
   );
 }
@@ -24,10 +24,10 @@ const Tool = ({ children }: { children: string }) => <code className="font-mono 
 function Unknown({ tools }: { tools: UnknownTool[] }) {
   if (tools.length === 0) return null;
   return (
-    <Note tone="warn" title={tools.length === 1 ? "A tool in this text does not exist" : "Some tools in this text do not exist"}>
+    <Note tone="warn" title={tools.length === 1 ? "This text contains a tool that does not exist" : "This text contains tools that do not exist"}>
       <ul className="grid gap-1">
         {tools.map(({ name, use }) => (
-          <li key={name}>{use ? <><Tool>{name}</Tool> does not exist any more. Use <Tool>{use}</Tool>.</> : <><Tool>{name}</Tool> is not a tool of this platform. Correct the name, or take it out.</>}</li>
+          <li key={name}>{use ? <><Tool>{name}</Tool> no longer exists. Use <Tool>{use}</Tool>.</> : <><Tool>{name}</Tool> is not a tool of this platform. Correct the name, or remove it.</>}</li>
         ))}
       </ul>
     </Note>

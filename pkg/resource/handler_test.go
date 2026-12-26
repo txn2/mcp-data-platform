@@ -1642,7 +1642,7 @@ func TestHandleGetContent_S3Error(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "did not answer") {
+	if !strings.Contains(rec.Body.String(), "did not respond") {
 		t.Errorf("body does not say what happened: %q", rec.Body.String())
 	}
 }

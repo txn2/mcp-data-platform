@@ -16,13 +16,13 @@ Click a collection to open it: its introduction, and its assets in their section
 
 ![Collection Viewer](../images/screenshots/light/user-collection-view-light.webp#only-light)![Collection Viewer](../images/screenshots/dark/user-collection-view-dark.webp#only-dark)
 
-**Edit** opens the editor: the name, the introduction in Markdown, the size of the pictures, and the sections with their assets. Assets and sections are moved by dragging, with the keyboard, or from their menus.
+**Edit** opens the editor: the name, the introduction in Markdown, the preview size, and the sections with their assets. Assets and sections are moved by dragging, with the keyboard, or from their menus.
 
 ![Collection editor](../images/screenshots/light/user-collection-edit-light.webp#only-light)![Collection editor](../images/screenshots/dark/user-collection-edit-dark.webp#only-dark)
 
 The editor saves the name, description, sections and thumbnail size in one request, all of it or none of it (#3552): `PUT /api/v1/portal/collections/{id}` takes `name`, `description`, `config` and `sections`, a part left out is unchanged, and `sections` replaces every section. A save that fails says nothing was stored and keeps your changes in the editor, so saving again finishes it. When somebody else saved the collection meanwhile, nothing is stored until you choose **Save my version** or their version. Leaving with unsaved changes, by a link, Back or closing the tab, asks first, and **Discard changes** can be undone.
 
-Deleting a collection moves it to [Trash](home.md), where it can be restored for 30 days. The assets in it stay in Assets.
+Deleting a collection moves it to [Trash](home.md), where it can be restored for 30 days. The assets in it are not deleted.
 
 What you may do with a collection depends on your access (see [Sharing Collections](#sharing-collections)): what you may not do is not offered.
 

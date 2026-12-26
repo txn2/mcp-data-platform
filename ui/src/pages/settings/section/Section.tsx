@@ -32,7 +32,7 @@ export function Beside({ title, failed, children }: { title: string; /** What co
   return (
     <Card role="region" aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-2.5 p-3 md:p-4">
       <h2 className="font-semibold">{title}</h2>
-      {failed ? <p>This could not be read. The settings work all the same.</p> : children}
+      {failed ? <p>This information could not be loaded. You can still change the settings.</p> : children}
     </Card>
   );
 }

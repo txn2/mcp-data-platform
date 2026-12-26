@@ -58,7 +58,7 @@ function Lost({ known, onNavigate }: { known?: Site; onNavigate: Navigate }) {
   return (
     <Bare onNavigate={onNavigate}>
       {known
-        ? <Say icon={Lock} title={`You can no longer open ${known.name}`} actions={go}>It is not shared with you any more. The owner, <PersonName email={known.owner_email} />, can share it again.</Say>
+        ? <Say icon={Lock} title={`You no longer have access to ${known.name}`} actions={go}>The site is no longer shared with you. Contact the owner, <PersonName email={known.owner_email} />, for access.</Say>
         : <Say title="Site not found" actions={go}>The site was deleted, or the link is incomplete.</Say>}
     </Bare>
   );

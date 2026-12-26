@@ -3,7 +3,7 @@ import { RequestPage } from "@/pages/approvals/RequestPage";
 import { APPLICATION_ROUTE } from "@/lib/portalRoutes";
 import { ApplicationPage } from "./ApplicationPage";
 import { ApplicationsPage } from "./ApplicationsPage";
-import type { Navigate, Tab } from "./words";
+import { tabAt, type Navigate } from "./words";
 
 /** The pages of applications (#2411), and the requests that wait for a person's approval (#2494). */
 export function ApplicationRoutes({ route, currentPath, onNavigate }: { route: string; currentPath: string; onNavigate: Navigate }) {
@@ -15,5 +15,5 @@ export function ApplicationRoutes({ route, currentPath, onNavigate }: { route: s
   const [, app, tab] = APPLICATION_ROUTE.exec(route) ?? [];
   if (!app) return null;
   // Another application starts afresh; another tab of the same one does not.
-  return <ApplicationPage key={app} app={decodeURIComponent(app)} tab={(tab ?? "overview") as Tab} currentPath={currentPath} onNavigate={onNavigate} />;
+  return <ApplicationPage key={app} app={decodeURIComponent(app)} tab={tabAt(tab)} currentPath={currentPath} onNavigate={onNavigate} />;
 }

@@ -18,10 +18,10 @@ const versionOf = (p: PromptDetail) => (p.request?.kind === "text" ? (p.request.
 
 function sayDone({ prompt: p, approve }: Answer): string {
   const name = quoted(titleOf(p));
-  if (!approve) return `The request for ${name} is refused`;
+  if (!approve) return `The request for ${name} was declined`;
   const stopped = sayStopped(p);
-  if (p.request?.kind === "text") return stopped ? `The new text of ${name} is approved. ${stopped}` : `The new text of ${name} is in use`;
-  return `${name} is in the library${stopped && `. ${stopped}`}`;
+  if (p.request?.kind === "text") return stopped ? `The new text of ${name} was approved. ${stopped}` : `The new text of ${name} is in use`;
+  return `${name} was added to the library${stopped && `. ${stopped}`}`;
 }
 
 /**
@@ -42,7 +42,7 @@ export function useDeciding(onDone: (id: string) => boolean) {
   const [since, setSince] = useState<ChangedSince | null>(null);
   const readNames = useReadNames();
   const decide = useChangePrompt(({ prompt, approve, reason }: Answer) => decidePrompt(prompt.id, { approve, reason, version: versionOf(prompt) }, prompt.base_version));
-  const finish = (id: string, said: string) => toast({ text: `${said}. ${onDone(id) ? "This is the next request." : "No more requests in this list."}` });
+  const finish = (id: string, said: string) => toast({ text: `${said}. ${onDone(id) ? "Showing the next request." : "No more requests."}` });
   const answer = async (a: Answer) => {
     setFailed("");
     setSince(null);
@@ -55,8 +55,8 @@ export function useDeciding(onDone: (id: string) => boolean) {
       const first = decidedFirst(error);
       if (changed || !first) throw error;
       const by = first.by ?? "";
-      const who = (await readNames(by ? [by] : []))[by.toLowerCase()] ?? (by || "Somebody");
-      finish(a.prompt.id, `${who} ${first.approved ? "approved" : "refused"} ${quoted(titleOf(a.prompt))} a moment ago, before you${a.reason ? ". Your reason was not sent" : ""}`);
+      const who = (await readNames(by ? [by] : []))[by.toLowerCase()] ?? (by || "Someone");
+      finish(a.prompt.id, `${who} ${first.approved ? "approved" : "declined"} ${quoted(titleOf(a.prompt))} before you${a.reason ? ". Your reason was not sent" : ""}`);
     }
   };
   return {

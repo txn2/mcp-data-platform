@@ -242,7 +242,7 @@ func TestACallThatDoesNotGoOut(t *testing.T) {
 	}{
 		"held":     {answers(refused("approval_required", "Held.")), TryAnswer{Outcome: outcomeHeld, Message: "Held.", Hint: "Ask.", Approval: "apr-7"}},
 		"refused":  {answers(refused("authorization_denied", "Not yours.")), TryAnswer{Outcome: outcomeRefused, Message: "Not yours.", Hint: "Ask."}},
-		"silent":   {answers(&mcp.CallToolResult{IsError: true}), TryAnswer{Outcome: outcomeFailed, Message: "The service did not answer."}},
+		"silent":   {answers(&mcp.CallToolResult{IsError: true}), TryAnswer{Outcome: outcomeFailed, Message: "The service did not respond."}},
 		"no tools": {mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil), TryAnswer{Outcome: outcomeFailed, Message: "The call was not made. Try again."}},
 	} {
 		api := pagesOf(t, "http://127.0.0.1:1")

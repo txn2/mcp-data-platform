@@ -14,8 +14,8 @@ const language = (text: string, { format }: ApiDescription) => {
 export function DescriptionText({ catalog, description, onClose }: { catalog: OneCatalog; description: ApiDescription; onClose: () => void }) {
   const text = useDescriptionText(catalog.id, description.name);
   return (
-    <Sheet open wide title={description.title} about="The text of this API description" onClose={onClose} dirty={false} footer={<Button type="button" onClick={onClose}>Close</Button>}>
-      <Loaded from={text} what="The text">{({ content }) => <CodeBlock title="Text" language={language(content, description)} text={content} none="It has no text." />}</Loaded>
+    <Sheet open wide title={description.title} about="Source of this API description" onClose={onClose} dirty={false} footer={<Button type="button" onClick={onClose}>Close</Button>}>
+      <Loaded from={text} what="The source">{({ content }) => <CodeBlock title="Source" language={language(content, description)} text={content} none="No content." />}</Loaded>
     </Sheet>
   );
 }

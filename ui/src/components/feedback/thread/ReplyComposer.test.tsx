@@ -50,14 +50,14 @@ describe("ReplyComposer (#2532)", () => {
     append.mockImplementation((_input, opts: { onSuccess: () => void }) => opts.onSuccess());
     const closed = { ...thread, status: "resolved" } as Thread;
     const { unmount } = render(<ReplyComposer threadId="t1" thread={closed} mayResolve />);
-    expect(screen.getByText("This is closed. A reply opens it again.")).toBeInTheDocument();
+    expect(screen.getByText("This thread is closed. A reply reopens it.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "still off" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     expect(update).toHaveBeenCalledWith({ id: "t1", status: "open" });
     unmount();
     update.mockReset();
     render(<ReplyComposer threadId="t1" thread={closed} mayResolve={false} />);
-    expect(screen.getByText("This is closed. Your reply is added, and it stays closed.")).toBeInTheDocument();
+    expect(screen.getByText("This thread is closed. Your reply does not reopen it.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "still off" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     expect(update).not.toHaveBeenCalled();

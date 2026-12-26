@@ -28,7 +28,7 @@ const (
 	auditPosts = "posts"
 	maxBody    = 256 << 10
 	// ReasonGone is why a post that is not there was skipped.
-	ReasonGone = "There is no such post."
+	ReasonGone = "This post was not found."
 )
 
 // Args go with the action.
@@ -82,7 +82,7 @@ type was struct {
 func (c *Config) bulk(w http.ResponseWriter, r *http.Request) {
 	var req Request
 	if err := httpjson.DecodeBody(w, r, &req, maxBody); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The request is not readable.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The request is not valid.")
 		return
 	}
 	ch, err := platformfeedback.StatusChange{Status: req.Action, Release: req.Args.Release, Reason: req.Args.Reason}.Checked()
@@ -160,8 +160,8 @@ func (out *Changed) sort(ids []string, before []was, ch platformfeedback.StatusC
 }
 
 var already = map[string]string{
-	platformfeedback.StatusOpen: "It is open already.", platformfeedback.StatusPlanned: "It is planned already.",
-	platformfeedback.StatusDone: "It is shipped in this release already.", platformfeedback.StatusDeclined: "It is declined for this reason already.",
+	platformfeedback.StatusOpen: "The status is already Open.", platformfeedback.StatusPlanned: "The status is already Planned.",
+	platformfeedback.StatusDone: "The post is already marked as shipped in this release.", platformfeedback.StatusDeclined: "The post is already declined for this reason.",
 }
 
 func lock(ctx context.Context, tx *sql.Tx, ids []string) ([]was, error) {
@@ -240,7 +240,7 @@ type TaskRequest struct {
 func (c *Config) task(w http.ResponseWriter, r *http.Request) {
 	var req TaskRequest
 	if err := httpjson.DecodeBody(w, r, &req, maxBody); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The request is not readable.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The request is not valid.")
 		return
 	}
 	id := r.PathValue("id")
@@ -251,7 +251,7 @@ func (c *Config) task(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := done.RowsAffected(); n == 0 {
-		httpjson.WriteError(w, http.StatusNotFound, "There is no such post, or no such task.")
+		httpjson.WriteError(w, http.StatusNotFound, "This post or task was not found.")
 		return
 	}
 	c.Trail.Record(r.Context(), c.Admin(r), "set_platform_feedback_task", map[string]any{"post": id, "task": req.Task}, nil)

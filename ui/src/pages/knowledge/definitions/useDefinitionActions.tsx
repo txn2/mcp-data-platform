@@ -18,27 +18,27 @@ import { isGlossary, quoted, sayInside, sayPlaces, sayTwice, WORDS } from "./wor
 type Asked = { what: "put" | "move" | "delete"; about: Known } | { what: "join"; about: Known; into?: PickItem };
 
 function groupLost({ children, parent_name: up }: Known): string {
-  if (!children) return "Nothing is in it.";
-  return `What is in it stays: ${sayInside(children)} ${children === 1 ? "moves" : "move"} ${up ? `up to ${quoted(up)}` : "to the top"}.`;
+  if (!children) return "This group is empty.";
+  return `Its contents are kept: ${sayInside(children)} ${children === 1 ? "moves" : "move"} to ${up ? quoted(up) : "the top level"}.`;
 }
 
 function tablesLost(about: Known): string {
   const { kind, tables } = about;
-  if (!tables) return "No table is in it.";
-  const [stay, have] = tables === 1 ? ["table stays as it is", "has"] : [`${sayPlaces(about)} stay as they are`, "have"];
-  return `Its ${stay}${kind === "domain" ? `, and ${have} no domain then` : ""}.`;
+  if (!tables) return "No tables are assigned to it.";
+  const [stay, have] = tables === 1 ? ["table is not changed", "has"] : [`${sayPlaces(about)} are not changed`, "have"];
+  return `Its ${stay}${kind === "domain" ? `, but ${have} no domain afterwards` : ""}.`;
 }
 
 function placesLost(about: Known): string {
   const places = sayPlaces(about);
-  return places ? `It is taken off ${places}. The data stays as it is.` : "No table or column has it.";
+  return places ? `It is removed from ${places}. The data is not changed.` : "It is not used on any table or column.";
 }
 
 /** What goes with it, and what stays. */
 function sayLost(about: Known): string {
   if (about.kind === "glossary_node") return groupLost(about);
   const lost = WORDS[about.kind].tables ? tablesLost(about) : placesLost(about);
-  return about.description ? `${lost} Its definition is deleted too.` : lost;
+  return about.description ? `${lost} Its definition is also deleted.` : lost;
 }
 
 function AskedForm({ asked, onJoined, ...form }: { asked: Asked; writing: DefinitionWriting; onClose: () => void; onJoined: (reference: string) => void }) {
@@ -63,11 +63,11 @@ function DeleteQuestion({ about, onClose, onDelete }: { about?: Known; onClose: 
       onOpenChange={onClose}
       title={`Delete ${quoted(about.name)}?`}
       description={about.kind === "glossary_node" && about.children > 0 ? <GroupLost about={about} /> : <p>{sayLost(about)}</p>}
-      confirmLabel={`Delete the ${WORDS[about.kind].one}`}
+      confirmLabel={`Delete ${WORDS[about.kind].one}`}
       busyLabel="Deleting…"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
-      onConfirm={() => orSay(`The ${WORDS[about.kind].one} was not deleted`, () => onDelete(about))}
+      onConfirm={() => orSay(`The ${WORDS[about.kind].one} could not be deleted`, () => onDelete(about))}
     />
   );
 }
@@ -109,11 +109,11 @@ export function useDefinitionMenu(writable: boolean, { ask }: DefinitionActions,
   return (about: Known, edits = true): { actions: Action[][]; destructive: Action[] } => {
     const link: Action = { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(thingPath(about.reference))) };
     if (!writable) return { actions: [[link]], destructive: [] };
-    const out = admin || !about.hidden ? undefined : `It is also on ${plural(about.hidden, "table")} you may not use. An administrator can do this`;
+    const out = admin || !about.hidden ? undefined : `It is also used on ${plural(about.hidden, "table")} you do not have access to. An administrator can do this`;
     const change: (Action | false)[] = [
       edits && { id: "edit", label: "Edit", icon: Pencil, onSelect: () => onEdit(about) },
       isGlossary(about.kind) && { id: "move", label: "Move to another group…", icon: FolderInput, onSelect: () => ask({ what: "move", about }) },
-      about.kind === "tag" && { id: "join", label: "Put together with another tag…", icon: Merge, reason: out, onSelect: () => ask({ what: "join", about }) },
+      about.kind === "tag" && { id: "join", label: "Merge with another tag…", icon: Merge, reason: out, onSelect: () => ask({ what: "join", about }) },
     ];
     return {
       actions: [[link], change.filter((a) => a !== false)].filter((group) => group.length > 0),

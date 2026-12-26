@@ -186,7 +186,7 @@ func reasonOf(err error) string {
 	if errors.As(err, &refusal) || errors.As(err, &missing) || errors.As(err, &amb) || errors.Is(err, workitem.ErrNotAllowed) {
 		return err.Error()
 	}
-	return "it could not be changed; try again"
+	return "the change could not be saved; try again"
 }
 
 // closedBefore handles GET /api/v1/portal/projects/{id}/work-archive/closed-before.

@@ -80,7 +80,7 @@ func silent(w http.ResponseWriter, r *http.Request, what string, err error) {
 		return
 	}
 	logged(r, what, err)
-	httpjson.WriteError(w, http.StatusServiceUnavailable, "The metrics server did not answer. Try again.")
+	httpjson.WriteError(w, http.StatusServiceUnavailable, "The metrics server did not respond. Try again.")
 }
 
 // Activity is the calls of a time.
@@ -168,7 +168,7 @@ func (c *Config) api(w http.ResponseWriter, r *http.Request) {
 	}
 	of := apinumbers.Of{Connection: r.URL.Query().Get("connection"), Endpoint: r.URL.Query().Get("endpoint")}
 	if of.Endpoint != "" && of.Connection == "" {
-		httpjson.WriteError(w, http.StatusBadRequest, "Name the connection of the endpoint.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Choose the connection of the endpoint.")
 		return
 	}
 	out, err := c.APIs.Numbers(r.Context(), p, of)
@@ -178,7 +178,7 @@ func (c *Config) api(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		silent(w, r, what, err)
 	case unknown(out):
-		httpjson.WriteError(w, http.StatusNotFound, "There is no connection with this name.")
+		httpjson.WriteError(w, http.StatusNotFound, "This connection was not found.")
 	default:
 		httpjson.WriteJSON(w, http.StatusOK, Requests{Metrics: on, Numbers: out})
 	}

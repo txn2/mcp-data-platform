@@ -22,8 +22,8 @@ it("asks for a section of the portal, and goes on once it is open", async () => 
   );
   const onOpen = vi.fn();
   renderWithQuery(<AskForAccess target={{ type: "portal", section: "automations" }} onOpen={onOpen} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Ask for access" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Go on" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Request access" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
   expect(asked).toEqual([{ section: "automations" }]);
   expect(onOpen).toHaveBeenCalled();
 });
@@ -38,10 +38,10 @@ it("needs to be told what somebody who is in already wants more of", async () =>
     }),
   );
   renderWithQuery(<AskForAccess target={{ type: "portal" }} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Send the request" }));
-  expect(await screen.findByText("Say what you need.")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Send request" }));
+  expect(await screen.findByText("Enter a reason.")).toBeInTheDocument();
   expect(asked).toEqual([]);
-  fireEvent.change(screen.getByLabelText(/What do you need/), { target: { value: "The sites, to update the store pages." } });
-  fireEvent.click(screen.getByRole("button", { name: "Send the request" }));
+  fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "The sites, to update the store pages." } });
+  fireEvent.click(screen.getByRole("button", { name: "Send request" }));
   await waitFor(() => expect(asked).toEqual([{ message: "The sites, to update the store pages." }]));
 });

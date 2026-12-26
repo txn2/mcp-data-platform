@@ -47,7 +47,7 @@ const items = (choices: FilterChoice[], more?: Partial<PickItem>): PickItem[] =>
 function Facet({ id, label, word, help, icon, draft: { filters }, set, choices, name }: Pick<FieldsProps, "draft" | "set" | "choices"> & { id: string; label: string; word: [string, string]; help?: string; icon?: PickItem["icon"]; name?: (value: string) => string | undefined }) {
   const offered = items(choices(id, name), { icon });
   const value = filters[id] ?? [];
-  const source: PickSource = { word, placeholder: `Search ${word[1]}`, items: offered, whenEmpty: `None of these assets has ${word[0]}s.` };
+  const source: PickSource = { word, placeholder: `Search ${word[1]}`, items: offered, whenEmpty: `No ${word[0]}s found.` };
   return <PickManyField label={label} help={help} source={source} known={value.map((v) => offered.find((o) => o.id === v) ?? { id: v, name: name?.(v) ?? v })} value={value} onChange={(v) => set({ filters: { ...filters, [id]: v } })} />;
 }
 
@@ -56,7 +56,7 @@ const PERIODS = [
   { value: "7d", label: "In the last 7 days" },
   { value: "30d", label: "In the last 30 days" },
   { value: "90d", label: "In the last 90 days" },
-  { value: "own", label: "Choose dates" },
+  { value: "own", label: "Custom range" },
 ];
 
 /** A period, or the first and the last day of one. */
@@ -76,8 +76,8 @@ function Time({ id, label, draft: { filters }, set }: Pick<FieldsProps, "draft" 
       <ListField required label={label} value={now} onChange={choose} options={PERIODS} />
       {own && (
         <div className="grid grid-cols-2 gap-3">
-          <DateField label="First day" value={from} onChange={(v) => put(writeDays(v, to))} />
-          <DateField label="Last day" value={to} onChange={(v) => put(writeDays(from, v))} check={(v) => (v && from && v < from ? "The last day is before the first." : "")} />
+          <DateField label="From" value={from} onChange={(v) => put(writeDays(v, to))} />
+          <DateField label="To" value={to} onChange={(v) => put(writeDays(from, v))} check={(v) => (v && from && v < from ? "The end date is before the start date." : "")} />
           <p className="col-span-2 text-muted-foreground">Both days are included.</p>
         </div>
       )}
@@ -86,7 +86,7 @@ function Time({ id, label, draft: { filters }, set }: Pick<FieldsProps, "draft" 
 }
 
 /** The server names a collection that the reader cannot open by the view alone, and takes that back as it is. */
-const closedCollection = (value: string) => (value.startsWith("view:") ? "A collection you cannot open" : undefined);
+const closedCollection = (value: string) => (value.startsWith("view:") ? "Collection without access" : undefined);
 
 const MORE = ["collection", "project", "created", "updated", "connection", "source"];
 
@@ -100,8 +100,8 @@ function MoreFields(props: FieldsProps) {
       {choices("project").length > 0 && <Facet {...props} id="project" label="Projects" word={["project", "projects"]} />}
       <Time {...props} id="created" label="Created" />
       <Time {...props} id="updated" label="Updated" />
-      <Facet {...props} id="connection" label="Data source" word={["connection", "connections"]} icon={Database} help="Assets made from data on any of these connections." />
-      {(filters.connection?.length || filters.source?.length) ? <Facet {...props} id="source" label="Table or API operation" word={["table", "tables"]} icon={Table2} help="Leave empty to include every table and operation." /> : null}
+      <Facet {...props} id="connection" label="Data source" word={["connection", "connections"]} icon={Database} help="Assets created with data from any of these connections." />
+      {(filters.connection?.length || filters.source?.length) ? <Facet {...props} id="source" label="Table or API operation" word={["table", "tables"]} icon={Table2} help="Leave empty to include all tables and operations." /> : null}
     </>
   );
 }
@@ -112,7 +112,7 @@ const ORDERS = [
   { value: "-updated", label: "Updated, newest first" }, { value: "updated", label: "Updated, oldest first" },
   { value: "-created", label: "Created, newest first" }, { value: "created", label: "Created, oldest first" },
   { value: "name", label: "Name, A to Z" }, { value: "-name", label: "Name, Z to A" },
-  { value: "-size", label: "Size, largest first" }, { value: "owner", label: "Owner, A to Z" }, { value: "kind", label: "Kind, A to Z" },
+  { value: "-size", label: "Size, largest first" }, { value: "owner", label: "Owner, A to Z" }, { value: "kind", label: "Type, A to Z" },
 ];
 const sortText = (sort: ViewDraft["sort"]) => (sort ? `${sort.dir === "desc" ? "-" : ""}${sort.key}` : "-updated");
 const readSort = (text: string): ViewDraft["sort"] => ({ key: text.replace("-", ""), dir: text.startsWith("-") ? "desc" : "asc" });
@@ -127,11 +127,11 @@ function WhichAssets(props: FieldsProps) {
   const tagId = any ? "tag" : "every_tag";
   return (
     <>
-      <SegmentField required label="Whose assets" value={filters.scope?.[0] ?? ""} onChange={(v) => put("scope", v ? [v] : [])} options={SCOPES} />
-      <TextField label="Search for" help="Finds words in the name, description, tags and owner." max={500} value={q} onChange={(v) => set({ q: v })} />
+      <SegmentField required label="Owned by" value={filters.scope?.[0] ?? ""} onChange={(v) => put("scope", v ? [v] : [])} options={SCOPES} />
+      <TextField label="Search text" help="Searches the name, description, tags and owner." max={500} value={q} onChange={(v) => set({ q: v })} />
       <PickManyField label="Tags" help={any ? "Assets that have any of these tags." : "Assets that have all of these tags."} max={50} source={tags} value={filters[tagId] ?? []} onChange={(v) => put(tagId, v)} />
       <Facet {...props} id="owner" label="Owners" word={["owner", "owners"]} help="Assets owned by any of these people." />
-      <Facet {...props} id="kind" label="Kinds" word={["kind", "kinds"]} name={(v) => KIND_WORD[v]} />
+      <Facet {...props} id="kind" label="Types" word={["kind", "kinds"]} name={(v) => KIND_WORD[v]} />
       <ChecksField label="Status" value={(filters.status ?? []) as (typeof STATUSES)[number]["value"][]} onChange={(v) => put("status", v)} options={STATUSES} />
       <CheckField label="Only verified assets" value={Boolean(filters.verified?.length)} onChange={(on) => put("verified", on ? ["yes"] : [])} />
       <MoreFields {...props} />
@@ -147,7 +147,7 @@ function useMatching(draft: ViewDraft) {
   const asked = useDebounced(useMemo(() => asList({ q, filters, sort }), [q, filters, sort]), 250);
   const list = useAssetList(asked);
   const n = list.load === "loading" ? null : list.total;
-  const says = list.load === "failed" ? "How many match is not known now" : n === null ? "Counting…" : n === 0 ? "No asset matches now" : `${plural(n, "asset matches", "assets match")} now`;
+  const says = list.load === "failed" ? "The number of matches is unavailable" : n === null ? "Counting…" : n === 0 ? "No matching assets" : `${plural(n, "asset matches", "assets match")}`;
   return { says, choices: list.choices };
 }
 
@@ -184,7 +184,7 @@ function useKeep({ mode, view, onSaved }: Pick<FormProps, "mode" | "view" | "onS
     const { name, description, layout, list } = view;
     save.mutate({ id: view.id, since: over ? undefined : view.updated_at, ...sent }, {
       onSuccess: (v) => {
-        toast({ text: `View ${quoted(v.name)} saved`, undo: () => { saveView({ id: v.id, name, description, layout, list }).then(onSaved, (e: Error) => toast({ text: `It could not be undone: ${e.message}` })); } });
+        toast({ text: `View ${quoted(v.name)} saved`, undo: () => { saveView({ id: v.id, name, description, layout, list }).then(onSaved, (e: Error) => toast({ text: `The change could not be undone: ${e.message}` })); } });
         onSaved(v);
       },
     });
@@ -197,36 +197,36 @@ function useKeep({ mode, view, onSaved }: Pick<FormProps, "mode" | "view" | "onS
 function Failure({ failed, first, onOver }: { failed: Error; first: ReturnType<typeof changedSince>; onOver: () => void }): ReactNode {
   if (first) {
     return (
-      <Note tone="warn" title={`${first.by || "Somebody else"} changed this view while you were editing.`}>
-        Your changes are still here. Saving replaces theirs.
-        <div><Button type="button" variant="link" className="px-0" onClick={onOver}>Save mine</Button></div>
+      <Note tone="warn" title={`${first.by || "Someone else"} changed this view while you were editing.`}>
+        Your changes are kept. Saving overwrites theirs.
+        <div><Button type="button" variant="link" className="px-0" onClick={onOver}>Overwrite</Button></div>
       </Note>
     );
   }
-  return <Note tone="error">The view was not saved. {failed.message}</Note>;
+  return <Note tone="error">The view could not be saved. {failed.message}</Note>;
 }
 
 /** Whether other people open this view too. */
 export const isShared = (view?: ViewRow) => Boolean(view && (!view.mine || (view.shared_with && (view.shared_with.people || view.shared_with.personas || view.shared_with.everyone))));
 
 const aboutOf = (mode: FormProps["mode"], view?: ViewRow) => {
-  if (mode === "new") return "A view is a saved set of filters. It always shows the assets that match now.";
-  return mode === "duplicate" ? "You get your own copy. The first view does not change." : quoted(view!.name);
+  if (mode === "new") return "A view is a saved set of filters. It updates automatically.";
+  return mode === "duplicate" ? "Creates your own copy. The original view is not changed." : quoted(view!.name);
 };
 
 /** The filters of a view that a copy goes without. */
 function NotCopied({ view }: { view?: ViewRow }) {
   const hidden = view?.list?.hidden_collections ?? 0;
   if (hidden === 0) return null;
-  const title = hidden === 1 ? "One filter is not copied, because it uses a collection that you cannot open." : `${sayCount(hidden)} filters are not copied, because they use collections that you cannot open.`;
-  return <Note tone="warn" title={title}>The new view can show more assets.</Note>;
+  const title = hidden === 1 ? "One filter is not copied, because it uses a collection you do not have access to." : `${sayCount(hidden)} filters are not copied, because they use collections you do not have access to.`;
+  return <Note tone="warn" title={title}>The new view may show more assets.</Note>;
 }
 
 /** The view that is changed, which may keep its own name. */
 const keptName = (mode: FormProps["mode"], view?: ViewRow) => (mode === "edit" ? view?.id : undefined);
 
 /** The orders to choose from, with the one it has now where that is none of them. */
-const ordersFor = (now: string) => (ORDERS.some((o) => o.value === now) ? ORDERS : [{ value: now, label: "As it is now" }, ...ORDERS]);
+const ordersFor = (now: string) => (ORDERS.some((o) => o.value === now) ? ORDERS : [{ value: now, label: "Current" }, ...ORDERS]);
 
 /** What it is called and what it is for. */
 function Named({ draft, set, own }: { draft: ViewDraft; set: (part: Partial<ViewDraft>) => void; /** The view that is changed, which keeps its own name. */ own?: string }) {
@@ -234,9 +234,9 @@ function Named({ draft, set, own }: { draft: ViewDraft; set: (part: Partial<View
   const taken = (text: string) => every.some((v) => v.mine && v.id !== own && v.name.toLowerCase() === text.trim().toLowerCase());
   return (
     <>
-      <TextField label="Name" required max={200} missing="Type a name for the view." check={(v) => (taken(v) ? "You already have a view with this name." : "")} value={draft.name} onChange={(name) => set({ name })} />
-      <TextAreaField label="Purpose" rows={2} max={2000} help="Shown at the top of the view." value={draft.purpose} onChange={(purpose) => set({ purpose })} />
-      <h3 className="border-t pt-4 text-base font-semibold">Which assets</h3>
+      <TextField label="Name" required max={200} missing="Enter a name for the view." check={(v) => (taken(v) ? "You already have a view with this name." : "")} value={draft.name} onChange={(name) => set({ name })} />
+      <TextAreaField label="Description" rows={2} max={2000} help="Shown at the top of the view." value={draft.purpose} onChange={(purpose) => set({ purpose })} />
+      <h3 className="border-t pt-4 text-base font-semibold">Filters</h3>
     </>
   );
 }
@@ -267,11 +267,11 @@ export function ViewForm({ mode, start, view, onClose, onSaved }: FormProps) {
         </>
       )}
     >
-      {shared && <Note title="Other people use this view.">Your changes apply to everyone who can open it.</Note>}
+      {shared && <Note title="This view is shared">Your changes apply to everyone who can open it.</Note>}
       {mode === "duplicate" && <NotCopied view={view} />}
       {mode !== "filters" && <Named draft={draft} set={set} own={keptName(mode, view)} />}
       <WhichAssets draft={draft} set={set} choices={choices} />
-      <h3 className="border-t pt-4 text-base font-semibold">How to show them</h3>
+      <h3 className="border-t pt-4 text-base font-semibold">Display</h3>
       <ListField required label="Order" value={sortText(draft.sort)} onChange={(v) => set({ sort: readSort(v) })} options={ordersFor(sortText(draft.sort))} />
       <ListField required label="Layout" value={draft.layout} onChange={(layout) => set({ layout })} options={LAYOUTS} />
     </Sheet>

@@ -76,7 +76,7 @@ export function Section({ collection, section, at, alone, items, size, acts }: S
 
 function LaterCards({ collection, section, size, acts, seen }: Pick<SectionProps, "collection" | "section" | "size" | "acts"> & { seen: boolean }) {
   const read = usePlacedAssets(collection, { section: section.id }, seen);
-  if (read.isError && !read.data) return <NotLoaded small what="The assets of this section" onRetry={() => void read.refetch()} />;
+  if (read.isError && !read.data) return <NotLoaded small what="The assets in this section" onRetry={() => void read.refetch()} />;
   const items = read.data?.pages.flatMap((p) => p.items);
   if (!items) return <Waiting n={Math.min(section.assets, FIRST)} size={size} />;
   return <Cards items={items} size={size} acts={acts(items)} />;

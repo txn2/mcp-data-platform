@@ -356,7 +356,7 @@ func TestIssue3032_AScannerThatIsDownIsNeverClean(t *testing.T) {
 	form, _, script := form3032(t, admin)
 	for name, tc := range map[string]struct{ addr, message string }{
 		"nothing listens":  {down3032(t), "the file scanner could not be reached"},
-		"it never answers": {silent3032(t), "the file scanner did not answer in time"},
+		"it never answers": {silent3032(t), "the file scanner did not respond in time"},
 	} {
 		out := scanner3032(t, admin, map[string]any{"address": tc.addr, "timeout_seconds": 1})
 		if out["status"] != "unreachable" || out["address"] != tc.addr || out["status_message"] == "" {
@@ -383,7 +383,7 @@ func TestIssue3032_AFileOverTheLimitIsNotClean(t *testing.T) {
 	admin := connect(t)
 	form, _, _ := form3032(t, admin)
 	scanner3032(t, admin, map[string]any{"max_bytes": 100})
-	if got := scan3032(admin, `"a" * 101`); got["verdict"] != "error" || got["message"] != "the file is larger than the file scanner takes" {
+	if got := scan3032(admin, `"a" * 101`); got["verdict"] != "error" || got["message"] != "the file is too large for the file scanner" {
 		t.Errorf("a file over the limit: %v", got)
 	}
 	if told := refusedUpload3032(t, admin, form, image3032("")); !strings.Contains(told, "too large to be checked for viruses") {

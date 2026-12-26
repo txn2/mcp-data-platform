@@ -15,7 +15,7 @@ import { useHere } from "@/lib/scheduleHere";
 import type { Here } from "@/lib/scheduleWords";
 import { useListAddress } from "@/lib/useListAddress";
 import { sayCount } from "@/lib/values";
-import { SectionTabs } from "../parts/SectionTabs";
+import { AutomationsFrame } from "../parts/AutomationsFrame";
 import { useMayWrite } from "../parts/useMayWrite";
 import { useSegment } from "../parts/useSegment";
 import { useYou } from "../parts/useYou";
@@ -39,7 +39,7 @@ function emptyOf(now: Segment | "all", writes: boolean, onAll: () => void) {
     emptyTitle: title,
     empty: (
       <>
-        {now !== "paused" && writes && "Add a schedule, and the automation starts by itself at the times that you choose."}
+        {now !== "paused" && writes && "Add a schedule, and the automation starts by itself at the times that you select."}
         {now !== "all" && <span className="mt-2 block"><Button type="button" variant="link" className="px-0" onClick={onAll}>Show all schedules</Button></span>}
       </>
     ),
@@ -83,30 +83,30 @@ type Page = ReturnType<typeof useSchedulesHere>;
 
 const countOf = (read: Read, value: string) => read.query.data?.filters.show?.find((s) => s.value === value)?.count ?? 0;
 
-/** Whose schedules, and how they are shown. */
-function Parts({ page: { segment, view, both }, phone }: { page: Page; phone: boolean }) {
+/** Whose schedules. */
+function Whose({ page: { segment, both } }: { page: Page }) {
   const all = both.now.all ?? 0;
-  const overTime = phone ? "By day" : "Timeline";
+  if (all === 0) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      {all > 0 && (
-        <SegmentedControl
-          label="Show"
-          value={segment.now}
-          onChange={segment.onShow}
-          options={[
-            { value: "yours", label: "Yours", text: `Yours ${sayCount(countOf(both.now, "yours"))}` },
-            { value: "all", label: "All", text: `All ${sayCount(all)}` },
-            { value: "paused", label: "Paused", text: `Paused ${sayCount(countOf(both.now, "paused"))}` },
-          ]}
-        />
-      )}
-      <SegmentedControl className="ml-auto" label="Shown as" value={view.asList ? "list" : "time"} onChange={(v) => view.onList(v === "list")} options={[{ value: "time", label: overTime, text: overTime }, { value: "list", label: "List", text: "List" }]} />
-    </div>
+    <SegmentedControl
+      label="Show"
+      value={segment.now}
+      onChange={segment.onShow}
+      options={[
+        { value: "yours", label: "Yours", text: `Yours ${sayCount(countOf(both.now, "yours"))}` },
+        { value: "all", label: "All", text: `All ${sayCount(all)}` },
+        { value: "paused", label: "Paused", text: `Paused ${sayCount(countOf(both.now, "paused"))}` },
+      ]}
+    />
   );
 }
 
-const Gone = () => <Note>The project in this link does not exist any more, or you cannot open it.</Note>;
+function ShownAs({ view, phone }: { view: Page["view"]; phone: boolean }) {
+  const overTime = phone ? "By day" : "Timeline";
+  return <SegmentedControl label="Shown as" value={view.asList ? "list" : "time"} onChange={(v) => view.onList(v === "list")} options={[{ value: "time", label: overTime, text: overTime }, { value: "list", label: "List", text: "List" }]} />;
+}
+
+const Gone = () => <Note>The project in this link no longer exists, or you cannot open it.</Note>;
 
 /** What the list shows in place of its rows, and above them. */
 function drawingOf({ here, view: { asList, shown }, both: { list, drawn } }: Page, doing: RowDoing) {
@@ -142,15 +142,14 @@ export function SchedulesPage({ currentPath, onNavigate }: { currentPath: string
     remove: (s) => remove(s, list.rows.filter((o) => o.automation.id === s.automation.id).length - 1),
   };
   return (
-    <>
+    <AutomationsFrame at="schedules" currentPath={currentPath} onNavigate={onNavigate}>
       <ListPage<Schedule>
         {...read}
         all={segment.now === "all" ? read.all : countOf(read, segment.now)}
-        title="Automations"
-        holds="Schedules"
+        title="Schedules"
+        within="bar"
         nouns={["schedule", "schedules"]}
         icon={CalendarClock}
-        intro={phone ? undefined : "See when automations run, and change or pause their schedules."}
         state={segment.shown}
         onState={segment.onShown}
         startSort={{ key: "next_run", dir: "asc" }}
@@ -161,7 +160,8 @@ export function SchedulesPage({ currentPath, onNavigate }: { currentPath: string
         searchLabel="Search schedules"
         views={views}
         filters={filtersOf(read)}
-        parts={<><SectionTabs at="schedules" currentPath={currentPath} onNavigate={onNavigate} /><Parts page={page} phone={phone} /></>}
+        parts={<Whose page={page} />}
+        layouts={<ShownAs view={view} phone={phone} />}
         action={writes && <Button type="button" onClick={() => setSheet({})}><Plus aria-hidden />New schedule</Button>}
         selection={view.asList ? selection : undefined}
         {...drawingOf(page, doing)}
@@ -169,6 +169,6 @@ export function SchedulesPage({ currentPath, onNavigate }: { currentPath: string
       />
       {sheet && <ScheduleSheet automation={sheet.schedule?.automation} schedule={sheet.schedule?.id} onClose={() => setSheet(null)} />}
       {question}
-    </>
+    </AutomationsFrame>
   );
 }

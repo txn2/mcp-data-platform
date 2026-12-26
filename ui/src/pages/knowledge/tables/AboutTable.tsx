@@ -30,7 +30,7 @@ interface Line {
 
 /** One kind of fact: its name, the way to change it, and what there is. */
 function Group({ title, none, act, lines, limit, table, writing }: { title: string; none: string; act?: { label: string; about: string; run: () => void }; lines: Line[]; limit: number } & Pick<AboutProps, "table" | "writing">) {
-  const takeOff = ({ name, item, run }: NonNullable<Line["off"]>) => (item ? void writing.takeOff({ ...item, reference: table.reference }, `${name} is taken off`) : run?.());
+  const takeOff = ({ name, item, run }: NonNullable<Line["off"]>) => (item ? void writing.takeOff({ ...item, reference: table.reference }, `${name} removed`) : run?.());
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-0.5 border-b pb-2.5 last:border-b-0 last:pb-0">
       <div className="flex min-h-control items-center justify-between gap-2 md:min-h-7">
@@ -45,7 +45,7 @@ function Group({ title, none, act, lines, limit, table, writing }: { title: stri
               <li key={id} className="flex items-center gap-1 border-b py-1 last:border-b-0">
                 <div className="min-w-0 flex-1 wrap-anywhere">{body}</div>
                 {onEdit && table.writable && <IconButton label={onEdit.label} onClick={onEdit.run}><Pencil aria-hidden /></IconButton>}
-                {off && table.writable && <IconButton label={off.label ?? `Take ${off.name} off`} onClick={() => takeOff(off)}><X aria-hidden /></IconButton>}
+                {off && table.writable && <IconButton label={off.label ?? `Remove ${off.name}`} onClick={() => takeOff(off)}><X aria-hidden /></IconButton>}
               </li>
             ))}
           </ul>
@@ -67,8 +67,8 @@ function factLines({ table }: AboutProps, change: (fact: string) => void): Line[
   const written = Object.entries(table.aspects.custom_properties ?? {}).map(([name, value]): Line => ({
     id: name,
     body: <><div className="text-xs text-muted-foreground">{name}</div>{value}</>,
-    onEdit: { label: `Change ${name}`, run: () => change(name) },
-    off: { name, label: `Take ${name} out`, item: { aspect: "custom_properties", item: { name, value }, was: { name, value } } },
+    onEdit: { label: `Edit ${name}`, run: () => change(name) },
+    off: { name, label: `Remove ${name}`, item: { aspect: "custom_properties", item: { name, value }, was: { name, value } } },
   }));
   // These come from the source of the table, and are changed there.
   const found = Object.entries(table.aspects.structured_properties ?? {}).map(([name, values]): Line => ({ id: `s ${name}`, body: <><div className="text-xs text-muted-foreground">{name}</div>{values.join(", ")}</> }));
@@ -92,15 +92,15 @@ export function AboutTable(props: AboutProps) {
   /** What a kind of fact that has some already is changed with, and one that has none. */
   const act = (has: boolean, what: string, asks: Asked, first = "Add") => ({ label: has ? "Change" : first, about: has ? `Change the ${what}` : `${first} ${first === "Add" ? what : `a ${what}`}`, run: () => setAsked(asks) });
   return (
-    <Part title="About it">
-      <Group {...shared} title="Who looks after it" none="Nobody yet." act={{ label: "Add", about: "Add somebody who looks after it", run: () => setAsked("owner") }} lines={ownerLines(props)} limit={4} />
+    <Part title="Details">
+      <Group {...shared} title="Owners" none="No owner yet." act={{ label: "Add", about: "Add an owner", run: () => setAsked("owner") }} lines={ownerLines(props)} limit={4} />
       <Group {...shared} title="Domain" none="None." act={act(Boolean(domain), "domain", "domain", "Choose")} limit={1}
-        lines={domain ? [{ id: domain, body: link(domain, nameOf(domain), "domain"), off: { name: nameOf(domain), run: () => void writing.clear(table.reference, "domain", versionOf(table.versions, "domain"), `${nameOf(domain)} is taken off`) } }] : []} />
+        lines={domain ? [{ id: domain, body: link(domain, nameOf(domain), "domain"), off: { name: nameOf(domain), run: () => void writing.clear(table.reference, "domain", versionOf(table.versions, "domain"), `${nameOf(domain)} removed`) } }] : []} />
       <Group {...shared} title="Tags" none="None." act={act(tags.length > 0, "tags", "tags")} limit={6}
         lines={tags.map((t) => ({ id: t, body: link(`mcp:tag:${t}`, t, "tag"), off: { name: t, item: { aspect: "tags", item: t } } }))} />
       <Group {...shared} title="Terms" none="None." act={act(terms.length > 0, "terms", "terms")} limit={4}
         lines={terms.map((t) => ({ id: t, body: link(t, nameOf(t), "glossary_term"), off: { name: nameOf(t), item: { aspect: "glossary_terms", item: t } } }))} />
-      <Group {...shared} title="More facts" none="For example, when the table is loaded or how long rows are kept." act={{ label: "Add", about: "Add a fact", run: () => setAsked({}) }} lines={facts} limit={4} />
+      <Group {...shared} title="Additional information" none="Such as the load schedule or retention period." act={{ label: "Add", about: "Add information", run: () => setAsked({}) }} lines={facts} limit={4} />
       {asked && <Forms asked={asked} table={table} nameOf={nameOf} writing={writing} onClose={() => setAsked(null)} />}
     </Part>
   );

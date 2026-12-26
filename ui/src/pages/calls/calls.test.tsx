@@ -49,7 +49,7 @@ describe("The list of calls (#3313)", () => {
     const sent = open("/admin/calls?f.review=waiting&s=-reuse");
     const [actions] = await screen.findAllByRole("button", { name: /^Actions for/ });
     fireEvent.keyDown(actions!, { key: "Enter" });
-    expect(screen.getByRole("menuitem", { name: "Publish for everyone…" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Publish…" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Decline…" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "It counts returns twice." } });
@@ -70,7 +70,7 @@ describe("The list of calls (#3313)", () => {
     for (const actions of await screen.findAllByRole("button", { name: /^Actions for/ })) {
       fireEvent.keyDown(actions, { key: "Enter" });
       const menu = await screen.findByRole("menu");
-      offered.push(within(menu).queryByRole("menuitem", { name: "Take it back…" }) ? "taken back" : "not");
+      offered.push(within(menu).queryByRole("menuitem", { name: "Unpublish…" }) ? "taken back" : "not");
       fireEvent.keyDown(menu, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     }
@@ -79,9 +79,9 @@ describe("The list of calls (#3313)", () => {
 
   it("says what each result means, and how long a call is kept", async () => {
     open("/admin/calls");
-    expect(await screen.findByText(/One that nobody used is deleted after 90 days\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Unused calls are deleted after 90 days\./)).toBeInTheDocument();
     fireEvent.click(await button("More filters"));
-    expect(await screen.findByText("It worked, but a later call in the same session asked the same data again")).toBeInTheDocument();
+    expect(await screen.findByText("The call was successful, but a later call in the same session requested the same data")).toBeInTheDocument();
   });
 });
 
@@ -97,7 +97,7 @@ describe("One call (#3314)", () => {
     expect(screen.getByText("Call an API")).toBeInTheDocument();
     cleanup();
     openMine(api.id, answer({}));
-    expect(await screen.findByText("No description of this request was found in the API catalog.")).toBeInTheDocument();
+    expect(await screen.findByText("This request is not described in the API catalog.")).toBeInTheDocument();
   });
 
   it("publishes a call after asking, says who did it, and goes on to the next one", async () => {
@@ -105,13 +105,13 @@ describe("One call (#3314)", () => {
     const sent = open(`/admin/calls/${first!.id}`);
     expect(await screen.findByText(/^1 of \d+ waiting for review/)).toBeInTheDocument();
     fireEvent.click(await button("Publish…"));
-    const dialog = await screen.findByRole("dialog", { name: "Publish this for everyone?" });
+    const dialog = await screen.findByRole("dialog", { name: "Publish this call?" });
     expect(dialog).toHaveTextContent("Results are not published.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
     const said = await screen.findByRole("heading", { level: 2, name: "Published" });
     await waitFor(() => expect(said).toHaveFocus());
     expect(sent.some((s) => s.path.endsWith(`/${first!.id}/promote`))).toBe(true);
-    fireEvent.click(await button("Next one waiting"));
+    fireEvent.click(await button("Next call to review"));
     expect(await button("Publish…")).toBeInTheDocument();
   });
 
@@ -127,8 +127,8 @@ describe("One call (#3314)", () => {
     const { body } = askToPublish();
     fireEvent.click(await button("Publish…"));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("Colleagues who can use this API see these values.")).toBeInTheDocument();
-    const shown = within(dialog).getByRole("region", { name: "What was sent" });
+    expect(await within(dialog).findByText("Everyone who can use this API will see these values.")).toBeInTheDocument();
+    const shown = within(dialog).getByRole("region", { name: "Request values" });
     for (const line of ["id: INV-7", "full: true", "note: Paid twice", 'document: {"content_ref":"mcp:asset:a1"}']) expect(shown).toHaveTextContent(line);
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(body()).toEqual({ with_values: true }));
@@ -138,8 +138,8 @@ describe("One call (#3314)", () => {
     const { body } = askToPublish();
     fireEvent.click(await button("Publish…"));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /^Leave these values out/ }));
-    expect(within(dialog).getByText("These values are left out.")).toBeInTheDocument();
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /^Do not publish these values/ }));
+    expect(within(dialog).getByText("These values are not published.")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(body()).toEqual({ with_values: false }));
   });
@@ -148,28 +148,28 @@ describe("One call (#3314)", () => {
     const mine = mockCallRecords.find((c) => c.user_id === ME && waits(c))!;
     Object.assign(mine, { promoted_urn: "x", promoted_by: "marcus.johnson@example.com", promoted_at: new Date().toISOString() });
     openMine(mine.id);
-    expect(await screen.findByText("Only an administrator can take this back.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Take it back…" })).toBeNull();
+    expect(await screen.findByText("Only an administrator can unpublish this call.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Unpublish…" })).toBeNull();
   });
 
   it("does not offer to put back what somebody else declined, and leaves it to an administrator", async () => {
     const mine = mockCallRecords.find((c) => c.user_id === ME && waits(c))!;
     Object.assign(mine, { rejected_by: "marcus.johnson@example.com", rejected_at: new Date().toISOString() });
     openMine(mine.id);
-    expect(await screen.findByText("Only an administrator can take this back.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Put it back for review" })).toBeNull();
+    expect(await screen.findByText("Only an administrator can unpublish this call.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Return to review" })).toBeNull();
     cleanup();
     open(`/admin/calls/${mine.id}`);
-    expect(await button("Put it back for review")).toBeEnabled();
+    expect(await button("Return to review")).toBeEnabled();
   });
 
   it("takes a published call back", async () => {
     const [first] = queue();
     Object.assign(first!, { promoted_urn: "x", promoted_by: ME, promoted_at: new Date().toISOString() });
     open(`/admin/calls/${first!.id}`);
-    fireEvent.click(await button("Take it back…"));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take it back" }));
-    expect(await screen.findByRole("heading", { name: "Publish it for everyone?" })).toBeInTheDocument();
+    fireEvent.click(await button("Unpublish…"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Unpublish" }));
+    expect(await screen.findByRole("heading", { name: "Publish this call?" })).toBeInTheDocument();
   });
 
   it("shows the answer of the person who was faster, and changes nothing", async () => {
@@ -181,7 +181,7 @@ describe("One call (#3314)", () => {
     open(`/admin/calls/${first!.id}`, faster);
     fireEvent.click(await button("Publish…"));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText("Your answer was not used.")).toBeInTheDocument();
+    expect(await screen.findByText("Your decision was not saved.")).toBeInTheDocument();
     expect(await screen.findByText("Old prices.")).toBeInTheDocument();
     expect(screen.queryByText("Published")).toBeNull();
   });
@@ -193,28 +193,28 @@ describe("One call (#3314)", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Old prices." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
-    expect(await within(dialog).findByText("It was not declined.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("The call could not be declined.")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox")).toHaveValue("Old prices.");
   });
 
   it("says why a failed call failed, and that it cannot be published", async () => {
     const failed = mockCallRecords.find((c) => c.user_id === ME && c.outcome === "failed")!;
     openMine(failed.id);
-    expect(await screen.findByText("Why it failed")).toBeInTheDocument();
-    expect(screen.getByText("A call that failed cannot be published.")).toBeInTheDocument();
+    expect(await screen.findByText("Error")).toBeInTheDocument();
+    expect(screen.getByText("Failed calls cannot be published.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Publish…" })).toBeNull();
   });
 
   it("names the files that were sent for a reader who may open them, and only for them (#3201)", async () => {
     const sent = mockCallRecords.find((c) => c.files_sent?.length)!;
     openMine(sent.id);
-    expect(await screen.findByText("Files it sent")).toBeInTheDocument();
-    expect((await screen.findAllByText("A file you cannot open")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Files in the request")).toBeInTheDocument();
+    expect((await screen.findAllByText("A file you do not have access to")).length).toBeGreaterThan(0);
   });
 
   it("does not say whose a call is that is not the reader's", async () => {
     openMine(mockCallRecords.find((c) => c.user_id !== ME)!.id);
-    expect(await screen.findByText("This call is not here")).toBeInTheDocument();
+    expect(await screen.findByText("Call not found")).toBeInTheDocument();
     expect(screen.getByText(/A call that nothing came of is deleted after 90 days\./)).toBeInTheDocument();
   });
 });

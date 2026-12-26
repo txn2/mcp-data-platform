@@ -100,7 +100,7 @@ func (pictureLinks) Transform(doc *ast.Document, reader text.Reader, _ parser.Co
 		parent := img.Parent()
 		link := ast.NewLink()
 		link.Destination = img.Destination
-		link.AppendChild(link, ast.NewString([]byte("Picture: "+firstOf(textOf(img, reader.Source()), "open it"))))
+		link.AppendChild(link, ast.NewString([]byte("Image: "+firstOf(textOf(img, reader.Source()), "open"))))
 		if parent.Kind() == ast.KindLink {
 			parent.ReplaceChild(parent, img, link.FirstChild())
 			continue

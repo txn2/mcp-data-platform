@@ -8,7 +8,7 @@ import { useListAddress } from "@/lib/useListAddress";
 import { SilenceSheet } from "../shared/SilenceSheet";
 import { TurnOff, useTurnOn } from "../shared/TurnOff";
 import { COLUMNS, filtersOf, rowOf, type RowDoing } from "./sourceRows";
-import { Trouble } from "./Trouble";
+import { Trouble, TroubleLine } from "./Trouble";
 
 type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 type Asked = { what: "silence" | "off"; source: ListedSource } | null;
@@ -17,6 +17,7 @@ type Asked = { what: "silence" | "off"; source: ListedSource } | null;
 export function SourcesTab({ currentPath, onNavigate }: { currentPath: string; onNavigate: Navigate }) {
   const [state, onState] = useListAddress(currentPath, onNavigate);
   const list = useSources(state);
+  const [trouble, setTrouble] = useState(false);
   const [asked, setAsked] = useState<Asked>(null);
   const turnOn = useTurnOn();
   const close = () => setAsked(null);
@@ -27,7 +28,7 @@ export function SourcesTab({ currentPath, onNavigate }: { currentPath: string; o
         {...list}
         within="bar"
         title="Sources"
-        holds="The sources"
+        holds="sources"
         nouns={["source", "sources"]}
         icon={Webhook}
         state={state}
@@ -38,8 +39,9 @@ export function SourcesTab({ currentPath, onNavigate }: { currentPath: string; o
         wraps
         filters={filtersOf(list)}
         searchLabel="Search by name, table or project"
-        notes={!isNarrowed(state) && <Trouble go={onNavigate} />}
-        empty="Make a source for each system, mailbox or database that should send events to this portal. Forms make their own."
+        heed={!isNarrowed(state) && <TroubleLine open={trouble} onOpen={setTrouble} />}
+        notes={!isNarrowed(state) && trouble && <Trouble go={onNavigate} />}
+        empty="Add a source for each system, mailbox or database that sends events to this portal. Sources for forms are created automatically."
       />
       {asked?.what === "silence" && <SilenceSheet source={asked.source} onClose={close} />}
       {asked?.what === "off" && <TurnOff source={asked.source} onClose={close} />}

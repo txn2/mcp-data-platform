@@ -199,8 +199,8 @@ func TestOf_Administrator(t *testing.T) {
 	v, err := fixture().Of(ctx, admin, "web", false)
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]string{
-		"app/booking/payments-key": {"Stored by application booking"},
-		"mail-token":               {"Named by MAIL_TOKEN in booking/prod"},
+		"app/booking/payments-key": {"Stored by the application booking"},
+		"mail-token":               {"Used as MAIL_TOKEN in booking/prod"},
 		"signin":                   {"Client secret of the sign-in for booking/prod"},
 		"warehouse-password":       {"Sent by connection warehouse"},
 		"vendor-code":              {"Allowed on connection vendor-instance"},
@@ -232,9 +232,9 @@ func TestOf_SubProjects(t *testing.T) {
 	v, err := fixture().Of(ctx, admin, "web", true)
 	require.NoError(t, err)
 	got := told(v)
-	assert.Equal(t, []string{"Stored by application booking"}, got["app/booking/payments-key"])
-	assert.Equal(t, []string{"Named by MAIL_TOKEN in booking/prod", "Linked by an administrator, through Acme booking app"}, got["mail-token"])
-	assert.Equal(t, []string{"Stored by application calendar, through Acme booking app"}, got["app/calendar/calendar-key"])
+	assert.Equal(t, []string{"Stored by the application booking"}, got["app/booking/payments-key"])
+	assert.Equal(t, []string{"Used as MAIL_TOKEN in booking/prod", "Linked by an administrator, through Acme booking app"}, got["mail-token"])
+	assert.Equal(t, []string{"Stored by the application calendar, through Acme booking app"}, got["app/calendar/calendar-key"])
 	for _, s := range v.Named {
 		if s.Name == "app/calendar/calendar-key" {
 			assert.Equal(t, 3, s.People)
@@ -254,7 +254,7 @@ func TestOf_OwnerAndMember(t *testing.T) {
 	f := fixture()
 	v, err := f.Of(ctx, owner, "web", false)
 	require.NoError(t, err)
-	assert.Equal(t, map[string][]string{"app/booking/payments-key": {"Stored by application booking"}}, told(v))
+	assert.Equal(t, map[string][]string{"app/booking/payments-key": {"Stored by the application booking"}}, told(v))
 	assert.Equal(t, 5, v.Hidden)
 	noNames(t, v, "mail-token", "signin", "warehouse-password", "vendor-code", "registrar-login", "warehouse", "vendor")
 
@@ -322,7 +322,7 @@ func TestOf_CodeAndUnknownNames(t *testing.T) {
 	for _, s := range v.Named {
 		got[s.Name] = s
 	}
-	assert.Equal(t, "Named by LOGIN in booking", got["vendor-code"].Reasons[0].Text)
+	assert.Equal(t, "Used as LOGIN in booking", got["vendor-code"].Reasons[0].Text)
 	assert.True(t, got["never-stored"].NotStored)
 	assert.True(t, got["app/booking/forgotten"].NotStored)
 	assert.NotContains(t, got, "")

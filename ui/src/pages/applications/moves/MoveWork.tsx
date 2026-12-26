@@ -30,7 +30,7 @@ export const siteWasLeft = (job: Job): boolean => job.status === "failed" && (re
 /** What of a migration that failed could not be taken back again. */
 function sayStays(stays: number[] | undefined): string {
   if (!stays?.length) return "";
-  return ` ${plural(stays.length, "migration")} before it (${stays.join(", ")}) could not be taken back and stay${stays.length === 1 ? "s" : ""} applied.`;
+  return ` ${plural(stays.length, "migration")} before it (${stays.join(", ")}) could not be reversed and stay${stays.length === 1 ? "s" : ""} applied.`;
 }
 
 /** The migrations that were all applied when it stopped after them. They stay. */
@@ -44,15 +44,15 @@ export const sayApplied = (applied: NamedMigration[], to: string): string =>
 /** " Release 16 was made by Kim Park, today at 09:12.", when that is known. */
 export function useMadeBy({ latest_version, changed_by, changed_at }: Partial<NewerVersion>): string {
   const by = useName(changed_by) ?? changed_by;
-  return by && changed_at ? ` Release ${latest_version} was made by ${by}, ${sayWhen(new Date(changed_at))}.` : "";
+  return by && changed_at ? ` Release ${latest_version} was created by ${by}, ${sayWhen(new Date(changed_at))}.` : "";
 }
 
 /** `runs` says what is still in use, `todo` how to go on, and `stays` what was done before it stopped. */
 export function failedMove(job: Job, { nothing, runs, todo, stays }: { nothing: string; runs: string; todo: string; stays?: string }): JobResult {
-  if (job.status === "stopped") return { title: "It is not known how far it came", text: STOPPED };
+  if (job.status === "stopped") return { title: "The result is not known", text: STOPPED };
   const { failure, detail, stays_applied } = refusalIn(job);
   if (failure) return { title: `Migration ${failure.migration} failed`, text: <><p className="mb-2">{nothing}{sayStays(stays_applied)}</p><DatabaseSaid failure={failure} /></>, still: runs, todo };
-  return { title: nothing.replace(/\.$/, ""), text: `${sentence(detail ?? "The server gave no reason.")}${stays ? ` ${stays}` : ""}`, still: runs };
+  return { title: nothing.replace(/\.$/, ""), text: `${sentence(detail ?? "The server did not give a reason.")}${stays ? ` ${stays}` : ""}`, still: runs };
 }
 
 /** Text that is kept while its window is closed, such as the note of a release that failed. */

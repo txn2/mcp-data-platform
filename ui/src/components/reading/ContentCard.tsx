@@ -12,7 +12,7 @@ interface Props {
   name: string;
   /** "Web page, 214 bytes" */
   what: ReactNode;
-  /** The one button for its text: "Edit the HTML". */
+  /** The one button for its text: "Edit HTML". */
   tool?: ReactNode;
   full: ReturnType<typeof useExpandedView>;
   /** The page's own buttons, such as Present, for the menu of a phone. */

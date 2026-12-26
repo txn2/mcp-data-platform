@@ -13,24 +13,24 @@ back to what it was.
 
 **Emails** decides what is also sent to you by email (#2906): everything you
 are told stays in your Inbox for 90 days by default, whatever you choose here.
-Each kind is sent **At once**, **Once a day** or as **No email**. Shares,
+Each kind is sent **Immediately**, **Daily summary** or as **No email**. Shares,
 Mentions, Feedback, Approvals and Messages are about you and your work;
 Automations, Connections and Verification are about what you look after;
 Alerts, Knowledge review and Channels reach you only if an administrator chose
-you. **All of them** sets every kind, and **Undo** takes that back. **Account**
+you. **All notifications** sets every kind, and **Undo** takes that back. **Account**
 has no choice: a change to how you sign in is always emailed, so one you did
 not make reaches you. Until you choose, every kind is sent at once. A portal
 with no mail server says that it cannot send email yet. See
 [User notification preferences](../server/notifications.md#user-notification-preferences).
 
-**Your email addresses** lists the addresses you can sign in with, and which of
+**Email addresses** lists the addresses you can sign in with, and which of
 them your emails go to. An administrator adds or removes one.
 
 ## Profile
 
 ![Profile: the account this session is signed in as](../images/screenshots/light/user-profile-light.webp#only-light)![Profile: the account this session is signed in as](../images/screenshots/dark/user-profile-dark.webp#only-dark)
 
-Your picture at the top right opens the account menu, which names the account you are signed in as: your email, or your user ID for an account with none (#2215). It opens **Profile** (`/portal/profile`), with your email address, how and when you signed in, whether you are an administrator, and the personas you have, with what each lets you use and why you have it. **Ask for more access** sends the administrators a request. **Show the details for support** adds your user ID and roles, ready to copy. When an administrator named you to enter the password of a mailbox, you enter or replace it here, and the portal tries it at once. A password is never shown again.
+Your picture at the top right opens the account menu, which names the account you are signed in as: your email, or your user ID for an account with none (#2215). It opens **Profile** (`/portal/profile`), with your email address, how and when you signed in, whether you are an administrator, and the personas you have, with what each lets you use and why you have it. **Request more access** sends the administrators a request. **Show support details** adds your user ID and roles, ready to copy. When an administrator named you to enter the password of a mailbox, you enter or replace it here, and the portal tries it at once. A password is never shown again.
 
 When your sign-in service says that it has not verified your address, every page says so and names the address. Until it is verified, things owned by or shared with that address are not open to you.
 
@@ -44,7 +44,7 @@ bearer token; a key issued here authenticates as you, with the roles you hold,
 so what you do through such a client is yours and is here when you come back to
 the portal.
 
-**Make a key…** asks for a name and how long it works, and nothing else: the key
+**New API key…** asks for a name and how long it works, and nothing else: the key
 is yours and carries what you carry, so there is no access to choose. The key is
 shown once, and the page asks before you close it without copying it. It cannot
 be read again: the platform stores only its hash.

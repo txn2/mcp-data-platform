@@ -63,7 +63,7 @@ function OfOne({ doing: { what, items }, form }: Props & { form: FormProps }) {
   return items.length === 1 && item.kind === "file" ? <TrashOneFile file={item.row} onClose={onClose} onDone={done} /> : <TrashItems {...form} />;
 }
 
-const MAY_CHANGE = "Also change the file, its name, description and tags.";
+const MAY_CHANGE = "Can also edit the file, its name, description and tags.";
 type Shared = { id: string; name: string; /** Somebody else's: only who may move it can share it. */ may_move?: boolean };
 
 /** Shares files: one with everybody who has it, several with the same people. */

@@ -48,7 +48,7 @@ export function OperationPage(props: OperationPageProps) {
   const { source, op, gone, onAll } = props;
   const { data, error, refetch } = useOperation(source, op);
   if (data) return <Loaded {...props} op={data} />;
-  if (error instanceof ApiError && error.status === 404) return <Say icon={Search} title="This operation is not here any more" actions={<Button type="button" onClick={onAll}>Show all operations</Button>}>{gone}</Say>;
+  if (error instanceof ApiError && error.status === 404) return <Say icon={Search} title="This operation no longer exists" actions={<Button type="button" onClick={onAll}>View all operations</Button>}>{gone}</Say>;
   if (error) return <NotLoaded what="The operation" onRetry={() => void refetch()} />;
   return <Loading label="Loading the operation"><div className="rounded-lg border bg-card p-3.5"><LoadingRows rows={8} /></div></Loading>;
 }
@@ -101,7 +101,7 @@ function startOf(text: string): string {
 }
 
 const copyAs = (text: string, done: string) => {
-  const refused = () => toast({ text: `It could not be copied. It is ${text}` });
+  const refused = () => toast({ text: `Copying failed. The text is ${text}` });
   if (!navigator.clipboard) refused();
   else navigator.clipboard.writeText(text).then(() => toast({ text: done }), refused);
 };
@@ -119,10 +119,10 @@ const About = ({ op, about, showsPart }: Pick<OperationPageProps, "about" | "sho
 function Head({ op, href, about, instead, actions, vendor, showsPart }: Omit<OperationPageProps, "op"> & { op: OperationDetail; actions?: React.ReactNode }) {
   const title = React.useRef<HTMLHeadingElement>(null);
   const menu: Action[] = [
-    { id: "link", label: "Copy the link", icon: Link, onSelect: () => copyLink(href) },
+    { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(href) },
     // A page that says something else under the title has no use for the name.
-    ...(about ? [] : [{ id: "name", label: "Copy the name", icon: Copy, onSelect: () => copyAs(op.id, "The name is copied") }]),
-    { id: "path", label: "Copy the path", icon: Copy, onSelect: () => copyAs(op.path, "The path is copied") },
+    ...(about ? [] : [{ id: "name", label: "Copy name", icon: Copy, onSelect: () => copyAs(op.id, "Name copied") }]),
+    { id: "path", label: "Copy path", icon: Copy, onSelect: () => copyAs(op.path, "Path copied") },
   ];
   return (
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-card p-3.5">
@@ -131,10 +131,10 @@ function Head({ op, href, about, instead, actions, vendor, showsPart }: Omit<Ope
           <h2 ref={title} id="operation" tabIndex={-1} className="text-lg font-semibold wrap-anywhere outline-none">{nameOf(op)}</h2>
           <p className="flex min-w-0 items-start gap-2 pt-1"><MethodBadge method={op.method} /><code className={MONO}>{op.path}</code></p>
         </div>
-        <div className="ml-auto flex items-center gap-2">{instead?.(op) ?? actions}<ActionMenu label="More for this operation" groups={[menu]} /></div>
+        <div className="ml-auto flex items-center gap-2">{instead?.(op) ?? actions}<ActionMenu label="More actions" groups={[menu]} /></div>
       </div>
       <About op={op} about={about} showsPart={showsPart} />
-      {op.deprecated && <Note tone="warn"><b>The vendor will remove this operation.</b> Look for another one before you build on it.</Note>}
+      {op.deprecated && <Note tone="warn"><b>This operation is deprecated.</b> Use another operation for new work.</Note>}
       {op.description && op.description !== op.summary && <Description key={op.id} text={op.description} vendor={vendor} />}
     </section>
   );
@@ -146,7 +146,7 @@ function Description({ text, vendor }: { text: string; vendor: boolean }) {
   return (
     <div className="min-w-0">
       <MarkdownRenderer bare vendor={vendor} content={long && !all ? startOf(text) : text} />
-      {long && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show the whole description"}</Button>}
+      {long && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show full description"}</Button>}
     </div>
   );
 }
@@ -154,18 +154,18 @@ function Description({ text, vendor }: { text: string; vendor: boolean }) {
 function Saved({ op, given, onGive }: { op: OperationDetail; given?: Given; onGive: (given?: Given) => void }) {
   const put = (values: Given) => {
     onGive(values);
-    toast({ text: "The request has the values of this call", undo: () => onGive(given) });
+    toast({ text: "The values of this call were copied to the request", undo: () => onGive(given) });
   };
   return (
-    <Part title="Calls that worked here">
-      {op.saved.length === 0 && <p className="text-muted-foreground">No call of this operation was saved as an example yet.</p>}
+    <Part title="Example calls">
+      {op.saved.length === 0 && <p className="text-muted-foreground">No example calls for this operation yet.</p>}
       <ul className={cn("grid gap-3", op.saved.length === 0 && "hidden")}>
         {op.saved.map(({ name, description, values }) => (
           <li key={name} className="wrap-anywhere">
             <b>{name}</b>
             {description && <div className="text-muted-foreground">{description}</div>}
-            {!values && <div className="text-muted-foreground">No values were published with it.</div>}
-            {values && <div><Button type="button" variant="link" wrap className="px-0 text-left" aria-label={`Put its values into the request: ${name}`} onClick={() => put(values)}>Put its values into the request</Button></div>}
+            {!values && <div className="text-muted-foreground">Published without values.</div>}
+            {values && <div><Button type="button" variant="link" wrap className="px-0 text-left" aria-label={`Use these values: ${name}`} onClick={() => put(values)}>Use these values</Button></div>}
           </li>
         ))}
       </ul>

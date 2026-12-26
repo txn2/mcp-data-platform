@@ -34,7 +34,7 @@ function Connection({ tool, arg, trying: { now, change } }: { tool: ToolPage; ar
       help={arg.about || undefined}
       required={arg.needed}
       missing="Choose a connection."
-      empty={arg.needed ? undefined : "The default connection"}
+      empty={arg.needed ? undefined : "Default connection"}
       source={{ word: ["connection", "connections"], placeholder: "Search connections", items }}
       known={value ? [{ id: value, name: value, icon: Database }] : []}
       value={value}
@@ -94,7 +94,7 @@ function ValuesToSend({ values }: { values: Values }) {
 }
 
 function NoConnection({ tool, go }: { tool: ToolPage; go: (path: string) => void }) {
-  const [title, text] = tool.kind === "trino" ? ["There is no database to run this on", "Add a connection to a database first."] : ["There is no connection to run this on", "Add a connection of this kind first."];
+  const [title, text] = tool.kind === "trino" ? ["No database connection", "Add a database connection first."] : ["No connection", "Add a connection of this type first."];
   return <SectionCard title="Values"><Say small icon={Database} title={title} actions={<Button type="button" onClick={() => go("/admin/connections")}>Go to Connections</Button>}>{text}</Say></SectionCard>;
 }
 
@@ -107,9 +107,9 @@ function Asking({ tool, trying, onClose }: { tool: ToolPage; trying: Trying; onC
       open
       onOpenChange={onClose}
       title={`Run “${titleOf(tool)}”?`}
-      description={<><p>It can change or delete data in {where}, and the portal cannot undo it. It runs with {persona ? `the rights of ${persona}` : "your own access"}.</p><ValuesToSend values={values} /></>}
-      confirmLabel="Run it"
-      cancelLabel="Do not run it"
+      description={<><p>This can change or delete data in {where} and cannot be undone in the portal. The tool runs with {persona ? `the permissions of ${persona}` : "your own access"}.</p><ValuesToSend values={values} /></>}
+      confirmLabel="Run"
+      cancelLabel="Cancel"
       destructive
       onConfirm={() => { onClose(); void trying.run(); }}
     />
@@ -121,16 +121,16 @@ function ValuesOf({ tool, trying }: { tool: ToolPage; trying: Trying }) {
   const { args, now, writeJson, problem } = trying;
   if (args.length === 0) return <p>This tool takes no arguments.</p>;
   if (now.json === null) return <Fields tool={tool} trying={trying} />;
-  return <TextAreaField label="Values as JSON" required missing="Write the values as one object, in { }." code rows={14} value={now.json} onChange={writeJson} error={problem} />;
+  return <TextAreaField label="Values (JSON)" required missing="Enter the values as one object in { }." code rows={14} value={now.json} onChange={writeJson} error={problem} />;
 }
 
 function Buttons({ asks, trying }: { asks: boolean; trying: Trying }) {
-  if (trying.running) return <div><Button key="stop" type="button" variant="outline" onClick={trying.stop}>Stop waiting</Button></div>;
+  if (trying.running) return <div><Button key="stop" type="button" variant="outline" onClick={trying.stop}>Cancel</Button></div>;
   const nothing = trying.now.persona === null && Object.keys(trying.values()).length === 0;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button key="run" type="submit"><Play aria-hidden />{asks ? "Run…" : "Run"}</Button>
-      {(!nothing || trying.now.json !== null) && <Button type="button" variant="link" className="px-1" onClick={() => trying.fill({}, null, "The values are cleared")}>Clear the values</Button>}
+      {(!nothing || trying.now.json !== null) && <Button type="button" variant="link" className="px-1" onClick={() => trying.fill({}, null, "The values were cleared")}>Clear values</Button>}
     </div>
   );
 }
@@ -149,7 +149,7 @@ export function TryForm({ tool, trying, go }: { tool: ToolPage; trying: Trying; 
     else void trying.run();
   };
   return (
-    <SectionCard title="Values" action={args.length > 0 ? <ShowAs label="How to write the values" value={now.json === null ? "form" : "json"} onChange={(v) => trying.asJson(v === "json")} options={[{ value: "form", label: "Form" }, { value: "json", label: "JSON" }]} /> : undefined}>
+    <SectionCard title="Values" action={args.length > 0 ? <ShowAs label="Input format" value={now.json === null ? "form" : "json"} onChange={(v) => trying.asJson(v === "json")} options={[{ value: "form", label: "Form" }, { value: "json", label: "JSON" }]} /> : undefined}>
       <Form onSubmit={submit}>
         <ValuesOf tool={tool} trying={trying} />
         <RunAs tool={tool} values={trying.values()} value={now.persona} onChange={(persona) => trying.change({ persona })} />

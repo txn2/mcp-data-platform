@@ -47,7 +47,7 @@ export function ItemPage({ item: x, epics, may, onNavigate }: ItemProps) {
     ),
     actions(
       can && { id: "edit", label: "Edit title and description", icon: Pencil, onSelect: () => setEditing(true) },
-      can && { id: "again", label: "New one like it…", icon: CopyPlus, onSelect: () => setAgain(true) },
+      can && { id: "again", label: "Duplicate…", icon: CopyPlus, onSelect: () => setAgain(true) },
     ),
     desk.menu(x).filter((a) => a.id === "archive"),
   ];
@@ -61,7 +61,7 @@ export function ItemPage({ item: x, epics, may, onNavigate }: ItemProps) {
         archived={shelved}
         tags={<Tags item={x} />}
         onNavigate={onNavigate}
-        actions={<><StateMenu main item={x} can={can} busy={desk.isMoving(x.id)} onState={(s) => void desk.go(x, s)} /><ActionMenu label="More for this work item" groups={menu} /></>}
+        actions={<><StateMenu main item={x} can={can} busy={desk.isMoving(x.id)} onState={(s) => void desk.go(x, s)} /><ActionMenu label="More actions for this work item" groups={menu} /></>}
       />
       {shelved && <Shelved item={x} boss={may.lead} epics={epics} />}
       <News told={{ id: x.id, epic: false, epics }} history={x.history} />
@@ -78,7 +78,7 @@ export function ItemPage({ item: x, epics, may, onNavigate }: ItemProps) {
   );
 }
 
-const ARCHIVED = "This work item is archived. It can be discussed again after it is restored.";
+const ARCHIVED = "This work item is archived. Restore it to add comments.";
 
 /** What another one like it starts with. Its epic only while new work can be put there. */
 const likeIt = (x: WorkItem, epics: Epic[]): ItemStart => ({ title: x.title, text: x.text ?? "", ...(epics.some((e) => e.id === x.epic && !isShut(e)) && { epic: x.epic }) });
@@ -117,15 +117,15 @@ function Waits({ item: x, can, desk, onNavigate }: { item: WorkItem; can: boolea
     return (
       <Note tone="warn" title="Blocked by another work item">
         <OtherLink to={toWork(x.project, by.reference)} onNavigate={onNavigate}>{by.reference} {by.title}</OtherLink>
-        {over ? <p>{by.reference} is closed, so this can go on.</p> : <p className="text-muted-foreground">{stateOf(by.state).title}{by.assignee && <>, <PersonName email={by.assignee} /></>}</p>}
-        <div className="mt-1.5 flex flex-wrap gap-2 empty:hidden">{over && can && <Button type="button" variant="outline" onClick={() => void desk.go(x, "todo")}>Move to To Do</Button>}{change(over ? "Change the reason…" : "Change it…")}</div>
+        {over ? <p>{by.reference} is closed, so this item is no longer blocked.</p> : <p className="text-muted-foreground">{stateOf(by.state).title}{by.assignee && <>, <PersonName email={by.assignee} /></>}</p>}
+        <div className="mt-1.5 flex flex-wrap gap-2 empty:hidden">{over && can && <Button type="button" variant="outline" onClick={() => void desk.go(x, "todo")}>Move to To Do</Button>}{change(over ? "Change reason…" : "Change…")}</div>
       </Note>
     );
   }
   return (
-    <Note tone="warn" title={x.blocked_reason ? <>Blocked: <span className="font-normal">{x.blocked_reason}</span></> : "It waited for a work item that was deleted."}>
-      {!x.blocked_reason && <p>Update the reason, or move the item to another state.</p>}
-      <div className="mt-1.5 empty:hidden">{change("Change it…")}</div>
+    <Note tone="warn" title={x.blocked_reason ? <>Blocked: <span className="font-normal">{x.blocked_reason}</span></> : "The blocking work item was deleted."}>
+      {!x.blocked_reason && <p>Update the reason, or change the status.</p>}
+      <div className="mt-1.5 empty:hidden">{change("Change…")}</div>
     </Note>
   );
 }
@@ -138,7 +138,7 @@ const Unset = ({ children }: { children: string }) => <span className="text-mute
 const isAfter = (x: WorkItem, epic?: Epic): epic is Epic => Boolean(epic?.due && x.due && x.due > epic.due && x.state !== "closed" && !isShut(epic));
 
 function sayEpicEnd(epic?: Epic): string {
-  if (epic?.perpetual) return "Ongoing, without an end";
+  if (epic?.perpetual) return "Ongoing";
   return epic?.due ? `${epic.due < today() ? "Was due" : "Due"} ${sayDay(epic.due)}` : "";
 }
 
@@ -147,15 +147,15 @@ function Facts({ item: x, can, desk, epics, onNavigate }: { item: WorkItem; can:
   const pencil = (label: string, what: "who" | "due" | "epic") => can && <Change label={label} name={what} onClick={() => desk.open(what, x)} />;
   return (
     <>
-      <Fact label="Who does it" change={pencil("Change who does it", "who")} sub={x.assignee_off_team && <span className="text-warn">No longer on the team and cannot open this item. Assign it to someone else.</span>}>
-        {x.assignee ? <Person email={x.assignee} /> : <Unset>Nobody yet</Unset>}
+      <Fact label="Assignee" change={pencil("Change assignee", "who")} sub={x.assignee_off_team && <span className="text-warn">This person is no longer on the team. Assign the item to someone else.</span>}>
+        {x.assignee ? <Person email={x.assignee} /> : <Unset>Unassigned</Unset>}
       </Fact>
-      <Fact label="Due" change={pencil("Change the day", "due")} sub={isAfter(x, epic) && <span className="text-warn">After “{short(epic.title, 40)}” ends, {sayDay(epic.due!)}</span>}>
-        {x.due ? <span className={x.late ? "font-medium text-destructive" : ""}>{capital(sayDue(x))}</span> : <Unset>No day yet</Unset>}
+      <Fact label="Due" change={pencil("Change due date", "due")} sub={isAfter(x, epic) && <span className="text-warn">After “{short(epic.title, 40)}” ends, {sayDay(epic.due!)}</span>}>
+        {x.due ? <span className={x.late ? "font-medium text-destructive" : ""}>{capital(sayDue(x))}</span> : <Unset>No due date</Unset>}
       </Fact>
-      <Fact label="Epic" change={pencil("Change the epic", "epic")} sub={sayEpicEnd(epic)}>{x.epic_title}</Fact>
+      <Fact label="Epic" change={pencil("Change epic", "epic")} sub={sayEpicEnd(epic)}>{x.epic_title}</Fact>
       <Waiting item={x} onNavigate={onNavigate} />
-      <Fact label="Made"><PersonName email={x.created_by} />, <span title={sayMomentInFull(new Date(x.created_at))}>{sayDay(x.created_at)}</span></Fact>
+      <Fact label="Created"><PersonName email={x.created_by} />, <span title={sayMomentInFull(new Date(x.created_at))}>{sayDay(x.created_at)}</span></Fact>
     </>
   );
 }
@@ -166,7 +166,7 @@ const FEW = 3;
 function Waiting({ item: { project, waiting = [] }, onNavigate }: { item: WorkItem; onNavigate: Navigate }) {
   if (waiting.length === 0) return null;
   return (
-    <Fact label="Waits for this">
+    <Fact label="Blocks">
       <span className="grid justify-items-start">
         {waiting.slice(0, FEW).map((w) => <OtherLink key={w.id} to={toWork(project, w.reference)} onNavigate={onNavigate}>{w.reference} {w.title}</OtherLink>)}
         {waiting.length > FEW && <Unset>{`and ${waiting.length - FEW} more`}</Unset>}
@@ -175,16 +175,16 @@ function Waiting({ item: { project, waiting = [] }, onNavigate }: { item: WorkIt
   );
 }
 
-/** An archived item is only read. A Lead puts it back on the board. */
+/** An archived this itemem is only read. A Lead puts it back on the board. */
 function Shelved({ item: x, boss, epics }: { item: WorkItem; boss: boolean; epics: Epic[] }) {
   const restore = useArchiveItems(x.project, "restore");
   const [no, setNo] = useState("");
   const epic = epics.find((e) => e.id === x.epic);
   const send = () => restore.mutate([x.id], {
     onSuccess: ({ refused }) => {
-      if (refused.length > 0) setNo(epic && isShut(epic) ? `Its epic “${short(epic.title, 40)}” is closed. Open the epic again first.` : refused[0]!.reason);
+      if (refused.length > 0) setNo(epic && isShut(epic) ? `Its epic “${short(epic.title, 40)}” is closed. Reopen the epic first.` : refused[0]!.reason);
       else {
-        toast({ text: `It is on the board again, in ${stateOf(x.state).title}` });
+        toast({ text: `Restored to the board, in ${stateOf(x.state).title}` });
         document.querySelector<HTMLElement>('[data-focus="thing"]')?.focus();
       }
     },
@@ -192,9 +192,9 @@ function Shelved({ item: x, boss, epics }: { item: WorkItem; boss: boolean; epic
   });
   return (
     <Note title="This work item is archived.">
-      <p><PersonName email={x.archived_by ?? ""} /> archived it <When at={x.archived_at!} />. It can be read, but not changed or discussed until it is restored.</p>
-      {no && <p role="alert" className="mt-1 text-destructive">It was not restored. {no}</p>}
-      <div className="mt-1.5">{boss ? <Button type="button" variant="outline" busy={restore.isPending && "Restoring…"} onClick={send}><ArchiveRestore aria-hidden />Restore</Button> : <span className="text-muted-foreground">A Lead can restore it.</span>}</div>
+      <p><PersonName email={x.archived_by ?? ""} /> archived this item <When at={x.archived_at!} />. Restore it to make changes or add comments.</p>
+      {no && <p role="alert" className="mt-1 text-destructive">The work item could not be restored. {no}</p>}
+      <div className="mt-1.5">{boss ? <Button type="button" variant="outline" busy={restore.isPending && "Restoring…"} onClick={send}><ArchiveRestore aria-hidden />Restore</Button> : <span className="text-muted-foreground">Leads can restore it.</span>}</div>
     </Note>
   );
 }

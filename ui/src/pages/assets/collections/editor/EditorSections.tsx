@@ -30,7 +30,7 @@ interface Props {
 const about = (a: AssetRow) => [kindWord(a.kind_label), a.status && a.status.value !== "published" && statusWord(a.status.value), !a.mine && a.owner_email].filter(Boolean).join(" · ");
 
 const itemOf = ({ id, in: where, asset }: DraftItem): SectionItem => {
-  if (!asset) return { id, in: where, title: "Asset not available", kind: "It was deleted, or it is not shared with you.", icon: CircleAlert, closed: true };
+  if (!asset) return { id, in: where, title: "Asset not available", kind: "It was deleted or is not shared with you.", icon: CircleAlert, closed: true };
   return { id, in: where, title: asset.name, kind: about(asset), icon: contentTypeIcon(asset.content_type), picture: <AssetThumb asset={asset} className="aspect-16/9 w-16 shrink-0 rounded-sm border [&>svg]:size-4" /> };
 };
 
@@ -72,7 +72,7 @@ function Fields({ section, name, onChange, onSave }: { section: DraftSection; na
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1">
       <TextField label="Section title" max={MOST.title} value={section.title} onChange={(title) => onChange({ title })} />
-      <TextPart label="Section text" noun="text" of={name} value={section.description} max={MOST.text} onChange={(description) => onChange({ description })} onSave={onSave} />
+      <TextPart label="Section description" noun="text" of={name} value={section.description} max={MOST.text} onChange={(description) => onChange({ description })} onSave={onSave} />
     </div>
   );
 }

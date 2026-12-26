@@ -26,24 +26,24 @@ function Changed({ label, items }: { label: string; items: RuleItem[] }) {
 /** Every item that a save would open or close. */
 function Changes({ id, kind, opens, closes }: { id: string; kind: RuleKind; opens: RuleItem[]; closes: RuleItem[] }) {
   return (
-    <div id={id} tabIndex={0} role="group" aria-label="What changes" className="grid max-h-40 w-full gap-1 overflow-y-auto text-xs wrap-anywhere">
-      <Changed label={kind.open ? "Read again" : "Opened"} items={opens} />
-      <Changed label={kind.open ? kind.no : "Closed"} items={closes} />
-      {!opens.length && !closes.length && <p>The rules differ, but every {kind.word[0]} is treated as before.</p>}
+    <div id={id} tabIndex={0} role="group" aria-label="Changes" className="grid max-h-40 w-full gap-1 overflow-y-auto text-xs wrap-anywhere">
+      <Changed label={kind.open ? "Newly included" : "Newly allowed"} items={opens} />
+      <Changed label={kind.open ? "Newly excluded" : "Newly denied"} items={closes} />
+      {!opens.length && !closes.length && <p>The rules changed, but access to every {kind.word[0]} stays the same.</p>}
     </div>
   );
 }
 
 const sayState = (dirty: boolean, typed: boolean) => {
   if (dirty) return "";
-  return typed ? "The box holds a rule that is not added yet" : "All changes saved";
+  return typed ? "A rule has not been added yet" : "All changes saved";
 };
 
 function See({ id, shown, n, onPress }: { id: string; shown: boolean; n: number; onPress: () => void }) {
   const count = n ? ` (${n.toLocaleString("en-US")})` : "";
   return (
     <Button type="button" variant="link" aria-expanded={shown} aria-controls={shown ? id : undefined} onClick={onPress}>
-      {shown ? "Hide what changes" : `See what changes${count}`}
+      {shown ? "Hide changes" : `Show changes${count}`}
     </Button>
   );
 }

@@ -96,7 +96,7 @@ func TestRealDB_OnePersonDecidesAndTheOtherReadsWhoDid(t *testing.T) {
 	first, second := p.held("kim@example.com"), p.held("kim@example.com")
 	var problem struct{ Detail string }
 	assert.Equal(t, 422, p.call("kim@example.com", "POST", "/"+first+"/decline", `{"reason":"  "}`, &problem))
-	assert.Equal(t, "Say why, so that it can be done better next time.", problem.Detail)
+	assert.Equal(t, "Enter a reason.", problem.Detail)
 	assert.Equal(t, 422, p.call("kim@example.com", "POST", "/"+first+"/decline", `{"reason":"`+strings.Repeat("é", 2001)+`"}`, &problem))
 	assert.Contains(t, problem.Detail, "2,001 characters is too long: write at most 2,000")
 	assert.Equal(t, 422, p.call("kim@example.com", "POST", "/"+first+"/approve", `{"calls":9}`, nil), "more calls than were asked for")

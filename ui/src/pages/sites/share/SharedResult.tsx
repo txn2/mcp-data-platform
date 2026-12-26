@@ -45,7 +45,7 @@ export function SharedResult({ site, asked, items, undo, names, onClose, onAgain
       title={some ? `Shared with ${good.length} of ${items.length}` : said}
       about={quoted(site.name)}
       busy={share.isPending}
-      failure={share.error && <Note tone="error" title="Nothing was shared">{wordsOf(share.error)}</Note>}
+      failure={share.error && <Note tone="error" title="The site could not be shared">{wordsOf(share.error)}</Note>}
       footer={some ? <><Button type="button" variant="outline" disabled={share.isPending} onClick={close}>Close</Button><Button type="button" busy={share.isPending && "Sharing…"} onClick={again}>Try again</Button></> : <Button type="button" onClick={close}>Done</Button>}
     >
       {some && <Refused items={bad} nameOf={nameOf} />}
@@ -69,9 +69,9 @@ const Refused = ({ items, nameOf }: { items: SharedItem[]; nameOf: NameOf }) => 
 function sayTold(items: SharedItem[], nameOf: NameOf): string {
   const asked = items.filter((i) => i.kind !== "team");
   const not = asked.filter((i) => !i.told);
-  if (not.length === asked.length) return "No email was sent. Send the link yourself.";
+  if (not.length === asked.length) return "The email could not be sent. Copy the link and send it yourself.";
   const sent = asked.length - not.length === 1 ? "An email with the link was sent." : "Emails with the link were sent.";
-  return not.length > 0 ? `${sent} None was sent to ${listed(not.map(nameOf))}. Send the link yourself.` : sent;
+  return not.length > 0 ? `${sent} No email could be sent to ${listed(not.map(nameOf))}. Copy the link and send it yourself.` : sent;
 }
 
 function Good({ items, nameOf, can, address }: { items: SharedItem[]; nameOf: NameOf; can: string; address?: string }) {
@@ -82,7 +82,7 @@ function Good({ items, nameOf, can, address }: { items: SharedItem[]; nameOf: Na
       {rest.length > 0 && <p className="wrap-anywhere">{rest.length === 1 ? nameOf(rest[0]!) : plural(rest.length, "person", "people")} {can}.</p>}
       {fresh.length > 0 && (
         <section className="grid gap-1">
-          <h3 className="font-semibold">{plural(fresh.length, "person has", "people have")} not signed in here yet</h3>
+          <h3 className="font-semibold">{plural(fresh.length, "person has", "people have")} not signed in yet</h3>
           <ul>{fresh.map((i) => <li key={i.id} className="border-b py-1.5 wrap-anywhere last:border-b-0">{i.id}</li>)}</ul>
           <p className="text-muted-foreground">{fresh.length === 1 ? "This person gets access at the first sign-in with this address." : "They get access at the first sign-in with these addresses."} Check the spelling.</p>
         </section>

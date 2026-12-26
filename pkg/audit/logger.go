@@ -109,6 +109,11 @@ type Event struct {
 	// sent, never a value (#3489).
 	KeyName string   `json:"api_key,omitempty"`
 	Secrets []string `json:"secrets,omitempty"`
+	// WorkEnded is true on the event written when work that outlived its call
+	// ended, such as a background export (#3614). It has the id of the event
+	// written when the call was answered, which a store changes to how the work
+	// ended, whichever of the two arrives first. It is not stored.
+	WorkEnded bool `json:"-"`
 }
 
 // Error categories of calls that ran nothing because a person was asked

@@ -65,7 +65,7 @@ function Differences({ full, was, when }: { full: FullAutomation; was: AgainValu
   return (
     <Note title={`These are the values of the run from ${when}`}>
       Change them if you like.
-      {older && ` It runs version ${was.version}, the present one. The earlier run used version ${was.run_version}.`}
+      {older && ` It runs version ${was.version}, the current version. The earlier run used version ${was.run_version}.`}
       {fresh.length > 0 && ` ${listed(fresh)} ${fresh.length === 1 ? "is" : "are"} new since then.`}
       {gone.length > 0 && ` ${listed(gone)} no longer ${gone.length === 1 ? "exists and is" : "exist and are"} left out.`}
     </Note>
@@ -134,7 +134,7 @@ function RunForm(props: FormProps) {
       {was?.event && <CheckField label={`Give it ${sayEvent(was.event)}`} value={form.event} onChange={form.setEvent} />}
       <ValueFields automation={automation.id} params={form.open} values={form.values} onChange={form.setValues} errors={form.errors} />
       {form.secret.map((name) => (
-        <SecretField key={name} label={labels(full, [name])[0]!.slice(1, -1)} required stored={false} help="It holds a secret, so it is not taken from the earlier run. Type it again." value={form.secrets[name] ?? ""} onChange={(v) => form.typeSecret(name, v)} />
+        <SecretField key={name} label={labels(full, [name])[0]!.slice(1, -1)} required stored={false} help="This value is secret and is not copied from the earlier run. Enter it again." value={form.secrets[name] ?? ""} onChange={(v) => form.typeSecret(name, v)} />
       ))}
     </Sheet>
   );

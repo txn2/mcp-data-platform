@@ -44,13 +44,13 @@ export function AddAssets({ section, here, reach, onAdd, onClose }: {
       dirty={chosen.length > 0}
       onClose={onClose}
       onSubmit={() => onAdd(chosen.map((c) => c.asset))}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={over > 0 && `There is room for ${plural(room, "more asset")}.`}>Add to section</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={over > 0 && `You can add ${plural(room, "more asset")}.`}>Add to section</Button></>}
     >
       <PickManyField
         label="Assets"
         required
-        missing="Choose an asset."
-        error={over > 0 ? `A section can have ${MOST.items} assets. There is room for ${room} more.` : undefined}
+        missing="Select at least one asset."
+        error={over > 0 ? `A section can have ${MOST.items} assets. You can add ${room} more.` : undefined}
         source={{
           word: ["asset", "assets"],
           placeholder: "Search assets by name, project or tag",

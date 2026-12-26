@@ -28,9 +28,9 @@ type NameOf = (email: string) => string;
 function Behind({ change: { insights }, onNavigate }: { change: KnowledgeChangeDetail; onNavigate: Navigate }) {
   if (insights.length === 0) return null;
   return (
-    <Part title={insights.length > 1 ? `The ${insights.length} insights behind it` : "The insight behind it"}>
+    <Part title={insights.length > 1 ? `Based on ${insights.length} insights` : "Based on this insight"}>
       <Few items={insights}>
-        {(shown) => <Lines>{shown.map((i) => <li key={i.id}>{i.gone ? <span className="text-muted-foreground">{i.name || "An insight"}, taken back since</span> : <RefLink reference={`mcp:insight:${i.id}`} name={i.name} kind="insight" onNavigate={onNavigate} />}</li>)}</Lines>}
+        {(shown) => <Lines>{shown.map((i) => <li key={i.id}>{i.gone ? <span className="text-muted-foreground">{i.name || "An insight"}, withdrawn since</span> : <RefLink reference={`mcp:insight:${i.id}`} name={i.name} kind="insight" onNavigate={onNavigate} />}</li>)}</Lines>}
       </Few>
     </Part>
   );
@@ -42,9 +42,9 @@ function Undone({ change, nameOf }: { change: KnowledgeChangeDetail; nameOf: Nam
   if (!undone) return null;
   return (
     <Part title={<Status word={STATUS.undone.word} />}>
-      <p>{nameOf(undone.by)} undid it{undone.at && `, ${sayDateAndHour(new Date(undone.at))}`}. {sayUndone(change)}</p>
+      <p>{nameOf(undone.by)} undid this change{undone.at && `, ${sayDateAndHour(new Date(undone.at))}`}. {sayUndone(change)}</p>
       {undone.reason && <Wrote by={undone.by} note={undone.reason} />}
-      {insights.length > 0 && <p className="text-muted-foreground">{sayInsights(insights.length, ["went", "went"]).replace(/^t/, "T")} back to review.</p>}
+      {insights.length > 0 && <p className="text-muted-foreground">{sayInsights(insights.length, ["was returned", "were returned"]).replace(/^t/, "T")} to review.</p>}
     </Part>
   );
 }
@@ -56,16 +56,16 @@ function Undoing({ change, nameOf, onUndo, onNavigate }: { change: KnowledgeChan
   if (block) {
     const newer = block.change && changePath(block.change);
     return (
-      <Part title="This change cannot be undone here">
+      <Part title="This change cannot be undone">
         <p>{sayBlock(change, nameOf)}</p>
-        {newer && <div><Button type="button" variant="outline" onClick={() => onNavigate(newer)}>Open the newer change</Button></div>}
-        {(block.why === "prompt" || block.why === "old_catalog") && <p>Ask your assistant to put the right state in place.</p>}
+        {newer && <div><Button type="button" variant="outline" onClick={() => onNavigate(newer)}>View newer change</Button></div>}
+        {(block.why === "prompt" || block.why === "old_catalog") && <p>Ask your assistant to make the correction.</p>}
       </Part>
     );
   }
   return (
-    <Part title="Was it wrong?">
-      <p>{sayWillUndo(change)}{insights.length > 0 && `, and ${sayInsights(insights.length, ["waits", "wait"])} for a review again`}.</p>
+    <Part title="Undo this change">
+      <p>{sayWillUndo(change)}{insights.length > 0 && `, and ${sayInsights(insights.length, ["is", "are"])} returned to review`}.</p>
       <div><Button type="button" variant="outline" onClick={onUndo}><Undo2 aria-hidden />Undo this change…</Button></div>
     </Part>
   );
@@ -74,7 +74,7 @@ function Undoing({ change, nameOf, onUndo, onNavigate }: { change: KnowledgeChan
 function TargetLine({ target, onNavigate }: { target: Target; onNavigate: Navigate }) {
   if (!target.state) return <RefLink reference={target.reference} name={target.name} kind={target.kind} onNavigate={onNavigate} />;
   const at = target.deleted_at ? ` on ${sayDate(new Date(target.deleted_at))}` : "";
-  return <><s className="wrap-anywhere">{target.name}</s><div className="text-muted-foreground">{target.state === "trash" ? "In Trash" : `It was deleted${at}`}</div></>;
+  return <><s className="wrap-anywhere">{target.name}</s><div className="text-muted-foreground">{target.state === "trash" ? "In Trash" : `Deleted${at}`}</div></>;
 }
 
 function AboutChange({ change, nameOf, onNavigate }: { change: KnowledgeChangeDetail; nameOf: NameOf; onNavigate: Navigate }) {
@@ -84,13 +84,13 @@ function AboutChange({ change, nameOf, onNavigate }: { change: KnowledgeChangeDe
         <SideFact label={kindOf(change)}><Few items={change.targets} limit={5}>{(shown) => <Lines>{shown.map((t) => <li key={`${t.reference ?? ""}${t.name}`}><TargetLine target={t} onNavigate={onNavigate} /></li>)}</Lines>}</Few></SideFact>
         <SideFact label="Changed by">{nameOf(change.changed_by)}, with an assistant</SideFact>
         {change.approved_by && <SideFact label="Approved by">{nameOf(change.approved_by)}</SideFact>}
-        <SideFact label="When">{sayDateAndHour(new Date(change.at))}</SideFact>
+        <SideFact label="Date">{sayDateAndHour(new Date(change.at))}</SideFact>
       </div>
     </Part>
   );
 }
 
-const GONE = { text: "The address is not complete, or the change was never made.", go: "Go to all changes" };
+const GONE = { text: "The link may be incorrect, or the change does not exist.", go: "Go to Changes" };
 
 function useNameOf(change: KnowledgeChangeDetail): NameOf {
   const names = useNames([change.changed_by, change.approved_by, change.undone?.by, change.block?.by]);
@@ -124,7 +124,7 @@ function ChangeShown({ change, frame, onNavigate }: { change: KnowledgeChangeDet
         {...frame}
         name={titleOf(change)}
         line={<span>{nameOf(change.changed_by)} made this change, {sayDateAndHour(new Date(change.at))}</span>}
-        actions={<ActionMenu label="More for this change" groups={menuOf(change, onNavigate, undo)} />}
+        actions={<ActionMenu label="More actions" groups={menuOf(change, onNavigate, undo)} />}
         first={(phone) => <>{phone && barred && standing}<ChangeParts change={change} /></>}
         top={(phone) => !phone && barred && standing}
         main={<Behind change={change} onNavigate={onNavigate} />}

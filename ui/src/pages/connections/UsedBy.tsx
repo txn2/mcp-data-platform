@@ -25,11 +25,11 @@ function UseLine({ use, go }: { use: ConnectionUse; go: (path: string) => void }
 function List({ uses, go }: { uses: ConnectionUses; go: (path: string) => void }) {
   const [text, setText] = useState("");
   const found = uses.data.filter((u) => `${u.name} ${sayUse(u)}`.toLowerCase().includes(text.trim().toLowerCase()));
-  if (uses.total === 0) return <p>Nothing in this portal uses it.</p>;
+  if (uses.total === 0) return <p>Not used in this portal.</p>;
   return (
     <div className="grid gap-2">
-      {uses.data.length > SEARCHED && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search what uses it" aria-label="Search what uses it" />}
-      {found.length === 0 && uses.data.length > 0 && <p>Nothing matches.</p>}
+      {uses.data.length > SEARCHED && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search uses" aria-label="Search uses" />}
+      {found.length === 0 && uses.data.length > 0 && <p>No results.</p>}
       <Few items={found} few={FEW} label="Used by" idOf={(u) => `${u.kind}/${u.id}`}>{(u) => <UseLine use={u} go={go} />}</Few>
       {uses.hidden > 0 && <p className="text-xs text-muted-foreground">And {sayHidden(uses)}.</p>}
     </div>
@@ -39,5 +39,5 @@ function List({ uses, go }: { uses: ConnectionUses; go: (path: string) => void }
 /** What stops working when the connection does. */
 export function UsedBy({ connection, go }: { connection: ListedConnection; go: (path: string) => void }) {
   const uses = useConnectionUses(connection);
-  return <SectionCard title={withCount("Used by", uses.data?.total)}><Loaded from={uses} what="What uses it">{(data) => <List uses={data} go={go} />}</Loaded></SectionCard>;
+  return <SectionCard title={withCount("Used by", uses.data?.total)}><Loaded from={uses} what="The list of uses">{(data) => <List uses={data} go={go} />}</Loaded></SectionCard>;
 }

@@ -13,7 +13,7 @@ export function RowsCard({ table: t }: { table: ScratchDetail }) {
   const { data, error, isPending, refetch } = useFirstRows(t, t.state !== "file_gone");
   if (t.state === "file_gone") return null;
   return (
-    <SectionCard title="First rows">
+    <SectionCard title="Preview">
       {isPending && <LoadingRows rows={4} />}
       {error && <Failed error={error} onRetry={() => void refetch()} />}
       {data && <Rows data={data} />}
@@ -22,15 +22,15 @@ export function RowsCard({ table: t }: { table: ScratchDetail }) {
 }
 
 const Failed = ({ error, onRetry }: { error: Error; onRetry: () => void }) =>
-  (error as { status?: number }).status === REFUSED ? <p className="text-muted-foreground">{error.message}</p> : <NotLoaded small what="The first rows" onRetry={onRetry} />;
+  (error as { status?: number }).status === REFUSED ? <p className="text-muted-foreground">{error.message}</p> : <NotLoaded small what="The preview" onRetry={onRetry} />;
 
 function Rows({ data: { columns, rows, total } }: { data: FirstRows }) {
-  if (rows.length === 0) return <p className="text-muted-foreground">The table has no rows yet.</p>;
+  if (rows.length === 0) return <p className="text-muted-foreground">This table has no rows yet.</p>;
   const shown = columns.slice(0, SHOWN);
   const many = columns.length > SHOWN ? `, ${SHOWN} of ${sayCount(columns.length)} columns` : "";
   return (
     <div className="grid gap-2">
-      <Scrolls label="First rows of the table" className="rounded-md border">
+      <Scrolls label="Preview" className="rounded-md border">
         <Table data-grid>
           <TableHeader><TableRow>{shown.map((c, i) => <TableHead key={i} scope="col">{c.name}</TableHead>)}</TableRow></TableHeader>
           <TableBody>

@@ -305,11 +305,11 @@ func (c *Config) copyHistory(w http.ResponseWriter, r *http.Request) {
 	out.Steps, err = c.Copies.History(r.Context(), p, out.Name)
 	switch {
 	case errors.Is(err, promread.ErrNone):
-		httpjson.WriteError(w, http.StatusNotFound, "This platform has no metrics server, so nothing is known about its copies.")
+		httpjson.WriteError(w, http.StatusNotFound, "No data is available because this platform has no metrics server.")
 	case err != nil:
 		silent(w, r, what, err)
 	case !slices.ContainsFunc(out.Steps, func(s copies.Step) bool { return s.Memory != nil || s.CPU != nil }):
-		httpjson.WriteError(w, http.StatusNotFound, "Nothing was measured of this copy in this time.")
+		httpjson.WriteError(w, http.StatusNotFound, "No data for this instance in this period.")
 	default:
 		httpjson.WriteJSON(w, http.StatusOK, out)
 	}

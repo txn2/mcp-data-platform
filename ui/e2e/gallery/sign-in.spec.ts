@@ -41,7 +41,7 @@ test.describe("the page itself", () => {
     await expect(field).toBeFocused();
     await page.keyboard.type(KEY);
     await page.keyboard.press("Enter");
-    await expect(page.getByText("This key does not work.").first()).toBeVisible();
+    await expect(page.getByText("This key is not valid.").first()).toBeVisible();
     expect(keys).toContain(KEY);
     await expect(field).toHaveValue(KEY);
 
@@ -70,10 +70,10 @@ test.describe("the page itself", () => {
     let status = 503;
     const page = await served(context, { me: () => ({ status }), branding: { oidc_enabled: true, login_redirect: false } });
     await page.goto("/portal/");
-    await expect(page.getByRole("heading", { name: "Acme Data cannot be reached just now" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Acme Data is currently unavailable" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Sign in/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByText("Still not. Try again in a few minutes.")).toBeVisible();
+    await expect(page.getByText("Still unavailable. Try again in a few minutes.")).toBeVisible();
     status = 401;
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("button", { name: "Sign in with your work account" })).toBeVisible();
@@ -83,9 +83,9 @@ test.describe("the page itself", () => {
     let me: { status: number; body?: unknown } = { status: 200, body: USER };
     const page = await served(context, { me: () => me, search: 401 });
     await page.goto("/portal/nonesuch");
-    const field = page.getByRole("searchbox", { name: "Look for it" });
+    const field = page.getByRole("searchbox", { name: "Search" });
     await field.fill("weekly sales");
-    const question = page.getByRole("dialog", { name: "You were signed out" });
+    const question = page.getByRole("dialog", { name: "Your session has expired" });
     await expect(question).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(question).toBeVisible();
@@ -107,27 +107,27 @@ test.describe("in the gallery", () => {
   test("the key is one line away, by keyboard, and a refused one stays to be looked at", async ({ page }) => {
     const card = shown(page, "With an account, or a key");
     await expect(card.getByLabel("Access key", { exact: true })).toBeHidden();
-    await card.getByText("I have an access key").focus();
+    await card.getByText("Sign in with an access key").focus();
     await page.keyboard.press("Enter");
     const field = card.getByLabel("Access key", { exact: true });
     await expect(field).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(card.getByText("Type or paste the key first.").first()).toBeVisible();
+    await expect(card.getByText("Enter an access key.").first()).toBeVisible();
     await field.fill("bad-key");
     await page.keyboard.press("Enter");
-    await expect(card.getByText(/This key does not work/).first()).toBeVisible();
+    await expect(card.getByText(/This key is not valid/).first()).toBeVisible();
     await expect(field).toHaveValue("bad-key");
     await expect(field).toBeFocused();
   });
 
   test("the question over an open page is answered only by signing in", async ({ page }) => {
     await shown(page, "Signed out while a page is open").getByRole("button", { name: "Sign out with something typed" }).click();
-    const question = page.getByRole("dialog", { name: "You were signed out" });
-    await expect(question).toContainText("What you typed is kept while this page stays open.");
+    const question = page.getByRole("dialog", { name: "Your session has expired" });
+    await expect(question).toContainText("Your changes are kept while this page stays open.");
     await page.mouse.click(5, 5);
     await expect(question).toBeVisible();
     await expect(question.getByRole("button")).toHaveCount(1);
-    await question.getByRole("button", { name: "Sign in" }).click();
+    await question.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(question).toBeHidden();
   });
 });

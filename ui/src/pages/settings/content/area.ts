@@ -78,7 +78,7 @@ export const idOf = (name: string): string =>
   name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63).replace(/-+$/, "");
 
 const DETAIL: [number, string][] = [
-  [1, "the world in one picture"], [3, "continents"], [5, "countries"], [6, "countries and large cities"], [8, "main roads between cities"],
+  [1, "world overview"], [3, "continents"], [5, "countries"], [6, "countries and large cities"], [8, "main roads between cities"],
   [10, "towns and main roads"], [12, "larger streets"], [13, "most streets"], [14, "every street"], [15, "every street and building"],
 ];
 

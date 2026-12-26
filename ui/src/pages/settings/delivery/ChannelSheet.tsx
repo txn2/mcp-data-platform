@@ -31,15 +31,15 @@ interface Props {
 }
 
 const HOW: Record<ChannelKind, string> = {
-  slack: "Needs an API connection to https://slack.com/api with the token of a bot that may write (chat:write) and send files (files:write). The bot has to be in the channel.",
-  mattermost: "Needs an API connection to your Mattermost server with the token of a bot. The bot has to be in the channel.",
-  webhook: "Posts to a web address of another program. Needs an API connection to that address.",
-  email: "Up to 20 addresses. Uses the mail server of this portal.",
+  slack: "Requires an API connection to https://slack.com/api with a bot token that has the scopes chat:write and files:write. Invite the bot to the channel.",
+  mattermost: "Requires an API connection to your Mattermost server with a bot token. Invite the bot to the channel.",
+  webhook: "Sends messages to the URL of another program. Requires an API connection to that URL.",
+  email: "Up to 20 addresses. Uses the mail server from the Email settings.",
 };
 
 const EXAMPLES = {
-  text: '{"text": "Daily stock check failed\\nStore 44 did not answer."}',
-  json: '{\n  "id": "evt_5f21",\n  "type": "platform.alert",\n  "title": "Daily stock check failed",\n  "body": "Store 44 did not answer.",\n  "data": {"store": 44}\n}',
+  text: '{"text": "Daily stock check failed\\nStore 44 did not respond."}',
+  json: '{\n  "id": "evt_5f21",\n  "type": "platform.alert",\n  "title": "Daily stock check failed",\n  "body": "Store 44 did not respond.",\n  "data": {"store": 44}\n}',
 };
 
 const MOST_ADDRESSES = 20;
@@ -60,9 +60,9 @@ export function ChannelSheet({ channel, version, taken, kinds, onClose, onSaved 
   const set = (part: Partial<ChannelForm>) => setForm({ ...f, ...part });
   const name = channel?.name ?? tidyName(f.name);
   const submit = async () => {
-    const saved = await save({ section: "channels", entry: name, version: channel && version, taken: `There is a channel called ${name} already. Choose another name.` }, (v) => put.mutateAsync({ name, input: inputOf(f, channel?.enabled ?? true), version: v }));
+    const saved = await save({ section: "channels", entry: name, version: channel && version, taken: `A channel named ${name} already exists. Choose another name.` }, (v) => put.mutateAsync({ name, input: inputOf(f, channel?.enabled ?? true), version: v }));
     if (!saved) return;
-    toast({ text: channel ? `${name} is saved` : `${name} is added. Send a test to be sure that it works.` });
+    toast({ text: channel ? `${name} was saved` : `${name} was added. Send a test to check it.` });
     onSaved(name);
   };
   const act = channel ? "Save" : "Add";
@@ -71,7 +71,7 @@ export function ChannelSheet({ channel, version, taken, kinds, onClose, onSaved 
       open
       kind="side"
       onClose={onClose}
-      title={channel ? "Edit the channel" : "Add a channel"}
+      title={channel ? "Edit channel" : "Add channel"}
       about={channel?.name}
       dirty={!sameValue(f, start)}
       busy={busy}
@@ -81,12 +81,12 @@ export function ChannelSheet({ channel, version, taken, kinds, onClose, onSaved 
     >
       <div className="grid gap-5">
         {channel ? (
-          <div className="grid gap-0.5"><span className="font-semibold">Name</span><span className="wrap-anywhere">{channel.name}</span><span className="text-xs text-muted-foreground">The name cannot be changed. Automations use it.</span></div>
+          <div className="grid gap-0.5"><span className="font-semibold">Name</span><span className="wrap-anywhere">{channel.name}</span><span className="text-xs text-muted-foreground">The name cannot be changed, because automations refer to it.</span></div>
         ) : (
-          <TextField label="Name" required missing="Type a name." max={63} example="store-ops" check={(v) => nameProblem(v, taken)} help="Small letters, numbers and dashes. Automations use this name, so it cannot be changed later." value={f.name} onChange={(v) => set({ name: v })} />
+          <TextField label="Name" required missing="Enter a name." max={63} example="store-ops" check={(v) => nameProblem(v, taken)} help="Lowercase letters, numbers and hyphens. Automations use this name, so it cannot be changed later." value={f.name} onChange={(v) => set({ name: v })} />
         )}
-        <TextAreaField label="What it is for" rows={2} max={300} example="Alerts for the people who keep the stores running" value={f.description} onChange={(description) => set({ description })} />
-        <RadioField label="Where messages go" required value={f.kind} onChange={(kind) => set({ kind })} options={kinds.map((k) => ({ value: k, label: CHANNEL_KINDS[k].name, help: HOW[k] }))} />
+        <TextAreaField label="Description" rows={2} max={300} example="Alerts for the store operations team" value={f.description} onChange={(description) => set({ description })} />
+        <RadioField label="Type" required value={f.kind} onChange={(kind) => set({ kind })} options={kinds.map((k) => ({ value: k, label: CHANNEL_KINDS[k].name, help: HOW[k] }))} />
         {f.kind === "email" ? <MailList f={f} set={set} /> : <Through f={f} set={set} />}
         <Pace f={f} set={set} />
       </div>
@@ -102,15 +102,15 @@ function Through({ f, set }: FieldsProps) {
         <PickOneField
           label="API connection"
           required
-          missing="Choose the connection."
+          missing="Choose a connection."
           source={CONNECTIONS}
           known={knownConnection(f.connection)}
           value={f.connection}
           onChange={(connection) => set({ connection, target: "" })}
-          help="The token is kept there. Everyone who may use the connection may post to this channel."
+          help="The connection holds the token. Everyone who can use the connection can post to this channel."
         />
         <div className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-          None that fits?
+          No suitable connection?
           <Button asChild variant="link" className="px-1"><a href={inBase("/admin/connections/new")} target="_blank" rel="noopener">Add a connection in a new tab<ArrowUpRight aria-hidden /></a></Button>
         </div>
       </div>
@@ -118,10 +118,10 @@ function Through({ f, set }: FieldsProps) {
       {f.kind === "webhook" && (
         <div className="grid gap-2">
           <RadioField
-            label="What is sent"
+            label="Message format"
             value={f.format}
             onChange={(format) => set({ format })}
-            options={[{ value: "text", label: "A short text", help: "For programs that take messages like Slack and Mattermost do." }, { value: "json", label: "All details", help: "For a program that handles each message by its type." }]}
+            options={[{ value: "text", label: "Text", help: "For services that accept messages in the Slack or Mattermost format." }, { value: "json", label: "JSON with all details", help: "For programs that handle each message by its type." }]}
           />
           <div className="grid gap-1"><span className="font-semibold">Example</span><pre tabIndex={0} aria-label="Example" className="overflow-x-auto rounded-md bg-muted p-2.5 font-mono text-code whitespace-pre-wrap">{EXAMPLES[f.format]}</pre></div>
         </div>
@@ -130,22 +130,22 @@ function Through({ f, set }: FieldsProps) {
   );
 }
 
-const ROOM_HELP = "Leave it empty to let people choose the channel when they share something. Alerts need a channel here. So does “Once a day”.";
-const NEEDS_ROOM = "Choose the channel. “Once a day” needs one.";
+const ROOM_HELP = "Leave empty to let people choose the channel when they share something. A channel is required for alerts and for “Once a day”.";
+const NEEDS_ROOM = "Choose a channel. It is required for “Once a day”.";
 
 /** The channels that the bot is in, by name. Where the service does not list them, its identifier is typed. */
 function ChatField({ f, set }: FieldsProps) {
   const chats = useChats(f.kind, f.connection ?? undefined);
   if (chats.isError) {
-    return <TextField label="Channel there" required={f.daily} missing={NEEDS_ROOM} max={200} code value={f.target} onChange={(target) => set({ target })} help={`The service did not say which channels there are. Type the channel’s ID, which stands in its details there. ${ROOM_HELP}`} />;
+    return <TextField label="Channel ID" required={f.daily} missing={NEEDS_ROOM} max={200} code value={f.target} onChange={(target) => set({ target })} help={`The list of channels could not be loaded from the service. Enter the channel ID, which is shown in the channel’s details. ${ROOM_HELP}`} />;
   }
   const items = chats.data?.chats.map((c) => ({ id: c.id, name: c.name, icon: c.private ? Lock : Hash, detail: c.private ? "Private" : undefined }));
   return (
     <PickOneField
-      label="Channel there"
+      label="Channel ID"
       required={f.daily}
       missing={NEEDS_ROOM}
-      source={{ word: ["channel", "channels"], placeholder: "Search the channels", items, loading: chats.isPending, hint: "Only channels that the bot was invited to are listed.", whenEmpty: "Invite the bot to a channel there first." }}
+      source={{ word: ["channel", "channels"], placeholder: "Search channels", items, loading: chats.isPending, hint: "Only channels that the bot was invited to are listed.", whenEmpty: "Invite the bot to a channel first." }}
       known={f.target ? [{ id: f.target, name: f.target, icon: Hash }] : []}
       value={f.target || null}
       onChange={(target) => set({ target: target ?? "" })}
@@ -155,23 +155,23 @@ function ChatField({ f, set }: FieldsProps) {
 }
 
 function MailList({ f, set }: FieldsProps) {
-  const people = usePeopleSource({ accept: outside, placeholder: "Search people, or type an address", hint: "Someone who is not in the portal? Type the whole address. You can paste a list." });
-  const reply = usePeopleSource({ accept: outside, placeholder: "Search people, or type an address" });
+  const people = usePeopleSource({ accept: outside, placeholder: "Search people or enter an address", hint: "For someone without an account, enter the full address. You can paste a list." });
+  const reply = usePeopleSource({ accept: outside, placeholder: "Search people or enter an address" });
   const names = useNames([...f.recipients, ...(f.reply_to ? [f.reply_to] : [])]);
   const known = (all: string[]) => all.map((email) => (names[email] ? { id: email, name: names[email], email, detail: email } : (outside(email) ?? { id: email, name: email })));
   return (
     <>
       <PickManyField label="Addresses" required missing="Add at least one address." max={MOST_ADDRESSES} help={`Up to ${MOST_ADDRESSES}.`} source={people} known={known(f.recipients)} value={f.recipients} onChange={(recipients) => set({ recipients })} />
       <RadioField
-        label="Who gets each message"
+        label="Email preferences"
         value={f.always ? "all" : "own"}
         onChange={(v) => set({ always: v === "all" })}
         options={[
-          { value: "own", label: "People choose for themselves", help: "Each person can turn these emails off, or get them once a day." },
-          { value: "all", label: "Always every address", help: "For mailboxes outside this portal. The emails have no link to turn them off. To stop them, take the address out here." },
+          { value: "own", label: "Follow each person’s preferences", help: "People can turn these emails off or get them once a day." },
+          { value: "all", label: "Always send to every address", help: "For shared mailboxes. The emails have no unsubscribe link. To stop them, remove the address here." },
         ]}
       />
-      <PickOneField label="Replies go to" source={reply} known={known(f.reply_to ? [f.reply_to] : [])} value={f.reply_to} onChange={(reply_to) => set({ reply_to })} help="Leave it empty to use the reply address of the portal, or its sender address if it has none. An automation can name another one." />
+      <PickOneField label="Reply-to address" source={reply} known={known(f.reply_to ? [f.reply_to] : [])} value={f.reply_to} onChange={(reply_to) => set({ reply_to })} help="Leave empty to use the reply address of the portal, or the sender address if there is none. An automation can set a different one." />
     </>
   );
 }
@@ -181,13 +181,13 @@ function Pace({ f, set }: FieldsProps) {
   return (
     <>
       <RadioField
-        label="When"
+        label="Send"
         value={f.daily ? "day" : "now"}
         onChange={(v) => set({ daily: v === "day" })}
-        options={[{ value: "now", label: "As they happen" }, { value: "day", label: "Once a day", help: "All messages of a day in one, at the hour of this portal’s daily emails." }]}
+        options={[{ value: "now", label: "Immediately" }, { value: "day", label: "Send once a day", help: "All messages of a day in one message, sent with the portal’s daily emails." }]}
       />
-      {!f.daily && <DurationField label="Hold back the same alert for" min={MINUTE} max={Math.max(MOST_HELD, f.repeat_after ?? 0)} units={["m", "h", "d"]} empty="The usual time" example="1 hour" help="While a problem goes on, it is not posted again in this time. The next post says how many were held back." value={f.repeat_after} onChange={(repeat_after) => set({ repeat_after })} />}
-      <NumberField label="Most messages in an hour" required min={1} max={10_000} example="60" help="More than that are refused, not delayed. The sender is told." value={f.max_per_hour} onChange={(max_per_hour) => set({ max_per_hour })} />
+      {!f.daily && <DurationField label="Suppress repeated alerts for" min={MINUTE} max={Math.max(MOST_HELD, f.repeat_after ?? 0)} units={["m", "h", "d"]} empty="Default" example="1 hour" help="The same alert is not sent again within this time. The next message says how many were suppressed." value={f.repeat_after} onChange={(repeat_after) => set({ repeat_after })} />}
+      <NumberField label="Rate limit, messages per hour" required min={1} max={10_000} example="60" help="Messages over the limit are rejected, and the sender receives an error." value={f.max_per_hour} onChange={(max_per_hour) => set({ max_per_hour })} />
     </>
   );
 }

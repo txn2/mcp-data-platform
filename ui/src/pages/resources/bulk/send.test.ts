@@ -109,7 +109,7 @@ describe("sendFile", () => {
     for (const [status, text] of [[201, "{}"], [200, "not json"]] as const) {
       const got = await run((x) => x.answer(status, text)).p;
       expect(got.ok).toBe(false);
-      expect(got.error).toContain("did not say");
+      expect(got.error).toContain("upload result is unknown");
     }
   });
 

@@ -130,7 +130,7 @@ func TestMountUnsubscribe(t *testing.T) {
 	MountUnsubscribe(mux, testPlatform(t, nil), testHandle(t), "Northwind Data")
 	w := get(mux, http.MethodGet)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "This link is not complete - Northwind Data")
+	assert.Contains(t, w.Body.String(), "This link is incomplete - Northwind Data")
 	w = get(mux, http.MethodPost)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.NotContains(t, w.Body.String(), "<html", "one click has no page")

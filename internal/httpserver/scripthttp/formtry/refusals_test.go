@@ -38,7 +38,7 @@ func TestQuestions_OfUnsavedCode(t *testing.T) {
 
 	needed := strings.Replace(source, `"name": "photo", "type": "file"`, `"name": "photo", "type": "file", "required": True`, 1)
 	require.Equal(t, http.StatusOK, post(t, h, "form-try/questions", unsaved(t, needed, nil), &q))
-	assert.Contains(t, q.Refusal, "This form asks for a file")
+	assert.Contains(t, q.Refusal, "This form requires a file")
 	var problem struct{ Detail string }
 	assert.Equal(t, http.StatusBadRequest, post(t, h, "form-try", unsaved(t, needed, map[string]any{"store": "7"}), &problem))
 	assert.Equal(t, q.Refusal, problem.Detail)
@@ -74,5 +74,5 @@ func TestTry_WhatIsNoRequest(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, post(t, h, "form-try", `{"values":`, &problem))
 	assert.Equal(t, "invalid request body", problem.Detail)
 	assert.Equal(t, http.StatusBadRequest, post(t, h, "form-try", unsaved(t, "def form_submit(:\n", nil), &problem))
-	assert.Contains(t, problem.Detail, "not a form, or it has a mistake")
+	assert.Contains(t, problem.Detail, "not a form or contains an error")
 }

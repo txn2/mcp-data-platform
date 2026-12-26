@@ -273,12 +273,9 @@ func readAs(t *testing.T, user *middleware.UserInfo, params *mcp.ReadResourcePar
 		r.MIMEType, r.S3Key, r.SizeBytes = "text/plain", "key/"+r.ID, int64(len(r.ID))
 		files.resources[r.URI], blobs.objects[r.S3Key] = r, []byte(r.ID)
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
-	for uri, r := range files.resources {
-		server.AddResource(&mcp.Resource{URI: uri, Name: r.ID}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-			return nil, mcp.ResourceNotFoundError(req.Params.URI)
-		})
-	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, &mcp.ServerOptions{
+		Capabilities: &mcp.ServerCapabilities{Resources: &mcp.ResourceCapabilities{ListChanged: true}},
+	})
 	server.AddReceivingMiddleware(middleware.MCPManagedResourceMiddleware(middleware.ManagedResourceConfig{
 		Store: scopedList{files}, S3Client: blobs, S3Bucket: "b", URIScheme: "acme",
 		Authenticator:    &testAuthenticator{userInfo: user},

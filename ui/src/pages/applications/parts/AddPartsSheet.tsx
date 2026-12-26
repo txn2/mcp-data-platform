@@ -15,7 +15,7 @@ import { GROUP } from "./partRows";
 
 function whyNot({ application, missing_environment }: Candidate, mine: boolean): string | undefined {
   if (mine) return "Already a part of this application";
-  if (application) return `Used by the application ${application}`;
+  if (application) return `In the application ${application}`;
   return missing_environment ? `The application has no environment called ${missing_environment}. Add that environment first` : undefined;
 }
 
@@ -46,7 +46,7 @@ export function AddPartsSheet({ detail, id, admin, onClose }: AppPage & { onClos
     whenEmpty: "There is nothing you can add yet. Make an automation or a site first.",
   };
   if (partly) return <Partly result={partly} names={names} onClose={onClose} />;
-  const who = admin ? "A part can belong to one application only." : "You can add your own automations and sites. Only an administrator can add webhook sources. A part can belong to one application only.";
+  const who = admin ? "A part can be in one application only." : "You can add your own automations and sites. Only an administrator can add webhook sources. A part can be in one application only.";
   return (
     <Sheet
       open
@@ -62,7 +62,7 @@ export function AddPartsSheet({ detail, id, admin, onClose }: AppPage & { onClos
       <PickManyField
         label="Parts"
         required
-        missing="Choose a part."
+        missing="Select a part."
         source={source}
         value={chosen}
         onChange={(next, items) => { setChosen(next); setNames({ ...names, ...Object.fromEntries(items.map((i) => [i.id, i.name])) }); }}

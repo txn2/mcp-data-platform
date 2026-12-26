@@ -37,7 +37,7 @@ test.describe("the platform", () => {
     const tile = await platform(page);
     await expect(tile.getByRole("heading", { name: "You are connected to Harbor Stores" })).toBeVisible();
     await expect(tile.getByText("Your persona is Store analyst. You can read all store data.")).toBeVisible();
-    await expect(tile.getByRole("link", { name: "1 of your automations fails" })).toHaveAttribute("href", "https://portal.example.com/portal/automations/s1/runs/r1");
+    await expect(tile.getByRole("link", { name: "1 of your automations is failing" })).toHaveAttribute("href", "https://portal.example.com/portal/automations/s1/runs/r1");
     await expect(tile.getByRole("link", { name: "3 new comments on your assets" })).toHaveAttribute("href", "https://portal.example.com/portal/feedback");
     await expect(tile.getByRole("link", { name: "Lena Fischer shared “Price list.csv” with you" })).toHaveAttribute("href", "https://portal.example.com/portal/assets/x1");
     await expect(tile.locator("p", { hasText: "10 connections:" })).toContainText("store-8 and 2 more");
@@ -49,7 +49,7 @@ test.describe("the platform", () => {
   test("puts a question into the message, or copies it", async ({ page, context }) => {
     let tile = await platform(page);
     await tile.getByRole("button", { name: "How did the stores do last week?" }).click();
-    await expect(tile.getByText("The question is in your message. Press Send there")).toBeVisible();
+    await expect(tile.getByText("The question was added to your message. Send it to continue")).toBeVisible();
     expect((await sent(page, "ui/message"))[0].params).toEqual({
       role: "user", content: [{ type: "text", text: "How did the stores do last week?" }],
     });
@@ -57,7 +57,7 @@ test.describe("the platform", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     tile = await platform(page, { takesMessages: false });
     await tile.getByRole("button", { name: "Which stores returned the most?" }).click();
-    await expect(tile.getByText("The question is copied. Paste it into your message")).toBeVisible();
+    await expect(tile.getByText("The question copied. Paste it into your message")).toBeVisible();
   });
 
   test("offers the questions an administrator wrote before the others", async ({ page }) => {
@@ -68,7 +68,7 @@ test.describe("the platform", () => {
 
   test("keeps the number of the session out of what it shows", async ({ page }) => {
     const tile = await platform(page);
-    await tile.getByText("What the assistant was told").click();
+    await tile.getByText("Instructions for the assistant").click();
     await expect(tile.getByText("Search before you write a query.")).toBeVisible();
     await expect(tile.locator(".tile")).not.toContainText("dps_42");
   });
@@ -93,14 +93,14 @@ test.describe("the platform", () => {
 
   test("tells somebody without a persona what to do", async ({ page }) => {
     const tile = await platform(page, { result: result({ ...info, persona: undefined }, facts) });
-    await expect(tile.getByRole("heading", { name: "You are connected to Harbor Stores, but you cannot do anything yet" })).toBeVisible();
-    await expect(tile.getByText("Write to help@example.com and ask for one.")).toBeVisible();
+    await expect(tile.getByRole("heading", { name: "You are connected to Harbor Stores, but do not have access yet" })).toBeVisible();
+    await expect(tile.getByText("Write to help@example.com to request access.")).toBeVisible();
     await expect(tile.getByText("Try asking")).toHaveCount(0);
   });
 
   test("says that only the overview is missing, and tries again", async ({ page }) => {
     const tile = await platform(page, { result: { content: [], isError: true }, next: result(info, facts) });
-    await expect(tile.getByText("You are connected, and the assistant can go on. Only this overview is missing.")).toBeVisible();
+    await expect(tile.getByText("You are connected and can continue to use the assistant.")).toBeVisible();
     await tile.getByRole("button", { name: "Try again" }).click();
     await expect(tile.getByRole("heading", { name: "You are connected to Harbor Stores" })).toBeFocused();
   });
@@ -111,7 +111,7 @@ test.describe("the platform", () => {
     const heights = () => page.frames()[1].evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
     await expect.poll(async () => { const [a, b] = await heights(); return a - b; }).toBe(0);
     const before = (await heights())[0];
-    await tile.getByText("What the assistant was told").click();
+    await tile.getByText("Instructions for the assistant").click();
     await expect.poll(async () => (await heights())[1]).toBeGreaterThan(before);
 
     await tell(page, { method: "ui/notifications/host-context-changed", params: { theme: "dark", styles: { variables: { "--color-background-primary": "rgb(48, 48, 46)" } } } });
@@ -148,30 +148,30 @@ test.describe("the rows of a query", () => {
     await expect(tile.getByRole("definition").nth(2)).toHaveText("-1,100.125");
     await expect(tile.getByRole("cell", { name: "Jan 2, 2020", exact: true })).toBeVisible();
 
-    await tile.getByRole("searchbox", { name: "Find in the rows" }).fill("mill");
+    await tile.getByRole("searchbox", { name: "Search rows" }).fill("mill");
     await expect(tile.getByRole("heading", { name: "2 of 9 rows" })).toBeVisible();
-    await tile.getByRole("searchbox", { name: "Find in the rows" }).fill("harbour");
-    await expect(tile.getByText("No row has “harbour”.")).toBeVisible();
+    await tile.getByRole("searchbox", { name: "Search rows" }).fill("harbour");
+    await expect(tile.getByText("No rows match “harbour”")).toBeVisible();
     await tile.getByRole("button", { name: "Show all rows" }).click();
-    await expect(tile.getByRole("searchbox", { name: "Find in the rows" })).toBeFocused();
+    await expect(tile.getByRole("searchbox", { name: "Search rows" })).toBeFocused();
   });
 
   test("shows the query and where it ran", async ({ page }) => {
     const tile = await rows(page);
     await tile.getByText("The query", { exact: true }).click();
     await expect(tile.getByRole("region", { name: "The query" })).toHaveText(query.sql);
-    await expect(tile.getByText("It ran on December 22 at 4:10 PM, Chicago time, on the connection warehouse, and took 1.2 seconds.")).toBeVisible();
+    await expect(tile.getByText("Run on December 22 at 4:10 PM, Chicago time, on the connection warehouse, and took 1.2 seconds.")).toBeVisible();
   });
 
   test("adds up only what may be added up, and says so", async ({ page }) => {
     const tile = await rows(page);
     await tile.getByRole("button", { name: "Chart" }).click();
     await expect(tile.getByRole("list", { name: "Sales for each store" }).getByRole("listitem").first()).toHaveText(/West End\s*1,800.13/);
-    await expect(tile.getByText("Largest first. 1 row has no value and is left out.")).toBeVisible();
+    await expect(tile.getByText("Largest first. 1 row without a value is not shown.")).toBeVisible();
     await expect(tile.getByLabel("Number").locator("option")).toHaveText(["Sales", "Price"]);
 
-    await tile.getByLabel("For each", { exact: true }).selectOption({ label: "Region" });
-    await expect(tile.getByText("Rows with the same region are added up.")).toBeVisible();
+    await tile.getByLabel("By", { exact: true }).selectOption({ label: "Region" });
+    await expect(tile.getByText("Rows with the same region are combined.")).toBeVisible();
     // North holds Harbor Street, North Gate and River Park.
     await expect(tile.getByRole("listitem").filter({ hasText: "North" })).toContainText("3,900.38");
     await expect(tile.getByText("Price"), "a price is not offered where names repeat").toHaveCount(0);
@@ -180,7 +180,7 @@ test.describe("the rows of a query", () => {
   test("draws days as a line that the arrow keys walk", async ({ page }) => {
     const tile = await rows(page);
     await tile.getByRole("button", { name: "Chart" }).click();
-    await tile.getByLabel("For each", { exact: true }).selectOption({ label: "Open since" });
+    await tile.getByLabel("By", { exact: true }).selectOption({ label: "Open since" });
     const line = tile.getByRole("slider", { name: "Sales for each day" });
     await line.press("Home");
     await expect(line).toHaveAttribute("aria-valuetext", "Jan 1, 2020: 1,000.13");
@@ -197,14 +197,14 @@ test.describe("the rows of a query", () => {
       result: result({ ...stores, rows: [{ ...stores.rows[0], store: "=1+1" }, ...stores.rows.slice(1)] }, query),
     });
     await tile.getByRole("button", { name: "More" }).click();
-    await tile.getByRole("menuitem", { name: "Copy the rows" }).click();
-    await expect(tile.getByText("9 rows copied, with the names of the columns")).toBeVisible();
+    await tile.getByRole("menuitem", { name: "Copy rows" }).click();
+    await expect(tile.getByText("9 rows copied with column headings")).toBeVisible();
     const copied = (await page.evaluate(() => navigator.clipboard.readText())).split("\n");
     expect(copied[0]).toBe("store\tregion\tsales\tprice\topen_since");
     expect(copied[1], "a value that a spreadsheet would run is text").toBe("'=1+1\tNorth\t1000.125\t2.5\t2020-01-01");
 
     await tile.getByRole("button", { name: "More" }).click();
-    await tile.getByRole("menuitem", { name: "Save as an asset" }).click();
+    await tile.getByRole("menuitem", { name: "Save as asset" }).click();
     await expect.poll(async () => (await sent(page, "ui/message")).length).toBe(1);
     expect(JSON.stringify((await sent(page, "ui/message"))[0].params)).toContain("Save all rows of this query as an asset");
   });
@@ -242,8 +242,8 @@ test.describe("the rows of a query", () => {
     }
 
     await tile.getByRole("button", { name: "More" }).click();
-    await tile.getByRole("menuitem", { name: "Copy the rows" }).click();
-    await expect(tile.getByText("5 rows copied, with the names of the columns")).toBeVisible();
+    await tile.getByRole("menuitem", { name: "Copy rows" }).click();
+    await expect(tile.getByText("5 rows copied with column headings")).toBeVisible();
     const copied = (await page.evaluate(() => navigator.clipboard.readText())).split("\n");
     expect(copied.slice(1).map((r) => r.split("\t").slice(1, 3))).toEqual(down.map((t) => [t, t]));
 
@@ -255,13 +255,13 @@ test.describe("the rows of a query", () => {
     const many = Array.from({ length: 120 }, (_, i) => ({ ...stores.rows[i % 9], store: `Store ${i}` }));
     let tile = await rows(page, { result: result({ ...stores, rows: many, stats: { row_count: 120, truncated: true, limit_applied: 120 } }, query) });
     await expect(tile.getByRole("heading", { name: "The first 120 rows" })).toBeVisible();
-    await expect(tile.getByText("There are more rows. The query stops at 120. Ask a narrower question, or save the rows as an asset.")).toBeVisible();
-    await expect(tile.getByText("50 of 120 are in view.")).toBeVisible();
+    await expect(tile.getByText("There are more rows. The query is limited to 120 rows. Narrow your question or save the rows as an asset.")).toBeVisible();
+    await expect(tile.getByText("50 of 120 shown")).toBeVisible();
     await tile.getByRole("button", { name: "Show 50 more rows" }).click();
     await expect(tile.getByRole("button", { name: "Store 50", exact: true })).toBeFocused();
 
     tile = await rows(page, { result: result({ ...stores, result_truncated: true, rows_shown: 9, row_count: 812, stats: { row_count: 812 } }, query) });
-    await expect(tile.getByText("The query found 812, and the assistant takes only the first 9.")).toBeVisible();
+    await expect(tile.getByText("The query returned 812 rows. The assistant received only the first 9.")).toBeVisible();
   });
 
   test("offers full screen only where the program does, and leaves it with Escape", async ({ page }) => {
@@ -270,7 +270,7 @@ test.describe("the rows of a query", () => {
     await expect(tile.getByRole("button", { name: "Full screen" })).toHaveCount(0);
     tile = await rows(page);
     await tile.getByRole("button", { name: "Full screen" }).click();
-    await expect(tile.getByRole("button", { name: "Leave full screen" })).toBeFocused();
+    await expect(tile.getByRole("button", { name: "Exit full screen" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(tile.getByRole("button", { name: "Full screen", exact: true })).toBeFocused();
     expect((await sent(page, "ui/request-display-mode")).map((m) => m.params?.mode)).toEqual(["fullscreen", "inline"]);
@@ -278,23 +278,23 @@ test.describe("the rows of a query", () => {
 
   test("tells found nothing, failed and not shown apart", async ({ page }) => {
     let tile = await rows(page, { result: result({ ...stores, rows: [] }, query) });
-    await expect(tile.getByText("It worked, but no row fits.")).toBeVisible();
+    await expect(tile.getByText("The query ran successfully but returned no rows.")).toBeVisible();
 
     const why = { ...query, sums: undefined, reason: "The table receipts_dayly does not exist.", query_id: "q_1" };
     tile = await rows(page, { result: { ...result({ error: { message: "x" } }, why), isError: true } });
     await expect(tile.getByRole("heading", { name: "The query failed" })).toBeVisible();
-    await expect(tile.getByText("The table receipts_dayly does not exist. The assistant can correct it and try again.")).toBeVisible();
-    await expect(tile.getByText("Query id for an administrator: q_1")).toBeVisible();
+    await expect(tile.getByText("The table receipts_dayly does not exist. The assistant can correct the query and try again.")).toBeVisible();
+    await expect(tile.getByText("Query ID (for support): q_1")).toBeVisible();
 
     tile = await rows(page, { result: { content: [{ type: "text", text: "store,sales" }] } });
     await expect(tile.getByRole("heading", { name: "The rows could not be shown" })).toBeVisible();
-    await tile.getByRole("button", { name: "Run it again" }).click();
+    await tile.getByRole("button", { name: "Run again" }).click();
     await expect.poll(async () => JSON.stringify((await sent(page, "ui/message"))[0]?.params)).toContain("Run the query again");
 
     tile = await rows(page, { result: undefined, input: { sql: "SELECT 1" } });
     await expect(tile.getByText("Loading the rows")).toBeAttached();
     await tell(page, { method: "ui/notifications/tool-cancelled", params: { reason: "stopped" } });
-    await expect(tile.getByText("It was stopped. The assistant can run it again.")).toBeVisible();
+    await expect(tile.getByText("The query was stopped. The assistant can run it again.")).toBeVisible();
   });
 
   test("shows one single number large, and text as text", async ({ page }) => {
@@ -312,7 +312,7 @@ test.describe("the rows of a query", () => {
     const page = await context.newPage();
     const many = Array.from({ length: 30 }, (_, i) => ({ ...stores.rows[i % 9], store: `Store ${i}` }));
     const tile = await rows(page, { width: 370, result: result({ ...stores, rows: many }, query) });
-    await expect(tile.getByText("10 of 30 are in view.")).toBeVisible();
+    await expect(tile.getByText("10 of 30 shown")).toBeVisible();
     const table = tile.getByRole("region", { name: "Rows", exact: true });
     expect(await table.evaluate((e) => e.scrollHeight - e.clientHeight), "the conversation takes the upward strokes").toBeLessThanOrEqual(1);
     expect(await page.frames()[1].evaluate(() => document.documentElement.scrollWidth)).toBe(370);

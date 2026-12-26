@@ -119,7 +119,7 @@ func TestScanFile_OverTheLimit(t *testing.T) {
 		return nil, nil
 	}}
 	res := s.ScanFile(t.Context(), SourceScript, f)
-	want := "cad-export.zip is 812 MiB and this deployment scans files up to 500 MiB (Admin, Settings, File scanner)"
+	want := "cad-export.zip is 812 MiB and this deployment scans files up to 500 MiB (Admin > Settings > Virus scanner)"
 	if res != (Result{Verdict: VerdictError, Message: want, TooLarge: true}) {
 		t.Errorf("ScanFile = %+v", res)
 	}

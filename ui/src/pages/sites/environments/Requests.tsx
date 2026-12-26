@@ -31,34 +31,34 @@ const folders = (r: SiteRequest) => (r.folders ?? []).join(". ");
 
 const KINDS: Record<SiteRequest["kind"], Words> = {
   promote: {
-    wait: (r, s) => ({ title: `Release ${sayCount(r.release ?? 0)} waits for approval before it goes to ${at(r)}.`, text: environmentOf(s, at(r))?.release ? `${at(r)} keeps release ${sayCount(environmentOf(s, at(r))!.release)} until then.` : undefined }),
-    ok: (r) => ({ title: `Release ${sayCount(r.release ?? 0)} is approved for ${at(r)}.`, text: "Promote it, so that visitors see it.", act: `Promote to ${at(r)}` }),
+    wait: (r, s) => ({ title: `Release ${sayCount(r.release ?? 0)} is waiting for approval for ${at(r)}.`, text: environmentOf(s, at(r))?.release ? `Until then, ${at(r)} keeps release ${sayCount(environmentOf(s, at(r))!.release)}.` : undefined }),
+    ok: (r) => ({ title: `Release ${sayCount(r.release ?? 0)} was approved for ${at(r)}.`, text: "Promote it to make it visible to visitors.", act: `Promote to ${at(r)}` }),
     no: (r) => `Release ${sayCount(r.release ?? 0)} was declined for ${at(r)}.`,
     done: (r) => `${at(r)} runs release ${sayCount(r.release ?? 0)}`,
   },
   public_domain: {
-    wait: (r) => ({ title: `Opening ${r.domain} to anyone waits for approval.`, text: "Until then, only people with access can open it." }),
-    ok: (r) => ({ title: `Opening ${r.domain} to anyone is approved.`, text: "It is still private.", act: "Make it public" }),
-    no: (r) => `Opening ${r.domain} to anyone was declined.`,
-    done: (r) => `${r.domain} is open to anyone`,
+    wait: (r) => ({ title: `The request to make ${r.domain} public is waiting for approval.`, text: "Until then, only people with access can open it." }),
+    ok: (r) => ({ title: `The request to make ${r.domain} public was approved.`, text: "The domain is still private.", act: "Make public" }),
+    no: (r) => `The request to make ${r.domain} public was declined.`,
+    done: (r) => `${r.domain} is now public`,
   },
   redirect: {
-    wait: (r) => ({ title: `The redirect of ${at(r)} waits for approval.`, text: "Until then, visitors see the site as before." }),
-    ok: (r) => ({ title: `The redirect of ${at(r)} to ${bareAddress(r.redirect_to ?? "")} is approved.`, text: "It is not active yet.", act: "Redirect now" }),
+    wait: (r) => ({ title: `The redirect of ${at(r)} is waiting for approval.`, text: "Until then, visitors see the current site." }),
+    ok: (r) => ({ title: `The redirect of ${at(r)} to ${bareAddress(r.redirect_to ?? "")} was approved.`, text: "The redirect is not active yet.", act: "Activate redirect" }),
     no: (r) => `The redirect of ${at(r)} was declined.`,
-    done: (r) => `${at(r)} redirects now`,
+    done: (r) => `${at(r)} now redirects`,
   },
   application_sign_in: {
-    wait: (r) => ({ title: `Another sign-in for ${at(r)} waits for approval.`, text: "Until then, people sign in with their portal account." }),
-    ok: (r) => ({ title: `Another sign-in for ${at(r)} is approved.`, text: "It is not active yet.", act: "Use it now" }),
-    no: (r) => `Another sign-in for ${at(r)} was declined.`,
-    done: () => "The sign-in is changed",
+    wait: (r) => ({ title: `The sign-in change for ${at(r)} is waiting for approval.`, text: "Until then, people sign in with their portal account." }),
+    ok: (r) => ({ title: `The sign-in change for ${at(r)} was approved.`, text: "The redirect is not active yet.", act: "Apply change" }),
+    no: (r) => `The sign-in change for ${at(r)} was declined.`,
+    done: () => "Sign-in changed",
   },
   folder: {
-    wait: (r) => ({ title: `Another folder${r.environment ? ` in ${at(r)}` : ""} waits for approval.`, text: folders(r) || "Until then, the site uses the folder it has." }),
-    ok: (r) => ({ title: `Another folder${r.environment ? ` in ${at(r)}` : ""} is approved.`, text: `The site still uses the old folder. ${folders(r)}`, act: "Change the folder" }),
-    no: (r) => `Another folder${r.environment ? ` in ${at(r)}` : ""} was declined.`,
-    done: () => "The folder is changed",
+    wait: (r) => ({ title: `The folder change${r.environment ? ` in ${at(r)}` : ""} is waiting for approval.`, text: folders(r) || "Until then, the site uses the current folder." }),
+    ok: (r) => ({ title: `The folder change${r.environment ? ` in ${at(r)}` : ""} was approved.`, text: `The site still uses the old folder. ${folders(r)}`, act: "Apply change" }),
+    no: (r) => `The folder change${r.environment ? ` in ${at(r)}` : ""} was declined.`,
+    done: () => "Folder changed",
   },
 };
 
@@ -113,7 +113,7 @@ function Words({ text }: { text: string }) {
   return (
     <div className="grid justify-items-start">
       <q className="border-l-2 pl-2.5 whitespace-pre-line [quotes:none]">{all || !long ? text : `${text.slice(0, 180)}…`}</q>
-      {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </div>
   );
 }
@@ -123,7 +123,7 @@ function Next({ request: r, site, onNavigate }: { request: SiteRequest; site: Si
   const go = useMutation({ mutationFn: () => carryOut(site.name, r.id) });
   const hide = useMutation({ mutationFn: () => hideRequest(site.name, r.id, true) });
   if (r.status === "pending") return <Button type="button" variant="outline" onClick={() => onNavigate("/approvals")}>Open Approvals</Button>;
-  if (r.status === "denied") return <Button type="button" variant="outline" aria-label="Hide this request" busy={hide.isPending && "Hiding…"} onClick={() => hide.mutate(undefined, { onSuccess: () => done("Request hidden", () => hideRequest(site.name, r.id, false)) })}>Hide</Button>;
+  if (r.status === "denied") return <Button type="button" variant="outline" aria-label="Hide request" busy={hide.isPending && "Hiding…"} onClick={() => hide.mutate(undefined, { onSuccess: () => done("Request hidden", () => hideRequest(site.name, r.id, false)) })}>Hide</Button>;
   if (!mayChange(site)) return null;
   return (
     <div className="grid justify-items-end gap-1 max-md:w-full max-md:justify-items-stretch">

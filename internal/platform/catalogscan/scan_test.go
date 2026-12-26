@@ -203,7 +203,7 @@ func TestAConnectionThatDoesNotAnswerHoldsUpNoOther(t *testing.T) {
 	out := <-done
 	require.Len(t, out, 2)
 	assert.Equal(t, "dead", out[0].Connection, "outcomes keep connection order")
-	assert.Contains(t, out[0].Error, "listing catalogs")
+	assert.Equal(t, errBoom.Error(), out[0].Error)
 	assert.Equal(t, "warehouse", out[1].Connection)
 	assert.Empty(t, out[1].Error)
 }
@@ -277,7 +277,7 @@ func TestAFailedConnectionMarksNothingAndItsPeerDoes(t *testing.T) {
 	w := &fakeWriter{}
 	out, err := New(w, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(h)).Scan(context.Background(), nil)
 	require.NoError(t, err)
-	assert.Contains(t, out[0].Error, "listing catalogs")
+	assert.Equal(t, errBoom.Error(), out[0].Error)
 	assert.Empty(t, out[1].Error)
 	assert.NotContains(t, w.removed, "trino/dead")
 	assert.Contains(t, w.removed, "trino/warehouse")
@@ -297,7 +297,7 @@ func TestScanFailures(t *testing.T) {
 	src.catErr = errBoom
 	out, err := New(&fakeWriter{}, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(src)).Scan(ctx, nil)
 	require.NoError(t, err)
-	assert.Contains(t, out[0].Error, "listing catalogs")
+	assert.Equal(t, errBoom.Error(), out[0].Error)
 
 	out, err = New(&fakeWriter{putErr: errBoom}, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(trinoFixture())).Scan(ctx, nil)
 	require.NoError(t, err)

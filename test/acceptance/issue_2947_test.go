@@ -132,7 +132,7 @@ func TestIssue2947_RemovingAShareSaysWhatRemains(t *testing.T) {
 		t.Errorf("lowered, they still edit through the duplicate")
 	}
 	out := revoke(dup)
-	if !strings.Contains(asString(out["message"]), "can still open it") || !strings.Contains(asJSON(out["still_opens"]), "another share") {
+	if !strings.Contains(asString(out["message"]), "They still have access") || !strings.Contains(asJSON(out["still_opens"]), "it is also shared with them separately") {
 		t.Errorf("removing one of two: %v", out)
 	}
 	if status, _ := portalAsset2502(t, connectAs(t, devPeerAPIKey), id); status != http.StatusOK {
@@ -155,7 +155,7 @@ func TestIssue2947_RemovingAShareSaysWhatRemains(t *testing.T) {
 	owner.share2947(id, devPeerEmailAddr, "viewer")
 	last = with2947(t, owner, id, devPeerEmailAddr)
 	out = revoke(fmt.Sprint(last[0]["id"]))
-	if !strings.Contains(asString(out["message"]), "can no longer open it") || asJSON(out["still_opens"]) != "[]" {
+	if !strings.Contains(asString(out["message"]), "no longer have access") || asJSON(out["still_opens"]) != "[]" {
 		t.Errorf("removing the last one: %v", out)
 	}
 	if status, _ := portalAsset2502(t, connectAs(t, devPeerAPIKey), id); status == http.StatusOK {
@@ -171,7 +171,7 @@ func TestIssue2947_TheirGroupStillHasIt(t *testing.T) {
 		t.Fatalf("sharing with %s: %d %v", personaAnalyst2604, status, got)
 	}
 	for email, want := range map[string]string{
-		emailKCAnalyst: "They can still open it: the " + personaAnalyst2604 + " group has access.",
+		emailKCAnalyst: "They still have access: the " + personaAnalyst2604 + " group has access.",
 		// Somebody who never signed in, whose groups the directory does not hold.
 		"acc-2947-" + strings.ToLower(unique1579()) + "@example.com": "could not be checked",
 	} {

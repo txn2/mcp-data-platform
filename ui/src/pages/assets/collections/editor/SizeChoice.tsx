@@ -23,8 +23,8 @@ function Drawing({ n, high }: { n: number; high: number }) {
 export function SizeChoice({ value, onChange }: { value: PictureSize; onChange: (size: PictureSize) => void }) {
   return (
     <TilesField
-      label="Size of the pictures"
-      help="Readers see this size first. Each reader can choose another size."
+      label="Preview size"
+      help="The default size for readers. Each reader can change it."
       value={value}
       onChange={onChange}
       options={COLUMNS.map((c) => ({ value: c.value, label: c.label, drawing: <Drawing n={c.n} high={c.high} /> }))}

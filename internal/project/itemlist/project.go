@@ -157,19 +157,19 @@ const (
 // ToAdd is what actor used last and what the project holds already.
 func (s *Service) ToAdd(ctx context.Context, actor project.Actor, id string) (*ToAdd, error) {
 	ctx = project.WithReadMemo(ctx)
-	held, err := s.Projects.ItemsOf(ctx, actor, id, "", "")
-	if err != nil {
-		return nil, err
+	var held map[string][]project.Item
+	var used []Here
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() (err error) { held, err = s.Projects.ItemsOf(gctx, actor, id, "", ""); return err })
+	g.Go(func() (err error) { used, err = s.used(gctx, actor); return err })
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("reading what to add: %w", err)
 	}
 	out := &ToAdd{Recent: []project.Item{}, Here: []Here{}}
 	for _, kind := range project.Kinds {
 		for _, it := range held[kind] {
 			out.Here = append(out.Here, Here{kind, it.ID})
 		}
-	}
-	used, err := s.used(ctx, actor)
-	if err != nil {
-		return nil, err
 	}
 	used = slices.DeleteFunc(used, func(h Here) bool { return slices.Contains(out.Here, h) })
 	items, err := s.open(ctx, actor, used)

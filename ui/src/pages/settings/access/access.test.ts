@@ -9,19 +9,19 @@ const change = (now: string[], then: string[], outside = "") => ({ email: "ann@e
 
 describe("which personas count", () => {
   it("says what somebody has now and then", () => {
-    expect(sayHeld(change(["Engineer"], ["Engineer", "Analyst"]))).toBe("Now only Engineer. Then also Analyst");
-    expect(sayHeld(change(["Engineer", "Analyst"], ["Engineer"]))).toBe("Now Engineer, Analyst. Then only Engineer");
+    expect(sayHeld(change(["Engineer"], ["Engineer", "Analyst"]))).toBe("Now only Engineer. After the change, also Analyst");
+    expect(sayHeld(change(["Engineer", "Analyst"], ["Engineer"]))).toBe("Now Engineer, Analyst. After the change, only Engineer");
     expect(sayHeld(change(["Engineer"], ["Guest"], "Guest"))).toContain("which is for people outside your company");
   });
 
   it("asks with the number of people, also where they could not be counted", () => {
     const ask = (affected: Parameters<typeof rulePlan>[0]) => rulePlan(affected).risks!({ combine: "priority" }, { combine: "all" }, undefined);
     const preview = { changes: [change([], [])], more: 4, less: 1 } as unknown as NonNullable<Parameters<typeof rulePlan>[0]["preview"]>;
-    expect(ask({ preview, failed: false })[0]?.text).toContain("4 people can do more, 1 can do less, at once.");
-    expect(ask({ failed: true })[0]?.text).toBe("It is not known whose access changes.");
+    expect(ask({ preview, failed: false })[0]?.text).toContain("4 people gain access, 1 lose access, immediately.");
+    expect(ask({ failed: true })[0]?.text).toBe("The affected people could not be determined.");
     expect(ask({ failed: false })[0]?.text).toContain("still being counted");
     expect(ask({ preview: { ...preview, changes: [] }, failed: false })).toEqual([]);
-    expect(sayAffected({ more: 0, less: 0 })).toBe("Nobody can do more or less");
+    expect(sayAffected({ more: 0, less: 0 })).toBe("No access changes");
   });
 
   it("finds people by name, address and persona", () => {
@@ -35,9 +35,9 @@ describe("which personas count", () => {
 describe("how long automations can be tested", () => {
   it("says which limit does not work any more", () => {
     const settings = { max_seconds: 900, unknown_personas: ["old"] };
-    expect(limitTrouble({ persona: "old", seconds: 60 }, settings, undefined)).toContain("does not exist");
-    expect(limitTrouble({ persona: "a", seconds: 60 }, settings, ["b"])).toContain("does not exist");
-    expect(limitTrouble({ persona: "a", seconds: 1800 }, settings, ["a"])).toBe("Counts as 15 minutes, the most there can be here");
+    expect(limitTrouble({ persona: "old", seconds: 60 }, settings, undefined)).toContain("no longer exists");
+    expect(limitTrouble({ persona: "a", seconds: 60 }, settings, ["b"])).toContain("no longer exists");
+    expect(limitTrouble({ persona: "a", seconds: 1800 }, settings, ["a"])).toBe("Limited to 15 minutes, the highest possible value");
     expect(limitTrouble({ persona: "a", seconds: 900 }, settings, ["a"])).toBe("");
   });
 

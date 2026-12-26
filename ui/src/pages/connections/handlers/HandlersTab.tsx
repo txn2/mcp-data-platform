@@ -106,9 +106,9 @@ function Over({ window, doing, onClose, ...rest }: { window: Window; connection:
 function Head({ onTest, onAdd }: { onTest: () => void; onAdd: (kind: CallHandlerKind) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="min-w-0 flex-[1_1_20rem] text-muted-foreground">Automations that work on the calls of this connection. The numbers are from the last 24 hours.</p>
+      <p className="min-w-0 flex-[1_1_20rem] text-muted-foreground">Automations that process the calls of this connection. The numbers cover the last 24 hours.</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={onTest}><Play aria-hidden />Test a call</Button>
+        <Button type="button" variant="outline" onClick={onTest}><Play aria-hidden />Test call</Button>
         <AddHandler onAdd={onAdd} />
       </div>
     </div>
@@ -116,7 +116,7 @@ function Head({ onTest, onAdd }: { onTest: () => void; onAdd: (kind: CallHandler
 }
 
 const Empty = ({ onAdd }: { onAdd: (kind: CallHandlerKind) => void }) =>
-  <Say icon={ShieldCheck} title="No handlers on this connection" actions={<AddHandler main onAdd={onAdd} />}>Every call that a persona allows is sent, and people get the answer as it is. A handler is an automation that can refuse a call, change its answer, or run after it.</Say>;
+  <Say icon={ShieldCheck} title="No handlers yet" actions={<AddHandler main onAdd={onAdd} />}>A handler is an automation that can reject a call, change its response, or run after it.</Say>;
 
 /** The automations that work on the calls of a connection (#3463). */
 export function HandlersTab({ connection, go }: { connection: ListedConnection; go: (path: string) => void }) {
@@ -124,7 +124,7 @@ export function HandlersTab({ connection, go }: { connection: ListedConnection; 
   const doing = useHandlerDoing(connection.name);
   const [open, setOpen] = useState("");
   const [window, setWindow] = useState<Window | null>(null);
-  if (!data) return isError ? <NotLoaded what="The handlers" still="They still work on the calls." onRetry={() => void refetch()} /> : <Loading />;
+  if (!data) return isError ? <NotLoaded what="The handlers" still="The handlers still work." onRetry={() => void refetch()} /> : <Loading />;
   // A handler names the connection as its calls do, which may differ from the name in the list.
   const calls = data.connection || connection.name;
   const onAdd = (add: CallHandlerKind) => setWindow({ add });

@@ -25,10 +25,10 @@ export function mayDo(role: ProjectRow["role"]): May {
   return { lead, write: lead || role === "member" };
 }
 
-const plain = (l: ProjectLead) => l.name || l.persona || l.email || "Not known";
+const plain = (l: ProjectLead) => l.name || l.persona || l.email || "Unknown";
 
 export function sayLeads(leads: ProjectLead[]): string {
-  if (leads.length === 0) return "Nobody";
+  if (leads.length === 0) return "No lead";
   return leads.length === 1 ? plain(leads[0]!) : `${plain(leads[0]!)} and ${leads.length - 1} more`;
 }
 

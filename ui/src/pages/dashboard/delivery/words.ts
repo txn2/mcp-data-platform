@@ -6,25 +6,25 @@ import { userPage } from "@/lib/peopleWords";
 // What the Delivery history calls things.
 
 export const STATUS: Record<DeliveryStatus, { word: string; tone: Tone; help: string }> = {
-  failed: { word: "Failed", tone: "bad", help: "It was not sent, and nothing more is tried" },
-  pending: { word: "Waiting", tone: "wait", help: "It is sent at its time or at the next try" },
-  sending: { word: "Sending", tone: "go", help: "It is on its way to the mail server or to the service of the channel" },
-  sent: { word: "Sent", tone: "ok", help: "The mail server, or the service of the channel, took it" },
+  failed: { word: "Failed", tone: "bad", help: "The message was not sent. No further attempts are made" },
+  pending: { word: "Waiting", tone: "wait", help: "The message is scheduled or waiting for the next attempt" },
+  sending: { word: "Sending", tone: "go", help: "The message is being sent to the mail server or channel" },
+  sent: { word: "Sent", tone: "ok", help: "The mail server or channel accepted the message" },
 };
 
 export const KINDS: Record<string, string> = {
-  share: "Someone shared something",
-  comment: "Comments and answers",
-  mention: "Someone was named in a comment",
-  approval: "A decision is needed, or was made",
-  alert: "Storage, webhooks, databases and changed APIs",
-  script_run: "A scheduled run failed",
-  connection_auth: "Someone has to sign in again",
-  verification: "A “Verified” mark is about to end",
-  channel: "Sent to a channel by an automation or a person",
-  message: "Sent by one person to another",
-  review_queue: "Insights wait to be reviewed",
-  account: "How someone signs in was changed. Always sent",
+  share: "Shared items",
+  comment: "Comments and replies",
+  mention: "Mentions in comments",
+  approval: "Approval requests and decisions",
+  alert: "Alerts for storage, webhooks, databases and changed APIs",
+  script_run: "Failed scheduled runs",
+  connection_auth: "Connections that need a new sign-in",
+  verification: "“Verified” marks that expire soon",
+  channel: "Channel messages of automations and people",
+  message: "Direct messages between people",
+  review_queue: "Insights waiting for review",
+  account: "Changes to sign-in methods. Always sent",
 };
 
 const NTH = ["first", "second", "third", "fourth", "fifth"];
@@ -32,26 +32,26 @@ const nth = (n: number) => NTH[n - 1] ?? `${n}th`;
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function sayWaiting({ digest, tries, next_at: next }: Delivery, mail: "ready" | "off" | "none", channel: boolean): string {
-  if (mail !== "ready" && !channel) return "Waits for a mail server";
+  if (mail !== "ready" && !channel) return "Waiting for a mail server";
   const when = next ? sayDateAndHour(new Date(next)) : "soon";
-  if (digest) return `In the summary: ${when}`;
-  return `${upper(nth(tries + 1))} try: ${when}`;
+  if (digest) return `In the daily summary: ${when}`;
+  return `${upper(nth(tries + 1))} attempt: ${when}`;
 }
 
 /** What happened to a message, in a few words. */
 export function sayWhat(d: Delivery, mail: "ready" | "off" | "none"): string {
   if (d.status === "failed") return d.reason_name || "Not recorded";
-  if (d.status === "sending") return "Being sent now";
+  if (d.status === "sending") return "Being sent";
   if (d.status === "pending") return sayWaiting(d, mail, !d.to);
-  if (d.tries > 1) return `On the ${nth(d.tries)} try`;
-  return d.digest ? "In a daily summary" : "On the first try";
+  if (d.tries > 1) return `On the ${nth(d.tries)} attempt`;
+  return d.digest ? "In a daily summary" : "On the first attempt";
 }
 
 /** Where a failure is repaired, and what that is called. */
 export function helpPath({ where }: Pick<DeliveryReason, "where">, d?: Pick<Delivery, "to" | "has_account">): { label: string; path: string } | null {
-  if (where === "email") return { label: "Open the email settings", path: "/admin/settings/email" };
-  if (where === "channels") return { label: "See the channels", path: "/admin/settings/channels" };
-  if (where === "person" && d?.to && d.has_account) return { label: "See the person", path: userPage(d.to) };
+  if (where === "email") return { label: "Open email settings", path: "/admin/settings/email" };
+  if (where === "channels") return { label: "View channels", path: "/admin/settings/channels" };
+  if (where === "person" && d?.to && d.has_account) return { label: "View person", path: userPage(d.to) };
   return null;
 }
 

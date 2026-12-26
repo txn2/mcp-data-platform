@@ -214,7 +214,7 @@ func TestIssue3187_TheirPersonaStillHasTheCollection(t *testing.T) {
 	owner.share3187(id, map[string]any{"persona": personaAnalyst2604})
 
 	out := owner.call("manage_asset", with3187("revoke_share", map[string]any{"collection_id": id, "recipient": emailKCAnalyst}))
-	if want := "They can still open it: the " + personaAnalyst2604 + " group has access."; !strings.Contains(asString(out["message"]), want) {
+	if want := "They still have access: the " + personaAnalyst2604 + " group has access."; !strings.Contains(asString(out["message"]), want) {
 		t.Errorf("their persona has a share, and the answer does not say so: %v", out)
 	}
 	applied := rows3187(t, out, "applied")

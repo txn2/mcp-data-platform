@@ -697,12 +697,12 @@ sites and stays closed to an external persona. Nothing else of the site is
 listed there, not its other environments and not who else it is shared with
 (`GET /api/v1/portal/shared-sites`, #2718).
 
-Somebody signed in whom an environment does not open for sees a page that offers
+A signed-in person without access to an environment sees a page that offers
 to ask the owner for access, at most three times a day. The owner answers in the
 portal's Inbox.
 
 Most changes of a site made in the portal can be undone there for 10 minutes by
-the person who made them, unless somebody changed the same thing since. What you
+the person who made them, unless someone changed the same thing since. What you
 change with `manage_site` has no such undo: `rollback` returns an environment to
 an earlier release.
 

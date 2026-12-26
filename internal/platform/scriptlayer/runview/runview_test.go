@@ -96,7 +96,7 @@ func TestResult_ARunThatWaits(t *testing.T) {
 	assert.Equal(t, "apr_1", waiting["request_id"])
 	assert.Equal(t, files, waiting["files"])
 	assert.Equal(t, data, waiting["data"])
-	assert.Equal(t, "The run needs version 7 of locations.csv approved, and is waiting for it. It wrote nothing.", waiting["message"])
+	assert.Equal(t, "The run is waiting for approval of version 7 of locations.csv. No changes were made.", waiting["message"])
 	assert.NotContains(t, waiting, "error")
 
 	on := Summary(sc, &script.Run{Status: script.RunStatusSucceeded, ContinuesRunID: "sr_1", Metrics: script.RunMetrics{Plan: &runwait.Counts{Sent: 5}}})

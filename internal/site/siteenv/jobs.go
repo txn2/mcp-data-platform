@@ -25,7 +25,7 @@ const (
 	// reportEvery paces the progress a job writes.
 	reportEvery = time.Second
 
-	jobLost  = "the replica running this stopped before it finished"
+	jobLost  = "the server stopped before the job was complete"
 	jobBroke = "this could not be finished; try again"
 )
 
@@ -151,7 +151,7 @@ func (o Ops) StartPublish(ctx context.Context, actor sitesvc.Actor, in PublishJo
 	}
 	if waiting.Add(1) > maxWaiting {
 		waiting.Add(-1)
-		return nil, refused("%d publishes are waiting already. Try again in a few minutes.", maxWaiting)
+		return nil, refused("%d publish jobs are already waiting. Try again in a few minutes.", maxWaiting)
 	}
 	job, err := o.newJob(ctx, &site.Job{SiteID: st.ID, Kind: site.JobPublish, Environment: env.Name, Source: in.Source, Phase: site.PhaseReading, CreatedBy: actor.Email})
 	if err != nil {

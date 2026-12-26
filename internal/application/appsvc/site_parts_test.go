@@ -142,16 +142,16 @@ func TestAddPart_ASite(t *testing.T) {
 	})
 	t.Run("an environment that is not there", func(t *testing.T) {
 		svc, _, sites := siteFixture(t)
-		sites.ownerErr = errors.New("the site has no such environment")
+		sites.ownerErr = errors.New("this environment does not exist")
 		_, err := svc.AddPart(ctx, jane, "shop", application.KindSite, sitePart)
 		var r *RefusedError
 		require.ErrorAs(t, err, &r)
-		assert.Contains(t, r.Msg, "the site has no such environment")
+		assert.Contains(t, r.Msg, "this environment does not exist")
 		assert.Contains(t, r.Msg, sitePart)
 	})
 	t.Run("only its owner is told that a site has no such environment", func(t *testing.T) {
 		svc, _, sites := siteFixture(t)
-		sites.owner, sites.ownerErr = joe.Email, errors.New("the site has no such environment")
+		sites.owner, sites.ownerErr = joe.Email, errors.New("this environment does not exist")
 		_, err := svc.AddPart(ctx, jane, "shop", application.KindSite, sitePart)
 		require.ErrorIs(t, err, application.ErrNotAllowed)
 		assert.NotContains(t, err.Error(), "no such environment")

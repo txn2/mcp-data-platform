@@ -23,7 +23,7 @@ export function promptFilters({ choices, personaOf, me, used, status, everyone }
     { id: "collection", label: "Collection", options: choices("collection", (v) => (v === "" ? NOT_IN_ONE : undefined)) },
     ...(status ? [{ id: "status", label: "Status", options: choices("status", (v) => STATUS_FILTER[v]) }] : []),
     { id: "owner", label: "Owner", options: owners },
-    { id: "for", label: "For", options: choices("for", (v) => FOR_FILTER[v] ?? personaOf(v)) },
+    { id: "for", label: "Available to", options: choices("for", (v) => FOR_FILTER[v] ?? personaOf(v)) },
     ...(used ? [{ id: "use", label: "Use", options: choices("use", (v) => USE_FILTER[v]) }] : []),
     { id: "project", label: "Project", options: choices("project", (v) => (v === "none" ? "None" : undefined)) },
     { id: "tag", label: "Tag", options: choices("tag") },

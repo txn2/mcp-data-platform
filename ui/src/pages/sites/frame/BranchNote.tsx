@@ -30,10 +30,10 @@ function Open({ site, branch, releasing, onNavigate, children }: { site: Site; b
   const barred = check.data && !check.data.can_release;
   return (
     <Note tone="info" title={<>This is a branch of <Original branch={branch} />.</>}>
-      <p>It started from {FROM[branch.started_from]}, <When at={branch.created_at} />. Changes made here are not visible in <Original branch={branch} /> until the branch is released.{barred && <> Only people who can manage <Original branch={branch} /> can release it. Ask <PersonName email={check.data!.original_owner} />.</>}</p>
+      <p>It started from {FROM[branch.started_from]}, <When at={branch.created_at} />. Changes made here are not visible in <Original branch={branch} /> until the branch is released.{barred && <> Only people who can manage <Original branch={branch} /> can release it. Contact <PersonName email={check.data!.original_owner} />.</>}</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         {change && !barred && !releasing && <Button type="button" wrap onClick={() => onNavigate(toSite(site.name, "/release"))}>Release into <Original branch={branch} />…</Button>}
-        {change && <Button type="button" variant="outline" onClick={() => ask({ kind: "close-branch" })}>Close the branch…</Button>}
+        {change && <Button type="button" variant="outline" onClick={() => ask({ kind: "close-branch" })}>Close branch…</Button>}
         {children}
       </div>
     </Note>

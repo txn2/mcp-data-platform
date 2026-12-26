@@ -269,13 +269,13 @@ func bodyRef(w http.ResponseWriter, c *caller, reference string) (catalog.Ref, b
 func (h *Handler) knownOwner(ctx context.Context, w http.ResponseWriter, item json.RawMessage) bool {
 	var o catalog.Owner
 	if err := json.Unmarshal(item, &o); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "an owner needs a person")
+		httpjson.WriteError(w, http.StatusBadRequest, "select a person")
 		return false
 	}
 	if h.deps.IsPerson == nil || h.deps.IsPerson(ctx, o.Owner) {
 		return true
 	}
-	httpjson.WriteError(w, http.StatusBadRequest, "Nobody here has this address. Choose a person from the list.")
+	httpjson.WriteError(w, http.StatusBadRequest, "There is no account with this address. Select a person from the list.")
 	return false
 }
 

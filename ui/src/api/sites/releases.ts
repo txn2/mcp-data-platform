@@ -28,7 +28,7 @@ export interface ReleaseRow {
   /** The environments that keep its files, to go back to it. */
   kept_by: string[];
   /** When its files will be deleted, and by whose limit. */
-  leaving?: { at: string; environment?: string; keeps: number };
+  leaving?: { at: string; environment?: string; keeps?: number };
   /** When its files were deleted. */
   deleted?: string;
   /** The environments with a picture of it. */

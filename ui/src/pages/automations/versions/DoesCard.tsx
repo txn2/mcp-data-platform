@@ -88,7 +88,7 @@ export function DoesCard({ one, from, to, form, forward }: Props) {
     return isError ? <NotLoaded small what="The steps" still="The changed lines are below." onRetry={() => void refetch()} /> : <LoadingRows rows={3} />;
   };
   return (
-    <DocumentCard title="What it does" tools={to === one.full.contract.version && <Button type="button" variant="link" onClick={() => one.open("flow")}>Show the flow</Button>}>
+    <DocumentCard title="What it does" tools={to === one.full.contract.version && <Button type="button" variant="link" onClick={() => one.open()}>Open the flow</Button>}>
       {said()}
     </DocumentCard>
   );

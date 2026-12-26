@@ -20,41 +20,41 @@ interface Words {
 export const WORDS: Record<TextName, Words> = {
   description: {
     title: "Description",
-    intro: "Tells assistants what this platform is about. They read it at the start of a conversation and use it to decide which questions to answer from here.",
+    intro: "Describes the platform to assistants. They read it at the start of a conversation to decide which questions the platform can answer.",
     label: "Description",
-    placeholder: "What is here, for which questions, and what is not here.",
-    gets: "The name of the platform and this text, in the answer of the first tool that they call. It also stands in the prompt “platform-overview”.",
-    tips: ["What is here, and from when", "Which questions it can answer", "What it does not have"],
-    example: "Orders and deliveries of all warehouses since 2021. Use it for questions about stock, late deliveries and suppliers. Prices are not here.",
-    other: { about: "“Agent instructions” says how to work here: which data to use, and which rules to follow.", label: "Open Agent instructions", path: "/admin/agent-instructions" },
+    placeholder: "Describe the available data, the questions it can answer, and what is not included.",
+    gets: "The name of the platform and this text, with the response to the first tool call. The text is also part of the prompt “platform-overview”.",
+    tips: ["Available data and the period it covers", "Questions it can answer", "Data that is not included"],
+    example: "Orders and deliveries of all warehouses since 2021. Use it for questions about stock, late deliveries and suppliers. Prices are not included.",
+    other: { about: "“Agent instructions” contains the rules for working with this platform.", label: "Open Agent instructions", path: "/admin/agent-instructions" },
     log: "/admin/changelog?f.kind=description",
     longFrom: 150,
   },
   instructions: {
     title: "Agent instructions",
-    intro: "Rules that assistants read at the start of a conversation, unless their persona has its own.",
+    intro: "Rules that assistants read at the start of a conversation. A persona can replace them with its own instructions.",
     label: "Instructions",
-    placeholder: "Which data to use, and which rules to follow.",
-    gets: "First the platform’s own rules, then yours. Then the platform adds what belongs to the conversation, such as which tools work with which connection. Yours do not replace the platform’s rules, so do not write the opposite of one.",
-    tips: ["Which data to use for what", "What your words mean", "What must never be done"],
+    placeholder: "Describe which data to use and which rules to follow.",
+    gets: "The rules of the platform, then your instructions, then information about the conversation, such as the tools for each connection. Your instructions are added to the rules of the platform and must not contradict them.",
+    tips: ["Which data to use for which purpose", "Terms of your organization", "Actions that are not allowed"],
     example: "Use the table orders for sales. The table orders_old ends in 2023. Weeks start on Monday.",
-    other: { about: "“Description” says what this platform is about, and for which questions.", label: "Open Description", path: "/admin/description" },
+    other: { about: "“Description” contains the purpose of this platform and the questions it can answer.", label: "Open Description", path: "/admin/description" },
     log: "/admin/changelog?f.kind=agent_instructions",
     longFrom: 2000,
   },
 };
 
 export const DOES: Record<PersonaText["does"], string> = {
-  replaces: "has its own text in place of this one",
-  before: "has a sentence before this one",
-  after: "adds rules after this one",
+  replaces: "uses its own instructions",
+  before: "adds a sentence before these instructions",
+  after: "adds rules after these instructions",
 };
 
 /** What the platform adds for each conversation, after the text of an administrator. */
 export const ADDED = [
-  "For each kind of connection, the tools that work with it.",
-  "That a call has to say what it is for, where that is required.",
-  "What waits for the person: feedback, assets shared with them, failed automations.",
+  "The tools for each type of connection.",
+  "Whether each call needs a purpose.",
+  "Open items of the person: feedback, shared assets and failed automations.",
 ];
 
 const KB = 1024;

@@ -212,12 +212,12 @@ func remove(ctx context.Context, config map[string]any) {
 
 // errNoTokenStore is a deployment with nowhere to keep a sign-in.
 var errNoTokenStore = &mcpregister.RefusalError{
-	Code: mcpregister.CodeFailed, Message: "This deployment keeps no sign-ins, so a connection cannot register itself here.",
+	Code: mcpregister.CodeFailed, Message: "Automatic registration is not available because this platform does not store sign-ins.",
 }
 
 // errUnusable is a registration whose addresses a connection does not take.
 var errUnusable = &mcpregister.RefusalError{
-	Code: mcpregister.CodeNotTrusted, Message: "The sign-in service gave addresses a connection cannot use. Nothing was saved.",
+	Code: mcpregister.CodeNotTrusted, Message: "The sign-in service returned addresses that cannot be used. Nothing was saved.",
 }
 
 // obtain registers a client for config's endpoint and writes it into config.

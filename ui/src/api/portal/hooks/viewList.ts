@@ -140,7 +140,7 @@ export function useChangeViewShares(id: string) {
       const failed = done.filter((d) => d.status === "rejected");
       if (failed.length === 0) return;
       const why = (failed[0]!.reason as Error).message;
-      throw new Error(failed.length === done.length ? `Nothing was changed. ${why}` : `${failed.length} of ${done.length} changes were not saved. ${why}`);
+      throw new Error(failed.length === done.length ? `The changes could not be saved. ${why}` : `${failed.length} of ${done.length} changes could not be saved. ${why}`);
     },
     onSettled: () => againViews(qc),
   });

@@ -62,7 +62,7 @@ export interface PageVersion {
   version: number;
   title: string;
   change_summary?: string;
-  created_by: string;
+  created_by?: string;
   created_at: string;
   by_agent?: boolean;
   current?: boolean;
@@ -81,7 +81,7 @@ export async function uploadPicture(project: string, file: File, name: string): 
   form.set("file", file);
   const res = await resourceFetchRaw("", { method: "POST", body: form });
   const said = (await res.json().catch(() => ({}))) as { id: string; error?: string; detail?: string };
-  if (!res.ok) throw new Error(said.error || said.detail || "The server did not answer.");
+  if (!res.ok) throw new Error(said.error || said.detail || "The server did not respond.");
   return said;
 }
 

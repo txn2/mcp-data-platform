@@ -81,16 +81,16 @@ func (s *Service) serveSearch(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, context.Canceled):
 	default:
 		reqlog.Failed(r, "a search failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The search did not work. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The search failed. Try again.")
 	}
 }
 
 func (in Asked) refused() string {
 	switch n := utf8.RuneCountInString(in.Text); {
 	case n == 0 && len(in.Attributes) == 0, n > 0 && n < shortest:
-		return "Type at least 2 characters."
+		return "Enter at least 2 characters."
 	case n > longest:
-		return "Type at most 200 characters."
+		return "Enter up to 200 characters."
 	}
 	for _, name := range in.Kinds {
 		if !slices.ContainsFunc(kinds, func(k kind) bool { return k.name == name }) {

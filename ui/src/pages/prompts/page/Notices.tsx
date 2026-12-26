@@ -29,19 +29,19 @@ export function Notices(props: Props) {
 
 function OutOfUse({ prompt: p, onNavigate }: Props) {
   if (p.status === "superseded") {
-    return <Note tone="warn" title="There is a newer prompt for this.">{p.replacement ? <InnerLink inText to={toPrompt(p.replacement.id)} go={onNavigate}>Open “{titleOf(p.replacement)}”</InnerLink> : "You cannot open it yet. Its owner can share it with you."}</Note>;
+    return <Note tone="warn" title="This prompt was replaced.">{p.replacement ? <InnerLink inText to={toPrompt(p.replacement.id)} go={onNavigate}>Open “{titleOf(p.replacement)}”</InnerLink> : "You do not have access to the replacement. Contact its owner."}</Note>;
   }
   if (p.status !== "deprecated") return null;
-  return <Note tone="warn" title="This prompt is outdated.">{p.library ? "Only its owner and administrators can still run it." : "It still runs, but look for another one."}</Note>;
+  return <Note tone="warn" title="This prompt is outdated.">{p.library ? "Only its owner and administrators can still run it." : "It can still be run, but is no longer recommended."}</Note>;
 }
 
 function Offered({ prompt: p, personaOf, onNavigate, onTakeBack }: Props) {
   const r = p.request;
   if (!r || r.kind === "text") return null;
   return (
-    <Note title={<><PersonName email={r.asked_by} start /> asked to offer this prompt to {sayWho(r, personaOf)}.</>}>
-      {p.can.take_back && <>An administrator decides. Until then it stays as it is. <Button type="button" variant="link" size="text" onClick={onTakeBack}>Take the request back…</Button>{" "}</>}
-      <Decide prompt={p} onNavigate={onNavigate}>Read and decide</Decide>
+    <Note title={<><PersonName email={r.asked_by} start /> requested to make this prompt available to {sayWho(r, personaOf)}.</>}>
+      {p.can.take_back && <>The request is waiting for an administrator. <Button type="button" variant="link" size="text" onClick={onTakeBack}>Withdraw request…</Button>{" "}</>}
+      <Decide prompt={p} onNavigate={onNavigate}>Review request</Decide>
     </Note>
   );
 }
@@ -49,13 +49,13 @@ function Offered({ prompt: p, personaOf, onNavigate, onTakeBack }: Props) {
 function Refused({ prompt: p, onOffer }: Props) {
   if (!p.refusal || p.request) return null;
   return (
-    <Note tone="warn" title={p.mine ? "Your request was refused." : "The request was refused."}>
-      <PersonName email={p.refusal.by} start /> wrote: “{p.refusal.reason}” {p.can.offer && <Button type="button" variant="link" size="text" onClick={onOffer}>Ask again…</Button>}
+    <Note tone="warn" title={p.mine ? "Your request was declined." : "The request was declined."}>
+      <PersonName email={p.refusal.by} start /> replied: “{p.refusal.reason}” {p.can.offer && <Button type="button" variant="link" size="text" onClick={onOffer}>Submit again…</Button>}
     </Note>
   );
 }
 
 function NewText({ prompt: p, onNavigate }: Props) {
   if (!p.waiting) return null;
-  return <Note title={`Version ${p.waiting.version} is waiting for approval.`}>Until then, everyone gets version {p.version}. <Decide prompt={p} onNavigate={onNavigate}>Read and decide</Decide></Note>;
+  return <Note title={`Version ${p.waiting.version} is waiting for approval.`}>Until then, version {p.version} is used. <Decide prompt={p} onNavigate={onNavigate}>Review request</Decide></Note>;
 }

@@ -277,7 +277,7 @@ func TestMovingADomain_RealDB(t *testing.T) {
 	to := func(env string) map[string]any { return map[string]any{"environment": env} }
 	p.refused(userOwner, http.StatusUnprocessableEntity, http.MethodPost, move, to(site.EnvDev))
 	p.refused(userOwner, http.StatusNotFound, http.MethodPost, move, to("nowhere"))
-	assert.Contains(t, p.refused(userOwner, http.StatusUnprocessableEntity, http.MethodPost, move, to(envProd)), "needs an approval")
+	assert.Contains(t, p.refused(userOwner, http.StatusUnprocessableEntity, http.MethodPost, move, to(envProd)), "requires approval before it can be made public")
 	p.refused(userViewer, http.StatusForbidden, http.MethodPost, move, to(envProd))
 	stamp := func() (at time.Time) {
 		require.NoError(t, p.db.QueryRowContext(t.Context(), `SELECT access_changed_at FROM site_domains WHERE hostname = 'www.example.org'`).Scan(&at))

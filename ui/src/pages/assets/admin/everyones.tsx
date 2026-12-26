@@ -34,16 +34,16 @@ interface Owned {
 export function ownerActions<T extends Owned>(many: string, { state, onState, nameOf, onOwner }: { state: ListState; onState: (state: ListState) => void; nameOf: NameOf; onOwner: (items: T[]) => void }) {
   return (items: T[]): Action[] => {
     const [first] = items;
-    const owner: Action = { id: "owner", label: "Change the owner…", icon: UserRound, onSelect: () => onOwner(items) };
+    const owner: Action = { id: "owner", label: "Change owner…", icon: UserRound, onSelect: () => onOwner(items) };
     if (items.length !== 1 || !first?.owner_email) return [owner];
     const name = nameOf(first.owner_email);
     return [owner, {
       id: "everything",
-      label: `Everything of ${name}`,
+      label: `Items owned by ${name}`,
       icon: Filter,
       onSelect: () => {
         onState({ ...state, q: "", page: 1, filters: { owner: [first.owner_email] } });
-        toast({ text: `The list shows the ${many} of ${name}`, undo: () => onState(state) });
+        toast({ text: `Showing ${many} owned by ${name}`, undo: () => onState(state) });
       },
     }];
   };

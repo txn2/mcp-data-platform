@@ -42,6 +42,8 @@ const LAST = ["Almeida", "Brandt", "Costa", "Diaz", "Eriksen", "Fischer", "Greco
 const crowd = (): MockPerson[] => Array.from({ length: 96 }, (_, i) =>
   person(FIRST[i % FIRST.length]!, LAST[(i * 3 + Math.floor(i / 16)) % LAST.length]!, {
     email: `${FIRST[i % FIRST.length]!}.${LAST[(i * 3 + Math.floor(i / 16)) % LAST.length]!}${i}@example.com`.toLowerCase(),
+    // The sign-in sent no name for this one.
+    ...(i === 7 && { first_name: "", last_name: "" }),
     roles: i % 31 === 0 ? ["interns"] : [i % 5 === 0 ? "inventory_analyst" : "store_manager"], last_sign_in: ago(((i * 13) % 180) + 0.3),
   }));
 

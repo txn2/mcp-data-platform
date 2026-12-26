@@ -59,7 +59,7 @@ export function SubmissionsTile({ one: { id, open } }: { one: One }) {
         </>
       }
     >
-      {last ? `The newest came ${sayWhen(new Date(last.received_at))}.` : "What people send with the form appears here."}
+      {last ? `The newest came ${sayWhen(new Date(last.received_at))}.` : "Submissions of the form appear here."}
     </Tile>
   );
 }

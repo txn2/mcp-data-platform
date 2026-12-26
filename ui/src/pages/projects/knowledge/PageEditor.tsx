@@ -35,11 +35,11 @@ export function PageEditor({ project, page, nodes, brief, fresh = false, onDone 
   const picture = usePicture(project);
   const send = async (v: Written, was: Based<Written>) => {
     const now = await save.mutateAsync({ v, was });
-    toastWithUndo("Saved. Assistants use it from now on", () => savePage(project, page.id, now.version, writeOf(was.value, v)), () => void refresh());
+    toastWithUndo("Saved", () => savePage(project, page.id, now.version, writeOf(was.value, v)), () => void refresh());
   };
   const done = () => {
     onDone();
-    if (fresh && save.isIdle && !page.body.trim()) toastWithUndo("The page is there, and empty", () => deletePage(project, page.id), () => void refresh(), "The page was taken back");
+    if (fresh && save.isIdle && !page.body.trim()) toastWithUndo("Page created without text", () => deletePage(project, page.id), () => void refresh(), "Page removed");
   };
   return (
     <>
@@ -55,13 +55,13 @@ export function PageEditor({ project, page, nodes, brief, fresh = false, onDone 
         onSend={send}
         onRead={() => readPage(project, page.id).then(basedOnPage)}
         onDone={done}
-        refused="You no longer have permission to edit this project. Copy your text before you leave, and ask a Lead to make you a Member."
+        refused="You no longer have permission to edit this project. Copy your text before you leave, and ask a lead for access."
         read={(v) => [v.title, v.summary, v.text].filter(Boolean).join("\n\n")}
-        before={(v, change) => <TextField label="Title" required missing="Give the page a title." max={PAGE_TITLE_MAX} value={v.title} onChange={(title) => change({ title })} />}
+        before={(v, change) => <TextField label="Title" required missing="Enter a title." max={PAGE_TITLE_MAX} value={v.title} onChange={(title) => change({ title })} />}
         after={(v, change) => (
           <>
-            <TextAreaField label="Summary" help="One or two sentences. People and assistants see them when they search." rows={2} max={SUMMARY_MAX} value={v.summary} onChange={(summary) => change({ summary })} />
-            {!brief && <PickOneField label="Under" required missing="Choose where it stands." source={placeSource(nodes, page.id)} value={asPlace(v.under)} onChange={(at) => change({ under: fromPlace(at) })} />}
+            <TextAreaField label="Summary" help="One or two sentences. Shown in search results." rows={2} max={SUMMARY_MAX} value={v.summary} onChange={(summary) => change({ summary })} />
+            {!brief && <PickOneField label="Parent page" required missing="Select a parent page." source={placeSource(nodes, page.id)} value={asPlace(v.under)} onChange={(at) => change({ under: fromPlace(at) })} />}
             <PickManyField label="Tags" empty="Add a tag" max={TAGS_MAX} source={tags} value={v.tags} onChange={(chosen) => change({ tags: chosen })} />
           </>
         )}

@@ -64,5 +64,5 @@ func TestRefuseDecodeAndCheckText(t *testing.T) {
 	assert.False(t, Decode(rec, r, &struct{}{}))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	require.NoError(t, CheckText("The note", strings.Repeat("é", 5), 5))
-	assert.EqualError(t, CheckText("The note", strings.Repeat("é", 6), 5), "The note has 6 characters. It can have at most 5.")
+	assert.EqualError(t, CheckText("The note", strings.Repeat("é", 6), 5), "The note has 6 characters. The limit is 5.")
 }

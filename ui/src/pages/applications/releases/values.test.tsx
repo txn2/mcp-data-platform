@@ -22,7 +22,7 @@ describe("variables", () => {
     type(/^Name/, "order limit");
     screen.getByLabelText(/^Name/).focus();
     fireEvent.blur(screen.getByLabelText(/^Name/));
-    expect(await screen.findByText("A variable called ORDER_LIMIT exists already.")).toBeInTheDocument();
+    expect(await screen.findByText("A variable called ORDER_LIMIT already exists.")).toBeInTheDocument();
     type(/^Name/, "greeting");
     expect(screen.getByLabelText(/^Name/)).toHaveValue("GREETING");
     type(/^Text/, "Hello");
@@ -38,12 +38,12 @@ describe("variables", () => {
   it("name a secret and never hold one", async () => {
     open(PAGE);
     expect(await screen.findByText("Secret supplier-api-key-test")).toBeInTheDocument();
-    await menu("More for SUPPLIER_KEY", "Edit…");
+    await menu("More actions for SUPPLIER_KEY", "Edit…");
     expect(await screen.findByRole("dialog", { name: "Edit SUPPLIER_KEY" })).toBeInTheDocument();
     expect(within(window()).getByRole("button", { name: /supplier-api-key-test/ })).toBeInTheDocument();
   });
 
-  it("let an owner choose from the secrets that person may use, and from no other", async () => {
+  it("let an owner select from the secrets that person may use, and from no other", async () => {
     end();
     begin(OWNER, false);
     open(PAGE);
@@ -61,7 +61,7 @@ describe("variables", () => {
 
   it("are deleted after naming the automations that read them", async () => {
     open(PAGE);
-    await menu("More for ORDER_LIMIT", "Delete…");
+    await menu("More actions for ORDER_LIMIT", "Delete…");
     expect(await screen.findByText(/2 automations read it and will get no value/)).toBeInTheDocument();
     expect(screen.getAllByText("Order intake API").length).toBeGreaterThan(0);
     await press("Delete variable");
@@ -102,7 +102,7 @@ describe("secrets", () => {
     await act("Save");
     await waitFor(() => expect(appData.secretConnections.shop).toEqual([]));
     expect(sent.find((s) => s.method === "PUT")?.body).toEqual({ connections: [] });
-    expect(await button("Choose connections…")).toBeInTheDocument();
+    expect(await button("Select connections…")).toBeInTheDocument();
   });
 
   it("ask whose connections to keep when somebody saved first", async () => {
@@ -113,7 +113,7 @@ describe("secrets", () => {
     await act("Save");
     expect(await within(window()).findByText("supplier-api, crm-api")).toBeInTheDocument();
     expect(within(window()).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
-    await act("Take theirs");
+    await act("Use their values");
     fireEvent.click(await within(window()).findByRole("button", { name: "Remove supplier-api" }));
     await act("Save");
     await waitFor(() => expect(appData.secretConnections.shop).toEqual(["crm-api"]));

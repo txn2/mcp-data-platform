@@ -4,6 +4,7 @@
 package stepwords
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow"
@@ -27,9 +28,9 @@ const (
 
 // always are the words of the steps that read the same in every automation.
 var always = map[string]Words{
-	scriptflow.KindState:     {Name: "Reads what the last run kept", On: memory},
-	scriptflow.KindSaveState: {Name: "Keeps what the next run needs", On: memory},
-	scriptflow.KindResult:    {Name: "Gives back its result", On: "Whoever started the run"},
+	scriptflow.KindState:     {Name: "Reads what the last run saved", On: memory},
+	scriptflow.KindSaveState: {Name: "Saves values for the next run", On: memory},
+	scriptflow.KindResult:    {Name: "Returns the result", On: "Whoever started the run"},
 }
 
 // Of is the words of every step of g, by its id.
@@ -47,7 +48,7 @@ func wordsOf(n *scriptflow.Node) Words {
 	}
 	switch n.Kind {
 	case scriptflow.KindQuery:
-		return on(n, "Query ", "Reads "+tables(n.Detail))
+		return query(n)
 	case scriptflow.KindWrite:
 		return on(n, "Write ", change(n.Subtitle))
 	case scriptflow.KindTransaction:
@@ -55,7 +56,7 @@ func wordsOf(n *scriptflow.Node) Words {
 	case scriptflow.KindExport:
 		return export(n)
 	case scriptflow.KindTable:
-		return on(n, "Table on ", "Makes the table "+n.Subtitle)
+		return on(n, "Table on ", "Creates the table "+n.Subtitle)
 	case scriptflow.KindPublishData:
 		return Words{Name: "Updates the data of " + n.Subtitle, On: "Assets"}
 	case scriptflow.KindNotify, scriptflow.KindPublish:
@@ -70,19 +71,35 @@ func wordsOf(n *scriptflow.Node) Words {
 func transaction(n *scriptflow.Node) Words {
 	switch {
 	case n.Role == scriptflow.RoleReads:
-		return on(n, "Transaction ", "Reads data in one step")
+		return on(n, "Transaction ", "Reads from "+cmp.Or(reached(n, "Transaction "), "a database"))
 	case strings.HasPrefix(n.Title, "Batch"):
-		return on(n, "Batch ", "Changes data in one step")
+		return on(n, "Batch ", "Changes data in "+cmp.Or(reached(n, "Batch "), "a database"))
 	}
-	return on(n, "Transaction ", "Changes data in one step")
+	return on(n, "Transaction ", "Changes data in "+cmp.Or(reached(n, "Transaction "), "a database"))
+}
+
+// reached is the connection a step's title ends with, after the words before.
+func reached(n *scriptflow.Node, before string) string {
+	conn := strings.TrimSpace(strings.TrimPrefix(n.Title+space, before))
+	if conn == strings.TrimSpace(before) {
+		return ""
+	}
+	return conn
+}
+
+// query names the tables a query reads, or the connection when the tables are
+// only known while it runs.
+func query(n *scriptflow.Node) Words {
+	names := tables(n.Detail)
+	if names == "" {
+		names = "from " + cmp.Or(reached(n, "Query "), "a database")
+	}
+	return on(n, "Query ", "Reads "+names)
 }
 
 // on is a step on the connection its title ends with.
 func on(n *scriptflow.Node, before, name string) Words {
-	conn := strings.TrimSpace(strings.TrimPrefix(n.Title+space, before))
-	if conn == strings.TrimSpace(before) {
-		conn = ""
-	}
+	conn := reached(n, before)
 	w := Words{Name: name, On: conn}
 	if !strings.ContainsAny(conn, "{ ") {
 		w.Connection = conn
@@ -90,10 +107,10 @@ func on(n *scriptflow.Node, before, name string) Words {
 	return w
 }
 
-// tables is what a query reads.
+// tables is what a query reads, empty when the source does not say.
 func tables(names []string) string {
 	if len(names) == 0 || strings.HasPrefix(names[0], "SQL ") {
-		return "data"
+		return ""
 	}
 	more := ""
 	if last := names[len(names)-1]; strings.HasPrefix(last, "+ ") {
@@ -107,7 +124,7 @@ func tables(names []string) string {
 
 var changes = map[string]string{
 	"insert": "Adds rows to ", "copy": "Adds rows to ", "update": changed, "merge": changed, "upsert": changed,
-	"delete": "Deletes rows from ", "truncate": "Empties ", "create": "Makes the table ", "drop": "Deletes the table ", "alter": "Changes the table ",
+	"delete": "Deletes rows from ", "truncate": "Empties ", "create": "Creates the table ", "drop": "Deletes the table ", "alter": "Changes the table ",
 }
 
 // change is what a statement does to the table it names.
@@ -128,7 +145,7 @@ func export(n *scriptflow.Node) Words {
 	case "resources":
 		to = "Resources"
 	}
-	return Words{Name: "Makes the file " + n.Subtitle, On: format + " in " + to}
+	return Words{Name: "Saves the file " + n.Subtitle, On: format + " in " + to}
 }
 
 func api(n *scriptflow.Node) Words {
@@ -154,15 +171,19 @@ func api(n *scriptflow.Node) Words {
 
 // tools are the titles of steps and what each step does.
 var tools = [][2]string{
-	{"Mint token", "Makes a signed token"},
+	{"Mint token", "Creates a signed token"},
 	{"Verify token", "Checks a signed token"},
 	{"Decrypt", "Reads encrypted answers"},
 	{"Store secret", "Stores a secret"},
 	{"Delete secret", "Deletes a secret"},
-	{"Secret stored?", "Looks for a secret"},
-	{"Read resource", "Reads a file"},
-	{"Needs an approved version", "Waits for an approved version"},
+	{"Secret stored?", "Checks whether a secret is stored"},
+	{"Read resource", "Reads a file from Resources"},
+	{"Needs an approved version", "Checks that the version is approved"},
 	{"Scan file", "Checks a file for viruses"},
+	{"Count", "Counts how often this happened"},
+	{"Allow", "Allows the call"},
+	{"Deny", "Refuses the call"},
+	{"Ask for approval", "Asks somebody to approve the call"},
 }
 
 func tool(n *scriptflow.Node) Words {
@@ -171,9 +192,19 @@ func tool(n *scriptflow.Node) Words {
 			return Words{Name: t[1], On: n.Subtitle}
 		}
 	}
-	name := "Uses " + strings.TrimPrefix(n.Title, "Call ")
-	if n.Subtitle != "" {
-		name += " to " + strings.ReplaceAll(n.Subtitle, "_", space)
+	if strings.HasPrefix(n.Title, "Maintain") {
+		return on(n, "Maintain ", "Runs maintenance on "+cmp.Or(reached(n, "Maintain "), "a database"))
 	}
-	return Words{Name: name, On: strings.Join(n.Detail, ", ")}
+	return Words{Name: other(n), On: strings.Join(n.Detail, ", ")}
+}
+
+// other names a tool by the action it is asked for, "Set tags (manage asset)",
+// or by the tool alone when the call names no action.
+func other(n *scriptflow.Node) string {
+	name := strings.TrimPrefix(strings.TrimPrefix(n.Title, "Call "), "platform.")
+	if n.Subtitle == "" {
+		return "Runs the tool " + name
+	}
+	does := strings.ReplaceAll(n.Subtitle, "_", space)
+	return strings.ToUpper(does[:1]) + does[1:] + " (" + name + ")"
 }

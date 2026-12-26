@@ -68,7 +68,7 @@ const LIST: MockList<Schedule> = {
     category: (a, b) => (a.automation.category || "~").localeCompare(b.automation.category || "~"),
   },
   order: (a, b) => (a.next_run_at ?? "9999").localeCompare(b.next_run_at ?? "9999"),
-  labels: { project: (id) => (id === "none" ? "In no project" : (all().flatMap((s) => s.automation.projects).find((p) => p.id === id)?.name ?? id)) },
+  labels: { project: (id) => (id === "none" ? "No project" : (all().flatMap((s) => s.automation.projects).find((p) => p.id === id)?.name ?? id)) },
 };
 
 const BAND = 60;

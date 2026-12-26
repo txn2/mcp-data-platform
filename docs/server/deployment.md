@@ -1050,6 +1050,30 @@ Three cases need a person, and the error of the start says which one it is:
 | `a newer release began to change the database` | Start the newer release so that it can finish. |
 | `changes data only, and nothing shows whether it ran` | Run the statement that the error gives for your case. |
 
+### Restoring a backup of the database
+
+`pg_restore` puts a dump into an empty database:
+
+```bash
+pg_dump -Fc -f platform.dump "$DATABASE_URL"
+createdb --template=template0 restored
+pg_restore -d restored --exit-on-error platform.dump
+```
+
+A dump taken from v1.197.0, v1.198.0-rc1 or v1.200.0-rc1 stops at the table `catalog_datasets`
+with `function catalog_dataset_fts(text, text, text[], text) does not exist`.
+Nothing is missing from such a dump. Restore it in three parts, and correct the
+one function on the way:
+
+```bash
+pg_restore --section=pre-data -f - platform.dump \
+  | sed -e 's/^    SELECT catalog_dataset_fts(/    SELECT public.catalog_dataset_fts(/' \
+        -e 's/ fts_name_words(coalesce(column_text/ public.fts_name_words(coalesce(column_text/' \
+  | psql -v ON_ERROR_STOP=1 -d restored
+pg_restore -d restored --exit-on-error --section=data platform.dump
+pg_restore -d restored --exit-on-error --section=post-data platform.dump
+```
+
 ---
 
 ## Monitoring Setup

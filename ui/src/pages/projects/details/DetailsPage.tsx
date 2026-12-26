@@ -20,7 +20,7 @@ import { RelatedCard } from "./RelatedCard";
 export function DetailsPage(props: PartProps) {
   const { project, may, onNavigate } = props;
   const about = useProjectAbout(project.id);
-  if (!about.data) return about.isError ? <NotLoaded what="The details" still="What was saved is still there." onRetry={() => void about.refetch()} /> : <Card className="px-3.5 py-3"><LoadingRows rows={7} /></Card>;
+  if (!about.data) return about.isError ? <NotLoaded what="The details" onRetry={() => void about.refetch()} /> : <Card className="px-3.5 py-3"><LoadingRows rows={7} /></Card>;
   return (
     <div className="@container">
       <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-start">
@@ -50,9 +50,9 @@ function SubProjectsCard({ project, may, onNavigate }: PartProps) {
   return (
     <PartCard title="Sub-projects" count={subs.length || undefined} side={may.write && fits && <Button type="button" variant="outline" aria-label="New sub-project" onClick={() => setMaking(true)}><Plus aria-hidden />New</Button>}>
       {subs.length === 0
-        ? <p className="text-muted-foreground">{fits ? "None yet. If part of this project has its own team or work, make it a sub-project." : `${TOO_DEEP}, and this is the third.`}</p>
+        ? <p className="text-muted-foreground">{fits ? "No sub-projects. Use them to split a large project, each with its own team and work items." : `${TOO_DEEP}, and this project is on the third level.`}</p>
         : <ul className="grid gap-1">{(all ? subs : subs.slice(0, FEW)).map((s) => <li key={s.id} className="wrap-anywhere"><LinkTo to={toProject(s.id)} onNavigate={onNavigate} className="text-link">{s.name}</LinkTo>{s.status === "archived" && <ArchivedTag />}</li>)}</ul>}
-      {subs.length > FEW && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setAll(!all)}>{all ? "Show eight" : `Show all ${subs.length}`}</Button>}
+      {subs.length > FEW && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${subs.length}`}</Button>}
       {making && <NewProjectSheet inside={project} onClose={() => setMaking(false)} onNavigate={onNavigate} onChanged={() => void qc.invalidateQueries({ queryKey: PROJECTS })} />}
     </PartCard>
   );

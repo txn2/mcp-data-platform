@@ -137,8 +137,8 @@ function About({ thread }: { thread: Thread }) {
       <AboutPassage thread={thread} />
       {thread.title && <h3 className="font-semibold wrap-anywhere">{thread.title}</h3>}
       <p className="text-xs text-muted-foreground empty:hidden">
-        {thread.visibility === "shared" && <b className="font-semibold">Visitors with a link can see this conversation. </b>}
-        {needsClosing(thread) && "The owner must close it."}
+        {thread.visibility === "shared" && <b className="font-semibold">Visible to visitors with a link. </b>}
+        {needsClosing(thread) && "The owner has to resolve it."}
       </p>
     </>
   );
@@ -154,7 +154,7 @@ function AboutPassage({ thread }: { thread: Thread }) {
 function OnTheList({ thread, isAuthor }: { thread: Thread; isAuthor: boolean }) {
   const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
   if (thread.target_type !== "standalone" || !thread.permissions?.change_status || isAuthor || isAdmin) return null;
-  return <p className="text-xs text-muted-foreground" data-testid="general-list-note">You are on the General feedback list, so you can change its status.</p>;
+  return <p className="text-xs text-muted-foreground" data-testid="general-list-note">You manage general feedback, so you can change the status.</p>;
 }
 
 const lastOf = (events: ThreadEvent[] | undefined, type: ThreadEvent["event_type"]) => {
@@ -170,7 +170,7 @@ function Outcome({ thread, events, rights, names, readOnly }: { thread: Thread; 
     <>
       {thread.insight_id && <KnowledgeChainPanel threadId={thread.id} />}
       {waiting && rights.isAuthor && <ValidationPanel threadId={thread.id} askedBy={asker && nameOf(names, asker)} />}
-      {waiting && !rights.isAuthor && <div data-testid="validation-waiting"><Note>Waiting for {nameOf(names, thread.author_email)} to say if it is fixed. It waits in their Inbox.</Note></div>}
+      {waiting && !rights.isAuthor && <div data-testid="validation-waiting"><Note>Waiting for {nameOf(names, thread.author_email)} to confirm that it is resolved.</Note></div>}
     </>
   );
 }
@@ -279,7 +279,7 @@ const newestOf = (events: ThreadEvent[] | undefined) => events?.[events.length -
 function NotDone({ deleting, changing }: { deleting: Error | null; changing: (Error | null)[] }) {
   return (
     <>
-      {deleting && <Note tone="error">It was not deleted: {whyNot(deleting)}</Note>}
+      {deleting && <Note tone="error">The message could not be deleted: {whyNot(deleting)}</Note>}
       {changing.map((error, i) => <NotChanged key={i} error={error} />)}
     </>
   );
@@ -302,7 +302,7 @@ const offersOf = (thread: Thread, events: ThreadEvent[] | undefined, rights: Rig
   ask: !readOnly && thread.validation_state !== "pending" && thread.permissions?.request_validation === true,
 });
 
-const NotChanged = ({ error }: { error: Error | null }) => (error ? <Note tone="error">It was not changed: {whyNot(error)}</Note> : null);
+const NotChanged = ({ error }: { error: Error | null }) => (error ? <Note tone="error">The message could not be changed: {whyNot(error)}</Note> : null);
 
 /** The messages, or that they could not be read. */
 function Said({ thread, read, rights, status, readOnly, onGone }: { /** The last message was deleted, and the conversation with it. */ onGone: () => void; thread: Thread; read: ReturnType<typeof useThreadEvents>; rights: Rights; status: ReturnType<typeof useStatusChange>; readOnly?: boolean }) {

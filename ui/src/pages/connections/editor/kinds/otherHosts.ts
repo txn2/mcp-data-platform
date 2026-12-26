@@ -31,23 +31,23 @@ export function hostOf(address: string): string {
 type Check = (host: string, base: string) => string;
 
 const notAHost: Check = (h) => {
-  if (h.includes("*")) return "It has a *. Enter each host.";
-  if (/[/?#]/.test(h)) return "It has more than a host name. Leave out https:// and the path.";
-  return h.includes("@") ? "It has a user name in it. Leave it out." : "";
+  if (h.includes("*")) return "Wildcards (*) are not supported. Enter each host.";
+  if (/[/?#]/.test(h)) return "Enter only the host name, without https:// and the path.";
+  return h.includes("@") ? "Remove the username." : "";
 };
 const notAName: Check = (h) => {
   if (NUMBERS.test(h) || insideSix(h)) return "";
-  if (/^[^:]+:\d+$/.test(h)) return "It has a port. Leave it out: the port of the address above is used.";
-  return NAME.test(h) ? "" : "It is not a host name.";
+  if (/^[^:]+:\d+$/.test(h)) return "Remove the port. The port of the URL above is used.";
+  return NAME.test(h) ? "" : "Enter a valid host name.";
 };
 const notReachable: Check = (h, base) => {
-  if (h === base) return "It is the host of the address above.";
-  return isInside(h) && !isInside(base) ? "It is a private address. That is only possible when the address above is private too." : "";
+  if (h === base) return "This is already the host of the URL above.";
+  return isInside(h) && !isInside(base) ? "Private addresses are allowed only if the URL above is also private." : "";
 };
 
 /** What is wrong with one more host, or "". `address` is the one above. */
 export function wrongOtherHost(text: string, address: string): string {
-  if (/^http:/i.test(address.trim())) return "Other hosts are only possible when the address above starts with https://.";
+  if (/^http:/i.test(address.trim())) return "Additional hosts require a URL that starts with https://.";
   const host = text.trim().toLowerCase();
   return [notAHost, notAName, notReachable].map((check) => check(host, hostOf(address))).find(Boolean) ?? "";
 }

@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
@@ -78,7 +78,7 @@ function useRun(open: boolean, loading: boolean, checking: boolean, onConfirm: C
     try {
       await onConfirm();
     } catch (err) {
-      setRefused(err instanceof Error && err.message ? err.message : "That did not work.");
+      setRefused(err instanceof Error && err.message ? err.message : "The action could not be completed.");
     } finally {
       setBusy(false);
     }
@@ -122,7 +122,7 @@ function Said({ name, description, affected, typeName, typed, onType }: ConfirmD
       {hasOwnBox(name) && <p className="rounded-md border px-2.5 py-2 text-foreground">{name}</p>}
       {description && <div>{description}</div>}
       {affected && affected.items.length > 0 && <Affected {...affected} />}
-      {typeName && name !== undefined && <TextField label={`To go on, type “${wordToType(name)}”`} required value={typed} onChange={onType} />}
+      {typeName && name !== undefined && <TextField label={`Type “${wordToType(name)}” to confirm`} required value={typed} onChange={onType} />}
     </>
   );
 }
@@ -149,8 +149,8 @@ function Answers({ confirmLabel = "Confirm", busyLabel = sayDoing(confirmLabel),
 function Act({ destructive, running, checking, failed, off, label, doing }: { destructive: boolean; running: boolean; checking: boolean; failed: boolean; off: boolean; label: string; doing: string }) {
   const button = useRef<HTMLButtonElement>(null);
   const ran = useRef(false);
-  // The buttons were off while it ran, so the cursor comes back to this one.
-  useEffect(() => {
+  // The buttons were off while it ran, so the cursor comes back to this one as soon as it is on again.
+  useLayoutEffect(() => {
     if (ran.current && !running && failed) button.current?.focus();
     ran.current = running;
   }, [running, failed]);

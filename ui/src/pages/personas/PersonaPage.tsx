@@ -45,7 +45,7 @@ export function PersonaPage({ name, tab, currentPath, onNavigate }: PageProps) {
   const frame = { crumbs: [{ label: "Personas", onOpen: () => onNavigate(LIST) }], name: shown, word: "persona" };
   if (deleted) return <DetailPage {...frame} name={deleted} gone={{ kind: "deleted" }} />;
   if (data) return <Whole p={data} frame={frame} tab={tab || OVERVIEW} currentPath={currentPath} go={onNavigate} onDeleted={() => setDeleted(data.display_name)} />;
-  if (isMissing(error)) return <DetailPage {...frame} gone={{ kind: "unknown", why: "It was deleted, or the link is wrong." }} />;
+  if (isMissing(error)) return <DetailPage {...frame} gone={{ kind: "unknown", why: "It was deleted, or the link is incorrect." }} />;
   return <DetailPage {...frame} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
 }
 
@@ -97,21 +97,21 @@ function Whole({ p, frame, tab, currentPath, go, onDeleted }: WholeProps) {
 
 /** Where it is set, which decides whether and how it can be changed here. */
 function From({ p }: { p: OnePersona }) {
-  if (!p.editable) return <Note title="Personas are set in the configuration file of the server.">Change this one there. It cannot be changed here.</Note>;
+  if (!p.editable) return <Note title="Personas are set in the configuration file of the server.">This persona is read-only here. Change it in the file.</Note>;
   if (p.set_in !== "file") return null;
-  return <Note title="This persona comes from the configuration file.">You can change it here. From then on the version of the portal counts, and changes in the file no longer reach it.</Note>;
+  return <Note title="This persona is set in the configuration file.">You can change it here. After that, the portal’s version is used and changes in the file are ignored.</Note>;
 }
 
 function Menu({ p, onDo }: { p: OnePersona; onDo: (doing: Doing) => void }) {
   return (
     <ActionMenu
-      label="More for this persona"
+      label="More actions"
       groups={[
         [
-          { id: "copy", label: "Copy the short name", icon: Copy, onSelect: () => copyText(p.name, "The short name") },
+          { id: "copy", label: "Copy ID", icon: Copy, onSelect: () => copyText(p.name, "The ID") },
           { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(personaPage(p.name))) },
-          { id: "compare", label: "Compare with…", icon: Columns2, reason: p.order.length < 2 ? "There is no other persona" : undefined, onSelect: () => onDo("compare") },
-          ...(p.editable ? [{ id: "like", label: "Make a copy…", icon: CopyPlus, onSelect: () => onDo("copy") }] : []),
+          { id: "compare", label: "Compare…", icon: Columns2, reason: p.order.length < 2 ? "There is no other persona to compare" : undefined, onSelect: () => onDo("compare") },
+          ...(p.editable ? [{ id: "like", label: "Duplicate…", icon: CopyPlus, onSelect: () => onDo("copy") }] : []),
         ],
       ]}
       destructive={p.editable ? [removeAction(p, () => onDo("remove"))] : undefined}

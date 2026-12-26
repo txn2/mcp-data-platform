@@ -57,13 +57,13 @@ function emptyOf({ can, writes, ask, open, row }: One) {
 }
 
 const Run = ({ ask, children }: { ask: One["ask"]; children?: React.ReactNode }) => (
-  <span className="mt-2 flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" onClick={() => ask("run")}><Play aria-hidden />Run…</Button>{children}</span>
+  <span className="mt-2 flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => ask("run")}><Play aria-hidden />Run…</Button>{children}</span>
 );
 
 /** How long runs are kept, which any of them can say. */
 export function Kept({ automation, run }: { automation?: string; run?: Pick<ListedRun, "id" | "result"> }) {
   const days = useRunMore(automation ?? "", run?.id ?? "", automation && run?.result).data?.kept_days;
-  return days ? <p className="text-xs text-muted-foreground">A run is deleted after {plural(days, "day")}. The files that it wrote stay.</p> : null;
+  return days ? <p className="text-xs text-muted-foreground">A run is deleted after {plural(days, "day")}. The files that it wrote are kept.</p> : null;
 }
 
 /** The runs of one automation, and what happens when two would be at work together (#3416). */

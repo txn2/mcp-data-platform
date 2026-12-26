@@ -105,7 +105,7 @@ func TestWhoMayAsk(t *testing.T) {
 				said := answered(stranger, t, f, asked(command, siteName))
 				assert.Equal(t, strings.ReplaceAll(answered(stranger, t, f, asked(command, "nowhere")), "nowhere", siteName), said)
 				if source == "" || command == CmdPublish || slices.Contains(reads, command) {
-					assert.Contains(t, said, "no such site, or one of which you can open nothing: manage_site get names the owner")
+					assert.Contains(t, said, "no such site, or it is not shared with you: manage_site get names the owner")
 				}
 				after, err := json.Marshal(f.store.sites)
 				require.NoError(t, err)

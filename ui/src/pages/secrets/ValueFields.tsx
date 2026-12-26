@@ -20,13 +20,13 @@ export const kindOf = (d: ValueDraft) => (d.shape === "totp" ? "totp" : "value")
 export const valueInput = (d: ValueDraft): SecretValueInput => ({ kind: kindOf(d), value: d.value, ...(d.ends && d.shape !== "totp" ? { value_ends_on: d.ends } : {}) });
 
 const MOST = 65_536;
-const tooLarge = (v: string) => (new Blob([v]).size > MOST ? "It is larger than 64 KB." : "");
+const tooLarge = (v: string) => (new Blob([v]).size > MOST ? "The value is larger than 64 KB." : "");
 const isLater = (day: string) => new Date(`${day}T00:00`).getTime() > Date.now();
 
 const SHAPES: { value: Shape; label: string; help: string }[] = [
-  { value: "value", label: "A password, key or token", help: "On one line." },
-  { value: "lines", label: "A key with several lines", help: "Such as a private key or a key file." },
-  { value: "totp", label: "Codes for a sign-in in two steps", help: "The portal makes the code of the moment, as an authenticator app does." },
+  { value: "value", label: "Password, key or token", help: "A single line." },
+  { value: "lines", label: "Multi-line key", help: "For example, a private key or a key file." },
+  { value: "totp", label: "One-time codes", help: "For two-step sign-in. The portal generates the current code, like an authenticator app." },
 ];
 
 interface FieldsProps {
@@ -39,7 +39,7 @@ export function ShapeField({ d, onChange, children }: FieldsProps & { children?:
   const keeps = (shape: Shape) => shape !== "totp" && d.shape !== "totp" && (shape === "lines" || !d.value.includes("\n"));
   return (
     <>
-      <RadioField label="Kind" value={d.shape} options={SHAPES} onChange={(shape) => onChange({ ...d, shape, value: keeps(shape) ? d.value : "" })} />
+      <RadioField label="Type" value={d.shape} options={SHAPES} onChange={(shape) => onChange({ ...d, shape, value: keeps(shape) ? d.value : "" })} />
       {children}
     </>
   );
@@ -63,9 +63,9 @@ export function ValueFields({ d, onChange, isNew }: FieldsProps & { isNew: boole
         min={6}
         missing="Enter the value."
         check={tooLarge}
-        help={d.shape === "lines" ? "Paste all lines, also the first and the last one. After saving, nobody can read it here." : "At least 6 characters. After saving, nobody can read it here."}
+        help={d.shape === "lines" ? "Paste all lines, including the first and the last one. The value is not shown again after you save it." : "At least 6 characters. The value is not shown again after you save it."}
       />
-      <DateField label="It runs out on" value={d.ends} onChange={(ends) => onChange({ ...d, ends })} help="If the service gave you a day. The list of secrets then shows when a new one is needed." check={(v) => (!v || isLater(v) ? "" : "Choose a day after today.")} />
+      <DateField label="Expiry date" value={d.ends} onChange={(ends) => onChange({ ...d, ends })} help="If the service gave you an expiry date. The list of secrets shows when a new value is needed." check={(v) => (!v || isLater(v) ? "" : "Choose a date after today.")} />
     </React.Fragment>
   );
 }
@@ -81,7 +81,7 @@ function SetupKey({ value, onChange }: { value: string; onChange: (value: string
         onChange={onChange}
         missing="Enter the setup key."
         check={wrongSetupKey}
-        help="The service shows it when you set up an authenticator app, often behind “Can’t scan the code?”. The address from the QR code, which begins with otpauth://, can be used too."
+        help="The service shows this key when you set up an authenticator app, often under “Can’t scan the code?”. You can also enter the address from the QR code, which starts with otpauth://."
       />
       {value && !wrongSetupKey(value) && <p role="status" className="mt-1.5 text-muted-foreground">{sayCodes(readSetupKey(value))}.</p>}
     </div>

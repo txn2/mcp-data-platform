@@ -52,15 +52,15 @@ const wrongName = (text: string) => /[\s,]/.test(text) || Boolean(readPattern(te
 
 function connectionSource(apis: Api[], off: string[]): PickSource {
   const detail = (text: string) => {
-    if (!isPlain(text)) return "A pattern";
-    return off.includes(text) ? "The persona may not use this connection" : "There is no connection with this name";
+    if (!isPlain(text)) return "Pattern";
+    return off.includes(text) ? "The persona cannot use this connection" : "No connection has this name";
   };
   return {
     word: ["connection", "connections"],
-    placeholder: "Choose one, or type a pattern such as shop*",
-    items: apis.map((a) => ({ id: a.name, name: a.name, detail: a.operations.length ? plural(a.operations.length, "operation") : "Its operations are not known", icon: Plug })),
+    placeholder: "Choose a connection or enter a pattern such as shop*",
+    items: apis.map((a) => ({ id: a.name, name: a.name, detail: a.operations.length ? plural(a.operations.length, "operation") : "The list of operations is not available", icon: Plug })),
     accept: (text) => (wrongName(text.trim()) ? null : { id: text.trim(), name: text.trim(), detail: detail(text.trim()), icon: Plug }),
-    hint: "A name has no spaces or commas.",
+    hint: "A name cannot contain spaces or commas.",
     oneWord: true,
   };
 }
@@ -69,10 +69,10 @@ function pathSource(apis: Api[]): PickSource {
   const paths = [...new Set(apis.flatMap((a) => a.operations.map((o) => o.path)))];
   return {
     word: ["path", "paths"],
-    placeholder: "Choose, or type one such as /orders/*",
+    placeholder: "Choose a path or enter one such as /orders/*",
     items: paths.map((p) => ({ id: p, name: p, icon: Route })),
     accept: (text) => (wrongPath(text.trim()) ? null : { id: text.trim(), name: text.trim(), icon: Route }),
-    hint: "A path starts with a slash, such as /orders/*. It has no spaces or commas.",
+    hint: "A path starts with a slash, such as /orders/*. It cannot contain spaces or commas.",
     oneWord: true,
   };
 }
@@ -102,22 +102,22 @@ export function ApiRuleSheet({ apis, off, rules, rule, connection, onClose, onRu
   return (
     <Sheet
       open
-      title={rule ? "Change the rule" : "Add a rule"}
+      title={rule ? "Edit rule" : "Add rule"}
       onClose={onClose}
       dirty={d !== start}
       onSubmit={() => { if (!there) onRules([...others, ...added, next]); }}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">{rule ? "Change" : "Add"}</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">{rule ? "Apply" : "Add"}</Button></>}
     >
-      <PickOneField label="Connection" required missing="Choose a connection." source={connectionSource(apis, off)} value={d.connection} onChange={(id) => set({ connection: id })} error={there ? "This rule is there already." : ""} />
-      <RadioField label="What it does" value={d.action} onChange={(action) => set({ action })} options={[{ value: "allow", label: "Allow" }, { value: "deny", label: "Deny", help: "It wins over every rule that allows." }]} />
-      <SegmentField label="What may be done" value={d.what} onChange={(what) => set({ what })} options={[{ value: "all", label: "Everything" }, { value: "read", label: "Only reading" }, { value: "some", label: "Chosen methods" }]} />
+      <PickOneField label="Connection" required missing="Choose a connection." source={connectionSource(apis, off)} value={d.connection} onChange={(id) => set({ connection: id })} error={there ? "This rule already exists." : ""} />
+      <RadioField label="Action" value={d.action} onChange={(action) => set({ action })} options={[{ value: "allow", label: "Allow" }, { value: "deny", label: "Deny", help: "Deny overrides all rules that allow." }]} />
+      <SegmentField label="Operations" value={d.what} onChange={(what) => set({ what })} options={[{ value: "all", label: "All" }, { value: "read", label: "Read-only" }, { value: "some", label: "Selected methods" }]} />
       {d.what === "some" && <ChecksField label="Methods" required value={d.methods} onChange={(methods) => set({ methods })} options={methodsFor(about)} />}
-      <SegmentField label="Where" value={d.where} onChange={(where) => set({ where })} options={[{ value: "all", label: "Every path" }, { value: "some", label: "Chosen paths" }]} />
+      <SegmentField label="Paths" value={d.where} onChange={(where) => set({ where })} options={[{ value: "all", label: "All paths" }, { value: "some", label: "Selected paths" }]} />
       {d.where === "some" && (
-        <PickManyField label="Paths" required missing="Choose or type a path." max={50} source={pathSource(about)} help="* stands for one part of a path: /orders/* fits /orders/10482, but not /orders/10482/cancel. A path from the catalog, such as /orders/{order_id}, fits that operation only." value={d.paths} onChange={(paths) => set({ paths })} />
+        <PickManyField label="Selected paths" required missing="Choose or enter a path." max={50} source={pathSource(about)} help="Use * for one part of a path: /orders/* matches /orders/10482 but not /orders/10482/cancel. A path from the catalog, such as /orders/{order_id}, matches only that operation." value={d.paths} onChange={(paths) => set({ paths })} />
       )}
       {isWhole(d) && !there && <Preview rule={next} about={about} before={rules} others={others} added={added} changing={Boolean(rule)} />}
-      <p className="text-muted-foreground">It counts after you save the rules.</p>
+      <p className="text-muted-foreground">Applies after you save the rules.</p>
     </Sheet>
   );
 }
@@ -147,33 +147,33 @@ function Preview({ rule, about, before, others, added, changing }: PreviewProps)
   return (
     <div role="status" className="grid gap-1 border-l-3 border-l-primary pl-2 wrap-anywhere">
       <p>{sayFits(rule, about)}</p>
-      {opens.length > 0 && <p><b>Opens {sayCount(opens.length)}:</b> {named(opens)}.</p>}
-      {closes.length > 0 && <p><b>Closes {sayCount(closes.length)}:</b> {named(closes)}.</p>}
-      {opens.length + closes.length === 0 && about.some((a) => a.operations.length > 0) && <p>Nothing opens or closes now.</p>}
+      {opens.length > 0 && <p><b>Allows {sayCount(opens.length)}:</b> {named(opens)}.</p>}
+      {closes.length > 0 && <p><b>Blocks {sayCount(closes.length)}:</b> {named(closes)}.</p>}
+      {opens.length + closes.length === 0 && about.some((a) => a.operations.length > 0) && <p>No operations change now.</p>}
       <SideEffect rule={rule} about={about} others={others} added={added} changing={changing} />
     </div>
   );
 }
 
 function sayFits(rule: APIRouteRule, about: Api[]): string {
-  if (about.length === 0) return "It fits no connection that the persona may use.";
+  if (about.length === 0) return "No connection that the persona can use matches.";
   const operations = about.flatMap((a) => a.operations);
-  if (operations.length === 0) return "The operations are not known, so what it fits cannot be shown.";
+  if (operations.length === 0) return "The matching operations cannot be shown, because the list of operations is not available.";
   const fits = operations.filter((o) => covers(rule, o));
   const calls = operations.filter((o) => namesOneCall(rule, o)).slice(0, 3).map((o) => `“${nameOfOperation(o)}”`).join(", ");
-  if (fits.length > 0) return `It fits ${plural(fits.length, "operation")}: ${named(fits)}.${calls && ` It also fits single calls of ${calls}.`}`;
-  return calls ? `It fits single calls of ${calls}. The other calls stay as they are.` : "It fits no operation today.";
+  if (fits.length > 0) return `Matches ${plural(fits.length, "operation")}: ${named(fits)}.${calls && ` It also matches some calls of ${calls}.`}`;
+  return calls ? `Matches some calls of ${calls}. Other calls are not affected.` : "Matches no operation now.";
 }
 
 /** The first rule of an API closes all that it does not allow, which nobody expects of a rule that allows. */
 function SideEffect({ rule, about, others, added, changing }: Omit<PreviewProps, "before">) {
   if (isDeny(rule)) {
-    if (added.length > 0) return <p>{added.length === 1 ? `${added[0]!.connection} has no other rule, so a second one is added that allows the rest there.` : `${sayCount(added.length)} APIs have no other rule. For each of them a rule is added that allows the rest.`}</p>;
-    return isPlain(rule.connection) ? null : <p>An API that is added later and fits is closed until a rule allows something there.</p>;
+    if (added.length > 0) return <p>{added.length === 1 ? `${added[0]!.connection} has no other rule, so a second rule that allows all other operations is added.` : `${sayCount(added.length)} APIs have no other rule. A rule that allows all other operations is added for each of them.`}</p>;
+    return isPlain(rule.connection) ? null : <p>If a matching API is added later, it is blocked until a rule allows its operations.</p>;
   }
   const first = about.filter((a) => rulesFor(others, a.name).length === 0);
   if (first.length === 0) return null;
   const word = changing ? "only" : "first";
-  if (first.length === about.length) return <p>It is the {word} rule there, so everything that it does not allow is closed.</p>;
-  return <p>For {first.slice(0, NAMED).map((a) => a.name).join(", ")}{first.length > NAMED && ` and ${sayCount(first.length - NAMED)} more`} it is the {word} rule, so there everything that it does not allow is closed.</p>;
+  if (first.length === about.length) return <p>This is the {word} rule for this API. Operations that no rule allows are blocked.</p>;
+  return <p>Type {first.slice(0, NAMED).map((a) => a.name).join(", ")}{first.length > NAMED && ` and ${sayCount(first.length - NAMED)} more`} this is the {word} rule. Operations that no rule allows are blocked there.</p>;
 }

@@ -79,14 +79,14 @@ describe("D2Renderer (#2302)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "the diagram could not be drawn: bad shape" }), { status: 422 })));
     const onDrawn = vi.fn();
     render(<D2Renderer content="x" contentUrl="/c" onDrawn={onDrawn} />);
-    expect(await screen.findByText("This could not be drawn")).toBeInTheDocument();
+    expect(await screen.findByText("This diagram could not be displayed")).toBeInTheDocument();
     expect(screen.getByText(/bad shape/, { ignore: false })).toBeInTheDocument();
     expect(onDrawn.mock.calls[0]![0]).toMatch(/could not be drawn/);
   });
 
   it("says so when there is no address to draw from", () => {
     render(<D2Renderer content="x" />);
-    expect(screen.getByText("This could not be drawn")).toBeInTheDocument();
+    expect(screen.getByText("This diagram could not be displayed")).toBeInTheDocument();
   });
 });
 
@@ -126,7 +126,7 @@ describe("ExcalidrawRenderer (#2306)", () => {
   it("says why a scene cannot be read", async () => {
     const onDrawn = vi.fn();
     render(<ExcalidrawRenderer content="{" onDrawn={onDrawn} />);
-    expect(screen.getByText("This could not be drawn")).toBeInTheDocument();
+    expect(screen.getByText("This drawing could not be displayed")).toBeInTheDocument();
     await waitFor(() => expect(onDrawn.mock.calls[0]![0]).toMatch(/could not be read/));
   });
 });

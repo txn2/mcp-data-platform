@@ -86,7 +86,7 @@ func (h *Handle) canViewPrompt(ctx context.Context, pr *prompt.Prompt) bool {
 		return true
 	}
 	email := resolveEmail(ctx)
-	if pr.OwnerEmail == email {
+	if pr.OwnedBy(email) {
 		return true
 	}
 	return h.isSharedWithCaller(ctx, email, pr.ID)
@@ -129,7 +129,7 @@ func (h *Handle) useExactName(ctx context.Context, name string) *prompt.Prompt {
 		// Exact-name resolution honors the same visibility rule as browse and
 		// search (#1124): another owner's shared prompt resolves once approved;
 		// admins and the owner reach it at any status.
-		if h.isAdminPersona(ctx) || pr.Status == prompt.StatusApproved || pr.OwnerEmail == email {
+		if h.isAdminPersona(ctx) || pr.Status == prompt.StatusApproved || pr.OwnedBy(email) {
 			return pr
 		}
 	}

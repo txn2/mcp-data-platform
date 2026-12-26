@@ -71,16 +71,16 @@ test("a link is found with the keyboard, and the cursor goes back to the text", 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" See");
   await page.keyboard.press("ControlOrMeta+k");
-  const dialog = page.getByRole("dialog", { name: "Add a link" });
-  await expect(dialog.getByRole("searchbox", { name: "What should it open?" })).toBeFocused();
-  await expect(dialog.getByText("Used recently")).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Add link" });
+  await expect(dialog.getByRole("searchbox", { name: "Link to" })).toBeFocused();
+  await expect(dialog.getByText("Recently used")).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/md-link.png` });
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(dialog.getByRole("button", { name: "Returns by region" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(dialog.getByRole("textbox", { name: /Words to show/ })).toBeFocused();
-  await expect(dialog.getByText("People who cannot open this item see its name, but not what is in it.")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /Link text/ })).toBeFocused();
+  await expect(dialog.getByText("People without access to this item see its name, but cannot open it.")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   await expect(text).toBeFocused();
@@ -90,14 +90,14 @@ test("a link is found with the keyboard, and the cursor goes back to the text", 
 test("the portal is searched, and a web address is taken as it is", async ({ page }) => {
   const place = part(page, "A page");
   await place.getByRole("button", { name: "Link" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a link" });
+  const dialog = page.getByRole("dialog", { name: "Add link" });
   await page.keyboard.type("sales");
   await expect(dialog.getByRole("button", { name: /sales/i }).first()).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/md-found.png` });
   await dialog.getByRole("searchbox").fill("warehouse robots");
-  await expect(dialog.getByText(/Nothing in the portal matches/)).toBeVisible();
+  await expect(dialog.getByText(/^No results for/)).toBeVisible();
   await dialog.getByRole("searchbox").fill("https://example.com/returns");
-  await expect(dialog.getByText("Opens the web page https://example.com/returns")).toBeVisible();
+  await expect(dialog.getByText("Web page: https://example.com/returns")).toBeVisible();
   // The first Escape empties the search, the next one closes the window.
   await page.keyboard.press("Escape");
   await expect(dialog.getByRole("searchbox")).toHaveValue("");
@@ -110,7 +110,7 @@ test("over the limit it says how much to cut, and Save is off", async ({ page })
   const place = part(page, "Over the limit");
   await expect(place.getByText("144 characters over the limit of 1,000")).toBeVisible();
   await expect(place.getByRole("button", { name: "Save" })).toBeDisabled();
-  await expect(place.getByText("Cut 144 characters to save.")).toBeVisible();
+  await expect(place.getByText("Remove 144 characters to save.")).toBeVisible();
   await shoot(page, "Over the limit", "md-over");
 });
 
@@ -130,7 +130,7 @@ test.describe("on a phone", () => {
     await expect(place.getByText("Side by side")).toHaveCount(0);
     const [text, tools] = await Promise.all([place.getByRole("textbox").boundingBox(), place.getByRole("toolbar").boundingBox()]);
     expect(tools?.y ?? 0).toBeGreaterThan(text?.y ?? 0);
-    await place.getByRole("button", { name: "Dividing line" }).click();
+    await place.getByRole("button", { name: "Divider" }).click();
     await expect(place.locator(".cm-line", { hasText: /^---$/ })).toHaveCount(1);
     await place.getByRole("button", { name: "Link" }).click();
     if (shots) await page.screenshot({ path: `${shots}/md-link-phone.png` });

@@ -241,18 +241,18 @@ func answer(w http.ResponseWriter, r *http.Request, out any, err error) {
 		httpjson.WriteJSON(w, http.StatusOK, out)
 		return
 	case errors.Is(err, epsubmit.ErrNoForm):
-		httpjson.WriteError(w, http.StatusNotFound, "The form was never published, so nobody could send it.")
+		httpjson.WriteError(w, http.StatusNotFound, "The form has not been published yet.")
 		return
 	case errors.Is(err, epsubmit.ErrNoSubmission):
-		httpjson.WriteError(w, http.StatusNotFound, "This submission does not exist. Check the link, or it was deleted because of its age.")
+		httpjson.WriteError(w, http.StatusNotFound, "Submission not found. It may have been deleted because of its age.")
 		return
 	case errors.Is(err, epsubmit.ErrTooLarge):
-		httpjson.WriteError(w, http.StatusRequestEntityTooLarge, "The Excel file would be too large. Choose CSV, or choose fewer days in the list.")
+		httpjson.WriteError(w, http.StatusRequestEntityTooLarge, "The Excel file would be too large. Select CSV or a shorter period.")
 	case isAway:
 		httpjson.WriteError(w, http.StatusServiceUnavailable, fmt.Sprintf(
-			"The submissions could not be read: the connection “%s” does not answer. New submissions are still accepted, and appear here later.", away.Connection))
+			"The submissions could not be loaded because the connection “%s” is not responding. New submissions are still accepted and will appear later.", away.Connection))
 	default:
-		httpjson.WriteError(w, http.StatusInternalServerError, "The submissions could not be read. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The submissions could not be loaded. Try again.")
 	}
 	slog.WarnContext(r.Context(), "forms: reading what people sent failed", "error", logsan.SanitizeForLog(err.Error()))
 }

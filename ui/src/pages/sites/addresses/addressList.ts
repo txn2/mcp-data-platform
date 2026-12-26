@@ -37,17 +37,17 @@ export const KINDS: { result: AddressResult; word: string }[] = [
   { result: "offline", word: "Offline" },
   { result: "redirect", word: "Redirects" },
   { result: "file", word: "Files" },
-  { result: "endpoint", word: "Answered by an application or a form" },
+  { result: "endpoint", word: "Application or form" },
   { result: "page", word: "Pages" },
 ];
 
 const SAID: Record<AddressResult, (a: CheckedAddress) => string> = {
   not_found: () => "Not found (404)",
   redirect: (a) => `Redirects to ${a.target ?? "another address"}${a.status ? ` (${a.status})` : ""}`,
-  unreadable: (a) => (a.folder ? `The folder “${a.folder}” in Resources did not answer` : "The file could not be read just now"),
+  unreadable: (a) => (a.folder ? `The folder “${a.folder}” in Resources could not be read` : "The file could not be read"),
   invalid: () => "An address starts with / or https://",
-  offline: () => "Visitors see that the site is offline",
-  endpoint: () => "An application or a form answers it",
+  offline: () => "The site is offline",
+  endpoint: () => "Application or form",
   file: (a) => a.content_type?.split(";")[0] ?? "File",
   page: () => "Page",
 };

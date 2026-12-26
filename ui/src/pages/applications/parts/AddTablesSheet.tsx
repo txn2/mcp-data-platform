@@ -33,7 +33,7 @@ function useTables(application: Application) {
 
 function Schema({ tables: { from, name, setName, old, setOld, database, connection } }: { tables: ReturnType<typeof useTables> }) {
   if (from === "new") return <TextField label="Name of the new schema" required max={63} value={name} onChange={(v) => setName(asSchema(v) || v)} check={(v) => checkSchema(v) || schemaProblem(v, database)} help="Small letters, numbers and _." />;
-  return <PickOneField label="Schema" required missing="Choose a schema." source={schemaSource(database)} value={old} onChange={(next) => setOld(next)} reason={connection ? undefined : "Choose a database first."} />;
+  return <PickOneField label="Schema" required missing="Select a schema." source={schemaSource(database)} value={old} onChange={(next) => setOld(next)} reason={connection ? undefined : "Select a database first."} />;
 }
 
 /** Gives the application tables of its own (#3373). */
@@ -54,7 +54,7 @@ export function AddTablesSheet({ detail, id, onClose }: AppPage & { onClose: () 
       footer={<Buttons onClose={onClose} act="Add tables" busy={add.isPending} doing="Adding…" again={add.isError} reason={none ? "There is no database for applications." : undefined} />}
     >
       {none && <Note tone="warn" title="There is no database for applications yet.">An administrator can add one under Connections, with the kind “Application database”.</Note>}
-      {tables.several && <PickOneField label="Database" required missing="Choose a database." source={tables.source} value={connection} onChange={(next) => tables.pick(next)} />}
+      {tables.several && <PickOneField label="Database" required missing="Select a database." source={tables.source} value={connection} onChange={(next) => tables.pick(next)} />}
       <RadioField
         label="Tables"
         value={tables.from}

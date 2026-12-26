@@ -42,10 +42,10 @@ func TestIssue3395_RequestsAreCountedForTheTimeChosen(t *testing.T) {
 func TestIssue3395_TimeThatCannotBeShownIsRefusedWithASentence(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc3395-")
 	today, tomorrow := time.Now().UTC().Format(time.DateOnly), time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
-	if said := s.no3378(t, s.key, http.StatusBadRequest, http.MethodGet, "/traffic/figures?from="+tomorrow+"&to="+today, nil); !strings.Contains(said, "The last day is before the first.") {
+	if said := s.no3378(t, s.key, http.StatusBadRequest, http.MethodGet, "/traffic/figures?from="+tomorrow+"&to="+today, nil); !strings.Contains(said, "The end date is before the start date.") {
 		t.Errorf("the days the wrong way round: %q", said)
 	}
-	if said := s.no3378(t, s.key, http.StatusBadRequest, http.MethodGet, "/traffic/figures?from=2020-01-01&to="+today, nil); !strings.Contains(said, "The numbers go back 90 days") {
+	if said := s.no3378(t, s.key, http.StatusBadRequest, http.MethodGet, "/traffic/figures?from=2020-01-01&to="+today, nil); !strings.Contains(said, "Statistics are available for the last 90 days") {
 		t.Errorf("before the first number: %q", said)
 	}
 }

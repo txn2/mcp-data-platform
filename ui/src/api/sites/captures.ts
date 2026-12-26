@@ -63,7 +63,7 @@ export interface Places {
   elements: PagePlace[];
   total: number;
   /** Where the elements with a problem are, by their selector. */
-  marked?: Record<string, PagePlace>;
+  marked?: Record<string, Rect>;
 }
 
 export interface CapturePicture {
@@ -111,11 +111,19 @@ export interface Capture {
   found?: CaptureFound;
 }
 
+type SentCapture = Omit<Capture, "pictures"> & { pictures: (Omit<CapturePicture, "shows"> & { shows?: Rect })[] };
+
+/** A capture without the part a picture shows, as older ones are, shows all of it. */
+const withParts = (c: SentCapture): Capture => ({ ...c, pictures: c.pictures.map((p) => ({ ...p, shows: p.shows ?? { x: 0, y: p.y, width: p.width, height: p.height } })) });
+
 const key = (site: string) => [...siteKey(site), "captures"];
 const path = (site: string, id: string, rest = "") => sitePath(site, `/captures/${encodeURIComponent(id)}${rest}`);
 
-export const useCaptures = (site: string) => useQuery({ queryKey: key(site), queryFn: () => apiFetch<{ items: Capture[]; days: number }>(sitePath(site, "/captures")) });
-export const useCapture = (site: string, id: string) => useQuery({ queryKey: [...key(site), id], retry: false, queryFn: () => apiFetch<Capture>(path(site, id)) });
+export const useCaptures = (site: string) => useQuery({ queryKey: key(site), queryFn: async () => {
+  const { items, days } = await apiFetch<{ items: SentCapture[]; days: number }>(sitePath(site, "/captures"));
+  return { items: items.map(withParts), days };
+} });
+export const useCapture = (site: string, id: string) => useQuery({ queryKey: [...key(site), id], retry: false, queryFn: async () => withParts(await apiFetch<SentCapture>(path(site, id))) });
 
 export function useTakePicture(site: string, environment: string) {
   const qc = useQueryClient();

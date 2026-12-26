@@ -30,8 +30,8 @@ export function SecretPage({ name, onNavigate }: { name: string; onNavigate: Go 
   const [deleted, setDeleted] = React.useState(false);
   usePlaceName(name);
   const frame = { crumbs: [{ label: "Secrets", onOpen: () => onNavigate(LIST) }], name, word: "secret" };
-  if (deleted) return <DetailPage {...frame} gone={{ kind: "deleted", by: "Its value is gone." }} />;
-  if (!data && isMissing(error)) return <DetailPage {...frame} gone={{ kind: "unknown", why: "Someone deleted it, or the link is wrong." }} />;
+  if (deleted) return <DetailPage {...frame} gone={{ kind: "deleted", by: "Its value was deleted." }} />;
+  if (!data && isMissing(error)) return <DetailPage {...frame} gone={{ kind: "unknown", why: "It was deleted, or the link is incorrect." }} />;
   if (!data) return <DetailPage {...frame} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
   return <Whole s={data} frame={frame} go={onNavigate} onDeleted={() => setDeleted(true)} />;
 }
@@ -52,9 +52,9 @@ function Whole({ s, frame, go, onDeleted }: { s: SecretDetails; frame: React.Com
           <>
             <Button type="button" variant={s.waiting ? "default" : "outline"} reason={s.can_store ? undefined : NO_KEY} onClick={change("value")}><KeyRound aria-hidden />{valueAct(s)}…</Button>
             <ActionMenu
-              label="More for this secret"
+              label="More actions"
               groups={[[
-                ...(noRequests(s) ? [] : [{ id: "copy", label: "Copy the text for requests", icon: Copy, onSelect: () => copyText(s.placeholder, "The text for requests") }]),
+                ...(noRequests(s) ? [] : [{ id: "copy", label: "Copy placeholder", icon: Copy, onSelect: () => copyText(s.placeholder, "The placeholder") }]),
                 { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(pageOf(s.name))) },
                 { id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: () => setDoing("project") },
               ]]}
@@ -67,11 +67,11 @@ function Whole({ s, frame, go, onDeleted }: { s: SecretDetails; frame: React.Com
         facts={<Known s={s} go={go} />}
         mainFact={lastUsedText(s)}
       >
-        <SectionCard title={withCount("Where it may be sent", s.sent_to.length)} action={<ChangeButton what="where it may be sent" onClick={change("destinations")} />}>
-          <p className="text-muted-foreground">A request through any other connection is refused.</p>
-          <Few items={s.sent_to} few={6} label="Where it may be sent" idOf={(to) => to.name}>{(to) => <Destination to={to} go={go} />}</Few>
+        <SectionCard title={withCount("Allowed destinations", s.sent_to.length)} action={<ChangeButton what="the allowed destinations" onClick={change("destinations")} />}>
+          <p className="text-muted-foreground">Requests to any other destination are rejected.</p>
+          <Few items={s.sent_to} few={6} label="Allowed destinations" idOf={(to) => to.name}>{(to) => <Destination to={to} go={go} />}</Few>
         </SectionCard>
-        <SectionCard title="Who can use it" action={!s.cannot_be_limited && <ChangeButton what="who can use it" onClick={change("who")} />}><Who s={s} /></SectionCard>
+        <SectionCard title="Access" action={!s.cannot_be_limited && <ChangeButton what="the access" onClick={change("who")} />}><Who s={s} /></SectionCard>
         <UsedBy s={s} go={go} />
       </DetailPage>
       {doing === "delete" && <DeleteSecrets rows={[s]} uses={s.uses} onClose={close} onDone={() => { close(); onDeleted(); }} />}
@@ -81,10 +81,10 @@ function Whole({ s, frame, go, onDeleted }: { s: SecretDetails; frame: React.Com
   );
 }
 
-const ChangeButton = ({ what, onClick }: { what: string; onClick: () => void }) => <Button type="button" variant="link" className="px-1" aria-label={`Change ${what}`} onClick={onClick}>Change</Button>;
+const ChangeButton = ({ what, onClick }: { what: string; onClick: () => void }) => <Button type="button" variant="link" className="px-1" aria-label={`Edit ${what}`} onClick={onClick}>Edit</Button>;
 
 function whyOf(s: SecretDetails) {
-  if (s.state === "waiting") return s.used_by.total ? "nobody has entered its value" : "nothing uses it yet";
+  if (s.state === "waiting") return s.used_by.total ? "no value has been entered" : "it is not used yet";
   return undefined;
 }
 
@@ -93,10 +93,10 @@ function About({ s, onChange }: { s: SecretDetails; onChange: () => void }) {
   const long = s.description.length > 280;
   return (
     <div className="max-w-205">
-      <p className="wrap-anywhere whitespace-pre-line">{s.description ? (long && !all ? `${s.description.slice(0, 270).trimEnd()}…` : s.description) : <span className="text-muted-foreground">Nobody wrote what it is.</span>}</p>
+      <p className="wrap-anywhere whitespace-pre-line">{s.description ? (long && !all ? `${s.description.slice(0, 270).trimEnd()}…` : s.description) : <span className="text-muted-foreground">No description.</span>}</p>
       <div className="flex flex-wrap gap-x-3">
-        {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
-        <Button type="button" variant="link" className="-ml-1 px-1" onClick={onChange}>{s.description ? "Change the description" : "Say what it is"}</Button>
+        {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
+        <Button type="button" variant="link" className="-ml-1 px-1" onClick={onChange}>{s.description ? "Edit description" : "Add description"}</Button>
       </div>
     </div>
   );
@@ -106,9 +106,9 @@ function Who({ s }: { s: SecretDetails }) {
   const one = s.allow_connections.length === 1 ? "the connection" : "one of the connections";
   return (
     <>
-      {s.cannot_be_limited && <p>{s.allow_connections.length > 1 ? `Everyone who can use ${one}, and the portal` : "The portal"}, for every visitor of an endpoint. It cannot be limited to some personas.</p>}
-      {!s.cannot_be_limited && (s.persona_names.length ? <p>Only <b>{s.persona_names.join(", ")}</b>, and administrators.</p> : <p>{noRequests(s) ? "Every automation." : `Everyone who can use ${one}.`}</p>)}
-      <p className="text-muted-foreground">{noRequests(s) ? "Nobody can read the value." : "They use it by its name. Nobody can read the value."}</p>
+      {s.cannot_be_limited && <p>{s.allow_connections.length > 1 ? `Everyone who can use ${one}, and the portal` : "The portal"}, for every visitor of an endpoint. Access cannot be limited to personas.</p>}
+      {!s.cannot_be_limited && (s.persona_names.length ? <p>Only <b>{s.persona_names.join(", ")}</b>, and administrators.</p> : <p>{noRequests(s) ? "All automations." : `Everyone who can use ${one}.`}</p>)}
+      <p className="text-muted-foreground">{noRequests(s) ? "The value cannot be viewed." : "They refer to it by name. The value cannot be viewed."}</p>
     </>
   );
 }
@@ -116,7 +116,7 @@ function Who({ s }: { s: SecretDetails }) {
 function UsedBy({ s, go }: { s: SecretDetails; go: Go }) {
   return (
     <SectionCard title={withCount("Used by", s.uses.length)}>
-      {s.uses.length === 0 && <p>Nothing that the portal knows of.{!noRequests(s) && " An assistant can still use it by its name."}</p>}
+      {s.uses.length === 0 && <p>No known uses.{!noRequests(s) && " Assistants can still refer to it by name."}</p>}
       <Few items={s.uses} few={6} label="Used by" idOf={(u) => `${u.kind}/${u.id}/${u.name}`}>
         {(u) => (
           <li className="border-b py-1.5 last:border-b-0">

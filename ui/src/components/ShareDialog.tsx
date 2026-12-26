@@ -87,7 +87,7 @@ type View = "share" | "adding" | "channel";
 
 const COPY = {
   placeholder: "Add people, personas or an email address",
-  footer: "Someone without an account? Type their full email address to invite them.",
+  footer: "To invite someone without an account, enter their full email address.",
 };
 
 function Dialog({ target, lost, frame, onClose }: { target: ShareTarget; lost: SheetQuestion | null; frame: ShareFrame & { ask: (q: ShareQuestion) => void }; onClose: () => void }) {
@@ -162,9 +162,9 @@ function Channel({ share, ask, onState, onPosted }: { share: ShareState; ask: (q
       options={share.options}
       onState={onState}
       onPublic={({ channel, ends, post }) => ask({
-        title: "Post a link anyone can open?",
+        title: "Post a public link?",
         description: `Everyone in ${channel}, and anyone they forward it to, can view this without signing in. The link stops working ${ends}.`,
-        confirmLabel: "Post it",
+        confirmLabel: "Post",
         run: post,
       })}
       onPosted={(label) => { onPosted(); toast({ text: `Posted to ${label}` }); }}
@@ -184,7 +184,7 @@ function useToBox(on: boolean, id: string) {
 }
 
 function AddBox({ id, share, adding, disabled, onText, onPick }: { id: string; share: ShareState; adding: AddingState; disabled: boolean; onText: (text: string) => void; onPick: (items: PickItem[]) => void }) {
-  const guestDetail = share.type === "resource" ? "No account here. They get an email, and can open this once they have an account." : "No account here. They get an email with a link, and can only view.";
+  const guestDetail = share.type === "resource" ? "No account yet. They will get an email and can open this after they have an account." : "No account yet. They will get an email with a link and can only view.";
   const source = useRecipientSource(share.personas, { ...COPY, guestDetail }, { why: share.whyNot });
   return <Picker id={id} label="People, personas or an email address" source={source} many value={adding.ids} known={adding.items} disabled={disabled} limit={(items) => tooMany(items.length)} onText={onText} onChange={(_, items) => onPick(items)} />;
 }

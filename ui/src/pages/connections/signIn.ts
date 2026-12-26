@@ -9,9 +9,9 @@ import { pageOf } from "./words";
 export type Lost = "" | "gone" | "secret" | "none";
 
 export const LOST: Record<Exclude<Lost, "">, { title: string; text: string }> = {
-  gone: { title: "The sign-in service does not know the portal any more", text: "Signing in fails until the portal registers again." },
-  secret: { title: "The client secret has expired", text: "The sign-in service gave the portal a secret for a certain time. Signing in fails until the portal registers again." },
-  none: { title: "The portal is not registered yet", text: "The portal registers itself at the sign-in service. Then someone signs in." },
+  gone: { title: "The portal is no longer registered at the sign-in service", text: "Register the portal again to allow sign-in." },
+  secret: { title: "The client secret has expired", text: "Register the portal again to get a new client secret. You cannot sign in until then." },
+  none: { title: "The portal is not registered yet", text: "Register the portal at the sign-in service first. Then sign in." },
 };
 
 export function lostOf(client: OAuthRegistration | null | undefined, never: boolean): Lost {
@@ -33,7 +33,7 @@ export function useSignIn(connection: Pick<ListedConnection, "kind" | "name">) {
     setError("");
     try {
       const { authorization_url: address } = await startSignIn(connection, again ? { again } : { return_url: inBase(pageOf(connection, "sign-in")) });
-      if (!isWebAddress(address)) throw new Error("The sign-in address in the settings is not a web address.");
+      if (!isWebAddress(address)) throw new Error("The sign-in URL in the settings is not valid.");
       window.location.assign(address);
     } catch (e) {
       setError((e as Error).message);

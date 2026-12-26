@@ -19,8 +19,8 @@ const MOST = 500;
 
 const COLUMNS: ListColumn<Memory>[] = [
   { id: "status", label: "Status", text: (m) => STATUS[m.status].word, cell: (m) => <Status word={STATUS[m.status].word} />, width: 170, order: "text" },
-  { id: "since", label: "Since", text: (m) => sayWhen(new Date(m.since)), width: 104, order: "time" },
-  { id: "kind", label: "Kind", text: (m) => KIND[m.kind].word, width: 150, order: "text" },
+  { id: "since", label: "Saved", text: (m) => sayWhen(new Date(m.since)), width: 104, order: "time" },
+  { id: "kind", label: "Type", text: (m) => KIND[m.kind].word, width: 150, order: "text" },
   { id: "table", label: "About", text: aboutText, cell: (m) => (m.tables.length === 0 ? <Gap kind="none" /> : aboutText(m)), width: 150, order: "text" },
 ];
 
@@ -58,18 +58,18 @@ export function MemoriesPage({ currentPath, onNavigate }: KnowledgePageProps) {
         state={state}
         onState={onState}
         startSort={{ key: "since", dir: "desc" }}
-        nameLabel="What it remembers"
+        nameLabel="Memory"
         ranked={false}
         columns={COLUMNS}
         rowOf={rowOf}
         wraps
         filters={[
           { id: "status", label: "Status", options: explained(STATUS, list.choices("status")) },
-          { id: "kind", label: "Kind", options: explained(KIND, list.choices("kind")) },
+          { id: "kind", label: "Type", options: explained(KIND, list.choices("kind")) },
           { id: "table", label: "Table", options: list.choices("table") },
-          { id: "since", label: "Since", kind: "days", options: list.choices("since") },
+          { id: "since", label: "Saved", kind: "days", options: list.choices("since") },
         ]}
-        searchLabel="Search memories and their tables"
+        searchLabel="Search memory"
         views={views}
         selection={{
           ids: chosen,
@@ -78,8 +78,8 @@ export function MemoriesPage({ currentPath, onNavigate }: KnowledgePageProps) {
           running: actions.forgetting ? "Forgetting…" : undefined,
           actions: [[{ id: "forget", label: "Forget", icon: EyeOff, onSelect: () => actions.forgetMany([...chosen], () => setChosen(new Set())) }]],
         }}
-        emptyTitle="Your assistant remembers nothing yet"
-        empty="While you work, it notes what will help you next time. You can also tell it: “Remember that I want the exact number at the end of each bar.” Here you can correct or forget each one."
+        emptyTitle="Nothing saved yet"
+        empty="Tell your assistant to remember something, and it appears here."
       />
       {actions.dialogs}
     </KnowledgeFrame>

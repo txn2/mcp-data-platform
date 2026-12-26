@@ -27,12 +27,12 @@ export function NewClient({ onClose, onMade }: { onClose: () => void; onMade: (m
   return (
     <Sheet
       open
-      title="Register a client"
+      title="Register client"
       onClose={onClose}
       dirty={d !== EMPTY}
       busy={register.isPending}
       onSubmit={() => register.mutate(inputOf(d), { onSuccess: onMade })}
-      failure={register.error && `The client was not registered: ${register.error.message}`}
+      failure={register.error && `The client could not be registered: ${register.error.message}`}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={register.isPending && "Registering…"}>{register.isError ? "Try again" : "Register"}</Button></>}
     >
       <Fields d={d} onChange={setD} />
@@ -64,13 +64,13 @@ export function ChangeClient({ client, onClose }: { client: OAuthClient; onClose
   return (
     <Sheet
       open
-      title="Change the client"
+      title="Edit client"
       onClose={onClose}
       dirty={dirty}
       busy={change.isPending}
       onSubmit={save}
-      failure={first.note ?? (change.error && `The client was not changed: ${change.error.message}`)}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={first.note ? "Choose first which values to keep." : undefined} busy={change.isPending && "Saving…"}>Save</Button></>}
+      failure={first.note ?? (change.error && `The client could not be saved: ${change.error.message}`)}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={first.note ? "Choose which values to keep first." : undefined} busy={change.isPending && "Saving…"}>Save</Button></>}
     >
       <Fields d={d} onChange={setD} />
       <GoesAway gone={client.redirect_uris.filter((u) => !input.redirect_uris.includes(u))} />
@@ -81,13 +81,13 @@ export function ChangeClient({ client, onClose }: { client: OAuthClient; onClose
 function GoesAway({ gone }: { gone: string[] }) {
   if (gone.length === 0) return null;
   const one = gone.length === 1;
-  return <Note tone="warn" title={one ? "One address goes away." : `${gone.length} addresses go away.`}>New sign-ins that return to {one ? "it" : "them"} are refused. Who is signed in stays signed in.</Note>;
+  return <Note tone="warn" title={one ? "You are removing one address." : `You are removing ${gone.length} addresses.`}>New sign-ins that use {one ? "it" : "them"} are blocked. People who are signed in stay signed in.</Note>;
 }
 
 function Fields({ d, onChange }: { d: Draft; onChange: (d: Draft) => void }) {
   return (
     <>
-      <TextField label="Name" required max={100} example="Report builder" help="The name that you know the program by." value={d.name} onChange={(name) => onChange({ ...d, name })} />
+      <TextField label="Name" required max={100} example="Report builder" help="The name of the program." value={d.name} onChange={(name) => onChange({ ...d, name })} />
       <Addresses uris={d.uris} onChange={(uris) => onChange({ ...d, uris })} />
     </>
   );
@@ -107,17 +107,17 @@ function Addresses({ uris, onChange }: { uris: string[]; onChange: (uris: string
     goTo(Math.max(0, i - 1));
   };
   const check = (i: number) => (uri: string) => {
-    if (uris.findIndex((u) => u.trim() === uri.trim()) < i) return "This address is there already.";
+    if (uris.findIndex((u) => u.trim() === uri.trim()) < i) return "This address is already in the list.";
     const wrong = wrongUri(uri);
     return wrong && `Redirect URI ${i + 1} ${wrong}`;
   };
   return (
     <fieldset ref={box} className="grid min-w-0 gap-3">
       <legend className="font-semibold">Redirect URIs</legend>
-      <p className="text-muted-foreground">The addresses that people return to after they have signed in. The program shows them. Paste each one exactly as it stands there: one different letter or another port, and the sign-in is refused. A program on a computer can have an address such as cursor://example/callback. Up to {MOST}.</p>
+      <p className="text-muted-foreground">Where people are sent after they sign in. Copy each address exactly as the program shows it, including the port. Desktop programs can use an address such as cursor://example/callback. Up to {MOST}.</p>
       {uris.map((uri, i) => (
         <div key={i} className="flex min-w-0 items-start gap-1.5">
-          <TextField className="min-w-0 flex-1" label={`Redirect URI ${i + 1}`} required={i === 0} code missing="Paste at least one address." max={2000} example="https://app.example.com/callback" value={uri} onChange={(v) => set(i, v)} check={check(i)} />
+          <TextField className="min-w-0 flex-1" label={`Redirect URI ${i + 1}`} required={i === 0} code missing="Enter at least one address." max={2000} example="https://app.example.com/callback" value={uri} onChange={(v) => set(i, v)} check={check(i)} />
           {uris.length > 1 && <IconButton label={`Remove redirect URI ${i + 1}`} className="mt-6" onClick={() => remove(i)}><X /></IconButton>}
         </div>
       ))}

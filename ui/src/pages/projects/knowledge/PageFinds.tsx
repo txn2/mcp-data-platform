@@ -23,14 +23,14 @@ function where(p: PageRow, q: string, place: string): string {
 /** What is found in the names, the summaries, the tags and the text of all pages. */
 export function PageFinds({ project, q, nodes, current, onOpen, onAll }: { project: string; q: string; nodes: TreeNode[]; current: string; onOpen: (id: string) => void; onAll: () => void }) {
   const found = usePageSearch(project, q);
-  if (found.isError && !found.data) return <NotLoaded small what="The search" still="The page you are reading is right." onRetry={() => void found.refetch()} />;
+  if (found.isError && !found.data) return <NotLoaded small what="The search" onRetry={() => void found.refetch()} />;
   if (!found.data) return <LoadingRows rows={3} />;
   const { own, linked } = found.data;
   const n = own.length + linked.length;
   if (n === 0) {
     return (
       <div className="grid justify-items-start gap-1">
-        <p role="status" className="text-muted-foreground wrap-anywhere">No page has “{q.slice(0, 60)}” in its name, its summary or its text.</p>
+        <p role="status" className="text-muted-foreground wrap-anywhere">No pages match “{q.slice(0, 60)}”.</p>
         <Button type="button" variant="link" className="-ml-1 px-1" onClick={onAll}>Show all pages</Button>
       </div>
     );
@@ -51,8 +51,8 @@ export function PageFinds({ project, q, nodes, current, onOpen, onAll }: { proje
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5" aria-busy={found.isPlaceholderData}>
       <p role="status" className="text-xs text-muted-foreground">{plural(n, "page")}</p>
       {own.length > 0 && <><h3 className="text-xs font-semibold text-muted-foreground">This project</h3>{rows(own, (p) => placeWords(nodes, p.id))}</>}
-      {own.length > MOST && <p className="text-xs text-muted-foreground">and {own.length - MOST} more. Type another letter.</p>}
-      {linked.length > 0 && <><h3 className="text-xs font-semibold text-muted-foreground">From the rest of Knowledge</h3>{rows(linked, (p) => p.summary || `Kept in ${keptIn(p)}`)}</>}
+      {own.length > MOST && <p className="text-xs text-muted-foreground">and {own.length - MOST} more. Enter more characters.</p>}
+      {linked.length > 0 && <><h3 className="text-xs font-semibold text-muted-foreground">From Knowledge</h3>{rows(linked, (p) => p.summary || `Stored in ${keptIn(p)}`)}</>}
     </div>
   );
 }

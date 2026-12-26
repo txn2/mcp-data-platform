@@ -33,7 +33,7 @@ function NewProject({ fails = false }: { fails?: boolean }) {
         dirty={name !== "" || what !== ""}
         busy={busy}
         onSubmit={send}
-        failure={failed && <><b>The project was not created</b><div>The connection dropped. Everything you typed is still here.</div></>}
+        failure={failed && <><b>The project could not be created</b><div>The connection dropped. Your entries are kept.</div></>}
         footer={<><Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" busy={busy ? "Creating…" : undefined}>{failed ? "Try again" : "Create project"}</Button></>}
       >
         <TextField label="Name" required max={120} example="Store openings" value={name} onChange={setName} />
@@ -82,7 +82,7 @@ function CloseItem() {
         onSubmit={() => setOpen(false)}
         footer={<><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit">{how === "drop" ? "Close as dropped" : "Close as done"}</Button></>}
       >
-        <RadioField label="How did it end?" required value={how} onChange={setHow} options={[{ value: "done", label: "Done", help: "The work was finished." }, { value: "drop", label: "Dropped", help: "It is no longer needed." }]} />
+        <RadioField label="Close work item" required value={how} onChange={setHow} options={[{ value: "done", label: "Done", help: "The work was finished." }, { value: "drop", label: "Dropped", help: "It is no longer needed." }]} />
       </Sheet>
     </>
   );
@@ -102,9 +102,9 @@ function EditDetails() {
         about="Opening checklist.pdf"
         startAt="title"
         dirty={name !== "Opening checklist.pdf"}
-        question={{ title: "Close without saving?", text: "Your changes are not kept.", leave: "Close without saving", stay: "Keep editing" }}
+        question={{ title: "Discard your changes?", text: "Your changes are not kept.", leave: "Discard", stay: "Keep editing" }}
         onSubmit={() => setOpen(false)}
-        footer={<><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" reason={name === "Opening checklist.pdf" ? "You have not changed anything." : undefined}>Save</Button></>}
+        footer={<><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" reason={name === "Opening checklist.pdf" ? "No changes." : undefined}>Save</Button></>}
       >
         <TextField label="Name" required max={255} value={name} onChange={setName} />
         {Array.from({ length: 12 }, (_, i) => <p key={i}>Line {i + 1} of what is known about the file.</p>)}

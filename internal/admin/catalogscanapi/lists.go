@@ -32,7 +32,7 @@ const (
 var results = []string{resultFailed, resultPartly, resultNothing, resultNew, resultComplete}
 
 var resultLabels = map[string]string{
-	resultFailed: "Failed", resultPartly: "Partly read", resultNothing: "Nothing found",
+	resultFailed: "Failed", resultPartly: "Incomplete", resultNothing: "No items found",
 	resultNew: "Not scanned yet", resultComplete: "Complete",
 }
 
@@ -216,8 +216,8 @@ func (h *handler) exportScanRows(w http.ResponseWriter, r *http.Request) {
 }
 
 var scanColumns = []string{
-	"Connection", "Type", "Result", "Found", "No longer found", "Still in the catalog", "Problem", "Could not be read",
-	"Started", "Finished", "Seconds", "Left out",
+	"Connection", "Type", "Result", "Found", "No longer found", "Still in the catalog", "Problem", "Could not be loaded",
+	"Started", "Finished", "Seconds", "Excluded",
 }
 
 func (r ScanRow) cells() []string {
@@ -416,7 +416,7 @@ var documentRows = listquery.Memory[DocumentRow]{
 		fieldConnection: func(v string) string { _, name, _ := strings.Cut(v, "/"); return name },
 		"format":        label(formatLabels),
 		"state": label(map[string]string{
-			documentRead: "Still read", documentMissing: "Not found by the last scan", documentDeleted: "Connection deleted",
+			documentRead: "Available", documentMissing: "Not found by the last scan", documentDeleted: "Connection deleted",
 		}),
 	},
 	Sorts: map[string]func(a, b DocumentRow) int{

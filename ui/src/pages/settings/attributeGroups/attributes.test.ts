@@ -23,12 +23,12 @@ const group = (part: Partial<CatalogGroup> = {}): CatalogGroup => ({
 describe("the options of a choice", () => {
   it("cannot share a spelling, however it is written", () => {
     const options = [...draftsOf(saved), { ...newOption(), id: "x", label: "con-struction" }];
-    expect(optionProblems(options)).toEqual({ x: "“con-struction” is on two options. Remove it from one of them." });
+    expect(optionProblems(options)).toEqual({ x: "“con-struction” is used by two options. Remove it from one of them." });
   });
 
   it("need a name, and one that was not typed in at all is left out", () => {
     expect(optionProblems([newOption()])).toEqual({});
-    expect(optionProblems([{ ...newOption(), id: "x", also: "North" }])).toEqual({ x: "This option needs a name with a letter or number." });
+    expect(optionProblems([{ ...newOption(), id: "x", also: "North" }])).toEqual({ x: "Enter a name with at least one letter or number." });
     expect(optionsInput([newOption()]).options).toEqual([]);
     expect(noneOffered([newOption()])).toBe(true);
   });
@@ -39,15 +39,15 @@ describe("the options of a choice", () => {
     expect(optionsInput(options).options).toHaveLength(3);
     expect(sayLosses(options, saved, (n) => held(n, ["project"]))).toEqual([
       "“Building” becomes “Build” on 2 projects. This cannot be undone.",
-      "4 projects keep “Run”. Nobody can choose it any more.",
+      "4 projects keep “Run”. It can no longer be chosen.",
     ]);
   });
 });
 
 describe("a group", () => {
   it("says where it is", () => {
-    expect(sayWhere(group())).toBe("On every project, and on sites that add it");
-    expect(sayWhere(group({ on_every_project: false, kinds: ["asset", "resource_folder"] }))).toBe("On assets and resource folders that add it");
+    expect(sayWhere(group())).toBe("Every project, and sites that add it");
+    expect(sayWhere(group({ on_every_project: false, kinds: ["asset", "resource_folder"] }))).toBe("Can be added to assets and resource folders");
   });
 
   it("is found by its attributes, their options and other spellings", () => {
@@ -58,7 +58,7 @@ describe("a group", () => {
 
   it("says why it cannot be deleted, before anything is sent", () => {
     expect(sayDelete(group())).toMatchObject({ can: false, title: "Client project is in use" });
-    expect(sayDelete(group({ attributes: [], uses: { site: 4 } })).text).toBe("It is on 4 items, although nothing is filled in. Remove it there first.");
+    expect(sayDelete(group({ attributes: [], uses: { site: 4 } })).text).toBe("It was added to 4 items, although it has no values. Remove it there first.");
     expect(sayDelete(group({ attributes: [], uses: {} }))).toEqual({ can: true, title: "Delete Client project?", text: "It has no attributes. This cannot be undone." });
   });
 

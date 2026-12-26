@@ -60,11 +60,11 @@ func newHandler(explain func(context.Context, string) (egressguard.Verdict, erro
 func TestLiteralAddressesAndNames(t *testing.T) {
 	h, log := newHandler(egressguard.Explain)
 	cases := map[string]string{
-		"169.254.169.254":            "169.254.169.254 is refused. Cloud servers hand out their own keys at such addresses. Only the configuration file can allow it.",
-		"http://10.4.0.9:8080/a?b=c": "10.4.0.9 is refused. It is in your own network. Only the configuration file can allow it.",
-		"[::1]:443":                  "::1 is refused. It is this computer itself. Only the configuration file can allow it.",
-		"https://DB.cluster.local/x": "db.cluster.local is refused. It is a name inside a network. Only the configuration file can allow it.",
-		"93.184.215.14":              "93.184.215.14 is not refused. If something still fails, the reason is another one.",
+		"169.254.169.254":            "169.254.169.254 is blocked. It is a link-local address. Cloud providers use such addresses to provide server credentials. It can only be allowed in the configuration file.",
+		"http://10.4.0.9:8080/a?b=c": "10.4.0.9 is blocked. It is in a private network. It can only be allowed in the configuration file.",
+		"[::1]:443":                  "::1 is blocked. It is a loopback address of the server. It can only be allowed in the configuration file.",
+		"https://DB.cluster.local/x": "db.cluster.local is blocked. It is an internal host name. It can only be allowed in the configuration file.",
+		"93.184.215.14":              "93.184.215.14 is not blocked. If the connection still fails, there is another cause.",
 	}
 	for typed, says := range cases {
 		code, got, body := ask(t, h, "admin", typed)
@@ -89,10 +89,10 @@ func TestWhatANameLeadsTo(t *testing.T) {
 		return egressguard.Verdict{Host: host, Address: "10.4.0.9", Refused: true, Class: egressguard.ClassPrivate, Range: "10.0.0.0/8"}, nil
 	})
 	_, got, _ := ask(t, h, "admin", "intranet.example.com")
-	assert.Equal(t, "intranet.example.com is refused. It leads to 10.4.0.9. It is in your own network. Only the configuration file can allow it.", got.Says)
+	assert.Equal(t, "intranet.example.com is blocked. It resolves to 10.4.0.9. It is in a private network. It can only be allowed in the configuration file.", got.Says)
 	assert.True(t, got.Allowable)
 	_, got, _ = ask(t, h, "admin", "denied.example.com")
-	assert.Contains(t, got.Says, "It is in the range 203.0.113.0/24, which this platform refuses.")
+	assert.Contains(t, got.Says, "It is in the range 203.0.113.0/24, which is always blocked.")
 	assert.False(t, got.Allowable)
 	_, got, _ = ask(t, h, "admin", "files.exmaple.com")
 	assert.True(t, got.NotFound)
@@ -120,6 +120,6 @@ func TestNotAnAddress(t *testing.T) {
 	for _, typed := range []string{"", "   ", "hello", "300.1.2.3", "a b.example.com", "http://", strings.Repeat("a", 64) + ".example.com", strings.Repeat("a.", 1500)} {
 		code, _, body := ask(t, h, "admin", typed)
 		assert.Equal(t, http.StatusBadRequest, code, typed)
-		assert.Contains(t, body, "This is not an address.")
+		assert.Contains(t, body, "This is not a valid address.")
 	}
 }

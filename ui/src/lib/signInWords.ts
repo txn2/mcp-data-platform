@@ -19,18 +19,18 @@ export function faultOf(code: string | null): SignInFault | null {
 }
 
 const WHY: Record<SignInFault, string> = {
-  denied: "Your organization’s sign-in stopped before the end. The sign-in was cancelled, or this account does not have access. Try again.",
-  invalid: "Signing in is not set up correctly. An administrator has to correct it.",
-  slow: "It took too long, or this browser does not keep cookies. Try again.",
-  failed: "Something went wrong on the way back from your organization. Try again.",
+  denied: "The sign-in was canceled, or this account does not have access. Try again.",
+  invalid: "Sign-in is not set up correctly. Contact your administrator.",
+  slow: "The sign-in took too long, or cookies are blocked in this browser. Allow cookies and try again.",
+  failed: "Something went wrong while signing in. Try again.",
 };
 
 /** Whom to write to about it. Too late or no cookies is the reader's own to solve. */
 function tell(fault: SignInFault, help: string | undefined, at: Date): string {
   if (!help || fault === "slow") return "";
   const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const start = fault === "invalid" ? "Write" : "If it stays like this, write";
-  return ` ${start} to ${help} and name the time, ${time}.`;
+  const start = fault === "invalid" ? "Contact" : "If the problem continues, contact";
+  return ` ${start} ${help} and mention the time ${time}.`;
 }
 
 export function whyNotSignedIn(fault: SignInFault, help?: string, at: Date = new Date()): string {
@@ -39,7 +39,7 @@ export function whyNotSignedIn(fault: SignInFault, help?: string, at: Date = new
 
 /** What the page says when the portal itself cannot answer. */
 export function whyNoAnswer(problem: Exclude<SessionProblem, "">, name: string, help?: string): { title: string; text: string[] } {
-  const stays = help ? ` If it stays like this, write to ${help}.` : "";
-  if (problem === "failed") return { title: "Something went wrong here", text: [`You were not signed in. Try again in a few minutes.${stays}`] };
-  return { title: `${name} cannot be reached just now`, text: ["This is a problem with the service, not with your account.", `Try again in a few minutes.${stays}`] };
+  const stays = help ? ` If the problem continues, contact ${help}.` : "";
+  if (problem === "failed") return { title: "Something went wrong", text: [`You could not be signed in. Try again in a few minutes.${stays}`] };
+  return { title: `${name} is currently unavailable`, text: ["The problem is with the service, not with your account.", `Try again in a few minutes.${stays}`] };
 }

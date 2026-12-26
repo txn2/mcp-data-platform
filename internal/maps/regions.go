@@ -43,7 +43,7 @@ type Region struct {
 	TotalBytes    int64  `json:"total_bytes"`
 	// Error is why the last fetch failed, in a sentence, and ErrorKind which
 	// of the reasons it is.
-	Error       string     `json:"error,omitempty" example:"The map source did not answer. Try again later."`
+	Error       string     `json:"error,omitempty" example:"The map source did not respond. Try again later."`
 	ErrorKind   FailKind   `json:"error_kind,omitempty" enums:"source_silent,source_refused,source_missing,source_changed,source_whole,not_a_map,outside,storage,file_unread,file_not_a_map,other" example:"source_silent"`
 	RequestedAt time.Time  `json:"requested_at"`
 	StartedAt   *time.Time `json:"started_at,omitempty"`

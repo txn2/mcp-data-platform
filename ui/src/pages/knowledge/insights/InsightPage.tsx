@@ -28,8 +28,8 @@ import { daysSince, KIND, LONG_WAIT, SURE, wordOf } from "./words";
 const UP: Record<InsightsOf, string> = { review: "Insights to review", mine: "Insights", everyone: "Insights" };
 
 const GONE = {
-  own: { text: "This insight was withdrawn, or it belongs to someone else.", go: "Go to your insights" },
-  review: { text: "The person who found it took it back, or the address is not complete.", go: "Go to the insights to review" },
+  own: { text: "This insight was withdrawn or belongs to someone else.", go: "Go to your insights" },
+  review: { text: "The insight was withdrawn, or the link is incorrect.", go: "Go to insights to review" },
 };
 
 /** Previous and Next among the insights to review. */
@@ -54,7 +54,7 @@ function useApprove(insight: InsightDetail | undefined, actions: InsightActions)
     setFailed(null);
     actions.approve(insight).catch((error: Error) => {
       const newer = changedSince(error) !== null;
-      setFailed({ id: insight.id, newer, why: newer ? "It was corrected while you were reading. This is the new text." : messageOf(error) });
+      setFailed({ id: insight.id, newer, why: newer ? "This insight was edited while you were viewing it. The latest text is shown." : messageOf(error) });
     });
   };
   return { approve, failure: failed && failed.id === insight?.id ? failed : null };
@@ -64,10 +64,10 @@ function menuOf(insight: InsightDetail, actions: InsightActions, link: string): 
   const { may, status } = insight;
   const ask = (what: Parameters<InsightActions["ask"]>[0]) => () => actions.ask(what, insight);
   const change: (Action | false)[] = [
-    may.correct && { id: "correct", label: status === "declined" ? "Correct it and send it again…" : "Correct it…", icon: Pencil, onSelect: ask("correct") },
-    may.take_back && { id: "take-back", label: "Take it back…", icon: Undo2, onSelect: ask("take-back") },
-    may.decline && { id: "decline", label: status === "approved" ? "Decline after all…" : "Decline…", icon: X, onSelect: ask("decline") },
-    may.outdate && { id: "outdate", label: status === "applied" ? "It is out of date…" : "Something replaces it…", icon: Replace, onSelect: ask("outdate") },
+    may.correct && { id: "correct", label: status === "declined" ? "Edit and resubmit…" : "Edit…", icon: Pencil, onSelect: ask("correct") },
+    may.take_back && { id: "take-back", label: "Withdraw…", icon: Undo2, onSelect: ask("take-back") },
+    may.decline && { id: "decline", label: "Decline…", icon: X, onSelect: ask("decline") },
+    may.outdate && { id: "outdate", label: status === "applied" ? "Mark as outdated…" : "Already documented…", icon: Replace, onSelect: ask("outdate") },
   ];
   return [[{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(link) }], change.filter((a) => a !== false)];
 }
@@ -77,11 +77,11 @@ function AboutInsight({ insight, mine, who, onNavigate }: { insight: InsightDeta
   return (
     <Part title="About this insight">
       <div className="grid gap-1.5">
-        <SideFact label="Found by">{who}, with an assistant</SideFact>
-        <SideFact label="When">{sayDateAndHour(new Date(insight.found_at))}</SideFact>
-        <SideFact label="Kind">{wordOf(KIND, insight.kind)}</SideFact>
-        <SideFact label="How sure">{wordOf(SURE, insight.sure)}<div className="text-muted-foreground">{mine ? "Original wording from your assistant" : "Original wording from the assistant"}</div></SideFact>
-        {session && <SideFact label="Session"><ItemLink name="Open the session" href={inBase(session)} onOpen={() => onNavigate(session)} /></SideFact>}
+        <SideFact label="Reported by">{who}, with an assistant</SideFact>
+        <SideFact label="Date">{sayDateAndHour(new Date(insight.found_at))}</SideFact>
+        <SideFact label="Type">{wordOf(KIND, insight.kind)}</SideFact>
+        <SideFact label="Confidence">{wordOf(SURE, insight.sure)}<div className="text-muted-foreground">{mine ? "Estimated by your assistant" : "Estimated by the assistant"}</div></SideFact>
+        {session && <SideFact label="Session"><ItemLink name="Open session" href={inBase(session)} onOpen={() => onNavigate(session)} /></SideFact>}
       </div>
     </Part>
   );
@@ -93,7 +93,7 @@ function Line({ insight, who }: { insight: InsightDetail; who: string }) {
     <>
       <span>{who}, {sayDateAndHour(new Date(insight.found_at))}</span>
       <span>{wordOf(KIND, insight.kind)}</span>
-      {insight.status === "waiting" && days > LONG_WAIT && <span className="font-medium text-warn">waits for {plural(days, "day")}</span>}
+      {insight.status === "waiting" && days > LONG_WAIT && <span className="font-medium text-warn">waiting for {plural(days, "day")}</span>}
     </>
   );
 }
@@ -144,8 +144,8 @@ function Header({ insight, own, steps, actions }: { insight: InsightDetail; own:
   return (
     <>
       {steps && <StepButtons steps={steps} />}
-      {own && insight.status === "waiting" && insight.may.correct && <Button type="button" variant="outline" onClick={() => actions.ask("correct", insight)}><Pencil aria-hidden />Correct it</Button>}
-      <ActionMenu label="More for this insight" groups={menuOf(insight, actions, inBase(insightPath(insight.id)))} />
+      {own && insight.status === "waiting" && insight.may.correct && <Button type="button" variant="outline" onClick={() => actions.ask("correct", insight)}><Pencil aria-hidden />Edit</Button>}
+      <ActionMenu label="More actions" groups={menuOf(insight, actions, inBase(insightPath(insight.id)))} />
     </>
   );
 }
@@ -188,7 +188,7 @@ function InsightShown({ insight, frame, looks, steps, actions, onNavigate }: Sho
         name={insight.name}
         line={<Line insight={insight} who={who} />}
         actions={<Header insight={insight} own={mine && !looks} steps={steps} actions={actions} />}
-        first={!insight.name_is_all && <Part title="What was found" quiet><MarkdownRenderer content={insight.text} bare /></Part>}
+        first={!insight.name_is_all && <Part title="Insight" quiet><MarkdownRenderer content={insight.text} bare /></Part>}
         top={(narrow) => {
           const standing = <InsightStanding insight={insight} mine={mine} onCorrect={() => actions.ask("correct", insight)} onNavigate={onNavigate} />;
           const question = looks && <InsightDecision {...decision} narrow={narrow} />;
@@ -197,7 +197,7 @@ function InsightShown({ insight, frame, looks, steps, actions, onNavigate }: Sho
         }}
         main={<Evidence insight={insight} looks={looks} onNavigate={onNavigate} />}
         side={<AboutInsight insight={insight} mine={mine} who={who} onNavigate={onNavigate} />}
-        bar={decides && <><b className="max-md:sr-only">Is it true?</b><DecisionButtons {...decision} /></>}
+        bar={decides && <><b className="max-md:sr-only">Review</b><DecisionButtons {...decision} /></>}
       />
     </div>
   );

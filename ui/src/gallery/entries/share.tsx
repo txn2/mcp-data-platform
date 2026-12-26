@@ -40,7 +40,7 @@ export const share: GalleryEntry = {
   use: "to say who can open one item: people, personas, guests by email, a link, and a post to a channel.",
   avoid: "who works on a project or can change a setting, which is Access on its own page.",
   specimens: [
-    { name: "Who has access", show: () => <><Shared label="People, a persona and a guest" id="gs-typical" /><Shared label="Nobody yet" id="gs-nobody" /><Shared label="Someone is asking" id="gs-asked" /></> },
+    { name: "The access list", show: () => <><Shared label="People, a persona and a guest" id="gs-typical" /><Shared label="Not shared yet" id="gs-nobody" /><Shared label="Someone is asking" id="gs-asked" /></> },
     { name: "The link", show: () => <><Shared label="Anyone with the link" id="gs-public" /><Shared label="A link that has ended" id="gs-ended" /><Shared label="Anyone who can sign in" id="gs-signed-in" /><Shared label="Posts and an older link" id="gs-posted" /></> },
     { name: "Not the owner", show: () => <><Shared label="An editor, who can add viewers" id="gs-editor" ownerEmail={MARCUS} /><Shared label="Someone who cannot share it" id="gs-reader" ownerEmail={MARCUS} /></> },
     { name: "Other items", show: () => <><Shared label="A file" id="gs-file" type="resource" name="Store list.csv" /><Shared label="A collection" id="gs-collection" type="collection" name="Quarterly review" /><Shared label="A prompt" id="gs-prompt" type="prompt" name="Summarize a week of sales" /></> },

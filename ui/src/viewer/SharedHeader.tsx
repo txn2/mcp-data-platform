@@ -15,7 +15,7 @@ import { cut, firstName, type SharedPage } from "./shared";
 const LOOKS = [
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "Same as this device", icon: Monitor },
+  { value: "system", label: "System", icon: Monitor },
 ] as const;
 
 type Look = (typeof LOOKS)[number]["value"];
@@ -35,7 +35,7 @@ export function useLook(): [Look, (look: Look) => void] {
 /** Where feedback is written: nowhere for a guest, who has no account here. */
 export function feedbackWay(page: SharedPage, over: boolean): { label: string; url: string } | null {
   if (page.open) return { label: `Open in ${page.portal}`, url: page.open };
-  if (page.signIn && !over) return { label: "Sign in to write feedback", url: page.signIn };
+  if (page.signIn && !over) return { label: "Sign in to leave feedback", url: page.signIn };
   return null;
 }
 
@@ -48,7 +48,7 @@ export function HeaderEnd({ page, over, actions = [] }: { page: SharedPage; over
   const way = feedbackWay(page, over);
   if (phone) {
     const feedback: Action[] = way ? [{ id: "feedback", label: way.label, icon: page.open ? ExternalLink : LogIn, onSelect: () => window.location.assign(way.url) }] : [];
-    const choices = { label: "Colors", value: look, options: LOOKS.map(({ value, label }) => ({ value, label })), onChange: (v: string) => setLook(v as Look) };
+    const choices = { label: "Theme", value: look, options: LOOKS.map(({ value, label }) => ({ value, label })), onChange: (v: string) => setLook(v as Look) };
     return createPortal(<ActionMenu label="More" groups={[[...actions, ...feedback]]} choices={choices} />, slot);
   }
   const Icon = LOOKS.find((l) => l.value === look)!.icon;
@@ -57,7 +57,7 @@ export function HeaderEnd({ page, over, actions = [] }: { page: SharedPage; over
       {way && <Button asChild variant="link"><a href={way.url}>{way.label}</a></Button>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton label="Colors of this page" variant="ghost"><Icon aria-hidden /></IconButton>
+          <IconButton label="Theme" variant="ghost"><Icon aria-hidden /></IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuRadioGroup value={look} onValueChange={(v) => setLook(v as Look)}>
@@ -89,14 +89,14 @@ export function SharedTitle({ page, end, facts, children }: { page: SharedPage; 
   const line = [
     ...facts,
     <span key="changed">Changed <time dateTime={page.changed} title={sayMomentInFull(new Date(page.changed))}>{sayWhen(new Date(page.changed))}</time></span>,
-    guest ? "You read as a guest until you close the browser, 12 hours at most" : end.line,
+    guest ? "Guest access. Ends when you close the browser, or after 12 hours" : end.line,
   ].filter(Boolean);
   return (
     <div className="flex min-w-0 items-start gap-x-5 gap-y-2">
       <div className="min-w-0 flex-1">
         <h1 className="text-xl font-bold wrap-anywhere max-md:text-lg print:hidden">{shown}</h1>
         <h1 className="hidden text-xl font-bold wrap-anywhere print:block">{page.name}</h1>
-        {toggle("Show the whole title")}
+        {toggle("Show full title")}
         <p className="wrap-anywhere text-muted-foreground print:hidden">
           {line.map((l, i) => <span key={i}>{i > 0 && <span aria-hidden className="mx-1.75">·</span>}{l}</span>)}
         </p>
@@ -117,16 +117,16 @@ export function SharedNotes({ page, end }: { page: SharedPage; end: LinkEnd }) {
       <div role="status" className="contents print:hidden">
         {end.minutes !== undefined && (
           <Note tone="warn" className="print:hidden">
-            <b>This link ends in {end.minutes === 1 ? "1 minute" : `${end.minutes} minutes`}, at {end.at}.</b> Download what you need, or ask {who} for a new link.
+            <b>This link expires in {end.minutes === 1 ? "1 minute" : `${end.minutes} minutes`}, at {end.at}.</b> Download what you need, or ask {who} for a new link.
           </Note>
         )}
         {end.over && (
           <Note tone="warn" className="print:hidden">
-            <b>This link has ended.</b> You can go on reading what is on the screen. To open it again you need a new link. Ask {who}.
+            <b>This link has expired.</b> You can continue to read this page. To open it again, you need a new link. Contact {who}.
           </Note>
         )}
       </div>
-      {page.notice && <Note><span className="whitespace-pre-line">{shown}</span>{toggle("Show the whole notice")}</Note>}
+      {page.notice && <Note><span className="whitespace-pre-line">{shown}</span>{toggle("Show full notice")}</Note>}
     </>
   );
 }

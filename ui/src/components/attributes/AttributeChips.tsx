@@ -25,13 +25,13 @@ export function FilterRefused({ error, nouns }: { error: Error; nouns: string })
   if (!(error instanceof ApiError) || error.status !== 400) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>{refusalText(error, "The list could not be read.")}</AlertDescription>
+        <AlertDescription>{refusalText(error, "The list could not be loaded.")}</AlertDescription>
       </Alert>
     );
   }
   return (
     <Alert variant="destructive">
-      <AlertTitle>This filter can&apos;t be used</AlertTitle>
+      <AlertTitle>This filter is not available</AlertTitle>
       <AlertDescription>
         <p>{refusalText(error, "")}</p>
         <p>Remove it to see your {nouns}.</p>

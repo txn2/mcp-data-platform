@@ -35,7 +35,7 @@ func TestAnOwnerOffersAPrompt(t *testing.T) {
 	assert.Equal(t, prompt.ScopePersonal, got.Scope, "nobody has it yet")
 
 	_, err := d.Offer(context.Background(), owner, theirs, toStaff())
-	refused(t, err, http.StatusConflict, "", "You asked already")
+	refused(t, err, http.StatusConflict, "", "A request is already pending")
 
 	got, err = d.TakeBack(context.Background(), owner, theirs)
 	require.NoError(t, err)
@@ -53,10 +53,10 @@ func TestAnOfferIsRefused(t *testing.T) {
 		says   string
 	}{
 		"of another person":  {admin, theirs, func(*desk, *Offer) {}, http.StatusForbidden, "", "Only the owner"},
-		"of the library":     {owner, shared, func(*desk, *Offer) {}, http.StatusConflict, "", "in the library already"},
-		"that he cannot see": {other, theirs, func(*desk, *Offer) {}, http.StatusNotFound, "", "cannot open it"},
-		"out of use":         {owner, theirs, func(d *desk, _ *Offer) { d.store.prompts[theirs].Status = prompt.StatusDeprecated }, http.StatusConflict, "", "out of use"},
-		"to nobody":          {owner, theirs, func(_ *desk, in *Offer) { in.Scope = "" }, http.StatusBadRequest, "scope", "Choose who"},
+		"of the library":     {owner, shared, func(*desk, *Offer) {}, http.StatusConflict, "", "already in the library"},
+		"that he cannot see": {other, theirs, func(*desk, *Offer) {}, http.StatusNotFound, "", "do not have access to it"},
+		"out of use":         {owner, theirs, func(d *desk, _ *Offer) { d.store.prompts[theirs].Status = prompt.StatusDeprecated }, http.StatusConflict, "", "is deprecated and cannot be shared"},
+		"to nobody":          {owner, theirs, func(_ *desk, in *Offer) { in.Scope = "" }, http.StatusBadRequest, "scope", "Select who"},
 		"to no persona":      {owner, theirs, func(_ *desk, in *Offer) { in.Personas = nil }, http.StatusBadRequest, "personas", "at least one"},
 		"with many words":    {owner, theirs, func(_ *desk, in *Offer) { in.Message = strings.Repeat("x", 1001) }, http.StatusBadRequest, "", "1000 characters"},
 		"with a private file": {owner, theirs, func(d *desk, in *Offer) {
@@ -82,7 +82,7 @@ func TestARequestIsRefusedWithAReason(t *testing.T) {
 	_, err := d.Decide(context.Background(), owner, theirs, Decision{Approve: true})
 	require.ErrorIs(t, err, ErrNotFound, "a member learns nothing of the requests")
 	_, err = d.Decide(context.Background(), admin, theirs, Decision{Reason: "  "})
-	refused(t, err, http.StatusBadRequest, "reason", "Write a reason")
+	refused(t, err, http.StatusBadRequest, "reason", "Enter a reason")
 	_, err = d.Decide(context.Background(), admin, theirs, Decision{Reason: strings.Repeat("x", prompt.MaxRefusal+1)})
 	refused(t, err, http.StatusBadRequest, "", "500 characters")
 
@@ -91,7 +91,7 @@ func TestARequestIsRefusedWithAReason(t *testing.T) {
 	assert.Equal(t, []string{"Name the table.", admin.Email, prompt.ScopePersonal}, []string{got.Refusal, got.RefusedBy, got.Scope})
 
 	_, err = d.Decide(context.Background(), admin, theirs, Decision{Approve: true})
-	assert.EqualError(t, err, admin.Email+" refused this before you.")
+	assert.EqualError(t, err, admin.Email+" has already declined this request.")
 	_, err = d.TakeBack(context.Background(), owner, theirs)
 	var decided *DecidedError
 	require.ErrorAs(t, err, &decided, "it cannot be taken back any more")
@@ -113,14 +113,14 @@ func TestARequestIsApprovedByWhoReadIt(t *testing.T) {
 	assert.Equal(t, []string{"store-managers"}, got.Personas)
 	assert.True(t, d.served.names["weekly"])
 	_, err = d.Decide(context.Background(), admin, theirs, Decision{Reason: "Late"})
-	assert.EqualError(t, err, admin.Email+" approved this before you.")
+	assert.EqualError(t, err, admin.Email+" has already approved this request.")
 }
 
 func TestAnApprovalThatCannotBe(t *testing.T) {
 	d := offered(t)
 	d.store.prompts["o"] = &prompt.Prompt{ID: "o", Name: "weekly", Scope: prompt.ScopeGlobal}
 	_, err := d.Decide(d.readTheirs(), admin, theirs, Decision{Approve: true})
-	refused(t, err, http.StatusConflict, "name", "The library has a prompt with this name")
+	refused(t, err, http.StatusConflict, "name", "The library already has a prompt with this name")
 	delete(d.store.prompts, "o")
 
 	d.links.of[theirs] = []string{"own"}
@@ -132,12 +132,12 @@ func TestAnApprovalThatCannotBe(t *testing.T) {
 	// the store managers.
 	d.store.meanwhile = func(l *library) { l.prompts[theirs].RequestedScope = prompt.ScopeGlobal }
 	_, err = d.Decide(d.readTheirs(), admin, theirs, Decision{Approve: true})
-	refused(t, err, http.StatusConflict, "", "changed while you answered it")
+	refused(t, err, http.StatusConflict, "", "changed in the meantime. Your decision was not saved")
 	d.store.meanwhile = func(l *library) { l.prompts[theirs].ReviewRequested = false }
 	_, err = d.Decide(d.readTheirs(), admin, theirs, Decision{Approve: true})
 	var decided *DecidedError
 	require.ErrorAs(t, err, &decided)
-	assert.Equal(t, "There is no request to decide any more.", decided.Error())
+	assert.Equal(t, "This request is no longer pending.", decided.Error())
 }
 
 func TestANewTextIsDecided(t *testing.T) {
@@ -155,7 +155,7 @@ func TestANewTextIsDecided(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Third", got.Content)
 	_, err = d.Decide(context.Background(), admin, shared, Decision{Version: 3, Approve: true})
-	assert.EqualError(t, err, admin.Email+" approved this before you.")
+	assert.EqualError(t, err, admin.Email+" has already approved this request.")
 	_, err = d.Decide(context.Background(), admin, shared, Decision{Version: 7, Approve: true})
 	refused(t, err, http.StatusNotFound, "", "version does not exist")
 	d.store.fail["GetVersion"] = errDown

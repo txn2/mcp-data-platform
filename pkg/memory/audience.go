@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	sq "github.com/Masterminds/squirrel"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // Who can read a record, beside administrators. Its author always can.
@@ -90,7 +91,7 @@ func pushedTo(persona string) sq.Sqlizer {
 // expression of their address, such as a placeholder, never caller input.
 func ReadableSQL(email string) string {
 	const review = "COALESCE(" + insightStatusExpr + ", CASE " + colStatus + " WHEN '" + StatusSuperseded + "' THEN '" + InsightStatusSuperseded + "' ELSE '' END)"
-	return "(" + colCreatedBy + " = " + email + " AND " + colCreatedBy + " <> '' OR " +
+	return "(LOWER(" + colCreatedBy + ") = LOWER(" + email + ") AND " + colCreatedBy + " <> '' OR " +
 		colDimension + " = '" + DimensionKnowledge + "' AND " + colStatus + " <> '" + StatusArchived + "' AND (" +
 		review + " = '" + InsightStatusApplied + "' OR " +
 		review + " = '" + InsightStatusSuperseded + "' AND COALESCE(" + colMetadata + "->>'" + metaAppliedAt + "', '') <> ''))"
@@ -104,8 +105,8 @@ type Reader struct {
 }
 
 // Wrote reports whether the record is the reader's own. Nobody without an
-// address has one.
-func (who Reader) Wrote(r *Record) bool { return who.Email != "" && r.CreatedBy == who.Email }
+// address has one, and capitals in it make no other person (#3617).
+func (who Reader) Wrote(r *Record) bool { return user.SameAddress(r.CreatedBy, who.Email) }
 
 // CanRead reports whether the reader can ask for the record.
 func (who Reader) CanRead(r *Record) bool {

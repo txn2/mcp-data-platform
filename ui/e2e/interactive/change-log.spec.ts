@@ -6,7 +6,7 @@ import { authenticate } from "../screenshots/helpers/auth";
 
 const PHONE = { width: 390, height: 844 };
 const sheet = (page: Page) => page.getByRole("dialog", { name: /^(Change|Setting|Connection|Persona)$/ });
-const question = (page: Page) => page.getByRole("dialog", { name: /^Use the .+ again\?$/ });
+const question = (page: Page) => page.getByRole("dialog", { name: /^Restore the .+\?$/ });
 const link = (page: Page, name: string) => page.getByRole("main").getByRole("link", { name, exact: true }).first();
 
 async function open(page: Page, search = "") {
@@ -16,6 +16,8 @@ async function open(page: Page, search = "") {
 }
 
 test("the changes of one thing, and what a person did this week, are found", async ({ page }) => {
+  // Wide enough for every filter to have its own button: at 1440 it depends on the system's fonts.
+  await page.setViewportSize({ width: 1680, height: 900 });
   await open(page);
   await page.getByRole("searchbox", { name: "Search by name, person or text" }).fill("email");
   await expect(page.getByText(/^\d+ of 65 changes$/)).toBeVisible();
@@ -73,17 +75,17 @@ test("the way through the changes goes on to the next page, which the list then 
 test("an earlier text is used again after a question that shows the difference, and is taken back", async ({ page }) => {
   await open(page);
   await link(page, "Agent instructions").click();
-  await sheet(page).getByRole("button", { name: "Use the earlier text…" }).click();
-  await expect(question(page).getByRole("button", { name: "Keep what is used now" })).toBeFocused();
-  await expect(question(page).getByRole("region", { name: "What changes in the text" }).locator("del").first()).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Restore the previous text…" }).click();
+  await expect(question(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(question(page).getByRole("region", { name: "Changes to the current text" }).locator("del").first()).toBeVisible();
   // The question is answered first.
   const at = page.url();
   await page.keyboard.press("j");
   expect(page.url()).toBe(at);
-  await question(page).getByRole("button", { name: "Use this text" }).click();
-  await expect(page.getByText(/^The text of .+ is used again$/)).toBeVisible();
+  await question(page).getByRole("button", { name: "Restore text" }).click();
+  await expect(page.getByText(/^The text of .+ was restored$/)).toBeVisible();
   await expect(sheet(page).getByText("1 of 66")).toBeVisible();
-  await expect(sheet(page).getByText("This is the newest change. It is in use now.")).toBeVisible();
+  await expect(sheet(page).getByText("This is the latest version and is in use.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(sheet(page).getByText("2 of 67")).toBeVisible();
 });
@@ -91,13 +93,13 @@ test("an earlier text is used again after a question that shows the difference, 
 test("a text that was not saved is said in the question, which stays", async ({ page }) => {
   await open(page);
   await link(page, "Description").click();
-  await sheet(page).getByRole("button", { name: "Use the earlier text…" }).click();
+  await sheet(page).getByRole("button", { name: "Restore the previous text…" }).click();
   await page.evaluate(() => {
     const real = window.fetch;
     window.fetch = (input, init) => (init?.method === "PUT" ? Promise.reject(new TypeError("Failed to fetch")) : real(input, init));
   });
-  await question(page).getByRole("button", { name: "Use this text" }).click();
-  await expect(question(page).getByText("Nothing was changed: the connection dropped.")).toBeVisible();
+  await question(page).getByRole("button", { name: "Restore text" }).click();
+  await expect(question(page).getByText("Nothing was changed: the connection was lost.")).toBeVisible();
   await expect(question(page).getByRole("button", { name: "Try again" })).toBeFocused();
 });
 
@@ -105,8 +107,8 @@ test("on a phone a row's menu narrows the list, and the cursor goes to what take
   await page.setViewportSize(PHONE);
   await open(page);
   await page.getByRole("button", { name: "Actions for Store manager" }).first().click();
-  await page.getByRole("menuitem", { name: "Only changes of Store manager" }).click();
-  await expect(page.getByRole("button", { name: "Remove What was changed: Store manager" })).toBeFocused();
+  await page.getByRole("menuitem", { name: "Show only changes of Store manager" }).click();
+  await expect(page.getByRole("button", { name: "Remove Changed item: Store manager" })).toBeFocused();
   await page.getByRole("main").getByRole("link", { name: /Store manager/ }).first().click();
   await expect(sheet(page).getByText(/^1 of \d/)).toBeVisible();
   await sheet(page).getByRole("button", { name: "Close" }).last().click();

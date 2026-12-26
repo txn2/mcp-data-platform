@@ -449,7 +449,7 @@ func (s *Service) scan(ctx context.Context, fields ...secretscan.Field) error {
 		return err
 	}
 	if len(found) > 0 {
-		return refused(fmt.Sprintf("the %s holds %s; keep credentials in the project's secrets, never in its work", found[0].Field, found[0].Kind))
+		return refused(fmt.Sprintf("the %s contains %s; store credentials in the project's secrets instead", found[0].Field, found[0].Kind))
 	}
 	return nil
 }

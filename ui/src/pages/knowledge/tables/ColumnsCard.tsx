@@ -39,7 +39,7 @@ function Meaning({ name, text }: { name: string; text: string }) {
   return (
     <>
       {all ? <MarkdownRenderer content={text} bare /> : <p className="wrap-anywhere">{short(plain, LINE)}</p>}
-      {(cut || (more && all)) && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={all} aria-label={all ? undefined : `Show all of it, ${name}`} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {(cut || (more && all)) && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={all} aria-label={all ? undefined : `Show more, ${name}`} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );
 }
@@ -72,10 +72,10 @@ function ColumnRow({ column, table, nameOf, onDescribe, onNavigate }: Pick<CardP
     <div className="flex items-start gap-2">
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
         {description ? <Meaning name={column.name} text={description} /> : <p className="text-muted-foreground">{NOTHING}</p>}
-        {kept && <p className="text-warn">You have text for it that is not saved. <Button type="button" variant="link" className="px-0" onClick={onDescribe}>Go on writing</Button></p>}
+        {kept && <p className="text-warn">You have an unsaved draft. <Button type="button" variant="link" className="px-0" onClick={onDescribe}>Continue editing</Button></p>}
         <Marks column={column} nameOf={nameOf} onNavigate={onNavigate} />
       </div>
-      {table.writable && <IconButton data-describe={column.name} label={`Describe ${column.name}`} onClick={onDescribe}><Pencil aria-hidden /></IconButton>}
+      {table.writable && <IconButton data-describe={column.name} label={`Add description for ${column.name}`} onClick={onDescribe}><Pencil aria-hidden /></IconButton>}
     </div>
   );
 }
@@ -113,18 +113,18 @@ type Shown = ReturnType<typeof useShown>;
 /** How many still need a description, and showing only those. */
 function Without({ all, without, only, setOnly }: Shown) {
   if (all.length === 0) return null;
-  if (without === 0 && !only) return <span className="font-normal text-muted-foreground">All have a description</span>;
-  if (without === all.length) return <span className="font-normal text-muted-foreground">None has a description yet</span>;
+  if (without === 0 && !only) return <span className="font-normal text-muted-foreground">All columns have descriptions</span>;
+  if (without === all.length) return <span className="font-normal text-muted-foreground">No descriptions yet</span>;
   return <Button type="button" variant="outline" aria-pressed={only} className="aria-pressed:bg-selected aria-pressed:text-link" onClick={() => setOnly(!only)}>Without a description{without > 0 && ` ${sayCount(without)}`}</Button>;
 }
 
 function None({ all, find, only, setFind, setOnly }: Shown) {
-  if (all.length === 0) return <p className="text-muted-foreground">The connection reports no columns for this table.</p>;
+  if (all.length === 0) return <p className="text-muted-foreground">No column information is available for this table.</p>;
   const clear = () => {
     setFind("");
     setOnly(false);
   };
-  return <p role="status" className="text-muted-foreground">{only && !find.trim() ? "Every column has a description now." : "No column fits."} <Button type="button" variant="link" className="px-0" onClick={clear}>Show all columns</Button></p>;
+  return <p role="status" className="text-muted-foreground">{only && !find.trim() ? "All columns have descriptions." : "No matching columns."} <Button type="button" variant="link" className="px-0" onClick={clear}>Show all columns</Button></p>;
 }
 
 /** After writing, the cursor goes back to the pencil of the column. */
@@ -147,7 +147,7 @@ export function ColumnsCard({ table, nameOf, writing, at, onFull, onNavigate }: 
   }, [at]);
   return (
     <Part title={<span className="flex min-h-control flex-wrap items-center justify-between gap-2"><span>Columns <span className="font-normal text-muted-foreground">{sayCount(all.length)}</span></span><Without {...shown} /></span>}>
-      {all.length > FIND_OVER && <SearchInput aria-label="Find a column" placeholder="Find a column" value={find} onChange={(e) => setFind(e.target.value)} />}
+      {all.length > FIND_OVER && <SearchInput aria-label="Search columns" placeholder="Search columns" value={find} onChange={(e) => setFind(e.target.value)} />}
       {found.length === 0 && <None {...shown} />}
       <ul ref={box} className="grid grid-cols-[minmax(0,1fr)]">
         {found.slice(0, limit).map((c) => (

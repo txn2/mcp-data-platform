@@ -182,7 +182,7 @@ func TestList_ProjectsOfTheCaller_RealDB(t *testing.T) {
 
 	got := w.get("")
 	require.Len(t, got.Items[0].Projects, 1)
-	assert.Equal(t, []listquery.Value{{Value: "open", Label: "Spring sale", Count: 1}, {Value: "none", Label: "In no project"}}, got.Filters["project"])
+	assert.Equal(t, []listquery.Value{{Value: "open", Label: "Spring sale", Count: 1}, {Value: "none", Label: "Not in a project"}}, got.Filters["project"])
 	assert.Len(t, w.get("?q=spring").Items, 1)
 	assert.Empty(t, w.get("?q=merger").Items)
 	closed := w.get("?f.project=closed")

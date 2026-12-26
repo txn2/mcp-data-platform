@@ -7,7 +7,7 @@ interface Form { days: number; name: string; list: string[] }
 const FIELDS: SectionField<Form>[] = [{ id: "days", label: "Days" }, { id: "name", label: "Name" }, { id: "list", label: "List" }];
 const was: Form = { days: 1, name: "a", list: ["x"] };
 
-describe("what somebody else saved while the reader typed", () => {
+describe("what someone else saved while the reader typed", () => {
   it("says which settings they changed, and whether they say what the reader has", () => {
     const theirs = { ...was, days: 2 };
     expect(meet(FIELDS, was, { ...was, name: "b" }, theirs)).toMatchObject({ agrees: false, changed: [{ id: "days" }] });

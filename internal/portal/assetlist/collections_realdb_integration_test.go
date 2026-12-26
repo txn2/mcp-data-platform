@@ -131,7 +131,7 @@ func TestAnAdministratorListsEverybodysCollections_RealDB(t *testing.T) {
 	_, all := readJSON[assetlist.CollectionPage](t, db, "root", collectionsOfAnn+"everyone=true")
 	require.Equal(t, []string{"c3", "c4", "c2", "c1"}, collectionIDs(all))
 	assert.Equal(t, map[string]int{"left": 2, "person": 2}, numbers(all, "owner_state"))
-	assert.Equal(t, listquery.Value{Value: "left", Label: "Owner has left", Count: 2}, all.Filters["owner_state"][0])
+	assert.Equal(t, listquery.Value{Value: "left", Label: "Owner is no longer active", Count: 2}, all.Filters["owner_state"][0])
 	assert.Equal(t, 3, all.Items[0].Assets)
 	assert.Equal(t, "left", all.Items[2].OwnerState)
 	assert.Equal(t, &assetlist.Shared{People: 1, Person: "ann@example.com"}, all.Items[3].Shared)

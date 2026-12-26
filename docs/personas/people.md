@@ -77,7 +77,7 @@ identity provider or set them to [No access](#no-access).
 - An address is matched only when the identity provider sends
   `email_verified: true`. A person signing in without that claim keeps
   what their roles grant and gets neither assigned personas nor their aliases.
-  Their page lists the assigned personas as **Does not count** and says why
+  Their page lists the assigned personas as **Not in effect** and says why
   (`email_verified` in the API). An API key they issue themselves from such a
   sign-in gets nothing assigned either, and is for that account only
   ([a key made while the address was not verified](../auth/api-keys.md#keys-issued-against-a-user-account)).

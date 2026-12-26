@@ -25,15 +25,15 @@ const stemOf = (site: string) => site.slice(0, 36).replace(/-+$/, "");
 function startsOf(site: Site) {
   const prod = environmentOf(site, PROD)?.release ?? 0;
   const dev = environmentOf(site, DEV)?.release ?? 0;
-  const ahead = prod > 0 && dev === prod ? "The same release as prod." : `Release ${sayCount(dev)}, with changes that are not in prod yet.`;
+  const ahead = prod > 0 && dev === prod ? "Same release as prod." : `Release ${sayCount(dev)}, with changes that are not in prod yet.`;
   return [
-    { value: "prod" as const, label: "prod", help: prod ? `Release ${sayCount(prod)}, which visitors see now.` : undefined, reason: prod ? undefined : "prod has no release yet." },
+    { value: "prod" as const, label: "prod", help: prod ? `Release ${sayCount(prod)}, currently visible to visitors.` : undefined, reason: prod ? undefined : "prod has no release yet." },
     { value: "dev" as const, label: "dev", help: ahead },
-    { value: "empty" as const, label: "An empty site", help: "For starting again without the present files." },
+    { value: "empty" as const, label: "An empty site", help: "Start without any files." },
   ];
 }
 
-const sayCalled = (name: string, address?: string) => `The branch is called ${name}${address ? ` and opens at ${bareAddress(address)}` : ""}.`;
+const sayCalled = (name: string, address?: string) => `The branch will be named ${name}${address ? ` and available at ${bareAddress(address)}` : ""}.`;
 
 /** What visitors see now, once there is something. */
 const firstOf = (site: Site): From => (environmentOf(site, PROD)?.release ? "prod" : "dev");
@@ -56,7 +56,7 @@ export function NewBranchSheet({ site, onClose, onNavigate }: DialogProps) {
     onSuccess: (made) => {
       onClose();
       onNavigate(toSite(made.name));
-      done(`${made.name} is created. ${from === "empty" ? "Add its first files here." : "Change its files here."}`);
+      done(`${made.name} created. ${from === "empty" ? "You can now add files." : "You can now edit its files."}`);
     },
   });
   const again = (value: string) => {
@@ -64,15 +64,15 @@ export function NewBranchSheet({ site, onClose, onNavigate }: DialogProps) {
     setName(value);
   };
   return (
-    <FormSheet title="New branch" about={quoted(site.name)} act="Create branch" acting="Creating…" fault="The branch was not created" dirty={Boolean(name || description) || from !== first} busy={start.isPending} error={!refused && start.error} onSubmit={send} onClose={onClose}>
-      <p>A branch is a separate copy of the site, for a change that takes weeks. For a small change, use dev. You own the branch, and only you and administrators can open it until you share it.</p>
-      <CheckedField label="Name" required missing="Type a name, such as new-design." example="new-design" max={NAME_MAX - 1 - stem.length} value={name} onChange={again} error={refused} refusal={check?.refusal} />
+    <FormSheet title="New branch" about={quoted(site.name)} act="Create branch" acting="Creating…" fault="The branch could not be created" dirty={Boolean(name || description) || from !== first} busy={start.isPending} error={!refused && start.error} onSubmit={send} onClose={onClose}>
+      <p>A branch is a separate copy of the site for larger changes. For small changes, use dev. Only you and administrators have access to the branch until you share it.</p>
+      <CheckedField label="Name" required missing="Enter a name, such as new-design." example="new-design" max={NAME_MAX - 1 - stem.length} value={name} onChange={again} error={refused} refusal={check?.refusal} />
       <div role="status" className="empty:hidden">
         {check && !check.refusal && <p className="wrap-anywhere text-muted-foreground">{sayCalled(check.name, check.addresses.dev)}</p>}
       </div>
       <RadioField label="Start from" value={from} onChange={setFrom} options={startsOf(site)} />
       <LeftOut site={site.name} from={from} owner={site.owner_email} />
-      <TextAreaField label="Description" help="Say what the branch is for. It is shown in the list of branches." max={DESCRIPTION_MAX} value={description} onChange={setDescription} />
+      <TextAreaField label="Description" help="Shown in the list of branches." max={DESCRIPTION_MAX} value={description} onChange={setDescription} />
     </FormSheet>
   );
 }
@@ -81,14 +81,14 @@ export function NewBranchSheet({ site, onClose, onNavigate }: DialogProps) {
 function LeftOut({ site, from, owner }: { site: string; from: From; owner: string }) {
   const plan = useBranchPlan(site, from);
   if (from === "empty") return null;
-  if (plan.isError) return <Note tone="warn" title="It could not be checked whether you can open all folders of this site."><Button type="button" variant="link" className="px-0" onClick={() => void plan.refetch()}>Try again</Button></Note>;
+  if (plan.isError) return <Note tone="warn" title="Your access to the folders of this site could not be checked"><Button type="button" variant="link" className="px-0" onClick={() => void plan.refetch()}>Try again</Button></Note>;
   const left = plan.data?.left_out ?? [];
   if (left.length === 0) return null;
   const one = left.length === 1;
   const helper = left[0]!.added_by || owner;
   return (
-    <Note tone="warn" title="Some pictures and pages will be missing in the branch.">
-      <p>You cannot open {one ? "the folder that is" : "the folders that are"} shown at <span className="wrap-anywhere">{listed(left.map((f) => f.prefix))}</span>. <PersonName email={helper} /> can share {one ? "it" : "them"} with you.</p>
+    <Note tone="warn" title="Some images and pages will be missing in the branch">
+      <p>You do not have access to {one ? "the folder that is" : "the folders that are"} shown at <span className="wrap-anywhere">{listed(left.map((f) => f.prefix))}</span>. <PersonName email={helper} /> can share {one ? "it" : "them"} with you.</p>
     </Note>
   );
 }

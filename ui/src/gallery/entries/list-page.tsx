@@ -124,11 +124,11 @@ const filtersFor = (all: Asset[], state: ListState): ListFilter[] => [
   { id: "owner", label: "Owner", options: counts(all, state, "owner") },
   { id: "status", label: "Status", options: counts(all, state, "status") },
   { id: "tag", label: "Tag", options: counts(all, state, "tag") },
-  { id: "star", label: "Starred", kind: "only", options: [{ value: "yes", count: counts(all, state, "star")[0]?.count ?? 0 }] },
+  { id: "star", label: "Favorites", kind: "only", options: [{ value: "yes", count: counts(all, state, "star")[0]?.count ?? 0 }] },
 ];
 
 const READY: ListView[] = [
-  { id: "mine", name: "Made by me", look: { ...EMPTY_LIST, filters: { owner: ["Priya Shah"] } } },
+  { id: "mine", name: "Created by me", look: { ...EMPTY_LIST, filters: { owner: ["Priya Shah"] } } },
   { id: "drafts", name: "My drafts", look: { ...EMPTY_LIST, filters: { owner: ["Priya Shah"], status: ["Draft"] } } },
 ];
 
@@ -181,7 +181,7 @@ function Assets({ title, count, long, from, chosen, ...rest }: { title: string; 
         }}
         action={<Button type="button"><Plus aria-hidden />New asset</Button>}
         more={[[
-          { id: "csv", label: "Download", hint: "All that match, not only this page", icon: Download, onSelect: say("Download") },
+          { id: "csv", label: "Download", hint: "All results, not only this page", icon: Download, onSelect: say("Download") },
         ]]}
         selection={{
           ids,
@@ -226,7 +226,7 @@ function Events() {
         columns={columns.map((c) => (c.id === "updated" ? { ...c, label: "When" } : c))}
         filters={[{ id: "when", label: "When", kind: "days", options: [{ value: "1h", label: "Last hour", count: 14 }, { value: "24h", label: "Last 24 hours", count: 412 }, { value: "7d", label: "Last 7 days", count: 2_940 }] }]}
         searchLabel="Search by person, tool or error"
-        notes={<Note tone="warn">This link also asked for the project “Spring sale 2024”. The filter was removed because the project was deleted or you do not have access.</Note>}
+        notes={<Note tone="warn">This link also included the project “Spring sale 2024”. The filter was removed because the project was deleted or you do not have access.</Note>}
         empty="Every call to a tool is recorded here."
       />
     </div>
@@ -248,7 +248,7 @@ function Days() {
         title="Changes"
         nouns={["change", "changes"]}
         icon={History}
-        nameLabel="What was changed"
+        nameLabel="Changes"
         nameSorts={false}
         ranked={false}
         wraps
@@ -327,7 +327,7 @@ function MoreInRows() {
       rows={rows}
       searchLabel="Search assets"
       startSort={start}
-      empty="Nothing here yet."
+      empty="No feedback yet."
       rowOf={(a) => ({
         ...rowOf(a),
         tile: <span className="grid size-10 place-items-center rounded-md border bg-muted"><FileText aria-hidden className="size-4" /></span>,

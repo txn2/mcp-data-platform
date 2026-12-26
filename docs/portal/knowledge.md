@@ -45,19 +45,23 @@ The pages cite one another, and **What the platform documents about itself** (`p
 
 Each says that it comes with the platform and is read-only where people edit: the portal offers no Edit, and the update paths refuse a change that the next start would overwrite anyway. A deployment that wants its own version of a topic hides the built-in page (**Hide**, the same action Remove is on an ordinary page) and writes its own — the startup reconcile respects the hide instead of resurrecting the page, and a deployment page holding the topic's slug is left alone. Hiding is not a one-way door: the pages list offers whoever holds `apply_knowledge` to bring them back (also `POST /api/v1/portal/knowledge-pages/restore-builtin`) brings hidden built-in pages back, refreshed to the running release; a hidden page whose topic a deployment page has since taken stays hidden, since that page owns the slug. An edited page reaches a deployment on its next start with nothing to restore, and an unchanged release writes no page, so a page's version history records exactly the releases that changed it, and a page a release stops shipping is retired everywhere — which, unlike a hide, does not survive the page being shipped again later.
 
-### How it is connected
+### Graph
 
-The graph at `/portal/knowledge/graph` draws what refers to what. Pages, and everything that pages refer to, are boxes with their names; an arrow leads from what refers to what is referred to. A cited script also leads to what its runs produced (#1985). What you cannot open is counted and not named.
+The **Graph** tab (`/portal/knowledge/graph`) shows how pages, tables, glossary terms, assets, automations and the other items of the platform are linked. It opens on the whole network: every knowledge page, and everything that pages, automations, assets and collections link to. Items with more links are larger, and items that link to each other are close together.
 
-- **Around one item** puts one item in the middle: what refers to it on the left, what it refers to on the right, one to three steps away.
-- **The way between two items** names both ends and says each step in a sentence, or that nothing connects them.
-- **Everything** draws the whole of it, all with one tag, only the pages that stand alone, or only references to something that was deleted.
+- **Network** draws the items in topics. A topic is a group of items that mostly link to each other. It is worked out from the links and named after its most linked knowledge item, or after its most linked item where that one has more than twice as many links. The same links always give the same picture.
+- **By type** has one column for each type and one row for each topic.
+- **Table** lists the same items with their type, topic and number of links, in the order of any column.
 
-Choosing an item tells what it is, without leaving the drawing. A table that the catalog does not have is said to be missing there. Kinds can be left out, and a drawing that was cut says so.
+Select an item to see its links, with arrows from the item that mentions, reads or creates another one. The panel beside the drawing lists them by kind: Mentions and Mentioned in, Reads and Read by, Creates and Created by, Built from and Used to build, Uses and Used by, Contains and In collection. **Show only links of this item** leaves the rest out and goes up to three steps from the item. **Find a connection** shows the shortest connection between two items and says each step in words. **Needs attention** lists pages without links, and deleted items that others still link to.
 
-![What is connected with one page](../images/screenshots/light/user-knowledge-graph-light.webp#only-light)![What is connected with one page](../images/screenshots/dark/user-knowledge-graph-dark.webp#only-dark)
+Select a type above the drawing to hide it. The view, the selected item and the hidden types are in the address, so a link opens the same picture. Drag to move the drawing and scroll to zoom, or use the arrow keys, plus and minus.
 
-![Everything that is connected](../images/screenshots/light/user-knowledge-graph-corpus-light.webp#only-light)![Everything that is connected](../images/screenshots/dark/user-knowledge-graph-corpus-dark.webp#only-dark)
+The graph shows only items you can open. Where an item is linked with others that you cannot open, the panel says how many. It shows up to 1,500 items; where there are more, the ones with the most links are shown and the panel says so. A link to an item that is not among them loads the network around that item.
+
+![The links of one page](../images/screenshots/light/user-knowledge-graph-light.webp#only-light)![The links of one page](../images/screenshots/dark/user-knowledge-graph-dark.webp#only-dark)
+
+![The whole network](../images/screenshots/light/user-knowledge-graph-corpus-light.webp#only-light)![The whole network](../images/screenshots/dark/user-knowledge-graph-corpus-dark.webp#only-dark)
 
 ### What a page links to
 
@@ -105,7 +109,7 @@ What approved insights changed in pages, tables and terms, with the values befor
 
 ## Memory
 
-What your assistant remembers about you and your work. Each memory says who can read it: you, you and your assistant, the reviewers while it waits as an insight, or everyone once it is written into knowledge. Administrators can always read it.
+Information your assistant remembers about you and your work. Each memory says who can read it: you, you and your assistant, the reviewers while it waits as an insight, or everyone once it is written into knowledge. Administrators can always read it.
 
 A memory says what kind it is, when and in which session it was recorded, and why it may be out of date. You can say that it is still right, correct it, or let the assistant forget it, one or several at a time. A forgotten memory can be remembered again or deleted for good.
 

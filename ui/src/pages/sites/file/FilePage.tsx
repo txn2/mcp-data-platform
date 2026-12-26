@@ -44,7 +44,7 @@ function Known(props: OpenProps) {
   const { site, path, onNavigate } = props;
   const row = useFileRow(site.name, path);
   if (row.data?.file) return <Found {...props} file={row.data.file} release={row.data.release} />;
-  const back = <Button type="button" onClick={() => onNavigate(toSite(site.name, "/files"))}>Go to the files</Button>;
+  const back = <Button type="button" onClick={() => onNavigate(toSite(site.name, "/files"))}>Go to Files</Button>;
   return (
     <FileFrame site={site} path={path} onNavigate={onNavigate}>
       {row.isError && <NotLoaded what="The file" onRetry={() => void row.refetch()} />}
@@ -79,8 +79,8 @@ function TooLarge({ site, path, file: f, release, onNavigate }: OpenProps & { fi
   const { ask, menu, windows, download } = useFileMenu(site, { path, size: f.size, release }, onNavigate);
   return (
     <FileFrame site={site} path={path} about={`${kindOf(path).word}, ${formatBytes(f.size)}`} actions={menu} onNavigate={onNavigate}>
-      <Say icon={FileCode} title="This file is too large to change here" actions={<><Button type="button" onClick={download}><Download aria-hidden />Download</Button>{mayChange(site) && <Button type="button" variant="outline" onClick={() => ask({ kind: "replace", path, size: f.size })}><Upload aria-hidden />Replace…</Button>}</>}>
-        Files up to {formatBytes(TEXT_INLINE_LIMIT)} can be changed here. Download the file, change it on your computer, then replace it.
+      <Say icon={FileCode} title="This file is too large to edit here" actions={<><Button type="button" onClick={download}><Download aria-hidden />Download</Button>{mayChange(site) && <Button type="button" variant="outline" onClick={() => ask({ kind: "replace", path, size: f.size })}><Upload aria-hidden />Replace…</Button>}</>}>
+        Files up to {formatBytes(TEXT_INLINE_LIMIT)} can be edited here. Download the file, edit it on your computer, then replace it.
       </Say>
       {windows}
     </FileFrame>
@@ -123,7 +123,7 @@ function About({ site, path, file: f, seen, onNavigate }: OpenProps & { file: Si
       <Fact label="Size">{formatBytes(f.size)}</Fact>
       {seen && seen !== "failed" && <Fact label="Width and height">{sayCount(seen.width)} × {sayCount(seen.height)} pixels</Fact>}
       {f.changed_at && <Fact label="Last change"><When at={f.changed_at} />{f.before && " or earlier"}{f.changed_by && <>, by <PersonName email={f.changed_by} /></>}</Fact>}
-      {address && <Fact label="Address in dev"><span className="wrap-anywhere">{address}</span> <Button type="button" variant="link" className="px-1" aria-label="Copy the address" onClick={() => copyText(`https://${address}`, "The address")}><Copy aria-hidden />Copy</Button></Fact>}
+      {address && <Fact label="Address in dev"><span className="wrap-anywhere">{address}</span> <Button type="button" variant="link" className="px-1" aria-label="Copy address" onClick={() => copyText(`https://${address}`, "The address")}><Copy aria-hidden />Copy</Button></Fact>}
       <Fact label="Used by"><UsedBy site={site.name} path={path} onNavigate={onNavigate} /></Fact>
     </Facts>
   );
@@ -133,10 +133,10 @@ const devAddress = (site: Site, path: string) => (site.addresses[DEV] && hasAddr
 
 function UsedBy({ site, path, onNavigate }: { site: string; path: string; onNavigate: Navigate }) {
   const uses = useFileUses(site, path);
-  if (uses.isError) return <NotLoaded small what="The pages that use it" onRetry={() => void uses.refetch()} />;
-  if (!uses.data) return <Quiet>Looking…</Quiet>;
+  if (uses.isError) return <NotLoaded small what="The pages that use this file" onRetry={() => void uses.refetch()} />;
+  if (!uses.data) return <Quiet>Checking…</Quiet>;
   const { pages, total } = uses.data;
-  if (total === 0) return "No page";
+  if (total === 0) return "No pages";
   return (
     <ul>
       {pages.slice(0, 5).map((p) => <li key={p.path}><PageLink to={toFile(site, p.path)} onNavigate={onNavigate}><span className="wrap-anywhere">{p.path}</span></PageLink></li>)}

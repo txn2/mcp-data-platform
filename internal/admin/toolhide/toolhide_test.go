@@ -81,7 +81,7 @@ func TestSeveralToolsAreOneChange(t *testing.T) {
 	out, err := s.Change(t.Context(), "sam@example.com", true, []string{"a", "crm__delete_note", "b", "old"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b"}, out.Applied)
-	assert.Equal(t, "It is hidden already.", out.Skipped["crm__delete_note"])
+	assert.Equal(t, "The tool is already hidden.", out.Skipped["crm__delete_note"])
 	assert.Equal(t, 1, db.writes, "one entry of the Change Log")
 	assert.Equal(t, []string{"a", "b", "crm__delete_*", "old"}, db.list)
 
@@ -94,8 +94,8 @@ func TestSeveralToolsAreOneChange(t *testing.T) {
 	none, err := s.Change(t.Context(), "sam@example.com", false, []string{"crm__delete_note", "shown"})
 	require.NoError(t, err)
 	assert.Empty(t, none.Applied)
-	assert.Equal(t, "The rule crm__delete_* hides it.", none.Skipped["crm__delete_note"])
-	assert.Equal(t, "It is shown already.", none.Skipped["shown"])
+	assert.Equal(t, "The rule crm__delete_* hides this tool.", none.Skipped["crm__delete_note"])
+	assert.Equal(t, "The tool is already visible.", none.Skipped["shown"])
 	assert.Equal(t, 2, db.writes, "nothing to change writes nothing")
 }
 

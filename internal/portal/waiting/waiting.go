@@ -53,7 +53,7 @@ type Entry struct {
 	// notification or the insight.
 	ID string `json:"id" example:"ar_01HK7R8Z"`
 	// Title is what it is, in a line.
-	Title string `json:"title" example:"Lee Chen asks to open Q3 forecast"`
+	Title string `json:"title" example:"Lee Chen requests access to Q3 forecast"`
 	// AskedBy is who asked or wrote it.
 	AskedBy string `json:"asked_by,omitempty" example:"lee@example.com"`
 	// About is the item it is about, when it is about one.

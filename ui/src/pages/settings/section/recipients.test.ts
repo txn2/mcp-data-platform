@@ -27,7 +27,7 @@ describe("who an alert tells", () => {
     expect(items.get("persona:old-team")?.trouble).toContain("was deleted");
     expect(items.get("channel:gone")?.trouble).toContain("was deleted");
     expect(items.get("channel:old-chat")?.trouble).toContain("is turned off");
-    expect(items.get("left@example.com")?.trouble).toContain("has no access any more");
+    expect(items.get("left@example.com")?.trouble).toContain("no longer has access");
     expect(items.get("ann@example.com")).toMatchObject({ name: "Ann Lee", detail: "ann@example.com" });
   });
 

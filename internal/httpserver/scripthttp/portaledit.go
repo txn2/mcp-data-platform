@@ -71,7 +71,7 @@ type sourceResponse struct {
 	// every successful save.
 	Applied bool `json:"applied" example:"true"`
 	// Message states the outcome in the owner's terms.
-	Message string `json:"message" example:"Saved, and this version is what runs now."`
+	Message string `json:"message" example:"Saved. This version is now in use."`
 	// SharedCode is each function this edit adds that a library or another
 	// script already defines (#2273), never a refusal; empty when none.
 	// SharedCodeCount is how many more the saved version already had (#3198).
@@ -207,7 +207,7 @@ func (h *Handler) gate() *scriptsave.Gate {
 // answering "would this run".
 func refuseSource(source string) string {
 	if report := scriptrun.Validate(source); !report.OK {
-		detail := "the source does not parse, so it was not saved"
+		detail := "the code contains a syntax error and was not saved"
 		if len(report.Findings) > 0 {
 			return detail + ": " + report.Findings[0].Message
 		}

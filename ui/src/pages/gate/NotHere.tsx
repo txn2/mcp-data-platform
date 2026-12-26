@@ -81,7 +81,7 @@ function Address({ address }: { address: string }) {
   return (
     <div>
       <code className={cn("block font-mono text-code wrap-anywhere text-soft-foreground", long && !all && "line-clamp-3")}>{address}</code>
-      {long && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </div>
   );
 }
@@ -92,13 +92,13 @@ const short = (s: string) => (s.length > QUOTED ? `${s.slice(0, QUOTED)}…` : s
 
 function Found({ query, found, search, onSearchAgain, allResults, ...go }: Go & Pick<NotHereProps, "query" | "found" | "search" | "onSearchAgain" | "allResults">) {
   const looked = query.trim();
-  if (looked.length < LEAST) return <p className="text-xs text-muted-foreground">Type two letters or more.</p>;
-  if (search === "failed") return <p role="alert">The search does not answer just now. <Button type="button" variant="link" className="px-1" onClick={onSearchAgain}>Try again</Button></p>;
+  if (looked.length < LEAST) return <p className="text-xs text-muted-foreground">Enter at least two characters.</p>;
+  if (search === "failed") return <p role="alert">Search is currently unavailable. <Button type="button" variant="link" className="px-1" onClick={onSearchAgain}>Try again</Button></p>;
   if (search === "busy") return <p role="status" className="text-xs text-muted-foreground">Searching…</p>;
-  if (found.length === 0) return <p role="status">Nothing you can open matches “{short(looked)}”. Try other words.</p>;
+  if (found.length === 0) return <p role="status">No results for “{short(looked)}”. Try a different search.</p>;
   return (
     <>
-      <div role="group" aria-label="Found" className="grid grid-cols-[minmax(0,1fr)]">
+      <div role="group" aria-label="Search results" className="grid grid-cols-[minmax(0,1fr)]">
         {found.map((place) => <PlaceRow key={place.path} place={place} looked={looked} {...go} />)}
       </div>
       {allResults && <Button asChild variant="link" className="justify-self-start px-0"><a {...linkTo(allResults, go)}>All results</a></Button>}
@@ -119,10 +119,10 @@ function LookForIt({ query, onQuery, ...rest }: Parameters<typeof Found>[0] & Pi
     box.current?.focus();
   };
   return (
-    <Part title="Look for it">
+    <Part title="Search">
       <div className="relative">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input ref={box} type="search" aria-label="Look for it" placeholder="A name, or a few words" value={query} onChange={(e) => onQuery(e.target.value)} onKeyDown={empty} className="pl-8" />
+        <Input ref={box} type="search" aria-label="Search" placeholder="Search by name" value={query} onChange={(e) => onQuery(e.target.value)} onKeyDown={empty} className="pl-8" />
       </div>
       <Found query={query} {...rest} onSearchAgain={again} />
     </Part>
@@ -140,15 +140,15 @@ export function NotHere({ address, thing, near = [], onOpen, href, ...search }: 
   return (
     <div className="grid w-full max-w-160 grid-cols-[minmax(0,1fr)] gap-3.5">
       <div>
-        <GateTitle>{thing ? `This ${thing.noun} is not here` : "There is no page at this address"}</GateTitle>
-        <p>{thing ? "It may have been deleted, or the link has a mistake in it." : "The link may be old, or it has a mistake in it. This does not mean that anything was deleted."}</p>
+        <GateTitle>{thing ? `This ${thing.noun} was not found` : "Page not found"}</GateTitle>
+        <p>{thing ? "It may have been deleted, or the link may be incorrect." : "The link may be outdated or incorrect."}</p>
       </div>
       <Address address={address} />
-      {places.length > 0 && <Part title={thing ? "Look in" : "Did you mean"}>{places.map((p) => <PlaceRow key={p.path} place={p} {...go} />)}</Part>}
+      {places.length > 0 && <Part title={thing ? "Go to" : "Did you mean"}>{places.map((p) => <PlaceRow key={p.path} place={p} {...go} />)}</Part>}
       <LookForIt {...search} {...go} />
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline"><a {...linkTo("/", go)}>Go to Home</a></Button>
-        {thing?.trash && <Button asChild variant="outline"><a {...linkTo(thing.trash, go)}>Look in Trash</a></Button>}
+        {thing?.trash && <Button asChild variant="outline"><a {...linkTo(thing.trash, go)}>Open Trash</a></Button>}
       </div>
     </div>
   );

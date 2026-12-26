@@ -45,7 +45,7 @@ export const nameOfWhere = ({ mode, one, like }: Where): string => (mode === "on
 const FEW = 5;
 
 function Like({ value, onChange }: { value: Where; onChange: (w: Where) => void }) {
-  return <TextField label="Name, with * for any characters" required max={120} code example="store-system-*" missing="Type a name with *, such as store-system-*." value={value.like} onChange={(like) => onChange({ ...value, like })} check={(text) => patternProblem(text.trim())} />;
+  return <TextField label="Name, with * for any characters" required max={120} code example="store-system-*" missing="Enter a name with *, such as store-system-*." value={value.like} onChange={(like) => onChange({ ...value, like })} check={(text) => patternProblem(text.trim())} />;
 }
 
 /** The connections that fit the name now. */
@@ -71,7 +71,7 @@ export function ConnectionFields({ value, onChange }: { value: Where; onChange: 
         onChange={(mode) => onChange({ ...value, mode })}
         options={[{ value: "one", label: "One connection" }, { value: "like", label: "All connections with a name like", help: "Also those that are added later." }]}
         under={{
-          one: <PickOneField label="Which connection" required missing="Choose a connection." source={SOURCE} known={value.one ? [{ id: value.one, name: value.one }] : []} value={value.one || null} onChange={(name, item) => onChange({ ...value, one: name ?? "", known: (item as Found | null)?.connection })} />,
+          one: <PickOneField label="Which connection" required missing="Select a connection." source={SOURCE} known={value.one ? [{ id: value.one, name: value.one }] : []} value={value.one || null} onChange={(name, item) => onChange({ ...value, one: name ?? "", known: (item as Found | null)?.connection })} />,
           like: <Like value={value} onChange={onChange} />,
         }}
       />

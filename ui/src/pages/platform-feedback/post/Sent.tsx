@@ -12,9 +12,9 @@ import { SETTINGS, type Go } from "../words";
 import { LongText } from "./LongText";
 
 function How({ told: { status, tries, at } }: { told: Told }) {
-  if (status === "failed") return <Status tone="bad" word={`Not delivered after ${plural(tries, "try", "tries")}`} />;
+  if (status === "failed") return <Status tone="bad" word={`Not delivered after ${plural(tries, "attempt")}`} />;
   if (status === "waiting") return <Status tone="wait" word="Waiting to be sent" />;
-  return <span className="inline-flex items-baseline gap-1"><Status tone="ok" word={status === "inbox" ? "In their Inbox" : "Sent"} /><When at={at} /></span>;
+  return <span className="inline-flex items-baseline gap-1"><Status tone="ok" word={status === "inbox" ? "In the Inbox" : "Sent"} /><When at={at} /></span>;
 }
 
 function One({ name, about, told, onAgain, busy }: { name: string; about?: string; told: Told; onAgain?: () => void; busy?: boolean }) {
@@ -23,7 +23,7 @@ function One({ name, about, told, onAgain, busy }: { name: string; about?: strin
       <b className="font-semibold wrap-anywhere">{name}</b>
       {about && <span className="text-muted-foreground">{about}</span>}
       <How told={told} />
-      {told.status === "failed" && told.error && <LongText text={told.error} most={160} what={`The error of ${name}`} />}
+      {told.status === "failed" && told.error && <LongText text={told.error} most={160} what={`Error for ${name}`} />}
       {onAgain && <Button type="button" variant="outline" busy={busy && "Sending…"} aria-label={`Send again to ${name}`} onClick={onAgain}>Send again</Button>}
     </li>
   );
@@ -31,10 +31,10 @@ function One({ name, about, told, onAgain, busy }: { name: string; about?: strin
 
 /** Why nobody was told, as far as that is known. */
 function Nobody({ post, go }: { post: PostPage; go: Go }) {
-  if (post.has_channels) return <p>No message is kept. Either no channel was chosen in Settings when this was posted, or the message is too old.</p>;
+  if (post.has_channels) return <p>No messages. No channel was selected in Settings when this was posted, or the messages have expired.</p>;
   return (
     <>
-      <p>None. No channel is chosen in Settings.</p>
+      <p>None. No channel is selected in Settings.</p>
       <div><Button type="button" variant="outline" onClick={() => go(SETTINGS)}>Open Settings</Button></div>
     </>
   );
@@ -45,10 +45,10 @@ export function Sent({ post, go }: { post: PostPage; go: Go }) {
   const resend = useResend(post.id);
   const names = useNames(post.people.map((p) => p.person));
   const again = (channel: string) => resend.mutate(channel, {
-    onSuccess: () => toast({ text: `It is sent to ${channel} again` }),
-    onError: (e) => toast({ text: `It was not sent again: ${whyNot(e)}` }),
+    onSuccess: () => toast({ text: `The message is being sent to ${channel} again` }),
+    onError: (e) => toast({ text: `The message could not be sent again: ${whyNot(e)}` }),
   });
-  const aboutOf = ({ kind, status, can_resend: can }: Told) => (kind ? `${kindLabel(kind)}${status === "failed" && !can ? ". Settings do not name it for this any more" : ""}` : "This channel was deleted");
+  const aboutOf = ({ kind, status, can_resend: can }: Told) => (kind ? `${kindLabel(kind)}${status === "failed" && !can ? ". This channel is no longer selected in Settings" : ""}` : "This channel was deleted");
   return (
     <Part title="Sent to channels">
       {post.channels.length === 0 && <Nobody post={post} go={go} />}
@@ -60,7 +60,7 @@ export function Sent({ post, go }: { post: PostPage; go: Go }) {
       </ul>
       {post.people.length > 0 && (
         <>
-          <h3 className="font-semibold">People who were told</h3>
+          <h3 className="font-semibold">Notified people</h3>
           <ul>{post.people.map((told) => <One key={told.person} name={names[(told.person ?? "").toLowerCase()] ?? told.person ?? ""} told={told} />)}</ul>
         </>
       )}

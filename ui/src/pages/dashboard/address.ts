@@ -16,12 +16,12 @@ export interface DashboardTab {
 }
 
 export const DASHBOARD_TABS: DashboardTab[] = [
-  { id: "mcp", name: "MCP", path: "/admin", about: "What people and assistants asked the platform for, and what failed." },
+  { id: "mcp", name: "MCP", path: "/admin", about: "Tool calls of people and assistants, and failures." },
   { id: "api", name: "API Gateway", path: "/admin/audit/api", about: "Requests to and from connected APIs." },
-  { id: "health", name: "Health", path: "/admin/audit/health", about: "Every running copy of the platform, and what it depends on." },
-  { id: "indexing", name: "Indexing", path: "/admin/audit/indexing", about: "Whether search covers everything, and what could not be indexed." },
-  { id: "events", name: "Events", path: "/admin/audit/events", about: "Every call of a tool and every change that the platform recorded, one by one." },
-  { id: "delivery", name: "Delivery history", path: "/admin/audit/delivery", about: "Emails and messages to channels, and whether they were sent." },
+  { id: "health", name: "Health", path: "/admin/audit/health", about: "Status of the servers and connected systems." },
+  { id: "indexing", name: "Indexing", path: "/admin/audit/indexing", about: "Status of the search index, and items that could not be indexed." },
+  { id: "events", name: "Events", path: "/admin/audit/events", about: "All recorded tool calls and changes." },
+  { id: "delivery", name: "Delivery history", path: "/admin/audit/delivery", about: "Emails and channel messages, and their delivery status." },
 ];
 
 export interface DashboardPlace {

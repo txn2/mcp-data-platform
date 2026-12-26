@@ -85,7 +85,7 @@ func TestRender_SubjectVariants(t *testing.T) {
 		{notification.KindPrompt, "x@y.z shared the prompt “T” with you"},
 		{notification.KindResource, "x@y.z shared “T” with you"},
 		{notification.KindSite, "x@y.z shared the site “T” with you"},
-		{"some_new_kind", "News about “T”"},
+		{"some_new_kind", "Update: “T”"},
 		{notification.KindFeedback, "x@y.z left feedback on “T”"},
 		{notification.KindComment, "x@y.z commented on “T”"},
 	}
@@ -118,7 +118,7 @@ func TestRender_Digest(t *testing.T) {
 	if !strings.Contains(email.Subject, "2 updates") {
 		t.Errorf("digest subject = %q", email.Subject)
 	}
-	for _, want := range []string{"Good to know (2)", "One", "Two"} {
+	for _, want := range []string{"Updates (2)", "One", "Two"} {
 		if !strings.Contains(email.HTML, want) {
 			t.Errorf("digest HTML missing %q", want)
 		}
@@ -164,10 +164,10 @@ func TestRenderTest(t *testing.T) {
 	if !strings.Contains(email.Subject, "Test email from ACME Data Platform") {
 		t.Errorf("Subject = %q", email.Subject)
 	}
-	if !strings.Contains(email.HTML, "The mail settings work") {
+	if !strings.Contains(email.HTML, "Your email settings are working") {
 		t.Error("HTML missing test body")
 	}
-	if !strings.Contains(email.Text, "The mail settings work") {
+	if !strings.Contains(email.Text, "Your email settings are working") {
 		t.Error("Text missing test body")
 	}
 }

@@ -49,7 +49,7 @@ type kept struct {
 
 // Own changes a person's own records.
 func Own(db *sql.DB, steps *undo.Steps) *Changer {
-	c := &Changer{DB: db, Steps: steps, Kind: KindOwn, May: func(_ context.Context, by string, r *Record) bool { return by != "" && r.By == by }}
+	c := &Changer{DB: db, Steps: steps, Kind: KindOwn, May: func(_ context.Context, by string, r *Record) bool { return r.WrittenBy(by) }}
 	c.Register()
 	return c
 }

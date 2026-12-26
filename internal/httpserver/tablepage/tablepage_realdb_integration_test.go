@@ -156,7 +156,7 @@ func opened(t *testing.T) pages {
 		}},
 		Objects: map[string]tableregister.ObjectReader{tableregister.KindAsset: object("store,district\nHarbor Street," + strings.Repeat("x", 400) + "\n")},
 		Connections: func(*http.Request, tableregister.Caller) []Connection {
-			return []Connection{{Name: "a_crm", Reason: "It cannot hold tables"}, {Name: "main", Catalog: "scratch", Schema: "uploads"}}
+			return []Connection{{Name: "a_crm", Reason: "Scratch tables are not supported"}, {Name: "main", Catalog: "scratch", Schema: "uploads"}}
 		},
 		Query: Query{Server: server, Callers: toolrun.Callers{}},
 	})
@@ -311,7 +311,7 @@ func TestPages_RefuseWhatCannotBeDone_RealDB(t *testing.T) {
 		status             int
 		says               string
 	}{
-		{"GET", "name-available?connection=main&name=+", "", 400, "Give a connection and a name."},
+		{"GET", "name-available?connection=main&name=+", "", 400, "Select a connection and enter a name."},
 		{"GET", "files?q=" + strings.Repeat("a", longestSearch+1), "", 400, "The search can have up to 500 characters."},
 		{"POST", "new/update", "{", 400, "The request is not valid JSON."},
 		{"PATCH", "new", `{"follows":"yes"}`, 400, "The request is not valid JSON."},
@@ -345,12 +345,12 @@ func TestChange_DependsOnTheFile_RealDB(t *testing.T) {
 	w.file.ContentType, w.file.HeadKey = "image/png", "a/ast/v2/stores.png"
 	code, got = call(t, w.h, alice, "GET", "files/asset/ast/preview", "", "")
 	assert.Equal(t, 409, code)
-	assert.Contains(t, got["detail"], "Only CSV, JSON lines and Parquet")
+	assert.Contains(t, got["detail"], "CSV, JSON lines and Parquet files only")
 
 	w.file.ID = ""
 	code, got = call(t, w.h, alice, "POST", "new/update", "", "")
 	assert.Equal(t, 403, code)
-	assert.Equal(t, "You cannot change the file of this table.", got["detail"])
+	assert.Equal(t, "You do not have edit access to the file of this table.", got["detail"])
 	_, err := w.db.ExecContext(context.Background(), `UPDATE portal_assets SET deleted_at = NOW()`)
 	require.NoError(t, err)
 	code, got = call(t, w.h, alice, "POST", "new/update", "", "")

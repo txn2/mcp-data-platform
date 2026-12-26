@@ -168,14 +168,14 @@ func TestCreateItemRefusals(t *testing.T) {
 		want string
 	}{
 		{"no title", ItemInput{Project: "prj_1"}, "a title is needed"},
-		{"credential", ItemInput{Project: "prj_1", Title: "key ghp_0123456789abcdefghij0123"}, "the title holds"},
+		{"credential", ItemInput{Project: "prj_1", Title: "key ghp_0123456789abcdefghij0123"}, "the title contains"},
 		{"two lines", ItemInput{Project: "prj_1", Title: "a\nb"}, "a title is one line"},
 		{"blocked without reason", ItemInput{Project: "prj_1", Title: "t", State: StateBlocked}, "Blocked needs a reason"},
 		{"closed without outcome", ItemInput{Project: "prj_1", Title: "t", State: StateClosed}, "Closed needs an outcome"},
 		{"bad state", ItemInput{Project: "prj_1", Title: "t", State: "waiting"}, "a state is one of"},
 		{"off-team assignee", ItemInput{Project: "prj_1", Title: "t", Assignee: "eve@example.com"}, "is not on this project's team"},
 		{"bad due", ItemInput{Project: "prj_1", Title: "t", Due: "soon"}, "YYYY-MM-DD"},
-		{"credential reason", ItemInput{Project: "prj_1", Title: "t", State: StateBlocked, BlockedReason: "ghp_0123456789abcdefghij0123"}, "the reason holds"},
+		{"credential reason", ItemInput{Project: "prj_1", Title: "t", State: StateBlocked, BlockedReason: "ghp_0123456789abcdefghij0123"}, "the reason contains"},
 	} {
 		mock.ExpectQuery(qEpics).WillReturnRows(epicRows(ongoingEpic))
 		_, err := s.CreateItem(ctx, dana, tc.in)
@@ -268,7 +268,7 @@ func TestUpdateItemRefusals(t *testing.T) {
 	_, err = s.UpdateItem(ctx, dana, "WEB-4", "", ItemChange{Text: new("new"), BaseVersion: 1})
 	var stale *ConflictError
 	require.ErrorAs(t, err, &stale)
-	assert.Equal(t, "It changed since you opened the board: sam@example.com moved it to Blocked.", stale.Msg)
+	assert.Equal(t, "The item has changed since you opened the board: sam@example.com moved it to Blocked.", stale.Msg)
 
 	// A change that changes nothing writes nothing, and checks no version.
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_a", KindItem, "prj_1"}))
@@ -308,7 +308,7 @@ func TestEpics(t *testing.T) {
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(dated))
 	_, err = s.UpdateEpic(ctx, dana, "WEB-3", "", EpicChange{Status: new(EpicClosed)})
 	require.ErrorAs(t, err, &r)
-	assert.Contains(t, r.Msg, "holds 2 open work items")
+	assert.Contains(t, r.Msg, "has 2 open work items; close them or move them")
 
 	for _, tc := range []struct {
 		change EpicChange

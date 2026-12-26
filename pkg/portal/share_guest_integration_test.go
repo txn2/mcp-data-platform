@@ -176,7 +176,7 @@ func TestSignedInWithAnotherAccount_AsksFromThePage(t *testing.T) {
 	}
 
 	page := browserGet(h, "/portal/view/tok1", []*http.Cookie{cookie}).Body.String()
-	assert.Contains(t, page, "This was shared with someone else")
+	assert.Contains(t, page, "This item was shared with another account")
 	field := regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]+)"`).FindStringSubmatch(page)
 	require.NotNil(t, field, "the form carries its token")
 
@@ -186,7 +186,7 @@ func TestSignedInWithAnotherAccount_AsksFromThePage(t *testing.T) {
 
 	assert.Equal(t, "/portal/view/tok1?link=asked", ask(url.Values{field[1]: {field[2]}, "message": {"For Monday."}}).Header().Get("Location"))
 	assert.Equal(t, []string{"a1 u-carol For Monday."}, asked.by)
-	assert.Contains(t, browserGet(h, "/portal/view/tok1?link=asked", []*http.Cookie{cookie}).Body.String(), "Your request was sent")
+	assert.Contains(t, browserGet(h, "/portal/view/tok1?link=asked", []*http.Cookie{cookie}).Body.String(), "Request sent")
 }
 
 // emailShare is the restricted share the journey opens.
@@ -309,7 +309,7 @@ func TestGuestJourney(t *testing.T) {
 	shares.getByTokenRes = revoked
 	wrev := browserGet(h, "/portal/view/tok1", cookies)
 	assert.Equal(t, http.StatusGone, wrev.Code)
-	assert.Contains(t, wrev.Body.String(), "the link was turned off")
+	assert.Contains(t, wrev.Body.String(), "the link has been turned off")
 }
 
 func TestGuestLandingOmitsLinkOfferForLinkShares(t *testing.T) {

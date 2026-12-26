@@ -15,9 +15,9 @@ import { storedSecret } from "../settingNames";
 import { isKept, refTo, secretAt, withSecret } from "./config";
 import { useEditor } from "./context";
 
-const TYPED = "After saving, nobody can read it here.";
+const TYPED = "The value cannot be viewed after you save it.";
 
-const forEverybody = "A connection serves everybody, so it cannot use a secret that is only for some personas.";
+const forEverybody = "Connections are shared, so they cannot use a secret that is limited to personas.";
 
 const itemOf = (s: Secret): PickItem => ({
   id: s.name,
@@ -33,23 +33,23 @@ function useSecretSource(onNew: () => void): { source: PickSource; secrets?: Sec
   return {
     secrets,
     source: {
-      word: ["stored secret", "stored secrets"], placeholder: "Search stored secrets", items: secrets?.map(itemOf), loading: isPending, failed: isError, onRetry: () => void refetch(),
-      whenEmpty: "There is no stored secret yet.", add: { label: "Add a secret", onSelect: onNew },
+      word: ["secret", "secrets"], placeholder: "Search secrets", items: secrets?.map(itemOf), loading: isPending, failed: isError, onRetry: () => void refetch(),
+      whenEmpty: "No secrets yet.", add: { label: "Create secret", onSelect: onNew },
     },
   };
 }
 
 // These read the secret when the connection is opened, the others at each call.
 const HELD = ["trino", "s3", "appdb"];
-const LATER: Record<string, string> = { true: "If its value is changed later, save this connection again to use the new one.", false: "It is read at each call, so a new value is used at once." };
+const LATER: Record<string, string> = { true: "If the value of the secret is changed later, save this connection again to use the new value.", false: "The connection uses the current value of the secret with each call." };
 
 /** What choosing a secret means for it: it has no value yet, or it is not allowed here so far. */
 function AboutSecret({ secret, name }: { secret?: Secret; name: string }) {
   if (!secret) return null;
   return (
     <>
-      {secret.waiting && <Note tone="warn" title="This secret has no value yet.">The connection can be saved. Calls are refused until someone enters a value. It then works without saving again.</Note>}
-      {name && !secret.allow_connections.includes(name) && <p className="text-xs text-muted-foreground">Saving also allows this secret for the connection “{name}”.</p>}
+      {secret.waiting && <Note tone="warn" title="This secret has no value yet.">You can save the connection. Calls are rejected until a value is entered.</Note>}
+      {name && !secret.allow_connections.includes(name) && <p className="text-xs text-muted-foreground">When you save, the connection “{name}” is added to the allowed destinations of this secret.</p>}
     </>
   );
 }
@@ -62,7 +62,7 @@ export function StoredSecretField({ label, value, onChange, required = true, hel
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <PickOneField
-        label={label} required={required} missing="Choose a stored secret." source={source} known={value ? [{ id: value, name: value, icon: KeyRound }] : []}
+        label={label} required={required} missing="Choose a secret." source={source} known={value ? [{ id: value, name: value, icon: KeyRound }] : []}
         value={value || null} onChange={(v) => onChange(v ?? "")} help={<>{help} {LATER[`${HELD.includes(kind)}`]}</>}
       />
       <AboutSecret secret={secrets?.find((s) => s.name === value)} name={name} />
@@ -83,7 +83,7 @@ interface SecretProps {
   lines?: boolean;
   /** Why no stored secret can be used here. The value is only typed then. */
   typedOnly?: boolean;
-  /** Takes an optional one out again: "Take the password out". */
+  /** Takes an optional one out again: "Remove password". */
   out?: string;
 }
 
@@ -100,13 +100,13 @@ export function SecretOf({ k, label, help, typedOnly, out, ...rest }: SecretProp
     setGone(true);
     setPicking(false);
     put(undefined);
-    toast({ text: "It is taken out. It is gone after you save.", undo: () => { setGone(false); replace(withSecret(config, k, value)); } });
+    toast({ text: "Removed. The value is deleted when you save.", undo: () => { setGone(false); replace(withSecret(config, k, value)); } });
   };
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       {!typedOnly && (
         <SegmentField
-          label={`${label} from`} value={pick ? "pick" : "type"} options={[{ value: "type", label: "Enter it here" }, { value: "pick", label: "A stored secret" }]}
+          label={`Source of ${label.toLowerCase()}`} value={pick ? "pick" : "type"} options={[{ value: "type", label: "Enter here" }, { value: "pick", label: "From Secrets" }]}
           onChange={(how) => { setPicking(how === "pick"); setGone(false); put(how === "type" && isKept(start, k) ? secretAt(start, k) : undefined); }}
         />
       )}
@@ -141,7 +141,7 @@ function TypedSecret({ value, kept, again, was, onChange, required, missing, hel
       </>
     );
   }
-  if (!again) return <SecretField {...rest} help={help} required missing="Enter the new one, or keep the stored one." stored="Saved with this connection" value={typed} onChange={change} />;
+  if (!again) return <SecretField {...rest} help={help} required missing="Enter a new value, or keep the stored value." stored="Saved with this connection" value={typed} onChange={change} />;
   return (
     <>
       <Note tone="warn">{again}</Note>

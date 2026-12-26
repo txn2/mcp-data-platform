@@ -78,7 +78,7 @@ These tools advertise `readOnlyHint: true`: `platform_info`, `search`, `fetch`, 
 
 A tool proxied from an upstream MCP server through the [gateway toolkit](gateway.md) carries the upstream's own annotations unchanged, including none at all where the upstream publishes none. The two toolkits built on the `mcp-trino` and `mcp-s3` libraries take their annotations from those libraries, and an operator can override them per deployment under a toolkit's `annotations:` key.
 
-The admin API returns the same object. `GET /api/v1/admin/tools/schemas` carries `annotations` on each tool and `GET /api/v1/admin/tools/{name}` carries it on the detail, both read from the server's own `tools/list` after any override, with the MCP keys unchanged and the key absent for a tool that states none. The portal's Tools page says what a tool may do in words: **Only reads**, **Adds** for a write that states `destructiveHint: false`, **Can change or delete** for any other write (an unstated `destructiveHint` is `true` by the specification's default), and **Not stated** for a tool that advertises none. That is where an operator checks that an `annotations:` override took effect without opening an MCP client.
+The admin API returns the same object. `GET /api/v1/admin/tools/schemas` carries `annotations` on each tool and `GET /api/v1/admin/tools/{name}` carries it on the detail, both read from the server's own `tools/list` after any override, with the MCP keys unchanged and the key absent for a tool that states none. The portal's Tools page says what a tool may do in words: **Read-only**, **Adds** for a write that states `destructiveHint: false`, **Can change or delete** for any other write (an unstated `destructiveHint` is `true` by the specification's default), and **Not stated** for a tool that advertises none. That is where an operator checks that an `annotations:` override took effect without opening an MCP client.
 
 ---
 
@@ -471,7 +471,9 @@ times one in the rest of its text, and a title or name holding part of the inten
 is credited for that part, more the fewer titles, names and tags hold the words,
 once it is a quarter of the intent: a page named for a product is found first by
 the product's name, with or without other words beside it, above pages that
-mention it (#3188). A lexical ranking, with no
+mention it (#3188). A record saved a moment ago has no embedding yet: until it
+has one, a name or title holding every word of the intent counts as a close
+match (#3616). A lexical ranking, with no
 embedder or one that did not answer in time (a re-index after an upgrade keeps a
 CPU embedder busy), matches the records holding any word of the intent and
 ranks those holding more of them, and more often, first (#2838): an agent's
@@ -1362,8 +1364,8 @@ The portal lists every registered tool at `/portal/admin/tools`, by name, kind o
 
 | Tab | Purpose |
 | --- | --- |
-| Overview | What assistants are told (editable, see [overrides](#description-overrides) below), the arguments, the personas that may use the tool, and its kind and connection. |
-| Try it | Runs the tool for real, with a form made from its input schema or with JSON. **Run as** runs it with a persona's rights instead of your own. |
+| Overview | The description for assistants (editable, see [overrides](#description-overrides) below), the arguments, the personas that may use the tool, and its kind and connection. |
+| Try it | Runs the tool for real, with a form made from its input schema or with JSON. **Run as** runs it with a persona's permissions instead of your own. |
 | Activity | The calls of this tool from the audit log in a chosen time, why some failed, and the newest ones. |
 | Enrichment | Tools of a connected MCP server only: the [cross-enrichment](../cross-enrichment/overview.md) rules that add to its answers, each with a switch. |
 | Visibility | Hides the tool from assistants or shows it (see [`tools.deny`](#global-kill-switch-toolsdeny) below), and which personas may use it, with the rule that decides. |
@@ -1390,7 +1392,7 @@ Overrides are persisted as config entries with the key `tool.<name>.description`
 2. **File-config overrides** in `tools.description_overrides` of `platform.yaml`.
 3. **Database overrides** authored from the portal Tools page, stored in the `config_entries` table.
 
-The Overview tab says who changed the description and when, and compares it with the original. **Use the original** removes the database override; the file-config or built-in default takes over. The overrides are read on every `tools/list`, so a saved text counts from the next listing, on every replica, without a restart.
+The Overview tab says who changed the description and when, and compares it with the original. **Restore original…** removes the database override; the file-config or built-in default takes over. The overrides are read on every `tools/list`, so a saved text counts from the next listing, on every replica, without a restart.
 
 ### Global kill-switch (`tools.deny`)
 

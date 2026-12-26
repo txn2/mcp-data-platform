@@ -52,8 +52,8 @@ test("adds a person, a group and a guest in one Share", async ({ page }) => {
   await box.fill("lee@partner.example");
   await page.getByRole("option", { name: /lee@partner\.example/ }).click();
   await expect(dialog.locator("[data-slot=picker-chip]")).toHaveCount(3);
-  await expect(dialog.getByTestId("guest-note")).toContainText("lee@partner.example has no account here.");
-  await expect(dialog.getByRole("checkbox", { name: /Tell them/ })).toBeChecked();
+  await expect(dialog.getByTestId("guest-note")).toContainText("lee@partner.example does not have an account yet.");
+  await expect(dialog.getByRole("checkbox", { name: /Notify people/ })).toBeChecked();
 
   await dialog.getByRole("button", { name: "Share with 3" }).click();
   await expect(said(page)).toContainText("Shared with David Park and 2 others");
@@ -65,11 +65,11 @@ test("adds a person, a group and a guest in one Share", async ({ page }) => {
 
 test("changes a permission in place, removes access and undoes it", async ({ page }) => {
   const dialog = await openShare(page);
-  await dialog.getByRole("button", { name: "What Marcus Johnson can do: Can edit" }).click();
+  await dialog.getByRole("button", { name: "Role of Marcus Johnson: Can edit" }).click();
   await page.getByRole("menuitemradio", { name: /Can view/ }).click();
-  await expect(dialog.getByRole("button", { name: "What Marcus Johnson can do: Can view" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Role of Marcus Johnson: Can view" })).toBeVisible();
 
-  await dialog.getByRole("button", { name: /What Marcus Johnson can do/ }).click();
+  await dialog.getByRole("button", { name: /Role of Marcus Johnson/ }).click();
   await page.getByRole("menuitem", { name: "Remove access" }).click();
   await expect(said(page)).toContainText("Removed Marcus Johnson");
   const marcus = dialog.getByTestId("access-row").filter({ hasText: "Marcus Johnson" });
@@ -88,22 +88,22 @@ test("changes general access in place, keeping the one link's address", async ({
 
   await dialog.getByRole("button", { name: /^General access:/ }).click();
   await page.getByRole("menuitemradio", { name: /Anyone with the link/ }).click();
-  await answer(page, "Let anyone with the link open this?", "Turn on");
+  await answer(page, "Make this link public?", "Turn on");
   await expect(said(page)).toBeVisible();
-  await expect(dialog.getByTestId("link-settings")).toContainText("Link stops working");
+  await expect(dialog.getByTestId("link-settings")).toContainText("Link expires");
   await dialog.getByRole("button", { name: "Copy link" }).click();
   await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await clipboard(page)).toBe(first);
 
-  await dialog.getByRole("button", { name: "Add a notice on the shared page" }).click();
-  await dialog.getByLabel("Notice on the shared page").fill("Board only");
+  await dialog.getByRole("button", { name: "Add notice on shared page" }).click();
+  await dialog.getByLabel("Notice on shared page").fill("Board only");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByTestId("banner-text")).toHaveText("Board only");
 
   await dialog.getByRole("button", { name: /^General access:/ }).click();
   await page.getByRole("menuitemradio", { name: /Only people added/ }).click();
-  await answer(page, "Stop the link working?", "Stop the link");
-  await expect(dialog.getByTestId("general-sentence")).toHaveText("Copy link works only for the people and personas above.");
+  await answer(page, "Turn off this link?", "Turn off link");
+  await expect(dialog.getByTestId("general-sentence")).toHaveText("The copied link works only for the people and personas above.");
   await dialog.getByRole("button", { name: "Copy link" }).click();
   expect(await clipboard(page)).toMatch(/\/portal\/assets\/ast-001$/);
 });

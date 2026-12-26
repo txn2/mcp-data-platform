@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 const MARKS = {
   created: { word: "Created", icon: Plus },
   deleted: { word: "Deleted", icon: Trash2 },
-  original: { word: "Back to the original", icon: RotateCcw },
+  original: { word: "Reset to original", icon: RotateCcw },
 };
 
 /** What was done, with a sign beside what is more than a change. */

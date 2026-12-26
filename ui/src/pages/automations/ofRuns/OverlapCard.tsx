@@ -12,9 +12,9 @@ import type { One } from "../page/useOne";
 import { titleOf, whyNot } from "../words";
 
 const CHOICES: { value: Overlap; label: string; help: string }[] = [
-  { value: "off", label: "Both run at the same time", help: "Two runs that keep memory can disturb each other: only the first one can save it, and the other one fails at the end." },
-  { value: "refuse", label: "The new run is skipped", help: "It is in the list as “Skipped”. If a person starts it by hand, the portal refuses and names the run that is still going." },
-  { value: "queue", label: "The new run waits", help: "It starts when the other run has ended. Runs start in the order in which they were asked for." },
+  { value: "off", label: "Both run at the same time", help: "If the automation keeps memory, only the first run can save it and the other one fails at the end." },
+  { value: "refuse", label: "The new run is skipped", help: "It is in the list as “Skipped”. If a person starts it by hand, the portal refuses and names the run that is still active." },
+  { value: "queue", label: "The new run waits", help: "It starts when the other run has ended. Runs start in the order in which they were requested." },
 ];
 
 const chosen = (one: One): Overlap => one.full.contract.exclusive ?? "off";
@@ -43,7 +43,7 @@ export function OverlapSheet({ one, onClose }: { one: One; onClose: () => void }
   return (
     <Sheet
       open
-      title="If a run is still going when the next one starts"
+      title="If a run is still active when the next one starts"
       about={titleOf(one.row)}
       dirty={now !== was}
       busy={busy}
@@ -57,22 +57,22 @@ export function OverlapSheet({ one, onClose }: { one: One; onClose: () => void }
         value={now}
         onChange={(v) => setNow(v as Overlap)}
         options={CHOICES}
-        help="A planned run is always skipped while the run before it of the same schedule is still going."
+        help="A planned run is always skipped while the previous run of the same schedule is still active."
       />
     </Sheet>
   );
 }
 
 const planned: Record<Overlap, string> = {
-  off: "For planned runs of one schedule this is different: a planned run is always skipped while the one before it is still going.",
+  off: "For planned runs of one schedule this is different: a planned run is always skipped while the previous one is still active.",
   refuse: CHOICES[1]!.help,
-  queue: `${CHOICES[2]!.help} A planned run is still skipped while the one before it of the same schedule is going.`,
+  queue: `${CHOICES[2]!.help} A planned run is still skipped while the previous one of the same schedule is active.`,
 };
 
 export function OverlapCard({ one, onChange }: { one: One; onChange: () => void }) {
   const now = chosen(one);
   return (
-    <DocumentCard title="If a run is still going when the next one starts" tools={<Button type="button" variant="ghost" aria-label="Change what happens if a run is still going" onClick={onChange}>Change…</Button>}>
+    <DocumentCard title="If a run is still active when the next one starts" tools={<Button type="button" variant="ghost" aria-label="Change what happens if a run is still active" onClick={onChange}>Change…</Button>}>
       <p><b>{CHOICES.find((c) => c.value === now)!.label}.</b> {planned[now]}</p>
     </DocumentCard>
   );

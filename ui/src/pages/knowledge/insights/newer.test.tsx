@@ -35,7 +35,7 @@ it("approves the text that was read, and asks anew about a newer one", async () 
   await screen.findByRole("heading", { level: 1, name: /^Store 17 has no sales/ });
   correct("insight-2");
   fireEvent.click(await button("Approve"));
-  expect(await screen.findByText(/It was corrected while you were reading\. This is the new text\./)).toBeInTheDocument();
+  expect(await screen.findByText(/This insight was edited while you were viewing it\. The latest text is shown\./)).toBeInTheDocument();
   expect(await screen.findByRole("heading", { level: 1, name: /since May on Sundays too/ })).toBeInTheDocument();
   expect(status("insight-2")).toBe("waiting");
   // Nothing was sent by itself, and it is not the same decision again.
@@ -54,7 +54,7 @@ it("shows the new text in the form for a no, and keeps the reason", async () => 
   fireEvent.change(form.getByRole("textbox"), { target: { value: "It is open on Mondays since May." } });
   correct("insight-2");
   fireEvent.click(form.getByRole("button", { name: "Decline" }));
-  expect(await form.findByText(/It was corrected since you read it/)).toBeInTheDocument();
+  expect(await form.findByText(/This insight was edited\. Latest text:/)).toBeInTheDocument();
   expect(form.getByText(NEW)).toBeInTheDocument();
   expect(form.getByRole("textbox")).toHaveValue("It is open on Mondays since May.");
   expect(status("insight-2")).toBe("waiting");
@@ -73,7 +73,7 @@ it("decides about many as they were when they were chosen, and shows the ones th
   correct("insight-2");
   fireEvent.click(await button("Approve"));
   fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Approve 2 insights?" }).catch(() => screen.findByRole("dialog", { name: "Approve 2 insights?" }))).getByRole("button", { name: "Approve" }));
-  const question = within(await screen.findByRole("dialog", { name: "This insight was corrected since you read it" }).catch(() => screen.findByRole("alertdialog", { name: /corrected since you read it/ })));
+  const question = within(await screen.findByRole("dialog", { name: "This insight was edited since you opened it" }).catch(() => screen.findByRole("alertdialog", { name: /This insight was edited\. Latest text:/ })));
   expect(sent.find((s) => s.path.endsWith("/bulk"))?.body).toMatchObject({ action: "approve", versions: { "insight-2": read } });
   expect(question.getByText(NEW)).toBeInTheDocument();
   expect(status("insight-1")).toBe("approved");
@@ -89,7 +89,7 @@ it("says when somebody else decided meanwhile", async () => {
   await screen.findByRole("heading", { level: 1, name: /^Store 17 has no sales/ });
   undo.push(changeInsight("insight-2", { status: "declined", decision: { by: "lisa.chang@example.com", at: new Date().toISOString(), note: "It is open." } }));
   fireEvent.click(await button("Approve"));
-  await waitFor(() => expect(said()).toMatch(/Somebody decided about “Store 17.*” before you\. It is now: Declined/));
+  await waitFor(() => expect(said()).toMatch(/Someone else already decided on “Store 17.*”\. Status: Declined/));
   expect(status("insight-2")).toBe("declined");
 });
 
@@ -99,5 +99,5 @@ it("says when another note replaced it meanwhile, and names no decision", async 
   await screen.findByRole("heading", { level: 1, name: /^Store 17 has no sales/ });
   undo.push(changeInsight("insight-2", { status: "outdated", replaced_by: { reference: "mcp:insight:insight-1", kind: "insight", name: "Store 17 is closed on Sundays" } }));
   fireEvent.click(await button("Approve"));
-  await waitFor(() => expect(said()).toMatch(/^Another note replaced “Store 17.*” before you decided: “Store 17 is closed on Sundays”$/));
+  await waitFor(() => expect(said()).toMatch(/^“Store 17.*” was replaced before you decided: “Store 17 is closed on Sundays”$/));
 });

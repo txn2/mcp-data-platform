@@ -11,10 +11,10 @@ export function SignedOutQuestion({ open, typed, onSignIn }: { open: boolean; ty
       open={open}
       // There is nothing to go back to without signing in.
       onClose={() => {}}
-      title="You were signed out"
+      title="Your session has expired"
       footer={<Button type="button" busy={going && !typed && "Opening…"} onClick={typed ? onSignIn : go}>Sign in</Button>}
     >
-      <p>A sign-in ends after some hours. {typed ? "What you typed is kept while this page stays open." : "After signing in you are back on this page."}</p>
+      <p>Sign in again to continue. {typed ? "Your changes are kept while this page stays open." : "You will return to this page."}</p>
     </Sheet>
   );
 }

@@ -27,20 +27,20 @@ export const ownSettingsHandlers = [
   http.post(`${BASE}/api-keys`, async ({ request }) => {
     const { name, expires_in } = (await request.json()) as { name: string; expires_in?: string };
     if (mockOwn.keys.some((k) => k.name.toLowerCase() === name.toLowerCase())) return refused(409, `you already have a key named "${name}"`);
-    if (mockOwn.keys.length >= MOST) return refused(409, "you already hold 25 API keys, which is the most one account may hold. Revoke one to issue another.");
+    if (mockOwn.keys.length >= MOST) return refused(409, "you already have 25 API keys, which is the limit. Revoke one to create another.");
     const expires_at = expires_in && new Date(Date.now() + parseInt(expires_in, 10) * HOUR_MS).toISOString();
     const made = { name, roles: ["admin"], ...(expires_at && { expires_at }) };
     mockOwn.keys = [{ ...made, set_in: "portal", made_at: new Date().toISOString() }, ...mockOwn.keys];
     return HttpResponse.json({ ...made, key: "example0000only0000not0000a0000real0000key0000000000000000000000", warning: "Store this key securely. It will not be shown again." }, { status: 201 });
   }),
   http.post(`${BASE}/api-keys/:name/confirm`, ({ params }) => {
-    if (!mockOwn.keys.some((k) => k.name === params.name)) return refused(404, "This key does not exist.");
+    if (!mockOwn.keys.some((k) => k.name === params.name)) return refused(404, "This key was not found.");
     mockOwn.keys = mockOwn.keys.map((k) => (k.name === params.name ? { ...k, unconfirmed: undefined } : k));
     return HttpResponse.json({ status: "confirmed" });
   }),
   http.delete(`${BASE}/api-keys/:name`, ({ params }) => {
     const left = mockOwn.keys.filter((k) => k.name !== params.name);
-    if (left.length === mockOwn.keys.length) return refused(404, "This key does not exist.");
+    if (left.length === mockOwn.keys.length) return refused(404, "This key was not found.");
     mockOwn.keys = left;
     return HttpResponse.json({ status: "deleted" });
   }),
@@ -59,6 +59,6 @@ export const ownSettingsHandlers = [
   }),
   http.post(`${BASE}/mailbox-passwords/:name/try`, () =>
     HttpResponse.json(tried.includes("wrong")
-      ? { works: false, outcome: "refused", message: "The mailbox did not accept the password. Check it and enter it again." }
-      : { works: true, outcome: "works", message: "The password works." })),
+      ? { works: false, outcome: "refused", message: "The mailbox rejected the password. Check it and try again." }
+      : { works: true, outcome: "works", message: "Password saved" })),
 ];

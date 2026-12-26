@@ -33,7 +33,7 @@ function Differs({ one, code, asked }: { one: One; code: Code; asked: Extract<As
     >
       <p>The new code was run with the data of the last runs. Compared with version {sayCount(asked.base)}:</p>
       <Differences list={asked.differences} />
-      <TextAreaField label="What will it do differently?" required missing="Write what changes." help={`People see this text under “What changed”. ${sayRights(one)}`} max={SUMMARY_MAX} rows={3} value={said} onChange={setSaid} />
+      <TextAreaField label="What changes?" required missing="Describe the change." help={`People see this text under “What changed”. ${sayRights(one)}`} max={SUMMARY_MAX} rows={3} value={said} onChange={setSaid} />
     </Sheet>
   );
 }

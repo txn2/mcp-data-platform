@@ -93,7 +93,7 @@ export function useUseAgain(state: ListState) {
   return useMutation({
     mutationFn: async ({ key, value, now, version, said }: UseAgain) => {
       const { version: made } = await writeText(key, value, version);
-      return { change: await readOne(made, state).catch(() => undefined), said, undo: () => (now === undefined ? restoreOriginal(key, made) : writeText(key, now, made)) };
+      return { change: made ? await readOne(made, state).catch(() => undefined) : undefined, said, undo: () => (now === undefined ? restoreOriginal(key, made) : writeText(key, now, made)) };
     },
     onSuccess: ({ said, undo }) => {
       toastWithUndo(said, undo, () => void refresh());

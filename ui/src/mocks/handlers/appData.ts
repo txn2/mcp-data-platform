@@ -106,7 +106,7 @@ export const appDataHandlers = [
   http.post(`${ENV}/sign-in/test`, forApp("admin", async (app, request) => {
     const { issuer, client_secret = "", typed_secret = "" } = (await request.json()) as Partial<SignInService> & { typed_secret?: string };
     const saved = app.application.environments.some((e) => appData.services[place(app, e.name)]?.issuer === issuer);
-    if (!typed_secret && !saved) return HttpResponse.json({ outcome: "not_saved", detail: "A stored secret is sent only to a sign-in service that is saved for this application. Save the settings first, or type the secret to test it." });
+    if (!typed_secret && !saved) return HttpResponse.json({ outcome: "not_saved", detail: "A stored secret can be tested only after the settings have been saved. Save the settings first or enter the secret." });
     return HttpResponse.json((typed_secret || client_secret).startsWith("partner") ? { outcome: "refused", detail: "The sign-in service refused the client secret." } : { outcome: "works" });
   })),
   http.put(`${ENV}/identity`, forApp("owner", async (app, request, { env }) => {

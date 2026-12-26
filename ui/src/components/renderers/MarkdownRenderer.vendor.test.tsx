@@ -9,8 +9,8 @@ describe("MarkdownRenderer vendor mode (#2880)", () => {
     const { container } = render(<MarkdownRenderer content={body} vendor />);
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("docs.vendor.example/flow.png")).toBeInTheDocument();
-    expect(screen.getByText(/A diagram on this page is not drawn here/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "See what it says" }));
+    expect(screen.getByText(/This diagram is not displayed here\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show source" }));
     expect(screen.getByText(/flowchart LR/)).toBeInTheDocument();
   });
 

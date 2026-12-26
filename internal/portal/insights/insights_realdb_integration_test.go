@@ -164,6 +164,8 @@ func TestLists_RealDB(t *testing.T) {
 	require.NoError(t, s.store.UpdateStatus(t.Context(), "new", knowledge.StatusApproved, "lena@example.com", ""))
 
 	var page insights.Page
+	require.Equal(t, http.StatusOK, s.get("Priya", "/list?of=mine", &page))
+	assert.Equal(t, []string{"old"}, ids(page), "capitals in the address make no other person (#3617)")
 	require.Equal(t, http.StatusOK, s.get("lena", "/list?of=review", &page))
 	assert.Equal(t, []string{"old", "mid", "pay"}, ids(page), "the longest wait first")
 	assert.Equal(t, 3, page.Waiting.Count)
@@ -246,11 +248,11 @@ func TestCorrect_RealDB(t *testing.T) {
 	require.Equal(t, http.StatusOK, s.get("priya", "/i1", &before))
 
 	for body, says := range map[string]string{
-		`{"text":" "}`: "Write what is true.", `{"text":"Too short"}`: "Write at least 10 characters, so that others understand it later.",
-		`{"text":"` + strings.Repeat("ä", 4001) + `"}`: "What is true can have at most 4,000 characters.",
+		`{"text":" "}`: "Enter the insight.", `{"text":"Too short"}`: "Enter at least 10 characters.",
+		`{"text":"` + strings.Repeat("ä", 4001) + `"}`: "The insight can have up to 4,000 characters.",
 		`{"kind":"rumor"}`:              "The kind must be correction, business_context, data_quality, usage_guidance, relationship, enhancement or general.",
-		`{"tables":["` + secret + `"]}`: secret + " is not in the catalog, or not for you.",
-		`{"tables":["mcp:dataset:(trino,warehouse,hive.sales.nothing)"]}`: "mcp:dataset:(trino,warehouse,hive.sales.nothing) is not in the catalog, or not for you.",
+		`{"tables":["` + secret + `"]}`: secret + " is not in the catalog or you do not have access to it.",
+		`{"tables":["mcp:dataset:(trino,warehouse,hive.sales.nothing)"]}`: "mcp:dataset:(trino,warehouse,hive.sales.nothing) is not in the catalog or you do not have access to it.",
 	} {
 		var p problem
 		assert.Equal(t, http.StatusBadRequest, s.send("priya", http.MethodPut, base+"/i1", "", body, &p))
@@ -287,7 +289,7 @@ func TestDeclineCorrectAndSendAgain_RealDB(t *testing.T) {
 	s.found("i2", "jordan", "Store 17 is closed on Mondays.", "2 days")
 	var p problem
 	assert.Equal(t, http.StatusBadRequest, s.send("lena", http.MethodPost, base+"/i1/decision", "", `{"decision":"decline","note":" "}`, &p))
-	assert.Equal(t, "Say why. The person who found it reads this.", p.Detail)
+	assert.Equal(t, "Enter a reason. It is shown to the author.", p.Detail)
 	assert.Equal(t, http.StatusForbidden, s.send("priya", http.MethodPost, base+"/i1/decision", "", `{"decision":"approve"}`, nil))
 
 	var one item
@@ -303,7 +305,7 @@ func TestDeclineCorrectAndSendAgain_RealDB(t *testing.T) {
 	assert.True(t, one.May.Correct)
 	assert.False(t, one.May.TakeBack)
 	assert.Equal(t, http.StatusBadRequest, s.send("priya", http.MethodPut, base+"/i1", "", `{"text":"The load is done by 5 AM."}`, &p))
-	assert.Equal(t, "Nothing is different from what was declined. Change what the reviewer asked for.", p.Detail)
+	assert.Equal(t, "The text is the same as the declined version. Make the changes the reviewer asked for.", p.Detail)
 
 	one = item{}
 	require.Equal(t, http.StatusOK, s.send("priya", http.MethodPut, base+"/i1", "", `{"text":"The load is done by 5 AM, on Mondays by 9."}`, &one))
@@ -364,7 +366,7 @@ func TestBulk_RealDB(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, s.send("priya", http.MethodPost, base+"/bulk", "", `{"action":"approve","ids":["a"]}`, nil))
 	require.Equal(t, http.StatusOK, s.send("lena", http.MethodPost, base+"/bulk", "", `{"action":"decline","ids":["a","b","c","none"],"args":{"reason":"It was true last year."}}`, &out))
 	assert.Equal(t, []string{"a", "b"}, out.Applied)
-	assert.Equal(t, []bulkroute.Skipped{{ID: "c", Reason: "It is declined already."}, {ID: "none", Reason: bulkroute.ReasonHidden}}, out.Skipped)
+	assert.Equal(t, []bulkroute.Skipped{{ID: "c", Reason: "It is already declined."}, {ID: "none", Reason: bulkroute.ReasonHidden}}, out.Skipped)
 	assert.Len(t, s.told, 2)
 	require.Equal(t, http.StatusOK, s.send("lena", http.MethodPost, "/api/v1/portal/undo/"+out.Undo.ID, "", "", nil))
 	var page insights.Page
@@ -496,7 +498,7 @@ func TestBulkDecidesOnWhatWasRead_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"a"}, out.Applied)
 	require.Len(t, out.Skipped, 1)
 	assert.Equal(t, "b", out.Skipped[0].ID)
-	assert.Contains(t, out.Skipped[0].Reason, "since you read it.")
+	assert.Contains(t, out.Skipped[0].Reason, "since you opened it.")
 
 	var refused problem
 	assert.Equal(t, http.StatusConflict, s.send("lena", http.MethodPost, base+"/b/decision", versions["b"], `{"decision":"approve"}`, &refused))

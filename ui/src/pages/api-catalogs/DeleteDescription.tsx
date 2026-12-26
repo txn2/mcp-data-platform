@@ -12,7 +12,7 @@ export function DeleteDescription({ catalog, description: d, onClose, onDeleted 
   const used = useDescriptionUses(catalog.id, d.name);
   const users = catalog.connections;
   const run = async () => {
-    await remove.mutateAsync(d.name).catch((e: Error) => { throw new Error(`The API description was not deleted: ${e.message}`); });
+    await remove.mutateAsync(d.name).catch((e: Error) => { throw new Error(`The API description could not be deleted: ${e.message}`); });
     toast({ text: `${nameInTitle(d.title, "description")} was deleted` });
     onDeleted();
   };
@@ -24,11 +24,11 @@ export function DeleteDescription({ catalog, description: d, onClose, onDeleted 
       name={d.title}
       description={
         <>
-          <p>{users.length ? `${sayNames(users.map((c) => c.name))} ${users.length === 1 ? "loses" : "lose"} ${plural(d.operations, "operation")} at once.` : "No connection uses this catalog."}</p>
+          <p>{users.length ? `${sayNames(users.map((c) => c.name))} ${users.length === 1 ? "loses" : "lose"} ${plural(d.operations, "operation")} immediately.` : "No connection uses this catalog."}</p>
           {users.length > 0 && (
             <div className="mt-2">
-              <Loaded from={used} what="What uses its operations">
-                {({ data }) => <p>{data.length ? `${sayUsers(data, true)} ${uses(data.length)} some of them and will fail.` : "Nothing in this portal uses them."}</p>}
+              <Loaded from={used} what="The list of items that use its operations">
+                {({ data }) => <p>{data.length ? `${sayUsers(data, true)} ${uses(data.length)} some of them and will fail.` : "Its operations are not used in this portal."}</p>}
               </Loaded>
             </div>
           )}
@@ -36,7 +36,7 @@ export function DeleteDescription({ catalog, description: d, onClose, onDeleted 
         </>
       }
       confirmLabel="Delete"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={run}
     />

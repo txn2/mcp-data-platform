@@ -17,7 +17,7 @@ func TestWhatAWaitingRunCameTo(t *testing.T) {
 		StatusApproved:  {true, "was approved, and another run sent it"},
 		StatusDeclined:  {true, "was declined. None of it was sent"},
 		StatusWithdrawn: {true, "was withdrawn. None of it was sent"},
-		StatusExpired:   {true, "Nobody decided"},
+		StatusExpired:   {true, "The run was not approved in time. Nothing it planned was sent."},
 	} {
 		assert.Equal(t, want.answered, AnsweredStatus(status), status)
 		assert.Contains(t, AnsweredText(status, nil), want.text)
@@ -31,11 +31,11 @@ func TestWhatAWaitingRunCameTo(t *testing.T) {
 func TestWhatARunWaitedForAVersionCameTo(t *testing.T) {
 	files := []File{{Name: "regions.csv", Version: 2, Approved: true}, {Name: "locations.csv", Version: 7}}
 	for status, want := range map[string]string{
-		StatusWaiting:   "The run needs version 7 of locations.csv approved, and is waiting for it. It wrote nothing.",
-		StatusApproved:  "The run waited for version 7 of locations.csv, which was approved, and another run started in its place.",
-		StatusDeclined:  "The run waited for version 7 of locations.csv, which was declined. It wrote nothing.",
-		StatusWithdrawn: "The request the run waited on, for version 7 of locations.csv, was withdrawn. It wrote nothing.",
-		StatusExpired:   "Nobody decided version 7 of locations.csv in time. The run wrote nothing.",
+		StatusWaiting:   "The run is waiting for approval of version 7 of locations.csv. No changes were made.",
+		StatusApproved:  "A new run was started after version 7 of locations.csv was approved.",
+		StatusDeclined:  "The approval request for version 7 of locations.csv was declined. No changes were made.",
+		StatusWithdrawn: "The approval request for version 7 of locations.csv was withdrawn. No changes were made.",
+		StatusExpired:   "The approval request for version 7 of locations.csv expired. No changes were made.",
 	} {
 		assert.Equal(t, want, AnsweredText(status, files), status)
 	}

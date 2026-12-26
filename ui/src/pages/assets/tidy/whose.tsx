@@ -24,10 +24,10 @@ export function WhoseSwitch({ admin, everyone, onEveryone }: ReturnType<typeof u
   if (!admin) return null;
   return (
     <SegmentedControl
-      label="Whose"
+      label="Filter by owner"
       value={everyone ? "all" : "mine"}
       onChange={(v) => onEveryone(v === "all")}
-      options={[{ value: "mine", label: "Mine", text: "Mine" }, { value: "all", label: "Everyone’s", text: "Everyone’s" }]}
+      options={[{ value: "mine", label: "Mine", text: "Mine" }, { value: "all", label: "All", text: "All" }]}
     />
   );
 }

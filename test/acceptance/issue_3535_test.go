@@ -25,7 +25,7 @@ func TestIssue3535_SomeoneWithoutAccessAsksForIt(t *testing.T) {
 
 	refused := onHost(t, host, http.MethodGet, "/plans", browser, "")
 	oneCard(t, "the refusal", refused.body)
-	if refused.status != http.StatusForbidden || !strings.Contains(refused.body, "You cannot open this site") || !strings.Contains(refused.body, emailKCAnalyst) {
+	if refused.status != http.StatusForbidden || !strings.Contains(refused.body, "You do not have access to this site") || !strings.Contains(refused.body, emailKCAnalyst) {
 		t.Fatalf("someone without access: %d\n%.900s", refused.status, refused.body)
 	}
 	if strings.Contains(refused.body, devOwnerEmail) || strings.Contains(refused.body, marker2604) {
@@ -39,10 +39,10 @@ func TestIssue3535_SomeoneWithoutAccessAsksForIt(t *testing.T) {
 	if at := sent.header.Get("Location"); at != "" {
 		sent = onHost(t, host, http.MethodGet, at, browser, "")
 	}
-	if !strings.Contains(sent.body, "Your request was sent") && !strings.Contains(sent.body, "You have asked for access") {
+	if !strings.Contains(sent.body, "Request sent") && !strings.Contains(sent.body, "Your request is pending") {
 		t.Fatalf("asking: %d\n%.900s", sent.status, sent.body)
 	}
-	if again := onHost(t, host, http.MethodGet, "/plans", browser, ""); !strings.Contains(again.body, "You have asked for access") {
+	if again := onHost(t, host, http.MethodGet, "/plans", browser, ""); !strings.Contains(again.body, "Your request is pending") {
 		t.Errorf("opened again: %d\n%.900s", again.status, again.body)
 	}
 
@@ -66,13 +66,13 @@ func TestIssue3535_AClosedSiteSaysUntilWhen(t *testing.T) {
 		return r, r.status == http.StatusServiceUnavailable
 	})
 	oneCard(t, "the closed site", shut.body)
-	says3532(t, "the closed site", shut.body, s.name+" is closed for now", "We are moving &lt;b&gt;shelves&lt;/b&gt;", "Expected back tomorrow at 12:00 PM")
+	says3532(t, "the closed site", shut.body, s.name+" is temporarily offline", "We are moving &lt;b&gt;shelves&lt;/b&gt;", "Expected back tomorrow at 12:00 PM")
 }
 
 func TestIssue3535_AnAddressWithoutASite(t *testing.T) {
 	r := onHost(t, "acc3535-nothing."+pagesDomain2517, http.MethodGet, "/", map[string]string{"Accept": "text/html"}, "")
 	oneCard(t, "no site", r.body)
-	if r.status != http.StatusNotFound || !strings.Contains(r.body, "There is no site here") {
+	if r.status != http.StatusNotFound || !strings.Contains(r.body, "Site not found") {
 		t.Errorf("an address without a site: %d\n%.600s", r.status, r.body)
 	}
 }

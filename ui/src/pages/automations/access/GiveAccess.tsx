@@ -69,14 +69,14 @@ export function GiveAccess({ one, grants, onClose }: { one: One; grants: Grant[]
       busy={busy}
       onClose={onClose}
       onSubmit={send}
-      failure={work.isError && <Note tone="error" title="Nobody was given access">{whyNot(work.error)}</Note>}
+      failure={work.isError && <Note tone="error" title="Access could not be given">{whyNot(work.error)}</Note>}
       footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Saving…"}>{n > 1 ? `Give access to ${sayCount(n)}` : "Give access"}</Button></>}
     >
       <p>They can run it, and they see everything about the runs that they started. They cannot change it. Each run works with the access of the person who last saved the automation, not with theirs.</p>
       <PickManyField
         label="Persona, API key or role"
         required
-        missing="Choose who gets access."
+        missing="Select who gets access."
         help="A persona is set up in this portal. A role comes from your sign-in system. An API key is for a program."
         source={source}
         max={MOST}

@@ -31,7 +31,7 @@ function MediaFrame({ contentUrl, fileName, sizeBytes, kind }: MediaRendererProp
   return (
     <ViewerFrame still name={name} download={<DownloadLink url={contentUrl} name={fileName} short />} foot={sizeBytes ? <span>{formatBytes(sizeBytes)}</span> : undefined} bodyClass="grid place-items-center p-4">
       {failed ? (
-        <ViewerSays error title="This browser cannot play it">The file is fine. Another browser, or a player on your computer, may open it.</ViewerSays>
+        <ViewerSays error title="This browser cannot play the file">Download the file, or try another browser.</ViewerSays>
       ) : kind === "audio" ? (
         <audio {...player} className="w-full max-w-160"><track kind="captions" /></audio>
       ) : (

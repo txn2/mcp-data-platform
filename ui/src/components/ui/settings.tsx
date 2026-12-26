@@ -121,7 +121,7 @@ export function SettingsPage({ groups, current, onGo, children }: SettingsPagePr
     <SettingsContext.Provider value={setSection}>
       <div data-slot="settings-page" className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6">
         {narrow && <AllSettings ref={button} open={open} troubled={troubledIn(groups)} onPress={() => setOpen(!open)} />}
-        {(!narrow || open) && <Sections ref={list} groups={groups} current={current} unsaved={Boolean(section?.unsaved)} counts={!narrow} onGo={go} onClose={close} />}
+        {(!narrow || open) && <Sections ref={list} groups={groups} current={current} unsaved={Boolean(section?.unsaved)} onGo={go} onClose={close} />}
         {/* Kept while the list covers it on a phone: what was typed stays. */}
         <div ref={box} hidden={narrow && open} className="min-w-0">
           {way && <Note title={way.label} className="mb-4">{way.way}</Note>}
@@ -136,7 +136,7 @@ function AllSettings({ ref, open, troubled, onPress }: { ref: React.Ref<HTMLButt
   return (
     <Button ref={ref} type="button" variant="outline" className="w-full justify-between" aria-expanded={open} onClick={onPress}>
       <span>
-        {open ? "Close the list" : "All settings"}
+        {open ? "Close list" : "All settings"}
         {!open && troubled > 0 && <Warned className="ml-2">{troubled} {troubled === 1 ? "needs" : "need"} attention</Warned>}
       </span>
       {open ? <X aria-hidden /> : <List aria-hidden />}
@@ -148,8 +148,6 @@ interface SectionsProps {
   groups: SettingsGroupOf[];
   current: string;
   unsaved: boolean;
-  /** Says how many sections need attention. On a phone the button above has said it. */
-  counts: boolean;
   onGo: (item: SettingsItem, setting?: SearchedSetting) => void;
   onClose: () => void;
 }
@@ -161,9 +159,8 @@ function step(e: React.KeyboardEvent<HTMLElement>, by: number) {
   e.preventDefault();
 }
 
-function Sections({ ref, groups, current, unsaved, counts, onGo, onClose }: SectionsProps & { ref: React.Ref<HTMLDivElement> }) {
+function Sections({ ref, groups, current, unsaved, onGo, onClose }: SectionsProps & { ref: React.Ref<HTMLDivElement> }) {
   const [text, setText] = React.useState("");
-  const troubled = troubledIn(groups);
   const found = text.trim() ? findSettings(groups, text) : null;
   const pick = (f: FoundSetting) => {
     setText("");
@@ -179,10 +176,9 @@ function Sections({ ref, groups, current, unsaved, counts, onGo, onClose }: Sect
   };
   return (
     <nav ref={ref} aria-label="Settings" onKeyDown={keys} className="flex min-w-0 flex-col gap-2 md:sticky md:top-0 md:max-h-[calc(100dvh-9.5rem)] md:rounded-lg md:border md:bg-card md:p-2">
-      <SearchInput type="search" aria-label="Find a setting" placeholder="Find a setting" value={text} onChange={(e) => setText(e.target.value)} />
+      <SearchInput type="search" aria-label="Search settings" placeholder="Search settings" value={text} onChange={(e) => setText(e.target.value)} />
       {/* The list scrolls by itself, so that the search never covers a section. */}
       <div data-scrolls className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-2 md:overflow-y-auto">
-        {!found && counts && troubled > 1 && <Warned className="px-2 text-xs">{troubled} sections need attention</Warned>}
         {found ? <Found found={found} text={text} onPick={pick} onAll={() => setText("")} /> : groups.map((g) => (
           <div key={g.title} role="group" aria-label={g.title}>
             <div className="px-2 py-1 text-xs text-muted-foreground">{g.title}</div>
@@ -194,17 +190,17 @@ function Sections({ ref, groups, current, unsaved, counts, onGo, onClose }: Sect
   );
 }
 
-const ROW = "h-auto min-h-control w-full flex-col items-start justify-center gap-0 px-2 py-1 text-left font-normal whitespace-normal md:min-h-7.5";
+const ROW = "relative h-auto min-h-control w-full flex-col items-start justify-center gap-0 px-2 py-1 text-left font-normal whitespace-normal md:min-h-7.5";
 
 function Row({ item, here, unsaved, onGo }: { item: SettingsItem; here: boolean; unsaved: boolean; onGo: () => void }) {
   return (
-    <Button type="button" role="link" variant="ghost" data-section aria-current={here ? "page" : undefined} onClick={onGo} className={cn(ROW, here && "bg-selected font-medium hover:bg-selected")}>
+    <Button type="button" role="link" variant="ghost" data-section aria-current={here ? "page" : undefined} onClick={onGo} title={item.trouble} className={cn(ROW, item.trouble && "pr-7", here && "bg-selected font-medium hover:bg-selected")}>
       <span className="wrap-anywhere">
         {item.label}
         {item.elsewhere && <ArrowUpRight aria-hidden className="ml-1 inline size-3.5" />}
         {unsaved && <span className="ml-1.5 text-xs font-normal text-muted-foreground">not saved</span>}
       </span>
-      {item.trouble && <Warned className="text-xs font-normal">{item.trouble}</Warned>}
+      {item.trouble && <><TriangleAlert aria-hidden className="absolute top-1/2 right-2 size-3.5! -translate-y-1/2 text-warn" /><span className="sr-only">, {item.trouble}</span></>}
     </Button>
   );
 }
@@ -213,7 +209,7 @@ function Found({ found, text, onPick, onAll }: { found: FoundSetting[]; text: st
   return (
     <div>
       <div role="status" className="px-2 py-1 text-xs text-muted-foreground wrap-anywhere">
-        {found.length ? `${plural(found.length, "setting", "settings")} found` : `Nothing is called “${text.trim().slice(0, 60)}”.`}
+        {found.length ? `${plural(found.length, "setting", "settings")} found` : `No settings match “${text.trim().slice(0, 60)}”.`}
       </div>
       {found.length === 0 && <Button type="button" variant="link" className="px-2" onClick={onAll}>Show all</Button>}
       {found.map((f) => (

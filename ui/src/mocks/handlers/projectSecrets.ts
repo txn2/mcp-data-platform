@@ -16,8 +16,8 @@ const PORTAL = "/api/v1/portal";
 /** USED is the secrets each linked item brings, by the item. */
 const USED: Record<string, { name: string; reason: ProjectSecretReason }[]> = {
   "application:booking": [
-    { name: "app/booking/payments-key", reason: { why: "stored", text: "Stored by application booking", application: "booking" } },
-    { name: "billing_api_key", reason: { why: "variable", text: "Named by BILLING_KEY in booking/prod", application: "booking", variable: "BILLING_KEY", environment: "prod" } },
+    { name: "app/booking/payments-key", reason: { why: "stored", text: "Stored by the application booking", application: "booking" } },
+    { name: "billing_api_key", reason: { why: "variable", text: "Used as BILLING_KEY in booking/prod", application: "booking", variable: "BILLING_KEY", environment: "prod" } },
     { name: "portal_password", reason: { why: "sign_in", text: "Client secret of the sign-in for booking/prod", application: "booking", environment: "prod" } },
   ],
   "connection:warehouse": [{ name: "reporting_service_account", reason: { why: "sent", text: "Sent by connection warehouse", connection: "warehouse" } }],

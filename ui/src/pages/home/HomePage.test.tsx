@@ -44,9 +44,9 @@ const row = async (region: string, name: RegExp) => within(await part(region)).f
 it("lists five things that wait, says why, and opens each where it is answered", async () => {
   open();
   const calls = await row("Waiting for you", /Allow 5 more “addSubscribers” calls/);
-  await waitFor(() => expect(calls).toHaveTextContent("Approval · Jennifer Martinez asks you to approve it"));
+  await waitFor(() => expect(calls).toHaveTextContent("Approval · Jennifer Martinez requests your approval"));
   expect(calls).toHaveAttribute("href", expect.stringMatching(/\/approvals\/apr_call_subscribers$/));
-  const access = await row("Waiting for you", /wants to change it/);
+  const access = await row("Waiting for you", /wants to edit it/);
   expect(access).toHaveAttribute("href", expect.stringMatching(/\/feedback\?open=access_request-ar-1#waiting$/));
   expect(within(await part("Waiting for you")).getAllByRole("listitem")).toHaveLength(5);
   fireEvent.click(within(await part("Waiting for you")).getByRole("link", { name: /more in your Inbox$/ }));
@@ -55,12 +55,12 @@ it("lists five things that wait, says why, and opens each where it is answered",
 
 it("says whose an item is, and leads back to it", async () => {
   open();
-  expect(await row("Opened last", /Q4 Revenue Dashboard/)).toHaveTextContent(/Yours · changed/);
-  await waitFor(async () => expect(await row("Opened last", /Sales Pipeline Chart/)).toHaveTextContent("Lisa Chang"));
-  expect(await row("Opened last", /Q4 Performance Review/)).toHaveTextContent(/Yours · \d+ assets/);
-  expect(await row("Opened last", /a view of Assets/)).toHaveAttribute("href", expect.stringContaining("/views/"));
-  expect(await row("My drafts", /6 more in Assets, drafts/)).toHaveAttribute("href", expect.stringContaining("f.scope=mine&f.status=draft"));
-  fireEvent.click(await row("My drafts", /Sales Pipeline Chart/));
+  expect(await row("Recently opened", /Q4 Revenue Dashboard/)).toHaveTextContent(/Yours · changed/);
+  await waitFor(async () => expect(await row("Recently opened", /Sales Pipeline Chart/)).toHaveTextContent("Lisa Chang"));
+  expect(await row("Recently opened", /Q4 Performance Review/)).toHaveTextContent(/Yours · \d+ assets/);
+  expect(await row("Recently opened", /a view of Assets/)).toHaveAttribute("href", expect.stringContaining("/views/"));
+  expect(await row("Drafts", /6 more drafts/)).toHaveAttribute("href", expect.stringContaining("f.scope=mine&f.status=draft"));
+  fireEvent.click(await row("Drafts", /Sales Pipeline Chart/));
   expect(window.location.pathname).toMatch(/\/assets\/ast-002$/);
 });
 
@@ -81,8 +81,8 @@ it("opens a shared site in a new tab, and says what is wrong with one that does 
   expect(link).toHaveAttribute("href", "https://stores.example.com/");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
   const region = await part("Sites shared with you");
-  await waitFor(() => expect(region).toHaveTextContent("Ask Lisa Chang when it is back."));
-  expect(region).toHaveTextContent("It has no address yet. The owner is setting it up.");
+  await waitFor(() => expect(region).toHaveTextContent("Contact Lisa Chang for details."));
+  expect(region).toHaveTextContent("The owner is still setting up this site.");
   // An address that is no website is never a link.
   expect(within(region).getAllByRole("link")).toHaveLength(1);
 });
@@ -92,8 +92,8 @@ it("keeps the other parts when one does not load, and tries that one again", asy
   open(http.get(`${API}/favorites`, () => (broken ? HttpResponse.json({ detail: "x" }, { status: 500 }) : undefined)));
   const favorites = await part("Favorites");
   expect(await within(favorites).findByText("Favorites could not be loaded")).toBeInTheDocument();
-  expect(favorites).toHaveTextContent("Your stars are not lost.");
-  expect(await row("Opened last", /Q4 Revenue Dashboard/)).toBeInTheDocument();
+  expect(favorites).toHaveTextContent("Try again in a moment.");
+  expect(await row("Recently opened", /Q4 Revenue Dashboard/)).toBeInTheDocument();
   broken = false;
   fireEvent.click(within(favorites).getByRole("button", { name: "Try again" }));
   expect(within(favorites).getByRole("heading")).toHaveFocus();
@@ -102,26 +102,26 @@ it("keeps the other parts when one does not load, and tries that one again", asy
 
 it("says when some of what waits could not be read", async () => {
   open(http.get(`${API}/waiting`, () => HttpResponse.json({ data: [], total: 0, kinds: {}, unavailable: ["feedback", "mention", "insight"] })));
-  expect(await screen.findByText("Feedback, Mentions and Insights did not load. Your Inbox may show more.")).toBeInTheDocument();
-  expect(screen.queryByText("Nothing waits for you.")).toBeNull();
+  expect(await screen.findByText("Feedback, Mentions and Insights could not be loaded. Open your Inbox to see everything.")).toBeInTheDocument();
+  expect(screen.queryByText("Nothing is waiting for you.")).toBeNull();
 });
 
 it("offers a first step to somebody who has nothing here", async () => {
   open(...none);
-  fireEvent.click(await screen.findByRole("button", { name: "Look at Assets" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Go to Assets" }));
   expect(window.location.pathname).toMatch(/\/assets$/);
 });
 
 it("says what each empty part is for", async () => {
   open(...none.slice(0, 1), ...none.slice(3));
-  expect(await screen.findByText("Nothing waits for you.")).toBeInTheDocument();
-  expect(await screen.findByText("No drafts. A draft is an asset you have not finished.")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing is waiting for you.")).toBeInTheDocument();
+  expect(await screen.findByText("No drafts. Assets you mark as a draft appear here.")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Sites shared with you" })).toBeNull();
 });
 
 it("tells a guest that nothing is shared, and asks for no drafts", async () => {
   useAuthStore.setState({ user: { user_id: "u", email: "guest@example.org", roles: [], is_admin: false, portal: { assets: "shared", external: true } } });
   const sent = open(...none);
-  expect(await screen.findByText("Nothing is shared with you just now")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing has been shared with you")).toBeInTheDocument();
   expect(sent.some((s) => s.path.includes("/assets/list"))).toBe(false);
 });

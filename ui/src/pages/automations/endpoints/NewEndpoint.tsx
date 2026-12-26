@@ -13,7 +13,7 @@ import { METHODS, slugOf } from "./endpointWords";
 import { AddressField, AnsweringField, BotCheckField, CallersField } from "./fields";
 
 const WAYS: { value: Access; label: string; help: string }[] = [
-  { value: "authenticated", label: "Personas and API keys that you choose", help: "A person must be signed in. A system sends an API key." },
+  { value: "authenticated", label: "Selected personas and API keys", help: "A person must be signed in. A system sends an API key." },
   { value: "bot_check", label: "Anyone, after a bot check", help: "For forms and websites. The check keeps out most automatic programs." },
   { value: "public", label: "Anyone, without a check", help: "Everyone who knows the address, also automatic programs." },
 ];
@@ -38,7 +38,7 @@ function WhoFields({ draft: { access, automation, callers, check }, set }: { dra
     <>
       <RadioField label="Who can call it" required value={access} onChange={(next) => set({ access: next })} options={WAYS} />
       {access === "public" && <OpenToAll />}
-      {access === "authenticated" && automation && <CallersField all automation={automation.id} value={callers} onChange={(next) => set({ callers: next })} help="Administrators can always call it. If you choose nobody, only they can." />}
+      {access === "authenticated" && automation && <CallersField all automation={automation.id} value={callers} onChange={(next) => set({ callers: next })} help="Administrators can always call it. If you select no one, only they can." />}
       {access === "bot_check" && <BotCheckField value={check} onChange={(next) => set({ check: next })} />}
     </>
   );

@@ -136,7 +136,7 @@ func TestWorkRouteAnswers(t *testing.T) {
 	closed := "closed"
 	code, out = h.do("member@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-1", WorkPatch{Status: &closed})
 	assert.Equal(t, http.StatusBadRequest, code)
-	assert.Contains(t, out["detail"], "holds 2 open work items")
+	assert.Contains(t, out["detail"], "has 2 open work items")
 
 	mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(locate([3]string{"kp_a", "work_item", "prj_1"}))
 	mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(locate([3]string{"kp_a", "work_item", "prj_1"}))
@@ -193,7 +193,7 @@ func TestWorkRouteAnswers(t *testing.T) {
 	mock.ExpectRollback()
 	code, out = h.do("member@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-4", WorkPatch{State: &backlog, BaseVersion: 1})
 	assert.Equal(t, http.StatusConflict, code, "a change made against an older version is refused")
-	assert.Equal(t, "It changed since you opened the board: sam@example.com moved it to Blocked.", out["detail"])
+	assert.Equal(t, "The item has changed since you opened the board: sam@example.com moved it to Blocked.", out["detail"])
 
 	code, out = h.do("member@example.com", http.MethodPost, "/api/v1/portal/projects/prj_1/epics", EpicRequest{Title: "Support", Ongoing: true, Due: "2027-01-01"})
 	assert.Equal(t, http.StatusBadRequest, code)

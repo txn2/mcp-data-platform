@@ -18,13 +18,13 @@ describe("the folders of a site", () => {
     expect(await row("/photos/")).toHaveTextContent("The files are shown unchanged.");
     expect(await row("/news/")).toHaveTextContent("Each file becomes a page of the site.");
     expect(await row("/downloads/")).toHaveTextContent("The folder “price lists 2024” is no longer in Resources.");
-    expect(await row("/private/")).toHaveTextContent("You cannot open this folder, because it is not shared with you.");
+    expect(await row("/private/")).toHaveTextContent("You do not have access to this folder.");
     expect(within(await row("/private/")).queryByRole("link")).toBeNull();
   });
 
   it("removes one after saying which addresses stop working, and gives it back", async () => {
     open(PAGE);
-    await menu("More for /photos/", "Remove from site…");
+    await menu("More actions for /photos/", "Remove from site…");
     await screen.findByRole("dialog", { name: "Remove /photos/ from the site?" });
     await act("Remove from site");
     await waitFor(() => expect(prefixes()).not.toContain("/photos/"));
@@ -36,21 +36,21 @@ describe("the folders of a site", () => {
     await press(/^Add folder/);
     await fill(/^Address on the site/, "photos");
     fireEvent.blur(screen.getByLabelText(/^Address on the site/));
-    await reads("/photos/ shows another folder already. Choose another address.");
+    await reads("/photos/ is already used by another folder. Choose another address.");
   });
 
   it("warns that people who change a folder change pages", async () => {
     open(PAGE);
-    await menu("More for /photos/", "Change…");
+    await menu("More actions for /photos/", "Change…");
     fireEvent.click(await screen.findByRole("radio", { name: /^Pages/ }));
-    await reads("Everyone who can change files in this folder can then change pages of the site.");
+    await reads("Everyone with edit access to this folder will be able to change pages of the site.");
   });
 
   it("says which pages could not be made, by environment", async () => {
     open(PAGE);
-    const card = await screen.findByTitle("dev has 2 mistakes");
+    const card = await screen.findByTitle("dev has 2 errors");
     fireEvent.click(card);
-    await waitFor(() => expect(document.body).toHaveTextContent("2 files have a mistake"));
+    await waitFor(() => expect(document.body).toHaveTextContent("2 files have errors"));
   });
 
   it("says that the folders did not load", async () => {

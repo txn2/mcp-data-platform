@@ -67,7 +67,7 @@ func TestIssue3529_AWithdrawnLinkIsToldApartFromOneThatNeverWas(t *testing.T) {
 
 	status, _, page := page3289(t, baseURL()+"/portal/"+path, "")
 	oneCard(t, "the withdrawn link", page)
-	if status != http.StatusGone || !strings.Contains(page, "This link does not work any more") || strings.Contains(page, "Acceptance 3529 gone") || strings.Contains(page, "@example.com") {
+	if status != http.StatusGone || !strings.Contains(page, "This link is no longer active") || strings.Contains(page, "Acceptance 3529 gone") || strings.Contains(page, "@example.com") {
 		t.Errorf("a withdrawn link: %d\n%.900s", status, page)
 	}
 	status, _, page = page3289(t, baseURL()+"/portal/view/acc-3529-never", "")

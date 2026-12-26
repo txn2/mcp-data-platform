@@ -16,7 +16,7 @@ import { listed } from "@/lib/peopleWords";
 import { plural } from "@/lib/values";
 import { titleOf } from "../words";
 
-const TITLE = "Rules that hide tools";
+const TITLE = "Hidden tool rules";
 const NAMED = 4;
 
 /** "crm__delete_*" fits every name that begins that way. */
@@ -27,7 +27,7 @@ function fits(rule: string, name: string): boolean {
 
 /** The tools a name or rule hides, by the names people read. */
 const sayHides = (names: string[]) => {
-  if (names.length === 0) return "It hides no tool now.";
+  if (names.length === 0) return "No matching tools.";
   if (names.length === 1) return `Hides “${names[0]}”`;
   const shown = names.length > NAMED ? [...names.slice(0, NAMED - 1), plural(names.length - NAMED + 1, "other")] : names;
   return `Hides ${plural(names.length, "tool")}: ${listed(shown)}`;
@@ -57,21 +57,21 @@ function AddRule({ rules, tools, onAdd }: { rules: string[]; tools: Named[]; onA
   return (
     <div className="grid gap-2">
       <TextField
-        label="Another name or rule"
+        label="Tool name or pattern"
         code
         value={text}
         onChange={setText}
-        help={rule ? sayHides(fitting(rule, tools)) : "The name of a tool, or the start of several names with a * after it, such as crm__delete_*."}
-        check={(v) => (rules.includes(v.trim()) ? "This is on the list already." : "")}
+        help={rule ? sayHides(fitting(rule, tools)) : "Enter the name of a tool, or a pattern such as crm__delete_* to match all names that start with the same text."}
+        check={(v) => (rules.includes(v.trim()) ? "This rule already exists." : "")}
       />
-      <Button type="button" variant="outline" className="justify-self-start" onClick={add} disabled={!rule}><Plus aria-hidden />Add it</Button>
+      <Button type="button" variant="outline" className="justify-self-start" onClick={add} disabled={!rule}><Plus aria-hidden />Add</Button>
     </div>
   );
 }
 
 function SavedLast({ by, at }: { by?: string; at?: string }) {
   const name = useName(by);
-  return at ? <p className="text-muted-foreground">Changed by {name || by || "somebody"}, <When at={at} /></p> : null;
+  return at ? <p className="text-muted-foreground">Last changed by {name || by || "unknown"}, <When at={at} /></p> : null;
 }
 
 /** What was added and removed here, on top of the rules as they are saved. */
@@ -88,8 +88,8 @@ function List({ data, changes: { added, removed }, onChange }: { data: HidingRul
   const remove = (rule: string) => onChange(added.includes(rule) ? { added: added.filter((r) => r !== rule), removed } : { added, removed: [...removed, rule] });
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
-      <p>Assistants are not told about tools whose name is on this list or fits a rule on it. This does not block them.</p>
-      {rules.length === 0 ? <p>Nothing is on the list, so every tool is shown.</p> : <ul aria-label={TITLE}>{rules.map((r) => <Rule key={r.rule} {...r} onRemove={() => remove(r.rule)} />)}</ul>}
+      <p>Assistants cannot see tools that match this list. This does not block the tools.</p>
+      {rules.length === 0 ? <p>No rules. All tools are visible.</p> : <ul aria-label={TITLE}>{rules.map((r) => <Rule key={r.rule} {...r} onRemove={() => remove(r.rule)} />)}</ul>}
       <AddRule rules={rules.map((r) => r.rule)} tools={tools} onAdd={add} />
       <SavedLast by={data.changed_by} at={data.changed_at} />
     </div>
@@ -99,10 +99,10 @@ function List({ data, changes: { added, removed }, onChange }: { data: HidingRul
 function OfFile({ rules, only }: HidingRules) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
-      <p>These are set in the server’s configuration file. They cannot be changed here.</p>
+      <p>The rules are set in the configuration file of the server and cannot be changed here.</p>
       {rules.length > 0 && <ul aria-label={TITLE}>{rules.map((r) => <Rule key={r.rule} rule={r.rule} names={r.tools.map(titleOf)} />)}</ul>}
-      {only.length > 0 && <div><h3 className="font-semibold">Only these are shown</h3><ul>{only.map((r) => <li key={r} className="py-0.5"><code className="text-code wrap-anywhere">{r}</code></li>)}</ul></div>}
-      {rules.length + only.length === 0 && <p>Every tool is shown.</p>}
+      {only.length > 0 && <div><h3 className="font-semibold">Only these tools are visible</h3><ul>{only.map((r) => <li key={r} className="py-0.5"><code className="text-code wrap-anywhere">{r}</code></li>)}</ul></div>}
+      {rules.length + only.length === 0 && <p>All tools are visible.</p>}
     </div>
   );
 }
@@ -117,12 +117,12 @@ function useSaving(data: HidingRules | undefined, changes: Changes, onRead: () =
     const was = data.rules.map((r) => r.rule);
     const next = [...was.filter((r) => !changes.removed.includes(r)), ...changes.added.filter((r) => !was.includes(r))];
     try {
-      await save.mutateAsync({ value: JSON.stringify(next), now: JSON.stringify(was), version: data.version, said: "The rules that hide tools are saved" });
+      await save.mutateAsync({ value: JSON.stringify(next), now: JSON.stringify(was), version: data.version, said: "The rules were saved" });
       onClose();
     } catch (e) {
-      if (!changedSince(e)) return setFailure(<Note tone="error" title="Nothing was saved.">{whyNot(e)}</Note>);
+      if (!changedSince(e)) return setFailure(<Note tone="error" title="The rules could not be saved.">{whyNot(e)}</Note>);
       await onRead().catch(() => undefined);
-      setFailure(<Note tone="warn" title="Somebody else changed the rules meanwhile.">The list now has their changes and yours. Look at it, then save it.</Note>);
+      setFailure(<Note tone="warn" title="Another person also changed the rules.">The list now includes both sets of changes. Check it, then save again.</Note>);
     }
   };
   return { submit, failure, saving: save.isPending };

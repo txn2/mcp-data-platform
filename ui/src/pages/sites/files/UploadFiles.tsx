@@ -27,7 +27,7 @@ const nameOf = (f: Picked) => f.path || f.name;
 
 /** Why these cannot be sent, or "". */
 export function listProblem(files: Picked[], maxSize: number): string {
-  if (files.length === 0) return "Choose at least one file.";
+  if (files.length === 0) return "Select at least one file.";
   if (files.length > MOST) return `You selected ${sayCount(files.length)} files. One upload can have up to ${MOST}. For more files, use “Publish files” in Environments.`;
   const large = files.filter((f) => f.size > maxSize).length;
   return large ? `${plural(large, "file is", "files are")} too large. Remove ${large === 1 ? "it" : "them"} from the list.` : "";
@@ -50,14 +50,14 @@ export function UploadFiles({ site, asked, onClose, onFolder }: FileDialogProps)
     upload.mutate({ files: files.map((f) => new File([f.file!], nameOf(f), { type: f.file!.type })), folder: folder!, base: top.base, note: note.trim() }, {
       onError: top.onError,
       onSuccess: (r) => {
-        done(`${plural(files.length, "file")} uploaded${replaced ? `, ${replaced === files.length ? "" : `${replaced} of them `}replaced` : ""}. dev shows release ${sayCount(r.release?.number ?? top.base + 1)}`, r.undo);
+        done(`${plural(files.length, "file")} uploaded${replaced ? `, ${replaced === files.length ? "" : `${replaced} of them `}replaced` : ""}. dev now has release ${sayCount(r.release?.number ?? top.base + 1)}`, r.undo);
         onClose();
         onFolder(folder!);
       },
     });
   };
   return (
-    <FormSheet title="Upload files" act={files.length ? `Upload ${plural(files.length, "file")}` : "Upload"} acting={`Uploading ${plural(files.length, "file")}…`} fault="No file was uploaded" dirty={files.length > 0 || note !== ""} busy={upload.isPending} error={!top.clashed && upload.error} note={top.note} onSubmit={send} onClose={onClose}>
+    <FormSheet title="Upload files" act={files.length ? `Upload ${plural(files.length, "file")}` : "Upload"} acting={`Uploading ${plural(files.length, "file")}…`} fault="The files could not be uploaded" dirty={files.length > 0 || note !== ""} busy={upload.isPending} error={!top.clashed && upload.error} note={top.note} onSubmit={send} onClose={onClose}>
       <SiteFolderField site={site.name} value={folder} onChange={setFolder} />
       <FilesField files={files} maxSize={maxSize} there={there} complete={view !== undefined && view.total <= view.items.length} onAdd={add} onRemove={(f) => setFiles((was) => was.filter((x) => x !== f))} />
       <NoteField value={note} onChange={setNote} />
@@ -68,7 +68,7 @@ export function UploadFiles({ site, asked, onClose, onFolder }: FileDialogProps)
 function FilesField({ files, maxSize, there, complete, onAdd, onRemove }: { files: Picked[]; maxSize: number; there: (f: Picked) => SiteFile | undefined; /** Every file of the folder is known. */ complete: boolean; onAdd: (files: Picked[]) => void; onRemove: (file: Picked) => void }) {
   const [all, setAll] = useState(false);
   const { over, drop } = useFileDrop(onAdd);
-  const { id, message, control } = useField({ label: "Files", required: true, blank: files.length === 0, missing: "Choose at least one file.", check: () => listProblem(files, maxSize) });
+  const { id, message, control } = useField({ label: "Files", required: true, blank: files.length === 0, missing: "Select at least one file.", check: () => listProblem(files, maxSize) });
   // What is too large is never behind "Show all".
   const ordered = [...files].sort((a, b) => Number(b.size > maxSize) - Number(a.size > maxSize));
   return (
@@ -83,7 +83,7 @@ function FilesField({ files, maxSize, there, complete, onAdd, onRemove }: { file
                 return (
                   <li key={nameOf(f)} className="flex items-center gap-2.5 border-b px-3 py-1.5 last:border-b-0">
                     <Icon aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1"><span className="wrap-anywhere">{nameOf(f)}</span><span className="block text-muted-foreground">{formatBytes(f.size)}{f.size <= maxSize && (old ? `. Replaces the file from ${old.changed_at ? sayWhen(new Date(old.changed_at)) : "before"}` : complete && ". New")}</span>{f.size > maxSize && <span className="block text-destructive">Too large. A file can have up to {formatBytes(maxSize)}.</span>}</span>
+                    <span className="min-w-0 flex-1"><span className="wrap-anywhere">{nameOf(f)}</span><span className="block text-muted-foreground">{formatBytes(f.size)}{f.size <= maxSize && (old ? `. Replaces the version from ${old.changed_at ? sayWhen(new Date(old.changed_at)) : "before"}` : complete && ". New")}</span>{f.size > maxSize && <span className="block text-destructive">Too large. A file can have up to {formatBytes(maxSize)}.</span>}</span>
                     <IconButton type="button" variant="ghost" label={`Remove ${nameOf(f)}`} onClick={() => onRemove(f)}><X aria-hidden /></IconButton>
                   </li>
                 );

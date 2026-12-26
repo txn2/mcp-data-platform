@@ -45,13 +45,13 @@ export const adminLibraryRoutes: ScreenshotRoute[] = [
   admin("admin-assets-owner", "/portal/admin/assets", async (page) => {
     await choosing(2)(page);
     const bar = page.getByRole("region", { name: /^Selected in/ });
-    const direct = bar.getByRole("button", { name: "Change the owner…" });
+    const direct = bar.getByRole("button", { name: "Change owner…" });
     if (await direct.isVisible()) await direct.click();
     else {
       await bar.getByRole("button", { name: /^(More|Actions)$/ }).click();
-      await page.getByRole("menuitem", { name: "Change the owner…" }).click();
+      await page.getByRole("menuitem", { name: "Change owner…" }).click();
     }
-    await page.getByRole("dialog", { name: "Change the owner" }).waitFor();
+    await page.getByRole("dialog", { name: "Change owner" }).waitFor();
   }),
   admin("admin-asset-detail", "/portal/admin/assets/ast-007"),
   admin("admin-collections", "/portal/admin/collections"),

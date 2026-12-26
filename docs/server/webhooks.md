@@ -537,8 +537,8 @@ under `imap`, one entry per folder checked.
 
 A message held back is counted and never stored, and the folder's place moves
 past it, so changing the rules later does not bring it back by itself (#3096).
-An administrator re-reads a folder instead: **Read a folder again** in the menu
-of the source's page picks one of the source's folders and the day to read
+An administrator re-reads a folder instead: **Import from a folder again** in the
+menu of the source's page selects one of the source's folders and the day to read
 from, at most 365 days back, and reads that folder's messages from that day
 under the source's rules as they are now. It files the ones they allow, with
 their attachments as resources, exactly as a check would; a message that fails
@@ -585,7 +585,7 @@ so "never re-read" is an answer of its own; any other source's detail has no
 ```
 
 `state` is `waiting`, `running`, `finished`, `failed` or `stopped`. A failed re-read
-carries `error`, one fixed sentence such as "The mailbox refused the sign-in."
+carries `error`, one fixed sentence such as "The mailbox rejected the sign-in."
 or "The source was turned off."; the messages filed before it stopped stay
 filed and are counted. `unreadable` counts messages the mail client could not
 read. The mailbox's sign-in is read server side and is never in the request,
@@ -1041,18 +1041,18 @@ metastore still lists. An operator may add one as a backstop, set longer than
 
 **Admin > Webhooks** has four parts, each with an address of its own:
 
-- **Sources** lists every source with its kind, its state, its last event, and
-  what it accepted and refused in the last 24 hours. The ones with a problem
-  come first, with the reason. The search and the filters (kind, state,
-  refused requests, project) are in the address of the page, so a list can be
-  linked. The menu of a row turns a source off or on and says what happens
-  when it is silent.
-- **Requests** shows what came in, for all sources or one, over a time you
-  choose: accepted, refused and not saved; how long the senders waited for
-  their answer; why requests were refused; and the accepted ones by source.
+- **Sources** lists every source with its type, its status, its last event, and
+  the requests accepted and rejected in the last 24 hours. The ones with a problem
+  come first, with the reason. The search and the filters (type, status,
+  rejected requests, project) are in the URL of the page, so a list can be
+  linked. The menu of a row turns a source off or on and sets its inactivity
+  alert.
+- **Requests** shows the requests received, for all sources or one, over a time
+  you choose: accepted, rejected and not saved; the response time; why requests
+  were rejected; and the accepted ones by source.
   The status route reads own dates from `from` and `to` (RFC 3339), with or
   without `range=custom` (#2651).
-- **Refused** lists what a source did not accept: the reason, the source, the
+- **Rejected** lists the requests a source did not accept: the reason, the source, the
   events that were in it and how many requests a row stands for. What was sent
   is not kept. The filters are the reason, the source and the time.
 - **Servers** shows each receiver that stores events on a disk of its own
@@ -1203,24 +1203,25 @@ save, above what is left to do.
 
 A source's page shows:
 
-- **For the sender**: the address to enter at the sender and how it proves who
-  it is. A secret in the address is not shown. A mailbox, a database and a
+- **Sender settings**: the URL to enter at the sender and how requests are
+  authenticated. A secret in the URL is not shown. A mailbox, a database and a
   form show their own settings here instead;
-- **What came in**: the requests accepted and refused, how long the sender
-  waited, and when the last event came. **When it is silent** says who is told;
-- **The events**: the table that everybody queries, how much is stored, and
+- **Received events**: the requests accepted and rejected, the response time,
+  and the time of the last event. **Inactivity alert** sets who is notified when
+  no events are received;
+- **Events**: the table to query, how much is stored, and
   the automations that start with an event;
-- **Files, and how long they are kept**: how often a file is made, the newest
-  one and the oldest event. **Show more** has the files not made yet, the
-  persona that finds them and the parts of the current file;
-- **Refused**: the newest requests that were refused, with the reason and the
+- **Files and retention**: how often a file is created, the newest
+  one and the oldest event. **Show more** has the files not created yet, the
+  persona with access and the parts of the current file;
+- **Rejected**: the latest requests that were rejected, with the reason and the
   ids of the events in them. What was sent is not kept.
 
 What a sender, a mail or a visitor of a form wrote is shown as text only.
 
-The menu has **Find missing events**, which reads the whole location of the raw
-table again as a repair (see [Retention](#retention)), and for a mailbox **Read
-a folder again**.
+The menu has **Restore missing events…**, which reads the whole location of the raw
+table again as a repair (see [Retention](#retention)), and for a mailbox
+**Import from a folder again**.
 
 A new source is tried in its form before it is saved: an example request
 against the signature, a sign-in to the mailbox, or a look at the database.

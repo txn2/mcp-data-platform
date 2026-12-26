@@ -81,7 +81,7 @@ A connection saved through one replica is usable through every replica as soon a
 
 A script uses a connection only when the persona its run presents allows the connection in its `connections:` list. The check runs once per run, at the run's first statement on that connection. The driver is `jackc/pgx/v5`; the platform's own database stays on `lib/pq`.
 
-**Test it** on the page of the connection (**Admin > Connections**) opens a connection and reports the server version, the database and the user it reached, logs in as every persona role and names each (warning of one that is a superuser or has `BYPASSRLS`, which row-level security does not apply to), and reports whether a notification sent through the pool reaches a listening connection, which a [webhook source with input postgres](webhooks.md#an-application-database-as-a-source) needs. Through PgBouncer in transaction mode it does not. Each connection's state (`healthy`, `unreachable`, `auth_failed`) is the one its statements last found; a persona role's failed login is reported under the connection's name.
+**Test** on the page of the connection (**Admin > Connections**) opens a connection and reports the server version, the database and the user it reached, logs in as every persona role and names each (warning of one that is a superuser or has `BYPASSRLS`, which row-level security does not apply to), and reports whether a notification sent through the pool reaches a listening connection, which a [webhook source with input postgres](webhooks.md#an-application-database-as-a-source) needs. Through PgBouncer in transaction mode it does not. Each connection's state (`healthy`, `unreachable`, `auth_failed`) is the one its statements last found; a persona role's failed login is reported under the connection's name.
 
 ## From a script
 
@@ -359,7 +359,7 @@ The server's words can repeat a stored value (`Key (email)=(ada@example.com) is 
 | `manage_schema apply`, `down` | The caller, who may apply on the connection |
 | `manage_schema add` | An administrator, a persona in `schema_apply_personas`, the owner of the application holding the schema, and whoever wrote every other migration of the schema. Anyone else reads the SQLSTATE sentence |
 | `manage_schema plan` | No one: it runs on the live rows and needs no grant, so it answers the SQLSTATE sentence |
-| **Try them now** on the connection's Migrations tab, and `POST /api/v1/admin/connection-instances/appdb/{name}/migrations/plan` (`400`) | The administrator |
+| **Test now…** on the connection's Migrations tab, and `POST /api/v1/admin/connection-instances/appdb/{name}/migrations/plan` (`400`) | The administrator |
 | [Releasing, promoting, rolling back](applications.md) and importing an application in the portal (`422`) | The administrator. `stays_applied` lists the migrations applied before the failure that could not be reverted |
 
 ### Describe
@@ -486,7 +486,7 @@ One replica at a time (advisory lock 4713210404) samples every application datab
 
 ### Maintenance
 
-`POST .../maintenance` with `{"command": "analyze" | "vacuum" | "vacuum_full" | "reindex", "table": "schema.table", "timeout_seconds": 600}` runs `ANALYZE`, `VACUUM (ANALYZE)`, `VACUUM (FULL, ANALYZE)` (an ACCESS EXCLUSIVE lock on the table while it is rewritten) or `REINDEX TABLE CONCURRENTLY` outside a transaction as the connection's own login, under a 5 second `lock_timeout`, one statement through the extended protocol. `vacuum_full` and `reindex` need a table. In the portal **Make the table smaller** (`VACUUM FULL`) asks first and names the table (#3550), and a run goes on when the page is left. Any other command, creating or dropping an index among them, is refused naming `manage_schema`.
+`POST .../maintenance` with `{"command": "analyze" | "vacuum" | "vacuum_full" | "reindex", "table": "schema.table", "timeout_seconds": 600}` runs `ANALYZE`, `VACUUM (ANALYZE)`, `VACUUM (FULL, ANALYZE)` (an ACCESS EXCLUSIVE lock on the table while it is rewritten) or `REINDEX TABLE CONCURRENTLY` outside a transaction as the connection's own login, under a 5 second `lock_timeout`, one statement through the extended protocol. `vacuum_full` and `reindex` need a table. In the portal **Shrink table** (`VACUUM FULL`) asks for confirmation and names the table (#3550), and a run goes on when the page is left. Any other command, creating or dropping an index among them, is refused naming `manage_schema`.
 
 With `background: true` the answer is `202` and the command runs on; `GET .../maintenance` lists what runs and the last 50 commands, and one that was not done has a `reason`: the table was in use, it took too long, somebody stopped it, or it failed.
 

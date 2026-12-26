@@ -77,8 +77,8 @@ func TestWhetherANameIsFree(t *testing.T) {
 	assert.Equal(t, NameAnswer{Available: true}, name("kind=trino&name=lake"))
 	taken := name("kind=trino&name=warehouse")
 	assert.False(t, taken.Available)
-	assert.Contains(t, taken.Reason, "already a connection")
-	assert.Contains(t, name("kind=trino&name=Big").Reason, "small letters")
+	assert.Contains(t, taken.Reason, "already exists")
+	assert.Contains(t, name("kind=trino&name=Big").Reason, "lowercase letters")
 	status, _ := ask(t, Config{}, "name-available?kind=fax&name=lake", "", nil)
 	assert.Equal(t, http.StatusBadRequest, status)
 }
@@ -208,10 +208,10 @@ func TestWhatAFileIs(t *testing.T) {
 	}
 	for _, tc := range [][3]string{
 		{"certificate", "hello", "not a certificate"},
-		{"certificate", block("CERTIFICATE", []byte("x")), "cannot be read"},
-		{"key", certificateUntil(t, "portal", late), "not a key"},
+		{"certificate", block("CERTIFICATE", []byte("x")), "is not valid"},
+		{"key", certificateUntil(t, "portal", late), "not a private key"},
 		{"key", block("ENCRYPTED PRIVATE KEY", pkcs8), "protected with a password"},
-		{"key", block("PRIVATE KEY", []byte("x")), "cannot be read"},
+		{"key", block("PRIVATE KEY", []byte("x")), "is not valid"},
 		{"google_key", "{}", ""},
 	} {
 		got, _ := read(tc[0], tc[1])

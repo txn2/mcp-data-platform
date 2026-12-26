@@ -43,7 +43,7 @@ function Around({ template: t }: { template: Template }) {
 export function TemplateSteps({ template: t }: { template: Template }) {
   const { flow, step_names: names, outside = [], vendor } = t;
   if (!flow?.ok) return <DocumentCard title="What it does"><p><b>The steps could not be read from the code.</b> Read the code before you use this template.</p></DocumentCard>;
-  const placed = stepsIn(treeOf(flow)).map((x) => x.step);
+  const placed = stepsIn(treeOf(flow)).flatMap((x) => [x.step, ...x.also]);
   const steps = (placed.length ? placed : flow.nodes).filter((s) => s.role !== "input");
   if (steps.length === 0) return <DocumentCard title="What it does"><p>It works with no other system.</p></DocumentCard>;
   return (

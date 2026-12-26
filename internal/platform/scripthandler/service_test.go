@@ -378,7 +378,7 @@ func TestScheduleNote(t *testing.T) {
 	assert.Contains(t, svc.scheduleNote(context.Background(), stopped, &script.Schedule{Enabled: true}), "nothing will execute this script: the script is disabled")
 	assert.Contains(t, svc.scheduleNote(context.Background(), runs, &script.Schedule{Enabled: false}), "disabled; enable it with command=handler_enable")
 	assert.Contains(t, svc.scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true}), "as the script's own principal")
-	assert.Contains(t, svc.scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true, CronSpec: "@daily", EndsOn: "2026-01-31", Timezone: "UTC"}), "its last day is over")
+	assert.Contains(t, svc.scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true, CronSpec: "@daily", EndsOn: "2026-01-31", Timezone: "UTC"}), "its end date has passed")
 }
 
 // TestMatchingSchedule is how an import matches a bundle's schedule to one the

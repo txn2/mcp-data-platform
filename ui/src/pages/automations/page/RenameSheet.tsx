@@ -22,9 +22,9 @@ const Lines = ({ title, lines }: { title: string; lines: string[] }) => lines.le
 function Effects({ preview: p }: { preview: RenamePreview }) {
   return (
     <div className="grid gap-2 rounded-md border px-3 py-2">
-      <Lines title="What stays" lines={p.stays} />
+      <Lines title="What does not change" lines={p.stays} />
       <Lines title="What changes" lines={p.changes} />
-      <Lines title="What still has the old name" lines={p.unchanged} />
+      <Lines title="Where the old name is still used" lines={p.unchanged} />
     </div>
   );
 }
@@ -78,7 +78,7 @@ function CodeName({ of: { code, setCode, to, known, wrong } }: { of: ReturnType<
         label="Name in code and links"
         required
         code
-        missing="Type a name."
+        missing="Enter a name."
         max={CODE_MAX}
         help="Assistants and other automations use this name. Small letters, numbers and -."
         value={code}
@@ -107,10 +107,10 @@ export function RenameSheet({ one, onClose }: { one: One; onClose: () => void })
       busy={busy}
       onClose={onClose}
       onSubmit={n.send}
-      failure={n.work.isError && <Note tone="error" title="It was not renamed">{n.since ? "Somebody saved this automation since you opened this window. Press Rename again to keep your names." : whyNot(n.work.error)}</Note>}
+      failure={n.work.isError && <Note tone="error" title="It was not renamed">{n.since ? "Someone saved this automation since you opened this window. Press Rename again to keep your names." : whyNot(n.work.error)}</Note>}
       footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Renaming…"}>Rename</Button></>}
     >
-      <TextField label="Name" required missing="Type a name." max={NAME_MAX} help="People see this name in the portal." value={n.name} onChange={n.setName} />
+      <TextField label="Name" required missing="Enter a name." max={NAME_MAX} help="People see this name in the portal." value={n.name} onChange={n.setName} />
       <CodeName of={n} />
     </Sheet>
   );

@@ -1,5 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import { isInSection, isProjectsRoute, isResourceViewerRoute } from "@/lib/portalRoutes";
+import { AssetsFrame, assetsTabOf } from "@/pages/assets/parts/AssetsFrame";
+import { AutomationRoutes } from "@/pages/automations/AutomationRoutes";
+import { KnowledgeRoutes } from "@/pages/knowledge/KnowledgeRoutes";
 import { lazyPage } from "./lazyPage";
 
 // Every page below is its own chunk. The shell used to import all of them
@@ -25,9 +28,7 @@ const UnusedPage = lazyPage(() => import("@/pages/assets/tidy/UnusedPage").then(
 const DuplicatesPage = lazyPage(() => import("@/pages/assets/tidy/DuplicatesPage").then((m) => ({ default: m.DuplicatesPage })));
 const ViewsPage = lazyPage(() => import("@/pages/assets/views/ViewsPage").then((m) => ({ default: m.ViewsPage })));
 const ViewPage = lazyPage(() => import("@/pages/assets/views/ViewPage").then((m) => ({ default: m.ViewPage })));
-const KnowledgeRoutes = lazyPage(() => import("@/pages/knowledge/KnowledgeRoutes").then((m) => ({ default: m.KnowledgeRoutes })));
 const PromptRoutes = lazyPage(() => import("@/pages/prompts/PromptRoutes").then((m) => ({ default: m.PromptRoutes })));
-const AutomationRoutes = lazyPage(() => import("@/pages/automations/AutomationRoutes").then((m) => ({ default: m.AutomationRoutes })));
 const ProjectRoutes = lazyPage(() => import("@/pages/projects/ProjectRoutes").then((m) => ({ default: m.ProjectRoutes })));
 const ValuePage = lazyPage(() => import("@/pages/attributes/ValuePage").then((m) => ({ default: m.ValuePage })));
 const ApplicationRoutes = lazyPage(() => import("@/pages/applications/ApplicationRoutes").then((m) => ({ default: m.ApplicationRoutes })));
@@ -65,6 +66,14 @@ interface Shown {
   goBack: (fallback: string) => void;
 }
 
+const ASSET_LISTS = { assets: AssetsPage, collections: CollectionsPage, views: ViewsPage, unused: UnusedPage, duplicates: DuplicatesPage, trash: TrashPage };
+
+function AssetLists({ route, currentPath, navigate }: Shown) {
+  const tab = assetsTabOf(route)!;
+  const List = ASSET_LISTS[tab];
+  return <AssetsFrame tab={tab} onNavigate={navigate}><List currentPath={currentPath} onNavigate={navigate} /></AssetsFrame>;
+}
+
 interface PortalPage {
   /** The routes it answers for. What a pattern finds in the address is passed on. */
   at: string | RegExp | ((route: string) => boolean);
@@ -80,13 +89,9 @@ const PAGES: PortalPage[] = [
   { at: "/", draw: (s) => <HomePage onNavigate={s.navigate} /> },
   { at: "/search", draw: (s) => <SearchPage location={s.currentPath} onNavigate={s.navigate} /> },
   { at: under("/activity"), draw: (s) => <ActivityRoutes route={s.route} currentPath={s.currentPath} onNavigate={s.navigate} /> },
-  { at: "/assets", draw: (s) => <AssetsPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
-  { at: "/unused", draw: (s) => <UnusedPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
-  { at: "/duplicates", draw: (s) => <DuplicatesPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
-  { at: "/trash", draw: (s) => <TrashPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
-  { at: "/views", draw: (s) => <ViewsPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
+  // The lists of Assets are one entry, so that the title and the tabs stay when another is opened.
+  { at: (route) => assetsTabOf(route) !== undefined, draw: (s) => <AssetLists {...s} /> },
   { at: /^\/views\/([^/]+)$/, draw: (s, [id]) => <ViewPage id={decodeURIComponent(id!)} currentPath={s.currentPath} onNavigate={s.navigate} /> },
-  { at: "/collections", draw: (s) => <CollectionsPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
   {
     at: /^\/collections\/([^/]+)\/edit$/,
     draw: (s, [id]) => <CollectionEditor key={id} id={decodeURIComponent(id!)} onNavigate={s.navigate} />,

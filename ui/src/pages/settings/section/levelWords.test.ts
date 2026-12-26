@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { levelOf, levelProblem, sayAmount, sayLevel, thresholdsOf, turnedOff, type LevelSpec } from "./levelWords";
 import { sayTime } from "./say";
 
-const spec = (more: Partial<LevelSpec> = {}): LevelSpec => ({ id: "used", label: "Room that is used", short: "used room", help: "", unit: "%", max: 100, ...more });
+const spec = (more: Partial<LevelSpec> = {}): LevelSpec => ({ id: "used", label: "Space used", short: "used room", help: "", unit: "%", max: 100, ...more });
 
 describe("the levels of an alert", () => {
   it("are empty where the server has 0, and 0 again when saved", () => {
@@ -31,7 +31,7 @@ describe("the levels of an alert", () => {
   it("are asked about when all of a level is emptied", () => {
     const set = { warn: 75, critical: null };
     const off = { warn: null, critical: null };
-    expect(turnedOff([spec()], () => set, () => off)[0]?.text).toBe("Nobody is told any more about: Room that is used.");
+    expect(turnedOff([spec()], () => set, () => off)[0]?.text).toBe("No alerts are sent for: Space used.");
     expect(turnedOff([spec()], () => set, () => ({ warn: 80, critical: null }))).toEqual([]);
     expect(turnedOff([spec()], () => off, () => off)).toEqual([]);
   });

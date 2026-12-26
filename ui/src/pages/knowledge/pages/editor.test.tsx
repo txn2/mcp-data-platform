@@ -41,21 +41,21 @@ describe("a new page", () => {
     open("/new?title=Zebra%20crossings");
     expect(await field("Title")).toHaveValue("Zebra crossings");
     await type("Text", "Where they are.");
-    await type("Summary", "All of them.");
-    await press("Create the page");
-    await says("The page is created");
+    await type("Summary", "All types.");
+    await press("Create page");
+    await says("Page created");
     await waitFor(() => expect(at()).toMatch(/^\/knowledge\/pages\/kp-new-/));
-    expect(named("Zebra crossings")).toMatchObject({ body: "Where they are.", summary: "All of them." });
+    expect(named("Zebra crossings")).toMatchObject({ body: "Where they are.", summary: "All types." });
     said()!.undo!();
-    await says("The page is in Trash");
+    await says("Page moved to Trash");
     expect(named("Zebra crossings")).toBeUndefined();
   });
 
   it("asks for a title, and takes the cursor there", async () => {
     const sent = open("/new");
     await type("Text", "Something");
-    await press("Create the page");
-    expect(await screen.findByText("Give the page a title.")).toBeInTheDocument();
+    await press("Create page");
+    expect(await screen.findByText("Enter a title.")).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Title" })));
     expect(sent.some((r) => r.method === "POST")).toBe(false);
   });
@@ -70,15 +70,15 @@ describe("a new page", () => {
     open("/new?title=Returns%20by%20post");
     await type("Text", "Send it with the label.");
     await type("Summary", "How to send it back.");
-    await press("Create the page");
+    await press("Create page");
     const note = await screen.findByRole("alert");
     expect(note).toHaveFocus();
-    expect(note).toHaveTextContent("Yours is not created yet.");
-    await press("Add mine to it: “Returns without a receipt”");
+    expect(note).toHaveTextContent("Your page has not been created yet.");
+    await press("Add to this page: Returns without a receipt");
     expect(await screen.findByRole("heading", { level: 1, name: "Edit “Returns without a receipt”" })).toBeInTheDocument();
     expect(((await field("Text")) as HTMLTextAreaElement).value).toMatch(/The store manager\.\n\nHow to send it back\.\n\nSend it with the label\.$/);
     await press("Save");
-    await says("Saved.");
+    await says("Saved");
     expect(pageAt("kp-returns")!.body).toContain("Send it with the label.");
     await waitFor(() => expect(at()).toBe("/knowledge/pages/kp-returns"));
   });
@@ -86,12 +86,12 @@ describe("a new page", () => {
   it("goes back to a page of its own, after asking when more was typed", async () => {
     open("/new?title=Returns%20by%20post");
     await type("Text", "Send it with the label.");
-    await press("Create the page");
-    await press("Add mine to it: “Returns without a receipt”");
+    await press("Create page");
+    await press("Add to this page: Returns without a receipt");
     await screen.findByRole("heading", { level: 1, name: /^Edit/ });
     await type("Text", "All new");
-    await press("Take it back to a page of its own");
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take it back" }));
+    await press("Create a separate page instead");
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Create separate page" }));
     expect(await screen.findByRole("heading", { level: 1, name: "New page" })).toBeInTheDocument();
     expect(await field("Text")).toHaveValue("Send it with the label.");
     expect(await field("Title")).toHaveValue("Returns by post");
@@ -100,12 +100,12 @@ describe("a new page", () => {
   it("is created all the same, or written on", async () => {
     open("/new?title=Returns%20by%20post");
     await type("Text", "Send it with the label.");
-    await press("Create the page");
-    await press("Go on writing");
+    await press("Create page");
+    await press("Continue editing");
     expect(screen.queryByRole("alert")).toBeNull();
-    await press("Create the page");
-    await press("Create mine all the same");
-    await says("The page is created");
+    await press("Create page");
+    await press("Create page anyway");
+    await says("Page created");
     expect(named("Returns by post")).toBeDefined();
   });
 
@@ -113,26 +113,26 @@ describe("a new page", () => {
     const like = { id: "p1", title: "Returns, long ago", updated_by: "lisa.chang@example.com", updated_at: "2026-12-01T10:00:00Z", can_open: true, can_change: false };
     open("/new?title=Returns%20by%20post", http.post(PATH, () => HttpResponse.json({ candidates: [like, { ...like, id: "p2", title: "Returns", can_change: true }] }, { status: 409 })));
     await type("Text", "Send it with the label.");
-    await press("Create the page");
-    const [closed, mine] = within(await screen.findByRole("list", { name: "Pages that say nearly the same" })).getAllByRole("listitem");
-    expect(closed).toHaveTextContent(/changed it .*You can only read it/);
-    expect(within(closed!).queryByRole("button", { name: /Add mine to it/ })).toBeNull();
-    expect(within(mine!).getByRole("button", { name: /Add mine to it/ })).toBeInTheDocument();
+    await press("Create page");
+    const [closed, mine] = within(await screen.findByRole("list", { name: "Similar pages" })).getAllByRole("listitem");
+    expect(closed).toHaveTextContent(/changed it .*Read-only/);
+    expect(within(closed!).queryByRole("button", { name: /^Add to this page: / })).toBeNull();
+    expect(within(mine!).getByRole("button", { name: /^Add to this page: / })).toBeInTheDocument();
   });
 
   it("says when the other page could not be read, and keeps the text", async () => {
     open("/new?title=Returns%20by%20post", http.get(`${PATH}/kp-returns`, () => HttpResponse.json({ detail: "no" }, { status: 500 })));
     await type("Text", "Send it with the label.");
-    await press("Create the page");
-    await press("Add mine to it: “Returns without a receipt”");
-    expect(await screen.findByText(/The page could not be read/)).toBeInTheDocument();
+    await press("Create page");
+    await press("Add to this page: Returns without a receipt");
+    expect(await screen.findByText(/The page could not be loaded/)).toBeInTheDocument();
     expect(await field("Text")).toHaveValue("Send it with the label.");
   });
 
   it("is not offered to somebody who only reads", async () => {
     reader();
     open("/new");
-    expect(await screen.findByText("You can only read Knowledge")).toBeInTheDocument();
+    expect(await screen.findByText("You have read-only access to Knowledge")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 });
@@ -143,7 +143,7 @@ describe("a page that is changed", () => {
     await type("Text", "Somebody who buys for the first time.");
     await type("What changed", "First text");
     await press("Save");
-    await says("Saved.");
+    await says("Saved");
     const put = sent.find((r) => r.method === "PUT")!;
     expect(put.body).toMatchObject({ title: "What we call a new customer", change_summary: "First text" });
     expect(pageAt("kp-empty")!.body).toBe("Somebody who buys for the first time.");
@@ -164,12 +164,12 @@ describe("a page that is changed", () => {
     await type("Text", "Mine");
     Object.assign(pageAt("kp-empty")!, { current_version: 2, body: "Theirs" });
     await press("Save");
-    expect(await screen.findByText(/saved this page while you were writing/)).toBeInTheDocument();
+    expect(await screen.findByText(/saved this page while you were editing/)).toBeInTheDocument();
     expect(pageAt("kp-empty")!.body).toBe("Theirs");
     expect(await field("Text")).toHaveValue("Mine");
-    await press("Show the difference");
-    await press("Save mine");
-    await says("Saved.");
+    await press("Show differences");
+    await press("Overwrite");
+    await says("Saved");
     expect(pageAt("kp-empty")!.body).toBe("Mine");
   });
 
@@ -180,7 +180,7 @@ describe("a page that is changed", () => {
     await waitFor(() => expect(JSON.stringify(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)))).toContain("Half a thought"));
     cleanup();
     open("/pages/kp-empty/edit");
-    await waitFor(() => expect(document.body.textContent).toMatch(/not saved|earlier/i));
+    await waitFor(() => expect(document.body.textContent).toMatch(/unsaved draft/i));
   });
 
   it("says that a long page is found less well", async () => {
@@ -200,13 +200,13 @@ describe("a page that is changed", () => {
 
   it("says when it is not there, or did not load", async () => {
     open("/pages/kp-nope/edit");
-    expect(await screen.findByText("There is no page at this address")).toBeInTheDocument();
+    expect(await screen.findByText("Page not found")).toBeInTheDocument();
     cleanup();
     open("/pages/kp-empty/edit", http.get(`${PATH}/:id`, () => HttpResponse.json({ detail: "no" }, { status: 500 })));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
     cleanup();
     reader();
     open("/pages/kp-empty/edit");
-    expect(await screen.findByText("You can only read Knowledge")).toBeInTheDocument();
+    expect(await screen.findByText("You have read-only access to Knowledge")).toBeInTheDocument();
   });
 });

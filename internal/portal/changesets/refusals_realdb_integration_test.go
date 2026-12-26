@@ -18,7 +18,7 @@ import (
 	knowledge "github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
 )
 
-const didNotWork = "It did not work. Nothing has changed."
+const didNotWork = "Something went wrong. No changes were made."
 
 // refused is the sentence that a request is refused with.
 func (s *site) refused(who, method, path, body string, want int) string {
@@ -36,9 +36,9 @@ func TestWhoMayAsk_RealDB(t *testing.T) {
 		w := httptest.NewRecorder()
 		s.mux.ServeHTTP(w, httptest.NewRequest(method, base+path, http.NoBody))
 		assert.Equal(t, http.StatusUnauthorized, w.Code, path)
-		assert.Equal(t, "Only people who review insights can see what they changed.", s.refused("vera", method, path, "", http.StatusForbidden))
+		assert.Equal(t, "Only reviewers can view changesets.", s.refused("vera", method, path, "", http.StatusForbidden))
 	}
-	assert.Equal(t, "The address is not complete, or the change was never made.", s.refused("sam", http.MethodGet, "/none/parts", "", http.StatusNotFound))
+	assert.Equal(t, "The change was not found. Check the address.", s.refused("sam", http.MethodGet, "/none/parts", "", http.StatusNotFound))
 	assert.Equal(t, "the request must be JSON with reason", s.refused("sam", http.MethodPost, "/c-sale/undo", `{"reason":`, http.StatusBadRequest))
 	assert.Equal(t, changesets.InPlace, s.read("sam", "c-sale").Status, "a request that is not understood undoes nothing")
 }
@@ -80,9 +80,9 @@ func TestUndo_RealDB_AllOrNothing(t *testing.T) {
 	_, err = undo.Undo(t.Context(), sam, "c-sale", "Why.")
 	var blocked *changesets.BlockedError
 	require.ErrorAs(t, err, &blocked)
-	assert.Equal(t, "nothing was undone: zoe@example.com changed it again since", blocked.Error())
+	assert.Equal(t, "the change was not undone: zoe@example.com has changed the item again", blocked.Error())
 	s.exec(`UPDATE portal_knowledge_pages SET updated_by = '' WHERE id = 'sale'`)
-	assert.Equal(t, "nothing was undone: it was changed again since", s.refused("sam", http.MethodPost, "/c-sale/undo", "", http.StatusConflict), "nobody is known to have done it")
+	assert.Equal(t, "the change was not undone: the item has been changed again", s.refused("sam", http.MethodPost, "/c-sale/undo", "", http.StatusConflict), "nobody is known to have done it")
 	s.exec(`UPDATE portal_knowledge_pages SET current_version = 1 WHERE id = 'sale'`)
 
 	require.Equal(t, http.StatusOK, s.ask("sam", http.MethodPost, "/c-sale/undo", "", nil), "and it works again after all of that")
@@ -124,10 +124,10 @@ func TestOne_RealDB_WhatIsGone(t *testing.T) {
 		how    string
 		why    string
 	}{
-		"table":    {changesets.Target{Kind: "table", Name: "refunds", Reference: table.String(), State: "deleted"}, "Nothing was different", "deleted"},
-		"term":     {changesets.Target{Kind: "term", Name: "sale", Reference: "mcp:glossary_term:sale", State: "deleted"}, "Nothing was different", "deleted"},
+		"table":    {changesets.Target{Kind: "table", Name: "refunds", Reference: table.String(), State: "deleted"}, "No changes", "deleted"},
+		"term":     {changesets.Target{Kind: "term", Name: "sale", Reference: "mcp:glossary_term:sale", State: "deleted"}, "No changes", "deleted"},
 		"prompt":   {changesets.Target{Kind: "other", Name: "Check a table"}, "Add prompt", "prompt"},
-		"page":     {changesets.Target{Kind: "page", Name: "How we count", State: "deleted"}, "Nothing was different", "deleted"},
+		"page":     {changesets.Target{Kind: "page", Name: "How we count", State: "deleted"}, "No changes", "deleted"},
 		"nameless": {changesets.Target{Kind: "page", Name: "old-page", State: "deleted"}, "New page", "deleted"},
 		"rules":    {changesets.Target{Kind: "instructions", Name: "Money"}, "Rule about Money", "changed_later"},
 	} {

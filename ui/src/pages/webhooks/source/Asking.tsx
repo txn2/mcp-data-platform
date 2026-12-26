@@ -27,7 +27,7 @@ function Again({ source, detail, onClose }: Pick<Props, "source" | "detail" | "o
 /** The sheet or the question of what was chosen in the menu. */
 export function Asking({ asked, source, detail, onClose, onDeleted }: Props) {
   switch (asked) {
-    case "off": return <TurnOff source={source} more={isRereading(detail?.reread) && <p>Reading the folder again stops.</p>} onClose={onClose} />;
+    case "off": return <TurnOff source={source} more={isRereading(detail?.reread) && <p>The import from the folder stops.</p>} onClose={onClose} />;
     case "silence": return <SilenceSheet source={source} onClose={onClose} />;
     case "missing": return <FindMissing name={source.name} onClose={onClose} />;
     case "delete": return <DeleteSource source={source} onClose={onClose} onDeleted={onDeleted} />;

@@ -121,7 +121,7 @@ var (
 	ErrNotAllowed = errors.New("the endpoint binding was refused")
 	// ErrNoSuchCheck reports a binding naming a bot check that does not
 	// exist.
-	ErrNoSuchCheck = errors.New("no bot check has this name; an administrator configures them under Admin > Settings > Bot checks")
+	ErrNoSuchCheck = errors.New("no bot check has this name; an administrator configures them under Admin > Settings > Bot protection")
 )
 
 // Binding is one script's endpoint.
@@ -518,7 +518,7 @@ func (b Binding) validateCallers() error {
 func (b Binding) validateBotCheck() error {
 	if b.BotCheck == "" {
 		return errors.New("a bot_check endpoint names the bot check it requires, one an administrator " +
-			"configured under Admin > Settings > Bot checks")
+			"configured under Admin > Settings > Bot protection")
 	}
 	if len(b.BotCheck) > maxCheckNameLen {
 		return fmt.Errorf("bot check name %q is longer than %d characters", b.BotCheck, maxCheckNameLen)

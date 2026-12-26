@@ -24,19 +24,19 @@ interface OneValue { param: ScriptParam; field: Shared; value: string; onChange:
 
 function sharedOf(p: ScriptParam): Shared {
   const usual = asText(p.default);
-  return { label: p.label || p.name, help: [p.description, usual && `Without a value it is ${usual}.`].filter(Boolean).join(" ") || undefined, required: p.required && p.default === undefined };
+  return { label: p.label || p.name, help: [p.description, usual && `Default: ${usual}.`].filter(Boolean).join(" ") || undefined, required: p.required && p.default === undefined };
 }
 
 function ChoiceValue({ field, choices, value, onChange }: OneValue & { choices: { value: string; label: string }[] }) {
   if (field.required) return <ListField {...field} value={value || null} onChange={onChange} options={choices} />;
-  return <ListField {...field} value={value || NOT_GIVEN} onChange={(v) => onChange(v === NOT_GIVEN ? "" : v)} options={[{ value: NOT_GIVEN, label: "Not given" }, ...choices]} />;
+  return <ListField {...field} value={value || NOT_GIVEN} onChange={(v) => onChange(v === NOT_GIVEN ? "" : v)} options={[{ value: NOT_GIVEN, label: "Not set" }, ...choices]} />;
 }
 
 const NumberValue = ({ param: p, field, value, onChange }: OneValue) =>
   <NumberField {...field} decimals={!WHOLE.has(p.type)} min={asNumber(p.min) ?? -Infinity} max={asNumber(p.max)} value={value === "" ? null : Number(value)} onChange={(n) => onChange(n === null ? "" : String(n))} />;
 
 const ListValue = ({ field, value, onChange }: OneValue) =>
-  <TextField {...field} help={`${field.help ?? ""} Separate several with a comma.`.trim()} value={value} onChange={onChange} check={(v) => (readList(v) ? "" : "This list is not complete. Look for a missing bracket or quotation mark.")} />;
+  <TextField {...field} help={`${field.help ?? ""} Separate values with commas.`.trim()} value={value} onChange={onChange} check={(v) => (readList(v) ? "" : "This list is not complete. Check for a missing bracket or quotation mark.")} />;
 
 function ValueField(props: Omit<OneValue, "field">) {
   const { param: p, value, onChange } = props;

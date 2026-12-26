@@ -61,11 +61,11 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 	case stays:
 		httpjson.WriteError(w, http.StatusConflict, conflict.Msg)
 	case errors.Is(err, ErrNotThere):
-		httpjson.WriteError(w, http.StatusNotFound, "This memory was deleted, or it belongs to someone else.")
+		httpjson.WriteError(w, http.StatusNotFound, "This memory was deleted or you do not have access to it.")
 	case errors.Is(err, context.Canceled):
 	default:
 		reqlog.FailedAt(r, "a request for memories failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "It did not work. Nothing has changed.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "Something went wrong. No changes were made.")
 	}
 }
 

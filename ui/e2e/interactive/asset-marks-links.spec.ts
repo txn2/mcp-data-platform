@@ -10,7 +10,7 @@ import { authenticate } from "../screenshots/helpers/auth";
 
 /** An asset that the signed-in person cannot open. */
 const LOCKED = "ast-locked";
-const MORE = "More for this asset";
+const MORE = "More actions";
 
 async function putContent(page: Page, id: string, content: string) {
   const status = await page.evaluate(async ([url, body]) => (await fetch(url!, { method: "PUT", body })).status, [`/api/v1/portal/assets/${id}/content`, content] as const);
@@ -36,7 +36,7 @@ test("a status is set from the menu and can be undone", async ({ page }) => {
   await page.goto("/portal/assets/ast-003?tab=details");
   await page.getByRole("button", { name: MORE }).click();
   await page.getByRole("menuitem", { name: "Set status…" }).click();
-  const sheet = page.getByRole("dialog", { name: "Set the status" });
+  const sheet = page.getByRole("dialog", { name: "Set status" });
   await sheet.getByRole("radio", { name: /^Draft/ }).click();
   await sheet.getByRole("button", { name: "Set status" }).click();
   await expect(sheet).toHaveCount(0);
@@ -52,7 +52,7 @@ test("an asset is verified, with what was checked", async ({ page }) => {
   await page.getByRole("button", { name: MORE }).click();
   await page.getByRole("menuitem", { name: "Verify…" }).click();
   const sheet = page.getByRole("dialog", { name: "Verify this asset" });
-  await sheet.getByRole("textbox", { name: "Checks you made" }).fill("Compared with the export of the pipeline.");
+  await sheet.getByRole("textbox", { name: "What you checked" }).fill("Compared with the export of the pipeline.");
   await sheet.getByRole("button", { name: "Verify" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText("Compared with the export of the pipeline.").first()).toBeVisible();
@@ -80,7 +80,7 @@ test("a link in a document opens the other asset, and a closed one offers to ask
   await goTo(page, "/portal/assets/ast-003");
   await page.getByRole("link", { name: "the locked one" }).click();
   await expect(page).toHaveURL(new RegExp(`/portal/assets/${LOCKED}$`));
-  await expect(page.getByRole("button", { name: "Ask for access" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Request access" })).toBeVisible();
 });
 
 test("a page in its frame opens what it links to, and nothing it does not", async ({ page }) => {

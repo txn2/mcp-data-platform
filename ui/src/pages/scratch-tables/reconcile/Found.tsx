@@ -31,18 +31,18 @@ export function Found(props: Props) {
   const { compared: { orphans, missing, drifted }, removing, addresses, onNavigate } = props;
   return (
     <>
-      <Group title="Leftover tables" says="These tables exist, but they are not in the list. Removing one deletes the table. Files are not touched." ids={itemsOf({ orphans, missing: [] }).map((i) => i.id)} count={orphans.length} removing={removing}>
+      <Group title="Leftover tables" says="These tables exist in the database but not in the list. Removing one deletes the table. Files are not changed." ids={itemsOf({ orphans, missing: [] }).map((i) => i.id)} count={orphans.length} removing={removing}>
         <Few items={orphans} few={FEW} label="Leftover tables" idOf={leftoverId}>
           {(o) => <Row id={leftoverId(o)} name={o.table} removing={removing} locked={!o.provable}><LeftoverFacts o={o} addresses={addresses} /></Row>}
         </Few>
       </Group>
-      <Group title="Entries without a table" says="The list names these tables, but they do not exist any more. Removing an entry changes nothing else." ids={itemsOf({ orphans: [], missing }).map((i) => i.id)} count={missing.length} removing={removing}>
-        <Few items={missing} few={FEW} label="Entries without a table" idOf={missingId}>
+      <Group title="Missing tables" says="These tables are in the list but no longer exist in the database. Removing an entry only updates the list." ids={itemsOf({ orphans: [], missing }).map((i) => i.id)} count={missing.length} removing={removing}>
+        <Few items={missing} few={FEW} label="Missing tables" idOf={missingId}>
           {(m) => <Row id={missingId(m)} name={m.registration.table} removing={removing} locked={!m.provable}><MissingFacts m={m} /></Row>}
         </Few>
       </Group>
-      <Group title="Tables that read from another place" says="Each of these reads files from another place than the one it was made for, so its answers can be wrong. Make it again, and it reads its own file." ids={[]} count={drifted.length} removing={removing}>
-        <Few items={drifted} few={FEW} label="Tables that read from another place" idOf={(d) => d.registration.id}>
+      <Group title="Tables with a wrong source" says="These tables read from a different file than they were created for, so their data may be wrong. Recreate them to correct this." ids={[]} count={drifted.length} removing={removing}>
+        <Few items={drifted} few={FEW} label="Tables with a wrong source" idOf={(d) => d.registration.id}>
           {(d) => <Moved d={d} addresses={addresses} onNavigate={onNavigate} />}
         </Few>
       </Group>
@@ -80,37 +80,40 @@ const Address = ({ says, children }: { says: string; children: string }) => <spa
 
 const LeftoverFacts = ({ o, addresses }: { o: Leftover; addresses: boolean }) => (
   <>
-    {o.source ? <>File: {o.source.name || "Not known"}{!o.source.exists && ", deleted"}</> : "Made outside this portal. It is not touched here."}
+    {o.source ? <>File: {o.source.name || "Unknown"}{!o.source.exists && ", deleted"}</> : "Created outside this portal. It cannot be removed here."}
     {addresses && <Address says="Reads">{o.location}</Address>}
   </>
 );
 
 const MissingFacts = ({ m: { registration, table, provable } }: { m: MissingTable }) =>
   registration.source_kind === "webhook" && !provable
-    ? <>It belongs to the webhook “{table.source.name}” and goes away with it.</>
-    : <>File: {table.source.name}. Made by <PersonName email={table.made_by} you="you" /></>;
+    ? <>Managed by {table ? <>the webhook “{table.source.name}”</> : "a webhook"}.</>
+    : <>File: {table?.source.name || "Unknown"}. Created by <PersonName email={table?.made_by || registration.registered_by} you="you" /></>;
 
 function Moved({ d: { table, registration, location }, addresses, onNavigate }: { d: Elsewhere; addresses: boolean; onNavigate: Navigate }) {
   const qc = useQueryClient();
-  const again = useOnTable(table, () => updateTable(table.id));
+  const { id, table: called } = registration;
+  const name = table?.name ?? called;
+  const version = table?.version ?? 0;
+  const again = useOnTable(table, () => updateTable(id));
   const run = () => again.mutate(undefined, {
     onSuccess: ({ state }) => {
-      toast({ text: state === "updating" ? `“${table.name}” is being made again` : `“${table.name}” reads its own file now` });
+      toast({ text: state === "updating" ? `“${name}” is being recreated` : `“${name}” now reads its own file` });
       againTables(qc);
     },
-    onError: (e) => toast({ text: `The table was not made again. ${e.message}` }),
+    onError: (e) => toast({ text: `The table could not be recreated. ${e.message}` }),
   });
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b py-2 last:border-b-0">
       <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
-        <div className="font-semibold">{table.name}</div>
+        <div className="font-semibold">{name}</div>
         <div className="text-xs text-muted-foreground">
-          {addresses ? <><Address says="Made for">{registration.location}</Address><Address says="Reads">{location}</Address></> : <>{table.version > 0 ? `Made for version ${sayCount(table.version)}, reads` : "It reads"} another place</>}
+          {addresses ? <><Address says="Created for">{registration.location}</Address><Address says="Reads">{location}</Address></> : <>{version > 0 ? `Created for version ${sayCount(version)}, reads` : "It reads"} another file</>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" busy={again.isPending && "Making it again…"} onClick={run}>Make it again</Button>
-        <InnerLink to={pageOf(table.id)} go={onNavigate}>Open the table</InnerLink>
+        <Button type="button" variant="outline" busy={again.isPending && "Recreating…"} onClick={run}>Recreate table</Button>
+        <InnerLink to={pageOf(id)} go={onNavigate}>Open table</InnerLink>
       </div>
     </li>
   );

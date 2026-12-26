@@ -47,7 +47,7 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
-export type SectionGroup = "Your work" | "What people make" | "What is known";
+export type SectionGroup = "Your work" | "Projects and content" | "Knowledge and data";
 
 /** A section of the portal, with the one sentence that says what it is for. */
 export interface PortalSection extends NavItem {
@@ -57,37 +57,37 @@ export interface PortalSection extends NavItem {
 
 /** The portal's sections, by subject, in the order the bar and "All sections" show them (#3290). */
 export const portalNavItems: PortalSection[] = [
-  { path: "/", label: "Home", icon: House, group: "Your work", purpose: "Your pending tasks, recent items, starred items and drafts." },
+  { path: "/", label: "Home", icon: House, group: "Your work", purpose: "Your pending tasks, recent items, favorites and drafts." },
   { path: "/feedback", label: "Inbox", icon: Inbox, group: "Your work", purpose: "Requests that need your answer, conversations and notifications." },
   { path: "/my-work", label: "My work", icon: SquareCheck, group: "Your work", purpose: "Work items assigned to you, from every project." },
-  { path: "/approvals", label: "Approvals", icon: BadgeCheck, group: "Your work", purpose: "Requests you can approve, and requests you made." },
-  { path: "/activity", label: "Activity", icon: History, group: "Your work", purpose: "A record of the queries, API calls and sessions you and your assistants ran." },
-  { path: "/projects", label: "Projects", icon: FolderKanban, group: "What people make", purpose: "A shared space for a team, with its work items, files, assets, sites and pages." },
-  { path: "/assets", label: "Assets", icon: LayoutGrid, group: "What people make", purpose: "Reports, charts and pages that you, an assistant or an automation made." },
-  { path: "/prompts", label: "Prompts", icon: MessageSquareText, group: "What people make", purpose: "Saved instructions for an assistant that you can reuse." },
-  { path: "/automations", label: "Automations", icon: Zap, group: "What people make", purpose: "Jobs that run at a set time, when something happens, or when you start them." },
-  { path: "/applications", label: "Applications", icon: Boxes, group: "What people make", purpose: "Web applications your teams built on this platform." },
-  { path: "/sites", label: "Sites", icon: Globe, group: "What people make", purpose: "Websites published from this platform." },
-  { path: "/knowledge", label: "Knowledge", icon: BookOpen, group: "What is known", purpose: "Pages, reviewed insights and the data catalog of your organization." },
-  { path: "/resources", label: "Resources", icon: FileText, group: "What is known", purpose: "Files you add for your work: templates, logos, lists." },
-  { path: "/scratch-tables", label: "Scratch tables", icon: Table2, group: "What is known", purpose: "Tables made from files you uploaded. You can query them with SQL." },
-  { path: "/apis", label: "APIs", icon: Waypoints, group: "What is known", purpose: "The databases and services your assistants can use, with the operations each one offers." },
+  { path: "/approvals", label: "Approvals", icon: BadgeCheck, group: "Your work", purpose: "Requests for your approval and requests you sent." },
+  { path: "/activity", label: "Activity", icon: History, group: "Your work", purpose: "Your sessions, queries and API calls, including those of your assistants." },
+  { path: "/projects", label: "Projects", icon: FolderKanban, group: "Projects and content", purpose: "A shared space for a team, with its work items, files, assets, sites and pages." },
+  { path: "/assets", label: "Assets", icon: LayoutGrid, group: "Projects and content", purpose: "Reports, charts and pages created by you, your assistants and automations." },
+  { path: "/prompts", label: "Prompts", icon: MessageSquareText, group: "Projects and content", purpose: "Saved instructions for an assistant that you can reuse." },
+  { path: "/automations", label: "Automations", icon: Zap, group: "Projects and content", purpose: "Tasks that run on a schedule, after an event or when you start them." },
+  { path: "/applications", label: "Applications", icon: Boxes, group: "Projects and content", purpose: "Web applications built on this platform." },
+  { path: "/sites", label: "Sites", icon: Globe, group: "Projects and content", purpose: "Websites published from this platform." },
+  { path: "/knowledge", label: "Knowledge", icon: BookOpen, group: "Knowledge and data", purpose: "Pages, reviewed insights and the data catalog of your organization." },
+  { path: "/resources", label: "Resources", icon: FileText, group: "Knowledge and data", purpose: "Files for people and assistants, such as templates, logos and lists." },
+  { path: "/scratch-tables", label: "Scratch tables", icon: Table2, group: "Knowledge and data", purpose: "Tables created from uploaded files. You can query them with SQL." },
+  { path: "/apis", label: "APIs", icon: Waypoints, group: "Knowledge and data", purpose: "The services your assistants can use, with their operations." },
 ];
 
-export const SECTION_GROUPS: SectionGroup[] = ["Your work", "What people make", "What is known"];
+export const SECTION_GROUPS: SectionGroup[] = ["Your work", "Projects and content", "Knowledge and data"];
 
 /** The two pages about the person, reached from the account menu. */
 export const accountNavItems: (NavItem & { purpose: string })[] = [
-  { path: "/profile", label: "Profile", icon: UserRound, purpose: "Who you are here, and what you may do." },
-  { path: "/settings", label: "Settings", icon: Settings, purpose: "Which messages and emails you get, your own addresses, and your access keys." },
+  { path: "/profile", label: "Profile", icon: UserRound, purpose: "Your account details and what you have access to." },
+  { path: "/settings", label: "Settings", icon: Settings, purpose: "Notifications, email addresses and API keys." },
 ];
 
-export const ADMIN_PURPOSE = "Pages for running the platform. Only administrators see them, and what you change here is true for everyone.";
+export const ADMIN_PURPOSE = "Manage the platform. Only administrators can open these pages. Changes apply to everyone.";
 
 /** The administration pages, by subject. */
 export const adminNavGroups: { label: string; items: NavItem[] }[] = [
   {
-    label: "The platform now",
+    label: "Monitoring",
     items: [
       { path: "/admin", label: "Dashboard", icon: Gauge },
       { path: "/admin/calls", label: "Calls", icon: PhoneCall },
@@ -125,7 +125,7 @@ export const adminNavGroups: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "Everyone’s content",
+    label: "All content",
     items: [
       { path: "/admin/assets", label: "Assets", icon: LayoutGrid },
       { path: "/admin/prompts", label: "Prompts", icon: MessageSquareText },
@@ -137,7 +137,7 @@ export const adminNavGroups: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "Setup",
+    label: "Settings",
     items: [
       { path: "/admin/settings", label: "Settings", icon: Settings },
       // The platform's own REST surface (#1742).

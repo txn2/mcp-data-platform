@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { readPersonaPage, useSavePersona, type PersonaPage, type PersonaParts } from "@/api/admin/hooks/personaPages";
 import { useSavedFirst, type Difference } from "@/components/patterns/SavedFirst";
+import { asSentence } from "@/components/patterns/CodeText";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/say";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
@@ -57,7 +58,7 @@ export function usePartDraft<T>({ p, read, same, parts, said, differ }: PartDraf
   return { value, base, set: (next: T) => setDraft(next), dirty, send, discard, saving: save.isPending, failed: save.error?.message, clash: first.note };
 }
 
-/** "3 tools more", with their names. */
+/** "3 tools added", with their names. */
 export interface Changed {
   id: string;
   text: string;
@@ -71,7 +72,7 @@ interface SaveBarProps {
   changes: Changed[];
   /** Said when nothing is different for anybody. */
   none: string;
-  /** "The rules were not saved" */
+  /** "The rules could not be saved" */
   failed: string;
 }
 
@@ -83,13 +84,13 @@ export function SaveBar({ draft, p, changes, none, failed }: SaveBarProps) {
   if (![draft.dirty, draft.saving, draft.clash].some(Boolean)) return null;
   const shown = open && changes.length > 0;
   return (
-    <div data-slot="save-bar" role="region" aria-label="Changes that are not saved" className="sticky -bottom-3 z-10 -mx-3 grid grid-cols-[minmax(0,1fr)] gap-2 border-t bg-background px-3 py-2.5 sm:-bottom-6">
-      {draft.clash ?? (draft.failed && <Note tone="error" title={`${failed}.`}>{draft.failed} Your changes are still here.</Note>)}
+    <div data-slot="save-bar" role="region" aria-label="Unsaved changes" className="sticky -bottom-3 z-10 -mx-3 grid grid-cols-[minmax(0,1fr)] gap-2 border-t bg-background px-3 py-2.5 sm:-bottom-6">
+      {draft.clash ?? (draft.failed && <Note tone="error" title={`${failed}.`}>{asSentence(draft.failed)} Your changes are not lost. Try again.</Note>)}
       {shown && <Named id={id} changes={changes} />}
       <div className="flex flex-wrap items-center gap-2">
         <Buttons draft={draft} />
         <Says changes={changes} p={p} none={none} />
-        {changes.length > 0 && <Button type="button" variant="link" aria-expanded={open} aria-controls={shown ? id : undefined} onClick={() => setOpen(!open)}>{open ? "Hide what changes" : "Show what changes"}</Button>}
+        {changes.length > 0 && <Button type="button" variant="link" aria-expanded={open} aria-controls={shown ? id : undefined} onClick={() => setOpen(!open)}>{open ? "Hide changes" : "Show changes"}</Button>}
       </div>
     </div>
   );
@@ -98,7 +99,7 @@ export function SaveBar({ draft, p, changes, none, failed }: SaveBarProps) {
 function Buttons({ draft }: Pick<SaveBarProps, "draft">) {
   return (
     <>
-      <Button type="button" busy={draft.saving && "Saving…"} reason={draft.clash ? "Choose first which values to keep." : undefined} onClick={draft.send}>{draft.failed ? "Try again" : "Save"}</Button>
+      <Button type="button" busy={draft.saving && "Saving…"} reason={draft.clash ? "Choose which values to keep first." : undefined} onClick={draft.send}>{draft.failed ? "Try again" : "Save"}</Button>
       <Button type="button" variant="outline" disabled={draft.saving} onClick={draft.discard}>Discard changes</Button>
     </>
   );
@@ -119,7 +120,7 @@ function useSaveKey(dirty: boolean, onSave: () => void) {
   }, [dirty, send]);
 }
 
-/** "Not saved yet: 3 tools more for Dana Reyes, Sam Ortiz, Ben Both and 2 more" */
+/** "Not saved yet: 3 tools added for Dana Reyes, Sam Ortiz, Ben Both and 2 more" */
 function Says({ changes, p, none }: Pick<SaveBarProps, "changes" | "p" | "none">) {
   const names = useFirstPeople(p);
   const whom = p.for === "program" ? "for the program" : forPeople(p, names);
@@ -128,7 +129,7 @@ function Says({ changes, p, none }: Pick<SaveBarProps, "changes" | "p" | "none">
 
 function Named({ id, changes }: { id: string; changes: Changed[] }) {
   return (
-    <ul id={id} tabIndex={0} aria-label="What changes" className="max-h-48 overflow-y-auto rounded-md border bg-card px-3 py-1">
+    <ul id={id} tabIndex={0} aria-label="Changes" className="max-h-48 overflow-y-auto rounded-md border bg-card px-3 py-1">
       {changes.map((c) => (
         <li key={c.id} className="border-b py-1.5 wrap-anywhere last:border-b-0">
           <span className="font-semibold">{c.text}</span>

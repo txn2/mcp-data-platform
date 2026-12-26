@@ -17,7 +17,7 @@ export function CountedTitle({ children, count, act }: { children: ReactNode; co
 /** Finds one of many on a card. A short list needs none. */
 export function FindAmong({ count, from, value, onChange }: { count: number; /** More than this many are searched. */ from: number; value: string; onChange: (text: string) => void }) {
   if (count <= from) return null;
-  const label = `Find among ${sayCount(count)}`;
+  const label = `Search ${sayCount(count)}`;
   return <SearchInput type="search" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 

@@ -19,7 +19,7 @@ export type { TimelineSchedule } from "./schedule-drawing";
 
 const FILTERS: { value: TimelineFilter; label: string }[] = [
   { value: "", label: "All" },
-  { value: "failed", label: "Something failed" },
+  { value: "failed", label: "Failed" },
   { value: "off", label: "Paused" },
   { value: "running", label: "Running or overdue" },
 ];
@@ -55,12 +55,12 @@ function Bar({ range, onRange, title, here, as, onAs }: BarProps) {
   const isNow = spanOf(range, here.zone).first === spanOf({ ...range, day: today(here) }, here.zone).first;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <IconButton label={week ? "The week before" : "The day before"} onClick={() => step(-1)}><ChevronLeft aria-hidden /></IconButton>
+      <IconButton label={week ? "Previous week" : "Previous day"} onClick={() => step(-1)}><ChevronLeft aria-hidden /></IconButton>
       <Button variant="outline" aria-disabled={isNow || undefined} onClick={() => !isNow && onRange({ ...range, day: today(here) })}>Today</Button>
-      <IconButton label={week ? "The next week" : "The next day"} onClick={() => step(1)}><ChevronRight aria-hidden /></IconButton>
+      <IconButton label={week ? "Next week" : "Next day"} onClick={() => step(1)}><ChevronRight aria-hidden /></IconButton>
       <h3 className="min-w-0 px-1 text-base font-semibold max-md:-order-1 max-md:w-full"><span role="status">{title}</span></h3>
-      <Views label="How much to show" value={range.by} options={[["day", "Day"], ["week", "Week"]]} onChange={(by) => onRange({ ...range, by })} />
-      <Views label="Show as" value={as} options={[["drawing", "Drawing"], ["list", "List"]]} onChange={onAs} />
+      <Views label="Period" value={range.by} options={[["day", "Day"], ["week", "Week"]]} onChange={(by) => onRange({ ...range, by })} />
+      <Views label="View" value={as} options={[["drawing", "Timeline"], ["list", "List"]]} onChange={onAs} />
     </div>
   );
 }
@@ -74,8 +74,8 @@ function Finder({ find, onFind, only, onOnly }: { find: string; onFind: (text: s
           type="search"
           data-focus="find"
           className={cn(boxClass, "pl-8.5")}
-          placeholder="Find an automation"
-          aria-label="Find an automation"
+          placeholder="Search automations"
+          aria-label="Search automations"
           value={find}
           onChange={(e) => onFind(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && find && onFind("")}
@@ -136,12 +136,12 @@ export function ScheduleTimeline(props: ScheduleTimelineProps) {
   const here = useHere(props.here);
   if (props.state === "loading") return <Loading label="Loading the schedules" className="rounded-lg border bg-card px-3.5" />;
   if (props.state === "failed") {
-    return <NotLoaded small what="The schedules" still="They still run. The schedules are not affected. Only this page failed to load them." onRetry={props.onRetry} className="rounded-lg border bg-card px-3.5" />;
+    return <NotLoaded small what="The schedules" still="The schedules are not affected." onRetry={props.onRetry} className="rounded-lg border bg-card px-3.5" />;
   }
   if (!props.schedules.length && !props.unreadable?.length) {
     return (
-      <Say icon={CalendarClock} title="Nothing runs by itself yet" className="max-w-none rounded-lg border bg-card px-3.5" actions={props.onStart && <Button onClick={props.onStart}>Go to Automations</Button>}>
-        You set a schedule on the page of an automation. It then shows here, with what ran and what comes next.
+      <Say icon={CalendarClock} title="No schedules yet" className="max-w-none rounded-lg border bg-card px-3.5" actions={props.onStart && <Button onClick={props.onStart}>Go to Automations</Button>}>
+        Set a schedule on the page of an automation. Past and upcoming runs appear here.
       </Say>
     );
   }
@@ -175,8 +175,8 @@ function Nothing({ choice, week, onAll }: { choice: Choice; week: boolean; onAll
   return (
     <p className="text-muted-foreground">
       {chose
-        ? <>Nothing here fits what you chose. <Button variant="link" className="px-1" onClick={onAll}>Show all</Button></>
-        : `Nothing runs ${week ? "this week" : "on this day"}.`}
+        ? <>No matching schedules. <Button variant="link" className="px-1" onClick={onAll}>Show all</Button></>
+        : `No runs ${week ? "this week" : "on this day"}.`}
     </p>
   );
 }
@@ -198,7 +198,7 @@ function Runs({ lanes, all, choice, onOpen, actions, onMore }: {
   return (
     <>
       {drawn
-        ? <ScheduleDrawing {...lanes} all={all} limit={limit} actions={(s) => <><Button variant="outline" onClick={() => onOpen(s.id)}>Open the automation</Button>{actions?.(s)}</>} />
+        ? <ScheduleDrawing {...lanes} all={all} limit={limit} actions={(s) => <><Button variant="outline" onClick={() => onOpen(s.id)}>Open automation</Button>{actions?.(s)}</>} />
         : <ScheduleList {...lanes} limit={lines} onOpen={onOpen} />}
       {left > 0 && (
         <Button variant="link" className="justify-self-start px-0" onClick={() => onMore(drawn ? `row-${some[limit]!.schedule.id}` : `run-${lines}`)}>
@@ -249,7 +249,7 @@ function Filled({ schedules, range, onRange, onOpen, actions, unreadable = [], h
       </div>
       <ClockNotes span={span} zone={here.zone} here={here} />
       {unreadable.map((u) => (
-        <Note key={u.id} tone="warn">“{u.name}” cannot be read: {u.why} It does not run. <Button variant="link" className="px-1" onClick={() => onOpen(u.id)}>Open it</Button></Note>
+        <Note key={u.id} tone="warn">“{u.name}” is invalid: {u.why} The automation does not run. <Button variant="link" className="px-1" onClick={() => onOpen(u.id)}>Open</Button></Note>
       ))}
       <div role="group" aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-card p-3.5">
         {crowd && at === null && <Crowd crowd={crowd} here={here} text={minute(crowd.at)} onShow={() => { choose({ at: crowd.at }); focus("only-at"); }} />}
@@ -258,7 +258,7 @@ function Filled({ schedules, range, onRange, onOpen, actions, unreadable = [], h
           : <Nothing choice={choice} week={week} onAll={showAll} />}
         {at === null && <NotHere lanes={chosen.filter((l) => !l.runs.length)} all={schedules} week={week} />}
         {choice.as === "drawing" && <ScheduleKey lanes={lanes.lanes} />}
-        <p className="text-xs text-muted-foreground">Times are {clockOf(here.zone)}, your own.</p>
+        <p className="text-xs text-muted-foreground">Times are {clockOf(here.zone)}, your time zone.</p>
       </div>
     </div>
   );

@@ -20,11 +20,11 @@ import { runAgainPath } from "@/lib/toolPath";
 import { sayDuration, sayMomentInFull } from "@/lib/values";
 import { callPath } from "../../calls/words";
 
-const WORDS: Record<Ending, string> = { done: "Done", failed: "Failed", refused: "Refused", waiting: "Waiting for approval", planned: "Planned, not run" };
+const WORDS: Record<Ending, string> = { done: "Done", failed: "Failed", refused: "Rejected", waiting: "Waiting for approval", planned: "Planned, not run" };
 
 const HOLDS: Partial<Record<Ending, React.ReactNode>> = {
-  waiting: <><b>It has not run yet.</b> Someone has to approve it first, and nothing has been changed.</>,
-  planned: <><b>It was only planned.</b> The run recorded this step without making it, and nothing has been changed.</>,
+  waiting: <><b>Not run yet.</b> This step is waiting for approval. Nothing has been changed.</>,
+  planned: <><b>Planned only.</b> This step was recorded but not run. Nothing has been changed.</>,
 };
 
 type Go = (path: string) => void;
@@ -32,7 +32,7 @@ type Go = (path: string) => void;
 function whyOf({ error_message: text }: AuditEvent, ending: Ending): RecordShown["reason"] {
   if (!text || HOLDS[ending]) return undefined;
   const refused = ending === "refused";
-  return { title: refused ? "Why it was not allowed" : "Why it failed", text, refused };
+  return { title: refused ? "Reason" : "Error", text, refused };
 }
 
 /** What only an administrator may look up: what the tool is called, whether it is still there, and who is a guest. */
@@ -53,7 +53,7 @@ function About({ event, known, tool }: { event: AuditEvent; known: Known; tool: 
   const { signed_in_email: signedIn } = event;
   return (
     <>
-      <Fact label="Who">
+      <Fact label="Person">
         <PrincipalLabel userId={event.user_id} email={event.user_email} />
         {signedIn && signedIn !== event.user_email && <div className="text-xs text-muted-foreground">Signed in as {signedIn}</div>}
         {known.external && <ExternalBadge />}
@@ -61,10 +61,10 @@ function About({ event, known, tool }: { event: AuditEvent; known: Known; tool: 
       {event.purpose && <Fact label="Purpose"><span className="whitespace-pre-wrap">{event.purpose}</span></Fact>}
       <Fact label="Tool">
         {tool} <span className="font-mono text-code text-muted-foreground">{event.tool_name}</span>
-        {known.gone && <div className="text-xs text-muted-foreground">No longer on the platform</div>}
+        {known.gone && <div className="text-xs text-muted-foreground">No longer available</div>}
       </Fact>
       {event.connection && <Fact label="Connection">{event.connection}</Fact>}
-      {event.success && <Fact label="Sent back">{formatBytes(event.response_chars)}</Fact>}
+      {event.success && <Fact label="Response size">{formatBytes(event.response_chars)}</Fact>}
     </>
   );
 }
@@ -74,23 +74,23 @@ function Technical({ event }: { event: AuditEvent }) {
   const personas = held.length > 0 ? held.join(", ") : event.persona;
   return (
     <>
-      <Fact label="Record"><CopyId id={event.id} what="the record’s identifier" /></Fact>
+      <Fact label="Record ID"><CopyId id={event.id} what="the record ID" /></Fact>
       <Fact label="Persona">
         {personas ? <div>{personas}</div> : <Gap kind="none" />}
         {event.allowed_by && held.length > 1 && <div className="text-xs text-muted-foreground">Allowed by {event.allowed_by}</div>}
       </Fact>
-      {event.error_category && <Fact label="Kind of failure"><span className="font-mono text-code">{event.error_category}</span></Fact>}
-      <Fact label="Size sent">{formatBytes(event.request_chars)}</Fact>
-      <Fact label="Descriptions">{event.enrichment_applied ? "Added from the catalog" : "None added"}</Fact>
-      <Fact label="Came in over">{event.transport}</Fact>
+      {event.error_category && <Fact label="Error type"><span className="font-mono text-code">{event.error_category}</span></Fact>}
+      <Fact label="Request size">{formatBytes(event.request_chars)}</Fact>
+      <Fact label="Catalog descriptions">{event.enrichment_applied ? "Added" : "None"}</Fact>
+      <Fact label="Received through">{event.transport}</Fact>
     </>
   );
 }
 
 function RunAgain({ event, gone, onNavigate }: { event: AuditEvent; gone: boolean; onNavigate: Go }) {
-  const why = (event.arguments_not_kept && "the request was not recorded.") || (gone && "this tool is no longer on the platform.");
-  if (why) return <span className="text-xs text-muted-foreground">It cannot be run again: {why}</span>;
-  return <Way icon={Play} to={runAgainPath(event.tool_name, event.id)} onNavigate={onNavigate}>Run again in “Try it”</Way>;
+  const why = (event.arguments_not_kept && "the request was not recorded.") || (gone && "this tool is no longer available.");
+  if (why) return <span className="text-xs text-muted-foreground">This step cannot be run again: {why}</span>;
+  return <Way icon={Play} to={runAgainPath(event.tool_name, event.id)} onNavigate={onNavigate}>Open in “Try it”</Way>;
 }
 
 function Way({ icon: Icon, to, onNavigate, children }: { icon: typeof Play; to: string; onNavigate: Go; children: React.ReactNode }) {
@@ -145,7 +145,7 @@ export function StepDrawer({ all, id, step, steps, onClose, onNavigate }: StepDr
   if (!event) return <RecordDrawer record={first(id, step)} load={isError ? "failed" : "loading"} onRetry={() => void refetch()} steps={steps} onClose={onClose} />;
   const actions = (step?.call_id || all) && (
     <>
-      {step?.call_id && <Way icon={SquareArrowOutUpRight} to={callPath(all, step.call_id)} onNavigate={onNavigate}>Open this call</Way>}
+      {step?.call_id && <Way icon={SquareArrowOutUpRight} to={callPath(all, step.call_id)} onNavigate={onNavigate}>Open call</Way>}
       {all && <RunAgain event={event} gone={known.gone} onNavigate={onNavigate} />}
     </>
   );

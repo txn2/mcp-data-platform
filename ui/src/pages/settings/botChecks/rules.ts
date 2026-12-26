@@ -5,9 +5,9 @@ import { MINUTE } from "../section/say";
 // Bot checks (#3521): how hard one is, in words and in waiting time.
 
 export const KINDS: Record<BotCheckProvider, { name: string; help: string }> = {
-  pow: { name: "Proof of work", help: "Visitors see nothing. Before a form is sent, their browser solves a small calculation. This slows programs down, and does not stop them. Needs no account." },
-  turnstile: { name: "Cloudflare Turnstile", help: "Visitors see a small box of Cloudflare. A program without a browser cannot send the form. Needs an account at Cloudflare." },
-  hcaptcha: { name: "hCaptcha", help: "Visitors see a small box of hCaptcha. A program without a browser cannot send the form. Needs an account at hCaptcha." },
+  pow: { name: "Proof of work", help: "Invisible to visitors. The browser solves a small calculation before a form is submitted, which slows down automated requests. No account needed." },
+  turnstile: { name: "Cloudflare Turnstile", help: "Visitors see a small Cloudflare box. Blocks programs without a browser. Requires a Cloudflare account." },
+  hcaptcha: { name: "hCaptcha", help: "Visitors see a small hCaptcha box. Blocks programs without a browser. Requires an hCaptcha account." },
 };
 
 export const LEVELS = { easy: 14, normal: 16, hard: 19 };
@@ -29,7 +29,7 @@ function saySeconds(s: number): string {
 }
 
 /** "a visitor waits about 2 seconds" */
-export const sayWait = (level: number, then = "") => (secondsOf(level) < NOTICED ? "a visitor notices no wait" : `a visitor ${then}waits ${saySeconds(secondsOf(level))}`);
+export const sayWait = (level: number, then = "") => (secondsOf(level) < NOTICED ? "no noticeable wait for visitors" : `visitors ${then}wait ${saySeconds(secondsOf(level))}`);
 export const waitSentence = (level: number | null, then = "") => (level !== null && level >= LEAST && level <= MOST ? `A${sayWait(level, then).slice(1)}.` : "");
 
 export interface CheckForm {
@@ -78,15 +78,15 @@ export function inputOf(f: CheckForm, secret: string): BotCheckInput {
 export const tidyName = (text: string) => text.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+/, "").slice(0, 63);
 
 export function nameProblem(text: string, taken: string[]): string {
-  if (!/^[a-z0-9]/.test(tidyName(text))) return "The name has to start with a letter or a number.";
-  return taken.includes(tidyName(text)) ? "There is a bot check with this name already." : "";
+  if (!/^[a-z0-9]/.test(tidyName(text))) return "The name must start with a letter or a number.";
+  return taken.includes(tidyName(text)) ? "A bot check with this name already exists." : "";
 }
 
-export const siteKeyProblem = (text: string) => (/\s/.test(text.trim()) ? "A site key has no spaces." : "");
+export const siteKeyProblem = (text: string) => (/\s/.test(text.trim()) ? "A site key cannot contain spaces." : "");
 
 export function secretProblem(typed: string, siteKey: string): string {
   if (typed.trim().length < 6) return "A secret key has at least 6 characters.";
-  return typed.trim() === siteKey.trim() ? "This is the site key. The secret key is the other one." : "";
+  return typed.trim() === siteKey.trim() ? "This is the site key. Enter the secret key here." : "";
 }
 
 /** What uses a check: a form, or an endpoint of an automation. */

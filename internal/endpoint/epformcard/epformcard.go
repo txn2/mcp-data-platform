@@ -98,13 +98,13 @@ func (c Cards) title(endpoint string) string {
 // draw is the page drawn in place of the form an endpoint serves.
 func (c Cards) draw(endpoint, title string) []byte {
 	title = html.EscapeString(cmp.Or(title, endpoint))
-	open := "Open it to fill in the form"
+	open := "Open to fill in the form"
 	at := open
 	if base := strings.TrimSuffix(c.Address, "/"); base != "" {
 		if _, host, ok := strings.Cut(base, "://"); ok {
 			base = host
 		}
-		at = "Fill it in at <b>" + html.EscapeString(base+epform.PagePrefix+endpoint) + "</b>"
+		at = "Fill in at <b>" + html.EscapeString(base+epform.PagePrefix+endpoint) + "</b>"
 	}
 	return []byte(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Form</title><style>` + pageframe.ThemeCSS() + cardStyle + `</style></head>` +
 		`<body><div class="card" role="img" aria-label="Form: ` + title + `">` +

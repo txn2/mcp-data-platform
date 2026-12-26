@@ -30,8 +30,8 @@ describe("pdfFileName", () => {
 
 describe("downloadPdf", () => {
   it("throws the server's words, or the status when it sent JSON", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("Only an HTML document is exported to PDF.", { status: 415 }));
-    await expect(downloadPdf("/x/pdf")).rejects.toThrow("Only an HTML document is exported to PDF.");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("Only HTML documents can be exported to PDF.", { status: 415 }));
+    await expect(downloadPdf("/x/pdf")).rejects.toThrow("Only HTML documents can be exported to PDF.");
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response('{"title":"authentication required"}', { status: 401 }));
     await expect(downloadPdf("/x/pdf")).rejects.toThrow("HTTP 401");
   });

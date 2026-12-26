@@ -29,10 +29,10 @@ const roleList = (roles: string[]) => `${roles.length === 1 ? "Role" : "Roles"} 
 
 /** Why somebody has no persona. */
 function whyNone(u: AccessUser): string {
-  if (u.access === "not_confirmed") return "Added by hand, but the email address is not confirmed";
+  if (u.access === "not_confirmed") return "Added in the portal, but the email address is not confirmed";
   if (u.access === "not_signed_in") return "Added before the first sign-in";
-  if (u.roles.length === 0) return "No roles were sent";
-  return u.roles.length === 1 ? `The role ${u.roles[0]} gives none` : `${u.roles.length} roles give none`;
+  if (u.roles.length === 0) return "The sign-in system sent no roles";
+  return u.roles.length === 1 ? `The role ${u.roles[0]} assigns none` : `${u.roles.length} roles assign none`;
 }
 
 /** What stands under a name when something is wrong, with the reason. Nothing when they can work. */
@@ -44,12 +44,12 @@ export function statusOf(u: AccessUser) {
 
 /** What gives them their personas: "Role finance and by hand". */
 export function givenBy(u: AccessUser, by: (email: string) => string): string {
-  if (u.no_access) return `Set by ${by(u.no_access.by)}, ${sayWhen(new Date(u.no_access.at))}`;
+  if (u.no_access) return `Blocked by ${by(u.no_access.by)}${u.no_access.at ? `, ${sayWhen(new Date(u.no_access.at))}` : ""}`;
   if (u.personas.length === 0) return whyNone(u);
   const roles = [...new Set(u.personas.flatMap((p) => p.roles))];
   const hand = u.personas.some((p) => p.by_hand);
-  if (roles.length === 0) return "Added by hand";
-  return `${roleList(roles)}${hand ? " and by hand" : ""}`;
+  if (roles.length === 0) return "Added in the portal";
+  return `${roleList(roles)}${hand ? " and in the portal" : ""}`;
 }
 
 export const lastText = (u: AccessUser) => (u.last_sign_in ? `Last sign-in ${sayWhen(new Date(u.last_sign_in))}` : "Never signed in");
@@ -66,8 +66,8 @@ export const namesOf = (users: Named[]) => users.map(nameOf);
 
 /** When a change of access counts. */
 export function countsWhen(u: Pick<AccessUser, "no_access" | "access" | "last_sign_in">): string {
-  if (u.no_access) return "It counts when No access is cleared.";
-  if (u.access === "not_confirmed") return "It counts when the sign-in system confirms the email address.";
-  if (!u.last_sign_in) return "It counts from their first sign-in, if the sign-in system confirms the email address.";
-  return "It counts from their next request.";
+  if (u.no_access) return "Takes effect when access is restored.";
+  if (u.access === "not_confirmed") return "Takes effect when the sign-in system confirms the email address.";
+  if (!u.last_sign_in) return "Takes effect at the first sign-in, if the sign-in system confirms the email address.";
+  return "Takes effect with the next request.";
 }

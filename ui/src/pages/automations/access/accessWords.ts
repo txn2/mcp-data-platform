@@ -18,12 +18,12 @@ export const isGone = (p: Principal) => p.missing || p.principal_kind === "delet
 
 /** How many people it is, or when a program used it last. */
 export function sayWhoItIs(p: Principal): string {
-  if (p.principal_kind === "deleted_key") return "This key was deleted. It lets nobody in.";
-  if (p.missing) return `This ${KIND[p.principal_kind].name.toLowerCase()} does not exist any more. A new one with this name would have access.`;
+  if (p.principal_kind === "deleted_key") return "This key was deleted. It no longer works.";
+  if (p.missing) return `This ${KIND[p.principal_kind].name.toLowerCase()} no longer exists. A new one with this name would have access.`;
   if (p.principal_kind === "api_key") return p.last_used_at ? `Last used ${sayWhen(new Date(p.last_used_at))}` : "Never used";
   const n = p.people ?? 0;
-  if (p.principal_kind === "persona") return n > 0 ? plural(n, "person", "people") : "Nobody has it";
-  return n > 0 ? `${plural(n, "person", "people")} had it at the last sign-in` : "Nobody had it at the last sign-in";
+  if (p.principal_kind === "persona") return n > 0 ? plural(n, "person", "people") : "No one";
+  return n > 0 ? `${plural(n, "person", "people")} had it at the last sign-in` : "No one at the last sign-in";
 }
 
 /** "2 personas or roles have", "One API key has". */
@@ -37,7 +37,7 @@ export function sayKinds(grants: Grant[]): string {
 
 /** What stops when it can no longer use the automation. */
 export function sayRemoved(p: Principal): string {
-  if (isGone(p)) return `This ${p.principal_kind === "deleted_key" ? "API key" : KIND[p.principal_kind].name.toLowerCase()} does not exist any more, so nothing stops working.`;
+  if (isGone(p)) return `This ${p.principal_kind === "deleted_key" ? "API key" : KIND[p.principal_kind].name.toLowerCase()} no longer exists, so nothing stops working.`;
   const stops = p.principal_kind === "api_key" ? "Programs that use this key can no longer start the automation." : `People with this ${KIND[p.principal_kind].name.toLowerCase()} can no longer run it, unless they have access in another way. They can still open the runs that they started.`;
-  return `${stops} Runs that have started go on.`;
+  return `${stops} Runs that have started continue.`;
 }

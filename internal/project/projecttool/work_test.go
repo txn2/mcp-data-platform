@@ -221,7 +221,7 @@ func TestWorkUpdateRefusesAStaleChange(t *testing.T) {
 		mock.ExpectQuery(`SELECT w\.changed_by`).WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t", "at", "archived"}).AddRow("sam@example.com", "work_assigned", "sam@example.com", time.Now(), false))
 		mock.ExpectRollback()
 	}
-	const want = "It changed since you opened the board: sam@example.com assigned it to sam@example.com."
+	const want = "The item has changed since you opened the board: sam@example.com assigned it to sam@example.com."
 	stale(1)
 	text, isErr := callWork(t, tool, map[string]any{"command": CmdWorkUpdate, "ref": "WEB-4", "state": "blocked", "blocked_reason": "waiting", "base_version": 1})
 	assert.True(t, isErr)

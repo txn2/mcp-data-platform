@@ -23,7 +23,7 @@ async function signIn(page: Page): Promise<void> {
   ]);
   if (which === "login") {
     await apiKey.fill(env("SCALE_API_KEY"));
-    await page.getByRole("button", { name: "Sign in with the key" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await nav.waitFor({ state: "visible", timeout: 60_000 });
   }
 }
@@ -73,18 +73,18 @@ test("a large library loads, opens a folder of 5,000 folders, and turns its page
   const days = await timed(
     page,
     "show the 301 days beside the list",
-    () => folders.getByRole("button", { name: `Show the folders in ${c.top}` }).click(),
-    () => drawn(page, `nav[aria-label="Folders"] [aria-label="Show the folders in ${c.day}"]`),
+    () => folders.getByRole("button", { name: `Show folders in ${c.top}` }).click(),
+    () => drawn(page, `nav[aria-label="Folders"] [aria-label="Show folders in ${c.day}"]`),
   );
   expect(days).toBeLessThan(INTERACTION_MS);
   const open = await timed(
     page,
     "show the day's 5,000 folders beside the list",
-    () => folders.getByRole("button", { name: `Show the folders in ${c.day}` }).click(),
+    () => folders.getByRole("button", { name: `Show folders in ${c.day}` }).click(),
     () => drawn(page, `nav[aria-label="Folders"] a[href*="/${c.day}/"]`),
   );
   expect(open).toBeLessThan(INTERACTION_MS);
-  await expect(folders.getByText(/^And 4,?940 more in the list$/)).toBeVisible();
+  await expect(folders.getByText(/^And 4,?940 more$/)).toBeVisible();
 
   const show = await timed(
     page,

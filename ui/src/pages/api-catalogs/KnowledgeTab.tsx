@@ -51,15 +51,15 @@ function TrustNote({ catalog, knowledge: k, go }: Shown) {
   if (hasPages(k)) {
     const loaded = k.automations.filter((a) => a.loaders && Object.keys(a.loaders).length > 0).map((a) => inQuotes(a.name));
     return (
-      <Note tone="warn" title={`Nobody can see these pages${k.automations.length > 0 ? " and templates" : ""} now.`}>
-        No connection of this catalog is trusted any more.{loaded.length > 0 && ` Automations that load ${sayNames(loaded, ["other library", "other libraries"])} keep running.`}
+      <Note tone="warn" title={`These pages${k.automations.length > 0 ? " and templates" : ""} are hidden.`}>
+        No connection of this catalog is trusted.{loaded.length > 0 && ` Automations that load ${sayNames(loaded, ["other library", "other libraries"])} keep running.`}
         {!none && <> Trust <ConnectionLinks catalog={catalog} go={go} or /> to show {k.automations.length > 0 ? "them" : "the pages"} again.</>}
       </Note>
     );
   }
   return (
-    <Note tone="warn" title="Nothing is fetched yet.">
-      {none ? "No connection uses this catalog. Choose it in a connection first, and trust that connection." : <>The portal takes over pages of a vendor only when a connection to the API is trusted. Open <ConnectionLinks catalog={catalog} go={go} or /> and set the trust level to “Trusted”.</>}
+    <Note tone="warn" title="Nothing has been downloaded yet.">
+      {none ? "No connection uses this catalog. Choose the catalog in a connection first, then trust that connection." : <>Pages from the provider are used only when a connection to the API is trusted. Open <ConnectionLinks catalog={catalog} go={go} or /> and set the trust level to “Trusted”.</>}
     </Note>
   );
 }
@@ -68,8 +68,8 @@ function FailedNote({ catalog, knowledge: k, canChange }: Shown) {
   const look = useKnowledgeLook(catalog.id);
   if (k.last_result !== "failed") return null;
   return (
-    <Note tone="error" title="The last look for updates failed.">
-      {hasPages(k) && k.last_applied_at ? <>The pages from <When at={k.last_applied_at} className={IN_LINE} /> stay in use.</> : "Nothing was taken over."} {canChange && k.trusted && <Button type="button" variant="link" size="text" busy={look.looking && "Looking…"} onClick={look.start}>Look again</Button>}
+    <Note tone="error" title="The last check for updates failed.">
+      {hasPages(k) && k.last_applied_at ? <>The pages from <When at={k.last_applied_at} className={IN_LINE} /> stay in use.</> : "No pages were imported."} {canChange && k.trusted && <Button type="button" variant="link" size="text" busy={look.looking && "Checking…"} onClick={look.start}>Check again</Button>}
       {k.last_error && <pre className="mt-1.5 max-h-40 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-code whitespace-pre-wrap wrap-anywhere">{k.last_error}</pre>}
     </Note>
   );
@@ -77,22 +77,22 @@ function FailedNote({ catalog, knowledge: k, canChange }: Shown) {
 
 /* An update that waits. */
 
-const NOT_TRUSTED = "It can be used when a connection is trusted again.";
+const NOT_TRUSTED = "Trust a connection to apply the update.";
 
 function WaitingUpdate({ catalog, knowledge: k, canChange }: Shown) {
   const [asking, setAsking] = useState<"use" | "not" | null>(null);
   const update = k.pending;
   if (!update) return null;
-  const stays = hasPages(k) ? "The old pages stay until you decide." : "Nobody sees them until you decide.";
+  const stays = hasPages(k) ? "The current pages stay in use until you decide." : "The pages stay hidden until you decide.";
   return (
-    <SectionCard title="An update waits">
+    <SectionCard title="Update available">
       <div className="grid gap-3">
-        <p className="wrap-anywhere">The portal found {update.report.first ? "the first pages" : "an update"} of {k.vendor || "the vendor"} <When at={update.created_at} className={IN_LINE} />: {sayUpdate(update.report)}. {stays}</p>
+        <p className="wrap-anywhere">The check found {update.report.first ? "the first pages" : "an update"} of {k.vendor || "the provider"} <When at={update.created_at} className={IN_LINE} />: {sayUpdate(update.report)}. {stays}</p>
         <UpdateItems report={update.report} />
         {canChange && (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" reason={k.trusted ? undefined : NOT_TRUSTED} onClick={() => setAsking("use")}>Use the update…</Button>
-            <Button type="button" variant="outline" onClick={() => setAsking("not")}>Do not use it…</Button>
+            <Button type="button" reason={k.trusted ? undefined : NOT_TRUSTED} onClick={() => setAsking("use")}>Apply update…</Button>
+            <Button type="button" variant="outline" onClick={() => setAsking("not")}>Dismiss…</Button>
             {!k.trusted && <p className="w-full text-muted-foreground">{NOT_TRUSTED}</p>}
           </div>
         )}
@@ -107,16 +107,16 @@ function Decide({ catalog, knowledge: k, use, onClose }: { catalog: OneCatalog; 
   // The one that was read when the question was asked.
   const [update] = useState(k.pending!);
   const said = sayUpdate(update.report);
-  const run = () => decided(decide.mutateAsync({ change: update.id, use }), use ? "The update is in use" : "The update was thrown away").then(onClose);
-  const using = <>{said.charAt(0).toUpperCase() + said.slice(1)}. People who can use {sayNames(trusted(k).map(inQuotes))} see it at once.{update.report.pages.some((p) => p.change === "removed") && " Pages that are removed are no longer found."} Automations keep the version of a library that they load.</>;
+  const run = () => decided(decide.mutateAsync({ change: update.id, use }), use ? "Update applied" : "Update dismissed").then(onClose);
+  const using = <>{said.charAt(0).toUpperCase() + said.slice(1)}. People who can use {sayNames(trusted(k).map(inQuotes))} see it immediately.{update.report.pages.some((p) => p.change === "removed") && " Removed pages can no longer be found."} Automations keep using the library version they load.</>;
   return (
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title={use ? "Use the update?" : "Do not use this update?"}
-      description={<p>{use ? using : "It is thrown away. The portal shows it again only when the vendor publishes another one."}</p>}
-      confirmLabel={use ? "Use it" : "Do not use it"}
-      cancelLabel="Not now"
+      title={use ? "Apply this update?" : "Dismiss this update?"}
+      description={<p>{use ? using : "The update is discarded. You will be asked again when the provider publishes a new one."}</p>}
+      confirmLabel={use ? "Apply update" : "Dismiss"}
+      cancelLabel="Cancel"
       onConfirm={run}
     />
   );
@@ -136,11 +136,11 @@ const NEEDS_LOOK: Standing[] = ["left_out", "older", "hidden", "used", "nobody"]
 
 function StandingOf({ standing, isTrusted }: { standing: Standing; isTrusted: boolean }) {
   switch (standing) {
-    case "left_out": return <Status word="Left out" tone="warn" />;
-    case "older": return <Status word={isTrusted ? "Older version in use" : "Shown to nobody"} tone="warn" />;
+    case "left_out": return <Status word="Skipped" tone="warn" />;
+    case "older": return <Status word={isTrusted ? "Older version in use" : "Not visible"} tone="warn" />;
     case "hidden": return <Status word="Hidden" tone="off" />;
     case "used": return <Status word="In use" tone="ok" />;
-    default: return <Status word="Shown to nobody" tone="off" />;
+    default: return <Status word="Not visible" tone="off" />;
   }
 }
 
@@ -148,7 +148,7 @@ const SEARCHED = 10;
 const ROW = "grid gap-x-4 gap-y-0.5 border-b py-2 last:border-b-0 md:grid-cols-[minmax(0,1fr)_8rem_10rem_2.75rem] md:items-start max-md:relative max-md:pr-12";
 
 function whatPageSays(page: KnowledgePageView, standing: Standing, first: boolean): string {
-  if (standing === "older") return `The new version was left out. Version ${page.version} stays in use. ${page.reason ?? ""}`;
+  if (standing === "older") return `The new version was skipped. Version ${page.version} stays in use. ${page.reason ?? ""}`;
   if (standing === "left_out") return page.reason ?? "";
   return `${first ? "Assistants see this page first. " : ""}${page.summary ?? ""}`;
 }
@@ -159,8 +159,8 @@ function PageRow({ catalog, page, knowledge: k, canChange, go }: Shown & { page:
   const title = page.title || page.slug;
   const reference = `${catalog.id}/${page.slug}`;
   const turn = () => {
-    const shown = k.trusted ? `${inQuotes(title)} is shown again` : `${inQuotes(title)} is not hidden any more. Nobody sees it until a connection is trusted.`;
-    hide.mutate({ slug: page.slug, hide: !page.hidden, said: page.hidden ? shown : `${inQuotes(title)} is hidden. Updates leave it hidden.` }, { onError: (e) => toast({ text: `Nothing was changed: ${e.message}` }) });
+    const shown = k.trusted ? `${inQuotes(title)} is visible again` : `${inQuotes(title)} is no longer hidden. It becomes visible when a connection is trusted.`;
+    hide.mutate({ slug: page.slug, hide: !page.hidden, said: page.hidden ? shown : `${inQuotes(title)} is hidden. Updates do not change this.` }, { onError: (e) => toast({ text: `Nothing was changed: ${e.message}` }) });
   };
   return (
     <li className={ROW}>
@@ -172,10 +172,10 @@ function PageRow({ catalog, page, knowledge: k, canChange, go }: Shown & { page:
       <StandingOf standing={standing} isTrusted={k.trusted} />
       <span className="max-md:absolute max-md:top-1 max-md:right-0">
         <ActionMenu
-          label={`More for ${title}`}
+          label={`More actions for ${title}`}
           groups={[
-            [{ id: "reference", label: "Copy its reference", hint: reference.slice(0, 40), icon: Copy, onSelect: () => copyText(reference, "The reference") }],
-            canChange && standing !== "left_out" ? [{ id: "hide", label: page.hidden ? "Show it again" : "Hide it", hint: page.hidden ? undefined : "Nobody finds it any more", icon: page.hidden ? Eye : EyeOff, reason: hide.isPending ? "It is being changed." : undefined, onSelect: turn }] : [],
+            [{ id: "reference", label: "Copy reference", hint: reference.slice(0, 40), icon: Copy, onSelect: () => copyText(reference, "The reference") }],
+            canChange && standing !== "left_out" ? [{ id: "hide", label: page.hidden ? "Show" : "Hide", hint: page.hidden ? undefined : "Removes the page from search results", icon: page.hidden ? Eye : EyeOff, reason: hide.isPending ? "The change is being saved." : undefined, onSelect: turn }] : [],
           ]}
         />
       </span>
@@ -197,11 +197,11 @@ function Pages(props: Shown) {
     <SectionCard title={withCount("Pages", k.pages.length)}>
       <div className="grid gap-2">
         <p className="text-muted-foreground">
-          {k.trusted ? `Only people who can use ${sayNames(trusted(k).map(inQuotes))} find them, and their assistants.` : "Nobody can see them now."} They cannot be changed here.
-          {out > 0 && ` ${plural(out, "page was", "pages were")} left out.`}{older > 0 && ` ${plural(older, "page has", "pages have")} a new version that was left out.`}
+          {k.trusted ? `Available only to people who can use ${sayNames(trusted(k).map(inQuotes))}, and to their assistants.` : "These pages are not visible now."} The pages are read-only.
+          {out > 0 && ` ${plural(out, "page was", "pages were")} skipped.`}{older > 0 && ` ${plural(older, "page has", "pages have")} a new version that was skipped.`}
         </p>
         {k.pages.length > SEARCHED && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" />}
-        {found.length === 0 && <p>Nothing matches.</p>}
+        {found.length === 0 && <p>No results.</p>}
         <Few items={found} few={SEARCHED} label="Pages" idOf={(p) => p.slug}>{(p) => <PageRow {...props} page={p} />}</Few>
       </div>
     </SectionCard>
@@ -239,9 +239,9 @@ function Automations(props: Shown) {
   return (
     <SectionCard title={withCount("Automations", k.automations.length)}>
       <div className="grid gap-2">
-        <p className="text-muted-foreground">A template can be copied and changed. A library is loaded by other automations.</p>
+        <p className="text-muted-foreground">Templates can be copied and changed. Libraries are loaded by other automations.</p>
         {k.automations.length > SEARCHED && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search automations" aria-label="Search automations" />}
-        {found.length === 0 && <p>Nothing matches.</p>}
+        {found.length === 0 && <p>No results.</p>}
         <Few items={found} few={SEARCHED} label="Automations" idOf={(a) => a.name}>{(a) => <AutomationRow {...props} automation={a} />}</Few>
       </div>
     </SectionCard>
@@ -252,12 +252,12 @@ function Automations(props: Shown) {
 
 function NothingYet({ catalog, knowledge: k, canChange }: Shown) {
   const look = useKnowledgeLook(catalog.id);
-  if (look.looking) return <p role="status">Reading the file of the vendor…</p>;
+  if (look.looking) return <p role="status">Reading the provider’s file…</p>;
   const first = !k.last_checked_at;
-  const next = k.refresh_interval_seconds ? "The portal looks for the first time in a few minutes. You can also do it now." : "The portal looks only when you do it.";
+  const next = k.refresh_interval_seconds ? "The first check runs in a few minutes. You can also start it now." : "Automatic checks are off. Start a check to download the file.";
   return (
-    <Say icon={BookOpen} title={first ? "Nothing was fetched yet" : "Nothing is in use yet"} actions={canChange && <Button type="button" onClick={look.start}>Look now</Button>}>
-      {first ? next : "The first file was not used. The portal shows the pages again when the vendor changes the file."}
+    <Say icon={BookOpen} title={first ? "Nothing downloaded yet" : "Nothing in use yet"} actions={canChange && <Button type="button" onClick={look.start}>Check now</Button>}>
+      {first ? next : "The first file was dismissed. You will be asked again when the provider changes the file."}
     </Say>
   );
 }
@@ -273,7 +273,7 @@ function Known(props: Shown) {
       <Pages {...props} />
       <Automations {...props} />
       {quiet && <NothingYet {...props} />}
-      {k.history.length > 0 && <SectionCard title="Earlier updates"><Few items={k.history} few={4} label="Earlier updates" idOf={(u) => u.id}>{(u) => <EarlierUpdate update={u} />}</Few></SectionCard>}
+      {k.history.length > 0 && <SectionCard title="Update history"><Few items={k.history} few={4} label="Update history" idOf={(u) => u.id}>{(u) => <EarlierUpdate update={u} />}</Few></SectionCard>}
     </div>
   );
 }
@@ -282,8 +282,8 @@ function NotSetUp({ catalog, knowledge, canChange }: Shown) {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <Say icon={BookOpen} title="No knowledge from the vendor yet" actions={canChange && <Button type="button" onClick={() => setAdding(true)}>Add the address</Button>}>
-        Some vendors publish pages and automations for assistants: how to use the API well, its limits, and ready-made automations. Ask the vendor for the address of the file. The portal reads it when a connection of this catalog is trusted.
+      <Say icon={BookOpen} title="No knowledge from the provider yet" actions={canChange && <Button type="button" onClick={() => setAdding(true)}>Add URL</Button>}>
+        Some providers publish pages and automations for assistants: best practices, API limits and ready-made automations. Ask the provider for the URL of the file. It is read when a connection of this catalog is trusted.
       </Say>
       {adding && <KnowledgeForm catalog={catalog} knowledge={knowledge} onClose={() => setAdding(false)} />}
     </>
@@ -294,6 +294,6 @@ function NotSetUp({ catalog, knowledge, canChange }: Shown) {
 export function KnowledgeTab(props: Props) {
   const { catalog } = props;
   const read = useCatalogKnowledge(catalog.id, !catalog.portal);
-  if (catalog.portal) return <Say icon={BookOpen} title="This catalog has no pages of a vendor">It belongs to the portal, which has its own pages about its administration.</Say>;
+  if (catalog.portal) return <Say icon={BookOpen} title="This catalog has no pages from a provider">Built-in catalogs have their own pages.</Say>;
   return <Loaded from={read} what="The knowledge">{(k) => (isSetUp(k) ? <Known {...props} knowledge={k} /> : <NotSetUp {...props} knowledge={k} />)}</Loaded>;
 }

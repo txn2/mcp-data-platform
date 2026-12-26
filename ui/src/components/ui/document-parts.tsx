@@ -81,7 +81,7 @@ export function useCopyText(text: string, what: string, caption = "Copy") {
   );
   const refused = copied === "no" && (
     <div className="grid gap-2">
-      <p role="status">It could not be copied. It is selected here, so copy it yourself.</p>
+      <p role="status">The text could not be copied automatically. It is selected, so you can copy it manually.</p>
       <textarea ref={kept} readOnly rows={3} value={text} aria-label={`${what}, to copy`} className={cn(boxClass, "h-auto py-1.5 font-mono text-code")} />
     </div>
   );
@@ -145,12 +145,12 @@ export function FindBar({ find, count, title, what }: { find: FindState; count: 
     <div role="search" className="sticky top-0 z-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-card py-1">
       <div className="relative min-w-0 flex-[1_1_100%] md:max-w-80 md:flex-[1_1_11rem]">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <input autoFocus type="search" className={cn(boxClass, "pl-8 [&::-webkit-search-cancel-button]:hidden")} placeholder={`Find ${what}`} aria-label={`Find ${what} in ${title}`} value={find.words} onChange={(e) => find.look(e.target.value)} onKeyDown={key} />
+        <input autoFocus type="search" className={cn(boxClass, "pl-8 [&::-webkit-search-cancel-button]:hidden")} placeholder={`Search ${what}`} aria-label={`Search ${what} in ${title}`} value={find.words} onChange={(e) => find.look(e.target.value)} onKeyDown={key} />
       </div>
       <span role="status" className="text-xs text-muted-foreground">{find.words && said}</span>
-      <IconButton label="The one before" disabled={!count} onClick={() => find.step(-1, count)}><ChevronUp aria-hidden /></IconButton>
-      <IconButton label="The next one" disabled={!count} onClick={() => find.step(1, count)}><ChevronDown aria-hidden /></IconButton>
-      <IconButton label="Close the search" onClick={() => find.show(false)}><X aria-hidden /></IconButton>
+      <IconButton label="Previous result" disabled={!count} onClick={() => find.step(-1, count)}><ChevronUp aria-hidden /></IconButton>
+      <IconButton label="Next result" disabled={!count} onClick={() => find.step(1, count)}><ChevronDown aria-hidden /></IconButton>
+      <IconButton label="Close search" onClick={() => find.show(false)}><X aria-hidden /></IconButton>
     </div>
   );
 }

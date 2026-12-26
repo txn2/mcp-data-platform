@@ -21,10 +21,10 @@ func (e AddressError) Error() string { return string(e) }
 func ValidateURL(raw string) error {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return AddressError("Type a full address that starts with https://.")
+		return AddressError("Enter a full URL that starts with https://.")
 	}
 	if u.User != nil {
-		return AddressError("Type the address without a name and a password. A key can stand at its end, such as ?key=….")
+		return AddressError("Enter the URL without a username and password. It can end with a key, such as ?key=….")
 	}
 	return nil
 }

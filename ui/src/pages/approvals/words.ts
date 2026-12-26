@@ -7,11 +7,11 @@ import { sayWhen } from "@/lib/values";
 // and a no do, are the server's sentences.
 
 export const STATUS: Record<ApprovalStatus, { word: string; help?: string }> = {
-  pending: { word: "Waiting for approval", help: "Nobody has decided yet" },
+  pending: { word: "Waiting for approval", help: "No decision yet" },
   approved: { word: "Approved" },
   denied: { word: "Declined" },
-  withdrawn: { word: "Withdrawn", help: "Taken back, or replaced by a newer request" },
-  expired: { word: "Expired", help: "Nobody decided in time" },
+  withdrawn: { word: "Withdrawn", help: "Canceled by the requester or replaced by a newer request" },
+  expired: { word: "Expired", help: "No decision before the deadline" },
 };
 
 /** Where one request opens (#2907), for the people it names whatever their areas. */

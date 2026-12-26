@@ -7,14 +7,14 @@ import type { ScreenshotRoute } from "./route-types";
 
 const MINE = "/portal/resources";
 const ALL = "/portal/admin/resources";
-const MORE = "More for this file";
+const MORE = "More actions";
 
 const user = (slug: string, path: string, beforeCapture?: (page: Page) => Promise<void>): ScreenshotRoute => ({ slug, path: `${MINE}${path}`, category: "user", beforeCapture });
 const admin = (slug: string, path: string, beforeCapture?: (page: Page) => Promise<void>): ScreenshotRoute => ({ slug, path: `${ALL}${path}`, category: "admin", beforeCapture });
 
 const makeTable = async (page: Page) => {
-  await pressing("Make a table")(page);
-  const sheet = page.getByRole("dialog", { name: "Make a table from this file" });
+  await pressing("Create table")(page);
+  const sheet = page.getByRole("dialog", { name: "Create a table from this file" });
   await sheet.waitFor();
   return sheet;
 };
@@ -27,8 +27,8 @@ const refused = async (page: Page) => {
     await place.click();
     await page.getByRole("option").first().click();
   }
-  await sheet.getByRole("button", { name: "Make the table" }).click();
-  const repair = sheet.getByRole("button", { name: "Save a corrected version and make the table" });
+  await sheet.getByRole("button", { name: "Create table" }).click();
+  const repair = sheet.getByRole("button", { name: "Save a corrected version and create the table" });
   await repair.waitFor();
   return repair;
 };
@@ -80,16 +80,16 @@ export const adminResourceRoutes: ScreenshotRoute[] = [
   admin("resource-detail", "/res-001"),
   admin("resource-lifecycle", "/res-001?tab=versions"),
   admin("resource-share", "/res-001", openShareDialog),
-  admin("resource-thumbnail", "/res-001?tab=details", from("Picture in lists")),
+  admin("resource-thumbnail", "/res-001?tab=details", from("Preview image")),
   admin("resource-move", "/res-009", fromMenu(MORE, "Move to…")),
   admin("resource-used-by-assets", "/res-001?tab=used"),
   admin("resource-producers", "/res-029?tab=details", from("Created by")),
-  admin("resource-table", "/res-015?tab=details", from("As a table")),
+  admin("resource-table", "/res-015?tab=details", from("Tables")),
   admin("resource-table-register", "/res-015?tab=details", async (page) => { await makeTable(page); }),
   admin("resource-table-repair-offer", "/res-011?tab=details", async (page) => { await refused(page); }),
   admin("resource-table-repaired", "/res-011?tab=details", async (page) => {
     await repaired(page);
-    await from("As a table")(page);
+    await from("Tables")(page);
   }),
   admin("resource-corrected-version", "/res-011?tab=details", async (page) => {
     await repaired(page);

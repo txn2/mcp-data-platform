@@ -73,12 +73,12 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
   if (!readOnly) return <Writer {...props} />;
   return (
     <div className="h-full overflow-y-auto rounded-md border bg-card px-4.5 py-4">
-      {value.trim() ? <MarkdownRenderer content={value} bare /> : <p className="text-muted-foreground">Nothing is written here yet.</p>}
+      {value.trim() ? <MarkdownRenderer content={value} bare /> : <p className="text-muted-foreground">No content yet.</p>}
     </div>
   );
 }
 
-function Writer({ value, onChange, minHeight = "400px", placeholder = "Start writing. Plain text is fine.", label, max, saved, busy, onSave, recent, onPicture, values, hold }: MarkdownEditorProps) {
+function Writer({ value, onChange, minHeight = "400px", placeholder = "Enter text", label, max, saved, busy, onSave, recent, onPicture, values, hold }: MarkdownEditorProps) {
   const { view, views, setView } = useViews();
   const viewRef = useRef<EditorView | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
@@ -276,8 +276,8 @@ const TOOLS: Tool[][] = [
   [{ id: "bold", icon: Bold, label: "Bold", keys: "Meta+B" }, { id: "italic", icon: Italic, label: "Italic", keys: "Meta+I" }, { id: "heading", icon: Heading, label: "Heading" }],
   [{ id: "bullets", icon: List, label: "Bullet list" }, { id: "numbers", icon: ListOrdered, label: "Numbered list" }, { id: "quote", icon: Quote, label: "Quote" }],
   [
-    { id: "link", icon: Link, label: "Link", named: true, keys: "Meta+K" }, { id: "table", icon: Table, label: "Table", named: true }, { id: "picture", icon: Image, label: "Picture", named: true },
-    { id: "diagram", icon: Shapes, label: "Diagram", named: true }, { id: "code", icon: Code, label: "Code" }, { id: "line", icon: Minus, label: "Dividing line" },
+    { id: "link", icon: Link, label: "Link", named: true, keys: "Meta+K" }, { id: "table", icon: Table, label: "Table", named: true }, { id: "picture", icon: Image, label: "Image", named: true },
+    { id: "diagram", icon: Shapes, label: "Diagram", named: true }, { id: "code", icon: Code, label: "Code" }, { id: "line", icon: Minus, label: "Divider" },
   ],
 ];
 
@@ -338,7 +338,7 @@ function Help({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex-none border-b bg-background px-3.5 py-2.5">
       <div className="flex items-start justify-between gap-2">
-        <p className="font-semibold">Type these, or select words and press a button</p>
+        <p className="font-semibold">Type these characters, or select text and use the buttons</p>
         <IconButton label="Close help" className="-my-1.5 -mr-1.5" onClick={onClose}><X aria-hidden /></IconButton>
       </div>
       <ul className="mt-1.5 grid grid-cols-[repeat(auto-fit,minmax(min(12.5rem,100%),1fr))] gap-x-4 gap-y-1.5">
@@ -354,7 +354,7 @@ function Preview({ value, refs, values, beside }: { value: string; refs: Map<str
   const text = useDeferredValue(value);
   return (
     <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-w-0 overflow-y-auto px-4 py-3.5 focus-visible:-outline-offset-2", beside && "border-l")}>
-      {text.trim() ? <MarkdownRenderer content={text} bare refs={refs.size > 0 ? refs : undefined} values={values} /> : <p className="text-muted-foreground">What you write shows here as people will see it.</p>}
+      {text.trim() ? <MarkdownRenderer content={text} bare refs={refs.size > 0 ? refs : undefined} values={values} /> : <p className="text-muted-foreground">The preview appears here.</p>}
     </div>
   );
 }

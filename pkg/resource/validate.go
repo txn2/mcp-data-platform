@@ -30,6 +30,8 @@ const (
 	MaxDisplayNameLen  = 200
 	MaxTagsPerResource = 20
 	MaxTagLen          = 50
+	// maxMIMETypeLen bounds a media type with its parameters. An index holds it.
+	maxMIMETypeLen = 255
 )
 
 // NormalizeMaxUploadBytes resolves the upload ceiling that applies: the
@@ -161,10 +163,14 @@ func ValidateTags(tags []string) error {
 	return nil
 }
 
-// ValidateMIMEType checks that the MIME type is not on the deny list. The type
-// is normalized first (parameters stripped, aliases collapsed), so a denied
-// family cannot be smuggled in under a spelling the map does not list.
+// ValidateMIMEType checks the length of the MIME type and that it is not on the
+// deny list. For the list the type is normalized first (parameters stripped,
+// aliases collapsed), so a denied family cannot be smuggled in under a spelling
+// the map does not list.
 func ValidateMIMEType(mt string) error {
+	if len(mt) > maxMIMETypeLen {
+		return fmt.Errorf("mime type is longer than %d characters", maxMIMETypeLen)
+	}
 	base := contenttype.Normalize(mt)
 	if base == "" {
 		base = strings.TrimSpace(strings.Split(mt, ";")[0])

@@ -27,7 +27,7 @@ export function readPath(text: string, star = false): string {
 }
 
 /** The path as people write it: order.id. */
-export const sayPath = (path: string): string => (path === "$" ? "The whole body" : path.replace(/^\$\.?/, ""));
+export const sayPath = (path: string): string => (path === "$" ? "Entire body" : path.replace(/^\$\.?/, ""));
 
 export interface PathAt {
   path: string;

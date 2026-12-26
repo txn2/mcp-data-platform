@@ -48,9 +48,9 @@ describe("Approvals (#3331)", () => {
 
   it("keeps the search in another tab, and holds back a filter that means nothing there", async () => {
     const sent = open("/approvals?q=marketing&f.status=approved#all");
-    await screen.findByRole("tab", { name: /Everyone’s/, selected: true });
+    await screen.findByRole("tab", { name: /All requests/, selected: true });
     fireEvent.mouseDown(screen.getByRole("tab", { name: /To decide/ }), { button: 0 });
-    expect(await screen.findByText(/Still set, but not used in this tab: Status/)).toHaveTextContent("Approved");
+    expect(await screen.findByText(/Filters that do not apply to this tab: Status/)).toHaveTextContent("Approved");
     expect(address()).toBe("/approvals?q=marketing&f.status=approved");
     const last = lists(sent)[lists(sent).length - 1]!;
     expect(last).toContain("part=decide");
@@ -62,7 +62,7 @@ describe("Approvals (#3331)", () => {
 
   it("says where else the same words find something", async () => {
     open("/approvals?q=createLead");
-    const found = await screen.findByRole("button", { name: /1 request in “I asked”/ });
+    const found = await screen.findByRole("button", { name: /1 request in “My requests”/ });
     fireEvent.click(found);
     expect(await screen.findByRole("link", { name: /createLead/ })).toBeInTheDocument();
     expect(address()).toBe("/approvals?q=createLead#asked");
@@ -81,8 +81,8 @@ describe("Approvals (#3331)", () => {
     const ask = await screen.findByRole("alertdialog").catch(() => screen.getByRole("dialog"));
     expect(ask).toHaveTextContent("Withdraw this request?");
     expect(sent.some((r) => r.path.endsWith("/withdraw"))).toBe(false);
-    fireEvent.click(within(ask).getByRole("button", { name: "Withdraw it" }));
-    expect(await screen.findByText("The request is withdrawn")).toBeInTheDocument();
+    fireEvent.click(within(ask).getByRole("button", { name: "Withdraw" }));
+    expect(await screen.findByText("Request withdrawn")).toBeInTheDocument();
     expect(await within(await row(/weekly/)).findByText("Withdrawn")).toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe("Approvals (#3331)", () => {
     signIn("sarah.chen@example.com", false);
     const none = { all: 0, total: 0 };
     open("/approvals", http.get(`${API}/approvals/list`, () => HttpResponse.json({ items: [], total: 0, all: 0, page: 1, per_page: 50, filters: {}, types: [], parts: { decide: none, asked: none, all: none } })));
-    expect(await screen.findByText("You have not asked for anything")).toBeInTheDocument();
+    expect(await screen.findByText("No requests yet")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
@@ -99,10 +99,10 @@ describe("Approvals (#3331)", () => {
     open("/approvals", http.get(`${API}/approvals/list`, ({ request }) => (new URL(request.url).searchParams.get("part") === "decide"
       ? HttpResponse.json({ items: [], total: 0, all: 0, page: 1, per_page: 50, filters: {}, types: [], parts: { decide: real, asked: real, all: { all: 9, total: 9 } } })
       : undefined)));
-    expect(await screen.findByText("Nothing waits for your decision")).toBeInTheDocument();
+    expect(await screen.findByText("No requests to decide")).toBeInTheDocument();
     const lately = await screen.findByRole("region", { name: "Decided in the last 7 days" });
     expect(within(lately).getAllByRole("listitem").length).toBeGreaterThan(0);
-    fireEvent.click(within(lately).getByRole("button", { name: "Show everyone’s requests" }));
+    fireEvent.click(within(lately).getByRole("button", { name: "Show all requests" }));
     expect(address()).toBe("/approvals#all");
   });
 });

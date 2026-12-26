@@ -57,12 +57,12 @@ function StopQuestion({ open, onOpenChange, counts, form, onStop }: { open: bool
       // Work that ends takes the question about it along.
       open={open && counts.moving > 0}
       onOpenChange={onOpenChange}
-      title={form ? "Stop sending?" : "Stop the upload?"}
+      title={form ? "Cancel sending?" : "Cancel the upload?"}
       description={form
-        ? "Nothing is sent. Your answers and your files stay on this page."
-        : `${plural(counts.done, "file is", "files are")} already there and ${counts.done === 1 ? "stays" : "stay"}. ${plural(counts.moving, "file is", "files are")} not uploaded.`}
-      confirmLabel={form ? "Stop" : "Stop the rest"}
-      cancelLabel="Let it go on"
+        ? "Nothing will be sent. Your entries and files are kept on this page."
+        : `${plural(counts.done, "file is", "files are")} already uploaded and will be kept. ${plural(counts.moving, "file is", "files are")} not uploaded yet.`}
+      confirmLabel={form ? "Cancel sending" : "Cancel upload"}
+      cancelLabel="Continue"
       onConfirm={onStop}
     />
   );
@@ -73,11 +73,11 @@ function Notices({ upload, full, need }: { upload: Uploading; full: boolean; nee
   const { shown, rules } = upload;
   return (
     <>
-      {full && <Note tone="error" title="There is no room for all of these files.">They need {formatBytes(need)} and {formatBytes(rules.room ?? 0)} is free. Take some off the list, or ask an administrator for more room.</Note>}
+      {full && <Note tone="error" title="Not enough storage">The files need {formatBytes(need)} and {formatBytes(rules.room ?? 0)} is available. Remove some files or contact an administrator.</Note>}
       {shown.offline && shown.running && (
         <div role="alert" className="flex gap-2.5 rounded-md bg-warn-surface px-3 py-2.5"><WifiOff aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" /><span><b>You are offline.</b> The upload resumes automatically when you are online again.</span></div>
       )}
-      {shown.over > 0 && <Note tone="warn" title={`${plural(shown.over, "file")} left out.`}>At most {count(rules.maxCount)} at a time.</Note>}
+      {shown.over > 0 && <Note tone="warn" title={`${plural(shown.over, "file")} skipped.`}>Up to {count(rules.maxCount)} at a time.</Note>}
     </>
   );
 }
@@ -117,15 +117,15 @@ function StartActions({ upload, counts, full, form, focus, onSendWithout }: Foot
   const clear = () => {
     focus("choose");
     const back = upload.run.clear();
-    toast({ text: `${plural(counts.files, "file")} taken off`, undo: back });
+    toast({ text: `${plural(counts.files, "file")} removed`, undo: back });
   };
   return (
     <>
       <Button type="button" data-focus="start" disabled={full || (!form && !ready)} onClick={start}>{startLabel(ready, form)}</Button>
       {counts.files > 0 && (
         <>
-          <Button type="button" variant="ghost" onClick={clear}>Take all off</Button>
-          <span className="text-muted-foreground">{formatBytes(sizeOf(counts.ready))}{counts.out > 0 && `. ${count(counts.out)} left out`}</span>
+          <Button type="button" variant="ghost" onClick={clear}>Remove all</Button>
+          <span className="text-muted-foreground">{formatBytes(sizeOf(counts.ready))}{counts.out > 0 && `. ${count(counts.out)} skipped`}</span>
         </>
       )}
     </>
@@ -133,7 +133,7 @@ function StartActions({ upload, counts, full, form, focus, onSendWithout }: Foot
 }
 
 function againLabel({ short, failed }: Counts): string {
-  if (short === 1) return failed ? "Try again" : "Upload it";
+  if (short === 1) return failed ? "Try again" : "Upload";
   return failed ? `Try all ${count(short)} again` : `Upload all ${count(short)}`;
 }
 
@@ -156,7 +156,7 @@ function EndActions({ upload, counts, form, focus, doneLabel = "Close", onDone }
 function Foot(props: FootProps) {
   const { upload, counts, onAsk } = props;
   const { running, ended } = upload.shown;
-  if (running) return <Button type="button" variant="outline" data-focus="stop" onClick={onAsk}>Stop the rest</Button>;
+  if (running) return <Button type="button" variant="outline" data-focus="stop" onClick={onAsk}>Cancel</Button>;
   return ended && !counts.ready.length ? <EndActions {...props} /> : <StartActions {...props} />;
 }
 

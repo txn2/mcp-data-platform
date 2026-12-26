@@ -121,7 +121,7 @@ func TestIssue2875_AnApplicationRenameKeepsEverythingButTheName(t *testing.T) {
 	if after := appState2875(t, admin, name+"-x"); after != before {
 		t.Errorf("the rename changed more than the name:\n before %s\n after  %s", before, after)
 	}
-	if _, text, _ := admin.callRaw("manage_application", map[string]any{"command": "get", "application": name}); !strings.Contains(text, "no such application") {
+	if _, text, _ := admin.callRaw("manage_application", map[string]any{"command": "get", "application": name}); !strings.Contains(text, "application not found") {
 		t.Errorf("the old name still finds it: %s", text)
 	}
 	// An update naming no description leaves it, with or without a rename.
@@ -139,7 +139,7 @@ func TestIssue2875_ThePreviewSaysWhatMovesAndThePortalRenames(t *testing.T) {
 	if !strings.Contains(jsonOf2875(preview["address_now"]), name+"."+pagesDomain2517) || !strings.Contains(jsonOf2875(preview["address_after"]), name+"-p."+pagesDomain2517) {
 		t.Errorf("the preview's addresses: %v", preview)
 	}
-	if !strings.Contains(jsonOf2875(preview["changes"]), "The old address stops working at once") {
+	if !strings.Contains(jsonOf2875(preview["changes"]), "The old address will stop working immediately") {
 		t.Errorf("the preview does not say the old address stops: %v", preview["changes"])
 	}
 	if preview["waits_on_person"] != false {
@@ -181,7 +181,7 @@ func TestIssue2875_ARefusedRenameChangesNothing(t *testing.T) {
 	if got := appState2875(t, admin, id); !strings.Contains(got, `"Acceptance 2875"`) {
 		t.Errorf("a refused rename changed it: %s", got)
 	}
-	if _, text, _ := admin.callRaw("manage_application", map[string]any{"command": "get", "application": name}); strings.Contains(text, "no such application") {
+	if _, text, _ := admin.callRaw("manage_application", map[string]any{"command": "get", "application": name}); strings.Contains(text, "this application does not exist") {
 		t.Errorf("a refused rename moved the name: %s", text)
 	}
 }
@@ -194,7 +194,7 @@ func TestIssue2875_AnAgentsRenameOfAnApplicationRequiringApprovalWaitsOnAPerson(
 		t.Fatalf("an agent's rename did not wait: %s", text)
 	}
 	request := requestIn2643(t, text)
-	if _, still, _ := admin.callRaw("manage_application", map[string]any{"command": "get", "application": name}); strings.Contains(still, "no such application") {
+	if _, still, _ := admin.callRaw("manage_application", map[string]any{"command": "get", "application": name}); strings.Contains(still, "this application does not exist") {
 		t.Fatalf("a rename waiting on a person renamed it: %s", still)
 	}
 	if _, refused, _ := admin.callRaw("manage_approval", map[string]any{"command": "decide", "id": request, "decision": "approve"}); !strings.Contains(refused, "decided by a person in the portal") {

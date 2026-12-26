@@ -37897,7 +37897,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a single asset by ID. Non-owners need share access.",
+                "description": "Returns a single asset by ID. Its owner, the people it is shared with, directly or through a collection, and administrators open it. share_permission is what a share gives the caller; it is left out for the owner and for an administrator without a share.",
                 "produces": [
                     "application/json"
                 ],
@@ -47897,7 +47897,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/portal/knowledge-pages/graph/around": {
+        "/portal/knowledge-pages/graph/everything": {
             "get": {
                 "security": [
                     {
@@ -47907,26 +47907,19 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The items up to three steps away from one, both ways, with every link between them (#3335). A link goes from what refers, reads or makes to what it refers to, reads or makes, and how says which: text, hand, insight, reads, made_from, makes, uses. An item the caller cannot open is not there: hidden counts those next to an item whose links were followed. At most 1,500 items; cut says that there are more.",
+                "description": "The knowledge pages the caller reads, and all pages, tables, terms, files, assets, collections, automations and prompts that are linked with something (#3335, #3618). A link goes from what refers, reads or makes to what it refers to, reads or makes, and how says which: text, hand, insight, reads, made_from, makes, uses, contains. An item the caller cannot open is not in the answer: hidden counts those next to an item. At most 1,500 items, the ones nearest to a page first; cut says that there are more. With ref, that item and its links come first, also when nothing is linked with it.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Knowledge"
                 ],
-                "summary": "What is connected with one item",
+                "summary": "The network of linked items",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "The item in the middle, such as mcp:knowledge_page:kp_1",
+                        "description": "An item that has to be in the answer, such as mcp:knowledge_page:kp_1",
                         "name": "ref",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "1, 2 or 3 (default 1)",
-                        "name": "steps",
                         "in": "query"
                     }
                 ],
@@ -47934,7 +47927,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/graph.Drawing"
+                            "$ref": "#/definitions/graph.Network"
                         }
                     },
                     "400": {
@@ -47951,48 +47944,6 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    }
-                }
-            }
-        },
-        "/portal/knowledge-pages/graph/everything": {
-            "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    },
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "The knowledge pages the caller reads and what they are linked with, two steps from a page, or with a tag the pages that have it and one step (#3335). alone counts the pages linked with nothing, deleted the items that are gone while something refers to them. Items and links are those of the route around one item, at most 1,500 items.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Knowledge"
-                ],
-                "summary": "Everything knowledge is connected with",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Only what belongs to the pages with this tag",
-                        "name": "tag",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/graph.Whole"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -48052,123 +48003,6 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    }
-                }
-            }
-        },
-        "/portal/knowledge-pages/graph/reach": {
-            "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    },
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "How many items the caller can open lead to one, and how many it leads to, through any number of steps up to 10 (#3335). more is true when the counting stopped at 1,500 items or at the last step.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Knowledge"
-                ],
-                "summary": "How much depends on one item",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "The item",
-                        "name": "ref",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/graph.Reach"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    }
-                }
-            }
-        },
-        "/portal/knowledge-pages/graph/way": {
-            "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    },
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "A shortest way from one item to another through items the caller can open, looked for among everything and not only what is drawn (#3335). nodes are in order; the link at a place joins its item with the next one, in the direction it has. found is false when there is none; cut then says that the search ended after 10 steps or 1,500 items.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Knowledge"
-                ],
-                "summary": "How two items are connected",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "The first item",
-                        "name": "from",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "The other item",
-                        "name": "to",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/graph.Way"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -59462,7 +59296,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders. Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404.",
+                "description": "The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders. Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613).",
                 "produces": [
                     "application/json"
                 ],
@@ -59471,6 +59305,12 @@ const docTemplate = `{
                 ],
                 "summary": "List files with filters and counts",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "rows or counts: that part of the answer alone",
+                        "name": "only",
+                        "in": "query"
+                    },
                     {
                         "type": "string",
                         "description": "mine, shared, global, projects, outside, colleagues, persona:\u003cname\u003e, project:\u003cid\u003e or user:\u003caddress or id\u003e",
@@ -61788,7 +61628,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The newest event that the source stored, as the code gets it in run.event (#3412), for those who can choose the source. encrypted names the answers of a form that are encrypted; they are left out. too_large is an event over 64 KB, whose contents are left out. 404 when the source is not there or not the caller's, and with the detail \"No event has arrived yet.\" when it stored none. What it holds was sent from outside: show it as text.",
+                "description": "The newest event that the source stored, as the code gets it in run.event (#3412), for those who can choose the source. encrypted names the answers of a form that are encrypted; they are left out. too_large is an event over 64 KB, whose contents are left out. 404 when the source is not there or not the caller's, and with the detail \"No events received yet.\" when it stored none. What it holds was sent from outside: show it as text.",
                 "produces": [
                     "application/json"
                 ],
@@ -81813,7 +81653,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The tables on the connections the caller has, a page at a time (#3430). Each says what it shows: ok (the newest version of its file), live (a webhook's), pinned, older, stuck (could not be updated), making, updating, failed (could not be made) or file_gone. The search looks at the name of the table, its file and who made it.",
+                "description": "The tables on the connections the caller has, a page at a time (#3430). Each says what it shows: ok (the newest version of its file), live (a webhook's), pinned, older, stuck (could not be updated), making, updating, failed (could not be made) or file_gone. source.may_open is whether the caller may open the file or the webhook it was made from. The search looks at the name of the table, its file and who made it.",
                 "produces": [
                     "application/json"
                 ],
@@ -94091,16 +93931,16 @@ const docTemplate = `{
                 },
                 "decline": {
                     "type": "string",
-                    "example": "The run stops, and nothing is sent."
+                    "example": "The run stops and no calls are made."
                 },
                 "outcome": {
                     "description": "Outcome is what became of a request that no longer waits.",
                     "type": "string",
-                    "example": "It is not done yet. Sam Ortiz can do it now."
+                    "example": "Not completed yet. Sam Ortiz can do this now."
                 },
                 "warning": {
                     "type": "string",
-                    "example": "Calls that were sent cannot be undone."
+                    "example": "Calls cannot be undone after they are made."
                 }
             }
         },
@@ -98257,7 +98097,7 @@ const docTemplate = `{
                 "message": {
                     "description": "Message says what that means.",
                     "type": "string",
-                    "example": "Turned off. Nothing starts it, and its endpoints and forms do not answer, until it is turned on again."
+                    "example": "The automation is turned off. It does not start, and its endpoints and forms do not respond, until it is turned on again."
                 },
                 "version": {
                     "description": "Version is the automation's version now, for If-Match of the next save.",
@@ -99062,7 +98902,7 @@ const docTemplate = `{
                 "says": {
                     "description": "Says is what the try shows, and what it does not.",
                     "type": "string",
-                    "example": "The provider knows the secret key. The site key was not tried: a provider checks it only when a visitor's browser shows its box."
+                    "example": "The secret key is valid. The site key was not tested because the provider checks it only when the check is shown in a browser."
                 },
                 "secret_works": {
                     "description": "SecretWorks is whether the provider knows the secret key, and\nSiteKeyWorks whether it takes the token of the site key under it. The\nlatter is absent when no token was sent.",
@@ -105973,7 +105813,7 @@ const docTemplate = `{
                 "label": {
                     "description": "Label is what the editor calls the setting.",
                     "type": "string",
-                    "example": "Most levels in a query"
+                    "example": "Maximum query depth"
                 },
                 "most": {
                     "description": "Most is the highest value a save takes, in words.",
@@ -106133,7 +105973,7 @@ const docTemplate = `{
                 },
                 "reason": {
                     "type": "string",
-                    "example": "There is already a connection of this kind with this name."
+                    "example": "A connection of this type with this name already exists."
                 }
             }
         },
@@ -107770,7 +107610,7 @@ const docTemplate = `{
                 },
                 "reason_name": {
                     "type": "string",
-                    "example": "The mail server does not answer"
+                    "example": "The mail server did not respond"
                 },
                 "tab": {
                     "description": "Tab is the tab of the Dashboard that shows it.",
@@ -108257,7 +108097,7 @@ const docTemplate = `{
                 },
                 "reason_name": {
                     "type": "string",
-                    "example": "The mail server does not answer"
+                    "example": "The mail server did not respond"
                 },
                 "repeats": {
                     "description": "Repeats is how many of the same alert were left out before this one.",
@@ -108445,7 +108285,7 @@ const docTemplate = `{
                 },
                 "reason_name": {
                     "type": "string",
-                    "example": "The mail server does not answer"
+                    "example": "The mail server did not respond"
                 },
                 "repeats": {
                     "description": "Repeats is how many of the same alert were left out before this one.",
@@ -108506,11 +108346,11 @@ const docTemplate = `{
                 "help": {
                     "description": "Help is what to do about it.",
                     "type": "string",
-                    "example": "Check the server in the settings, and whether it is running."
+                    "example": "Check the server address in the settings and that the server is running."
                 },
                 "name": {
                     "type": "string",
-                    "example": "The mail server does not answer"
+                    "example": "The mail server did not respond"
                 },
                 "newest_at": {
                     "type": "string"
@@ -110587,7 +110427,7 @@ const docTemplate = `{
                 },
                 "message": {
                     "type": "string",
-                    "example": "Saved. A run started while another run of this script is running waits its turn."
+                    "example": "Saved. New runs wait until the current run is finished."
                 }
             }
         },
@@ -113352,27 +113192,6 @@ const docTemplate = `{
                 }
             }
         },
-        "graph.Drawing": {
-            "type": "object",
-            "properties": {
-                "cut": {
-                    "description": "Cut is true when there is more than a drawing holds.",
-                    "type": "boolean"
-                },
-                "edges": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/graph.Edge"
-                    }
-                },
-                "nodes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/graph.Node"
-                    }
-                }
-            }
-        },
         "graph.Edge": {
             "type": "object",
             "properties": {
@@ -113381,7 +113200,7 @@ const docTemplate = `{
                     "example": "mcp:knowledge_page:kp_1"
                 },
                 "how": {
-                    "description": "How is text, hand, insight, reads, made_from, makes or uses: every way\nthe two are linked.",
+                    "description": "How is text, hand, insight, reads, made_from, makes, uses or contains:\nevery way the two are linked.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -113418,11 +113237,32 @@ const docTemplate = `{
                 }
             }
         },
+        "graph.Network": {
+            "type": "object",
+            "properties": {
+                "cut": {
+                    "description": "Cut is true when there are more items or links than are answered.",
+                    "type": "boolean"
+                },
+                "edges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/graph.Edge"
+                    }
+                },
+                "nodes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/graph.Node"
+                    }
+                }
+            }
+        },
         "graph.Node": {
             "type": "object",
             "properties": {
                 "hidden": {
-                    "description": "Hidden is how many items are linked with it that the caller cannot open.\nIt is counted for the items whose links were followed.",
+                    "description": "Hidden is how many items are linked with it that the caller cannot open.",
                     "type": "integer",
                     "example": 4
                 },
@@ -113432,6 +113272,7 @@ const docTemplate = `{
                     "example": "knowledge_page"
                 },
                 "name": {
+                    "description": "Name of a table has its schema, as in sales.orders.",
                     "type": "string",
                     "example": "How we count a sale"
                 },
@@ -113443,97 +113284,6 @@ const docTemplate = `{
                     "description": "State is empty, deleted, or unknown for a table the catalog never listed.",
                     "type": "string",
                     "example": "deleted"
-                },
-                "step": {
-                    "description": "Step is how many steps it is away from the item in the middle, and in\neverything 0 for a page the drawing starts from.",
-                    "type": "integer",
-                    "example": 1
-                },
-                "tags": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "sales"
-                    ]
-                }
-            }
-        },
-        "graph.Reach": {
-            "type": "object",
-            "properties": {
-                "after": {
-                    "type": "integer",
-                    "example": 1
-                },
-                "before": {
-                    "type": "integer",
-                    "example": 5
-                },
-                "more": {
-                    "description": "More is true when the counting stopped before the end.",
-                    "type": "boolean"
-                }
-            }
-        },
-        "graph.Way": {
-            "type": "object",
-            "properties": {
-                "cut": {
-                    "type": "boolean"
-                },
-                "edges": {
-                    "description": "Edges go along the way: each links the item at its place to the next one,\nin the direction the link has.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/graph.Edge"
-                    }
-                },
-                "found": {
-                    "description": "Found is false when nothing links them, or, with Cut, when nothing was\nfound within the 10 steps and 1,500 items that are looked through.",
-                    "type": "boolean"
-                },
-                "nodes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/graph.Node"
-                    }
-                }
-            }
-        },
-        "graph.Whole": {
-            "type": "object",
-            "properties": {
-                "alone": {
-                    "description": "Alone is how many pages are linked with nothing, and Deleted how many\nitems are gone while something still refers to them.",
-                    "type": "integer",
-                    "example": 2
-                },
-                "cut": {
-                    "description": "Cut is true when there is more than a drawing holds.",
-                    "type": "boolean"
-                },
-                "deleted": {
-                    "type": "integer",
-                    "example": 1
-                },
-                "edges": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/graph.Edge"
-                    }
-                },
-                "nodes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/graph.Node"
-                    }
-                },
-                "pages": {
-                    "description": "Pages is how many knowledge pages it starts from, of all the caller reads.",
-                    "type": "integer",
-                    "example": 10
                 }
             }
         },
@@ -114776,7 +114526,7 @@ const docTemplate = `{
                 },
                 "reason_name": {
                     "type": "string",
-                    "example": "The embedding service did not answer in time"
+                    "example": "The embedding service timed out"
                 },
                 "result": {
                     "description": "Result is succeeded, running, pending or failed.",
@@ -114804,7 +114554,7 @@ const docTemplate = `{
                 },
                 "trigger_name": {
                     "type": "string",
-                    "example": "It was saved or changed"
+                    "example": "Saved or changed"
                 }
             }
         },
@@ -116254,7 +116004,7 @@ const docTemplate = `{
                 },
                 "reason": {
                     "type": "string",
-                    "example": "There is a key with this name already."
+                    "example": "A key with this name already exists."
                 }
             }
         },
@@ -118082,7 +117832,7 @@ const docTemplate = `{
                 "error": {
                     "description": "Error is why the last fetch failed, in a sentence, and ErrorKind which\nof the reasons it is.",
                     "type": "string",
-                    "example": "The map source did not answer. Try again later."
+                    "example": "The map source did not respond. Try again later."
                 },
                 "error_kind": {
                     "enum": [
@@ -122425,7 +122175,7 @@ const docTemplate = `{
                 },
                 "reason": {
                     "type": "string",
-                    "example": "Another persona has this name."
+                    "example": "A persona with this name already exists."
                 },
                 "references": {
                     "description": "References are what an earlier persona of this name left behind and the\nnew one gets at once: the people it was given to by hand, shares,\nautomations and secrets. Left out when there is nothing.",
@@ -122501,7 +122251,7 @@ const docTemplate = `{
                 "not_deletable": {
                     "description": "NotDeletable says why it cannot be deleted, empty when it can.",
                     "type": "string",
-                    "example": "Every portal needs it"
+                    "example": "This persona is required"
                 },
                 "only": {
                     "type": "integer",
@@ -122634,7 +122384,7 @@ const docTemplate = `{
                 "not_deletable": {
                     "description": "NotDeletable says why it cannot be deleted, empty when it can.",
                     "type": "string",
-                    "example": "Every portal needs it"
+                    "example": "This persona is required"
                 },
                 "only": {
                     "type": "integer",
@@ -123132,7 +122882,7 @@ const docTemplate = `{
                 "not_deletable": {
                     "description": "NotDeletable says why it cannot be deleted, empty when it can.",
                     "type": "string",
-                    "example": "Every portal needs it"
+                    "example": "This persona is required"
                 },
                 "only": {
                     "type": "integer",
@@ -123475,7 +123225,7 @@ const docTemplate = `{
                 "not_deletable": {
                     "description": "NotDeletable says why it cannot be deleted, empty when it can.",
                     "type": "string",
-                    "example": "Every portal needs it"
+                    "example": "This persona is required"
                 },
                 "only": {
                     "type": "integer",
@@ -123611,7 +123361,7 @@ const docTemplate = `{
                 "why": {
                     "description": "Why is the reason, as a sentence.",
                     "type": "string",
-                    "example": "Automations run with the rights of the person who owns them."
+                    "example": "Automations run with the permissions of the person who owns them."
                 }
             }
         },
@@ -124626,7 +124376,7 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string",
-                    "example": "The same thing is already shipped or declined"
+                    "example": "Already shipped or declined"
                 },
                 "reason": {
                     "type": "string",
@@ -129998,7 +129748,7 @@ const docTemplate = `{
                 },
                 "text": {
                     "type": "string",
-                    "example": "Named by MAIL_TOKEN in booking/prod"
+                    "example": "Used as MAIL_TOKEN in booking/prod"
                 },
                 "variable": {
                     "type": "string",
@@ -130540,7 +130290,7 @@ const docTemplate = `{
                 },
                 "reason": {
                     "type": "string",
-                    "example": "You have a prompt with this name. Choose another one."
+                    "example": "You already have a prompt with this name. Enter another name."
                 }
             }
         },
@@ -131713,7 +131463,7 @@ const docTemplate = `{
                 },
                 "refusal": {
                     "type": "string",
-                    "example": "The table does not exist any more."
+                    "example": "The table no longer exists."
                 },
                 "refused_at": {
                     "type": "string"
@@ -131776,7 +131526,7 @@ const docTemplate = `{
                 },
                 "refusal": {
                     "type": "string",
-                    "example": "The table does not exist any more."
+                    "example": "The table no longer exists."
                 },
                 "refused_at": {
                     "type": "string"
@@ -133712,12 +133462,12 @@ const docTemplate = `{
                 "message": {
                     "description": "Message is the last line of the error, which names the failure.",
                     "type": "string",
-                    "example": "platform.query: the connection \"warehouse\" did not answer within 30 seconds"
+                    "example": "platform.query: the connection \"warehouse\" did not respond within 30 seconds"
                 },
                 "reason": {
                     "description": "Reason says what happened and Advice what to do.",
                     "type": "string",
-                    "example": "A service did not answer."
+                    "example": "A service did not respond."
                 },
                 "withheld": {
                     "description": "Withheld is that the reader may not read the error: its kind and the line\nof the code are said, and who can read the rest.",
@@ -135994,7 +135744,7 @@ const docTemplate = `{
                     "example": "loop"
                 },
                 "label": {
-                    "description": "Label is a loop's header or a function's signature; Caption the\nfunction's first comment sentence.",
+                    "description": "Label is a loop's header or a function's signature; Caption the first\nsentence of the function's comment, or of the comment above the call or\nthe loop.",
                     "type": "string"
                 },
                 "line": {
@@ -136034,6 +135784,11 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "caption": {
+                    "description": "Caption is what the author wrote about the place (#3630): the comment\nabove its statement, the docstring of the helper that makes a step's call\nand nothing else, or a fail()'s message with \"…\" for each computed part.",
+                    "type": "string",
+                    "example": "Loads yesterday's orders."
                 },
                 "id": {
                     "type": "string",
@@ -137320,7 +137075,7 @@ const docTemplate = `{
                 "message": {
                     "description": "Message states the outcome in the owner's terms.",
                     "type": "string",
-                    "example": "Saved, and this version is what runs now."
+                    "example": "Saved. This version is now in use."
                 },
                 "shared_code": {
                     "description": "SharedCode is each function this edit adds that a library or another\nscript already defines (#2273), never a refusal; empty when none.\nSharedCodeCount is how many more the saved version already had (#3198).",
@@ -137995,7 +137750,7 @@ const docTemplate = `{
                 },
                 "reason": {
                     "type": "string",
-                    "example": "There is a secret with this name already."
+                    "example": "A secret with this name already exists."
                 }
             }
         },
@@ -139575,7 +139330,7 @@ const docTemplate = `{
                 },
                 "says": {
                     "type": "string",
-                    "example": "Addresses under it lead to this portal."
+                    "example": "Subdomains point to this portal."
                 },
                 "state": {
                     "description": "State is here when this portal answered there itself, another when\nsomething else answers at the address of this portal, unconfirmed when\nnothing could be asked there, elsewhere when they lead to another\naddress, nowhere when the name is not known, and holds_portal when the\nportal itself is under it.",
@@ -140010,7 +139765,7 @@ const docTemplate = `{
                 "attention": {
                     "description": "Attention is why the section needs a look, empty when it does not.",
                     "type": "string",
-                    "example": "The last 4 emails were not sent"
+                    "example": "The last 4 emails could not be sent"
                 },
                 "can_save": {
                     "type": "boolean"
@@ -140028,7 +139783,7 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string",
-                    "example": "Run failures"
+                    "example": "Failed runs"
                 },
                 "version": {
                     "description": "Version goes with a save in If-Match, so that it is refused when\nsomebody else saved since. \"0\" for a section never saved. An entry of a\nlist has its own, in Versions.",
@@ -140102,7 +139857,7 @@ const docTemplate = `{
                 "attention": {
                     "description": "Attention is why the section needs a look, as in the list; empty when it\ndoes not, or when that could not be read.",
                     "type": "string",
-                    "example": "The last 4 emails were not sent"
+                    "example": "The last 4 emails could not be sent"
                 },
                 "can_save": {
                     "type": "boolean"
@@ -140127,7 +139882,7 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string",
-                    "example": "Run failures"
+                    "example": "Failed runs"
                 },
                 "settings": {
                     "description": "Settings is what the section's own route answers.",
@@ -148339,7 +148094,7 @@ const docTemplate = `{
                 "holds": {
                     "description": "Holds says what a table is for, and of an index what its table is for.",
                     "type": "string",
-                    "example": "The record of events"
+                    "example": "Audit events"
                 },
                 "index": {
                     "type": "boolean"
@@ -149165,6 +148920,10 @@ const docTemplate = `{
                     ],
                     "example": "resource"
                 },
+                "may_open": {
+                    "description": "MayOpen is whether the caller may open the file or the webhook itself.",
+                    "type": "boolean"
+                },
                 "missing": {
                     "description": "Missing is a file that was deleted.",
                     "type": "boolean"
@@ -149291,7 +149050,7 @@ const docTemplate = `{
                 "reason": {
                     "description": "Reason is why it cannot hold tables, empty when it can.",
                     "type": "string",
-                    "example": "It cannot hold tables"
+                    "example": "Scratch tables are not supported"
                 },
                 "schema": {
                     "type": "string",
@@ -151055,7 +150814,7 @@ const docTemplate = `{
                 "why": {
                     "description": "Why is why a failed run failed, in a sentence (#3322).",
                     "type": "string",
-                    "example": "A service did not answer."
+                    "example": "A service did not respond."
                 }
             }
         },
@@ -151763,7 +151522,7 @@ const docTemplate = `{
                 "rights": {
                     "description": "Rights says with whose rights the call was made, and whether something\nit may have started works with those of somebody else.",
                     "type": "string",
-                    "example": "The call had the rights of the persona “Analyst”. What belongs to you, your sign-in at a connection among it, was still yours."
+                    "example": "The call used the permissions of the persona “Analyst”, but your own content and sign-ins."
                 },
                 "rows": {
                     "description": "Rows is how many rows a query returned, and Cut is set when there are\nmore. Limit is the limit it stopped at.",
@@ -153298,7 +153057,7 @@ const docTemplate = `{
                 },
                 "reason": {
                     "type": "string",
-                    "example": "There is a collection with this name. Choose another one."
+                    "example": "A collection with this name already exists. Enter another name."
                 }
             }
         },
@@ -153986,7 +153745,7 @@ const docTemplate = `{
                 "title": {
                     "description": "Title is what it is, in a line.",
                     "type": "string",
-                    "example": "Lee Chen asks to open Q3 forecast"
+                    "example": "Lee Chen requests access to Q3 forecast"
                 }
             }
         },
@@ -155451,7 +155210,7 @@ const docTemplate = `{
                 },
                 "why": {
                     "type": "string",
-                    "example": "It only allows reading."
+                    "example": "The connection is read-only."
                 }
             }
         },
@@ -155464,7 +155223,7 @@ const docTemplate = `{
                 "why": {
                     "description": "Why is what is missing, and Details the connection's own words.",
                     "type": "string",
-                    "example": "The connection could not make and read the tables of a source."
+                    "example": "The connection could not create and read the tables of a source."
                 },
                 "works": {
                     "type": "boolean"
@@ -155516,7 +155275,7 @@ const docTemplate = `{
                 "message": {
                     "description": "Message says so in a sentence.",
                     "type": "string",
-                    "example": "The mailbox did not accept the username or the password."
+                    "example": "The mail server rejected the username or password."
                 },
                 "more_folders": {
                     "description": "More is set when the mailbox has more folders than are listed.",
@@ -156121,7 +155880,7 @@ const docTemplate = `{
             "properties": {
                 "message": {
                     "type": "string",
-                    "example": "The password works."
+                    "example": "The password is correct."
                 },
                 "outcome": {
                     "description": "Outcome is works, refused (the mailbox did not accept the password) or\nunreachable (it did not answer, or its folders could not be read, which\nan administrator looks into).",

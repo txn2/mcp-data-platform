@@ -9,13 +9,13 @@ import { plural } from "@/lib/values";
 import { mid } from "../address";
 import { CopyName } from "./Copies";
 
-const EARLIER = "Earlier copies";
+const EARLIER = "Earlier instances";
 const took = (ms: number | undefined) => (ms === undefined ? "Not measured" : formatTook(ms));
 
 const Name = ({ copy }: { copy: Traffic }) => (
   <span className="inline-flex flex-wrap items-baseline gap-x-2">
     {copy.name ? <CopyName name={copy.name} /> : <><b className="font-semibold">{EARLIER}</b> <span className="font-normal text-muted-foreground">no longer running</span></>}
-    {copy.slow && <Badge variant="outline" className="text-warn">Slowest</Badge>}
+    {copy.slow && <Badge variant="outline" className="text-warn">Slow</Badge>}
   </span>
 );
 
@@ -24,8 +24,8 @@ function AsTable({ rows }: { rows: Traffic[] }) {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead scope="col">Copy</TableHead>
-          {["Requests", "Server errors", "Half took less than", "19 of 20 less than", "99 of 100 less than"].map((h) => <TableHead key={h} scope="col" className="text-right">{h}</TableHead>)}
+          <TableHead scope="col">Instance</TableHead>
+          {["Requests", "Server errors", "Median", "95th percentile", "99th percentile"].map((h) => <TableHead key={h} scope="col" className="text-right">{h}</TableHead>)}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -46,7 +46,7 @@ const AsList = ({ rows }: { rows: Traffic[] }) => (
       <li key={c.name} className="grid gap-0.5 border-t py-2.5 first:border-t-0">
         <Name copy={c} />
         <span>{plural(c.requests, "request")}, {c.server_errors ? plural(c.server_errors, "server error") : "no server errors"}</span>
-        <span className="text-xs text-muted-foreground">Half took less than {took(c.half_ms)}, 19 of 20 less than {took(c.p95_ms)}, 99 of 100 less than {took(c.p99_ms)}</span>
+        <span className="text-xs text-muted-foreground">Median {took(c.half_ms)}, 95th percentile {took(c.p95_ms)}, 99th percentile {took(c.p99_ms)}</span>
       </li>
     ))}
   </ul>
@@ -57,12 +57,12 @@ export function SiteTraffic({ sites: { recording, copies, earlier }, period, onN
   const phone = useIsMobile();
   const rows = [...copies, ...(earlier ? [earlier] : [])].filter((c) => c.requests > 0);
   let shown: React.ReactNode = phone ? <AsList rows={rows} /> : <AsTable rows={rows} />;
-  if (!recording) shown = <p>Site traffic is not recorded. <Button type="button" variant="link" size="text" onClick={() => onNavigate("/admin/settings/sites")}>Turn it on in Settings, Sites</Button></p>;
-  else if (rows.length === 0) shown = <p className="text-muted-foreground">Nobody asked for a page of a site in this time.</p>;
+  if (!recording) shown = <p>Site traffic is not recorded. <Button type="button" variant="link" size="text" onClick={() => onNavigate("/admin/settings/sites")}>Turn it on in Settings under Sites</Button></p>;
+  else if (rows.length === 0) shown = <p className="text-muted-foreground">No site requests in this period.</p>;
   return (
-    <ChartFrame title="Site traffic by copy" sub={`Requests to all sites, ${mid(period)}. Calls of tools and APIs are not in it.${earlier ? " The numbers of a copy begin when it started." : ""}`} height={180}>
+    <ChartFrame title="Site traffic by instance" sub={`Requests to all sites, ${mid(period)}. Tool and API calls are not included.${earlier ? " The data of an instance starts when the instance started." : ""}`} height={180}>
       {shown}
-      {recording && rows.some((c) => c.slow) && <p className="text-xs text-muted-foreground">“Slowest”: its slow answers took at least twice as long as those of the other copies. See “19 of 20 less than”.</p>}
+      {recording && rows.some((c) => c.slow) && <p className="text-xs text-muted-foreground">“Slow” means that the 95th percentile of the response time is at least twice as high as for the other instances.</p>}
     </ChartFrame>
   );
 }

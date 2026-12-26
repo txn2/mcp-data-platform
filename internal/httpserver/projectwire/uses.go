@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/graphcache"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttx"
@@ -174,19 +176,56 @@ func handlerUse(h scripthandler.Handler) (kind, id string) {
 
 // sourceUses adds the connections each script's source names literally.
 func (u *uses) sourceUses(ctx context.Context, set *useSet, ids []string, by map[string][]project.ItemRef) {
-	for _, id := range ids {
-		s, err := u.scripts.GetByID(ctx, id)
-		if err != nil || s == nil {
-			continue
-		}
-		report := scriptrun.Validate(s.Source)
-		for _, conn := range report.Connections {
-			kinds := u.kindsVia(report.ConnectionVia[conn])
+	named := make([][]namedConnection, len(ids))
+	var g errgroup.Group
+	g.SetLimit(sourcesAtOnce)
+	for i, id := range ids {
+		g.Go(func() error {
+			if s, err := u.scripts.GetByID(ctx, id); err == nil && s != nil {
+				named[i] = connectionsNamed(s.Source)
+			}
+			return nil
+		})
+	}
+	_ = g.Wait() // a script that could not be read is left out
+	for i, id := range ids {
+		for _, conn := range named[i] {
+			kinds := u.kindsVia(conn.via)
 			for _, ref := range by[id] {
-				u.addConnection(ctx, set, conn, kinds, ref)
+				u.addConnection(ctx, set, conn.name, kinds, ref)
 			}
 		}
 	}
+}
+
+// sourcesAtOnce is how many scripts are read beside each other.
+const sourcesAtOnce = 4
+
+// namedConnection is a connection a source names, and the tools it names it to.
+type namedConnection struct {
+	name string
+	via  []string
+}
+
+// inSources is the connections of each source that was read, by its digest:
+// they depend on the source alone, so nothing kept is ever out of date.
+var inSources = graphcache.New[[]namedConnection](maxSources)
+
+// maxSources is how many sources' connections are kept, a few names each.
+const maxSources = 4096
+
+func connectionsNamed(source string) []namedConnection {
+	key := graphcache.KeyOf(source, nil)
+	if kept, ok := inSources.Get(key); ok {
+		return kept
+	}
+	report := scriptrun.Validate(source)
+	out := make([]namedConnection, 0, len(report.Connections))
+	for _, conn := range report.Connections {
+		out = append(out, namedConnection{name: conn, via: report.ConnectionVia[conn]})
+	}
+	inSources.Put(key, out)
+	return out
 }
 
 // tableUses adds the tables each script's runs read.
@@ -278,17 +317,17 @@ func (i *items) webhookSource(ctx context.Context, actor project.Actor, name str
 
 // keeps is what a source saves in its library, in words (#3326).
 func keeps(sum *whsource.Summary) string {
-	every := fmt.Sprintf("one file for every %d minutes, ", sum.EveryMinutes)
+	every := fmt.Sprintf("one file per %d minutes, ", sum.EveryMinutes)
 	if sum.EveryMinutes == whsource.DefaultCompactEveryMinutes {
-		every = "one file for each hour, "
+		every = "one file per hour, "
 	}
 	switch sum.Input {
 	case whsource.InputIMAP:
-		return every + "with every message that came in, and the files attached to them"
+		return every + "containing all received messages and their attachments"
 	case whsource.InputForm:
-		return every + "with every form that was sent"
+		return every + "containing all form submissions"
 	}
-	return every + "with every event that came in"
+	return every + "containing all received events"
 }
 
 // sourceLibrary is the library a source's files are kept in, when the actor

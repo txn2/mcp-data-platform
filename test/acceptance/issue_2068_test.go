@@ -369,7 +369,7 @@ func TestIssue2068_AnUnreachableSourceFailsAndTheArchiveKeepsServing(t *testing.
 	failed := issue2068Await(t, id, "failed", 3*time.Minute)
 	// Since #3516 the reason is a kind and its sentence; what the network said
 	// is in the log.
-	if failed.ErrorKind != "source_silent" || failed.Error != "The map source did not answer. Try again later." {
+	if failed.ErrorKind != "source_silent" || failed.Error != "The map source did not respond. Try again later." {
 		t.Errorf("the failure does not say what failed: %q %q", failed.ErrorKind, failed.Error)
 	}
 	if failed.Archive == nil || failed.Archive.Size != ready.Archive.Size {

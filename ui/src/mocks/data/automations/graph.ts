@@ -52,15 +52,15 @@ function callOf(name: string, text: string, sql: (text: string) => string): Call
       return { role: "writes", kind: "write", title: `Write ${on}`, subtitle: `insert into ${table}`, words: words(`Adds rows to ${table}`) };
     }
     case "call":
-      return { role: "reads", kind: "api", title: `API ${on}`, subtitle: `GET ${argOf(text, "path")}`, words: words(`Reads ${argOf(text, "path")}`) };
+      return { role: "reads", kind: "api", title: `API ${on}`, subtitle: `GET ${argOf(text, "path")}`, words: words(`Reads from ${on}`) };
     case "export":
-      return { role: "output", kind: "export", title: `Export ${argOf(text, "format")} to portal`, subtitle: argOf(text, "name"), words: words(`Makes the file ${argOf(text, "name")}`, `${argOf(text, "format")} in Assets`, "") };
+      return { role: "output", kind: "export", title: `Export ${argOf(text, "format")} to portal`, subtitle: argOf(text, "name"), words: words(`Saves the file ${argOf(text, "name")}`, `${argOf(text, "format")} in Assets`, "") };
     case "notify":
       return { role: "writes", kind: "notify", title: `Notify ${argOf(text, "channel")}`, words: words(`Sends a message to ${argOf(text, "channel")}`, "", "") };
     case "save_state":
-      return { role: "output", kind: "save_state", title: "Save state", words: words("Keeps what the next run needs", "Memory of this automation", "") };
+      return { role: "output", kind: "save_state", title: "Save state", words: words("Saves values for the next run", "Memory of this automation", "") };
     case "result":
-      return { role: "output", kind: "result", title: "Run result", words: words("Gives back its result", "Whoever started the run", "") };
+      return { role: "output", kind: "result", title: "Run result", words: words("Returns the result", "Whoever started the run", "") };
     default:
       return null;
   }
@@ -126,21 +126,26 @@ class Reader {
     return (name && this.lines.find((l) => l.text.startsWith(`${name} = `))?.text) || text;
   };
 
+  /** The comment above a line. */
+  private said({ no }: Line): string | undefined {
+    const above = this.lines[no - 2]?.text ?? "";
+    return above.startsWith("# ") ? above.slice(2) : undefined;
+  }
+
   private step(name: string, line: Line, open: Open[], at: At): Open[] {
     const call = callOf(name, line.text, this.sql);
     if (!call) return open;
     const { words, ...rest } = call;
     const id = `op:${this.nodes.length + 1}`;
-    const above = this.lines[line.no - 2]?.text ?? "";
-    this.nodes.push({ id, ...rest, detail: [], purpose: above.startsWith("# ") ? above.slice(2) : undefined, line: line.no, end_line: line.no, wrapper: at.stack[at.stack.length - 1] });
+    this.nodes.push({ id, ...rest, detail: [], line: line.no, end_line: line.no, wrapper: at.stack[at.stack.length - 1] });
     this.words[id] = words;
-    return [{ from: this.place("step", open, at, { step: id, label: `platform.${name}`, line: line.no }) }];
+    return [{ from: this.place("step", open, at, { step: id, label: `platform.${name}`, caption: this.said(line), line: line.no }) }];
   }
 
   private one(line: Line, open: Open[], at: At): Open[] {
     const stop = /\bfail\("(.*)"\)/.exec(line.text);
     if (stop) {
-      this.place("stop", open, at, { label: stop[1], line: line.no });
+      this.place("stop", open, at, { label: stop[1], caption: stop[1], line: line.no });
       return [];
     }
     if (line.text === "break") {
@@ -163,12 +168,12 @@ class Reader {
       const asks = /^if (.*):$/.exec(line.text);
       if (loop) {
         const exits: Open[] = [];
-        if (this.draws(inner)) open = [...this.walk(inner, open, { ...at, box: this.box("loop", loop[1]!, line.no, at), exits }), ...exits];
+        if (this.draws(inner)) open = [...this.walk(inner, open, { ...at, box: this.box("loop", loop[1]!, line.no, at, this.said(line)), exits }), ...exits];
       } else if (asks) {
         const other = lines[i + 1 + inner.length];
         const no = other?.text === "else:" ? under(lines, i + 1 + inner.length) : [];
         if (this.draws([...inner, ...no])) {
-          const from = this.place("if", open, at, { label: asks[1], line: line.no });
+          const from = this.place("if", open, at, { label: asks[1], caption: this.said(line), line: line.no });
           open = [...this.walk(inner, [{ from, label: "yes" }], at), ...this.walk(no, [{ from, label: "no" }], at)];
         }
         i += no.length > 0 ? no.length + 1 : 0;
@@ -182,14 +187,16 @@ class Reader {
   }
 
   read(): FlowGraph {
-    const main = this.fns.get("main");
     const state = this.lines.find((l) => /run\.state\b/.test(l.text));
     if (state) {
       this.nodes.push({ id: "op:0", role: "input", kind: "state", title: "Last run's state", detail: [], line: state.no, end_line: state.no });
-      this.words["op:0"] = { name: "Reads what the last run kept", on: "Memory of this automation" };
+      this.words["op:0"] = { name: "Reads what the last run saved", on: "Memory of this automation" };
     }
-    const start = this.place("start", [], { stack: [] });
-    this.place("end", this.walk(main?.body ?? [], [{ from: start }], { stack: ["main"] }), { stack: [] });
+    const entries = ["main", "form_spec", "form_submit"].flatMap((name) => this.fns.get(name) ?? []);
+    entries.forEach((fn) => {
+      const start = this.place("start", [], { stack: [] }, { label: fn.signature });
+      this.place("end", this.walk(fn.body, [{ from: start }], { stack: [fn.name] }), { stack: [] });
+    });
     const reads = this.nodes.filter((n) => n.role === "reads");
     return {
       ok: true,

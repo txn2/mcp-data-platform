@@ -11,7 +11,7 @@ import { TextField } from "./text-field";
 
 afterEach(cleanup);
 
-const lines = (v: string) => (v === "nobody" ? "Choose a line that is in use." : "");
+const lines = (v: string) => (v === "nobody" ? "Select a line that is in use." : "");
 
 /** An editor with a field that is needed, a choice that can be wrong, and a field that is folded away. */
 function Editor({ onSent = () => {}, start = "nobody" }: { onSent?: () => void; start?: string }) {
@@ -32,7 +32,7 @@ function Editor({ onSent = () => {}, start = "nobody" }: { onSent?: () => void; 
 
 it("tells which fields are missing and which are wrong, and leads to one that is folded away", async () => {
   render(<Editor />);
-  expect(screen.getByRole("status")).toHaveTextContent("2 still needed, 1 needs a change");
+  expect(screen.getByRole("status")).toHaveTextContent("2 required, 1 needs a change");
   const port = screen.getByLabelText(/^Port/);
   expect(port).not.toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Port" }));
@@ -48,10 +48,10 @@ it("is not sent while a choice is wrong, and says why", async () => {
   fireEvent.change(screen.getByLabelText(/^Port/), { target: { value: "443" } });
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 field needs a change"));
   fireEvent.click(screen.getByRole("button", { name: "Add server" }));
-  expect(await screen.findByText("Choose a line that is in use.")).toBeInTheDocument();
+  expect(await screen.findByText("Select a line that is in use.")).toBeInTheDocument();
   expect(sent).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("radio", { name: "The main line" }));
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Everything needed is here."));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Ready to save."));
   fireEvent.click(screen.getByRole("button", { name: "Add server" }));
   expect(sent).toHaveBeenCalledTimes(1);
 });
@@ -71,7 +71,7 @@ it("names a switch that stands alone for those who cannot see its row", () => {
 });
 
 it.each([
-  [[], "You have not changed anything."],
+  [[], "No changes."],
   [["Address"], "Changed: Address"],
   [["Address", "Name", "Port", "User"], "Changed: Address, Name and 2 more"],
 ])("says what is changed: %j", (changes, says) => {

@@ -417,7 +417,7 @@ func changedMeanwhile(err error, f *File, plan *Plan) error {
 	if !ok {
 		return err
 	}
-	who, stays := "", "Nothing was saved."
+	who, stays := "", "No changes were saved."
 	if stale.By != "" {
 		who = " by " + stale.By
 	}

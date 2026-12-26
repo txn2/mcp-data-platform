@@ -36,10 +36,10 @@ function Ended({ site, onNavigate }: { site: Site; onNavigate: Navigate }) {
   const by = <><PersonName email={b.ended_by} />{b.ended_at && <>, <When at={b.ended_at} /></>}</>;
   const original = b.original ?? "the site it came from";
   if (b.status !== "released") {
-    return <Say icon={GitBranch} title="This branch was closed" actions={<Button type="button" variant="outline" onClick={() => onNavigate(toSite(site.name, "/files"))}>Open the files</Button>}>It was closed by {by}. It was not released into {original}. The files can still be read.</Say>;
+    return <Say icon={GitBranch} title="This branch was closed" actions={<Button type="button" variant="outline" onClick={() => onNavigate(toSite(site.name, "/files"))}>Open files</Button>}>It was closed by {by}. It was not released into {original}. You can still view its files.</Say>;
   }
   const open = b.original && b.released ? <Button type="button" wrap onClick={() => onNavigate(toRelease(b.original!, b.released!))}>Open release {sayCount(b.released)} of {b.original}</Button> : undefined;
-  return <Say icon={CircleCheck} title={`Released as release ${sayCount(b.released ?? 0)} of ${original}`} actions={open}>It was released by {by}. The files can still be read.</Say>;
+  return <Say icon={CircleCheck} title={`Released as release ${sayCount(b.released ?? 0)} of ${original}`} actions={open}>It was released by {by}. You can still view its files.</Say>;
 }
 
 function OpenBranch({ site, onNavigate, onReleased }: { site: Site; onNavigate: Navigate; onReleased: (r: BranchReleased) => void }) {
@@ -69,8 +69,8 @@ function Steps({ site, check, onNavigate, onReleased }: { site: Site; check: Bra
         <PagesStep site={site} check={check} may={mayChange(site)} />
       </div>
       <Step number={3} title={`Release into ${check.original}`} id="release-step">
-        <p>The files of the branch become a new release in dev of {check.original}. Visitors see the release after you promote it to prod.</p>
-        {left && <p className="text-muted-foreground">Still open: {left}. You can release without them.</p>}
+        <p>The files of the branch become a new release in dev of {check.original}. Visitors will see it after you promote it to prod.</p>
+        {left && <p className="text-muted-foreground">Unresolved: {left}. You can release without resolving them.</p>}
         <Waiting check={check} />
         {may
           ? <div><Button type="button" wrap variant={files > 0 ? "outline" : "default"} onClick={() => setSending(true)}>Release into {check.original}…</Button></div>
@@ -87,8 +87,8 @@ function ReleasedSheet({ of: r, onClose, onNavigate }: { of: BranchReleased; onC
     onNavigate(toRelease(r.original, r.release));
   };
   return (
-    <Sheet open kind="small" onClose={onClose} title={`Release ${sayCount(r.release)} is in dev of ${r.original}`} about="The branch can no longer be changed." footer={<><Button type="button" variant="outline" onClick={onClose}>Close</Button><Button type="button" onClick={open}>Open release {sayCount(r.release)}</Button></>}>
-      <p>Check the pages in dev. Then promote the release to prod, so that visitors see it. To go back, roll back dev of {r.original} to the release before.</p>
+    <Sheet open kind="small" onClose={onClose} title={`Release ${sayCount(r.release)} is now in dev of ${r.original}`} about="The branch can no longer be changed." footer={<><Button type="button" variant="outline" onClick={onClose}>Close</Button><Button type="button" onClick={open}>Open release {sayCount(r.release)}</Button></>}>
+      <p>Check the pages in dev, then promote the release to prod. To undo the release, roll back dev of {r.original} to the previous release.</p>
     </Sheet>
   );
 }

@@ -20,7 +20,7 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("WAIT_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -46,13 +46,13 @@ test("every source is listed and counted once", async ({ page }) => {
   await expect(home.getByRole("heading", { name: /Waiting for you/ })).toContainText(count);
   await expect(home.getByRole("listitem")).toHaveCount(Number(count));
   // The bar's Inbox carries the count, read as words (#3261); Home's own link to it does not.
-  const needs = count === "1" ? "1 item needs you" : `${count} items need you`;
+  const needs = count === "1" ? "1 item needs your attention" : `${count} items need your attention`;
   await expect(page.getByRole("button", { name: new RegExp(`^Inbox ?, ${needs}$`) })).toBeVisible();
 
   const list = await openWaiting(page);
   await expect(page.getByRole("tab", { name: new RegExp(`Waiting for you ?${count}$`) })).toBeVisible();
   await expect(list.locator("> li")).toHaveCount(Number(count));
-  for (const kind of ["Feedback", "Mention", "Request for access", "Approval"]) {
+  for (const kind of ["Feedback", "Mention", "Access request", "Approval"]) {
     await expect(list.getByText(kind, { exact: true })).toBeVisible();
   }
 });
@@ -66,15 +66,15 @@ test("the owner replies to a thread and resolves it in place", async ({ page }) 
   await expect(row.getByRole("textbox")).toHaveCount(0);
   await row.getByRole("button", { name: "Status: Open" }).click();
   await page.getByRole("menuitem", { name: /^Resolved/ }).click();
-  await expect(row.getByRole("status")).toContainText("You marked it resolved.");
+  await expect(row.getByRole("status")).toContainText("Status changed to Resolved.");
   await expect(page).toHaveURL(/\/portal\/feedback#waiting$/);
 });
 
 test("the owner approves an access request in place", async ({ page }) => {
   await openWaiting(page);
   const row = rowOf(page, "access_request", env("WAIT_REQUEST"));
-  await row.getByRole("button", { name: "Let them look" }).click();
-  await expect(row.getByRole("status")).toContainText("can look at it now, and was told.");
+  await row.getByRole("button", { name: "Allow viewing" }).click();
+  await expect(row.getByRole("status")).toContainText("can now view it and was notified.");
 });
 
 test("a named approver decides the request the email links to", async ({ page }) => {
@@ -113,5 +113,5 @@ test("declining an access request reads Declined", async ({ page }) => {
   const row = rowOf(page, "access_request", env("WAIT_REQUEST"));
   await row.getByRole("button", { name: "Decline…", exact: true }).click();
   await row.getByRole("button", { name: "Decline", exact: true }).click();
-  await expect(row.getByRole("status")).toContainText("You declined.");
+  await expect(row.getByRole("status")).toContainText(/^Declined\. .+ was notified/);
 });

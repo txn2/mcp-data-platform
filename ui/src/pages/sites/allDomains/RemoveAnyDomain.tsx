@@ -12,13 +12,13 @@ export function RemoveAnyDomain({ domain: d, onClose, onRemoved }: { domain: Any
     onSuccess: ({ undo }) => {
       onRemoved();
       refresh();
-      const said = `${d.hostname} is removed`;
+      const said = `${d.hostname} removed`;
       if (undo) toastWithUndo(said, () => undoChange(undo), refresh);
       else toast({ text: said });
     },
   });
   return (
-    <AskSheet title={`Remove ${d.hostname}?`} act="Remove domain" no="Keep it" danger busy={remove.isPending && "Removing…"} failure={remove.error && `The domain was not removed. ${wordsOf(remove.error)}`} onClose={onClose} onAct={act}>
+    <AskSheet title={`Remove ${d.hostname}?`} act="Remove domain" no="Cancel" danger busy={remove.isPending && "Removing…"} failure={remove.error && `The domain could not be removed. ${wordsOf(remove.error)}`} onClose={onClose} onAct={act}>
       <RemoveWords lead={d.redirects_here ?? []} application={d.opens === "application"} />
     </AskSheet>
   );

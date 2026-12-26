@@ -34,10 +34,10 @@ export function useSend(send: () => void, on = true) {
 }
 
 /** Has the dialog ask before what is typed here is lost. */
-export function useGuard(title: string, text: string, on: boolean, leave = "Leave") {
+export function useGuard(title: string, text: string, on: boolean, leave = "Discard") {
   const { setLost } = useShareFrame();
   useEffect(() => {
-    setLost(on ? { title, text, leave, stay: "Stay here" } : null);
+    setLost(on ? { title, text, leave, stay: "Keep editing" } : null);
     return () => setLost(null);
   }, [setLost, title, text, leave, on]);
 }

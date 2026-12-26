@@ -31,7 +31,7 @@ export function ValuesCard({ one: { full, row } }: { one: One }) {
   if (row.library) return null;
   return (
     <DocumentCard title="Values for a run" sub={list.length > 0 && "You fill them in when you run it. A schedule has its own values."}>
-      {list.length === 0 ? <p className="text-muted-foreground">None. Every run does the same work.</p> : (
+      {list.length === 0 ? <p className="text-muted-foreground">None</p> : (
         <Few items={list} most={FEW}>{(shown) => <ul>{shown.map((p) => <Line key={p.name} param={p} />)}</ul>}</Few>
       )}
     </DocumentCard>

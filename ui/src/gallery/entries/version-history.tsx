@@ -128,7 +128,7 @@ export const versionHistory: GalleryEntry = {
     { name: "The longest", show: () => <Asset versions={make(2, HTML, { change_summary: LONG, created_by: `${LONG_NAME} ${LONG_WORD}` })} /> },
     { name: "Going back fails", show: () => <Asset versions={make(3, HTML)} fails /> },
     { name: "4,000 lines changed", show: () => <Asset versions={make(2, "text/plain")} read={huge} /> },
-    { name: "One could not be read", show: () => <Asset versions={make(2, HTML).map((v) => ({ ...v, version: v.version + 90 }))} read={(v) => (v === 92 ? page(12) : null)} /> },
+    { name: "One could not be loaded", show: () => <Asset versions={make(2, HTML).map((v) => ({ ...v, version: v.version + 90 }))} read={(v) => (v === 92 ? page(12) : null)} /> },
     { name: "A workbook", show: () => <Asset versions={make(2, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")} /> },
     { name: "From an approval request", show: () => <Asked /> },
     { name: "Loading", show: () => <Client versions={[]}><VersionHistoryPanel versions={[]} currentVersion={0} isLoading /></Client> },

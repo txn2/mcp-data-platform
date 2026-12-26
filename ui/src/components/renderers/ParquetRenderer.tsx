@@ -36,12 +36,12 @@ export function ParquetRenderer({ contentUrl, fileName, sizeBytes }: ParquetRend
     return (
       <ViewerFrame name={name} download={download}>
         <ViewerSays error title="This Parquet file could not be read" details={error} actions={<Button type="button" onClick={() => setTries((n) => n + 1)}>Try again</Button>}>
-          It may be damaged, or your connection may have dropped. Download it to open it in another program.
+          The file may be damaged, or the connection was lost. Try again or download the file.
         </ViewerSays>
       </ViewerFrame>
     );
   }
-  if (!open) return <ViewerFrame name={name} download={download}><Loading label="Opening the file" className="px-4" /></ViewerFrame>;
+  if (!open) return <ViewerFrame name={name} download={download}><Loading label="Loading the file" className="px-4" /></ViewerFrame>;
   return <OpenParquet open={open} name={name} download={download} onRetry={() => setTries((n) => n + 1)} />;
 }
 
@@ -56,7 +56,7 @@ function OpenParquet({ open, name, download, onRetry }: { open: OpenFile; name: 
   const columns = useMemo(() => parquetColumns(open.metadata), [open.metadata]);
   const names = useMemo(() => columns.map((c) => c.name), [columns]);
   const { rows, more, error } = useParquetRows(open);
-  const lead = <ShowAs key={view} label="Shown as" value={view} onChange={show} options={VIEWS} focus={chose} />;
+  const lead = <ShowAs key={view} label="View" value={view} onChange={show} options={VIEWS} focus={chose} />;
 
   if (view === "columns") {
     return (
@@ -69,8 +69,8 @@ function OpenParquet({ open, name, download, onRetry }: { open: OpenFile; name: 
   if (error) {
     return (
       <ViewerFrame name={name} tools={lead} download={download}>
-        <ViewerSays error title="The rows could not be read" details={error} actions={<><Button type="button" onClick={() => show("columns")}>See the columns</Button><Button type="button" variant="outline" onClick={onRetry}>Try again</Button></>}>
-          The list of columns still works.
+        <ViewerSays error title="The rows could not be read" details={error} actions={<><Button type="button" onClick={() => show("columns")}>Show columns</Button><Button type="button" variant="outline" onClick={onRetry}>Try again</Button></>}>
+          The list of columns is still available.
         </ViewerSays>
       </ViewerFrame>
     );
@@ -85,7 +85,7 @@ function OpenParquet({ open, name, download, onRetry }: { open: OpenFile; name: 
       more={more}
       lead={lead}
       download={download}
-      searchLabel={all ? "Find in all rows" : `Find in the first ${sayCount(more.most!)} rows`}
+      searchLabel={all ? "Search all rows" : `Search the first ${sayCount(more.most!)} rows`}
     />
   );
 }
@@ -98,10 +98,10 @@ function FileFacts({ metadata, sizeBytes }: { metadata: FileMetaData; sizeBytes:
     <div data-testid="parquet-facts" className="p-4">
       <Facts>
         <Fact label="Rows">{sayCount(Number(metadata.num_rows))}</Fact>
-        <Fact label="Stored in">{plural(metadata.row_groups.length, "row group")}</Fact>
+        <Fact label="Row groups">{plural(metadata.row_groups.length, "row group")}</Fact>
         <Fact label="Size">{formatBytes(sizeBytes)}</Fact>
-        <Fact label="Packed with">{codecs.join(", ") || "Nothing"}</Fact>
-        <Fact label="Written by">{metadata.created_by ?? <span className="text-muted-foreground">The file does not say</span>}</Fact>
+        <Fact label="Compression">{codecs.join(", ") || "None"}</Fact>
+        <Fact label="Created by">{metadata.created_by ?? <span className="text-muted-foreground">Unknown</span>}</Fact>
       </Facts>
     </div>
   );
@@ -114,9 +114,9 @@ function Columns({ columns }: { columns: ParquetColumn[] }) {
         <TableHeader>
           <TableRow className="border-t">
             <TableHead>Column</TableHead>
-            <TableHead>Kind of value</TableHead>
-            <TableHead>Can be empty</TableHead>
-            <TableHead>Kind when used as a table</TableHead>
+            <TableHead>Type</TableHead>
+            <TableHead>Nullable</TableHead>
+            <TableHead>Table column type</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -139,7 +139,7 @@ function Columns({ columns }: { columns: ParquetColumn[] }) {
 
 /** A table keeps its column names in small letters, so another name is said. */
 function TableKind({ column: { name, trinoType, refused } }: { column: ParquetColumn }) {
-  if (!trinoType) return <>Cannot be used in a table<div className="text-xs text-muted-foreground wrap-anywhere">{refused}</div></>;
+  if (!trinoType) return <>Not supported in tables<div className="text-xs text-muted-foreground wrap-anywhere">{refused}</div></>;
   const small = name.toLowerCase();
   return (
     <>

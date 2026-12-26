@@ -68,16 +68,16 @@ func (m AgentMove) Question() string {
 	var b strings.Builder
 	switch m.Kind {
 	case MovePromote:
-		fmt.Fprintf(&b, "An agent asks to promote release %d of site %s to %s, where it replaces release %d.", m.Release, m.Site, m.Target, m.Current)
+		fmt.Fprintf(&b, "An assistant requests to publish release %d of site %s to %s, replacing release %d.", m.Release, m.Site, m.Target, m.Current)
 	case MoveRollback:
-		fmt.Fprintf(&b, "An agent asks to roll %s of site %s back to release %d, from release %d.", m.Target, m.Site, m.Release, m.Current)
+		fmt.Fprintf(&b, "An assistant requests to roll back %s of site %s to release %d from release %d.", m.Target, m.Site, m.Release, m.Current)
 	case MoveFolder:
-		fmt.Fprintf(&b, "An agent asks to change the folders that site %s serves in %s: %s.", m.Site, m.Target, strings.Join(m.Folders, "; "))
+		fmt.Fprintf(&b, "An assistant requests to change the folders of site %s in %s: %s.", m.Site, m.Target, strings.Join(m.Folders, "; "))
 	default:
-		fmt.Fprintf(&b, "An agent asks to make %s, a domain of %s on site %s, public: anyone could open it without signing in.", m.Hostname, m.Target, m.Site)
+		fmt.Fprintf(&b, "An assistant requests to make %s public, a domain of %s on site %s. Anyone could open it without signing in.", m.Hostname, m.Target, m.Site)
 	}
 	if m.DevAddress != "" {
-		fmt.Fprintf(&b, " Look at it first: %s.", m.DevAddress)
+		fmt.Fprintf(&b, " Review it first: %s.", m.DevAddress)
 	}
 	if c := m.Changed; c != nil {
 		fmt.Fprintf(&b, " It changes %d file(s), adds %d and removes %d.", len(c.Changed), len(c.Added), len(c.Removed))

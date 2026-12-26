@@ -46,12 +46,12 @@ function Tables({ d, set }: PartProps) {
         onChange={(tables) => set({ tables })}
         options={[
           { value: "no", label: "No", help: "Its automations can still use data through connections. You can add a database later." },
-          { value: "yes", label: "Yes", help: "Each environment gets its own tables, so tests do not change real data.", reason: none ? "You cannot use any database yet. An administrator can add one. You can create the application without a database now." : undefined },
+          { value: "yes", label: "Yes", help: "Each environment gets its own tables, so tests do not change real data.", reason: none ? "No database is available. An administrator can add one. You can create the application without a database now." : undefined },
         ]}
       />
       {d.tables === "yes" && (
         <>
-          <PickOneField label="Database" required source={source} missing="Choose a database." value={d.connection} onChange={(connection) => set({ connection, schema: null })} />
+          <PickOneField label="Database" required source={source} missing="Select a database." value={d.connection} onChange={(connection) => set({ connection, schema: null })} />
           <RadioField
             label="Schema"
             help="The part of the database that holds the tables of this application."
@@ -59,11 +59,11 @@ function Tables({ d, set }: PartProps) {
             onChange={(schemaFrom) => set({ schemaFrom })}
             options={[
               { value: "new", label: "Create a new schema", help: "It is created with the first release." },
-              { value: "old", label: "Use an existing schema", help: "For tables that exist already." },
+              { value: "old", label: "Use an existing schema", help: "For tables that already exist." },
             ]}
             under={{
               new: <TextField label="Name of the new schema" max={50} value={d.schemaName} onChange={(schemaName) => set({ schemaName: asSchema(schemaName) || schemaName })} check={(v) => (v ? checkSchema(v) : "")} error={wrong} help={`Leave this empty to use the name of the application.${name && !wrong ? ` The schema will be ${name}.` : ""}`} />,
-              old: <PickOneField label="Existing schema" required source={schemaSource(database)} reason={d.connection ? undefined : "Choose a database first."} missing="Choose a schema." value={d.schema} onChange={(schema) => set({ schema })} />,
+              old: <PickOneField label="Existing schema" required source={schemaSource(database)} reason={d.connection ? undefined : "Select a database first."} missing="Select a schema." value={d.schema} onChange={(schema) => set({ schema })} />,
             }}
           />
         </>

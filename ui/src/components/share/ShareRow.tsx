@@ -79,7 +79,7 @@ function PersonRow(row: RowProps) {
       name={`${name || email}${you ? " (you)" : ""}`}
       detail={said(what, added, accessEnds(share.expires_at, now))}
     >
-      <Role {...row} name={name || email} you={you} fixed={guest ? "Needs an account first." : undefined} />
+      <Role {...row} name={name || email} you={you} fixed={guest ? "Requires an account." : undefined} />
     </Line>
   );
 }
@@ -103,7 +103,7 @@ function Role({ share, by, busy, name, you = false, fixed, onRole, onRemove }: R
   if (you || (by.editor && !share.mine)) return <span className="px-3 text-muted-foreground">{roleLabel(share.permission)}</span>;
   return (
     <AccessRoleMenu
-      label={`What ${name} can do`}
+      label={`Role of ${name}`}
       roles={by.editor ? SHARE_ROLES.filter((r) => r.value === share.permission) : SHARE_ROLES}
       value={share.permission}
       fixed={fixed}

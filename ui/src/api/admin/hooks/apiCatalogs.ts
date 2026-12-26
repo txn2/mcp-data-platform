@@ -25,14 +25,14 @@ export interface Catalog {
   id: string;
   name: string;
   /** Of the API, such as "3" or "2026-12". It may be empty. */
-  version: string;
-  description: string;
+  version?: string;
+  description?: string;
   state: CatalogState;
   operations: number;
   descriptions: number;
   formats: DescriptionFormat[];
   connections: CatalogConnection[];
-  added_by: string;
+  added_by?: string;
   added_at: string;
   changed_by?: string;
   changed_at?: string;
@@ -44,7 +44,7 @@ export interface Catalog {
 
 /** What the text of a description says about itself. */
 export interface DescriptionSays {
-  title: string;
+  title?: string;
   version?: string;
   summary?: string;
   /** In words: "OpenAPI 3.0", "WSDL, changed to OpenAPI by the portal". */
@@ -77,7 +77,7 @@ export interface ApiDescription {
 
 export interface CatalogVersion {
   id: string;
-  version: string;
+  version?: string;
   operations: number;
   connections: number;
 }
@@ -214,14 +214,14 @@ export function useAddCatalog(said: (c: OneCatalog) => string) {
   });
 }
 
-export type CatalogText = Pick<Catalog, "name" | "version" | "description">;
+export type CatalogText = Required<Pick<Catalog, "name" | "version" | "description">>;
 
 export function useEditCatalog() {
   const refresh = useRefresh();
   const save = (catalog: Catalog, text: CatalogText) => apiFetch<OneCatalog>(at(catalog.id), send("PATCH", text, catalog.revision));
   return useMutation({
     mutationFn: async ({ catalog, text }: { catalog: Catalog; text: CatalogText }) => ({ was: catalog, now: await save(catalog, text) }),
-    onSuccess: ({ was: { name, version, description }, now }) => {
+    onSuccess: ({ was: { name, version = "", description = "" }, now }) => {
       refresh();
       toastWithUndo("The changes are saved", () => save(now, { name, version, description }), refresh);
     },

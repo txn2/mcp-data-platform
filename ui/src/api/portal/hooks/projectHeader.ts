@@ -44,7 +44,7 @@ export interface ProjectRow {
   attributes?: AttributeGroupView[];
   created_by: string;
   updated_at: string;
-  version: string;
+  version?: string;
 }
 
 export interface ProjectHeader extends ProjectRow {
@@ -112,7 +112,7 @@ export function useArchiveProject(id: string) {
     mutationFn: set,
     onSuccess: async (_, status) => {
       await refresh();
-      const [said, other] = status === "archived" ? (["The project is archived", "active"] as const) : (["The project is active again", "archived"] as const);
+      const [said, other] = status === "archived" ? (["Project archived", "active"] as const) : (["Project restored", "archived"] as const);
       toastWithUndo(said, () => set(other), () => void refresh());
     },
   });

@@ -75,7 +75,7 @@ func TestSubmitRename_AnotherNameWithdrawsTheWaitingRequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, first.ID, second.ID)
 	assert.Equal(t, StatusWithdrawn, st.rows[first.ID].Status)
-	assert.Contains(t, st.rows[first.ID].DecisionComment, "rename it to sync-invoices instead")
+	assert.Contains(t, st.rows[first.ID].DecisionComment, "Replaced by a request to rename it to sync-invoices")
 	assert.Equal(t, []string{first.ID}, n.withdrawn)
 }
 

@@ -23,7 +23,7 @@ export function TimelinePage(props: PartProps) {
   const { from, to } = askedOf(look);
   const offered = useTimelineOffered(project.id, { from, to, sub: look.sub });
   if (offered.data) return <Loaded {...props} look={look} offered={offered.data} />;
-  if (offered.isError) return <NotLoaded what="The timeline" still="Nothing has changed." onRetry={() => void offered.refetch()} />;
+  if (offered.isError) return <NotLoaded what="The timeline" onRetry={() => void offered.refetch()} />;
   return <Card className="px-3.5 py-3"><LoadingRows rows={8} /></Card>;
 }
 
@@ -91,29 +91,29 @@ function Kept({ first, span, days, searched }: { first?: string; span: { from: D
   const runsFrom = days ? dayStart(-days) : null;
   return (
     <>
-      {made && span.from < made && <p className="text-xs text-muted-foreground">The first change is from {sayDay(made)}, so nothing is shown before.</p>}
-      {runsFrom && span.from < runsFrom && <p className="text-xs text-muted-foreground">Runs are kept for {sayCount(days!)} days, so there are none before {sayDay(runsFrom)}. Everything else is kept.</p>}
-      {searched && <p className="text-xs text-muted-foreground">Only the newest {sayCount(searched)} changes of this time were searched. Choose a shorter time to search all of it.</p>}
+      {made && span.from < made && <p className="text-xs text-muted-foreground">The first change was on {sayDay(made)}.</p>}
+      {runsFrom && span.from < runsFrom && <p className="text-xs text-muted-foreground">Runs are kept for {sayCount(days!)} days. Runs before {sayDay(runsFrom)} are not shown.</p>}
+      {searched && <p className="text-xs text-muted-foreground">Only the latest {sayCount(searched)} changes of this period were searched. Select a shorter period to search all changes.</p>}
     </>
   );
 }
 
 function whenElse({ before_at: before, first_at: first }: TimelineOffered): string {
-  if (before) return `The newest change before it is from ${sayDay(new Date(before))}.`;
-  return first ? `The first change is from ${sayDay(new Date(first))}.` : "";
+  if (before) return `The previous change was on ${sayDay(new Date(before))}.`;
+  return first ? `The first change was on ${sayDay(new Date(first))}.` : "";
 }
 
 function Nothing({ look, span, offered, phone, onLook }: { look: TimeLook; span: { from: Date; to: Date } | null; offered: TimelineOffered; phone: boolean; onLook: (more: Partial<TimeLook>) => void }) {
   const narrowed = isNarrowed(look);
   const said = useSaidLook(look, offered, phone).map((s) => s.label);
-  const time = span ? saySpan(span.from, span.to) : "Since the start";
+  const time = span ? saySpan(span.from, span.to) : "All time";
   const word = look.q.trim().slice(0, 60);
-  const all = look.range !== "all" && <Button type="button" variant={narrowed ? "outline" : "default"} onClick={() => onLook({ range: "all", cell: null })}>Look since the start</Button>;
+  const all = look.range !== "all" && <Button type="button" variant={narrowed ? "outline" : "default"} onClick={() => onLook({ range: "all", cell: null })}>Show all time</Button>;
   return (
     <Card className="px-3.5 py-3">
       {narrowed
-        ? <Say icon={SearchX} title="Nothing fits" actions={<><Button type="button" onClick={() => onLook({ ...NO_FILTERS, cell: null })}>Leave out the filters</Button>{all}</>}>{[word && `“${word}”`, ...said, time].filter(Boolean).join(", ")}.</Say>
-        : <Say icon={History} title="Nothing happened in this time" actions={all}>{whenElse(offered)}</Say>}
+        ? <Say icon={SearchX} title="No matches" actions={<><Button type="button" onClick={() => onLook({ ...NO_FILTERS, cell: null })}>Clear filters</Button>{all}</>}>{[word && `“${word}”`, ...said, time].filter(Boolean).join(", ")}.</Say>
+        : <Say icon={History} title="No changes in this period" actions={all}>{whenElse(offered)}</Say>}
     </Card>
   );
 }
@@ -127,7 +127,7 @@ function OnlyMade({ project }: { project: string }) {
   const who = line?.actor?.toLowerCase() === me ? "You" : name;
   return (
     <Card className="px-3.5 py-3">
-      <Say icon={History} title="Nothing has changed since it was created">{who && `${who} created this project on ${sayDay(new Date(line!.at))} at ${sayHour(new Date(line!.at))}. `}Every release, run, page and change to its work shows here as it happens.</Say>
+      <Say icon={History} title="No changes yet">{who && `${who} created this project on ${sayDay(new Date(line!.at))} at ${sayHour(new Date(line!.at))}. `}Releases, runs, page edits and work item changes appear here.</Say>
     </Card>
   );
 }

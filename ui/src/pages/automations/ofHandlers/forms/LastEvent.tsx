@@ -9,7 +9,7 @@ export function LastEvent({ automation, source, form }: { automation: string; so
   const { data, isError, refetch } = useLastEvent(automation, source);
   if (isError) return <NotLoaded small what="The last event" onRetry={() => void refetch()} />;
   if (data === undefined) return <Skeleton className="h-24 w-full" />;
-  if (data === null) return <p className="text-xs text-muted-foreground">{form ? "Nobody has sent the form yet" : "No event has arrived yet"}, so there is no example.</p>;
+  if (data === null) return <p className="text-xs text-muted-foreground">{form ? "No one has sent the form yet" : "No event has arrived yet"}, so there is no example.</p>;
   const { event, encrypted, too_large: large } = data;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">

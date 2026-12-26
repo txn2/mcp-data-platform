@@ -42,7 +42,7 @@ func TestIssue3531_AGuestIsSentALinkThatOpensItOnce(t *testing.T) {
 
 	status, header, page := page3289(t, baseURL()+link, "")
 	oneCard(t, "the refusal", page)
-	if status != http.StatusForbidden || !strings.Contains(page, "shared something with you") || !strings.Contains(page, "Email me a link") {
+	if status != http.StatusForbidden || !strings.Contains(page, "shared an item with you") || !strings.Contains(page, "Email me a link") {
 		t.Fatalf("a private link opened by a stranger: %d\n%.900s", status, page)
 	}
 	if strings.Contains(page, to) || strings.Contains(page, name) || strings.Contains(page, "@example.com") {
@@ -61,7 +61,7 @@ func TestIssue3531_AGuestIsSentALinkThatOpensItOnce(t *testing.T) {
 	}
 	browser := &http.Client{Jar: jar, Timeout: 30 * time.Second}
 	asked := endpointRequestWith(t, browser, baseURL(), http.MethodPost, link+"/request-link", http.Header{"Accept": {"text/html"}, "Content-Type": {"application/x-www-form-urlencoded"}}, "")
-	if asked.status >= http.StatusInternalServerError || !strings.Contains(asked.body, "Look in your email") {
+	if asked.status >= http.StatusInternalServerError || !strings.Contains(asked.body, "Check your email") {
 		t.Fatalf("asking for the link: %d\n%.900s", asked.status, asked.body)
 	}
 	// The email that says it was shared came first, and holds the share's own
@@ -93,7 +93,7 @@ func TestIssue3531_AnotherAccountAsksForAccess(t *testing.T) {
 	html := http.Header{"Accept": {"text/html"}, "Content-Type": {"application/x-www-form-urlencoded"}, "Sec-Fetch-Site": {"same-origin"}}
 
 	refused := endpointRequestWith(t, browser, baseURL(), http.MethodGet, link, html, "")
-	if refused.status != http.StatusForbidden || !strings.Contains(refused.body, "This was shared with someone else") || !strings.Contains(refused.body, issue1759AnalystEmail) {
+	if refused.status != http.StatusForbidden || !strings.Contains(refused.body, "This item was shared with another account") || !strings.Contains(refused.body, issue1759AnalystEmail) {
 		t.Fatalf("another account: %d\n%.900s", refused.status, refused.body)
 	}
 	if strings.Contains(refused.body, "somebody-else@client.example") || strings.Contains(refused.body, name) {
@@ -105,7 +105,7 @@ func TestIssue3531_AnotherAccountAsksForAccess(t *testing.T) {
 		form.Set(m[1], m[2])
 	}
 	sent := endpointRequestWith(t, browser, baseURL(), http.MethodPost, link+"/ask", html, form.Encode())
-	if !strings.Contains(sent.body, "Your request was sent") {
+	if !strings.Contains(sent.body, "Request sent") {
 		_, card, _ := strings.Cut(sent.body, "<main")
 		t.Fatalf("asking: %d\n%.1500s", sent.status, card)
 	}

@@ -193,9 +193,9 @@ func waitedStatus(actor Actor, cur *Request, decision string) (string, error) {
 // undone says what a request that ended without an approval left undone.
 func undone(r *Request) string {
 	if r.SubjectKind == SubjectFile {
-		return "The version was not read."
+		return "The version was not used."
 	}
-	return "Nothing was sent."
+	return "No calls were made."
 }
 
 // Abandon withdraws a request nobody has decided and no run waits on: a
@@ -363,7 +363,7 @@ func encodePlan(p *Plan) ([]byte, error) {
 // Decided is what came of a request, as its requester is told.
 func Decided(r *Request) string {
 	if r.Status == StatusExpired {
-		return fmt.Sprintf("Nobody decided it in %d days. %s", int(PlanLife.Hours()/hoursInDay), undone(r))
+		return fmt.Sprintf("The request expired after %d days. %s", int(PlanLife.Hours()/hoursInDay), undone(r))
 	}
 	msg := fmt.Sprintf("%s %s it.", r.DecidedBy, Said(r.Status))
 	switch {
@@ -371,9 +371,9 @@ func Decided(r *Request) string {
 	case r.Status != StatusApproved:
 		msg += " " + undone(r)
 	case r.SubjectKind == SubjectPlan:
-		msg += " Its calls are being sent now."
+		msg += " Its calls are being made now."
 	default:
-		msg += " The runs that waited for it are starting now."
+		msg += " The waiting runs are starting now."
 	}
 	if r.DecisionComment != "" {
 		msg += " " + r.DecisionComment

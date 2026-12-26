@@ -108,7 +108,7 @@ export function imageAddress(src: unknown): string {
 function UnloadedImage({ src }: { src: unknown }) {
   return (
     <span className="not-prose my-2 block rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-      A picture on another site is not shown here: <code>{imageAddress(src)}</code>
+      External image not shown: <code>{imageAddress(src)}</code>
     </span>
   );
 }
@@ -118,9 +118,9 @@ function UndrawnDiagram({ source }: { source: string }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="not-prose my-2 block rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-      A diagram on this page is not drawn here.{" "}
+      This diagram is not displayed here.{" "}
       <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => setOpen((v) => !v)}>
-        {open ? "Hide what it says" : "See what it says"}
+        {open ? "Hide source" : "Show source"}
       </Button>
       {open && <pre className="mt-2 whitespace-pre-wrap font-mono">{source}</pre>}
     </span>
@@ -178,7 +178,7 @@ export function MarkdownRenderer({
 }) {
   const follower = useContext(AssetLinkContext);
   const { fill } = useViewerPlace();
-  const name = fileName || "Text page";
+  const name = fileName || "Markdown";
   const components: Components = {
     // Render mcp:/urn: links as entity chips; ordinary links are unchanged.
     a: useCallback(

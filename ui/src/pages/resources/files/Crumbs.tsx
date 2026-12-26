@@ -24,7 +24,7 @@ export function Crumbs({ above, name, onNavigate }: { above: Crumb[]; name: stri
   if (!up) return <b className="wrap-anywhere"><bdi>{name}</bdi></b>;
   if (phone) {
     return (
-      <nav aria-label="Where this is" className="grid justify-items-start">
+      <nav aria-label="Breadcrumb" className="grid justify-items-start">
         <a href={inBase(up.href)} onClick={openHere(() => onNavigate(up.href))} className={`${LINK} flex items-center gap-1`}><ArrowLeft aria-hidden className="size-4" /><span className="sr-only">Up to </span><bdi>{up.name}</bdi></a>
         <b className="wrap-anywhere"><bdi>{name}</bdi></b>
       </nav>
@@ -33,11 +33,11 @@ export function Crumbs({ above, name, onNavigate }: { above: Crumb[]; name: stri
   const folds = above.length > SHOWN && !all;
   const shown = folds ? [above[0]!, ...above.slice(-2)] : above;
   return (
-    <nav aria-label="Where this is" className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+    <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-x-1.5">
       {shown.map((c, i) => (
         <Fragment key={c.href}>
           {link(c)}<span aria-hidden className="text-muted-foreground">/</span>
-          {folds && i === 0 && <><Button type="button" variant="link" className="px-1" aria-label="Show the folders between" onClick={() => setAll(true)}>…</Button><span aria-hidden className="text-muted-foreground">/</span></>}
+          {folds && i === 0 && <><Button type="button" variant="link" className="px-1" aria-label="Show more folders" onClick={() => setAll(true)}>…</Button><span aria-hidden className="text-muted-foreground">/</span></>}
         </Fragment>
       ))}
       <b aria-current="page" className="wrap-anywhere"><bdi>{name}</bdi></b>

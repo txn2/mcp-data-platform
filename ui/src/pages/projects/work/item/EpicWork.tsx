@@ -79,19 +79,19 @@ export function EpicWork({ epic: e, board, whole, onWhole, can, desk, onNew, onN
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold">Work <span className="font-normal text-muted-foreground">{sayCount(e.counts.open)} open</span></h3>
         {can && !isShut(e) && <Button type="button" variant="outline" onClick={onNew}><Plus aria-hidden />New work item</Button>}
-        {mine.length >= FIND_FROM && <div className="ml-auto w-full md:max-w-64"><SearchInput value={find} onChange={(ev) => setFind(ev.target.value)} aria-label="Find in this epic" placeholder="Find in this epic" /></div>}
+        {mine.length >= FIND_FROM && <div className="ml-auto w-full md:max-w-64"><SearchInput value={find} onChange={(ev) => setFind(ev.target.value)} aria-label="Search this epic" placeholder="Search this epic" /></div>}
       </div>
       {shown.length > 0 && <ul className="grid grid-cols-[minmax(0,1fr)] border-t">{shown.slice(0, n).map((x: WorkItem) => <ItemRow key={x.id} item={x} can={can} desk={desk} find={find} tight onNavigate={onNavigate} />)}</ul>}
       {shown.length === 0 && <p className="text-muted-foreground">{none(e, find, older)}</p>}
       <ShowMore left={shown.length - n} onMore={() => setN(n + MORE)} />
       {!whole && older > 0 && <Button type="button" variant="link" className="-ml-1 self-start justify-self-start px-1" onClick={() => onWhole(true)}>Show {sayCount(older)} closed more than 14 days ago</Button>}
-      {whole && <Button type="button" variant="link" className="-ml-1 self-start justify-self-start px-1" onClick={() => onWhole(false)}>Hide what was closed earlier</Button>}
+      {whole && <Button type="button" variant="link" className="-ml-1 self-start justify-self-start px-1" onClick={() => onWhole(false)}>Hide items closed earlier</Button>}
     </Card>
   );
 }
 
 function none(e: Epic, find: string, older: number): string {
-  if (find.trim()) return "No work in this epic fits.";
-  if (older > 0) return `Nothing is open. ${plural(older, "item")} ${older === 1 ? "was" : "were"} closed more than 14 days ago.`;
-  return isShut(e) ? "There was no work in it." : "No work in it yet.";
+  if (find.trim()) return "No matching work items.";
+  if (older > 0) return `No open work items. ${plural(older, "item")} ${older === 1 ? "was" : "were"} closed more than 14 days ago.`;
+  return isShut(e) ? "No work items." : "No work items yet.";
 }

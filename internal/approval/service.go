@@ -504,7 +504,7 @@ func (s *Service) selfRequest(ctx context.Context, actor Actor, sc *script.Scrip
 	r := &Request{
 		ID: NewID(), SubjectKind: SubjectScriptVersion, Purpose: PurposeFormPublic, ScriptID: sc.ID, ScriptName: sc.Name,
 		Version: version, SourceSHA256: SourceHash(v.Source), RequesterEmail: actor.Email, RequesterPersona: actor.Persona,
-		Reason: "served publicly by an administrator",
+		Reason: "made public by an administrator",
 	}
 	if r.Changes, err = s.changesSince(ctx, sc.ID, PurposeFormPublic, v); err != nil {
 		return "", err
@@ -702,7 +702,7 @@ func (s *Service) SubmitApplicationIdentity(ctx context.Context, actor Actor, in
 			if prior.SourceSHA256 == in.Stamp {
 				return prior, nil
 			}
-			s.withdraw(ctx, actor.Email, prior, "Asked again, for another move into "+in.Environment)
+			s.withdraw(ctx, actor.Email, prior, "Replaced by another release request for "+in.Environment)
 		}
 	}
 	return s.file(ctx, actor, r, func() (*Request, error) { return s.pendingApplication(ctx, in) })

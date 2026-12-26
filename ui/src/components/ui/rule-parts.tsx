@@ -34,7 +34,7 @@ export function RuleSign({ ok }: { ok: boolean }) {
   return <Sign aria-hidden className={cn("mt-0.5 size-3.5 shrink-0", ok ? "text-ok" : "text-muted-foreground")} />;
 }
 
-export const effectLabel = (effect: RuleEffect, open?: boolean) => (effect === "allow" ? "Allow" : open ? "Leave out" : "Deny");
+export const effectLabel = (effect: RuleEffect, open?: boolean) => (effect === "allow" ? "Allow" : open ? "Exclude" : "Deny");
 
 export function RuleTag({ effect, open }: { effect: RuleEffect; open?: boolean }) {
   const Sign = effect === "allow" ? Check : X;

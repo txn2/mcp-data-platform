@@ -214,3 +214,50 @@ func TestSessions_ACallWrittenWhileItsDayIsAdded_RealDB(t *testing.T) {
 	require.NoError(t, s.fillSessionDays(ctx, -time.Hour))
 	assert.Equal(t, 2, sessionOf(t, db, "dps_pass", "ann").Calls)
 }
+
+// A background export is written when it is handed over and again when its work
+// ends: the session counts the call once and as it ended, whichever of the two
+// is written first (#3614).
+func TestSessions_ABackgroundExportCountsAsItEnded_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db, Config{RetentionDays: 90})
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	handed := func(id string) audit.Event {
+		e := call(id, "dps_bg", "ann", "api_export", "", t0, true, "")
+		e.DurationMS = 20
+		return e
+	}
+	ended := func(id string, ok bool, category string) audit.Event {
+		e := call(id, "dps_bg", "ann", "api_export", "", t0, ok, category)
+		e.DurationMS, e.WorkEnded = 90_000, true
+		return e
+	}
+	// Work that failed before the hand-over was written took no longer than it.
+	atOnce := ended("at once", false, "upstream_5xx")
+	atOnce.DurationMS = 5
+	for _, e := range []audit.Event{
+		handed("late"), ended("late", false, "upstream_5xx"),
+		ended("early", false, "upstream_5xx"), handed("early"),
+		handed("fine"), ended("fine", true, ""),
+		handed("asked"), ended("asked", false, audit.CategoryInputRequired),
+		atOnce, handed("at once"),
+	} {
+		require.NoError(t, s.Log(t.Context(), e))
+	}
+	got := sessionOf(t, db, "dps_bg", "ann")
+	assert.Equal(t, 5, got.Calls)
+	assert.Equal(t, 3, got.Failed)
+
+	// A call of a day that is still to be added is counted with that day.
+	_, err := db.Exec(`UPDATE audit_sessions_fill SET kept_from = $1, added_from = $1`, t0.Add(time.Hour))
+	require.NoError(t, err)
+	require.NoError(t, s.Log(t.Context(), handed("old")))
+	require.NoError(t, s.Log(t.Context(), ended("old", false, "upstream_5xx")))
+	assert.Equal(t, 3, sessionOf(t, db, "dps_bg", "ann").Failed)
+	_, err = db.Exec(`DELETE FROM audit_sessions`)
+	require.NoError(t, err)
+	require.NoError(t, s.fillSessionDays(t.Context(), -2*time.Hour))
+	got = sessionOf(t, db, "dps_bg", "ann")
+	assert.Equal(t, 6, got.Calls)
+	assert.Equal(t, 4, got.Failed)
+}

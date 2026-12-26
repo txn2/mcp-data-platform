@@ -60,11 +60,11 @@ func refuse(status int, field, format string, args ...any) error {
 }
 
 var (
-	errGone    = &RefusedError{Status: http.StatusNotFound, Text: "This catalog was not found. It was deleted, or the link is wrong."}
-	errNoSpec  = &RefusedError{Status: http.StatusNotFound, Text: "This API description was not found. It was deleted, or the link is wrong."}
+	errGone    = &RefusedError{Status: http.StatusNotFound, Text: "API catalog not found. It may have been deleted, or the link is incorrect."}
+	errNoSpec  = &RefusedError{Status: http.StatusNotFound, Text: "API description not found. It may have been deleted, or the link is incorrect."}
 	errBuiltIn = &RefusedError{
 		Status: http.StatusConflict,
-		Text:   "This catalog belongs to the portal. The portal renews it at every start, so it cannot be changed.",
+		Text:   "This catalog is built in and is updated automatically, so it cannot be changed.",
 	}
 )
 
@@ -216,7 +216,7 @@ func author(by string, at sql.NullTime, updated time.Time) string {
 func check(was, next apicatalog.Catalog) error {
 	switch {
 	case next.DisplayName == "":
-		return refuse(http.StatusBadRequest, "name", "Type a name.")
+		return refuse(http.StatusBadRequest, "name", "Enter a name.")
 	case over(was.DisplayName, next.DisplayName, maxName):
 		return refuse(http.StatusBadRequest, "name", "The name can have up to %d characters.", maxName)
 	case over(was.Version, next.Version, maxVersion):
@@ -256,9 +256,9 @@ func free(ctx context.Context, on querier, name, version, except string) error {
 
 func nameTaken(name, version string) error {
 	if version == "" {
-		return refuse(http.StatusConflict, "version", "There is a catalog named “%s” without a version. Type a version.", name)
+		return refuse(http.StatusConflict, "version", "A catalog named “%s” without a version already exists. Enter a version.", name)
 	}
-	return refuse(http.StatusConflict, "version", "“%s” has a version %s already. Type another one.", name, version)
+	return refuse(http.StatusConflict, "version", "“%s” already has a version %s. Enter another version.", name, version)
 }
 
 // Names is whether a new or changed catalog can have a name, a version and an
@@ -305,7 +305,7 @@ func (s *Service) Names(ctx context.Context, name, version, id, except string) (
 func (s *Service) idFree(ctx context.Context, id string) error {
 	if apicatalog.ValidateID(id) != nil {
 		return refuse(http.StatusBadRequest, "id",
-			"Use small letters, digits and hyphens, up to 100 characters. The first and the last one is a letter or a digit.")
+			"Use lowercase letters, numbers and hyphens, up to 100 characters. The ID must begin and end with a letter or number.")
 	}
 	var found bool
 	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM api_catalogs WHERE id = $1)`, id).Scan(&found); err != nil {
@@ -317,7 +317,7 @@ func (s *Service) idFree(ctx context.Context, id string) error {
 	return nil
 }
 
-var errIDTaken = &RefusedError{Status: http.StatusConflict, Field: "id", Text: "Another catalog has this ID. Choose another one."}
+var errIDTaken = &RefusedError{Status: http.StatusConflict, Field: "id", Text: "Another catalog already uses this ID. Enter another ID."}
 
 // propose is an ID made of the name and the version that no catalog has.
 func (s *Service) propose(ctx context.Context, name, version string) (string, error) {

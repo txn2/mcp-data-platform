@@ -14,7 +14,7 @@ export function useTagSource(create = true): PickSource {
   const tags = usePortalTags(useDebounced(text, 200));
   return {
     word: ["tag", "tags"],
-    placeholder: create ? "Search tags, or type a new one" : "Search tags",
+    placeholder: create ? "Search tags or enter a new one" : "Search tags",
     items: (tags.data?.tags ?? []).map((t) => ({ id: t.tag, name: t.tag, icon: Tag, detail: plural(t.count, "asset") })),
     total: tags.data?.total,
     loading: tags.isPending,
@@ -23,7 +23,7 @@ export function useTagSource(create = true): PickSource {
     onSearch: setText,
     ...(create && {
       create: {
-        label: "Create the tag",
+        label: "Create tag",
         make: (name: string) => {
           const tag = name.trim().toLowerCase();
           return tag && tag.length <= MOST ? { id: tag, name: tag, icon: Tag, fresh: "New" } : null;

@@ -10,7 +10,7 @@ const Quiet = ({ children }: { children: string }) => <span className="block tru
 const Owner = ({ p, ownerOf }: { p: PromptRow; ownerOf: Naming["ownerOf"] }) => (
   <span className="grid">
     <span className="truncate" title={ownerOf(p)}>{ownerOf(p)}</span>
-    {p.owner_left && <Quiet>No longer here</Quiet>}
+    {p.owner_left && <Quiet>Has left</Quiet>}
   </span>
 );
 
@@ -24,7 +24,7 @@ export function everyColumns(naming: Naming, used: boolean): ListColumn<PromptRo
   const keep = (id: string, more: Partial<ListColumn<PromptRow>> = {}) => (shared.has(id) ? [{ ...shared.get(id)!, ...more }] : []);
   return [
     owner("Owner", naming),
-    { id: "for", label: "For", text: (p) => sayPeople(p, naming.personaOf), cell: (p) => cut(sayPeople(p, naming.personaOf)), width: 124, order: "text" },
+    { id: "for", label: "Available to", text: (p) => sayPeople(p, naming.personaOf), cell: (p) => cut(sayPeople(p, naming.personaOf)), width: 124, order: "text" },
     { id: "status", label: "Status", text: sayStanding, cell: (p) => <span className="grid"><span>{STATUS[p.status]}</span>{sayMore(p) && <Quiet>{sayMore(p)}</Quiet>}</span>, width: 130, order: "text" },
     ...keep("runs", { width: 64 }),
     ...keep("last_run", { width: 104 }),
@@ -37,8 +37,8 @@ export function everyColumns(naming: Naming, used: boolean): ListColumn<PromptRo
 
 /** The columns of what waits for an answer. */
 export const requestColumns = (naming: Naming): ListColumn<PromptRow>[] => [
-  owner("Asked by", naming),
-  { id: "wants", label: "What for", text: (p) => (p.request ? sayRequest(p.request, titlesIn(p, naming.personaOf)) : ""), cell: (p) => cut(p.request ? sayRequest(p.request, titlesIn(p, naming.personaOf)) : ""), width: 200 },
-  { id: "asked", label: "Asked", text: (p) => (p.request ? sayWhen(new Date(p.request.asked_at)) : ""), width: 120, order: "time" },
+  owner("Requested by", naming),
+  { id: "wants", label: "Request", text: (p) => (p.request ? sayRequest(p.request, titlesIn(p, naming.personaOf)) : ""), cell: (p) => cut(p.request ? sayRequest(p.request, titlesIn(p, naming.personaOf)) : ""), width: 200 },
+  { id: "asked", label: "Requested", text: (p) => (p.request ? sayWhen(new Date(p.request.asked_at)) : ""), width: 120, order: "time" },
   { id: "message", label: "Message", text: (p) => p.request?.message || "None", cell: (p) => (p.request?.message ? cut(p.request.message) : <Quiet>None</Quiet>), width: 300 },
 ];

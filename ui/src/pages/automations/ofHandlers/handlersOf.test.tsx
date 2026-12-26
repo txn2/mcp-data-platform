@@ -47,8 +47,8 @@ describe("turning a handler off", () => {
 it("deletes a handler after saying what stays, and puts it back", async () => {
   open("/automations/au-refunds/handlers");
   const before = findAutomation("au-refunds")!.handlers.length;
-  await chooseIn("More for Each event of “supplier-prices”", "Delete the webhook…");
-  expect(await dialog("Delete this webhook?")).toHaveTextContent("The source and its events stay.");
+  await chooseIn("More actions for Each event of “supplier-prices”", "Delete the webhook…");
+  expect(await dialog("Delete this webhook?")).toHaveTextContent("The source and its events are kept.");
   await inDialog("Delete this webhook?", "Delete the webhook");
   await waitFor(() => expect(said()).toBe("The webhook is deleted"));
   expect(findAutomation("au-refunds")!.handlers).toHaveLength(before - 1);
@@ -61,7 +61,7 @@ describe("adding one", () => {
     const sent = open("/automations/au-region/handlers");
     await chooseIn("Add handler…", /^Webhook/);
     await press("Add webhook");
-    expect(await screen.findByText("Choose a source.")).toBeInTheDocument();
+    expect(await screen.findByText("Select a source.")).toBeInTheDocument();
     await choose(/^Source/, /store-system/);
     await press("Add webhook");
     await waitFor(() => expect(said()).toBe("The webhook is added"));
@@ -135,10 +135,10 @@ describe("a form that is open to everyone", () => {
     add: [], environments: [], endpoint: { name: "holiday-hours", is_form: true, runs_version },
   });
 
-  it("says that nobody can open it while no version is approved, as after an import", async () => {
+  it("says that no one can open it while no version is approved, as after an import", async () => {
     openForm(approved());
     expect(await screen.findByText("People who are not signed in cannot open the form yet.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Look at version 5 and approve it" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review version 5 and approve it" })).toBeInTheDocument();
   });
 
   it("goes on with the version of the release while a newer one is approved", async () => {
@@ -157,7 +157,7 @@ describe("a form that is open to everyone", () => {
 
 it("says that the file it watched is gone", async () => {
   open("/automations/au-count/handlers");
-  expect(await screen.findByText("Nothing starts this any more.")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing starts this automation.")).toBeInTheDocument();
   expect(screen.getByText(/The resource it watched was deleted\./)).toBeInTheDocument();
 });
 

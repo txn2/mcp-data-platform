@@ -49,14 +49,14 @@ export function CaptureResult(props: ResultProps) {
       open
       wide
       onClose={onClose}
-      title={c ? `Picture of ${c.path.slice(0, 120)}` : "Picture of a page"}
+      title={c ? `Screenshot of ${c.path.slice(0, 120)}` : "Screenshot"}
       about={c && `${quoted(site.name)}, ${c.environment}, release ${sayCount(c.release)}, ${sayWhen(new Date(c.created_at))}`}
       dirty={false}
-      failure={error && <Note tone="error" title="The picture was not taken">{wordsOf(error)}</Note>}
+      failure={error && <Note tone="error" title="The screenshot could not be taken">{wordsOf(error)}</Note>}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Close</Button><Button type="button" busy={starting && "Starting…"} onClick={() => onEdit(like, false)}><Camera aria-hidden />Take another…</Button></>}
     >
-      {read.isError && <NotLoaded what="The picture" onRetry={() => void read.refetch()} />}
-      {read.isLoading && <Loading label="Loading the picture"><LoadingRows rows={6} /></Loading>}
+      {read.isError && <NotLoaded what="The screenshot" onRetry={() => void read.refetch()} />}
+      {read.isLoading && <Loading label="Loading the screenshot"><LoadingRows rows={6} /></Loading>}
       {c && <Shown key={c.id} {...props} capture={c} like={like} />}
     </Sheet>
   );
@@ -83,7 +83,7 @@ function Shown(props: ResultProps & { capture: Capture; like: CaptureForm }) {
   const [marked, setMarked] = useState<AccessibilityProblem | null>(null);
   const parts = c.pictures.filter((p) => p.size === size);
   const picture = parts[part] ?? parts[0];
-  if (!picture) return <p>This picture is not kept any more.</p>;
+  if (!picture) return <p>This screenshot was deleted.</p>;
   const view = viewOf(c, size);
   const show = (p: AccessibilityProblem | null) => {
     setMarked(p);
@@ -104,7 +104,7 @@ function Shown(props: ResultProps & { capture: Capture; like: CaptureForm }) {
         </div>
         <Keep site={site.name} capture={c} number={index + 1} onNavigate={onNavigate} />
       </div>
-      <div ref={problems} tabIndex={-1} role="group" aria-label="Problems and other pictures" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 outline-none">
+      <div ref={problems} tabIndex={-1} role="group" aria-label="Problems and other screenshots" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 outline-none">
         <Problems site={site.name} capture={c} view={view} clean={!words} marked={marked} onShow={show} onAgain={() => onTake(like)} />
         <EarlierPictures site={site.name} now={c.id} onOpen={props.onOpen} />
       </div>
@@ -143,14 +143,14 @@ function countWords(c: Capture, view: CaptureView): string {
   if (!f) return "";
   const failed = f.failed.length;
   const hard = view.accessibility?.total ?? 0;
-  return [f.not_found && "The page does not exist", f.status >= 500 && "The page has an error", view.wider_than_screen && "Too wide for this screen", failed > 0 && `${plural(failed, "file")} did not load`, hard > 0 && plural(hard, "accessibility problem")].filter(Boolean).join(", ");
+  return [f.not_found && "Page not found", f.status >= 500 && "Page error", view.wider_than_screen && "Too wide for this screen", failed > 0 && `${plural(failed, "file")} did not load`, hard > 0 && plural(hard, "accessibility problem")].filter(Boolean).join(", ");
 }
 
 /** What to do next while a part of the page is chosen. */
 function sayPicking(picking: Picking, reading: boolean, area: Rect | null, corner: boolean): string {
-  if (picking === "element") return reading ? "Looking for the elements of the page…" : "Select an element in the picture.";
+  if (picking === "element") return reading ? "Loading page elements…" : "Select an element in the screenshot.";
   if (area) return `The area is ${sayCount(area.width)} × ${sayCount(area.height)} pixels.`;
-  return corner ? "Now press the opposite corner." : "Drag over an area, or press two opposite corners.";
+  return corner ? "Select the opposite corner." : "Drag to select an area, or select two opposite corners.";
 }
 
 /** The picture, and taking only a part of its page next. */
@@ -175,7 +175,7 @@ function Select({ site, capture: c, index, marks, like, onTake, onEdit }: { site
         </div>
       )}
       {places.isError && <NotLoaded small what="The elements of the page" onRetry={() => void places.refetch()} />}
-      <PagePicture src={pictureAddress(site.name, c.id, index + 1)} picture={picture} alt={`Picture of ${c.path}, ${sizeWord(picture.size)}`} marks={marks} picking={picking} places={places.data?.elements ?? []} area={area} corner={corner} onElement={(element) => onTake({ ...like, of: "element", element, full: false })} onArea={setArea} onCorner={(p) => { setArea(null); setCorner(p); }} />
+      <PagePicture src={pictureAddress(site.name, c.id, index + 1)} picture={picture} alt={`Screenshot of ${c.path}, ${sizeWord(picture.size)}`} marks={marks} picking={picking} places={places.data?.elements ?? []} area={area} corner={corner} onElement={(element) => onTake({ ...like, of: "element", element, full: false })} onArea={setArea} onCorner={(p) => { setArea(null); setCorner(p); }} />
       {!picking && isWhole(c) && <OnlyPart onPick={pick} />}
     </>
   );
@@ -187,8 +187,8 @@ const isWhole = ({ asked, found }: Capture) => !asked.clip && !asked.clip_select
 function AreaActions({ area, onType, onTake }: { area: Rect | null; onType: () => void; onTake: (area: Rect) => void }) {
   return (
     <>
-      <Button type="button" variant="link" className="px-1" onClick={onType}>Type the numbers…</Button>
-      {area && <Button type="button" onClick={() => onTake(area)}>Take this area</Button>}
+      <Button type="button" variant="link" className="px-1" onClick={onType}>Enter coordinates…</Button>
+      {area && <Button type="button" onClick={() => onTake(area)}>Capture area</Button>}
     </>
   );
 }
@@ -196,7 +196,7 @@ function AreaActions({ area, onType, onTake }: { area: Rect | null; onType: () =
 function OnlyPart({ onPick }: { onPick: (picking: Picking) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-muted-foreground">Only a part of the page:</span>
+      <span className="text-muted-foreground">Capture part of the page:</span>
       <Button type="button" variant="outline" onClick={() => onPick("element")}><MousePointerClick aria-hidden />Select an element…</Button>
       <Button type="button" variant="outline" onClick={() => onPick("area")}><Crop aria-hidden />Select an area…</Button>
     </div>
@@ -228,7 +228,7 @@ function Keep({ site, capture: c, number, onNavigate }: { site: string; capture:
         <SaveCopy key={number} site={site} capture={c} number={number} name={`${name}-${c.id.slice(-6)}.${ending}`} saved={saved.includes(number)} onSaved={() => setSaved([...saved, number])} onNavigate={onNavigate} />
         {several && <Button type="button" variant="outline" busy={loading === "all" && "Downloading…"} onClick={() => load.mutate("all")}>Download all {c.pictures.length} (.zip)</Button>}
       </div>
-      {load.isError && <p role="alert">The picture was not downloaded. {wordsOf(load.error)}</p>}
+      {load.isError && <p role="alert">The screenshot could not be downloaded. {wordsOf(load.error)}</p>}
     </div>
   );
 }
@@ -240,7 +240,7 @@ function SaveCopy({ site, capture, number, name, saved, onSaved, onNavigate }: {
   return (
     <>
       <Button type="button" variant="outline" busy={save.isPending && "Saving…"} onClick={() => save.mutate()}><FolderPlus aria-hidden />Save to Resources</Button>
-      {save.isError && <p role="alert" className="basis-full">The picture was not saved to Resources: {wordsOf(save.error)}</p>}
+      {save.isError && <p role="alert" className="basis-full">The screenshot could not be saved to Resources: {wordsOf(save.error)}</p>}
     </>
   );
 }

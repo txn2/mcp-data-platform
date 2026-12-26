@@ -192,7 +192,7 @@ func (l *list) label(v string) string {
 	case forShared:
 		return "Shared with you"
 	case forPeople:
-		return "The owner and some people"
+		return "Specific people"
 	case forOwner:
 		if l.admin {
 			return "Only the owner"
@@ -216,7 +216,7 @@ func (l *list) labels(values []string) []string {
 func (l *list) ownerLabel(v string) string {
 	switch {
 	case v == ownerPortal:
-		return "The portal"
+		return "Built-in"
 	case strings.EqualFold(v, l.viewer.Email) && !l.admin:
 		return "You"
 	}
@@ -436,7 +436,7 @@ func grouped(m listquery.Memory[Row], req *listquery.Request) listquery.Memory[R
 
 func collectionName(rows []Row, id string) string {
 	if id == "" {
-		return "In no collection"
+		return "Not in a collection"
 	}
 	for i := range rows {
 		if rows[i].CollectionID == id {

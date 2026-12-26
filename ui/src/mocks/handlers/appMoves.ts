@@ -208,7 +208,7 @@ export const appMoveHandlers = [
     const sent = (await request.json()) as { name: string; after: string; who_may_release: "anyone" | "people"; released_only: boolean; schema?: string };
     const list = app.application.environments;
     if (envOf(app, sent.name)) return problem(409, `This application has an environment called ${sent.name}.`);
-    if (sent.schema === "public") return problem(422, `The schema ${sent.schema} exists already.`);
+    if (sent.schema === "public") return problem(422, `The schema ${sent.schema} already exists.`);
     const at = sent.after ? list.findIndex((e) => e.name === sent.after) + 1 : 0;
     const { schema } = app.application;
     list.splice(at, 0, { name: sent.name, release: 0, who_may_release: sent.who_may_release, released_only: sent.released_only, schema: schema && (sent.schema || `${schema}_${sent.name}`), version: `v-${sent.name}-1` });

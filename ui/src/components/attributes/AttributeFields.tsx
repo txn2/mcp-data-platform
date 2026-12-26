@@ -38,8 +38,8 @@ interface OneProps extends Omit<FieldsProps, "entries" | "onChange"> {
 
 const CURRENCIES = { USD: "US dollars", EUR: "Euros", GBP: "British pounds", CAD: "Canadian dollars", JPY: "Japanese yen", CHF: "Swiss francs", MXN: "Mexican pesos" };
 
-const phone = (v: string) => (/^\+[\d ()-]{7,}$/.test(v.trim()) ? "" : "It has to start with + and the country code, such as +1 312 555 0142.");
-const link = (v: string) => (/^https?:\/\/[^\s]+\.[^\s]+$/.test(v.trim()) ? "" : "It has to be a whole address, such as https://drawings.example.com/harbor.");
+const phone = (v: string) => (/^\+[\d ()-]{7,}$/.test(v.trim()) ? "" : "Enter a phone number with the country code, such as +1 312 555 0142.");
+const link = (v: string) => (/^https?:\/\/[^\s]+\.[^\s]+$/.test(v.trim()) ? "" : "Enter a full web address, such as https://drawings.example.com/harbor.");
 
 const numberOf = (text: string) => (text.trim() === "" || Number.isNaN(Number(text)) ? null : Number(text));
 const numberText = (n: number | null) => (n === null ? "" : String(n));
@@ -56,19 +56,19 @@ function Money({ label, help, required, error, text, currency, onText, onCurrenc
 }
 
 /** Somebody the portal does not know yet can be named by their address. */
-const byAddress = (text: string) => addressItem(text, "Not in the portal yet");
+const byAddress = (text: string) => addressItem(text, "Not registered yet");
 
 function PersonOne({ label, help, required, error, text, onText }: OneProps) {
   const source = usePeopleSource({ accept: byAddress });
   const known = text ? [{ id: text, name: text, email: text }] : [];
-  return <PickOneField label={label} help={help} required={required} error={error} empty="Nobody yet" source={source} known={known} value={text || null} onChange={(v) => onText(v ?? "")} />;
+  return <PickOneField label={label} help={help} required={required} error={error} empty="None" source={source} known={known} value={text || null} onChange={(v) => onText(v ?? "")} />;
 }
 
 function ConnectionOne({ label, help, required, error, text, onText }: OneProps) {
   const { data, isError, refetch } = useProjectConnections();
   const names = data ?? [];
   const source = { word: ["connection", "connections"] as [string, string], placeholder: "Search connections", items: names.map((name) => ({ id: name, name })), loading: !data && !isError, failed: isError, onRetry: () => void refetch() };
-  return <PickOneField label={label} help={help} required={required} error={error} empty="None yet" source={source} known={text ? [{ id: text, name: text }] : []} value={text || null} onChange={(v) => onText(v ?? "")} />;
+  return <PickOneField label={label} help={help} required={required} error={error} empty="None" source={source} known={text ? [{ id: text, name: text }] : []} value={text || null} onChange={(v) => onText(v ?? "")} />;
 }
 
 /** From here on a list is searched, not read. */
@@ -109,7 +109,7 @@ function Choices({ attribute: a, entries, onChange, error, required = a.required
   const value = entries.map((e) => e.text);
   const shared = { label: a.label, help: a.help, required, error, value, onChange: (keys: string[]) => onChange(keys.map((k) => entries.find((e) => e.text === k) ?? newEntry("", k))) };
   const options = a.options ?? [];
-  if (options.length > MANY) return <PickManyField {...shared} empty="None yet" source={optionSource(a)} known={value.map((id) => ({ id, name: id }))} />;
+  if (options.length > MANY) return <PickManyField {...shared} empty="None" source={optionSource(a)} known={value.map((id) => ({ id, name: id }))} />;
   return <ChecksField {...shared} options={options.map((o) => ({ value: o.key, label: o.label }))} />;
 }
 
@@ -154,7 +154,7 @@ function Several({ attribute: a, entries, onChange, error, required = a.required
             <div className="min-w-0 flex-1 max-md:basis-full">
               <One attribute={a} label={called} {...first} text={e.text} currency={e.currency || a.currency || "USD"} onText={(text) => change(e.row, { text })} onCurrency={(currency) => change(e.row, { currency })} />
             </div>
-            {labeled && <Called label={`What ${called} is called`} value={e.label} labels={labels} onChange={(label) => change(e.row, { label })} />}
+            {labeled && <Called label={`Name of ${called}`} value={e.label} labels={labels} onChange={(label) => change(e.row, { label })} />}
             {i > 0 && <IconButton label={`Move ${name} up`} variant="ghost" onClick={() => onChange(raised(shown, i))}><ArrowUp aria-hidden /></IconButton>}
             {(shown.length > 1 || e.text !== "") && <IconButton label={`Remove ${name}`} variant="ghost" onClick={() => drop(e.row)}><X aria-hidden /></IconButton>}
           </div>
@@ -162,7 +162,7 @@ function Several({ attribute: a, entries, onChange, error, required = a.required
       })}
       {shown.length < MOST
         ? <Button type="button" data-add variant="link" className="justify-self-start px-0" onClick={() => onChange([...shown, newEntry(a.currency)])}><Plus aria-hidden />Add another</Button>
-        : <p className="text-xs text-muted-foreground">It holds {MOST} at most.</p>}
+        : <p className="text-xs text-muted-foreground">The limit is {MOST}.</p>}
       {shown.length > MOST * 0.8 && shown.length < MOST && <p className="text-xs text-muted-foreground">{shown.length} of {MOST}</p>}
     </fieldset>
   );
@@ -174,10 +174,10 @@ const LABEL_MAX = 40;
 function Called({ label, value, labels, onChange }: { label: string; value: string; labels: string[]; onChange: (label: string) => void }) {
   return (
     <div className="flex w-40 items-end max-md:flex-1">
-      <TextField className="min-w-0 flex-1" label="Called" help={undefined} max={value.length > LABEL_MAX * 0.8 ? LABEL_MAX : undefined} value={value} onChange={(v) => onChange(v.slice(0, LABEL_MAX))} />
+      <TextField className="min-w-0 flex-1" label="Name" help={undefined} max={value.length > LABEL_MAX * 0.8 ? LABEL_MAX : undefined} value={value} onChange={(v) => onChange(v.slice(0, LABEL_MAX))} />
       {labels.length > 0 && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><IconButton label={`${label}: words in use`} variant="ghost"><ChevronDown aria-hidden /></IconButton></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><IconButton label={`${label}: values in use`} variant="ghost"><ChevronDown aria-hidden /></IconButton></DropdownMenuTrigger>
           <DropdownMenuContent align="end">{labels.map((l) => <DropdownMenuItem key={l} onSelect={() => onChange(l)}>{l}</DropdownMenuItem>)}</DropdownMenuContent>
         </DropdownMenu>
       )}

@@ -34,7 +34,7 @@ function SecretBox({ control, label, lines, value, onChange, leave }: {
   return (
     <div className="flex min-w-0 items-center gap-2">
       <input {...shared} type={seen ? "text" : "password"} autoComplete="new-password" className={cn(boxClass, "flex-1")} onChange={(e) => onChange(e.target.value)} />
-      <Button type="button" variant="outline" aria-pressed={seen} aria-label={`${seen ? "Hide" : "Show"} what you typed in ${label}`} disabled={control.disabled} onClick={() => setSeen(!seen)}>
+      <Button type="button" variant="outline" aria-pressed={seen} aria-label={`${seen ? "Hide" : "Show"} ${label}`} disabled={control.disabled} onClick={() => setSeen(!seen)}>
         {seen ? "Hide" : "Show"}
       </Button>
     </div>
@@ -65,7 +65,7 @@ export function SecretField({ value, onChange, stored, min = 0, lines, missing, 
   const { id, message, control, leave } = useField({
     ...field,
     blank: !keeps && typed === "",
-    missing: missing ?? `Type the ${field.label.toLowerCase()}.`,
+    missing: missing ?? `Enter the ${field.label.toLowerCase()}.`,
     check: () => {
       if (keeps) return "";
       return [...typed].length < min ? `${field.label} needs at least ${min} characters.` : (check?.(typed) ?? "");
@@ -87,7 +87,7 @@ export function SecretField({ value, onChange, stored, min = 0, lines, missing, 
       <SecretBox control={control} label={field.label} lines={lines} value={typed} onChange={onChange} leave={leave} />
       {stored !== false && (
         <div className="flex flex-wrap items-center gap-x-2">
-          <Button type="button" variant="link" className="px-0" onClick={() => onChange(null)}>Keep the stored one</Button>
+          <Button type="button" variant="link" className="px-0" onClick={() => onChange(null)}>Keep stored value</Button>
           <span className="text-xs text-muted-foreground">It stays in use until you save.</span>
         </div>
       )}
@@ -108,7 +108,7 @@ export function OnceValue({ label, value, help }: { label: string; value: string
       <span className="font-semibold">{label}</span>
       <div className="flex gap-2 rounded-md bg-warn-surface p-2.5">
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-        Copy it now. The portal will not show it again.
+        Copy it now. It will not be shown again.
       </div>
       <div className="flex items-center gap-2.5 rounded-md border bg-card px-2.5 py-2">
         <code className="min-w-0 flex-1 font-mono text-code break-all">{value}</code>

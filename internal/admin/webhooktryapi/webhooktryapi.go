@@ -158,7 +158,7 @@ const (
 type MailboxResult struct {
 	State string `json:"state" enums:"works,refused,down,enter_again,waiting" example:"works"`
 	// Message says so in a sentence.
-	Message string `json:"message,omitempty" example:"The mailbox did not accept the username or the password."`
+	Message string `json:"message,omitempty" example:"The mail server rejected the username or password."`
 	whimap.Look
 	// ServerNameCertain is whether the server's name can be filled in without
 	// asking: every message that was looked at carries it.
@@ -234,9 +234,9 @@ func (h *handler) look(ctx context.Context, src whsource.Source) (MailboxResult,
 	look, err := h.cfg.Service.Look(ctx, src)
 	switch {
 	case errors.Is(err, whimap.ErrRefused):
-		return MailboxResult{State: mailboxRefused, Message: "The mailbox did not accept the username or the password."}, nil
+		return MailboxResult{State: mailboxRefused, Message: "The mail server rejected the username or password."}, nil
 	case errors.Is(err, whimap.ErrDown):
-		return MailboxResult{State: mailboxDown, Message: "The mail server could not be reached, or did not answer."}, nil
+		return MailboxResult{State: mailboxDown, Message: "The mail server could not be reached or did not respond."}, nil
 	case err != nil:
 		return MailboxResult{}, err
 	}
@@ -250,7 +250,7 @@ type Connection struct {
 	// CanStore is what its settings say, and Why what is missing. The check
 	// of one connection asks the connection itself.
 	CanStore bool   `json:"can_store"`
-	Why      string `json:"why,omitempty" example:"It only allows reading."`
+	Why      string `json:"why,omitempty" example:"The connection is read-only."`
 }
 
 // ConnectionList is every Trino connection, the ones that can store first.
@@ -294,18 +294,18 @@ func whyNot(err error) string {
 	case err == nil:
 		return ""
 	case errors.Is(err, whtable.ErrNoScratchTarget):
-		return "It has no place for tables of the portal: no scratch catalog and schema are set."
+		return "No scratch catalog and schema are set for tables of the portal."
 	case errors.Is(err, whtable.ErrReadOnly):
-		return "It only allows reading."
+		return "The connection is read-only."
 	}
-	return "It cannot be used now."
+	return "The connection is currently not available."
 }
 
 // ConnectionCheck is what a connection answered.
 type ConnectionCheck struct {
 	Works bool `json:"works"`
 	// Why is what is missing, and Details the connection's own words.
-	Why     string `json:"why,omitempty" example:"The connection could not make and read the tables of a source."`
+	Why     string `json:"why,omitempty" example:"The connection could not create and read the tables of a source."`
 	Details string `json:"details,omitempty"`
 }
 
@@ -338,7 +338,7 @@ func (h *handler) checkConnection(w http.ResponseWriter, r *http.Request) {
 	out := ConnectionCheck{Works: err == nil}
 	switch {
 	case errors.Is(err, whadmin.ErrUnusable):
-		out.Why, out.Details = "The connection could not make and read the tables of a source.", err.Error()
+		out.Why, out.Details = "The connection could not create and read the tables of a source.", err.Error()
 	case err != nil:
 		out.Why = whyNot(err)
 	}
@@ -376,7 +376,7 @@ func (h *handler) tables(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		slog.WarnContext(r.Context(), "webhooks: listing a database's tables", "error", logsan.SanitizeForLog(err.Error()))
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "The database did not answer. Its connection's page says why.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "The database did not respond. See the page of the connection for details.")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, TableList{Items: list, More: more})

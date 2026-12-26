@@ -127,7 +127,7 @@ func MCPAuditMiddleware(logger AuditLogger, opts ...AuditOption) mcp.Middleware 
 			ctx, pc := ensurePlatformContext(ctx, req)
 			ctx, sent := auditredact.WithSecretNames(ctx)
 			startTime := time.Now()
-			write := func(pc *PlatformContext, result mcp.Result, err error) {
+			write := func(pc *PlatformContext, result mcp.Result, err error, workEnded bool) {
 				event := buildMCPAuditEvent(pc, auditCallInfo{
 					Request:   req,
 					Result:    result,
@@ -135,7 +135,7 @@ func MCPAuditMiddleware(logger AuditLogger, opts ...AuditOption) mcp.Middleware 
 					StartTime: startTime,
 					Duration:  time.Since(startTime),
 				}, policy)
-				event.Secrets = sent.List()
+				event.Secrets, event.WorkEnded = sent.List(), workEnded
 				logAuditEvent(ctx, logger, withholdArguments(ctx, result, redactEvent(ctx, event)))
 			}
 
@@ -143,14 +143,14 @@ func MCPAuditMiddleware(logger AuditLogger, opts ...AuditOption) mcp.Middleware 
 			// behind it ends, with what that work produced: the handle the
 			// client was given says nothing about what the call did.
 			ctx = mcptask.WithCompletion(ctx, func(done context.Context, result mcp.Result, err error) {
-				write(cmp.Or(GetPlatformContext(done), pc), result, err)
+				write(cmp.Or(GetPlatformContext(done), pc), result, err, true)
 			})
 
 			result, err := next(ctx, method, req)
 			if err == nil && mcptask.IsTask(result) {
 				return result, nil
 			}
-			write(pc, result, err)
+			write(pc, result, err, false)
 			return result, err
 		}
 	}

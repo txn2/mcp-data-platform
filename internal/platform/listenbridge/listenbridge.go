@@ -29,12 +29,11 @@
 // applied the change on top of the SDK's.
 //
 // Prompts and resources are the other way round: the Bridge's copy is the one
-// a listen stream is written, and the SDK's is dropped. A managed resource is
-// added to the replica's server where it was created and a peer's through the
-// reload, and each also publishes on the broadcaster, which reaches every
-// replica, the writer included; writing both would tell the writer's listens
-// twice. Nothing adds a prompt or resource to the server at run time without
-// publishing one.
+// a listen stream is written, and the SDK's is dropped. The replica that
+// creates or deletes a managed resource has its SDK tell its own sessions and
+// publishes on the broadcaster, which reaches every replica, the writer
+// included; writing both would tell the writer's listens twice. Nothing adds a
+// prompt or resource to the server at run time without publishing one.
 //
 // A client on 2025-11-25 or earlier opens no listen, so the Bridge records
 // nothing for it and its GET stream is served exactly as before.

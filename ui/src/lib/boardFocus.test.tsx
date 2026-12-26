@@ -15,7 +15,7 @@ function Board({ menu }: { menu?: "open" | "closed" }) {
     <div ref={box}>
       <button type="button" onClick={() => { focus("card-21"); setMore(true); }}>Show more</button>
       {more && <button type="button" data-focus="card-21">Card 21</button>}
-      {menu && <div role="menu" data-state={menu}><button type="button" role="menuitem">To the end</button></div>}
+      {menu && <div role="menu" data-state={menu}><button type="button" role="menuitem">Move to bottom</button></div>}
     </div>
   );
 }

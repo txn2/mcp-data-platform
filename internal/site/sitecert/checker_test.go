@@ -192,10 +192,10 @@ func TestCheckUnreachable(t *testing.T) {
 	gone := &fakeResolver{err: &net.DNSError{Err: "no such host", Name: "x", Server: "10.0.0.10:53", IsNotFound: true}}
 	got := (&Checker{Resolver: gone}).Check(context.Background(), "shop.example.com", nil, testNow)
 	assert.Equal(t, site.CertNotServed, got.State)
-	assert.Equal(t, "the name does not resolve", got.LastError, "the resolver's own address is not repeated")
+	assert.Equal(t, "no DNS record was found", got.LastError, "the resolver's own address is not repeated")
 
 	got = (&Checker{Resolver: &fakeResolver{err: errors.New("lookup on 10.0.0.10:53: timeout")}}).Check(context.Background(), "shop.example.com", prev, testNow)
-	assert.Equal(t, "the name could not be resolved", got.LastError)
+	assert.Equal(t, "the DNS lookup failed", got.LastError)
 	assert.Equal(t, site.CertExpiring, got.State, "the certificate read before is kept beside the error")
 	assert.Equal(t, "Let's Encrypt (R10)", got.Issuer)
 

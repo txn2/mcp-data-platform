@@ -818,7 +818,7 @@ export const handlers = [
       filtered = filtered.filter(
         (c) =>
           c.name.toLowerCase().includes(search) ||
-          c.description.toLowerCase().includes(search) ||
+          c.description?.toLowerCase().includes(search) ||
           c.owner_email.toLowerCase().includes(search),
       );
     }
@@ -1223,7 +1223,7 @@ export const handlers = [
       filtered = filtered.filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
-          c.description.toLowerCase().includes(q),
+          c.description?.toLowerCase().includes(q),
       );
     }
 

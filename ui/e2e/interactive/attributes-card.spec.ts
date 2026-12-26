@@ -8,7 +8,7 @@ import { authenticate } from "../screenshots/helpers/auth";
 test("a value in the side column has the room of its words", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await authenticate(page);
-  await page.goto("/portal/automations/script-001");
+  await page.goto("/portal/automations/script-001/overview");
   const card = page.getByTestId("attributes-card");
   await expect(card).toBeVisible();
   const narrow = await card.locator("dd:first-of-type > div > div").evaluateAll((all) => all.filter((e) => e.textContent!.length > 5 && e.getBoundingClientRect().width < 40).map((e) => e.textContent));

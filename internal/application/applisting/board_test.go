@@ -59,13 +59,13 @@ func TestOf_ReadsAfterItWasAsked(t *testing.T) {
 		var now atomic.Int32
 		b := NewBoard(func(context.Context, string) (Counts, error) {
 			n := int(now.Load())
-			time.Sleep(200 * time.Millisecond)
+			time.Sleep(100 * time.Millisecond)
 			return counts(n), nil
 		}, nil)
 		var early Status
 		var wait sync.WaitGroup
 		wait.Go(func() { early = b.Of(t.Context(), []string{"a"}, 0)["a"] })
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 		now.Store(1)
 		late := b.Of(t.Context(), []string{"a"}, 0)["a"]
 		wait.Wait()

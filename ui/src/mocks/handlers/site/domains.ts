@@ -84,7 +84,7 @@ function whyNot(host: string, asked?: MockSite): string {
   if (host.endsWith(`.${PAGES}`)) return `Addresses that end in ${PAGES} are given out by this portal. Type a domain of your organization.`;
   const s = sites.find((x) => x.domains.some((d) => d.hostname === host));
   if (s && s === asked) return "This site already has this domain.";
-  if (s) return isAdmin() ? `The site “${s.name}” of ${s.owner} uses this domain. Remove it there first.` : "Something else on this portal already uses this domain. Ask an administrator who has it, or choose another domain.";
+  if (s) return isAdmin() ? `The site “${s.name}” of ${s.owner} uses this domain. Remove it there first.` : "This domain is already in use on this portal. Contact an administrator or enter another domain.";
   const app = own.find((d) => d.hostname === host);
   return app ? `The application “${app.application}” uses this domain. Remove it there first.` : "";
 }
@@ -103,7 +103,7 @@ function wish(s: MockSite, d: MockDomain, reason?: string) {
 
 function add(s: MockSite, b: NewDomain) {
   const hostname = hostOf(b.hostname);
-  const reason = whyNot(hostname, s) || (s.domains.length >= MOST ? `A site can have ${MOST} domains. Remove one first.` : "") || (b.environment === "dev" ? "dev cannot have a domain, because people change the website there." : "");
+  const reason = whyNot(hostname, s) || (s.domains.length >= MOST ? `A site can have ${MOST} domains. Remove one first.` : "") || (b.environment === "dev" ? "The dev environment cannot have a domain." : "");
   if (reason) return problem(422, reason);
   if (b.public && !owns(s)) return problem(403, "Only the owner of the site and administrators can make a domain public.");
   const undo = remember(s);

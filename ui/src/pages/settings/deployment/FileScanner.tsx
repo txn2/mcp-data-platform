@@ -30,35 +30,35 @@ export function FileScanner() {
   return (
     <Section
       of={s}
-      title="File scanner"
-      about="Checks files for viruses before a form, message or automation takes them."
+      title="Virus scanner"
+      about="Scans files for viruses before a form, message or automation accepts them."
       side={
         <>
           <Now settings={s.view?.settings} onAgain={s.onAgain} />
-          <Beside title="Scan files with it" failed={s.factsFailed}><Uses uses={s.facts ?? NO_USES} /></Beside>
+          <Beside title="Scan uploaded files" failed={s.factsFailed}><Uses uses={s.facts ?? NO_USES} /></Beside>
         </>
       }
     >
       {(form) => (
         <SettingsGroup>
           <Setting {...s.setting("enabled")} wide>
-            <SwitchField {...s.on("enabled")} help="You need a ClamAV server in your own network. The portal has none of its own." />
+            <SwitchField {...s.on("enabled")} help="Requires a ClamAV server in your own network." />
           </Setting>
           {form.enabled && (
             <>
               <Setting {...s.setting("address")} wide>
                 <div onBlur={() => { if (tidyAddress(form.address) !== form.address) s.set({ address: tidyAddress(form.address) }); }}>
-                  <TextField {...s.on("address")} required missing="Type the address." max={255} example="clamd:3310" check={addressProblem} help="Its name and port. Nobody signs in there, so only this portal should be able to reach it." />
+                  <TextField {...s.on("address")} required missing="Enter the server address." max={255} example="clamd:3310" check={addressProblem} help="Host name and port. ClamAV has no sign-in, so make sure that only this portal can reach it." />
                 </div>
                 <TryIt test={test} form={form} />
               </Setting>
               <Setting {...s.setting("timeout_seconds")}>
-                <DurationField {...s.on("timeout_seconds")} required units={TIMES} min={1} max={60} example="15 seconds" help="From 1 second to 1 minute, for each file, sending it included. Larger files need longer. If there is no answer by then, the file is refused." />
+                <DurationField {...s.on("timeout_seconds")} required units={TIMES} min={1} max={60} example="15 seconds" help="From 1 second to 1 minute per file, including the upload to the scanner. If there is no result in time, the file is rejected." />
               </Setting>
               <Setting {...s.setting("max_bytes")}>
-                <SizeField {...s.on("max_bytes")} required units={SIZES} min={MB} max={2048 * MB} example="25 MB" help="Up to 2 GB. A larger file is refused." />
+                <SizeField {...s.on("max_bytes")} required units={SIZES} min={MB} max={2048 * MB} example="25 MB" help="Up to 2 GB. Larger files are rejected." />
                 <p className="text-xs text-muted-foreground">
-                  ClamAV has limits of its own, in its file <Code>clamd.conf</Code>: <Code>StreamMaxLength</Code>, <Code>MaxFileSize</Code> and <Code>MaxScanSize</Code>. Set them at least as high. Also set <Code>AlertExceedsMax yes</Code> there. Without it, ClamAV answers “clean” although it did not read all of a file. Set <Code>AlertEncrypted yes</Code> too, or it answers “clean” for a file with a password.
+                  ClamAV has its own limits in <Code>clamd.conf</Code>: <Code>StreamMaxLength</Code>, <Code>MaxFileSize</Code> and <Code>MaxScanSize</Code>. Set them to at least the same size. Also set <Code>AlertExceedsMax yes</Code> there, or ClamAV reports files over its limits as clean. Set <Code>AlertEncrypted yes</Code> too, or it reports password-protected files as clean.
                 </p>
               </Setting>
             </>
@@ -77,17 +77,17 @@ function TryIt({ test, form }: { test: ReturnType<typeof useScannerTest>; form: 
   const same = test.variables?.address === address;
   return (
     <div className="grid justify-items-start gap-1">
-      <Button type="button" variant="outline" reason={addressProblem(address) ? "Type the address first" : undefined} busy={test.isPending && "Asking the scanner…"} onClick={() => test.mutate({ address, seconds: form.timeout_seconds || USUAL_WAIT })}>Test this address</Button>
+      <Button type="button" variant="outline" reason={addressProblem(address) ? "Enter the address first" : undefined} busy={test.isPending && "Checking…"} onClick={() => test.mutate({ address, seconds: form.timeout_seconds || USUAL_WAIT })}>Check connection</Button>
       <div role="status">{same && <TrySaid test={test} />}</div>
     </div>
   );
 }
 
 function TrySaid({ test: { data, error } }: { test: ReturnType<typeof useScannerTest> }) {
-  if (error) return <Said>It could not be asked. {saySaveFailed(error)}</Said>;
+  if (error) return <Said>The check failed. {saySaveFailed(error)}</Said>;
   if (!data) return null;
-  if (data.answers) return <Said ok>It answers.</Said>;
-  return <><Said>It does not answer.</Said><p className="text-xs text-muted-foreground wrap-anywhere">{data.reason}</p></>;
+  if (data.answers) return <Said ok>Connected.</Said>;
+  return <><Said>No response.</Said><p className="text-xs text-muted-foreground wrap-anywhere">{data.reason}</p></>;
 }
 
 /** Whether the saved scanner answers, and what happens to files meanwhile. */
@@ -95,12 +95,12 @@ function Now({ settings, onAgain }: { settings: ScannerSettings | undefined; onA
   if (!settings) return null;
   const on = settings.status === "answering" || settings.status === "unreachable";
   return (
-    <Beside title="Now">
-      {!on && <p>Files are not scanned. Forms and messages take them unchecked. Automations that scan a file get no result, and may refuse it.</p>}
+    <Beside title="Status">
+      {!on && <p>Files are not scanned. Forms and messages accept them unchecked. Automations that scan files get no result and may reject the files.</p>}
       {on && (
         <>
           <div role="status">
-            {settings.status === "answering" ? <Said ok>The scanner answers.</Said> : <><p><Said>The scanner does not answer.</Said> Forms that scan files are refusing them.</p><p className="mt-1 text-xs text-muted-foreground wrap-anywhere">{settings.status_message}</p></>}
+            {settings.status === "answering" ? <Said ok>The scanner is working.</Said> : <><p><Said>The scanner does not respond.</Said> Forms that scan files are rejecting uploads.</p><p className="mt-1 text-xs text-muted-foreground wrap-anywhere">{settings.status_message}</p></>}
           </div>
           <p className="text-xs text-muted-foreground wrap-anywhere">{settings.address}</p>
           <div><Button type="button" variant="outline" onClick={onAgain}>Check again</Button></div>
@@ -111,7 +111,7 @@ function Now({ settings, onAgain }: { settings: ScannerSettings | undefined; onA
 }
 
 function Uses({ uses }: { uses: ScannerUse[] }) {
-  if (uses.length === 0) return <p>No form or automation scans files yet. In a form, scanning is chosen for each file field.</p>;
+  if (uses.length === 0) return <p>No forms or automations scan files yet. In a form, you can turn on scanning for each file field.</p>;
   return (
     <Shortened items={uses} first={5}>
       {(shown) => <Lines lines={shown.map((u) => ({ id: u.id, title: <Opens to={toAutomation(u.id)}>{u.name}</Opens>, text: u.kind === "form" ? "Form" : "Automation" }))} />}

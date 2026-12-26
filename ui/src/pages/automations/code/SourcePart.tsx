@@ -126,7 +126,7 @@ function Over({ one, code, asking, onAsk }: { one: One; code: Code; asking: Aski
         open={asking === "discard"}
         onOpenChange={close}
         title="Discard your changes?"
-        description={<p>The code goes back to version {sayCount(one.full.contract.version)}. This cannot be undone.</p>}
+        description={<p>The code is reset to version {sayCount(one.full.contract.version)}. This cannot be undone.</p>}
         confirmLabel="Discard changes"
         cancelLabel="Keep editing"
         onConfirm={drop}

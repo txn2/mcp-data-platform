@@ -33,7 +33,7 @@ export function fromIds(ids: string[]): Recipients {
 /** What is over its limit, or "". */
 export function overMost(items: { id: string }[]): string {
   const { people, personas, channels } = fromIds(items.map((i) => i.id));
-  if (people.length > MOST.people) return `Up to ${MOST.people} people. A persona tells more people at once.`;
+  if (people.length > MOST.people) return `Up to ${MOST.people} people. To notify more people, add a persona.`;
   if (personas.length > MOST.personas) return `Up to ${MOST.personas} personas.`;
   return channels.length > MOST.channels ? `Up to ${MOST.channels} channels.` : "";
 }
@@ -75,12 +75,12 @@ type Trouble = Pick<PickItem, "trouble" | "minor">;
 function troublesOf(view: RecipientsView): Map<string, Trouble> {
   const all = (ids: string[], start: string, trouble: string, minor = false) => ids.map((id): [string, Trouble] => [start + id.toLowerCase(), { trouble, minor }]);
   return new Map([
-    ...all(view.unknown_personas, PERSONA, "was deleted, so nobody is told through it. Remove it"),
-    ...all(view.empty_personas, PERSONA, "has nobody in it yet, so nobody is told through it", true),
-    ...all(view.unknown_channels, CHANNEL, "was deleted, so nothing reaches it. Remove it"),
-    ...all(view.disabled_channels, CHANNEL, "is turned off, so nothing reaches it"),
-    ...all(view.disconnected_channels, CHANNEL, "is disconnected, so nothing reaches it"),
-    ...all(view.left, "", "has no access any more, and is not told anything"),
+    ...all(view.unknown_personas, PERSONA, "was deleted. Remove it from the list"),
+    ...all(view.empty_personas, PERSONA, "has no members, so no one is notified", true),
+    ...all(view.unknown_channels, CHANNEL, "was deleted. Remove it from the list"),
+    ...all(view.disabled_channels, CHANNEL, "is turned off, so it gets no messages"),
+    ...all(view.disconnected_channels, CHANNEL, "is disconnected, so it gets no messages"),
+    ...all(view.left, "", "no longer has access and is not notified"),
   ]);
 }
 
@@ -103,7 +103,7 @@ const FIRST = 4;
 
 /** "Administrator, Priya Shah and 2 more", with the names that have been read so far. */
 function sayRecipients(qc: QueryClient, options: RecipientsView["persona_options"], r: Recipients): string {
-  if (isNobody(r)) return "nobody";
+  if (isNobody(r)) return "none";
   const names = [
     ...r.personas.map((p) => options.find((o) => o.name === p)?.display_name || p),
     ...r.people.map((e) => qc.getQueryData<string>(["person-name", e.toLowerCase()]) || e),
@@ -118,5 +118,5 @@ export function useRecipientsField<T extends { recipients: Recipients }>(): Sect
   const qc = useQueryClient();
   const { data } = useResolvedRecipients(NOBODY);
   const options = data?.persona_options;
-  return useMemo(() => ({ id: "recipients", label: "People, personas and channels", noUsual: true, say: ((r: Recipients) => sayRecipients(qc, options ?? [], r)) as SectionField<T>["say"] }), [qc, options]);
+  return useMemo(() => ({ id: "recipients", label: "Recipients", noUsual: true, say: ((r: Recipients) => sayRecipients(qc, options ?? [], r)) as SectionField<T>["say"] }), [qc, options]);
 }

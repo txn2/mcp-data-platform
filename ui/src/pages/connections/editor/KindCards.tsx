@@ -12,7 +12,7 @@ export function KindIcon({ kind }: { kind: ConnectionKind }) {
 /** The first question: what to connect, and what one needs for it (#3470). */
 export function KindCards({ onChoose }: { onChoose: (kind: ConnectionKind) => void }) {
   return (
-    <SectionCard title="What do you want to connect?">
+    <SectionCard title="Connection type">
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-2.5">
         {KIND_ORDER.map((kind) => (
           <li key={kind} className="grid">

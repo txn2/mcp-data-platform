@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Buttons } from "./Frame";
 
 const LABEL = "Access key";
-const HELP = "A long line of letters and numbers. You made it in Settings, or an administrator gave it to you.";
+const HELP = "You can create an access key in Settings, or get one from an administrator.";
 
 /**
  * The box the key is typed or pasted into. Not SecretField: this key belongs to
@@ -25,7 +25,7 @@ function KeyField({ box, value, onChange, error, busy, start }: {
   start: boolean;
 }) {
   const [seen, setSeen] = useState(false);
-  const { id, message, control, leave } = useField({ label: LABEL, help: HELP, required: true, error, blank: value.trim() === "", missing: "Type or paste the key first.", check: () => "" });
+  const { id, message, control, leave } = useField({ label: LABEL, help: HELP, required: true, error, blank: value.trim() === "", missing: "Enter an access key.", check: () => "" });
   return (
     <Field id={id} label={LABEL} help={HELP} required message={message}>
       <div className="flex min-w-0 items-center gap-2">
@@ -78,7 +78,7 @@ export function KeyForm({ onUse, main, start = false }: {
     try {
       await onUse(key.trim());
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The key was not checked. Try again.");
+      setError(e instanceof Error ? e.message : "The key could not be checked. Try again.");
       box.current?.focus();
     }
     setBusy(false);
@@ -87,7 +87,7 @@ export function KeyForm({ onUse, main, start = false }: {
     <Form className="gap-3" onSubmit={() => void send()}>
       <KeyField box={box} value={key} onChange={change} error={error} busy={busy} start={start} />
       <Buttons>
-        <Button type="submit" size="lg" variant={main ? "default" : "outline"} busy={busy && "Checking the key…"}>Sign in with the key</Button>
+        <Button type="submit" size="lg" variant={main ? "default" : "outline"} busy={busy && "Checking the key…"}>Sign in</Button>
       </Buttons>
     </Form>
   );

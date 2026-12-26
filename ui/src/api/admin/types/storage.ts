@@ -39,7 +39,7 @@ export interface StorageTable {
   bytes: number;
   rows: number;
   /** What is in it, in a few words. */
-  holds: string;
+  holds?: string;
 }
 
 export interface StorageBucketUsage {

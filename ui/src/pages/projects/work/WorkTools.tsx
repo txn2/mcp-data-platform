@@ -52,9 +52,9 @@ export function WorkTools({ view, filter, items, epics, me, can, onView, onFilte
         <div className="max-md:order-1"><ViewSwitch view={view} onView={onView} /></div>
         {items.length > 0 && (
           <>
-            <FindBox label="Find by title or number" value={filter.q} onChange={(q) => onFilter({ ...filter, q })} />
-            {(mine > 0 || yours) && <Quick label="Yours" count={mine} on={yours} onFlip={() => onFilter({ ...filter, people: yours ? [] : ["me"] })} />}
-            {(late > 0 || lates) && <Quick label="Late" count={late} on={lates} onFlip={() => onFilter({ ...filter, due: lates ? "" : "late" })} />}
+            <FindBox label="Search work items" value={filter.q} onChange={(q) => onFilter({ ...filter, q })} />
+            {(mine > 0 || yours) && <Quick label="Mine" count={mine} on={yours} onFlip={() => onFilter({ ...filter, people: yours ? [] : ["me"] })} />}
+            {(late > 0 || lates) && <Quick label="Overdue" count={late} on={lates} onFlip={() => onFilter({ ...filter, due: lates ? "" : "late" })} />}
             <Button type="button" variant="outline" className="max-md:w-11" onClick={() => setOpen(true)}><ListFilter aria-hidden /><span className="max-md:sr-only">Filters</span></Button>
           </>
         )}
@@ -80,7 +80,7 @@ export function useSaidFilters(filter: WorkFilter, items: WorkItem[], epics: Epi
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? id;
   const said: [keyof WorkFilter, string | false][] = [
     ["epics", filter.epics.length > 0 && `Epic: ${orMore(filter.epics.map((id) => short(epics.find((e) => e.id === id || e.reference === id)?.title ?? id, 40)))}`],
-    ["people", filter.people.length > 0 && `Who does it: ${orMore(filter.people.map(nameOf))}`],
+    ["people", filter.people.length > 0 && `Assignee:  ${orMore(filter.people.map(nameOf))}`],
     ["due", filter.due !== "" && `Due: ${(DUE_CHOICES.find((c) => c.value === filter.due)?.label ?? "Today").toLowerCase()}`],
     ["states", filter.states.length > 0 && filter.states.map((s) => stateOf(s).title).join(" or ")],
   ];
@@ -93,7 +93,7 @@ function InUseRow({ filter, items, epics, me, onFilter }: Pick<ToolsProps, "filt
   const inUse: InUse[] = said.map(({ id, label }) => ({ id, label, onRemove: () => onFilter({ ...filter, [id]: NO_FILTER[id] }) }));
   return (
     <FiltersInUse items={inUse} onClear={() => onFilter(NO_FILTER)}>
-      <Button type="button" variant="link" onClick={() => copyText(window.location.href, "The link", "Link copied. It opens the same view with the same filters.")}><Link aria-hidden />Copy this view</Button>
+      <Button type="button" variant="link" onClick={() => copyText(window.location.href, "The link", "Link copied, including the current filters")}><Link aria-hidden />Copy link</Button>
     </FiltersInUse>
   );
 }

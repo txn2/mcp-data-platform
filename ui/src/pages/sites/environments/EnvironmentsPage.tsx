@@ -49,24 +49,24 @@ export function EnvironmentsPage({ site, facts, onNavigate }: SitePageProps) {
 
 function Add({ site, most = 10 }: { site: Site; most?: number }) {
   const ask = useSiteDialog();
-  const reason = site.environments.length >= most ? `A site has at most ${most} environments.` : undefined;
+  const reason = site.environments.length >= most ? `A site can have up to ${most} environments.` : undefined;
   return <Button type="button" variant="link" reason={reason} onClick={() => ask({ kind: "environment" })}><Plus aria-hidden />Add environment…</Button>;
 }
 
 function explained(site: Site) {
   // Each site has both, so one that is missing is not shared with the reader.
   if (!site.permissions.manage && !(environmentOf(site, DEV) && environmentOf(site, PROD))) return "Other environments of this site are not shared with you.";
-  return `Changes are made in dev. ${site.environments.length > 2 ? "Each release is then promoted from one environment to the next, and prod is for visitors." : "When they are ready, promote the release to prod, where visitors see it."}`;
+  return `Changes are published to dev first. ${site.environments.length > 2 ? "Promote a release from one environment to the next. Visitors see prod." : "Promote a release to prod to make it visible to visitors."}`;
 }
 
 function MainAddress({ site }: { site: Site }) {
   const ask = useSiteDialog();
   const address = mainAddress(site);
-  if (!address) return site.address_note ? <p className="text-muted-foreground">{site.address_note}</p> : <p className="text-muted-foreground">This site has no web address of its own, because the domain for sites is not set. Add a domain in Domains.</p>;
+  if (!address) return site.address_note ? <p className="text-muted-foreground">{site.address_note}</p> : <p className="text-muted-foreground">This site has no default web address, because the domain for sites is not set up. Add a domain in Domains.</p>;
   return (
     <p className="text-muted-foreground wrap-anywhere">
       The main address {address} opens {site.main_environment ? `${site.main_environment}.` : "no environment. Visitors see “Not found” there."}{" "}
-      {site.permissions.own && <Button type="button" variant="link" className="px-1" aria-label="Change the main address" onClick={() => ask({ kind: "main" })}>Change…</Button>}
+      {site.permissions.own && <Button type="button" variant="link" className="px-1" aria-label="Change main address" onClick={() => ask({ kind: "main" })}>Change…</Button>}
     </p>
   );
 }
@@ -75,15 +75,15 @@ function MainAddress({ site }: { site: Site }) {
 function Start({ site, onNavigate }: Pick<SitePageProps, "site" | "onNavigate">) {
   const ask = useSiteDialog();
   const ways = [
-    { icon: Upload, title: "Publish files from your computer", text: "A folder or a .zip file with HTML pages, styles and pictures.", act: "Publish…", go: () => ask({ kind: "publish" }) },
-    { icon: Globe, title: "Copy a website into dev", text: "Get the pages of a website that is online now.", act: "Copy…", go: () => ask({ kind: "copy" }) },
-    { icon: FilePlus, title: "Write the first page here", text: "Start with an empty page in Files.", act: "Write…", go: () => onNavigate(toFile(site.name, "index.html", true)) },
-    { icon: Sparkles, title: "Ask an assistant", text: "Describe the website in your AI assistant. It can publish the pages here." },
+    { icon: Upload, title: "Publish files from your computer", text: "A folder or .zip file with HTML pages, styles and images.", act: "Publish…", go: () => ask({ kind: "publish" }) },
+    { icon: Globe, title: "Copy an existing website", text: "Import the pages of a website that is online.", act: "Copy…", go: () => ask({ kind: "copy" }) },
+    { icon: FilePlus, title: "Create a page", text: "Start with an empty page.", act: "Create…", go: () => onNavigate(toFile(site.name, "index.html", true)) },
+    { icon: Sparkles, title: "Use your assistant", text: "Ask your AI assistant to build the website and publish it here." },
   ];
   return (
     <Card role="region" aria-labelledby="first-files" className="grid gap-1 px-3.5 py-3">
-      <h2 id="first-files" className="text-base font-semibold">Add the first files</h2>
-      <p className="text-muted-foreground">Files arrive in dev. Visitors see them only after you promote the release to prod.</p>
+      <h2 id="first-files" className="text-base font-semibold">Add files</h2>
+      <p className="text-muted-foreground">Files are published to dev. Visitors see them after you promote the release to prod.</p>
       <ul>
         {ways.map(({ icon: Sign, title, text, act, go }) => (
           <li key={title} className="flex items-center gap-3 border-t py-2 first:border-t-0">

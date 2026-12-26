@@ -1,6 +1,5 @@
 import type { RunFlow, StepRun, TimedCall } from "@/api/automations/flow";
 import { plural, sayCount, sayDuration } from "@/lib/values";
-import { flat, stepsIn, type Item } from "./tree";
 
 // How a run went, on the steps of the version that it ran.
 
@@ -35,16 +34,19 @@ function sayDone({ calls = 0, duration_ms: ms = 0, failed_calls: failed = 0, pla
 
 const sayNow = ({ calls = 0 }: StepRun) => (calls > 1 ? `${plural(calls, "call")} so far` : "Running now");
 
-/** What one step did in the run. Nothing where the run says nothing of it. */
-export function markOf(id: string, kind: string, run: RunFlow): Mark | null {
+/** Why a step was not done: the run failed before it, or it was not needed. */
+export function sayMissed(run: RunFlow, which: string): string {
+  if (isGoing(run)) return "Not reached yet";
+  return `${run.status === "succeeded" ? "Not needed" : "Not reached"} in ${which} run`;
+}
+
+/** What one step did in the run, named "the last" or "this". Nothing where the run says nothing of it. */
+export function markOf(id: string, run: RunFlow, which: string): Mark {
   const did = run.nodes[id];
   if (failedAt(run) === id) return { state: "bad", text: sayFailed(did ?? {}) };
   if (did?.reached) return stepNow(run) === id ? { state: "now", text: sayNow(did) } : { state: "ok", text: sayDone(did) };
-  return kind === "state" ? null : { state: "off", text: isGoing(run) ? "Not yet" : "Not reached" };
+  return { state: "off", text: sayMissed(run, which) };
 }
-
-/** Whether the run came to anything in it. */
-export const wasReached = (item: Item, run: RunFlow): boolean => stepsIn([item]).some(({ id }) => run.nodes[id]?.reached) || flat([item]).some((x) => x.id === failedAt(run));
 
 export const callsOf = (id: string, run: RunFlow): TimedCall[] => run.timeline.filter((c) => c.node === id);
 

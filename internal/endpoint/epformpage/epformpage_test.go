@@ -365,10 +365,10 @@ func TestPage_InsteadOfAForm(t *testing.T) {
 		status             int
 		heading, forOthers string
 	}{
-		"/forms/missing":       {http.StatusNotFound, "There is no form here", "No form answers at this address."},
-		"/forms/off":           {http.StatusNotFound, "There is no form here", "No form answers at this address."},
-		"/forms/broken":        {http.StatusInternalServerError, "This form cannot be shown just now", "The form could not be read."},
-		"/forms/_preview/gone": {http.StatusNotFound, "This preview has ended", "This preview does not exist or has expired. Open a new one from the script's page."},
+		"/forms/missing":       {http.StatusNotFound, "Form not found", "No form answers at this address."},
+		"/forms/off":           {http.StatusNotFound, "Form not found", "No form answers at this address."},
+		"/forms/broken":        {http.StatusInternalServerError, "This form is temporarily unavailable", "The form could not be read."},
+		"/forms/_preview/gone": {http.StatusNotFound, "This preview has expired", "This preview does not exist or has expired. Open a new one from the script's page."},
 	} {
 		page := get(mux, path, browser...)
 		assert.Equal(t, want.status, page.Code, path)

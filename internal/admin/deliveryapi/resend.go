@@ -25,7 +25,7 @@ const resendTool = "resend_notifications"
 
 const (
 	maxResendBody = 64 << 10
-	goneMessage   = "It is not in the history any more."
+	goneMessage   = "The message is no longer in the history."
 )
 
 // ResendRequest names the messages to send again: some by id, or all that
@@ -61,11 +61,11 @@ func (req ResendRequest) refused() string {
 	_, known := reasonOf(req.Reason)
 	switch {
 	case (len(req.IDs) == 0) == (req.Reason == ""):
-		return "Name the messages to send again, or one reason."
+		return "Choose the messages to send again, or a reason."
 	case len(req.IDs) > bulkroute.MaxItems:
-		return fmt.Sprintf("At most %d messages can be named at once.", bulkroute.MaxItems)
+		return fmt.Sprintf("You can choose up to %d messages at once.", bulkroute.MaxItems)
 	case req.Reason != "" && !known:
-		return "There is no such reason."
+		return "This reason was not found."
 	}
 	return ""
 }
@@ -87,7 +87,7 @@ func (req ResendRequest) refused() string {
 func (c *Config) resend(w http.ResponseWriter, r *http.Request) {
 	var req ResendRequest
 	if err := httpjson.DecodeBody(w, r, &req, maxResendBody); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The request is not readable.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The request is not valid.")
 		return
 	}
 	if msg := req.refused(); msg != "" {
@@ -246,7 +246,7 @@ func (c *Config) batch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Total == 0 {
-		httpjson.WriteError(w, http.StatusNotFound, "There are no messages that were sent again together with this address.")
+		httpjson.WriteError(w, http.StatusNotFound, "This group of messages was not found.")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)

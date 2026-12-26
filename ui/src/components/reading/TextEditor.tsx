@@ -39,15 +39,15 @@ function stateOf({ isError, data }: { isError: boolean; data?: string }) {
 }
 
 const WhyField = ({ value, onChange, most, over }: { value: string; onChange: (why: string) => void; most: number; over: number }) => (
-  <TextField label="Describe the change" max={most} value={value} onChange={onChange} check={() => (over > 0 ? `${over} characters too many. The text can have ${most} characters.` : "")} />
+  <TextField label="What changed" max={most} value={value} onChange={onChange} check={() => (over > 0 ? `${over} characters too many. The limit is ${most} characters.` : "")} />
 );
 
-const sayBy = ({ by }: ChangedSince) => by || "Somebody else";
+const sayBy = ({ by }: ChangedSince) => by || "Someone else";
 
 /** A newer version was saved by somebody else while this text was written. */
 const newerWords = (by: string, at?: string) => ({
   title: `${by} saved a newer version${at ? ` ${sayWhen(new Date(at))}` : ""}.`,
-  kept: `The version by ${by} stays in the list of versions.`,
+  kept: `The version by ${by} is kept in the version history.`,
 });
 
 function useWhoSaved(first: ChangedSince | null): string {

@@ -100,6 +100,9 @@ func TestList_RealDB(t *testing.T) {
 	require.Equal(t, http.StatusOK, s.send("ann", http.MethodGet, base+"/list?q=blue", "", "", &page))
 	require.Len(t, page.Items, 1)
 	assert.Equal(t, long.Version, page.Items[0].Version, "a list reads the version of the whole text")
+	require.Equal(t, http.StatusOK, s.send("Ann", http.MethodGet, base+"/list", "", "", &page))
+	assert.Equal(t, 4, page.All, "capitals in the address make no other person (#3617)")
+	assert.Equal(t, http.StatusOK, s.send("ANN", http.MethodGet, base+"/bars", "", "", nil))
 	require.Equal(t, http.StatusOK, s.send("ben", http.MethodGet, base+"/list", "", "", &page))
 	assert.Zero(t, page.All, "a memory is its owner's alone")
 	assert.Equal(t, http.StatusNotFound, s.send("ben", http.MethodGet, base+"/bars", "", "", nil))
@@ -147,14 +150,14 @@ func TestCorrect_RealDB(t *testing.T) {
 		ChangedBy string `json:"changed_by"`
 	}
 	for body, says := range map[string]string{
-		`{"text":""}`: "Write what your assistant should remember.", `{"text":"Short"}`: "Write at least 10 characters, so that your assistant understands it later.",
-		`{"text":"` + strings.Repeat("ä", 4001) + `"}`: "What to remember can have at most 4,000 characters.", `{"kind":"operational_rule"}`: "The kind can only be a preference or an event.",
+		`{"text":""}`: "Enter what your assistant should remember.", `{"text":"Short"}`: "Enter at least 10 characters.",
+		`{"text":"` + strings.Repeat("ä", 4001) + `"}`: "A memory can have up to 4,000 characters.", `{"kind":"operational_rule"}`: "The type must be a preference or an event.",
 	} {
 		assert.Equal(t, http.StatusBadRequest, s.send("ann", http.MethodPut, base+"/bars", "", body, &p))
 		assert.Equal(t, says, p.Detail)
 	}
 	assert.Equal(t, http.StatusConflict, s.send("ann", http.MethodPut, base+"/shoes", "", `{"text":"Returns are boots."}`, &p))
-	assert.Equal(t, "This memory is also an insight. Correct it there.", p.Detail)
+	assert.Equal(t, "This memory is also an insight. Edit the insight instead.", p.Detail)
 	require.Equal(t, http.StatusOK, s.send("ann", http.MethodPut, base+"/bars", one.Version, `{"text":"On May 2 we agreed on charts.","kind":"episodic_event"}`, &after))
 	assert.Equal(t, "episodic_event", after.Kind)
 	kept, err := s.store.Get(t.Context(), "bars")
@@ -222,5 +225,5 @@ func TestDeclinedInsightIsNotRememberedAgain_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	var p struct{ Detail string }
 	assert.Equal(t, http.StatusConflict, s.send("ann", http.MethodPost, base+"/shoes/remember", "", "", &p))
-	assert.Equal(t, "A reviewer declined it. Correct the insight and send it again.", p.Detail)
+	assert.Equal(t, "A reviewer declined it. Edit the insight and submit it again.", p.Detail)
 }

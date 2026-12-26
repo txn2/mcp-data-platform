@@ -17,15 +17,15 @@ export function NewCollection({ onClose, onMade }: { onClose: () => void; onMade
       onClose={onClose}
       kind="small"
       title="New collection"
-      about="You add assets in the next step."
+      about="You can add assets in the next step."
       dirty={name !== "" || purpose !== ""}
       busy={make.isPending}
-      failure={make.error && !make.isPending && <Note tone="error" title="The collection was not created.">{make.error.message} Everything you typed is still here.</Note>}
+      failure={make.error && !make.isPending && <Note tone="error" title="The collection could not be created.">{make.error.message} Your entries are kept.</Note>}
       onSubmit={() => make.mutate({ name: name.trim(), description: purpose.trim() }, { onSuccess: (c) => onMade(c.id) })}
       footer={<><Button type="button" variant="outline" disabled={make.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={make.isPending && "Creating…"}>{make.error ? "Try again" : "Create"}</Button></>}
     >
-      <TextField label="Name" required max={255} missing="Type a name for the collection." value={name} onChange={setName} />
-      <TextAreaField label="Purpose" rows={3} max={50_000} help="Shown at the top of the collection. You can use headings, lists and links." value={purpose} onChange={setPurpose} />
+      <TextField label="Name" required max={255} missing="Enter a name for the collection." value={name} onChange={setName} />
+      <TextAreaField label="Description" rows={3} max={50_000} help="Shown at the top of the collection. Supports headings, lists and links." value={purpose} onChange={setPurpose} />
     </Sheet>
   );
 }

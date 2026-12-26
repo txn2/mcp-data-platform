@@ -57,7 +57,7 @@ export function AttributeGroupSheet({ kind, id, group, version, start, managers,
   };
   const save = () => {
     if (changed.length === 0) {
-      toast({ text: "Nothing was changed" });
+      toast({ text: "No changes to save" });
       return onClose();
     }
     if (clash) setOpened(Object.fromEntries(group.attributes.map((a) => [a.key, sentNow(a)])));
@@ -84,7 +84,7 @@ export function AttributeGroupSheet({ kind, id, group, version, start, managers,
     if (refused?.key === a.key) return refused.says;
     if (!theirs.includes(a.key) || !draftOf(a)) return undefined;
     const now = a.values.map((v) => plainValue(a, v)).join(", ").slice(0, 80);
-    return `${by} changed this while you were typing.${now ? ` It says “${now}” now.` : " It is empty now."} Save again to use yours.`;
+    return `${by} changed this while you were editing.${now ? ` The current value is “${now}”.` : " It is now empty."} Save again to use your value.`;
   };
   const elsewhere = clash && !changed.some((a) => theirs.includes(a.key));
 
@@ -97,7 +97,7 @@ export function AttributeGroupSheet({ kind, id, group, version, start, managers,
       busy={change.isPending}
       onClose={onClose}
       onSubmit={save}
-      failure={elsewhere ? <SavedElsewhere by={by} /> : refused && !refused.key && <Note tone="error" title="It was not saved">{refused.says}</Note>}
+      failure={elsewhere ? <SavedElsewhere by={by} /> : refused && !refused.key && <Note tone="error" title="Your changes could not be saved">{refused.says}</Note>}
       footer={<SheetButtons busy={change.isPending} onClose={onClose}>Save</SheetButtons>}
     >
       <div ref={box} className="contents">
@@ -111,12 +111,12 @@ export function AttributeGroupSheet({ kind, id, group, version, start, managers,
   );
 }
 
-const SavedElsewhere = ({ by }: { by: string }) => <Note tone="warn" title="Someone else saved first">{by} changed other values. They stay as they are now. Save again to add yours.</Note>;
+const SavedElsewhere = ({ by }: { by: string }) => <Note tone="warn" title="These values were changed">{by} changed other values. Their changes are kept. Save again to add yours.</Note>;
 
 /** What can be chosen, with a value of its own that is no longer offered. */
 function optionsOf({ type, options = [], values }: AttributeView) {
   const gone = type === "choice" ? values.filter((v) => v.retired && !options.some((o) => o.key === v.value)) : [];
-  return [...options, ...gone.map((v) => ({ key: String(v.value), label: `${v.text}, no longer offered` }))];
+  return [...options, ...gone.map((v) => ({ key: String(v.value), label: `${v.text}, no longer available` }))];
 }
 
 function OneAttribute({ group, view, managers, entries, error, onChange }: { group: string; view: AttributeView; managers: string; entries?: DraftEntry[]; error?: string; onChange: (entries: DraftEntry[]) => void }) {
@@ -129,17 +129,17 @@ function OneAttribute({ group, view, managers, entries, error, onChange }: { gro
   return (
     <>
       <AttributeField attribute={{ ...view, options: optionsOf(view) }} entries={entries ?? held.entries} required={false} labels={labels.data} error={error} onChange={onChange} />
-      {hidden && untouched && <p className="text-xs"><b>It has a connection that you cannot open.</b> It stays unless you choose another.</p>}
+      {hidden && untouched && <p className="text-xs"><b>This value is a connection you do not have access to.</b> It is kept unless you select another one.</p>}
       {view.visibility === "managers" && <p className="text-xs text-muted-foreground">{managers}</p>}
-      {view.missing && untouched && <p className="text-xs text-muted-foreground">Needed. You can save the rest without it.</p>}
+      {view.missing && untouched && <p className="text-xs text-muted-foreground">Required. You can save the other values without it.</p>}
     </>
   );
 }
 
 function whatHappens(n: number, clear: boolean): string {
-  if (n === 0) return "Nothing is filled in.";
+  if (n === 0) return "The group has no values.";
   const its = `Its ${plural(n, "value")} ${n === 1 ? "is" : "are"}`;
-  return clear ? `${its} deleted. The group itself can be added again, empty.` : `${its} kept. If the group is added again, ${n === 1 ? "it is" : "they are"} there.`;
+  return clear ? `${its} deleted.` : `${its} kept and ${n === 1 ? "is" : "are"} shown again if you add the group again.`;
 }
 
 /** Takes a group off a thing. Its values stay for when it is added again, unless they are cleared too. */
@@ -150,7 +150,7 @@ export function RemoveGroupSheet({ kind, id, group, onClose }: GroupProps) {
   const send = () => change.mutate({ remove_group: group.key, ...(clear && { clear_values: true }) }, {
     onSuccess: () => {
       onClose();
-      toastWithUndo(`“${group.label}” removed${clear ? ", and its values are deleted" : ""}`, clear ? undefined : () => change.mutateAsync({ add_group: group.key }), () => undefined);
+      toastWithUndo(`“${group.label}” removed${clear ? "and its values deleted" : ""}`, clear ? undefined : () => change.mutateAsync({ add_group: group.key }), () => undefined);
     },
   });
   return (
@@ -161,7 +161,7 @@ export function RemoveGroupSheet({ kind, id, group, onClose }: GroupProps) {
       busy={change.isPending}
       onClose={onClose}
       onSubmit={send}
-      failure={change.error && <Note tone="error" title="It was not removed">{refusalText(change.error, "Try again.")}</Note>}
+      failure={change.error && <Note tone="error" title="The group could not be removed">{refusalText(change.error, "Try again.")}</Note>}
       footer={<SheetButtons danger={clear} busy={change.isPending} doing="Removing…" onClose={onClose}>Remove</SheetButtons>}
     >
       <p>{whatHappens(n, clear)}</p>

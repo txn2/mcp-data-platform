@@ -17,7 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/toolwrite/personarun"
 )
 
-const noTool = "There is no tool with this name."
+const noTool = "This tool was not found."
 
 // Page is one tool.
 type Page struct {

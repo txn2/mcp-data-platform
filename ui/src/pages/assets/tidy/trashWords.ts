@@ -38,8 +38,8 @@ const sum = (numbers: (number | undefined)[]) => numbers.reduce<number>((all, n)
 
 function whatGoes(rows: TrashRow[], one: boolean): string {
   const [first] = rows;
-  if (!one) return "Their versions, comments and share links are deleted too.";
-  return first!.versions ? `Its ${plural(first!.versions, "version")}, comments and share links are deleted too.` : "Its versions, comments and share links are deleted too.";
+  if (!one) return "Their versions, comments and share links are also deleted.";
+  return first!.versions ? `Its ${plural(first!.versions, "version")}, comments and share links are also deleted.` : "Its versions, comments and share links are also deleted.";
 }
 
 /** What is lost for good with these, in sentences. */
@@ -49,7 +49,7 @@ export function whatIsLost(rows: TrashRow[]): string[] {
   const links = sum(rows.map((r) => r.links));
   return [
     ...(held.length ? [whatGoes(held, one)] : []),
-    ...(links ? [`${plural(links, "other item links", "other items link")} to ${one ? "it" : "them"}. Those links stay broken.`] : []),
-    ...(collections.length ? [`The assets that were in ${one ? "this collection" : collections.length === 1 ? quoted(collections[0]!.name) : `the ${collections.length} collections`} stay in Assets.`] : []),
+    ...(links ? [`${plural(links, "other item links", "other items link")} to ${one ? "it" : "them"}. Those links will stop working.`] : []),
+    ...(collections.length ? [`The assets that were in ${one ? "this collection" : collections.length === 1 ? quoted(collections[0]!.name) : `the ${collections.length} collections`} are not deleted.`] : []),
   ];
 }

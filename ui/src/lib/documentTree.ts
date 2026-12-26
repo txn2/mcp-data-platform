@@ -17,8 +17,8 @@ export const sizeOf = (v: Box): string => (Array.isArray(v) ? plural(v.length, "
 
 /** A value in words. Each kind of nothing says which it is. */
 export function wordsOf(v: unknown): string {
-  if (isHidden(v)) return "Hidden, because it may be a secret";
-  if (v === null) return "Nothing";
+  if (isHidden(v)) return "Hidden for security";
+  if (v === null) return "Empty";
   if (v === "") return "Empty text";
   if (!isBox(v)) return String(v);
   if (Object.keys(v).length > 0) return "";

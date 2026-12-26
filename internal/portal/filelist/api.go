@@ -81,7 +81,7 @@ func (a *api) caller(w http.ResponseWriter, r *http.Request) (Caller, bool) {
 	c, err := a.cfg.Caller(r, user)
 	switch {
 	case errors.Is(err, resource.ErrForbidden):
-		httpjson.WriteError(w, http.StatusForbidden, "your persona does not open Resources")
+		httpjson.WriteError(w, http.StatusForbidden, "your persona does not have access to Resources")
 	case err != nil:
 		refuse(w, r, err)
 	}
@@ -107,16 +107,21 @@ func asked(r *http.Request, c Caller) (Asked, error) {
 	if err != nil {
 		return Asked{}, wrapped(err)
 	}
+	only := r.URL.Query().Get("only")
+	if only != "" && only != Rows && only != Numbers {
+		return Asked{}, &listquery.RefusedError{Msg: "only is rows or counts"}
+	}
 	cond, err := linkfilter.Attributed(r.Context(), r, linkfilter.KindResource, fileID)
-	return Asked{Request: req, Place: placeOf(r), Attributes: cond}, wrapped(err)
+	return Asked{Request: req, Place: placeOf(r), Attributes: cond, Only: only}, wrapped(err)
 }
 
 // list handles GET /api/v1/portal/resources/list.
 //
 // @Summary      List files with filters and counts
-// @Description  The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders. Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404.
+// @Description  The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders. Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613).
 // @Tags         Resources
 // @Produce      json
+// @Param        only         query  string    false  "rows or counts: that part of the answer alone"
 // @Param        library      query  string    false  "mine, shared, global, projects, outside, colleagues, persona:<name>, project:<id> or user:<address or id>"
 // @Param        path         query  string    false  "A folder of the library"
 // @Param        direct       query  bool      false  "Without the files of its subfolders"

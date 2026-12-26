@@ -77,7 +77,7 @@ func TestMoveFiles(t *testing.T) {
 	got := s.bulk(t, `{"action":"move","ids":["a","hidden","readonly","a"],"args":{"library":"mine","path":"/reports/weekly/"}}`)
 	assert.Equal(t, 3, got.Requested)
 	assert.Equal(t, []string{"a"}, got.Applied)
-	assert.Equal(t, []bulkroute.Skipped{{ID: "hidden", Reason: bulkroute.ReasonHidden}, {ID: "readonly", Reason: "You cannot change this file"}}, got.Skipped)
+	assert.Equal(t, []bulkroute.Skipped{{ID: "hidden", Reason: bulkroute.ReasonHidden}, {ID: "readonly", Reason: "You do not have permission to edit this file"}}, got.Skipped)
 	require.Len(t, s.routes.asked(), 2, "a file they cannot open is not asked for")
 	assert.Equal(t, `PATCH /api/v1/resources/a {"path":"reports/weekly","scope":"user","scope_id":"u-ann"}`, s.routes.asked()[0])
 	require.NotNil(t, got.Undo)

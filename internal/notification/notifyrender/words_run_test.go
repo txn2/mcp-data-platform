@@ -22,9 +22,9 @@ func TestRun_EveryCauseHasItsOwnWords(t *testing.T) {
 		assert.Empty(t, seen[got], "causes %q and %q read the same", cause, seen[got])
 		seen[got] = cause
 	}
-	assert.Equal(t, "the reason is recorded as “newer”.", failure(notification.Payload{Cause: "newer"}).why)
+	assert.Equal(t, "the recorded reason is “newer”.", failure(notification.Payload{Cause: "newer"}).why)
 	refused := failure(notification.Payload{Cause: "refused", Repeats: 5, Message: "Failure:\nthe script was superseded by \"x\""})
-	assert.Equal(t, "it was replaced by another automation after this run was planned.", refused.why)
+	assert.Equal(t, "it was replaced by another automation after this run was scheduled.", refused.why)
 }
 
 // What started a run is said as it is known: a row from before the time was
@@ -34,7 +34,7 @@ func TestRun_WhatStartedIt(t *testing.T) {
 		"schedule": "It started on its schedule.",
 		"event":    "It started because an event arrived.",
 		"approval": "It started after its plan was approved.",
-		"":         "It started by itself.",
+		"":         "It started automatically.",
 	} {
 		l := compose(notification.Notification{Payload: notification.Payload{Kind: notification.KindScriptRun, ItemTitle: "x", Trigger: trigger}}, facts{})
 		assert.Equal(t, want, l.Paras[0].String(), trigger)

@@ -29,9 +29,9 @@ const folderName = (reference: string) => reference.replace(/^[a-z]+:/, "");
 
 function Folders({ page }: { page: RequestPage }) {
   const { folders = [] } = page.facts;
-  if (folders.length === 0) return page.request.rendering ? <CodeBlock title="Which folder is shown" text={page.request.rendering} /> : null;
+  if (folders.length === 0) return page.request.rendering ? <CodeBlock title="Published folder" text={page.request.rendering} /> : null;
   return (
-    <DocumentCard title="Which folder is shown">
+    <DocumentCard title="Published folder">
       <ul>
         {folders.map((f) => (
           <li key={f.path} className="flex items-center gap-3 border-b py-2 last:border-b-0">
@@ -50,12 +50,12 @@ const host = (address = "") => address.replace(/^https?:\/\//, "").split("/")[0]
 
 /** What is so today, and what it would become. */
 const MOVES: Partial<Record<RequestType, (p: RequestPage, now: string) => [Side, Side]>> = {
-  site_public: (p, now) => [[now, "People with access open it, after signing in"], ["Then", `Anyone opens ${p.facts.now.hosts?.join(" and ") || p.request.target}. The address of the site in the portal still asks for a sign-in`]],
+  site_public: (p, now) => [[now, "People with access, after signing in"], ["After", `Anyone with the link can open ${p.facts.now.hosts?.join(" and ") || p.request.target}. The site’s address in the portal still requires sign-in`]],
   site_redirect: (p) => [["From", p.facts.now.hosts?.join(" and ") || p.request.site_name], ["To", p.facts.to]],
-  site_application: (p, now) => [[now, "People with an account here and access to the site"], ["Then", `Everyone whom ${host(p.facts.to) || "the application"} signs in`]],
-  application_identity: (p, now) => [[now, p.facts.now.value ? host(p.facts.now.value) : "This portal"], ["Then", p.facts.to]],
-  application_release: (p, now) => [[now, p.facts.now.version ? `Version ${p.facts.now.version}` : "Nothing"], ["Then", `Version ${p.request.version}`]],
-  rename: (p, now) => [[now, p.facts.now.value], ["Then", p.facts.to]],
+  site_application: (p, now) => [[now, "People with an account here and access to the site"], ["After", `Everyone who can sign in to ${host(p.facts.to) || "the application"}`]],
+  application_identity: (p, now) => [[now, p.facts.now.value ? host(p.facts.now.value) : "This portal"], ["After", p.facts.to]],
+  application_release: (p, now) => [[now, p.facts.now.version ? `Version ${p.facts.now.version}` : "Nothing"], ["After", `Version ${p.request.version}`]],
+  rename: (p, now) => [[now, p.facts.now.value], ["After", p.facts.to]],
 };
 
 function Move({ page }: { page: RequestPage }) {
@@ -63,7 +63,7 @@ function Move({ page }: { page: RequestPage }) {
   // What is there today says nothing of what was there when it was asked.
   if (!sides || page.facts.done) return null;
   return (
-    <DocumentCard title="What changes">
+    <DocumentCard title="Changes">
       <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <Box side={sides[0]} />
         <ArrowRight aria-hidden className="size-4.5 text-muted-foreground max-md:rotate-90 max-md:justify-self-center" />

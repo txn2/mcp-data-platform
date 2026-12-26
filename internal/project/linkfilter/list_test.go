@@ -51,7 +51,7 @@ func TestTheValuesOfAnItemInMemory(t *testing.T) {
 func TestTheFilterInWords(t *testing.T) {
 	p := ofStores(t)
 	for value, want := range map[string]string{
-		"p1": "Stores", "only:p1": "Only Stores itself", "p3": "Web", InNone: "In no project", "hidden": "hidden", "only:hidden": "only:hidden",
+		"p1": "Stores", "only:p1": "Only Stores itself", "p3": "Web", InNone: "Not in a project", "hidden": "hidden", "only:hidden": "only:hidden",
 	} {
 		assert.Equal(t, want, p.Label(value), value)
 	}

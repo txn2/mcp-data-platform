@@ -131,7 +131,7 @@ func canViewPrompt(user *PortalIdentity, pr *prompt.Prompt) bool {
 	}
 	switch pr.Scope {
 	case prompt.ScopePersonal:
-		return pr.OwnerEmail == user.Email
+		return pr.OwnedBy(user.Email)
 	case prompt.ScopeGlobal:
 		return pr.Enabled
 	case prompt.ScopePersona:

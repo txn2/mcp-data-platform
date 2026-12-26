@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // Column is a column that a record is about, and why it matters.
@@ -102,6 +103,10 @@ func (r *Record) Version() string {
 
 // Audience is who can read the record.
 func (r *Record) Audience() memory.Audience { return memory.AudienceOf(r.kept()) }
+
+// WrittenBy reports whether the record is of the person at an address, however
+// it is written (#3617).
+func (r *Record) WrittenBy(email string) bool { return user.SameAddress(r.By, email) }
 
 // Readable reports whether who can read the record.
 func (r *Record) Readable(who memory.Reader) bool { return who.CanRead(r.kept()) }

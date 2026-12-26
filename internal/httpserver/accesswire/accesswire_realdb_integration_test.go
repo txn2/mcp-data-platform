@@ -148,7 +148,7 @@ func TestTheMountedPagesKeepAnAdministrator_RealDB(t *testing.T) {
 	} {
 		got := call(h, administrator, c.method, c.path, c.body, "")
 		assert.Equal(t, http.StatusConflict, got.Code, "%s: %s", c.path, got.Body)
-		assert.Contains(t, got.Body.String(), "Nobody would be an administrator", c.path)
+		assert.Contains(t, got.Body.String(), "At least one administrator is required", c.path)
 	}
 	assert.Zero(t, stored(), "nothing was stored")
 }

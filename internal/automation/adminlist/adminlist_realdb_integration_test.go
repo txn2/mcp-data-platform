@@ -100,7 +100,7 @@ func TestHandlers_RealDB(t *testing.T) {
 	assert.True(t, by["data"].FileGone)
 	assert.Equal(t, StateOn, by["policy"].State)
 	assert.Equal(t, []string{"POST /refunds"}, by["policy"].Operations)
-	assert.Equal(t, "The connection “old” does not exist any more.", by["watch"].Reason)
+	assert.Equal(t, "The connection “old” no longer exists.", by["watch"].Reason)
 	assert.Equal(t, "site_routing", by["integration"].Task)
 	assert.False(t, by["integration"].CanTurnOff)
 	assert.Equal(t, "stock", by["endpoint"].Endpoint)

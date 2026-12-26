@@ -33,8 +33,8 @@ const EDGES = [
 
 /** Between which edges an area makes no sense. */
 function edgeProblem(id: keyof Edges, { west, south }: Edges, value: number): string {
-  if (id === "east" && west !== null && value <= west) return "East has to be larger than west.";
-  if (id === "north" && south !== null && value <= south) return "North has to be larger than south.";
+  if (id === "east" && west !== null && value <= west) return "East must be greater than west.";
+  if (id === "north" && south !== null && value <= south) return "North must be greater than south.";
   return "";
 }
 
@@ -53,16 +53,16 @@ interface PickedProps<V> {
 }
 
 function ReadyMade({ presets, regions, ...field }: PickedProps<string | null> & { presets: MapPreset[] }) {
-  const items = presets.map((p) => ({ id: p.id, name: p.name, icon: Globe, reason: regions.some((r) => r.id === p.id) ? "Already in the list" : undefined }));
-  return <PickOneField label="Area" required missing="Choose an area." source={{ word: ["area", "areas"], placeholder: "Search the areas", items }} {...field} />;
+  const items = presets.map((p) => ({ id: p.id, name: p.name, icon: Globe, reason: regions.some((r) => r.id === p.id) ? "Already added" : undefined }));
+  return <PickOneField label="Area" required missing="Choose an area." source={{ word: ["area", "areas"], placeholder: "Search areas", items }} {...field} />;
 }
 
 function NameField({ regions, ...field }: PickedProps<string>) {
   const problem = (v: string) => {
-    if (!idOf(v)) return "Name needs at least one letter or number.";
-    return regions.some((r) => r.id === idOf(v)) ? "There is a region with this name already." : "";
+    if (!idOf(v)) return "The name needs at least one letter or number.";
+    return regions.some((r) => r.id === idOf(v)) ? "A region with this name already exists." : "";
   };
-  return <TextField label="Name" required missing="Type a name." max={80} example="Sales area north" check={problem} help={`People see it here only. The file is called ${idOf(field.value) || "sales-area-north"}.`} {...field} />;
+  return <TextField label="Name" required missing="Enter a name." max={80} example="Sales area north" check={problem} help={`Shown only on this page. File name: ${idOf(field.value) || "sales-area-north"}.`} {...field} />;
 }
 
 const EdgeFields = ({ edges, onChange }: { edges: Edges; onChange: (edges: Edges) => void }) => (
@@ -88,7 +88,7 @@ export function RegionSheet({ presets, regions, on, onClose }: Props) {
     } catch {
       return;
     }
-    toast({ text: `${said} is added${on ? ". It is fetched now" : ". It is fetched when maps are on"}` });
+    toast({ text: `${said} was added${on ? ". The download has started" : ". It is downloaded when maps are turned on"}` });
     onClose();
   };
   return (
@@ -96,7 +96,7 @@ export function RegionSheet({ presets, regions, on, onClose }: Props) {
       open
       kind="side"
       onClose={onClose}
-      title="Add a region"
+      title="Add region"
       dirty={!sameValue([preset, name, edges], [null, "", NO_EDGES])}
       busy={add.isPending}
       failure={add.error ? saySaveFailed(add.error) : ""}
@@ -105,10 +105,10 @@ export function RegionSheet({ presets, regions, on, onClose }: Props) {
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <RadioField
-          label="Which part of the world"
+          label="Area to add"
           value={own ? "own" : "ready"}
           onChange={(v) => setOwn(v === "own")}
-          options={[{ value: "ready", label: "A ready-made area", help: "A country or a continent." }, { value: "own", label: "Your own area", help: "Draw it on the map, or type its edges." }]}
+          options={[{ value: "ready", label: "Country or continent", help: "Choose from a list." }, { value: "own", label: "Custom area", help: "Draw it on the map or enter its edges." }]}
         />
         {!own && <ReadyMade presets={presets} regions={regions} value={preset} onChange={setPreset} />}
         {!own && area && <AreaMap key={preset} area={area} />}
@@ -126,8 +126,8 @@ export function RegionSheet({ presets, regions, on, onClose }: Props) {
 }
 
 const sayWait = (bytes: number) => {
-  if (bytes > 20 * 1024 ** 3) return "This takes hours to fetch.";
-  return bytes > 1024 ** 3 ? "This takes a while to fetch." : "This is fetched in a few minutes.";
+  if (bytes > 20 * 1024 ** 3) return "The download takes several hours.";
+  return bytes > 1024 ** 3 ? "The download takes a while." : "The download takes a few minutes.";
 };
 
 /** What the area costs in room and time, worked out by the server as soon as there is one. */
@@ -140,12 +140,12 @@ function Size({ area }: { area: MapBounds | null }) {
     <div className="grid gap-0.5">
       <span className="font-semibold">Size</span>
       <div role="status">
-        {waiting && "Working out the size…"}
+        {waiting && "Calculating the size…"}
         {!waiting && size.isError && <NoSize why={size.error} onAgain={() => void size.refetch()} />}
         {!waiting && size.data && (
           <>
             <b>About {formatBytes(size.data.size_bytes)}</b>
-            <p className="text-xs text-muted-foreground">With {sayDetail(size.data.max_zoom)} (detail {size.data.max_zoom}). {sayWait(size.data.size_bytes)}</p>
+            <p className="text-xs text-muted-foreground">Shows {sayDetail(size.data.max_zoom)} (level {size.data.max_zoom}). {sayWait(size.data.size_bytes)}</p>
           </>
         )}
       </div>
@@ -156,8 +156,8 @@ function Size({ area }: { area: MapBounds | null }) {
 function NoSize({ why, onAgain }: { why: Error; onAgain: () => void }) {
   return (
     <>
-      <span className="text-destructive">The size could not be worked out. {why.message}</span> <Button type="button" variant="link" className="px-1" onClick={onAgain}>Try again</Button>
-      {!cannotBeFetched(why) && <p className="text-xs text-muted-foreground">You can add the region all the same.</p>}
+      <span className="text-destructive">The size could not be calculated. {why.message}</span> <Button type="button" variant="link" className="px-1" onClick={onAgain}>Try again</Button>
+      {!cannotBeFetched(why) && <p className="text-xs text-muted-foreground">You can still add the region.</p>}
     </>
   );
 }

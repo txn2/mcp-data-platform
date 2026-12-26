@@ -32,8 +32,8 @@ const wayBack = ({ scope, scope_id, from, to, to_scope, to_scope_id }: FolderMov
 function whyNot(e: Error): string {
   const plan = planOf(e);
   if (!plan) return e.message;
-  if (plan.conflict_count > 0) return "some of its files have a name that is taken there";
-  return plan.confirm ? "a site shows it. Move it alone to see which" : e.message;
+  if (plan.conflict_count > 0) return "some of its file names already exist there";
+  return plan.confirm ? "it is used on a site. Move it individually to see details" : e.message;
 }
 
 const EMPTY: Answer = { applied: [], skipped: [] };

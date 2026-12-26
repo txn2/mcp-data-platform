@@ -408,25 +408,31 @@ func (c *Checker) MayReadVersion(ctx context.Context, asset *portaldomain.Asset,
 	return history && (version <= newest || newest == asset.CurrentVersion)
 }
 
-// CanViewAsset reports whether the user may view the asset (owner, a direct
-// share, or a collection share). A direct-share store error is tolerated: a
-// collection grant still allows access. It short-circuits on a direct grant to
-// avoid a collection query on the hot path, where callers resolve many assets
-// in a loop.
+// CanViewAsset reports whether the user may view the asset: whoever manages it
+// (its owner and an administrator, #3626), a direct share, or a collection
+// share. A direct-share store error is tolerated: a collection grant still
+// allows access. It short-circuits on a direct grant to avoid a collection
+// query on the hot path, where callers resolve many assets in a loop.
 func (c *Checker) CanViewAsset(ctx context.Context, assetID string, asset *portaldomain.Asset, user *User) bool {
+	if c.CanManageAsset(asset, user) {
+		return true
+	}
 	if direct, _ := c.DirectViewGrant(ctx, assetID, asset, user); direct {
 		return true
 	}
-	collPerm, _ := c.cfg.Shares.GetUserAssetPermissionViaCollection(ctx, assetID, user.UserID, user.Email)
-	return collPerm != ""
+	return c.viewsThroughACollection(ctx, assetID, user)
+}
+
+func (c *Checker) viewsThroughACollection(ctx context.Context, assetID string, user *User) bool {
+	perm, _ := c.cfg.Shares.GetUserAssetPermissionViaCollection(ctx, assetID, user.UserID, user.Email)
+	return perm != ""
 }
 
 // DirectViewGrant reports whether the user may view the asset without a
 // collection share: by owning it, or by a share of the asset itself. It is
-// the half of CanViewAsset and AssetViewGrant that reads no collection, which
-// the collection item sweep (#2752) judges an item by before it follows a
-// collection share to the item that share holds. A non-nil error means the
-// direct-share lookup failed.
+// the half of AssetGiven that reads no collection, which the collection item
+// sweep (#2752) judges an item by before it follows a collection share to the
+// item that share holds. A non-nil error means the direct-share lookup failed.
 func (c *Checker) DirectViewGrant(ctx context.Context, assetID string, asset *portaldomain.Asset, user *User) (bool, error) {
 	if OwnsAsset(asset, user) {
 		return true, nil
@@ -435,20 +441,27 @@ func (c *Checker) DirectViewGrant(ctx context.Context, assetID string, asset *po
 	return err == nil && perm != "", err
 }
 
-// AssetViewGrant reports whether the user may view the asset, distinguishing a
-// denial from a failure to determine one. A non-nil error means the direct-share
-// lookup failed and no collection grant covered for it, which callers surface as
-// 500 rather than 403.
-func (c *Checker) AssetViewGrant(ctx context.Context, assetID string, asset *portaldomain.Asset, user *User) (bool, error) {
+// AssetGiven reports whether the asset is the user's own or shared with them,
+// directly or through a collection. An administrator's rights are no part of
+// it: it is what "shared with them" means where somebody else names a person,
+// to share the asset with or to tell of it (#3100). A non-nil error means the
+// direct-share lookup failed.
+func (c *Checker) AssetGiven(ctx context.Context, assetID string, asset *portaldomain.Asset, user *User) (bool, error) {
 	direct, err := c.DirectViewGrant(ctx, assetID, asset, user)
 	if err != nil {
 		return false, err
 	}
-	if direct {
+	return direct || c.viewsThroughACollection(ctx, assetID, user), nil
+}
+
+// AssetViewGrant is CanViewAsset telling a denial from a failure to determine
+// one. A non-nil error means the direct-share lookup failed, which callers
+// surface as 500 rather than 403.
+func (c *Checker) AssetViewGrant(ctx context.Context, assetID string, asset *portaldomain.Asset, user *User) (bool, error) {
+	if c.CanManageAsset(asset, user) {
 		return true, nil
 	}
-	collPerm, _ := c.cfg.Shares.GetUserAssetPermissionViaCollection(ctx, assetID, user.UserID, user.Email)
-	return collPerm != "", nil
+	return c.AssetGiven(ctx, assetID, asset, user)
 }
 
 // CanEditAssetSilent reports owner-or-admin-or-editor access to an asset. A
@@ -537,7 +550,7 @@ func (c *Checker) CanViewPrompt(ctx context.Context, user *User, pr *prompt.Prom
 	if pr.Scope != prompt.ScopePersonal {
 		return true
 	}
-	if c.IsAdmin(user) || (pr.OwnerEmail != "" && strings.EqualFold(pr.OwnerEmail, user.Email)) {
+	if c.IsAdmin(user) || pr.OwnedBy(user.Email) {
 		return true
 	}
 	refs, err := c.cfg.Shares.ListSharedPromptsWithUser(ctx, user.UserID, user.Email)
@@ -559,7 +572,7 @@ func (c *Checker) OwnsPersonalPrompt(ctx context.Context, promptID string, user 
 	}
 	pr, err := c.cfg.Prompts.GetByID(ctx, promptID)
 	return err == nil && pr != nil && pr.Scope == prompt.ScopePersonal &&
-		pr.OwnerEmail != "" && strings.EqualFold(pr.OwnerEmail, user.Email)
+		pr.OwnedBy(user.Email)
 }
 
 // OwnedAssetIDs filters ids down to the live assets the user owns.

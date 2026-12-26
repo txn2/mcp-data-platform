@@ -72,8 +72,8 @@ function useAdding({ kind, items, onClose, onNavigate }: Props) {
   const chosen = new Set(shown.filter((p) => asked.get(p.id) ?? now.has(p.id)).map((p) => p.id));
   const choices: TreeChoice[] = choicesOf(shown).map((c) => ({
     ...c,
-    reason: viewed.has(c.id) ? "Only the project’s team can take it out" : undefined,
-    note: part.has(c.id) && !chosen.has(c.id) ? `${has(c.id)} of ${items.length} already in it` : now.has(c.id) && chosen.has(c.id) ? "Already in it" : undefined,
+    reason: viewed.has(c.id) ? "Only the project team can remove it" : undefined,
+    note: part.has(c.id) && !chosen.has(c.id) ? `${has(c.id)} of ${items.length} already added` : now.has(c.id) && chosen.has(c.id) ? "Already added" : undefined,
     error: save.errors[c.id],
   }));
   const changes = changesOf(asked, now);
@@ -161,10 +161,10 @@ export function AddToProjectDialog(props: Props) {
       <ConfirmDialog
         open={views.asking}
         onOpenChange={views.setAsking}
-        title="Leave without creating it?"
+        title="Discard the new project?"
         description={`The name “${form.typed}” will be lost.`}
-        confirmLabel="Leave"
-        cancelLabel="Keep writing"
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
         onConfirm={views.dropName}
       />
       {sharing && <ShareDialog open onOpenChange={setSharing} target={{ type: "asset", id: items[0]!.id }} />}
@@ -175,23 +175,23 @@ export function AddToProjectDialog(props: Props) {
 const sayItems = (kind: ProjectKind, items: Linkable[]) => (items.length === 1 ? items[0]!.name : plural(items.length, NOUNS[kind] ?? "item"));
 
 const nameLost = (name: string): SheetQuestion | null =>
-  name ? { title: "Leave without creating it?", text: `The name “${name}” will be lost.`, leave: "Leave", stay: "Keep writing" } : null;
+  name ? { title: "Discard the new project?", text: `The name “${name}” will be lost.`, leave: "Discard", stay: "Keep editing" } : null;
 
 function changesLost(changes: Change[], saved: number, made: string): SheetQuestion | null {
   if (changes.length === 0) return null;
-  const kept = saved ? `${plural(saved, "change is", "changes are")} already saved. The others you ticked or cleared` : "The projects you ticked or cleared";
-  return { title: "Leave without saving?", text: `${kept} will stay as they were.${made && ` The new project ${made} is kept, with nothing in it.`}`, leave: "Leave", stay: "Stay here" };
+  const kept = saved ? `${plural(saved, "change is", "changes are")} already saved. Your other changes` : "Your other changes";
+  return { title: "Close without saving?", text: `${kept} will be discarded.${made && ` The new project ${made} is kept.`}`, leave: "Discard", stay: "Keep editing" };
 }
 
 function List({ adding, views }: { adding: Adding; views: ReturnType<typeof useViews> }) {
   const { choices, chosen, part, now, save } = adding;
   const { text, setText, toNew } = views;
-  if (adding.failed) return <NotLoaded what="Your projects" still="Nothing was changed." onRetry={adding.retry} />;
+  if (adding.failed) return <NotLoaded what="Your projects" onRetry={adding.retry} />;
   if (adding.loading) return <div role="status" aria-label="Loading your projects"><LoadingRows /></div>;
   if (choices.length === 0) {
     return (
-      <Say icon={FolderKanban} title="You are not in any project yet" actions={<Button type="button" onClick={toNew}><Plus aria-hidden />Create a project</Button>}>
-        A project keeps everything about one piece of work together: files, pages, people and what is left to do.
+      <Say icon={FolderKanban} title="No projects yet" actions={<Button type="button" onClick={toNew}><Plus aria-hidden />Create a project</Button>}>
+        A project is a shared space for a team, with work items, pages, files and other items.
       </Say>
     );
   }
@@ -206,11 +206,11 @@ function List({ adding, views }: { adding: Adding; views: ReturnType<typeof useV
         items={choices}
         chosen={chosen}
         part={part}
-        first={{ title: now.size ? "Already in, and used recently" : "Used recently", ids: first }}
+        first={{ title: now.size ? "Added and recently used" : "Recently used", ids: first }}
         disabled={save.run !== null}
         onChange={adding.ask}
         text={text}
-        whenNone={<><b className="wrap-anywhere">No project matches “{text.trim()}”.</b><Button type="button" variant="outline" wrap onClick={toNew}><Plus aria-hidden />Create “{text.trim().slice(0, 60)}”</Button></>}
+        whenNone={<><b className="wrap-anywhere">No projects match “{text.trim()}”.</b><Button type="button" variant="outline" wrap onClick={toNew}><Plus aria-hidden />Create “{text.trim().slice(0, 60)}”</Button></>}
       />
     </Choosing>
   );
@@ -238,14 +238,14 @@ function HowItWent({ save }: { save: Adding["save"] }) {
     return (
       <div className="grid gap-1.5">
         <span role="status">Saving {run.at} of {run.total}</span>
-        <ProgressBar share={((run.at - 1) / run.total) * 100} label="How far it is" />
+        <ProgressBar share={((run.at - 1) / run.total) * 100} label="Progress" />
       </div>
     );
   }
   return (
     <>
-      {bad > 0 && <Note tone="error">{saved(ended.saved) && `${saved(ended.saved)}. `}{bad === 1 ? "One did not work. The reason is under its name." : `${bad} did not work. The reason is under each name.`}</Note>}
-      {ended.stopped && <Note>Stopped. {saved(ended.saved) ? `${saved(ended.saved)} before that. ` : ""}The rest were not changed. Press the button below to go on.</Note>}
+      {bad > 0 && <Note tone="error">{saved(ended.saved) && `${saved(ended.saved)}. `}{bad === 1 ? "One change failed. See the reason below its name." : `${bad} changes failed. See the reason below each name.`}</Note>}
+      {ended.stopped && <Note>Stopped. {saved(ended.saved) ? `${saved(ended.saved)} before that. ` : ""}The remaining projects were not changed.</Note>}
     </>
   );
 }
@@ -277,8 +277,8 @@ function Access({ many, onShare }: { many: boolean; onShare?: () => void }) {
     <p className="flex min-w-0 items-start gap-2 text-xs text-soft-foreground">
       <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       <span className="min-w-0">
-        {many ? "They stay where they are. People in a project see one only if they can already open it." : "It stays where it is. People in a project see it only if they can already open it."}
-        {onShare && <> <Button type="button" variant="link" className="h-auto min-w-11 px-0 text-xs max-md:min-h-11" onClick={onShare}>Share it</Button></>}
+        {many ? "Adding items to a project does not change who has access to them." : "Adding an item to a project does not change who has access to it."}
+        {onShare && <> <Button type="button" variant="link" className="h-auto min-w-11 px-0 text-xs max-md:min-h-11" onClick={onShare}>Share</Button></>}
       </span>
     </p>
   );
@@ -288,7 +288,7 @@ function NewButtons({ form, onCancel }: { form: ReturnType<typeof useNewProject>
   return (
     <>
       <Button type="button" variant="outline" disabled={form.busy} onClick={onCancel}>Cancel</Button>
-      <Button type="submit" busy={form.busy && "Creating…"} disabled={!form.ready}>Create and choose</Button>
+      <Button type="submit" busy={form.busy && "Creating…"} disabled={!form.ready}>Create and select</Button>
     </>
   );
 }

@@ -5,17 +5,17 @@ import { MINUTE, sayTime } from "../section/say";
 // (#3515). Some of it is judged for each source, some for each server.
 
 export const SOURCE_LEVELS = [
-  { id: "unauthorized_percent", label: "Refused as not signed in", short: "refused requests", help: "The share of requests with a wrong or missing signature, in 15 minutes, from 20 requests on. An attack, or a secret that changed.", unit: "%", max: 100, decimals: true },
-  { id: "ack_p99_ms", label: "Slow answers", short: "slow answers", help: "The slowest 1 in 100 answers in 5 minutes. A sender may give up and send again.", unit: "ms", max: 600_000 },
-  { id: "compaction_overdue_minutes", label: "Files packed late", short: "files packed late", help: "Events are packed into files at regular times. This is how late the oldest file is. The events are safe and can be queried, but queries are slower. If packing fails, people get a warning even without a level.", unit: "minutes", max: 10_080 },
+  { id: "unauthorized_percent", label: "Rejected signatures", short: "rejected signatures", help: "Share of requests with a wrong or missing signature in 15 minutes, starting at 20 requests. Possible causes are an attack or a changed secret.", unit: "%", max: 100, decimals: true },
+  { id: "ack_p99_ms", label: "Slow responses", short: "slow responses", help: "The slowest 1% of responses in 5 minutes. If a response takes too long, the sender may retry.", unit: "ms", max: 600_000 },
+  { id: "compaction_overdue_minutes", label: "Delayed file packing", short: "delayed file packing", help: "How late the oldest events are packed into files. The events are safe and can be queried, but queries are slower. A failed packing always sends a warning, even without a threshold.", unit: "minutes", max: 10_080 },
 ] as const satisfies readonly LevelSpec[];
 export type SourceLevel = (typeof SOURCE_LEVELS)[number]["id"];
 
 export const SERVER_LEVELS = [
-  { id: "spool_fill_percent", label: "Buffer that is used", short: "buffer that is used", help: "Of the room that the server may use for waiting events.", unit: "%", max: 100 },
-  { id: "spool_age_percent", label: "Longest wait", short: "longest wait", help: "How long the oldest event has waited, as a share of the longest time allowed.", unit: "%", max: 100 },
-  { id: "drain_failures", label: "Failed attempts in a row", short: "failed attempts in a row", help: "Moving the events to the file storage failed this many times, one after the other.", unit: "attempts", max: 10_000 },
-  { id: "spool_volume_free_percent", label: "Free room on the disk", short: "free room on the disk", help: "Of the whole disk that the buffer is on.", unit: "%", max: 100, low: true },
+  { id: "spool_fill_percent", label: "Buffer used", short: "buffer used", help: "Share of the space reserved for waiting events.", unit: "%", max: 100 },
+  { id: "spool_age_percent", label: "Longest wait in the buffer", short: "longest wait in the buffer", help: "How long the oldest event has waited, as a share of the maximum waiting time.", unit: "%", max: 100 },
+  { id: "drain_failures", label: "Consecutive failures", short: "consecutive failures", help: "How often in a row events could not be moved to file storage.", unit: "attempts", max: 10_000 },
+  { id: "spool_volume_free_percent", label: "Free disk space", short: "free disk space", help: "Share of the disk that holds the buffer.", unit: "%", max: 100, low: true },
 ] as const satisfies readonly LevelSpec[];
 export type ServerLevel = (typeof SERVER_LEVELS)[number]["id"];
 
@@ -47,5 +47,5 @@ export function writeOwn({ quiet, own, kept }: OwnLevels): SourceRules {
 /** "Told after 2 hours without an event. Refused as not signed in: warn at 20%, critical at 40%" */
 export function sayOwn({ quiet, own }: OwnLevels): string {
   const said = SOURCE_LEVELS.flatMap((l) => (own[l.id] ? [`${l.label}: ${sayLevel(own[l.id]!, l.unit)}`] : []));
-  return [...(quiet === null ? [] : [`Told after ${sayTime(quiet)} without an event`]), ...said].join(". ");
+  return [...(quiet === null ? [] : [`Alert after ${sayTime(quiet)} without events`]), ...said].join(". ");
 }

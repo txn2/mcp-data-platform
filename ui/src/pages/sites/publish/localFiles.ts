@@ -29,7 +29,7 @@ export function topFolder(paths: string[]): string {
 
 async function unpacked(zip: File, unzip: Unzip): Promise<{ path: string; file: Blob }[]> {
   const entries = await unzip(new Uint8Array(await zip.arrayBuffer())).catch(() => {
-    throw new Error("This .zip file could not be opened. It may be damaged, or it needs a password.");
+    throw new Error("This .zip file could not be opened. It may be damaged or password-protected.");
   });
   return Object.entries(entries).filter(([path]) => !path.endsWith("/")).map(([path, data]) => ({ path, file: new Blob([data as BlobPart]) }));
 }
@@ -67,6 +67,6 @@ export async function readPicked(picked: Picked[], limits?: Limits, unzip: Unzip
   if (!first) throw new Error(zip ? "This .zip file is empty." : "This folder is empty.");
   const top = topFolder(all.map((f) => f.path));
   const files = all.map((f) => ({ ...f, path: f.path.slice(top.length) }));
-  const folder = top.slice(0, -1) || (all.length === 1 ? first.path : "Files you chose");
+  const folder = top.slice(0, -1) || (all.length === 1 ? first.path : "Selected files");
   return { name: zip?.name ?? folder, zip: zip !== undefined, files: tooMuch(files, limits) ? unsigned(files) : await signed(files) };
 }

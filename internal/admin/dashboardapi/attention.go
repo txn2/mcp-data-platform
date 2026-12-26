@@ -49,7 +49,7 @@ type Attention struct {
 	At *time.Time `json:"at,omitempty"`
 	// Reason is the most frequent one, as in the delivery history.
 	Reason     string `json:"reason,omitempty" example:"no_answer"`
-	ReasonName string `json:"reason_name,omitempty" example:"The mail server does not answer"`
+	ReasonName string `json:"reason_name,omitempty" example:"The mail server did not respond"`
 	// Others is how many further copies run.
 	Others int `json:"others,omitempty" example:"2"`
 	// MailServer tells why no mail server is in use: off when an administrator
@@ -105,7 +105,7 @@ func (c *Config) attention(w http.ResponseWriter, r *http.Request) {
 	if c.last.out == nil || now.Sub(c.last.out.CheckedAt) >= stands || r.URL.Query().Get("fresh") == "true" {
 		out, err := c.check(r, now)
 		if err != nil {
-			listanswer.Failed(w, r, "what needs attention", err)
+			listanswer.Failed(w, r, "the current problems", err)
 			return
 		}
 		c.last.out = out

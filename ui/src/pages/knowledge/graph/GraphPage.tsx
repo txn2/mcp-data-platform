@@ -1,161 +1,138 @@
-import type { ReactNode } from "react";
-import { Link2, Plus, SearchX, Tag, Waypoints, type LucideIcon } from "lucide-react";
+import { useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, Plus, SearchX, Waypoints } from "lucide-react";
 
-import { PageHeader } from "@/components/patterns/PageHeader";
+import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Diagram, type DiagramProps } from "@/components/ui/diagram";
-import { NotLoaded, Note, Say } from "@/components/ui/say";
+import { Picker } from "@/components/ui/picker";
+import { Loading, NotLoaded, Say } from "@/components/ui/say";
+import { Skeleton } from "@/components/ui/skeleton";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
-import { copyLink } from "@/lib/copyLink";
-import { inBase } from "@/lib/inApp";
-import { plural } from "@/lib/values";
-import { NEW_PAGE, PAGES_PATH } from "../pages/address";
+import { cn } from "@/lib/utils";
+import { sayNumber } from "@/lib/values";
+import { NEW_PAGE } from "../pages/address";
 import { KnowledgeFrame, type KnowledgePageProps, type Navigate } from "../parts/KnowledgeFrame";
-import { KINDS, OTHER } from "../parts/refKinds";
-import { pathOf } from "../parts/targets";
-import { viewPath } from "./address";
-import { narrowed, saySteps } from "./drawn";
-import { GraphControls } from "./GraphControls";
-import { GraphFacts, Reaches } from "./GraphFacts";
+import { NOTHING, viewPath, type ViewName } from "./address";
+import { GraphCanvas } from "./GraphCanvas";
+import { GraphPanel, isPicked } from "./GraphPanel";
+import { GraphTable } from "./GraphTable";
+import { networkSource } from "./itemSource";
+import { wordsOf } from "./kinds";
+import { Mark } from "./Mark";
+import { countKinds } from "./network";
 import { useGraph, type Graph } from "./useGraph";
+import { useRest } from "./useRest";
 
-const WORDS: DiagramProps["words"] = { from: "What refers to it", to: "What it refers to", start: "Nothing refers to it.", end: "It refers to nothing." };
-const LINES = "An arrow points to what an item refers to, reads or makes.";
+const VIEWS: { value: ViewName; label: string }[] = [{ value: "network", label: "Network" }, { value: "type", label: "By type" }, { value: "table", label: "Table" }];
+const STEPS = ["1", "2", "3"].map((value) => ({ value, label: value === "1" ? "Direct links" : `${value} steps` }));
 
-const Instead = ({ children, ...say }: { icon: LucideIcon; title: string; actions?: ReactNode; children?: ReactNode }) => <Card className="px-5 py-0"><Say {...say}>{children}</Say></Card>;
+// From one edge of the page to the other, whatever the page leaves free there.
+const EDGES = "-mx-3 sm:-mx-6";
+const BAR = `${EDGES} grid gap-1.5 border-b px-3 pb-2.5 sm:px-6`;
+const TOOLS = "flex flex-wrap items-center gap-2 md:gap-3";
+const FIND = "min-w-40 max-w-70 max-md:max-w-none";
 
-const named = (name: string | undefined, instead: string) => (name ? `“${name}”` : instead);
-
-/** Nothing leads from the one to the other, as far as was looked. */
-function NotConnected({ graph: { middle, end, data, go } }: { graph: Graph }) {
-  const [title, text] = data?.cut
-    ? ["No way was found between these two", "The search stopped after ten steps, so they may be connected further away."]
-    : ["These two are not connected", `Nothing leads from ${named(middle?.name, "the first")} to ${named(end?.name, "the second")}, through any number of steps.`];
+/** The types, each of which can be hidden. */
+function Types({ graph: { net, view, act } }: { graph: Graph }) {
+  const kinds = useMemo(() => countKinds(net.items), [net]);
   return (
-    <Instead icon={Waypoints} title={title} actions={<Button type="button" onClick={() => go({ show: "around", to: "" })}>Show what is around the first</Button>}>
-      {text} Connections through items you cannot open are not shown.
-    </Instead>
+    <div role="group" aria-label="Types shown" className="-mx-1.5 flex max-md:overflow-x-auto md:flex-wrap">
+      {kinds.map(({ kind, count }) => {
+        const off = view.off.includes(kind);
+        const { many } = wordsOf(kind);
+        return (
+          <Button key={kind} type="button" variant="ghost" aria-pressed={!off} title={`${off ? "Show" : "Hide"} ${many.toLowerCase()}`} className={cn("px-1.5 font-normal", off && "text-muted-foreground line-through")} onClick={() => act.toggle(kind)}>
+            <Mark kind={kind} />{many}<span className="text-xs text-muted-foreground">{sayNumber(count)}</span>
+          </Button>
+        );
+      })}
+    </div>
   );
 }
 
-/** Why there is no drawing of a way. */
-function noWay(graph: Graph): ReactNode {
-  const { view, middle, found } = graph;
-  if (!view.around) return <Instead icon={Waypoints} title="Where should the way start?">Choose an item above to see how the two are connected.</Instead>;
-  if (!view.to) return <Instead icon={Waypoints} title={`Where should the way from ${named(middle?.name, "here")} lead?`}>Choose a second item above to see how the two are connected.</Instead>;
-  if (view.around === view.to) return <Instead icon={Waypoints} title="Both ends are the same">Choose something else for one of them.</Instead>;
-  return found === false && <NotConnected graph={graph} />;
-}
-
-/** The kinds that would be seen here are switched off. */
-function KindsOff({ graph: { view, data, facts, go } }: { graph: Graph }) {
-  const hidden = narrowed(data!, view.only).length - facts.nodes.length;
-  const kinds = view.off.map((k) => (KINDS[k] ?? OTHER).many).join(", ");
-  return <Instead icon={Waypoints} title="The kinds you would see here are off" actions={<Button type="button" onClick={() => go({ off: [] })}>Show all kinds</Button>}>{kinds} are switched off. {plural(hidden, "item is", "items are")} hidden by this choice.</Instead>;
-}
-
-function Nothing({ graph, writes, onNavigate }: { graph: Graph; writes: boolean; onNavigate: Navigate }) {
-  const { view, data, go } = graph;
-  if (data!.nodes.length === 0 && !view.tag) {
-    return (
-      <Instead icon={Waypoints} title="There is nothing to connect yet" actions={writes && <Button type="button" onClick={() => onNavigate(NEW_PAGE)}><Plus aria-hidden />Write the first page</Button>}>
-        {writes ? "Write the first page. Link to a table, an asset or another page in its text, and a line appears here." : "When a page links to a table, an asset or another page in its text, a line appears here."}
-      </Instead>
-    );
-  }
-  if (data!.nodes.length === 0) return <Instead icon={Tag} title={`Nothing has the tag “${view.tag}”`} actions={<Button type="button" onClick={() => go({ tag: "" })}>Show all tags</Button>} />;
-  if (view.only && narrowed(data!, view.only).length === 0) return <Instead icon={Waypoints} title={view.only === "deleted" ? "Nothing here was deleted" : "Everything here is connected with something"} actions={<Button type="button" onClick={() => go({ only: "" })}>Show everything</Button>} />;
-  return <KindsOff graph={graph} />;
-}
-
-/** What stands in the place of the drawing, or null where there is one. */
-function insteadOf(graph: Graph, writes: boolean, onNavigate: Navigate): ReactNode {
-  const { view, load, data, facts } = graph;
-  if (view.show === "around" && !view.around) return <Instead icon={Waypoints} title="Choose something to start with">The selected item is in the middle. Items that link to it are on the left. Items it links to are on the right.</Instead>;
-  if (view.show === "way") {
-    const none = noWay(graph);
-    if (none) return none;
-  }
-  if (load === "gone") return <Instead icon={SearchX} title="This item is not here" actions={<Button type="button" onClick={() => graph.go({ show: "all", around: "", to: "" })}>Show everything</Button>}>It was deleted, or you do not have access to it. Choose another one above.</Instead>;
-  if (load === "failed") return <Card className="px-5 py-0"><NotLoaded what="The graph" still="The pages themselves are right." onRetry={graph.again} /></Card>;
-  if (data && facts.nodes.length === 0) return <Nothing graph={graph} writes={writes} onNavigate={onNavigate} />;
-  return null;
-}
-
-const ONLY = { alone: "Not connected to anything", deleted: "Deleted items and the items that still link to them" };
-
-function titleOf({ view, data, facts, middle }: Graph): string {
-  if (view.show === "way") return "Shortest path";
-  // While the next answer is on its way, the name stays with what is drawn.
-  if (view.show === "around") return `Around ${named((data?.nodes.find((n) => n.step === 0) ?? middle)?.name, "this item")}`;
-  if (view.only && facts.nodes.length) return ONLY[view.only];
-  return view.tag ? `Everything with the tag “${view.tag}”` : "Everything";
-}
-
-function Steps({ answer }: { answer: NonNullable<Graph["data"]> }) {
-  const steps = saySteps(answer);
+function Bar({ graph }: { graph: Graph }) {
+  const { net, view, act } = graph;
+  const source = useMemo(() => ({ ...networkSource(net), placeholder: "Search items" }), [net]);
+  const show = (next: ViewName) => act.go({ view: next, ...(next !== "network" && { around: "", steps: 1 }) });
   return (
-    <Card className="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-3.5">
-      <h3 className="font-semibold">{steps.length === 1 ? "They are connected directly" : `${plural(steps.length, "step")}, shortest path`}</h3>
-      <ol className="list-decimal pl-5 wrap-anywhere">{steps.map((s) => <li key={s}>{s}</li>)}</ol>
-    </Card>
-  );
-}
-
-/** More is there than is drawn, or than this reader may see. */
-function Left({ graph: { view, data, middle } }: { graph: Graph }) {
-  if (view.show === "way" || !data) return null;
-  return (
-    <>
-      {data.cut && <Note title="Not everything is drawn.">{view.show === "all" ? "This shows 1,500 items. Choose a tag to see all that belongs to it, or put one item in the middle." : "There are more than 1,500 items within these steps. Choose fewer steps to see all of them."}</Note>}
-      {view.show === "around" && middle && middle.hidden > 0 && <p className="text-muted-foreground">{plural(middle.hidden, "more item is", "more items are")} connected with “{middle.name}”. You do not have access to {middle.hidden === 1 ? "it, so it is" : "them, so they are"} not shown.</p>}
-    </>
-  );
-}
-
-function Drawing({ graph, writes, onNavigate }: { graph: Graph; writes: boolean; onNavigate: Navigate }) {
-  const { view, data, facts, heads, load, nodeOf, center, go } = graph;
-  const isMiddle = (ref: string) => view.show === "around" && ref === view.around;
-  return (
-    <>
-      {view.show === "way" && data && <Steps answer={data} />}
-      <Diagram
-        title={titleOf(graph)}
-        data={facts}
-        heads={heads}
-        words={WORDS}
-        lines={LINES}
-        none="Nothing to show."
-        loading={load === "loading"}
-        start={view.item || undefined}
-        onChoose={graph.pick}
-        canOpen={(n) => nodeOf(n.id)?.state !== "deleted" && pathOf(n.id) !== null}
-        onOpen={(n) => onNavigate(pathOf(n.id)!)}
-        facts={(n) => { const node = nodeOf(n.id); return node && <GraphFacts node={node} writes={writes} />; }}
-        reaches={(n) => <Reaches reference={n.id} />}
-        actions={(n) => <>
-          {!isMiddle(n.id) && <Button type="button" variant="outline" onClick={() => center({ ref: n.id, name: n.name })}>Put it in the middle</Button>}
-          {!n.change && <Button type="button" variant="outline" onClick={() => go({ show: "way", around: n.id, to: "", off: [], only: "" })}>Find the way from here…</Button>}
-        </>}
-      />
-    </>
-  );
-}
-
-/** How pages, tables, assets and automations belong together (#3335). */
-export function GraphPage({ currentPath, onNavigate }: KnowledgePageProps) {
-  const graph = useGraph({ currentPath, onNavigate });
-  const writes = usePortalAccess().knowledge === "write";
-  const { view } = graph;
-  return (
-    <KnowledgeFrame tab="pages" onNavigate={onNavigate}>
-      <PageHeader within crumbs={[{ label: "List of pages", onOpen: () => onNavigate(PAGES_PATH) }]} title="How it is connected" actions={<Button type="button" variant="outline" onClick={() => copyLink(inBase(viewPath(view)))}><Link2 aria-hidden />Copy link to this view</Button>} />
-      <GraphControls graph={graph} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-busy={graph.old || undefined}>
-        <Left graph={graph} />
-        {insteadOf(graph, writes, onNavigate) ?? <Drawing graph={graph} writes={writes} onNavigate={onNavigate} />}
+    <div className={BAR}>
+      <div className={TOOLS}>
+        <SegmentedControl label="View" value={view.view} onChange={show} options={VIEWS} />
+        <Picker label="Search items" className={FIND} source={source} value={[]} onChange={([ref]) => { if (ref) act.pick(net.at.get(ref)!); }} />
+        <Button type="button" variant="outline" onClick={() => act.connect("", "")}>Find a connection</Button>
       </div>
+      <Types graph={graph} />
+    </div>
+  );
+}
+
+/** Over the drawing of one item: how far from it, and the way back. */
+function Around({ graph: { view, act } }: { graph: Graph }) {
+  return (
+    <div className="absolute top-3 left-3.5 flex flex-wrap gap-2.5">
+      <Button type="button" variant="outline" onClick={() => act.go({ around: "", steps: 1 })}><ArrowLeft aria-hidden />Full graph</Button>
+      <SegmentedControl label="Links shown" value={String(view.steps)} onChange={(steps) => act.go({ steps: Number(steps) }, true)} options={STEPS} />
+    </div>
+  );
+}
+
+function Stage({ graph }: { graph: Graph }) {
+  const { net, view, center, act } = graph;
+  if (net.items.every((i) => view.off.includes(i.kind))) return <Say className="px-6" icon={Waypoints} title="All types are hidden" actions={<Button type="button" onClick={() => act.go({ off: [] }, true)}>Show all types</Button>}>Select a type above to show its items.</Say>;
+  if (view.view === "table") return <GraphTable graph={graph} />;
+  return <GraphCanvas graph={graph}>{center >= 0 && <Around graph={graph} />}</GraphCanvas>;
+}
+
+/** On a phone, how much of what is under the drawing can be seen before it is scrolled. */
+const PEEK = 56;
+const SPLIT = `${EDGES} -mt-4 -mb-3 grid grid-cols-[minmax(0,1fr)] sm:-mb-6 lg:h-(--rest) lg:grid-cols-[minmax(0,1fr)_20.5rem]`;
+
+/** The drawing with its details beside it, or on a narrow screen under it, in the rest of the page. */
+function Split({ stage, details, picked }: { stage: ReactNode; details: ReactNode; picked: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const style = { "--rest": `${useRest(box)}px`, "--peek": `${PEEK}px` } as CSSProperties;
+  return (
+    <div ref={box} style={style} className={cn(SPLIT, picked ? "max-lg:h-(--rest) max-lg:grid-rows-[minmax(0,1fr)_auto]" : "max-lg:grid-rows-[calc(var(--rest)-var(--peek))_auto]")}>
+      <div className="relative min-h-0 overflow-hidden">{stage}</div>
+      <aside aria-label="Details" className={cn("border-t bg-card p-4 lg:overflow-y-auto lg:border-t-0 lg:border-l", picked && "max-lg:max-h-[calc(var(--rest)*0.46)] max-lg:overflow-y-auto")}>{details}</aside>
+    </div>
+  );
+}
+
+const LINES = ["w-52", "w-32", "w-44", "w-36", "w-40", "w-28"];
+
+/** The shape of the page while the network is loaded. */
+function Shape() {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div className={BAR}>
+        <div className={TOOLS}><Skeleton className="h-control w-50" /><Skeleton className={cn("h-field flex-1", FIND)} /><Skeleton className="h-control w-34" /></div>
+        <div className="flex h-control items-center gap-5 overflow-hidden">{["w-36", "w-20", "w-24", "w-28", "w-20"].map((w, i) => <Skeleton key={i} className={cn("h-2.5 shrink-0", w)} />)}</div>
+      </div>
+      <Split picked={false} stage={null} details={<div className="grid gap-5"><Skeleton className="h-3.5 w-40" />{LINES.map((w) => <Skeleton key={w} className={cn("h-2.5", w)} />)}</div>} />
+    </div>
+  );
+}
+
+/** Why there is nothing to draw. */
+function Instead({ state, onNavigate }: { state: ReturnType<typeof useGraph>; onNavigate: Navigate }): ReactNode {
+  const writes = usePortalAccess().knowledge === "write";
+  if (state.failed) return <NotLoaded what="The graph" onRetry={state.again} />;
+  if (state.gone) return <Say icon={SearchX} title="This item is not in the graph" actions={<Button type="button" onClick={() => onNavigate(viewPath({ ...state.view, ...NOTHING }))}>Show full graph</Button>}>It has been deleted or you do not have access to it.</Say>;
+  if (!state.empty) return <Loading label="Loading the graph" onRestart={state.again}><Shape /></Loading>;
+  return (
+    <Say icon={Waypoints} title="No links yet" actions={writes && <Button type="button" onClick={() => onNavigate(NEW_PAGE)}><Plus aria-hidden />New page</Button>}>
+      The graph shows your pages, tables, assets and automations, and the links between them. Mention a table or an asset on a page, and both appear here.
+    </Say>
+  );
+}
+
+/** How the items of Knowledge are linked, all in one drawing (#3335, #3618). */
+export function GraphPage({ currentPath, onNavigate }: KnowledgePageProps) {
+  const { graph, ...state } = useGraph({ currentPath, onNavigate });
+  const drawn = graph && !state.gone && !state.empty;
+  return (
+    <KnowledgeFrame tab="graph" onNavigate={onNavigate}>
+      {drawn ? <><Bar graph={graph} /><Split picked={isPicked(graph)} stage={<Stage graph={graph} />} details={<GraphPanel graph={graph} onNavigate={onNavigate} />} /></> : <Instead state={state} onNavigate={onNavigate} />}
     </KnowledgeFrame>
   );
 }

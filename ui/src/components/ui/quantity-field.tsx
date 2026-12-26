@@ -62,7 +62,7 @@ export function NumberField(props: CountProps) {
   const show = plain ? String : showNumber;
   const read = (t: string) => { const n = parseNumber(t); return Number.isNaN(n) ? null : n; };
   const [text, setText, known] = useTyped(value, show, read);
-  const { id, message, control, leave } = useField({ ...field, blank: text.trim() === "", missing: `Type a number${example ? `, such as ${example}` : ""}.`, check: () => numberProblem(text, props, show) });
+  const { id, message, control, leave } = useField({ ...field, blank: text.trim() === "", missing: `Enter a number${example ? `, such as ${example}` : ""}.`, check: () => numberProblem(text, props, show) });
   const tidy = () => {
     const n = read(text);
     if (n !== null && parseNumber(show(n)) === n) setText(show(n));
@@ -121,7 +121,7 @@ function QuantityField({ value, onChange, min, max, example, empty, also, units,
     const why = max !== undefined && total > max ? ` ${text} ${unitName(unit, total / unit.size)} is too ${too}.` : ` Try ${say(min!)}.`;
     return `${field.label} can be ${sayLimits({ min, max }, say)}.${why}`;
   };
-  const { id, message, control, leave } = useField({ ...field, blank: text.trim() === "", missing: `Type ${too === "long" ? "how long" : "a size"}, such as ${eg}.`, check });
+  const { id, message, control, leave } = useField({ ...field, blank: text.trim() === "", missing: `Enter ${too === "long" ? "a duration" : "a size"}, such as ${eg}.`, check });
   const tidy = () => {
     const pasted = readQuantity(text, units);
     if (pasted !== null) {
@@ -132,7 +132,7 @@ function QuantityField({ value, onChange, min, max, example, empty, also, units,
   };
   const better = total !== null && !outside(total, { min, max }) && bestUnit(total, units).id !== unit.id;
   return (
-    <Field {...framed(field, empty)} id={id} message={message} note={better ? `That is ${say(total)}.` : undefined}>
+    <Field {...framed(field, empty)} id={id} message={message} note={better ? `Equals ${say(total)}.` : undefined}>
       <div className="flex min-w-0 items-center gap-2">
         <input
           {...control}

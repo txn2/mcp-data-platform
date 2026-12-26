@@ -16,22 +16,22 @@ const finding = (more: Partial<Finding>): Finding => ({ kind: "connections", lev
 
 describe("a finding in words", () => {
   it("says what holds a lock, and how long it lasts", () => {
-    expect(sayFinding(finding({ kind: "blocking", pid: 12, value: 130, blocked_by: [4, 5] }), calm())).toEqual({ title: "Process 12 has been waiting for 2 minutes", text: "Processes 4 and 5 hold a lock that it needs." });
+    expect(sayFinding(finding({ kind: "blocking", pid: 12, value: 130, blocked_by: [4, 5] }), calm())).toEqual({ title: "Process 12 has been blocked for 2 minutes", text: "Processes 4 and 5 hold a lock that it needs." });
     expect(sayFinding(finding({ kind: "blocking", pid: 12, value: 130, blocked_by: null }), calm()).text).toBe("Another process holds a lock that it needs.");
   });
 
   it("says the limit that it passed", () => {
-    expect(sayFinding(finding({ kind: "idle_in_transaction", value: 840, threshold: 300 }), calm()).text).toMatch(/Warning from 5 minutes on\.$/);
-    expect(sayFinding(finding({ level: "critical", threshold: 95 }), calm())).toMatchObject({ title: "23 of 100 connections are in use", text: expect.stringMatching(/Critical from 95% on\.$/) as string });
+    expect(sayFinding(finding({ kind: "idle_in_transaction", value: 840, threshold: 300 }), calm()).text).toMatch(/Warning limit: 5 minutes\.$/);
+    expect(sayFinding(finding({ level: "critical", threshold: 95 }), calm())).toMatchObject({ title: "23 of 100 connections are in use", text: expect.stringMatching(/Critical limit: 95%\.$/) as string });
   });
 
   it("leads to where it is solved", () => {
-    expect(sayFinding(finding({ kind: "drift", value: 1 }), calm())).toMatchObject({ title: "1 thing differs from the migrations", to: "migrations" });
-    expect(sayFinding(finding({ kind: "dead_tuples", value: 31.4, table: "public.sessions" }), calm())).toMatchObject({ title: "31% of the rows of sessions are dead", to: "maintenance" });
+    expect(sayFinding(finding({ kind: "drift", value: 1 }), calm())).toMatchObject({ title: "1 difference from the migrations", to: "migrations" });
+    expect(sayFinding(finding({ kind: "dead_tuples", value: 31.4, table: "public.sessions" }), calm())).toMatchObject({ title: "31% of the rows of sessions are dead rows", to: "maintenance" });
   });
 
   it("has a title for one that it does not know", () => {
-    expect(sayFinding(finding({ kind: "comets" as never }), calm()).title).toBe("Something was found that this page has no words for");
+    expect(sayFinding(finding({ kind: "comets" as never }), calm()).title).toBe("Unknown finding");
   });
 });
 
@@ -53,22 +53,22 @@ describe("what is fine", () => {
   it("names everything that was read and has no finding", () => expect(fineOf(calm())).toHaveLength(8));
   it("leaves out what has a finding, what could not be read and what was not compared", () => {
     const fine = fineOf({ ...calm(), findings: [finding({})], errors: [{ section: "tables", error: "refused" }], drift: null });
-    expect(fine).not.toContain("Enough connections are free");
-    expect(fine).not.toContain("No table has too many dead rows");
-    expect(fine).not.toContain("The structure is as in the migrations");
+    expect(fine).not.toContain("Enough free connections");
+    expect(fine).not.toContain("Dead rows are within the limits");
+    expect(fine).not.toContain("Database structure is as in the migrations");
     expect(fine).toHaveLength(5);
   });
   it("has a name for each part that was not read", () => {
-    expect(sectionName("tables")).toBe("The tables");
-    expect(sectionName("else")).toBe("A part of the database");
+    expect(sectionName("tables")).toBe("Tables");
+    expect(sectionName("else")).toBe("Part of the database");
   });
 });
 
 it("says the next limit of a number", () => {
   const pct = (n: number) => `${n}%`;
-  expect(sayLimit(20, { warning: 80, critical: 95 }, pct)).toBe("Warning from 80% on");
-  expect(sayLimit(85, { warning: 80, critical: 95 }, pct)).toBe("Critical from 95% on");
-  expect(sayLimit(85, { warning: 0, critical: 95 }, pct)).toBe("Critical from 95% on");
+  expect(sayLimit(20, { warning: 80, critical: 95 }, pct)).toBe("Warning at 80%");
+  expect(sayLimit(85, { warning: 80, critical: 95 }, pct)).toBe("Critical at 95%");
+  expect(sayLimit(85, { warning: 0, critical: 95 }, pct)).toBe("Critical at 95%");
   expect(sayLimit(85, { warning: 0, critical: 0 }, pct)).toBe("");
   expect(sayLimit(85, undefined, pct)).toBe("");
 });
@@ -84,7 +84,7 @@ describe("the last days", () => {
     expect(sayGrowth(5e9, [day("a", 4e9), day("b", 5e9)])).toMatch(/more than 1 day ago$/);
     expect(sayGrowth(3e9, [day("a", 4e9), day("b", 5e9)])).toMatch(/less than/);
     expect(sayGrowth(4e9, [day("a", 4e9), day("b", 5e9)])).toMatch(/^No change/);
-    expect(sayGrowth(4e9, [day("a", 4e9)])).toBe("Its growth is known after some days");
+    expect(sayGrowth(4e9, [day("a", 4e9)])).toBe("Growth is shown after a few days");
     expect(sayGrowth(4e9, undefined)).toBe("");
   });
 });

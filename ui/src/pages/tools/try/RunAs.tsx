@@ -9,14 +9,14 @@ import { personaRefused } from "./words";
 /** Whose rights the run has, and what that means for it. */
 export function RunAs({ tool, values, value, onChange }: { tool: ToolPage; values: Values; value: string | null; onChange: (persona: string | null) => void }) {
   const refused = personaRefused(tool, values);
-  const items = tool.access.map((a) => ({ id: a.persona, name: a.name, icon: IdCard, detail: a.may ? "May use this tool" : "May not use this tool" }));
+  const items = tool.access.map((a) => ({ id: a.persona, name: a.name, icon: IdCard, detail: a.may ? "Has access to this tool" : "No access to this tool" }));
   const name = items.find((i) => i.id === value)?.name ?? value;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 border-t pt-4">
       <PickOneField
         label="Run as"
         empty="Your own access"
-        help="Choose a persona to see what its people would get."
+        help="Choose a persona to see the result with its permissions."
         // A persona that was chosen before stays, so that it can be taken away.
         reason={value === null ? refused : undefined}
         error={value === null ? undefined : refused}
@@ -26,13 +26,13 @@ export function RunAs({ tool, values, value, onChange }: { tool: ToolPage; value
         onChange={(id) => onChange(id)}
       />
       {value !== null && !refused && (
-        <Note title={`This runs with the rights of ${name}, not yours.`}>
-          <p>It has the tools and connections of this persona, and none of your administrator rights. The call is recorded with your name and this persona.</p>
-          <p className="mt-2">Some things stay yours: your projects, assets and memories, your own sign-in at a connection, and your limit of calls.</p>
-          <p className="mt-2 font-medium">Not possible this way:</p>
+        <Note title={`The tool runs with the permissions of ${name}, not with yours.`}>
+          <p>It can use the tools and connections of this persona, without your administrator permissions. The call is recorded with your name and this persona.</p>
+          <p className="mt-2">Your projects, assets and memories, your personal sign-ins to connections and your call limit still apply.</p>
+          <p className="mt-2 font-medium">Not available in this mode:</p>
           <ul className="list-disc pl-5">
-            <li>Connections that pass on the sign-in of the person who calls.</li>
-            <li>Changing this portal through the platform’s own connection.</li>
+            <li>Connections that use the sign-in of the caller.</li>
+            <li>Changes to this portal through its built-in connection.</li>
             {tool.run_as.refused.length > 0 && <li>{tool.run_as.why}</li>}
           </ul>
         </Note>

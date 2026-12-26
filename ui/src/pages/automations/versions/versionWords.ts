@@ -10,9 +10,9 @@ const some = (list: string[] = []) => listed(list.map((n) => `“${n}”`));
 
 function sayForm({ new: fresh = [], changed = [], gone = [] }: SavedVersion["form"]): string[] {
   return [
-    fresh.length > 0 && `${some(fresh)} ${fresh.length === 1 ? "is" : "are"} asked now`,
-    changed.length > 0 && `${some(changed)} ${changed.length === 1 ? "is" : "are"} asked differently`,
-    gone.length > 0 && `${some(gone)} ${gone.length === 1 ? "is" : "are"} not asked any more`,
+    fresh.length > 0 && `${some(fresh)} ${fresh.length === 1 ? "is" : "are"} new`,
+    changed.length > 0 && `${some(changed)} ${changed.length === 1 ? "has" : "have"} changed`,
+    gone.length > 0 && `${some(gone)} ${gone.length === 1 ? "is" : "are"} removed`,
   ].filter((part) => part !== false);
 }
 

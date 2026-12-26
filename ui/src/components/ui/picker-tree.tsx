@@ -75,7 +75,7 @@ function Row({ item, path, text = "", name, alert = true, many, chosen, part, on
 
 function Fold({ item, open, onFold }: { item: TreeChoice; open: boolean; onFold: () => void }) {
   return (
-    <IconButton type="button" variant="ghost" size="icon-sm" className="shrink-0" label={`${open ? "Hide" : "Show"} what is in ${item.title}`} aria-expanded={open} onClick={onFold}>
+    <IconButton type="button" variant="ghost" size="icon-sm" className="shrink-0" label={`${open ? "Collapse" : "Expand"} ${item.title}`} aria-expanded={open} onClick={onFold}>
       <ChevronRight aria-hidden className={cn("motion-safe:transition-transform", open && "rotate-90")} />
     </IconButton>
   );
@@ -128,7 +128,7 @@ function Found({ items, text, whenNone, row }: { items: TreeChoice[]; text: stri
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
       {shown.map((x) => <Row key={x.id} {...row} item={x} text={text} path={pathText(items, x.id)} />)}
-      {total > shown.length && <p className="py-2 text-xs text-muted-foreground">Showing {shown.length} of {total}. Type more to narrow it down.</p>}
+      {total > shown.length && <p className="py-2 text-xs text-muted-foreground">Showing {shown.length} of {total}. Keep typing to narrow the results.</p>}
     </div>
   );
 }

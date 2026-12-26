@@ -60,8 +60,8 @@ afterEach(() => {
 describe("comparing an asset's versions", () => {
   it("shows only what changed between an older version and the current one, with the counts", async () => {
     show("text/html", [version(3), version(2), version(1)]);
-    expect(screen.getByRole("button", { name: "What changed in version 3" })).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("button", { name: "More for version 2" }), { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Changes in version 3" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions for version 2" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: /Compare with current/ }));
     expect(await screen.findByTestId("version-compare-stats")).toHaveTextContent("1 added, 1 removed");
     fireEvent.click(screen.getByRole("radio", { name: "Code" }));
@@ -74,9 +74,9 @@ describe("comparing an asset's versions", () => {
     show("text/html", [version(3), version(2), version(1)]);
     fireEvent.click(screen.getByRole("button", { name: "Compare" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Before: Version 2/ }));
-    const chooser = await screen.findByRole("dialog", { name: "Choose the version before" });
+    const chooser = await screen.findByRole("dialog", { name: "Select version: before" });
     const same = within(chooser).getByRole("button", { name: /^Version 3/ });
-    expect(same).toHaveTextContent("Already on the other side");
+    expect(same).toHaveTextContent("Already selected");
     fireEvent.click(same);
     expect(chooser).toBeInTheDocument();
     fireEvent.click(within(chooser).getByRole("button", { name: /^Version 1/ }));
@@ -89,8 +89,8 @@ describe("comparing an asset's versions", () => {
   it("says which version could not be read, and tries again", async () => {
     show("text/html", [version(8), version(2)]);
     fireEvent.click(screen.getByRole("button", { name: "Compare" }));
-    expect(await screen.findByText("Version 8 could not be read.")).toBeInTheDocument();
-    expect(screen.getByText("Version 2 is fine.")).toBeInTheDocument();
+    expect(await screen.findByText("Version 8 could not be loaded.")).toBeInTheDocument();
+    expect(screen.getByText("Version 2 can be opened.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
@@ -98,20 +98,20 @@ describe("comparing an asset's versions", () => {
     CONTENT[4] = CONTENT[3]!.replace("<ul>", '<ul class="wide">');
     CONTENT[5] = CONTENT[4];
     show("text/html", [version(5), version(4), version(3)]);
-    fireEvent.click(screen.getByRole("button", { name: "What changed in version 5" }));
-    expect(await screen.findByText("These two are the same")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Changes in version 5" }));
+    expect(await screen.findByText("No changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    fireEvent.click(screen.getByRole("button", { name: "What changed in version 4" }));
-    expect(await screen.findByText(/Only the design is different: 1 line was changed in the code/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "See the code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Changes in version 4" }));
+    expect(await screen.findByText(/Only the design changed: 1 line was changed in the code/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View code" }));
     expect(screen.getByTestId("version-compare-lines")).toHaveTextContent('<ul class="wide">');
   });
 
   it("says a version holding part of its content cannot be compared", () => {
     show("text/html", [version(3), version(2, { truncated: true, limit_applied: 100000, limit_unit: "rows" }), version(1)]);
-    expect(screen.getByTestId("version-incomplete-2")).toHaveTextContent("The export that made it stopped at its row limit of 100,000, so only part was kept. It can be opened but not compared.");
-    expect(screen.queryByRole("button", { name: "What changed in version 2" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "What changed in version 3" }));
+    expect(screen.getByTestId("version-incomplete-2")).toHaveTextContent("The export reached its row limit of 100,000. The version is incomplete. It can be opened but not compared.");
+    expect(screen.queryByRole("button", { name: "Changes in version 2" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Changes in version 3" }));
     expect(screen.getByRole("button", { name: /^Before: Version 1/ })).toBeInTheDocument();
   });
 

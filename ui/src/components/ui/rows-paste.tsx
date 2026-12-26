@@ -3,6 +3,7 @@ import * as React from "react";
 import { filled, textOf, type Row, type RowColumn } from "@/lib/rows";
 import { readLines, type PastedLine, type Splitter } from "@/lib/rowsPaste";
 import { cn } from "@/lib/utils";
+import { sayCount } from "@/lib/values";
 import { Button } from "./button";
 import { Note } from "./say";
 import { Sheet } from "./sheet";
@@ -41,7 +42,7 @@ function nowText({ state, old, row, given, why }: PastedLine, columns: RowColumn
 
 function Preview({ lines, columns }: { lines: PastedLine[]; columns: RowColumn[] }) {
   return (
-    <ul tabIndex={0} aria-label="What will happen" className="max-h-55 overflow-y-auto rounded-sm border outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
+    <ul tabIndex={0} aria-label="Preview" className="max-h-55 overflow-y-auto rounded-sm border outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
       {lines.slice(0, DRAWN).map((line, i) => (
         <li key={i} className="flex gap-2.5 border-t px-2.5 py-1.5 first:border-t-0">
           <span className={cn("w-17 shrink-0 text-xs font-semibold", STATES[line.state].tone)}>{STATES[line.state].word}</span>
@@ -51,7 +52,7 @@ function Preview({ lines, columns }: { lines: PastedLine[]; columns: RowColumn[]
           </span>
         </li>
       ))}
-      {lines.length > DRAWN && <li className="border-t px-2.5 py-1.5 text-xs text-muted-foreground">And {lines.length - DRAWN} more</li>}
+      {lines.length > DRAWN && <li className="border-t px-2.5 py-1.5 text-xs text-muted-foreground">And {sayCount(lines.length - DRAWN)} more</li>}
     </ul>
   );
 }
@@ -59,7 +60,7 @@ function Preview({ lines, columns }: { lines: PastedLine[]; columns: RowColumn[]
 const counted = (lines: PastedLine[], state: PastedLine["state"]) => lines.filter((l) => l.state === state).length;
 
 function sumUp(lines: PastedLine[]): string {
-  const words: [PastedLine["state"], string][] = [["new", "new"], ["change", "changed"], ["same", "already there"], ["no", "not added"]];
+  const words: [PastedLine["state"], string][] = [["new", "new"], ["change", "changed"], ["same", "already added"], ["no", "not added"]];
   return words.map(([state, word]) => ({ n: counted(lines, state), word })).filter(({ n }) => n > 0).map(({ n, word }) => `${n} ${word}`).join(", ") || "Nothing to add";
 }
 
@@ -70,8 +71,8 @@ function doWhat(added: number, changed: number): string {
 }
 
 function whyNot(over: number, max: number, n: number): string | undefined {
-  if (over > 0) return `The list holds up to ${max}.`;
-  return n === 0 ? "There is nothing to add yet." : undefined;
+  if (over > 0) return `The list can have up to ${max}.`;
+  return n === 0 ? "No values entered yet." : undefined;
 }
 
 export interface AddSeveralProps {
@@ -101,7 +102,7 @@ export function AddSeveral({ columns, rows, one, many, max = Infinity, split, he
       open
       title={`Add several ${many}`}
       dirty={Boolean(text.trim())}
-      question={{ title: "Close without adding these?", text: "The lines you typed are not kept.", leave: "Close", stay: "Keep typing" }}
+      question={{ title: "Discard these values?", text: "Your text will be lost.", leave: "Close", stay: "Keep editing" }}
       onClose={onClose}
       onSubmit={() => onAdd(lines)}
       footer={<>
@@ -109,9 +110,9 @@ export function AddSeveral({ columns, rows, one, many, max = Infinity, split, he
         <Button type="submit" reason={whyNot(over, max, added + changed)}>{doWhat(added, changed)}</Button>
       </>}
     >
-      <TextAreaField label={help ?? `One ${one} on each line`} required rows={6} value={text} onChange={setText} />
+      <TextAreaField label={help ?? `One ${one} per line`} required rows={6} value={text} onChange={setText} />
       {text.trim() ? <p role="status" className="font-semibold">{sumUp(lines)}</p> : <p className="text-muted-foreground">You can review the values before they are added.</p>}
-      {over > 0 && <Note tone="warn">The list holds up to {max}. Take {over} out to go on.</Note>}
+      {over > 0 && <Note tone="warn">The list can have up to {max}. Remove {over} to continue.</Note>}
       {lines.length > 0 && <Preview lines={lines} columns={columns} />}
     </Sheet>
   );

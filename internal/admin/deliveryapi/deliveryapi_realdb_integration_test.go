@@ -160,13 +160,13 @@ func TestDeliveryHistory_RealDB(t *testing.T) {
 	assert.Len(t, l.Reasons, 5)
 	assert.Len(t, l.Filters["why"], 5, "a message that waits has no reason")
 	first := l.Items[0]
-	assert.Equal(t, []any{"Failed", "The mail server does not answer", true, true, "sam@example.com"},
+	assert.Equal(t, []any{"Failed", "The mail server did not respond", true, true, "sam@example.com"},
 		[]any{statusNames[first.Status], first.ReasonName, first.HasAccount, first.CanResend, first.From})
 	assert.False(t, l.Items[1].HasAccount)
 	assert.Equal(t, 3, l.Items[2].Repeats)
 	assert.Equal(t, "Its channel was deleted.", l.Items[3].WhyNot)
 	assert.NotNil(t, l.Items[4].NextAt)
-	assert.Equal(t, "The person has no access any more.", l.Items[5].WhyNot)
+	assert.Equal(t, "The recipient no longer has access.", l.Items[5].WhyNot)
 
 	f.mail.set = &smtp.Settings{Enabled: true}
 	f.ask(http.MethodGet, "list", "", &l)
@@ -212,7 +212,7 @@ func TestSendingMessagesAgain_RealDB(t *testing.T) {
 	for _, s := range out.Skipped {
 		why[s.ID] = s.Reason
 	}
-	assert.Equal(t, map[string]string{gone: "Its channel was deleted.", off: "Its channel is turned off.", waits: "It did not fail.", "nine": goneMessage, "999999": goneMessage}, why)
+	assert.Equal(t, map[string]string{gone: "Its channel was deleted.", off: "Its channel is turned off.", waits: "The message did not fail.", "nine": goneMessage, "999999": goneMessage}, why)
 
 	require.Equal(t, http.StatusOK, f.ask(http.MethodPost, "resend", `{"reason":"no_answer"}`, &out))
 	assert.Equal(t, []int{4, 2}, []int{out.Requested, len(out.Applied)})
@@ -220,7 +220,7 @@ func TestSendingMessagesAgain_RealDB(t *testing.T) {
 	for _, s := range out.Skipped {
 		why[s.ID] = s.Reason
 	}
-	assert.Equal(t, map[string]string{deleted: "The message it is about was deleted.", answered: "The request it is about was decided since."}, why)
+	assert.Equal(t, map[string]string{deleted: "The original message was deleted.", answered: "The request was already decided."}, why)
 	require.Len(t, f.log.rows, 2)
 	last := f.log.rows[1]
 	assert.Equal(t, []any{"alex@example.com", resendTool, "no_answer", 2}, []any{last.UserEmail, last.ToolName, last.Parameters["reason"], last.Parameters["sent_again"]})

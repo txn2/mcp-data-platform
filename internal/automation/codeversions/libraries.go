@@ -397,7 +397,7 @@ func (a *api) take(w http.ResponseWriter, r *http.Request, au *automation) {
 		return
 	}
 	if use.version == body.Version {
-		httpjson.WriteError(w, http.StatusBadRequest, "The code uses this version already.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The code already uses this version.")
 		return
 	}
 	if !diff.Fits {

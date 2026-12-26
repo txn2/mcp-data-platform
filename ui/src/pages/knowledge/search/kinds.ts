@@ -14,23 +14,23 @@ export interface KindWords {
 }
 
 export const KIND: Record<FoundKind, KindWords> = {
-  page: { one: "Knowledge page", many: "Knowledge pages", about: "Pages your colleagues wrote about how your organization works", icon: BookOpen, source: "knowledge_pages" },
-  table: { one: "Table", many: "Tables", about: "Tables, with a description of each column", icon: Database, source: "catalog" },
+  page: { one: "Knowledge page", many: "Knowledge pages", about: "Pages about how your organization works", icon: BookOpen, source: "knowledge_pages" },
+  table: { one: "Table", many: "Tables", about: "Tables and their columns", icon: Database, source: "catalog" },
   term: { one: "Term", many: "Glossary and groups", about: "Definitions of business terms", icon: BookA, source: "governance" },
   tag: { one: "Tag or domain", many: "Tags and domains", about: "How tables are grouped", icon: Tag, source: "governance" },
-  insight: { one: "Insight", many: "Insights", about: "What someone found out", icon: Lightbulb, source: "insights" },
-  memory: { one: "Memory", many: "Memory", about: "Notes your assistant saved about you", icon: Sparkles, source: "memory" },
-  asset: { one: "Asset", many: "Assets", about: "Reports, dashboards, pages and files made here", icon: LayoutGrid, source: "assets" },
-  file: { one: "Resource", many: "Resources", about: "Files that people and assistants use as they are", icon: FileText, source: "resources" },
-  prompt: { one: "Prompt", many: "Prompts", about: "Questions worth asking again", icon: MessageSquareText, source: "prompts" },
+  insight: { one: "Insight", many: "Insights", about: "Facts about your data", icon: Lightbulb, source: "insights" },
+  memory: { one: "Memory", many: "Memory", about: "Notes your assistant saved", icon: Sparkles, source: "memory" },
+  asset: { one: "Asset", many: "Assets", about: "Reports, dashboards and pages", icon: LayoutGrid, source: "assets" },
+  file: { one: "Resource", many: "Resources", about: "Uploaded files", icon: FileText, source: "resources" },
+  prompt: { one: "Prompt", many: "Prompts", about: "Saved instructions for assistants", icon: MessageSquareText, source: "prompts" },
   automation: { one: "Automation", many: "Automations", about: "Scheduled and triggered jobs", icon: Zap, source: "scripts" },
-  call: { one: "Call", many: "Queries and API calls", about: "Queries and API calls that people ran before", icon: Terminal, source: "calls" },
-  session: { one: "Session", many: "Sessions", about: "Your past conversations with an assistant", icon: History, source: "sessions" },
+  call: { one: "Call", many: "Queries and API calls", about: "Past queries and API calls", icon: Terminal, source: "calls" },
+  session: { one: "Session", many: "Sessions", about: "Your past assistant sessions", icon: History, source: "sessions" },
   operation: { one: "API operation", many: "API operations", about: "Operations you can call in connected systems", icon: Waypoints, source: "endpoints" },
   connection: { one: "Connection", many: "Connections", about: "Connected databases, storage and services", icon: Plug, source: "connections" },
   attribute: { one: "Attribute", many: "Attributes", about: "Projects, clients, billing codes", icon: FolderKanban, source: "attributes" },
-  feedback: { one: "Feedback", many: "Feedback", about: "Questions and comments about what is made here", icon: MessageSquare, source: "feedback" },
-  work: { one: "Work item", many: "Work items", about: "What is to be done in the projects you are in", icon: ListChecks, source: "work" },
+  feedback: { one: "Feedback", many: "Feedback", about: "Questions and comments", icon: MessageSquare, source: "feedback" },
+  work: { one: "Work item", many: "Work items", about: "Tasks in your projects", icon: ListChecks, source: "work" },
 };
 
 /** A domain is not a tag, though both are found together. */

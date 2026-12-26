@@ -65,7 +65,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in AdminInput) (*prompt.P
 		Personas: []string{}, Tags: []string{}, Arguments: []prompt.Argument{},
 	}
 	if a.Email == "" {
-		return nil, refuse(http.StatusForbidden, "", "Sign in with an account that has an address to write a prompt.")
+		return nil, refuse(http.StatusForbidden, "", "Your account needs an email address to create prompts.")
 	}
 	if err := s.fill(ctx, a, pr, in); err != nil {
 		return nil, err
@@ -101,11 +101,11 @@ func (s *Service) Create(ctx context.Context, a Actor, in AdminInput) (*prompt.P
 func complete(pr *prompt.Prompt) error {
 	switch {
 	case strings.TrimSpace(pr.DisplayName) == "":
-		return refuse(http.StatusBadRequest, "display_name", "Type a name.")
+		return refuse(http.StatusBadRequest, "display_name", "Enter a name.")
 	case pr.Name == "":
-		return refuse(http.StatusBadRequest, "name", "Type a name for assistants.")
+		return refuse(http.StatusBadRequest, "name", "Enter a name for assistants.")
 	case strings.TrimSpace(pr.Content) == "":
-		return refuse(http.StatusBadRequest, "content", "Write what the assistant should do.")
+		return refuse(http.StatusBadRequest, "content", "Enter the prompt text.")
 	}
 	return nil
 }
@@ -171,12 +171,12 @@ func (s *Service) approveOwn(ctx context.Context, a Actor, id string, in AdminIn
 func (s *Service) edited(ctx context.Context, a Actor, before *prompt.Prompt, in AdminInput) (prompt.Prompt, error) {
 	after := *before
 	if len(in.Files) > 0 {
-		return after, refuse(http.StatusBadRequest, fieldFiles, "Attach files on the page of the prompt.")
+		return after, refuse(http.StatusBadRequest, fieldFiles, "Add files on the page of the prompt.")
 	}
 	if err := s.fill(ctx, a, &after, in); err != nil {
 		return after, err
 	}
-	if err := prompt.Within("What did you change?", in.Note, prompt.MaxNote); err != nil {
+	if err := prompt.Within("Describe your changes.", in.Note, prompt.MaxNote); err != nil {
 		return after, failed(err, "")
 	}
 	after.Note = strings.TrimSpace(in.Note)
@@ -245,7 +245,7 @@ func (s *Service) fill(ctx context.Context, a Actor, pr *prompt.Prompt, in Admin
 	pr.DisplayName, pr.Category = strings.TrimSpace(pr.DisplayName), strings.TrimSpace(pr.Category)
 	if in.Name != nil {
 		if err := prompt.ValidateName(pr.Name); err != nil {
-			return refuse(http.StatusBadRequest, "name", "Use small letters, numbers, - and _ only, up to 128, and start with a letter or a number.")
+			return refuse(http.StatusBadRequest, "name", "Use up to 128 lowercase letters, numbers, - and _. Start with a letter or number.")
 		}
 	}
 	if err := prompt.ValidateTags(pr.Tags); err != nil {
@@ -278,7 +278,7 @@ func (s *Service) fillPeople(ctx context.Context, pr *prompt.Prompt, in AdminInp
 	}
 	if in.Scope != nil {
 		if err := prompt.ValidateScope(*in.Scope); err != nil {
-			return refuse(http.StatusBadRequest, "scope", "Choose who can use it.")
+			return refuse(http.StatusBadRequest, "scope", "Select who can use the prompt.")
 		}
 		pr.Scope = *in.Scope
 	}
@@ -302,7 +302,7 @@ func (s *Service) collectionThere(ctx context.Context, id *string) error {
 		return fmt.Errorf("reading the collection: %w", err)
 	}
 	if c == nil {
-		return refuse(http.StatusBadRequest, "collection_id", "This collection does not exist any more. Choose another one.")
+		return refuse(http.StatusBadRequest, "collection_id", "This collection no longer exists. Select another one.")
 	}
 	return nil
 }
@@ -315,7 +315,7 @@ const fieldFiles = "files"
 func (s *Service) attachable(ctx context.Context, a Actor, pr *prompt.Prompt, ids []string) ([]string, error) {
 	out := []string{}
 	if len(ids) > 0 && (s.Files == nil || s.Attachments == nil) {
-		return nil, refuse(http.StatusBadRequest, fieldFiles, "Files are not kept on this portal.")
+		return nil, refuse(http.StatusBadRequest, fieldFiles, "File storage is not set up for this portal.")
 	}
 	for _, id := range ids {
 		if slices.Contains(out, id) {
@@ -327,7 +327,7 @@ func (s *Service) attachable(ctx context.Context, a Actor, pr *prompt.Prompt, id
 		}
 		at := attachserve.ScopeOf(res)
 		if err := prompt.CheckAttachScope(pr.Scope, pr.Personas, at); err != nil {
-			return nil, refuse(http.StatusConflict, fieldFiles, "Not everyone who gets the prompt can open the file “%s”.", at.DisplayName)
+			return nil, refuse(http.StatusConflict, fieldFiles, "The file “%s” is not available to everyone with access to the prompt.", at.DisplayName)
 		}
 		if err := prompt.CheckAttachOwnership(a.Claims.Sub, a.Claims.Email, pr.OwnerEmail, at); err != nil {
 			return nil, refuse(http.StatusConflict, fieldFiles, "%s", err.Error())
@@ -345,7 +345,7 @@ func (s *Service) readable(ctx context.Context, a Actor, id string) (*resource.R
 		return nil, fmt.Errorf("reading a file: %w", err)
 	}
 	if err != nil || res == nil || !resource.CanReadResource(a.Claims, res) && !resource.CanWriteScope(a.Claims, res.Scope, res.ScopeID) {
-		return nil, refuse(http.StatusBadRequest, fieldFiles, "One of the files does not exist any more, or you cannot open it.")
+		return nil, refuse(http.StatusBadRequest, fieldFiles, "One of the files no longer exists or you do not have access to it.")
 	}
 	return res, nil
 }

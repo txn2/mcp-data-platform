@@ -23,7 +23,7 @@ export interface BranchPlan {
   from: "prod" | "dev";
   release: number;
   /** Folders the reader cannot open, so the branch would not have them. */
-  left_out: { prefix: string; added_by: string }[];
+  left_out: { prefix: string; added_by?: string }[];
 }
 
 export const useBranchPlan = (site: string, from: string) =>
@@ -67,7 +67,7 @@ export interface BranchCheck {
   original_owner: string;
   /** A release in dev of the original that was not promoted yet, and would be replaced. */
   dev_release?: number;
-  waiting?: { release: number; note: string; created_by: string; created_at: string };
+  waiting?: { release: number; note?: string; created_by: string; created_at: string };
   changes: OriginalChange[];
   changes_total: number;
   missing_pages: MissingPage[];

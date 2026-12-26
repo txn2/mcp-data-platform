@@ -19,7 +19,7 @@ interface CardProps {
   onDo: (form: OverviewForm) => void;
 }
 
-const Change = ({ what, onClick }: { what: string; onClick: () => void }) => <Button type="button" variant="link" className="px-1 max-md:min-w-11" aria-label={`Change ${what}`} onClick={onClick}>Change</Button>;
+const Change = ({ what, onClick }: { what: string; onClick: () => void }) => <Button type="button" variant="link" className="px-1 max-md:min-w-11" aria-label={`Edit ${what}`} onClick={onClick}>Edit</Button>;
 const Item = ({ children }: { children: React.ReactNode }) => <li className="border-b py-1.5 wrap-anywhere last:border-b-0">{children}</li>;
 const Soft = ({ children }: { children: React.ReactNode }) => <span className="block text-muted-foreground">{children}</span>;
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="grid gap-x-4 border-b py-1.5 last:border-b-0 sm:grid-cols-[8.5rem_minmax(0,1fr)]"><dt className="text-muted-foreground">{label}</dt><dd className="wrap-anywhere">{children}</dd></div>;
@@ -46,42 +46,42 @@ export function Overview({ p, go, onTab, onDo }: CardProps & { go: (path: string
 function About({ p, onDo }: CardProps) {
   const by = useName(p.changed_by) ?? p.changed_by;
   return (
-    <SectionCard title="About" action={p.editable && <Change what="the name, description and for whom it is" onClick={() => onDo("about")} />}>
+    <SectionCard title="General" action={p.editable && <Change what="the name, description and type" onClick={() => onDo("about")} />}>
       <dl>
         <Row label="Description">{p.description || <Gap kind="none" />}</Row>
-        <Row label="For">{FOR[p.for].label}<Soft>{FOR[p.for].help}</Soft></Row>
-        <Row label="Short name"><CopyId id={p.name} what="the short name" whole /></Row>
-        <Row label="Set in">{p.set_in === "both" ? "The portal. The configuration file has it too" : SET_IN[p.set_in]}</Row>
-        <Row label="Changed">{p.changed_at ? <><When at={p.changed_at} />{by && ` by ${by}`}</> : <Gap kind="unknown" />}</Row>
+        <Row label="Type">{FOR[p.for].label}<Soft>{FOR[p.for].help}</Soft></Row>
+        <Row label="ID"><CopyId id={p.name} what="the ID" whole /></Row>
+        <Row label="Source">{p.set_in === "both" ? "Portal. The persona is also in the configuration file" : SET_IN[p.set_in]}</Row>
+        <Row label="Last changed">{p.changed_at ? <><When at={p.changed_at} />{by && ` by ${by}`}</> : <Gap kind="unknown" />}</Row>
       </dl>
     </SectionCard>
   );
 }
 
 function noRoles(p: PersonaPage): string {
-  if (p.for === "program") return "None, so no API key has it. A key gets its persona by a role too.";
-  if (p.for !== "external") return "No role gives it. Only people who are added by hand have it.";
-  if (p.by_hand === 0) return "No role gives it, so nobody can get it.";
-  return `No role gives it. Only the ${plural(p.by_hand, "person", "people")} who ${p.by_hand === 1 ? "was" : "were"} added by hand ${p.by_hand === 1 ? "has" : "have"} it.`;
+  if (p.for === "program") return "None. API keys also get their persona through a role, so no key has this persona.";
+  if (p.for !== "external") return "None. Only people who were added individually have this persona.";
+  if (p.by_hand === 0) return "None, so no one can get this persona.";
+  return `None. Only the ${plural(p.by_hand, "person", "people")} who ${p.by_hand === 1 ? "was" : "were"} added individually ${p.by_hand === 1 ? "has" : "have"} this persona.`;
 }
 
 function Roles({ p, onDo }: CardProps) {
   return (
-    <SectionCard title={withCount("Roles that give it", p.given_by.length)} action={p.editable && <Change what="the roles that give it" onClick={() => onDo("roles")} />}>
+    <SectionCard title={withCount("Roles", p.given_by.length)} action={p.editable && <Change what="the roles" onClick={() => onDo("roles")} />}>
       <div className="grid gap-2">
-        {p.given_by.length > 0 ? <p className="text-muted-foreground">From your sign-in system, or given to a person here in the portal.</p> : <p>{noRoles(p)}</p>}
-        <Few items={p.given_by} few={5} label="Roles that give it" idOf={(r) => r.role}>{(r) => <Role r={r} p={p} />}</Few>
+        {p.given_by.length > 0 ? <p className="text-muted-foreground">People with one of these roles get this persona. Roles come from your sign-in system or are added to a user in the portal.</p> : <p>{noRoles(p)}</p>}
+        <Few items={p.given_by} few={5} label="Roles" idOf={(r) => r.role}>{(r) => <Role r={r} p={p} />}</Few>
       </div>
     </SectionCard>
   );
 }
 
 function whoHas(r: GivenBy): string {
-  if (!r.seen) return "Nobody has signed in with it yet. Check the spelling.";
-  if (r.people === 0) return "Nobody has it now";
-  const have = `${plural(r.people, "person has", "people have")} it`;
+  if (!r.seen) return "No one with this role has signed in yet. Check the spelling.";
+  if (r.people === 0) return "No people";
+  const have = `${plural(r.people, "person", "people")}`;
   if (r.other_first === 0) return have;
-  return `${have}. For ${r.other_first === r.people ? (r.people === 1 ? "them" : "all of them") : `${sayCount(r.other_first)} of them`} another persona comes first`;
+  return `${have}. For ${r.other_first === r.people ? (r.people === 1 ? "them" : "all of them") : `${sayCount(r.other_first)} of them`} another persona has priority`;
 }
 
 function Role({ r, p }: { r: GivenBy; p: PersonaPage }) {
@@ -90,7 +90,7 @@ function Role({ r, p }: { r: GivenBy; p: PersonaPage }) {
     <Item>
       <span className="font-medium">{r.role}</span>
       <Soft>{whoHas(r)}</Soft>
-      {others.length > 0 && <Soft>It also gives {listed(others.map((g) => quoted(g.display_name)))}. {p.combined ? "These people have both, unless one of them is for external people." : "These people get the one that comes first in the order. They can read the folder and the prompts of both."}</Soft>}
+      {others.length > 0 && <Soft>This role also assigns {listed(others.map((g) => quoted(g.display_name)))}. {p.combined ? "These people have both, unless one of them is for external people." : "These people get the persona with the higher priority. They can read the folder and the prompts of both."}</Soft>}
     </Item>
   );
 }
@@ -98,16 +98,16 @@ function Role({ r, p }: { r: GivenBy; p: PersonaPage }) {
 function Mapped({ p }: { p: PersonaPage }) {
   return (
     <SectionCard title="Roles from the configuration file">
-      <Few items={p.mapped} few={5} label="Roles from the configuration file" idOf={(r) => r.role}>{(r) => <Item><span className="font-medium">{r.role}</span><Soft>{r.people > 0 ? `${plural(r.people, "person has", "people have")} it` : "Nobody has it now"}</Soft></Item>}</Few>
-      <p className="mt-2 text-muted-foreground">The file says that these roles give this persona. They count before the order. They can only be changed in the file.</p>
+      <Few items={p.mapped} few={5} label="Roles from the configuration file" idOf={(r) => r.role}>{(r) => <Item><span className="font-medium">{r.role}</span><Soft>{r.people > 0 ? `${plural(r.people, "person", "people")}` : "No people"}</Soft></Item>}</Few>
+      <p className="mt-2 text-muted-foreground">The configuration file assigns this persona to these roles. They take precedence over the priority order and can only be changed in the file.</p>
     </SectionCard>
   );
 }
 
 function whatOrderDoes(p: PersonaPage): string {
-  if (p.for === "external") return "Someone whose roles give several personas gets the first of them. If they have another one because someone added them, only this external one counts.";
-  if (p.combined) return "People get all personas that their roles give. The order says whose text assistants read first.";
-  return "Someone whose roles give several personas gets the first of them. Those they were added to by hand come on top.";
+  if (p.for === "external") return "If a person’s roles match several personas, the first one applies. If they also have personas that were added individually, only this external persona applies.";
+  if (p.combined) return "People get all personas that their roles assign. The order controls which instructions assistants read first.";
+  return "If a person’s roles match several personas, the first one applies. Personas added individually are also kept.";
 }
 
 function Order({ p, onDo, go }: CardProps & { go: (path: string) => void }) {
@@ -115,7 +115,7 @@ function Order({ p, onDo, go }: CardProps & { go: (path: string) => void }) {
   const at = p.order.findIndex((o) => o.name === p.name);
   const from = Math.max(0, Math.min(at - 1, p.order.length - 3));
   return (
-    <SectionCard title="Order" action={p.editable && of > 1 && <Change what="the order" onClick={() => onDo("order")} />}>
+    <SectionCard title="Priority" action={p.editable && of > 1 && <Change what="the priority" onClick={() => onDo("order")} />}>
       <div className="grid justify-items-start gap-2">
         <p>{whatOrderDoes(p)}</p>
         <ol className="w-full" start={position - at + from}>
@@ -127,7 +127,7 @@ function Order({ p, onDo, go }: CardProps & { go: (path: string) => void }) {
           ))}
         </ol>
         <p className="text-muted-foreground">{position} of {of}</p>
-        <InnerLink to={SETTINGS} go={go}>See the whole order in Settings</InnerLink>
+        <InnerLink to={SETTINGS} go={go}>View the full order in Settings</InnerLink>
       </div>
     </SectionCard>
   );
@@ -137,7 +137,7 @@ function CanUse({ p, onTab }: { p: PersonaPage; onTab: (tab: string) => void }) 
   const Show = ({ tab, what }: { tab: string; what: string }) => <Button type="button" variant="link" size="text" aria-label={`Show ${what}`} onClick={() => onTab(tab)}>Show</Button>;
   const { use } = p;
   return (
-    <SectionCard title="What they can use">
+    <SectionCard title="Permissions">
       <div className="grid gap-2">
         <dl>
           {p.for !== "external" && (
@@ -146,11 +146,11 @@ function CanUse({ p, onTab }: { p: PersonaPage; onTab: (tab: string) => void }) 
               <Row label="Connections">{ofN(use.connections, use.connections_total)}</Row>
             </>
           )}
-          <Row label="Portal"><span className="flex justify-between gap-2">{portalText(p)}<Show tab="portal" what="what they can open in the portal" /></span></Row>
-          <Row label="Can share what they own">{p.persona.allow_sharing === false ? "No" : "Yes"}</Row>
+          <Row label="Portal"><span className="flex justify-between gap-2">{portalText(p)}<Show tab="Portal" what="the portal permissions" /></span></Row>
+          <Row label="Can share their items">{p.persona.allow_sharing === false ? "No" : "Yes"}</Row>
           <Row label="Can message people">{p.persona.message_people ? "Yes" : "No"}</Row>
         </dl>
-        {p.for !== "external" && use.tools > 0 && use.connections === 0 && <Note tone="warn" title="It has tools, but no connection.">Its assistants cannot reach any data.</Note>}
+        {p.for !== "external" && use.tools > 0 && use.connections === 0 && <Note tone="warn" title="This persona has tools but no connections.">Assistants with this persona cannot access any data.</Note>}
       </div>
     </SectionCard>
   );
@@ -159,9 +159,9 @@ function CanUse({ p, onTab }: { p: PersonaPage; onTab: (tab: string) => void }) 
 function AlsoNamed({ p, go }: { p: PersonaPage; go: (path: string) => void }) {
   const lines = referencesOf(p.references);
   return (
-    <SectionCard title="Also named in">
-      {lines.length === 0 && <p className="text-muted-foreground">Nothing else names this persona.</p>}
-      <Few items={lines} few={8} label="Also named in" idOf={(l) => l.id}>
+    <SectionCard title="Used in other places">
+      {lines.length === 0 && <p className="text-muted-foreground">This persona is not used in other places.</p>}
+      <Few items={lines} few={8} label="Used in other places" idOf={(l) => l.id}>
         {(l) => <Item>{l.text}{l.names && <Soft>{l.names}</Soft>}{l.to && <InnerLink to={l.to} go={go} className="block w-fit">{`Open ${l.place}`}</InnerLink>}</Item>}
       </Few>
     </SectionCard>

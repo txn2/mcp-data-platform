@@ -157,7 +157,7 @@ func (*Config) list(titles toollist.Titles) listquery.SQL {
 		}}
 	}
 	return listquery.SQL{
-		From: "audit_logs e", Reach: sq.Expr("TRUE"), Bound: Bound,
+		From: "audit_logs e", Reach: sq.Expr("TRUE"), Bound: Bound, Interpreted: true,
 		Search: func(text string) sq.Sqlizer { return search(text, titles) },
 		Filters: map[string]listquery.Filter{
 			"at":      {Time: timeColumn, Fixed: []string{"1h", "24h", "7d", "30d"}},
@@ -347,7 +347,7 @@ const patience = 20 * time.Second
 // failed answers err, which the end of limited may have caused.
 func failed(limited context.Context, w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
-		err = &listquery.RefusedError{Code: listquery.TooMuch, Msg: "Reading that many events takes too long. Choose a shorter time under “When”."}
+		err = &listquery.RefusedError{Code: listquery.TooMuch, Msg: "Loading this many events takes too long. Choose a shorter period under “Time”."}
 	}
 	listanswer.Failed(w, r, what, err)
 }

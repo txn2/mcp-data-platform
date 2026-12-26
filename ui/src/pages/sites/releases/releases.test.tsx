@@ -27,17 +27,17 @@ describe("the releases", () => {
   it("goes back to an older one from its menu, with both pictures first", async () => {
     const to = findSite("marketing")!.moves.filter((m) => m.environment === "prod" && m.to < 39).pop()!.to;
     open(`/sites/marketing/releases/${to}`);
-    await menu(`More for release ${to}`, "Roll back prod to this release…");
+    await menu(`More actions for release ${to}`, "Roll back prod to this release…");
     const window = await screen.findByRole("dialog", { name: "Roll back prod" });
-    expect(await within(window).findByAltText("The start page afterwards")).toHaveAttribute("src", expect.stringContaining(`/releases/${to}/`));
+    expect(await within(window).findByAltText("New home page")).toHaveAttribute("src", expect.stringContaining(`/releases/${to}/`));
     await act(`Roll back to release ${to}`);
     await waitFor(() => expect(findSite("marketing")!.environments[2]!.release).toBe(to));
-    expect(said()).toBe(`prod has release ${to} again`);
+    expect(said()).toBe(`prod rolled back to release ${to}`);
   });
 
   it("explains releases to a site without any", async () => {
     open("/sites/careers/releases");
-    expect(await screen.findByText("There are no releases yet")).toBeInTheDocument();
+    expect(await screen.findByText("No releases yet")).toBeInTheDocument();
   });
 
   it("says that the list did not load", async () => {
@@ -68,7 +68,7 @@ describe("one release", () => {
 
   it("says that a release does not exist", async () => {
     open("/sites/marketing/releases/999");
-    expect(await screen.findByText("There is no release 999")).toBeInTheDocument();
+    expect(await screen.findByText("Release 999 not found")).toBeInTheDocument();
   });
 
   it("keeps the note of a release whose files were deleted, and offers nothing to go back to", async () => {
@@ -80,18 +80,18 @@ describe("one release", () => {
 
   it("downloads one, and says when that failed", async () => {
     open("/sites/marketing/releases/42", http.get("*/sites/marketing/releases/42/download*", () => HttpResponse.json({ detail: "busy" }, { status: 503 })));
-    await menu("More for release 42", "Download…");
+    await menu("More actions for release 42", "Download…");
     await screen.findByRole("dialog", { name: "Download release 42" });
     await act("Download");
-    await reads("The .zip file was not downloaded");
+    await reads("The .zip file could not be downloaded");
   });
 
   it("saves a copy in Resources", async () => {
     const sent = open("/sites/marketing/releases/42");
-    await menu("More for release 42", "Download…");
+    await menu("More actions for release 42", "Download…");
     fireEvent.click(await screen.findByRole("checkbox", { name: /^Also save a copy in Resources/ }));
     await act("Download");
-    await reads("Choose a folder.");
+    await reads("Select a folder.");
     expect(changes(sent)).toEqual([]);
   });
 });

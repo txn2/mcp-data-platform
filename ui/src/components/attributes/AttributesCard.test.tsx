@@ -69,7 +69,7 @@ describe("AttributesCard for someone who sets values", () => {
     const phone = form.getByDisplayValue("+1 310 555 0142");
     fireEvent.change(phone, { target: { value: "310 555" } });
     save();
-    expect(await form.findByText(/start with \+ and the country code/)).toBeInTheDocument();
+    expect(await form.findByText(/Enter a phone number with the country code, such as \+1 312 555 0142\./)).toBeInTheDocument();
     expect(phone).toHaveValue("310 555");
   });
 
@@ -88,7 +88,7 @@ describe("AttributesCard for someone who sets values", () => {
     const form = await edit("Data");
     fireEvent.change(form.getByRole("textbox", { name: /^Code/ }), { target: { value: "Mine" } });
     save();
-    expect(await form.findByText(/changed this while you were typing\. It says “Theirs” now/)).toBeInTheDocument();
+    expect(await form.findByText(/changed this while you were editing\. The current value is “Theirs”/)).toBeInTheDocument();
     expect(form.getByRole("textbox", { name: /^Code/ })).toHaveValue("Mine");
     save();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -101,15 +101,15 @@ describe("AttributesCard for someone who sets values", () => {
     expect(await screen.findByRole("button", { name: "Fill it in: Billing code" })).toBeInTheDocument();
     cleanup();
     show("project", "prj_acme");
-    expect(await screen.findByText(/took this choice off the list/)).toBeInTheDocument();
+    expect(await screen.findByText(/This option is no longer available\. It is kept until you select another one\./)).toBeInTheDocument();
   });
 
   it("opens everything with a value, and names a person's details by id", async () => {
     serveAttributes();
     const onNavigate = show("project", "prj_acme");
-    fireEvent.click(await screen.findByRole("link", { name: "All work with this: ACME-2041" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Show all items with this value: ACME-2041" }));
     expect(onNavigate).toHaveBeenCalledWith("/attributes/client-project/billing-code/ACME-2041");
-    const paths = screen.getAllByRole("link", { name: /^All work with/ }).map((a) => a.getAttribute("href"));
+    const paths = screen.getAllByRole("link", { name: /^Show all items with/ }).map((a) => a.getAttribute("href"));
     expect(paths).toContainEqual(expect.stringMatching(/\/attributes\/client-project\/client-contact\/atv_\d+$/));
   });
 });
@@ -126,8 +126,8 @@ describe("AttributesCard's groups", () => {
     fireEvent.change(form.getByRole("textbox", { name: "Hours to review" }), { target: { value: "3" } });
     save();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    open(screen.getByRole("button", { name: "More for Review" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove the group…" }));
+    open(screen.getByRole("button", { name: "More actions for Review" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove group…" }));
     const sure = within(await screen.findByRole("dialog", { name: "Remove “Review”?" }));
     expect(sure.getByText(/Its 1 value is kept/)).toBeInTheDocument();
     fireEvent.click(sure.getByRole("checkbox", { name: /^Also delete its value/ }));
@@ -139,8 +139,8 @@ describe("AttributesCard's groups", () => {
   it("says why a group that is on every project stays", async () => {
     serveAttributes();
     show("project", "prj_web");
-    open(await screen.findByRole("button", { name: "More for Client project" }));
-    expect(await screen.findByRole("menuitem", { name: /Remove the group….*An administrator put it on every project/ })).toHaveAttribute("aria-disabled", "true");
+    open(await screen.findByRole("button", { name: "More actions for Client project" }));
+    expect(await screen.findByRole("menuitem", { name: /Remove group….*Required on every project by an administrator/ })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("points at Settings when no group is set up anywhere", async () => {
@@ -149,7 +149,7 @@ describe("AttributesCard's groups", () => {
       http.get("/api/v1/portal/item-attributes", () => HttpResponse.json({ groups: [], addable: [], can_write: true, can_manage: true })),
     );
     show("site", "acme-web");
-    expect(await screen.findByText(/An administrator sets them up in Settings/)).toBeInTheDocument();
+    expect(await screen.findByText(/Attributes add information, such as a phase or a billing code\. An administrator can set them up in Settings\./)).toBeInTheDocument();
   });
 });
 
@@ -161,7 +161,7 @@ describe("AttributesCard for a reader", () => {
     expect(group).toHaveTextContent("Billing code");
     expect(group).not.toHaveTextContent(/Margin|Managers|32/);
     expect(screen.queryByRole("button", { name: /^Edit|^Change|^More for|^Add/ })).toBeNull();
-    fireEvent.click(within(group).getByRole("link", { name: "All work with this: ACME-2041" }));
+    fireEvent.click(within(group).getByRole("link", { name: "Show all items with this value: ACME-2041" }));
     expect(onNavigate).toHaveBeenCalledWith("/attributes/client-deliverable/billing-code/ACME-2041");
   });
 
@@ -176,7 +176,7 @@ describe("AttributesCard for a reader", () => {
   it("says a connection is one they cannot open, without its name", async () => {
     serveCard({ groups: [{ key: "g", label: "Data", held: 1, attributes: [view({ label: "Warehouse", type: "connection", values: [{ hidden: true }] })] }] });
     show("site", "acme-web");
-    expect(await screen.findByText("A connection you cannot open")).toBeInTheDocument();
+    expect(await screen.findByText("A connection you do not have access to")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
 

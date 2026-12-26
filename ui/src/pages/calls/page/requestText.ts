@@ -24,14 +24,14 @@ const isFile = (value: unknown) => holder(value) && "content_ref" in value;
 
 function sayField(value: unknown): string {
   if (typeof value === "string") return value;
-  if (holder(value) && ("content" in value || "content_base64" in value)) return String(value.filename ?? value.content_type ?? "typed in the call");
+  if (holder(value) && ("content" in value || "content_base64" in value)) return String(value.filename ?? value.content_type ?? "entered directly");
   return JSON.stringify(value);
 }
 
 const linesOf = (fields: Record<string, unknown>): string[] =>
   Object.entries(fields).flatMap(([name, value]) => [value].flat().filter((v) => !isFile(v)).map((v) => `${name}: ${sayField(v)}`));
 
-const sayFile = ({ part, version }: FileSent) => `${part || "The whole content"}: a file, version ${version}`;
+const sayFile = ({ part, version }: FileSent) => `${part || "Full request body"}: a file, version ${version}`;
 
 /** What was sent with the call, when it is still kept. */
 export interface Sent {
@@ -40,7 +40,7 @@ export interface Sent {
   body?: unknown;
 }
 
-const PARTS: [part: keyof SentValues, title: string][] = [["path_params", "In the address"], ["query_params", "In the search"], ["headers", "Headers"], ["body", "Content"]];
+const PARTS: [part: keyof SentValues, title: string][] = [["path_params", "Path parameters"], ["query_params", "Query parameters"], ["headers", "Headers"], ["body", "Body"]];
 const sayValue = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
 /** Everything that is published of what a request sent. Nothing is shortened: who publishes it must see all of it. */

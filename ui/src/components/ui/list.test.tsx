@@ -40,7 +40,7 @@ function List({ from, onSeen, ...props }: Partial<ListPageProps<Row>> & { from?:
       columns={[dayColumn("at", "When", (r: Row) => r.at), { id: "by", label: "Person", text: (r) => r.by, width: 100, order: "text" }]}
       filters={[{ id: "by", label: "Person", options: [{ value: "Priya Shah" }, { value: "Sam Ortiz" }] }]}
       searchLabel="Search by name"
-      empty="Nothing was saved."
+      empty="No changes were saved."
       {...props}
       rows={rows}
     />
@@ -71,8 +71,8 @@ it("does not repeat the name of the tab it is in, and still says how many there 
 });
 
 it("does not offer the order of names where the server has none", () => {
-  render(<List nameSorts={false} nameLabel="What was changed" />);
-  expect(within(screen.getByRole("columnheader", { name: "What was changed" })).queryByRole("button")).toBeNull();
+  render(<List nameSorts={false} nameLabel="Changes" />);
+  expect(within(screen.getByRole("columnheader", { name: "Changes" })).queryByRole("button")).toBeNull();
   expect(within(screen.getByRole("columnheader", { name: "Person" })).getByRole("button")).toBeInTheDocument();
 });
 
@@ -102,6 +102,22 @@ it("gives the cursor back to the row that was shown last", () => {
   expect(screen.getByRole("link", { name: "Maps" })).toHaveFocus();
 });
 
+it("gives the cursor back to a row that is still loading when it is closed", () => {
+  const { rerender } = render(<List open="2" rows={[]} load="loading" />);
+  rerender(<List open={null} rows={[]} load="loading" />);
+  expect(screen.getByRole("heading", { name: "Change Log" })).toHaveFocus();
+  rerender(<List open={null} />);
+  expect(screen.getByRole("link", { name: "Maps" })).toHaveFocus();
+});
+
+it("leaves the cursor where the reader put it while the row was loading", () => {
+  const { rerender } = render(<List open="2" rows={[]} load="loading" />);
+  rerender(<List open={null} rows={[]} load="loading" />);
+  screen.getByRole("searchbox").focus();
+  rerender(<List open={null} />);
+  expect(screen.getByRole("searchbox")).toHaveFocus();
+});
+
 it("counts what arrived, and shows it from the first page", () => {
   const [onShow, onSeen] = [vi.fn(), vi.fn()];
   render(<List fresh={{ count: 14, onShow }} from={{ page: 2 }} onSeen={onSeen} />);
@@ -123,7 +139,7 @@ it("says that reading takes too long, and keeps the search and filters", () => {
   const [onSeen, onAgain] = [vi.fn(), vi.fn()];
   render(<List load="refused" rows={[]} tooMuch="Reading that many changes takes too long. Choose a shorter time under “When”." onAgain={onAgain} onSeen={onSeen} />);
   expect(screen.getByText(/takes too long\. Choose a shorter time/)).toBeInTheDocument();
-  expect(screen.queryByText(/This link asks for/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/This link is outdated/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(onAgain).toHaveBeenCalled();
   expect(onSeen).not.toHaveBeenCalled();
@@ -147,16 +163,16 @@ it("can draw the same things another way, without columns and pages", () => {
   expect(screen.queryByRole("navigation")).toBeNull();
   cleanup();
   render(<List rows={[]} from={{ q: "x" }} drawing={<p>Over time</p>} />);
-  expect(screen.getByText("No change matches")).toBeTruthy();
+  expect(screen.getByText("No matching changes")).toBeTruthy();
 });
 
 it("names a row that has no page without a link, and offers no link to it", async () => {
-  render(<List rows={[ROWS[0]!]} rowOf={(c) => ({ id: c.id, name: c.name, line: [], actions: [[{ id: "x", label: "Send it again", onSelect: () => {} }]] })} />);
+  render(<List rows={[ROWS[0]!]} rowOf={(c) => ({ id: c.id, name: c.name, line: [], actions: [[{ id: "x", label: "Resubmit", onSelect: () => {} }]] })} />);
   const name = ROWS[0]!.name;
   expect(screen.getByText(name)).toBeInTheDocument();
   expect(screen.queryByRole("link", { name })).toBeNull();
   fireEvent.keyDown(screen.getByRole("button", { name: `Actions for ${name}` }), { key: "Enter" });
-  expect(await screen.findByRole("menuitem", { name: "Send it again" })).toBeInTheDocument();
+  expect(await screen.findByRole("menuitem", { name: "Resubmit" })).toBeInTheDocument();
   expect(screen.queryByRole("menuitem", { name: "Copy link" })).toBeNull();
 });
 
@@ -178,7 +194,7 @@ it("keeps the page's own filter within reach when nothing matches it, and takes 
   const own = { rows: [], tools: <button type="button">Attributes</button>, narrowedBy: { name: "attributes", onClear } };
   const { unmount } = render(<List {...own} emptyTitle="No changes yet" />);
   expect(screen.queryByText("No changes yet")).toBeNull();
-  expect(screen.getByText("No change matches")).toBeInTheDocument();
+  expect(screen.getByText("No matching changes")).toBeInTheDocument();
   expect(screen.getByText("0 changes")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Attributes" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Clear/ })).toBeNull();

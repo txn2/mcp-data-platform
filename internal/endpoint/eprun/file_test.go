@@ -134,7 +134,7 @@ func TestFiles_ASubmissionsFilesAreSavedOnlyWhenAccepted(t *testing.T) {
 	ct, body = multipartSubmission(t, token, "Ana", map[string][]byte{"notes.txt": []byte("plain text")})
 	resp, out = postMultipart(t, f, ct, body)
 	require.Equal(t, http.StatusUnprocessableEntity, resp.Status)
-	assert.Contains(t, fieldError(t, out, "photos"), "which cannot be sent here.")
+	assert.Contains(t, fieldError(t, out, "photos"), "which is not accepted.")
 	assert.Len(t, lib.saved, 1, "only the accepted submission's file was saved")
 }
 

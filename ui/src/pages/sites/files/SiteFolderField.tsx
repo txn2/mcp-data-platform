@@ -21,8 +21,8 @@ async function search(site: string, text: string): Promise<{ items: PickItem[] }
 export function SiteFolderField({ site, value, onChange }: { site: string; value: string | null; onChange: (folder: string | null) => void }) {
   return (
     <PickOneField
-      label="Folder" required missing="Choose a folder." value={value === null ? null : value || TOP} known={value === null ? [] : [item(value)]} onChange={(id) => onChange(id === null ? null : id === TOP ? "" : id)}
-      source={{ word: ["folder", "folders"], placeholder: "Search folders, or type a new one", search: (text) => search(site, text), create: { label: "New folder", make: (text) => { const folder = cleanFolder(text); return folder && !nameProblem(folder) ? item(folder, "New folder") : null; } } }}
+      label="Folder" required missing="Select a folder." value={value === null ? null : value || TOP} known={value === null ? [] : [item(value)]} onChange={(id) => onChange(id === null ? null : id === TOP ? "" : id)}
+      source={{ word: ["folder", "folders"], placeholder: "Search folders or enter a new one", search: (text) => search(site, text), create: { label: "New folder", make: (text) => { const folder = cleanFolder(text); return folder && !nameProblem(folder) ? item(folder, "New folder") : null; } } }}
     />
   );
 }

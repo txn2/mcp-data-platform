@@ -22,7 +22,7 @@ const SITE: AccessRole[] = [
 const wait = () => new Promise<void>((done) => setTimeout(done, 500));
 const fail = async () => {
   await wait();
-  throw new Error("The connection dropped.");
+  throw new Error("The connection was lost.");
 };
 const mail = (name: string) => `${name.toLowerCase().replace(/ /g, ".")}@example.com`;
 const person = (name: string, role: string, more: Partial<Access> = {}): Access => ({ id: mail(name), kind: "person", name, email: mail(name), role, ...more });
@@ -56,9 +56,9 @@ const directory: PickItem[] = [
 const people: PickSource = { word: ["person or persona", "people and personas"], placeholder: "Search people and personas", items: directory };
 
 const losing = (a: Access) => [
-  `${a.you ? "You" : "They"} can no longer open this project, its 4 sites and its 12 automations.`,
-  `If ${a.you ? "you" : "they"} have Store manager or Analyst, ${a.you ? "you" : "they"} can still open it that way.`,
-  `What ${a.you ? "you" : "they"} made here stays.`,
+  `${a.you ? "You" : "They"} will no longer have access to this project, its 4 sites and its 12 automations.`,
+  "People with the persona Store manager or Analyst still have access.",
+  `Items ${a.you ? "you" : "they"} created here are kept.`,
 ];
 
 function Panel({ start, fails = false, ...props }: Partial<AccessPanelProps> & { start: Access[]; fails?: boolean }) {
@@ -158,10 +158,10 @@ export const accessAndSharing: GalleryEntry = {
     { name: "Every change fails", show: () => <Panel title="Team, when saving fails" start={typical} fails /> },
     { name: "A site: who can open each address", show: () => <Site /> },
     { name: "A site, when saving fails", show: () => <Site fails /> },
-    { name: "A site’s people, with an owner", show: () => <Panel title="People with access" what="staging" anyone="Anyone with an account here" roles={SITE} onHandOver={() => {}} start={[{ ...you, role: "edit", owner: true }, person("Jordan Lee", "edit"), person("Q", "view")]} /> },
-    { name: "Requests for access", show: () => <Requests start={asks} tellsWhy /> },
+    { name: "A site’s people, with an owner", show: () => <Panel title="People with access" what="staging" anyone="Anyone with an account" roles={SITE} onHandOver={() => {}} start={[{ ...you, role: "edit", owner: true }, person("Jordan Lee", "edit"), person("Q", "view")]} /> },
+    { name: "Access requests", show: () => <Requests start={asks} tellsWhy /> },
     { name: "One request, and it cannot be saved", show: () => <Requests start={asks.slice(0, 1)} fails /> },
-    { name: "Nobody is waiting", show: () => <Requests start={[]} /> },
+    { name: "No access requests", show: () => <Requests start={[]} /> },
     { name: "One person: what they can open", show: () => <AccessSummary who="Jordan Lee" items={214} tools={31} ofTools={34} personas={[{ name: "Analyst", from: "From your sign-in system: role data-analysts" }, { name: "Store manager", from: "Given here by Alex Rivera, November 3", onTake: () => {} }]} /> },
     { name: "Someone without a persona", show: () => <AccessSummary who="Q" items={0} tools={0} ofTools={34} personas={[]} /> },
     { name: "They can open it, for two reasons", show: () => <Check start={planner} /> },

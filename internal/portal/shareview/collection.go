@@ -49,7 +49,7 @@ type Item struct {
 // readCollection reads the collection the link shares.
 func (p *Pages) readCollection(r *http.Request) (*portaldomain.Collection, error) {
 	if p.Collections == nil {
-		return nil, &problem{status: http.StatusServiceUnavailable, message: "Collections not configured.", cause: errNoCollections}
+		return nil, &problem{status: http.StatusServiceUnavailable, message: "Collections are not available.", cause: errNoCollections}
 	}
 	c, err := p.Collections.Get(r.Context(), from(r).share.CollectionID)
 	if err != nil {
@@ -81,7 +81,7 @@ func (p *Pages) collectionOf(w http.ResponseWriter, r *http.Request) (*portaldom
 			}
 		}
 	}
-	p.Guest.NotInCollection(w, r, from(r).share.Token, "Asset not in this collection.")
+	p.Guest.NotInCollection(w, r, from(r).share.Token, "This asset is not in the collection.")
 	return nil, false
 }
 

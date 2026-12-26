@@ -181,13 +181,14 @@ func (w *world) ask(t *testing.T, who, call, body string, out any) (status int, 
 	return rec.Code, rec.Body.String()
 }
 
-// counted expects the statements that count a list: how many of all match, and
-// the values of each of its filters, which are none.
-func (w *world) counted(filters int, numbers ...int) {
-	for _, n := range numbers {
-		w.mock.ExpectQuery(`^SELECT count\(\*\) FROM`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(n))
-	}
-	for range filters {
-		w.mock.ExpectQuery(`AS value|FILTER`).WillReturnRows(sqlmock.NewRows([]string{"value", "count"}))
+// counted expects the statements that count a list: how many match with its
+// filters, and how many once more for each that is chosen and without any.
+func (w *world) counted(numbers ...int) {
+	for i, n := range numbers {
+		if i == len(numbers)-1 && i > 0 {
+			w.mock.ExpectQuery(`^SELECT count\(\*\) FROM`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(n))
+			continue
+		}
+		w.mock.ExpectQuery(`GROUPING SETS`).WillReturnRows(sqlmock.NewRows([]string{"part", "value", "n"}).AddRow(-1, "", n))
 	}
 }

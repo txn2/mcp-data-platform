@@ -21,20 +21,20 @@ export function AutomationsCard({ automations, hidden = 0, onNavigate }: { autom
   if (automations.length + hidden === 0) return null;
   const items = automations.map((a, i) => ({ ...a, key: a.id ?? `missing-${i}` }));
   return (
-    <SectionCard title="Automations it uses">
-      <Few items={items} few={5} label="Automations it uses" idOf={(a) => a.key}>
+    <SectionCard title="Automations used">
+      <Few items={items} few={5} label="Automations used" idOf={(a) => a.key}>
         {(a) => (
           <li className="flex items-start gap-2.5 border-b py-2.5 last:border-b-0">
             <KindPicture icon={Workflow} />
             <div className="grid min-w-0 gap-0.5">
               {a.missing || !a.id
-                ? <><span className="font-medium">An automation that is not there</span><span className="text-muted-foreground">It was deleted.</span></>
+                ? <><span className="font-medium">Deleted automation</span><span className="text-muted-foreground">This automation no longer exists.</span></>
                 : <><InnerLink to={entityHref("script", a.id) ?? "/automations"} go={onNavigate} className="justify-self-start">{a.name}</InnerLink><span className="text-muted-foreground">{sayTimes(a)}</span></>}
             </div>
           </li>
         )}
       </Few>
-      {hidden > 0 && <p className="pt-2 text-muted-foreground">{plural(hidden, "automation")} that you cannot open</p>}
+      {hidden > 0 && <p className="pt-2 text-muted-foreground">{plural(hidden, "automation")} you do not have access to</p>}
     </SectionCard>
   );
 }

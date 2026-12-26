@@ -11,7 +11,7 @@ test("closing with something typed asks first, however it is closed", async ({ p
   const sheet = page.getByRole("dialog", { name: "New project" });
   await expect(sheet.getByLabel("Name")).toBeFocused();
   await page.keyboard.type("Store openings");
-  const question = page.getByRole("alertdialog", { name: "Close without saving?" });
+  const question = page.getByRole("alertdialog", { name: "Discard your changes?" });
 
   await page.keyboard.press("Escape");
   await expect(question).toBeVisible();
@@ -29,7 +29,7 @@ test("closing with something typed asks first, however it is closed", async ({ p
   }).toPass({ timeout: 10_000 });
   await question.getByRole("button", { name: "Keep editing" }).click();
   await sheet.getByRole("button", { name: "Close" }).click();
-  await question.getByRole("button", { name: "Close without saving" }).click();
+  await question.getByRole("button", { name: "Discard" }).click();
   await expect(sheet).toBeHidden();
   await expect(opener).toBeFocused();
 });
@@ -50,7 +50,7 @@ test("a failure keeps everything and offers to try again", async ({ page }) => {
   await expect(sheet.getByRole("button", { name: "Creating…" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(sheet.getByRole("alert")).toContainText("The project was not created");
+  await expect(sheet.getByRole("alert")).toContainText("The project could not be created");
   await expect(sheet.getByLabel("Name")).toHaveValue("Store openings");
   await expect(sheet.getByRole("button", { name: "Try again" })).toBeVisible();
 });

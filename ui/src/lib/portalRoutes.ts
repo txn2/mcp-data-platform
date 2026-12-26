@@ -51,12 +51,12 @@ export const SITE_ROUTES = {
   file: /^\/sites\/([^/]+)\/(file|newfile)\/(.+)$/,
 } as const;
 
-/** The tabs of an application, by the last part of their address. The first tab has none. */
-export const APPLICATION_TABS = ["parts", "diagram", "releases", "variables", "secrets"] as const;
+/** The tabs of an application, by the last part of their address. Its flow, which comes first, has none: "flow" and "diagram" are older addresses of it. */
+export const APPLICATION_TABS = ["overview", "flow", "parts", "diagram", "releases", "variables", "secrets"] as const;
 export const APPLICATION_ROUTE = new RegExp(`^/applications/([^/]+)(?:/(${APPLICATION_TABS.join("|")}))?$`);
 
-/** The parts of an automation, by the last part of their address. The overview has none (#3405). */
-export const AUTOMATION_PARTS = ["runs", "submissions", "handlers", "source", "tests", "flow", "versions", "libraries", "files", "access", "used-by"] as const;
+/** The parts of an automation, by the last part of their address. Its flow has none, and a library's overview (#3405, #3630). */
+export const AUTOMATION_PARTS = ["overview", "runs", "submissions", "handlers", "source", "tests", "flow", "versions", "libraries", "files", "access", "used-by"] as const;
 const AUTOMATION_ROUTE = new RegExp(`^(?:/admin)?/automations/[^/]+(?:/(?:${AUTOMATION_PARTS.join("|")}))?$`);
 
 /** CONNECTION_PARTS are the parts of a connection's page after its overview, each with an address of its own (#3462). */
@@ -521,7 +521,7 @@ export function redirectFor(path: string): string | null {
 
 /**
  * Routes that hide the docked panel: the detail, viewer and editor views,
- * where the content wants the width of the page, and Settings.
+ * where the content wants the width of the page.
  *
  * The resource shapes are matched by their own predicate rather than listed
  * here: browsing the library is a route under /resources too, and it is a list
@@ -533,8 +533,6 @@ const COLLAPSING_ROUTES: readonly RegExp[] = [
   /^\/collections\/.+\/assets\/.+$/,
   /^\/shared\/assets\/.+$/,
   /^\/(?:admin\/)?prompts\/.+$/,
-  // Settings has a list of its own, and what is told now stands beside the form.
-  /^\/admin\/settings(?:\/[^/]*)?$/,
 ];
 
 /**

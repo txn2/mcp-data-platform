@@ -121,11 +121,11 @@ export const siteAccessHandlers = [
   http.post(`${SITES_BASE}/:site/access/share`, forSite("manage", async (s, request) => {
     const b = (await request.json()) as Sharing;
     if (b.level === "manage" && !owns(s)) return problem(403, wantsOwner);
-    if (b.level === "view" && b.environments.length === 0) return problem(422, "Choose at least one environment.");
+    if (b.level === "view" && b.environments.length === 0) return problem(422, "Select at least one environment.");
     const back = remember(s);
     const people = b.emails.map((id) => {
       if (id === s.owner) return { kind: "person", id, ok: false, error: "This is the owner of the site." };
-      if (id.startsWith("fail")) return { kind: "person", id, ok: false, error: "The server did not answer. Try again." };
+      if (id.startsWith("fail")) return { kind: "person", id, ok: false, error: "The server did not respond. Try again." };
       give(s, { email: id }, b.level, b.environments);
       return { kind: "person", id, ok: true, level: b.level, not_signed_in: !known(id), told: b.notify };
     });

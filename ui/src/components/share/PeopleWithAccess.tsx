@@ -59,7 +59,7 @@ export function PeopleWithAccess(props: Props) {
 function Unread({ onRetry }: { onRetry: () => void }) {
   return (
     <Note tone="error">
-      <p className="mb-2">The list of people could not be loaded, so you cannot see who has access right now. Nobody’s access has changed.</p>
+      <p className="mb-2">The list of people could not be loaded. Try again in a moment.</p>
       <Button type="button" variant="outline" onClick={onRetry}>Try again</Button>
     </Note>
   );
@@ -75,7 +75,7 @@ function usePeopleFound(grants: Share[], personas: SharePersona[], text: string)
 }
 
 function Nobody({ text, alone }: { text: string; alone: string }) {
-  return <p role="status" className="py-2 text-muted-foreground">{text ? `Nobody with access matches “${text.slice(0, 60)}”. A person may still have access through a persona.` : alone}</p>;
+  return <p role="status" className="py-2 text-muted-foreground">{text ? `No results for “${text.slice(0, 60)}”. People can also have access through a persona.` : alone}</p>;
 }
 
 /** A long list starts with a few and a box to find the others in. */
@@ -98,8 +98,8 @@ function People(props: Props & { section: RefObject<HTMLElement | null> }) {
   };
   return (
     <>
-      {big && <Input type="search" aria-label="Find someone who has access" placeholder="Find someone who has access" value={text} onChange={(e) => setText(e.target.value)} />}
-      {failure && <Note tone="error" title="It was not saved.">{failure}</Note>}
+      {big && <Input type="search" aria-label="Search people with access" placeholder="Search people with access" value={text} onChange={(e) => setText(e.target.value)} />}
+      {failure && <Note tone="error" title="The change could not be saved">{failure}</Note>}
       <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
         {owner && !text && <OwnerRow {...owner} />}
         {rows.map((g) => <Row key={recipientKey(g)} {...props} share={g} mark={mark} />)}

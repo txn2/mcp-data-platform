@@ -56,19 +56,19 @@ const (
 
 // Types is every type with what it is called.
 var Types = []Type{
-	{TypeCall, "Calls", "A script stopped a call to a connection. A person has to allow it"},
-	{TypePlan, "Automation runs", "A group of API calls that an automation will make"},
-	{TypeFile, "File versions", "An automation wants to use a new version of a file"},
+	{TypeCall, "Calls", "A call to a connection that needs approval"},
+	{TypePlan, "Automation runs", "API calls an automation is about to make"},
+	{TypeFile, "File versions", "A new version of a file used by an automation"},
 	{TypeHandler, "Scripts that check calls", "A new version of a script that checks every call"},
-	{TypeForm, "Public forms", "A form that people can fill in without signing in"},
+	{TypeForm, "Public forms", "A form available without sign-in"},
 	{TypeRelease, "Site releases", "A new version of a site"},
-	{TypePublic, "Public sites", "A site that opens without signing in"},
-	{TypeRedirect, "Site redirects", "Visitors of a site are sent to another website"},
-	{TypeFolder, "Site folders", "A site shows another folder from Resources"},
-	{TypeApplication, "Sites for an application", "Everyone who signs in to an application can open a site"},
-	{TypeIdentity, "Application sign-in", "Who signs people in to an application"},
+	{TypePublic, "Public sites", "A site available without sign-in"},
+	{TypeRedirect, "Site redirects", "Redirect of site visitors to another website"},
+	{TypeFolder, "Site folders", "A change of the Resources folder a site uses"},
+	{TypeApplication, "Sites for an application", "Access to a site for everyone who signs in to an application"},
+	{TypeIdentity, "Application sign-in", "A change of the sign-in service of an application"},
 	{TypeMove, "Application releases", "A new version of an application"},
-	{TypeRename, "New names", "An application or an automation gets another name"},
+	{TypeRename, "Renames", "A new name for an application or automation"},
 }
 
 // Item is one request in the list.

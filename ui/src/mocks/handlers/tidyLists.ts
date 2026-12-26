@@ -61,7 +61,8 @@ const seeded = (kind: TrashKind, name: string, content_type: string | undefined,
   kind, name, content_type,
   id: `${kind}-trash-${i + 1}`,
   owner_email: i % 7 === 6 ? PEOPLE[1]! : ME,
-  deleted_by: i === 4 ? "" : i % 4 === 3 ? PEOPLE[i % PEOPLE.length]! : ME,
+  // The server leaves the field out where nobody recorded it.
+  ...(i !== 4 && { deleted_by: i % 4 === 3 ? PEOPLE[i % PEOPLE.length]! : ME }),
   deleted_at: ago(days * DAY),
   purge_at: ago((days - KEPT) * DAY),
   days_left: Math.floor(KEPT - days),
@@ -89,14 +90,14 @@ const by = (value: (r: TrashRow) => string | number) => (a: TrashRow, b: TrashRo
 const trashList: MockList<TrashRow> = {
   text: (r) => [r.name, r.owner_email, r.deleted_by],
   filters: { kind: (r) => [r.kind], owner: (r) => [r.owner_email], deleted_by: (r) => [r.deleted_by], left: (r) => (r.days_left <= 7 ? ["7d"] : []) },
-  sorts: { name: by((r) => r.name), kind: by((r) => r.kind), owner: by((r) => r.owner_email ?? ""), deleted_by: by((r) => r.deleted_by), deleted: by((r) => r.deleted_at), left: by((r) => r.deleted_at), size: by((r) => r.size_bytes ?? 0) },
+  sorts: { name: by((r) => r.name), kind: by((r) => r.kind), owner: by((r) => r.owner_email ?? ""), deleted_by: by((r) => r.deleted_by ?? ""), deleted: by((r) => r.deleted_at), left: by((r) => r.deleted_at), size: by((r) => r.size_bytes ?? 0) },
   order: (a, b) => b.deleted_at.localeCompare(a.deleted_at),
 };
 
 /** Takes one thing out of Trash, back to where it was when it is restored. */
 function takeOut(name: string, restored: boolean): string | undefined {
   const [kind, id] = name.split(":") as [TrashKind, string];
-  if (!inTrash().some((r) => r.kind === kind && r.id === id)) return "it is not in Trash any more";
+  if (!inTrash().some((r) => r.kind === kind && r.id === id)) return "the item is no longer in Trash";
   if (kind === "resource") {
     trashed.delete(id);
     const at = allFiles.findIndex((r) => r.id === id);

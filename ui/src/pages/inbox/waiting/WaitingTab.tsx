@@ -6,7 +6,8 @@ import { useNames } from "@/api/portal/hooks/names";
 import type { RequestPage } from "@/api/portal/hooks/requests";
 import { useWaiting, type WaitingEntry, type WaitingKind } from "@/api/portal/hooks/waiting";
 import { Button } from "@/components/ui/button";
-import { Loading, LoadingRows, NotLoaded, Note, Say } from "@/components/ui/say";
+import { Loading, NotLoaded, Note, Say } from "@/components/ui/say";
+import { Skeleton } from "@/components/ui/skeleton";
 import { sayMissing, WAITING_KINDS, waitingFrom, waitingId } from "@/lib/waiting";
 import { sayCount } from "@/lib/values";
 import { Chips } from "../Chips";
@@ -58,12 +59,22 @@ function useWaitingList() {
   return { read, data, rows, done, kind, choose, total, more, act: { ...act, onDone: settle } };
 }
 
+/** The choices, and requests as the cards they are drawn as. */
+const WaitingForThem = () => (
+  <Loading label="Loading requests">
+    <div className="grid gap-2.5">
+      <Skeleton className="h-8 w-60" />
+      {[0, 1, 2].map((i) => <div key={i} className="grid h-32 content-start gap-3 rounded-lg border bg-card p-3.5"><Skeleton className="h-3 w-2/5" /><Skeleton className="h-2.5 w-3/5" /><Skeleton className="mt-2 h-8 w-44" /></div>)}
+    </div>
+  </Loading>
+);
+
 /** Everything that waits for the reader, answered where it stands (#3306). */
 export function WaitingTab({ open, onConversation, onNavigate }: { /** The row a link from elsewhere leads to. */ open: string; onConversation: (id: string) => void; onNavigate: (path: string) => void }) {
   const { read, data, rows, done, kind, choose, total, more, act } = useWaitingList();
   const names = useNames(rows.flatMap(peopleOf));
   useOpened(open, rows.length > 0);
-  if (!data) return read.isError ? <NotLoaded what="What waits for you" still="Nothing was decided or lost." onRetry={() => void read.refetch()} /> : <Loading label="Loading what waits for you"><LoadingRows rows={5} /></Loading>;
+  if (!data) return read.isError ? <NotLoaded what="Requests" still="Your requests are not affected. Try again in a moment." onRetry={() => void read.refetch()} /> : <WaitingForThem />;
 
   const nameOf = (email: string) => names[email.toLowerCase()] ?? email;
   const missing = data.unavailable;
@@ -93,22 +104,22 @@ function Kinds({ kinds = {}, total, value, onChange }: { kinds?: Partial<Record<
 
 function Partly({ missing, busy, onAgain }: { missing: WaitingKind[]; busy: boolean; onAgain: () => void }) {
   return (
-    <Note tone="warn" title={`${sayMissing(missing)} did not load.`}>
-      There may be more than you see here. <Button type="button" variant="link" busy={busy && "Trying…"} onClick={onAgain}>Try again</Button>
+    <Note tone="warn" title={`${sayMissing(missing)} could not be loaded.`}>
+      This list may be incomplete. <Button type="button" variant="link" busy={busy && "Trying…"} onClick={onAgain}>Try again</Button>
     </Note>
   );
 }
 
 /** Nobody waits: from the start, or once everything here is answered. */
 function Nothing({ after, partly }: { after: boolean; partly: boolean }) {
-  if (after) return <p role="status"><b className="font-semibold">All done.</b> You have no open requests.</p>;
+  if (after) return <p role="status"><b className="font-semibold">No more requests.</b> New requests appear here.</p>;
   if (partly) return null;
-  return <Say icon={Inbox} title="Nothing waits for you">When someone needs your answer, it appears here, and you are told.</Say>;
+  return <Say icon={Inbox} title="Nothing is waiting for you">Requests that need your answer appear here.</Say>;
 }
 
 function More({ shown, total, busy, onMore }: { shown: number; total: number; busy: boolean; onMore: () => void }) {
   if (total <= shown) return null;
-  if (shown >= MOST) return <p className="text-muted-foreground">These are the newest {sayCount(MOST)} of {sayCount(total)}. The others follow as you answer these.</p>;
+  if (shown >= MOST) return <p className="text-muted-foreground">Showing the latest {sayCount(MOST)} of {sayCount(total)}.</p>;
   return (
     <div className="flex items-center gap-2.5">
       <Button type="button" variant="outline" busy={busy && "Loading…"} onClick={onMore}>Show {Math.min(PAGE, total - shown)} more</Button>

@@ -42,7 +42,7 @@ export function Frame({ brand, help, children }: { brand: GateBrand; /** An addr
       <Main className="grid content-start justify-items-center px-3 py-4 md:px-4 md:py-8">{children}</Main>
       {help && (
         <footer className="px-5 pt-4 pb-5 text-center text-sm wrap-anywhere text-muted-foreground">
-          Need help? Write to <a className="inline-block py-3 text-link underline underline-offset-2 md:py-1" href={`mailto:${help}`}>{help}</a>
+          Need help? Contact <a className="inline-block py-3 text-link underline underline-offset-2 md:py-1" href={`mailto:${help}`}>{help}</a>
         </footer>
       )}
     </div>

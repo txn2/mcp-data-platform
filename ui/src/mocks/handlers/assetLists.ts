@@ -41,7 +41,7 @@ function unopened(a: AssetListRow): string[] {
 const ACCESS: Record<string, string> = { owner: "Only the owner", people: "People", persona: "A persona", signed_in: "Everyone signed in", link: "Anyone with the link", shared_with_you: "Shared with you" };
 const STATUS: Record<string, string> = { draft: "Draft", published: "Published", deprecated: "Outdated", none: "No status" };
 const UNOPENED: Record<string, string> = { "30d": "Not opened for 30 days", "90d": "Not opened for 90 days", "180d": "Not opened for 180 days", never: "Never opened" };
-const OWNERS: Record<string, string> = { left: "The owner has left", key: "Made with a key", person: "A person" };
+const OWNERS: Record<string, string> = { left: "Owner is no longer active", key: "Created with an API key", person: "A person" };
 
 export const assetList: MockList<AssetListRow> = {
   text: (a) => [a.name, a.description, ...(a.tags ?? [])],
@@ -163,7 +163,7 @@ const DOES: Record<string, (id: string, sent: Bulk) => string | undefined> = {
   },
   add_to_collection: (id, { collection_id }) => {
     const c = mockCollections.find((x) => x.id === collection_id);
-    if (!c) return "the collection is not there any more";
+    if (!c) return "the collection no longer exists";
     const now = factsFor(assetNamed(id)!).collections;
     if (!now.some((x) => x.id === c.id)) now.push({ id: c.id, name: c.name });
     return undefined;

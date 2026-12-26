@@ -145,7 +145,7 @@ function seed() {
       { kind: "webhook_source", item: "email-events" },
       { kind: "dataset", item: "trino/acme-warehouse/retail.sales.daily_sales" },
     ],
-    related: [{ other: "prj_report", label: "Needs", label_other: "Is needed by" }],
+    related: [{ other: "prj_report", label: "Needs", label_other: "Is required by" }],
     pages: [
       page("kp_prj_web_brief", "Brief", BRIEF, ME, { updated_at: ago(190), version: 4 }),
       page("kp_web_decisions", "Decisions", "- Logo option C\n- Booking on our own application", DANA, { tags: ["booking"], summary: "What was decided, and why", updated_at: ago(2900), version: 3 }),
@@ -161,7 +161,7 @@ function seed() {
     key: "QR",
     summary: project("prj_report", "Quarterly reporting", "The board pack each quarter.", undefined, { updated_at: ago(4) }),
     members: [member("prj_report", ME, "lead"), member("prj_report", PRIYA, "lead")],
-    related: [{ other: "prj_web", label: "Is needed by", label_other: "Needs" }],
+    related: [{ other: "prj_web", label: "Is required by", label_other: "Needs" }],
     pages: [page("kp_prj_report_brief", "Brief", "**Goal.** The board pack, on time.")],
   });
   put("prj_survey", { key: "SUR", hiddenAbove: true, summary: project("prj_survey", "Customer survey", "What people think of the new layout.", undefined, { role: "member", updated_at: ago(12_700) }), members: [member("prj_survey", PRIYA, "lead"), member("prj_survey", ME, "member")] });
@@ -207,6 +207,6 @@ export const ITEMS: Record<string, Omit<ProjectItem, "kind" | "id">> = {
   "connection:trino/acme-warehouse": { name: "acme-warehouse", path: "/portal/admin/connections?kind=trino&name=acme-warehouse", facts: { kind: "trino" } },
   "connection:warehouse": { name: "warehouse", path: "/portal/apis", facts: { kind: "trino", description: "The data warehouse" } },
   "connection:analytics-db": { name: "analytics-db", path: "/portal/apis", facts: { kind: "trino", description: "Reporting" } },
-  "webhook_source:email-events": { name: "email-events", path: "/portal/admin/webhooks/email-events", facts: { input: "http", status: "healthy", events_last_day: 214, last_event_at: ago(3), files_folder: "persona/admin/webhooks/email-events", keeps: "one file for each hour, with every event that came in", kept: { files: 12, size_bytes: 40_960, updated_at: ago(3), changed_by: "" } } },
+  "webhook_source:email-events": { name: "email-events", path: "/portal/admin/webhooks/email-events", facts: { input: "http", status: "healthy", events_last_day: 214, last_event_at: ago(3), files_folder: "persona/admin/webhooks/email-events", keeps: "one file per hour, containing all received events", kept: { files: 12, size_bytes: 40_960, updated_at: ago(3), changed_by: "" } } },
   "dataset:trino/acme-warehouse/retail.sales.daily_sales": { name: "daily_sales", path: "/portal/knowledge/catalog?ref=daily_sales", facts: { connection: "acme-warehouse", description: "Sales of every store, by day", owners: [PRIYA], updated_at: ago(40) } },
 };

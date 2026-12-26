@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -31,9 +32,7 @@ func TestNewNilDB(t *testing.T) {
 		t.Error("nil handle URIScheme() should be empty")
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
-	h.Register(server, &resource.Resource{URI: "mcp://x"}) // no panic
-	h.Unregister(server, "mcp://x")                        // no panic
-	h.LoadAll(server)                                      // no panic
+	h.Changed(server) // no panic
 }
 
 func TestNewWithDB(t *testing.T) {
@@ -104,7 +103,7 @@ func TestNewWithDB(t *testing.T) {
 
 func TestAccessors(t *testing.T) {
 	h := &Handle{
-		store:     &countingStore{},
+		store:     &emptyStore{},
 		uriScheme: "mcp",
 	}
 	if h.Store() == nil {
@@ -211,90 +210,74 @@ func TestURIScheme(t *testing.T) {
 	}
 }
 
-// newTestHandle builds a store-only handle without a database, so registration
-// behavior can be exercised in isolation. The MCP server is passed per call.
-func newTestHandle(store resource.Store) *Handle {
-	return &Handle{store: store, uriScheme: resource.DefaultURIScheme}
+// TestChanged: a connected client is told that the list changed, and the server
+// itself holds nothing afterwards.
+func TestChanged(t *testing.T) {
+	ctx := context.Background()
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"},
+		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Resources: &mcp.ResourceCapabilities{ListChanged: true}}})
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := server.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	told := make(chan struct{}, 1)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, &mcp.ClientOptions{
+		ResourceListChangedHandler: func(context.Context, *mcp.ResourceListChangedRequest) {
+			select {
+			case told <- struct{}{}:
+			default:
+			}
+		},
+	}).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+
+	h := &Handle{}
+	h.Changed(nil) // no panic
+	h.Changed(server)
+	select {
+	case <-told:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the client was not told that the list changed")
+	}
+	list, err := cs.ListResources(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Resources) != 0 {
+		t.Errorf("the server holds %d resources", len(list.Resources))
+	}
 }
 
-func TestRegisterUnregister(t *testing.T) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1.0"}, nil)
-	h := newTestHandle(&countingStore{})
+// emptyStore is a resource.Store without resources, enough for a handle that
+// has no database.
+type emptyStore struct{}
 
-	t.Run("nil resource is a no-op", func(_ *testing.T) {
-		h.Register(server, nil) // no panic
-	})
-
-	t.Run("registers and unregisters with the server", func(_ *testing.T) {
-		h.Register(server, &resource.Resource{
-			URI:         "mcp://global/test/file.txt",
-			DisplayName: "Test File",
-			Description: "A test resource",
-			MIMEType:    "text/plain",
-		})
-		h.Unregister(server, "mcp://global/test/file.txt")
-	})
-
-	t.Run("nil server is a no-op", func(_ *testing.T) {
-		h.Register(nil, &resource.Resource{URI: "mcp://x"})
-		h.Unregister(nil, "mcp://x")
-	})
+func (*emptyStore) List(_ context.Context, _ resource.Filter) ([]resource.Resource, int, error) {
+	return nil, 0, nil
 }
-
-func TestLoadAll(t *testing.T) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
-
-	t.Run("no store is a no-op", func(_ *testing.T) {
-		(&Handle{}).LoadAll(server)
-	})
-
-	t.Run("nil server is a no-op", func(_ *testing.T) {
-		newTestHandle(&countingStore{}).LoadAll(nil)
-	})
-
-	t.Run("registers each global resource from the store", func(t *testing.T) {
-		store := &countingStore{list: []resource.Resource{
-			{URI: "mcp://global/a.txt", DisplayName: "A"},
-			{URI: "mcp://global/b.txt", DisplayName: "B"},
-		}}
-		newTestHandle(store).LoadAll(server)
-		if store.listCalls != 1 {
-			t.Errorf("List called %d times, want 1", store.listCalls)
-		}
-	})
-}
-
-// countingStore is a resource.Store that records List calls and returns a fixed
-// slice, enough to exercise LoadAll without a database.
-type countingStore struct {
-	list      []resource.Resource
-	listCalls int
-}
-
-func (s *countingStore) List(_ context.Context, _ resource.Filter) ([]resource.Resource, int, error) {
-	s.listCalls++
-	return s.list, len(s.list), nil
-}
-func (*countingStore) Insert(_ context.Context, _ resource.Resource) error { return nil }
-func (*countingStore) Get(_ context.Context, _ string) (*resource.Resource, error) {
+func (*emptyStore) Insert(_ context.Context, _ resource.Resource) error { return nil }
+func (*emptyStore) Get(_ context.Context, _ string) (*resource.Resource, error) {
 	return &resource.Resource{}, nil
 }
 
-func (*countingStore) GetByIDs(_ context.Context, _ []string) (map[string]*resource.Resource, error) {
+func (*emptyStore) GetByIDs(_ context.Context, _ []string) (map[string]*resource.Resource, error) {
 	return map[string]*resource.Resource{}, nil
 }
 
-func (*countingStore) GetByURI(_ context.Context, _ string) (*resource.Resource, error) {
+func (*emptyStore) GetByURI(_ context.Context, _ string) (*resource.Resource, error) {
 	return &resource.Resource{}, nil
 }
-func (*countingStore) Update(_ context.Context, _ string, _ resource.Update) error { return nil }
+func (*emptyStore) Update(_ context.Context, _ string, _ resource.Update) error { return nil }
 
 // Move is refused rather than silently accepted: nothing in this package
 // refiles a resource, so a test that reached it would be testing a lie.
-func (*countingStore) Move(_ context.Context, _ []resource.Move) error {
-	return errors.New("countingStore does not move resources")
+func (*emptyStore) Move(_ context.Context, _ []resource.Move) error {
+	return errors.New("emptyStore does not move resources")
 }
-func (*countingStore) Delete(_ context.Context, _ string) error { return nil }
+func (*emptyStore) Delete(_ context.Context, _ string) error { return nil }
 
 // fakeNotifier records Notify calls. Satisfies ListChangedNotifier.
 type fakeNotifier struct{ calls int }
@@ -367,7 +350,7 @@ func TestStoreCapabilities(t *testing.T) {
 	})
 
 	t.Run("a store without the capabilities yields nil", func(t *testing.T) {
-		h := &Handle{store: &countingStore{}}
+		h := &Handle{store: &emptyStore{}}
 		if h.VersionStore() != nil {
 			t.Error("a metadata-only store must not be reported as versioning-capable")
 		}
@@ -422,24 +405,24 @@ func TestIndexProducer(t *testing.T) {
 }
 
 // Folders is not exercised here: this fake stands in for the read paths a
-// countingStore uses, and none of them lists a library's folders.
-func (*countingStore) Folders(_ context.Context, _ resource.Filter) ([]resource.Folder, error) {
+// emptyStore uses, and none of them lists a library's folders.
+func (*emptyStore) Folders(_ context.Context, _ resource.Filter) ([]resource.Folder, error) {
 	return nil, nil
 }
 
 // Tags is not exercised here: this fake stands in for the read paths a
-// countingStore uses, and none of them lists a library's tags.
-func (*countingStore) Tags(_ context.Context, _ resource.Filter) ([]string, error) {
+// emptyStore uses, and none of them lists a library's tags.
+func (*emptyStore) Tags(_ context.Context, _ resource.Filter) ([]string, error) {
 	return nil, nil
 }
 
 // The capture routes are not exercised here: this fake stands in for the read
-// paths a countingStore uses, and none of them captures or lists a thumbnail.
-func (*countingStore) SetThumbnail(_ context.Context, _ string, _ resource.ThumbnailCapture) error {
+// paths a emptyStore uses, and none of them captures or lists a thumbnail.
+func (*emptyStore) SetThumbnail(_ context.Context, _ string, _ resource.ThumbnailCapture) error {
 	return nil
 }
 
-func (*countingStore) ClearThumbnail(_ context.Context, _, _ string) error { return nil }
+func (*emptyStore) ClearThumbnail(_ context.Context, _, _ string) error { return nil }
 
 // The layer builds one document reader and hands the same one to both surfaces
 // that read a managed resource -- search `fetch` and the content index -- so a

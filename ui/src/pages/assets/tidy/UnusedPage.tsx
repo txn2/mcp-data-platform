@@ -19,10 +19,10 @@ import { useEveryone, WhoseSwitch } from "./whose";
 const OLD: OldNames = { days: (v) => ["unopened", `${v}d`] };
 
 const PERIODS = [
-  { value: "30d", text: "30 days", none: "No assets unopened for 30 days" },
-  { value: "90d", text: "90 days", none: "No assets unopened for 90 days" },
-  { value: "180d", text: "180 days", none: "No assets unopened for 180 days" },
-  { value: "never", text: "Never opened", none: "Every asset was opened" },
+  { value: "30d", text: "30 days", none: "Nothing unused in the last 30 days" },
+  { value: "90d", text: "90 days", none: "Nothing unused in the last 90 days" },
+  { value: "180d", text: "180 days", none: "Nothing unused in the last 180 days" },
+  { value: "never", text: "Never opened", none: "Every asset has been opened" },
 ];
 const START = PERIODS[1]!;
 
@@ -42,7 +42,7 @@ const lastOpened: ListColumn<AssetRow> = {
   width: 110,
   order: "time",
 };
-const opens: ListColumn<AssetRow> = { id: "opens", label: "Opens", text: (a) => String(a.opens ?? 0), width: 72, order: "amount", number: true };
+const opens: ListColumn<AssetRow> = { id: "opens", label: "Views", text: (a) => String(a.opens ?? 0), width: 72, order: "amount", number: true };
 
 /** Assets that nobody has opened lately, to share, mark as outdated or delete (#3355). */
 export function UnusedPage({ currentPath, onNavigate }: PageProps) {
@@ -70,7 +70,7 @@ export function UnusedPage({ currentPath, onNavigate }: PageProps) {
   const change = (go: () => void) => {
     if (rows.selection.ids.size) {
       rows.selection.onChange(new Set());
-      toast({ text: "The selection was cleared, because the list is another one now." });
+      toast({ text: "The selection was cleared because the list changed." });
     }
     go();
   };
@@ -113,14 +113,14 @@ export function UnusedPage({ currentPath, onNavigate }: PageProps) {
             {data && data.total > 0 && (
               <p className="text-muted-foreground">
                 {data.size_bytes !== undefined && `Total size: ${formatBytes(data.size_bytes)}. `}
-                {since ? `Opens have been counted since ${sayDate(new Date(since))}. “Never” means not opened since that date.` : "It is not known since when opens are counted."}
+                {since ? `Views are counted since ${sayDate(new Date(since))}. “Never” means not opened since then.` : "The start date of view counting is unknown."}
               </p>
             )}
             {rows.left}
           </>
         )}
         emptyTitle={period.none}
-        empty={period.value === "30d" ? "Every asset was opened in this time." : "Try a shorter period."}
+        empty={period.value === "30d" ? "Every asset was opened in this period." : "Select a shorter period to see more."}
       />
       {rows.windows}
     </AssetsFrame>

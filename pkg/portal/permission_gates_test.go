@@ -359,7 +359,7 @@ func TestPromptShareGatesAdmitAdmin(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		assert.Equal(t, http.StatusBadRequest, w.Code)
-		assert.Contains(t, w.Body.String(), "already owns this prompt")
+		assert.Contains(t, w.Body.String(), "already owns the prompt")
 	})
 
 	t.Run("stranger is still refused", func(t *testing.T) {

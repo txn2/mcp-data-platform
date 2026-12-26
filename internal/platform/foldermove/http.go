@@ -100,5 +100,5 @@ func writeRefusal(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	reqlog.Failed(r, "resource folder move failed", err)
-	httpjson.WriteJSON(w, http.StatusInternalServerError, refusedMove{Error: "the folder could not be moved; nothing was moved"})
+	httpjson.WriteJSON(w, http.StatusInternalServerError, refusedMove{Error: "the folder could not be moved"})
 }

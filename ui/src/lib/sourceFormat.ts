@@ -62,7 +62,7 @@ export async function formatSource(text: string, parser: FormatParser): Promise<
 
 /** Why an HTML format was refused when its output would display differently. */
 export const RENDER_CHANGED_MESSAGE =
-  "Formatting would change how this document's text displays (an element keeps its whitespace), so the source was left as it was.";
+  "The source was not formatted, because formatting would change how the text is displayed.";
 
 /**
  * formatSource, as the source editor's Format action runs it. HTML output is

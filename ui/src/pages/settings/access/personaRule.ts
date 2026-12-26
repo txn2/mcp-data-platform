@@ -18,15 +18,15 @@ export interface Affected {
 
 /** "4 people can do more, 1 can do less" */
 export function sayAffected({ more, less }: Pick<RulePreview, "more" | "less">): string {
-  const said = [more && `${plural(more, "person", "people")} can do more`, less && `${more ? sayCount(less) : plural(less, "person", "people")} can do less`].filter(Boolean);
-  return said.join(", ") || "Nobody can do more or less";
+  const said = [more && `${plural(more, "person", "people")} gain access`, less && `${more ? sayCount(less) : plural(less, "person", "people")} lose access`].filter(Boolean);
+  return said.join(", ") || "No access changes";
 }
 
 function riskOf(now: Combine, { preview, failed }: Affected): Risk[] {
   if (preview?.changes.length === 0) return [];
   const all = now === "all";
-  const who = preview ? `${sayAffected(preview)}, at once.${all ? " Whoever may see less on purpose, through another persona, may see it then." : ""}` : failed ? "It is not known whose access changes." : "The people are still being counted.";
-  return [{ title: all ? "Give people all their personas?" : "Give people only one persona?", text: who, act: "Change it" }];
+  const who = preview ? `${sayAffected(preview)}, immediately.${all ? " People whose access was limited on purpose by another persona may gain access." : ""}` : failed ? "The affected people could not be determined." : "The affected people are still being counted.";
+  return [{ title: all ? "Combine all personas?" : "Use only one persona per person?", text: who, act: "Change" }];
 }
 
 export const rulePlan = (affected: Affected): SectionPlan<Partial<RuleForm>, RuleForm, object> => ({
@@ -37,7 +37,7 @@ export const rulePlan = (affected: Affected): SectionPlan<Partial<RuleForm>, Rul
 export const RULE: SectionPlan<Partial<RuleForm>, RuleForm, object> = {
   id: "personas",
   path: "/settings/personas",
-  fields: [{ id: "combine", label: "The person gets", say: (c: Combine) => (c === "all" ? "all of them together" : "only the persona with the highest priority") }],
+  fields: [{ id: "combine", label: "When several personas apply", say: (c: Combine) => (c === "all" ? "all personas are combined" : "only the persona with the highest priority is used") }],
   read: (s) => ({ combine: s.combine ?? "priority" }),
   write: (f) => f,
 };
@@ -49,8 +49,8 @@ export function sayHeld({ now = [], then = [] }: AccessChange): string {
   const outside = [now, then].find((all) => all.length === 1 && all[0]!.external);
   const said = (all: HeldPersona[]) => `${all.length === 1 ? "only " : ""}${names(all) || "none"}${all === outside ? ", which is for people outside your company" : ""}`;
   const added = then.filter((p) => !now.some((n) => n.name === p.name));
-  if (!outside && now.length > 0 && now.every((n) => then.some((p) => p.name === n.name))) return `Now ${said(now)}. Then also ${names(added)}`;
-  return `Now ${said(now)}. Then ${said(then)}`;
+  if (!outside && now.length > 0 && now.every((n) => then.some((p) => p.name === n.name))) return `Now ${said(now)}. After the change, also ${names(added)}`;
+  return `Now ${said(now)}. After the change, ${said(then)}`;
 }
 
 /** The people whose name, address or personas fit what is typed. */

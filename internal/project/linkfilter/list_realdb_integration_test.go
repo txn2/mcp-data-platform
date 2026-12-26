@@ -74,7 +74,7 @@ func TestAListIsNarrowedToProjects_RealDB(t *testing.T) {
 		{Value: "p1", Label: "Stores", Count: 2},
 		{Value: "only:p1", Label: "Only Stores itself", Count: 1},
 		{Value: "p2", Label: "North", Count: 1},
-		{Value: InNone, Label: "In no project", Count: 2},
+		{Value: InNone, Label: "Not in a project", Count: 2},
 	}, values)
 }
 

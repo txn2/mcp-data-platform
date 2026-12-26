@@ -48,11 +48,11 @@ function useSaveCheck({ check, version }: Props, f: CheckForm, set: FieldsProps[
     set({ keyFrom: "stored", stored, typed: "", secretName: "" });
     return stored;
   };
-  const send = () => save({ section: "bot-checks", entry: name, version: check && (version ?? "0"), taken: `There is a bot check or a secret with this name already. Choose another name.` }, async (v) => put.mutateAsync({ name, input: inputOf(f, await secretFor()), version: v }));
+  const send = () => save({ section: "bot-checks", entry: name, version: check && (version ?? "0"), taken: `This name is already used by a bot check or a secret. Choose another name.` }, async (v) => put.mutateAsync({ name, input: inputOf(f, await secretFor()), version: v }));
   return { send, busy, failure, name };
 }
 
-const kindsOf = (noKey: boolean) => (Object.keys(KINDS) as BotCheckProvider[]).map((k) => ({ value: k, label: KINDS[k].name, help: KINDS[k].help, reason: k === "pow" && noKey ? "The platform has no signing key, so it cannot make one." : undefined }));
+const kindsOf = (noKey: boolean) => (Object.keys(KINDS) as BotCheckProvider[]).map((k) => ({ value: k, label: KINDS[k].name, help: KINDS[k].help, reason: k === "pow" && noKey ? "Not available, because the platform has no signing key." : undefined }));
 
 /** A new bot check, or one that is edited beside the list. */
 export function BotCheckSheet(props: Props) {
@@ -67,11 +67,11 @@ export function BotCheckSheet(props: Props) {
     const saved = await send();
     setAsking(false);
     if (!saved) return;
-    toast({ text: check ? `${name} is saved` : `${name} is added. Now choose it in a form or endpoint.` });
+    toast({ text: check ? `${name} was saved` : `${name} was added. You can now choose it in a form or endpoint.` });
     onSaved(name);
   };
   const submit = () => (uses > 0 && check!.provider !== f.kind ? setAsking(true) : void save());
-  const [title, act, doing] = check ? ["Edit the bot check", "Save", "Saving…"] : ["Add a bot check", "Add", "Adding…"];
+  const [title, act, doing] = check ? ["Edit bot check", "Save", "Saving…"] : ["Add bot check", "Add", "Adding…"];
   return (
     <>
       <Sheet
@@ -87,8 +87,8 @@ export function BotCheckSheet(props: Props) {
         footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && doing}>{act}</Button></>}
       >
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-          {uses > 0 && <Note><b>{sayForms(uses)} {uses === 1 ? "uses" : "use"} this.</b> A change counts from the next time a form is sent.</Note>}
-          <RadioField label="Kind" required value={f.kind} onChange={(kind) => set({ kind })} options={kindsOf(noKey)} />
+          {uses > 0 && <Note><b>{sayForms(uses)} {uses === 1 ? "uses" : "use"} this.</b> Changes apply to the next submission.</Note>}
+          <RadioField label="Type" required value={f.kind} onChange={(kind) => set({ kind })} options={kindsOf(noKey)} />
           <Name check={check} taken={taken} f={f} set={set} />
           {f.kind === "pow" ? <Puzzle f={f} set={set} /> : <Account f={f} set={set} />}
         </div>
@@ -99,13 +99,13 @@ export function BotCheckSheet(props: Props) {
 }
 
 function Name({ check, taken, f, set }: FieldsProps & Pick<Props, "check" | "taken">) {
-  if (check) return <div className="grid gap-0.5"><span className="font-semibold">Name</span><span className="wrap-anywhere">{check.name}</span><span className="text-xs text-muted-foreground">The name cannot be changed. Forms and endpoints use it.</span></div>;
-  return <div onBlur={() => set({ name: tidyName(f.name) })}><TextField label="Name" required missing="Type a name." max={63} example="contact-forms" check={(v) => nameProblem(v, taken)} help="People choose the check by this name. Small letters, numbers, - and _. It cannot be changed later." value={f.name} onChange={(v) => set({ name: v })} /></div>;
+  if (check) return <div className="grid gap-0.5"><span className="font-semibold">Name</span><span className="wrap-anywhere">{check.name}</span><span className="text-xs text-muted-foreground">The name cannot be changed, because forms and endpoints refer to it.</span></div>;
+  return <div onBlur={() => set({ name: tidyName(f.name) })}><TextField label="Name" required missing="Enter a name." max={63} example="contact-forms" check={(v) => nameProblem(v, taken)} help="Shown when someone chooses a check. Use lowercase letters, numbers, - and _. The name cannot be changed later." value={f.name} onChange={(v) => set({ name: v })} /></div>;
 }
 
 const HOW: { value: LevelChoice; label: string; help?: string }[] = [
   ...(Object.keys(LEVELS) as (keyof typeof LEVELS)[]).map((k) => ({ value: k, label: sayLevel(LEVELS[k]), help: waitSentence(LEVELS[k]) })),
-  { value: "own", label: "Another level" },
+  { value: "own", label: "Custom level" },
 ];
 const TIMES = ["s", "m", "h"] as ("s" | "m" | "h")[];
 const LIMITS = { required: true, plain: true, min: LEAST, max: MOST };
@@ -116,54 +116,54 @@ function Puzzle({ f, set }: FieldsProps) {
   const [more, setMore] = useState(false);
   const own = (
     <>
-      <NumberField {...LIMITS} label="Level" example="16" help="From 8 to 28. Each step takes twice as long. Easy is 14, normal is 16, hard is 19." value={f.level} onChange={(level) => set({ level })} />
+      <NumberField {...LIMITS} label="Level" example="16" help="From 8 to 28. Each step doubles the time. Easy is 14, normal is 16, hard is 19." value={f.level} onChange={(level) => set({ level })} />
       <p className="text-xs text-muted-foreground">{waitSentence(f.level)}</p>
     </>
   );
-  const hardestProblem = (n: number) => (usual !== null && n < usual ? `The hardest level cannot be lower than the usual one, ${usual}.` : "");
+  const hardestProblem = (n: number) => (usual !== null && n < usual ? `The highest level cannot be lower than the normal level, ${usual}.` : "");
   // A mistake that is folded away could not be found.
   const open = more || (f.hardest !== null && hardestProblem(f.hardest) !== "");
   return (
     <>
-      <RadioField label="How hard" value={f.how} onChange={(how) => set({ how })} options={HOW} under={{ own }} />
-      <p className="text-xs text-muted-foreground">The times are for an ordinary computer. An old phone takes about four times as long.</p>
-      <div><Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={open} onClick={() => setMore(!open)}>{open ? "Hide" : "Show"} what happens in a flood</Button></div>
+      <RadioField label="Difficulty" value={f.how} onChange={(how) => set({ how })} options={HOW} under={{ own }} />
+      <p className="text-xs text-muted-foreground">Times are for a typical computer. An old phone takes about four times as long.</p>
+      <div><Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={open} onClick={() => setMore(!open)}>{open ? "Hide" : "Show"} settings for heavy traffic</Button></div>
       {open && (
         <>
-          <NumberField label="Gets harder after" required plain min={1} max={100_000} example="30" unit="answers in a minute" help="For each form or endpoint. At twice as many it goes up one level, at four times as many two." value={f.rate} onChange={(rate) => set({ rate })} />
+          <NumberField label="Increase the difficulty after" required plain min={1} max={100_000} example="30" unit="submissions per minute" help="Counted for each form or endpoint. At twice this number the level rises by one, at four times by two." value={f.rate} onChange={(rate) => set({ rate })} />
           <div className="grid gap-1">
-            <NumberField {...LIMITS} label="Hardest level" example="22" help="It never gets harder than this." also={hardestProblem} value={f.hardest} onChange={(hardest) => set({ hardest })} />
+            <NumberField {...LIMITS} label="Highest level" example="22" help="The difficulty never goes above this level." also={hardestProblem} value={f.hardest} onChange={(hardest) => set({ hardest })} />
             <p className="text-xs text-muted-foreground">{waitSentence(f.hardest, "then ")}</p>
           </div>
-          <DurationField label="Time to send the answer" required units={TIMES} min={5} max={3600} example="5 minutes" help="After that, the browser has to solve a new one." value={f.ttl} onChange={(ttl) => set({ ttl })} />
+          <DurationField label="Challenge expires after" required units={TIMES} min={5} max={3600} example="5 minutes" help="After this time, the browser has to solve a new challenge." value={f.ttl} onChange={(ttl) => set({ ttl })} />
         </>
       )}
     </>
   );
 }
 
-const WHERE: Record<Exclude<BotCheckProvider, "pow">, string> = { turnstile: "In your Cloudflare account, under Turnstile", hcaptcha: "In your account at hCaptcha, under Sites" };
+const WHERE: Record<Exclude<BotCheckProvider, "pow">, string> = { turnstile: "Find it in your Cloudflare account under Turnstile", hcaptcha: "Find it in your hCaptcha account under Sites" };
 
 /** The two keys of an account at the service. */
 function Account({ f, set }: FieldsProps) {
   const secrets = useSecrets();
   const names = secrets.data?.secrets.map((s) => s.name) ?? [];
-  const stored = <PickOneField label="Stored secret" required missing="Choose the secret." source={secretsSource(secrets)} value={f.stored} onChange={(next) => set({ stored: next })} />;
+  const stored = <PickOneField label="Stored secret" required missing="Choose a secret." source={secretsSource(secrets)} value={f.stored} onChange={(next) => set({ stored: next })} />;
   return (
     <>
-      <TextField label="Site key" required missing="Type the site key." max={200} code check={siteKeyProblem} help={`${WHERE[f.kind as keyof typeof WHERE]}. It is public: the form shows it to every browser.`} value={f.siteKey} onChange={(siteKey) => set({ siteKey })} />
+      <TextField label="Site key" required missing="Enter the site key." max={200} code check={siteKeyProblem} help={`${WHERE[f.kind as keyof typeof WHERE]}. The site key is public.`} value={f.siteKey} onChange={(siteKey) => set({ siteKey })} />
       <RadioField
         label="Secret key"
         value={f.keyFrom}
         onChange={(keyFrom) => set({ keyFrom })}
-        options={[{ value: "new", label: "Store it now", help: "It is stored under Secrets, for bot checks only." }, { value: "stored", label: "Use one that is stored" }]}
+        options={[{ value: "new", label: "Enter a new key", help: "It is stored under Secrets, for bot checks only." }, { value: "stored", label: "Use a stored secret" }]}
         under={{ stored }}
       />
       {f.keyFrom === "new" && (
         <>
-          <SecretField label="Secret key of your account there" required missing="Enter the secret key." stored={false} check={(v) => secretProblem(v, f.siteKey)} help="After saving, nobody can read it here." value={f.typed} onChange={(typed) => set({ typed: typed ?? "" })} />
+          <SecretField label="Secret key" required missing="Enter the secret key." stored={false} check={(v) => secretProblem(v, f.siteKey)} help="The key is not shown again after you save it." value={f.typed} onChange={(typed) => set({ typed: typed ?? "" })} />
           <div onBlur={() => set({ secretName: tidyName(f.secretName) })}>
-            <TextField label="Name of the secret" required missing="Type a name." max={63} example="contact-forms-key" check={(v) => (names.includes(tidyName(v)) ? "There is a secret with this name already. Choose it under “Use one that is stored”, or type another name." : "")} value={f.secretName} onChange={(secretName) => set({ secretName })} />
+            <TextField label="Secret name" required missing="Enter a name." max={63} example="contact-forms-key" check={(v) => (names.includes(tidyName(v)) ? "A secret with this name already exists. Select “Use a stored secret”, or enter another name." : "")} value={f.secretName} onChange={(secretName) => set({ secretName })} />
           </div>
         </>
       )}
@@ -179,9 +179,9 @@ function Changing({ kind, uses, busy, onSave, onBack }: { kind: BotCheckProvider
       onClose={onBack}
       busy={busy}
       title={`Change to ${KINDS[kind].name}?`}
-      footer={<><Button type="button" variant="outline" onClick={onBack}>Keep editing</Button><Button type="button" busy={busy && "Saving…"} onClick={onSave}>Change it</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onBack}>Keep editing</Button><Button type="button" busy={busy && "Saving…"} onClick={onSave}>Change</Button></>}
     >
-      <p>{sayForms(uses)} {uses === 1 ? "uses" : "use"} this check. Forms of this portal use the new check the next time they are sent.{kind !== "pow" && " A page with its own code needs a place for the box of the check, or it cannot send."}</p>
+      <p>{sayForms(uses)} {uses === 1 ? "uses" : "use"} this check. Forms in this portal use the new check from the next submission.{kind !== "pow" && " A page with its own code must include the widget, or its form cannot be submitted."}</p>
     </Sheet>
   );
 }

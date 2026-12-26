@@ -1,6 +1,7 @@
 package scriptlex
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -61,4 +62,20 @@ func TestDialectHint(t *testing.T) {
 	require.True(t, HasDialectHint("function f called recursively"))
 	require.Equal(t, "`a`, `b`, and `c`", QuotedList([]string{"a", "b", "c"}))
 	require.Empty(t, QuotedList(nil))
+}
+
+// TestScan_EveryForm is one source for each form a pattern takes: Scan looks
+// for a piece of each match first, and must not miss one by it.
+func TestScan_EveryForm(t *testing.T) {
+	for _, source := range []string{
+		"from os import path\n", "except:\n", "finally:\n", "x = f'a'\n", "x = time.time()\n", "x = date.today()\n", "x = now()\n",
+		"__import__(m)\n", "os.remove(p)\n", "requests.get(u)\n",
+		"k = \"-----BEGIN RSA PRIVATE KEY-----\"\n", "k = \"xoxb-1234567890-abc\"\n", "u = \"HTTPS://me:hunter2@example.com\"\n",
+		"k = \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlMTIz\"\n",
+		"k = \"ghp_" + strings.Repeat("a", 20) + "\"\n", "k = \"gho_" + strings.Repeat("a", 20) + "\"\n", "k = \"ghu_" + strings.Repeat("a", 20) + "\"\n",
+		"k = \"ghs_" + strings.Repeat("a", 20) + "\"\n", "k = \"ghr_" + strings.Repeat("a", 20) + "\"\n",
+		"PASSWORD = \"hunter2222\"\n", "passwd = \"hunter2222\"\n", "Secret = \"hunter2222\"\n", "API_KEY = \"hunter2222\"\n", "access_token = \"hunter2222\"\n",
+	} {
+		assert.NotEmpty(t, Scan(source), source)
+	}
 }

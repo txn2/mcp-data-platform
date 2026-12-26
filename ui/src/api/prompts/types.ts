@@ -47,7 +47,7 @@ export interface PromptRow {
   collection_id?: string;
   collection?: string;
   request?: PromptRequest;
-  runs: number;
+  runs?: number;
   last_run_at?: string;
   shared_by?: string;
   shared_at?: string;

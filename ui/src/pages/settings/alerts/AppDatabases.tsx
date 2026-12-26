@@ -14,12 +14,12 @@ import { WhoIsTold } from "../section/WhoIsTold";
 import { OverNow, type LevelFacts } from "./over";
 
 const LEVELS = [
-  { id: "transaction_id_age", label: "Transactions since the last clean-up", short: "transactions since the last clean-up", help: "If this grows too large, the database stops accepting changes. PostgreSQL’s own clean-up keeps it low.", unit: "transactions", max: 2_000_000_000, equal: true },
-  { id: "idle_in_transaction_seconds", label: "Transaction left open", short: "transaction left open", help: "A program started a change and never finished it. That blocks other programs.", unit: "seconds", max: 86_400, equal: true },
-  { id: "connections_percent", label: "Connections in use", short: "connections", help: "When all are in use, nobody can connect any more.", unit: "% of the most allowed", max: 100, equal: true },
-  { id: "invalid_indexes", label: "Broken indexes", short: "broken indexes", help: "An index that could not be built. It costs time and does not make anything faster.", unit: "indexes", max: 10_000, equal: true },
-  { id: "dead_tuple_percent", label: "Deleted rows that still use space", short: "deleted rows", help: "In tables with 1,000 rows or more. Many of them make queries slow.", unit: "% of a table", max: 100, equal: true },
-  { id: "drift_objects", label: "Differences from the migrations", short: "differences", help: "Tables, indexes or other parts that are not as the migrations build them.", unit: "parts", max: 10_000, equal: true },
+  { id: "transaction_id_age", label: "Transactions since the last vacuum", short: "transactions since the last vacuum", help: "If this number gets too high, PostgreSQL stops accepting changes. Autovacuum normally keeps it low.", unit: "transactions", max: 2_000_000_000, equal: true },
+  { id: "idle_in_transaction_seconds", label: "Oldest open transaction", short: "oldest open transaction", help: "A transaction that is never finished blocks other programs.", unit: "seconds", max: 86_400, equal: true },
+  { id: "connections_percent", label: "Connections in use", short: "connections", help: "When the limit is reached, no new connections are possible.", unit: "% of the maximum", max: 100, equal: true },
+  { id: "invalid_indexes", label: "Invalid indexes", short: "invalid indexes", help: "Indexes that failed to build. They slow down writes and are not used by queries.", unit: "indexes", max: 10_000, equal: true },
+  { id: "dead_tuple_percent", label: "Space used by deleted rows", short: "deleted rows", help: "For tables with 1,000 rows or more. A high share slows down queries.", unit: "% of a table", max: 100, equal: true },
+  { id: "drift_objects", label: "Differences from the migrations", short: "differences", help: "Tables, indexes and other objects that do not match the migrations.", unit: "parts", max: 10_000, equal: true },
 ] as const satisfies readonly LevelSpec[];
 
 type LevelId = (typeof LEVELS)[number]["id"];
@@ -41,13 +41,13 @@ const PLAN: SectionPlan<Settings, Form, LevelFacts> = {
   path: "/appdb-health/settings",
   fields: [
     { id: "interval_seconds", label: "Check every", say },
-    { id: "history_days", label: "Keep the measurements for", say },
-    { id: "long_running_seconds", label: "A query is long-running after", say },
+    { id: "history_days", label: "Keep history for", say },
+    { id: "long_running_seconds", label: "Report a query as long-running after", say },
     ...levelFields<Form>(LEVELS),
   ],
   read: (s) => ({ ...toldOf(s), ...levels((id) => levelOf(s[id])), interval_seconds: some(s.interval_seconds), history_days: some(s.history_days, DAY), long_running_seconds: some(s.long_running_seconds) }),
   write: (f) => ({ ...f, ...levels((id) => thresholdsOf(f[id])), interval_seconds: none(f.interval_seconds), history_days: none(f.history_days, DAY), long_running_seconds: none(f.long_running_seconds) }),
-  risks: (was, now) => [...nobodyRisk(was, now, "Nobody is told when something is wrong with a database. The health page still shows it."), ...turnedOff(LEVELS, (id) => was[id as LevelId], (id) => now[id as LevelId])],
+  risks: (was, now) => [...nobodyRisk(was, now, "No alerts are sent about database problems. They are still shown on the health page."), ...turnedOff(LEVELS, (id) => was[id as LevelId], (id) => now[id as LevelId])],
 };
 
 export function AppDatabases() {
@@ -56,27 +56,27 @@ export function AppDatabases() {
     <Section
       of={s}
       title="Application databases"
-      about="How often the databases of applications are checked, and when people are told that something is wrong."
-      actions={<GoTo to={PLACES.applicationDatabases} variant="outline">Open the databases</GoTo>}
-      trouble={s.nobody && <><b>Nobody is told.</b> The health page still shows what is wrong.</>}
-      side={<><ToldNow {...s.toldNow} /><OverNow over={s.facts?.over} fine="None. All databases are well." failed={s.factsFailed} /></>}
+      about="Health checks and alerts for the databases of applications."
+      actions={<GoTo to={PLACES.applicationDatabases} variant="outline">Open databases</GoTo>}
+      trouble={s.nobody && <><b>No recipients.</b> Problems are still shown on the health page.</>}
+      side={<><ToldNow {...s.toldNow} /><OverNow over={s.facts?.over} fine="None. All databases are healthy." failed={s.factsFailed} /></>}
     >
       {(form) => (
         <>
-          <SettingsGroup title="Checking">
+          <SettingsGroup title="Health checks">
             <Setting {...s.setting("interval_seconds")}>
               <DurationField {...s.on("interval_seconds")} required min={10} max={DAY} units={["s", "m", "h"]} example="5 minutes" />
             </Setting>
             <Setting {...s.setting("history_days")}>
-              <DurationField {...s.on("history_days")} required min={DAY} max={3650 * DAY} units={["d"]} example="30 days" help="The charts of a database go back this far." />
+              <DurationField {...s.on("history_days")} required min={DAY} max={3650 * DAY} units={["d"]} example="30 days" help="How far back the charts go." />
             </Setting>
             <Setting {...s.setting("long_running_seconds")}>
-              <DurationField {...s.on("long_running_seconds")} required min={1} max={DAY} units={["s", "m", "h"]} example="1 minute" help="It is then listed on the health page. Nobody is told." />
+              <DurationField {...s.on("long_running_seconds")} required min={1} max={DAY} units={["s", "m", "h"]} example="1 minute" help="Listed on the health page. No alert is sent." />
             </Setting>
           </SettingsGroup>
           <Levels
-            title="When to tell people"
-            about="Leave a level empty to turn it off. People are told again when it is over."
+            title="Alert thresholds"
+            about="Leave a threshold empty to turn it off. A follow-up message is sent when the problem is resolved."
             specs={LEVELS}
             value={(id) => form[id as LevelId]}
             onChange={(id, level) => s.set({ [id]: level })}

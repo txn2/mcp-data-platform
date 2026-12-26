@@ -144,7 +144,7 @@ func TestSecretsOfApplications_RealDB(t *testing.T) {
 	for query, want := range map[string]int{"f.persona=own_runs": 2, "f.sent_to=shop": 2, "f.state=works": 2, "f.persona=all": 0} {
 		assert.Equal(t, want, answerOf[Rows](w, "GET", "/list?"+query, "").Total, query)
 	}
-	assert.Equal(t, "Only its own runs", list.Filters["persona"][0].Label)
+	assert.Equal(t, "Only runs of its automation", list.Filters["persona"][0].Label)
 	code, _ := w.call("GET", "/app%2Fstore-app%2Ferp/details", "")
 	assert.Equal(t, http.StatusNotFound, code)
 }
@@ -229,8 +229,8 @@ func TestChangeRefusals_RealDB(t *testing.T) {
 		status             int
 		want               string
 	}{
-		{"PATCH", "/wh", `{"value_ends_on":"2099-01-01"}`, 400, "It has no value yet."},
-		{"PATCH", "/spare", `{"value_ends_on":"soon"}`, 400, "Choose a day."},
+		{"PATCH", "/wh", `{"value_ends_on":"2099-01-01"}`, 400, "The secret has no value yet."},
+		{"PATCH", "/spare", `{"value_ends_on":"soon"}`, 400, "Choose a date."},
 		{"PATCH", "/none", `{"description":"x"}`, 404, "secret not found"},
 		{"PUT", "/none/value", `{"value":"long enough"}`, 404, "secret not found"},
 		{"PUT", "/spare/value", `{"value":"` + planted, 400, "The request is not valid"},
@@ -241,7 +241,7 @@ func TestChangeRefusals_RealDB(t *testing.T) {
 		assert.Contains(t, got, c.want)
 		assert.NotContains(t, got, planted)
 	}
-	for name, want := range map[string]string{"": "Type a name.", strings.Repeat("a", 64): "A name has at most 63 characters."} {
+	for name, want := range map[string]string{"": "Enter a name.", strings.Repeat("a", 64): "A name can have up to 63 characters."} {
 		assert.Equal(t, Available{Reason: want}, answerOf[Available](w, "GET", "/name-available?name="+name, ""))
 	}
 

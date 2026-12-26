@@ -20,16 +20,16 @@ import { insightPath, insightsPath, readInsights } from "./address";
 import { useInsightActions, type InsightActions } from "./useInsightActions";
 import { daysSince, explained, KIND, LONG_WAIT, sayWait, STATUS, SURE, wordOf } from "./words";
 
-const REVIEW_ABOUT = "Facts about the data that people and their assistants reported. Approve the ones that are true. Approved insights can be added to Knowledge pages and the catalog.";
+const REVIEW_ABOUT = "Facts about your data reported by people and assistants. Approved insights can be added to pages and the catalog.";
 const MOST = 500;
 
 const EMPTY: Record<InsightsOf, { title: string; text: string }> = {
   mine: {
-    title: "You have no insights yet",
-    text: "When you tell your assistant something true about your data, ask it to keep that as an insight. For example: “Store 17 is closed on Mondays. Keep that as an insight.” Or: “The column amount is before tax. Keep that.” Someone who knows the subject reviews it, and then everyone can find it.",
+    title: "No insights yet",
+    text: "Tell your assistant a fact about your data and ask it to save it as an insight, for example “Store 17 is closed on Mondays. Save that as an insight.” After review, it is available to everyone.",
   },
-  review: { title: "Nothing waits for a review", text: "Insights about your data appear here for you to approve or decline." },
-  everyone: { title: "There are no insights yet", text: "When someone finds out something about your data, it is listed here." },
+  review: { title: "No insights waiting", text: "Facts that assistants learn about your data appear here for review." },
+  everyone: { title: "No insights yet", text: "Facts about your data reported by people and assistants appear here." },
 };
 
 type List = ReturnType<typeof useInsights>;
@@ -41,9 +41,9 @@ const aboutText = ({ tables, hidden_tables: hidden }: Insight) => {
 };
 
 const about: ListColumn<Insight> = { id: "table", label: "About", text: aboutText, width: 150, order: "text", cell: (i) => (i.tables.length + i.hidden_tables === 0 ? <Gap kind="none" /> : aboutText(i)) };
-const kind: ListColumn<Insight> = { id: "kind", label: "Kind", text: (i) => wordOf(KIND, i.kind), width: 130, order: "text" };
-const sure: ListColumn<Insight> = { id: "sure", label: "How sure", text: (i) => wordOf(SURE, i.sure), width: 100, order: "text" };
-const found: ListColumn<Insight> = { id: "found", label: "Found", text: (i) => sayWhen(new Date(i.found_at)), width: 104, order: "time" };
+const kind: ListColumn<Insight> = { id: "kind", label: "Type", text: (i) => wordOf(KIND, i.kind), width: 130, order: "text" };
+const sure: ListColumn<Insight> = { id: "sure", label: "Confidence", text: (i) => wordOf(SURE, i.sure), width: 100, order: "text" };
+const found: ListColumn<Insight> = { id: "found", label: "Reported", text: (i) => sayWhen(new Date(i.found_at)), width: 104, order: "time" };
 /** An approved insight reaches nobody by itself. */
 const standing = (i: Insight) => <Status word={wordOf(STATUS, i.status)} why={i.status === "approved" ? "not yet added to a page or the catalog" : undefined} className="max-w-full whitespace-nowrap" />;
 const status: ListColumn<Insight> = { id: "status", label: "Status", text: (i) => wordOf(STATUS, i.status), cell: standing, width: 170, order: "text" };
@@ -54,8 +54,8 @@ function Wait({ insight }: { insight: Insight }) {
 
 /** The columns of each list, the most telling first. */
 function columnsOf(of: InsightsOf, { nameOf }: List): ListColumn<Insight>[] {
-  const foundBy: ListColumn<Insight> = { id: "found_by", label: "Found by", text: (i) => nameOf(i.found_by), width: 130, order: "text" };
-  const reviewedBy: ListColumn<Insight> = { id: "reviewed_by", label: "Reviewed by", text: (i) => (i.reviewed_by ? nameOf(i.reviewed_by) : "Nobody yet"), width: 130, order: "text" };
+  const foundBy: ListColumn<Insight> = { id: "found_by", label: "Reported by", text: (i) => nameOf(i.found_by), width: 130, order: "text" };
+  const reviewedBy: ListColumn<Insight> = { id: "reviewed_by", label: "Reviewed by", text: (i) => (i.reviewed_by ? nameOf(i.reviewed_by) : "Not reviewed"), width: 130, order: "text" };
   if (of === "mine") return [status, found, kind, about, { ...sure, hidden: true }, { ...reviewedBy, hidden: true }];
   if (of === "everyone") return [status, found, foundBy, reviewedBy, { ...kind, hidden: true }, { ...sure, hidden: true }, { ...about, hidden: true }];
   return [{ id: "found", label: "Waiting for", text: (i) => sayWait(i.since), cell: (i) => <Wait insight={i} />, width: 110, order: "time" }, foundBy, kind, sure, about];
@@ -65,12 +65,12 @@ function filtersOf(of: InsightsOf, { choices }: List): ListFilter[] {
   const by = (id: string, label: string, nobody?: string): ListFilter => ({ id, label, options: choices(id, (v) => (v === "" ? nobody : undefined)) });
   const all: Record<string, ListFilter> = {
     status: { id: "status", label: "Status", options: explained(STATUS, choices("status")) },
-    kind: { id: "kind", label: "Kind", options: explained(KIND, choices("kind")) },
-    sure: { id: "sure", label: "How sure", options: explained(SURE, choices("sure")) },
+    kind: { id: "kind", label: "Type", options: explained(KIND, choices("kind")) },
+    sure: { id: "sure", label: "Confidence", options: explained(SURE, choices("sure")) },
     table: by("table", "Table"),
-    found_by: by("found_by", "Found by"),
-    reviewed_by: by("reviewed_by", "Reviewed by", "Nobody yet"),
-    came_back: { id: "came_back", label: "Came back", kind: "only", options: choices("came_back") },
+    found_by: by("found_by", "Reported by"),
+    reviewed_by: by("reviewed_by", "Reviewed by", "Not reviewed"),
+    came_back: { id: "came_back", label: "Returned to review", kind: "only", options: choices("came_back") },
   };
   const shown: Record<InsightsOf, string[]> = {
     mine: ["status", "kind", "table", "sure", "reviewed_by"],
@@ -84,19 +84,19 @@ function filtersOf(of: InsightsOf, { choices }: List): ListFilter[] {
 function rowActions(insight: Insight, of: InsightsOf, actions: InsightActions): Action[] {
   const ask = (what: Parameters<InsightActions["ask"]>[0]) => () => actions.ask(what, insight);
   if (of === "mine") {
-    if (insight.status === "waiting") return [{ id: "correct", label: "Correct it…", icon: Pencil, onSelect: ask("correct") }, { id: "take-back", label: "Take it back…", icon: Undo2, onSelect: ask("take-back") }];
-    return insight.status === "declined" ? [{ id: "correct", label: "Correct it and send it again…", icon: Pencil, onSelect: ask("correct") }] : [];
+    if (insight.status === "waiting") return [{ id: "correct", label: "Edit…", icon: Pencil, onSelect: ask("correct") }, { id: "take-back", label: "Withdraw…", icon: Undo2, onSelect: ask("take-back") }];
+    return insight.status === "declined" ? [{ id: "correct", label: "Edit and resubmit…", icon: Pencil, onSelect: ask("correct") }] : [];
   }
-  const reason = actions.approving === insight.id ? "It is being approved" : undefined;
+  const reason = actions.approving === insight.id ? "Approval in progress" : undefined;
   if (insight.status === "waiting") {
     return [
       { id: "approve", label: "Approve", icon: Check, reason, onSelect: () => void actions.approveInList(insight) },
       { id: "decline", label: "Decline…", icon: X, reason, onSelect: ask("decline") },
-      { id: "outdate", label: "Something replaces it…", icon: Replace, reason, onSelect: ask("outdate") },
+      { id: "outdate", label: "Already documented…", icon: Replace, reason, onSelect: ask("outdate") },
     ];
   }
-  if (insight.status === "approved") return [{ id: "decline", label: "Decline after all…", icon: X, onSelect: ask("decline") }];
-  return insight.status === "applied" ? [{ id: "outdate", label: "It is out of date…", icon: Replace, onSelect: ask("outdate") }] : [];
+  if (insight.status === "approved") return [{ id: "decline", label: "Decline…", icon: X, onSelect: ask("decline") }];
+  return insight.status === "applied" ? [{ id: "outdate", label: "Mark as outdated…", icon: Replace, onSelect: ask("outdate") }] : [];
 }
 
 /** "7 insights wait. The oldest has waited for 41 days." */
@@ -105,16 +105,16 @@ function HowManyWait({ waiting: { count, oldest_at: oldest, over_30_days: long }
   const days = oldest ? daysSince(oldest) : 0;
   return (
     <p>
-      <b>{count === 1 ? "1 insight waits" : `${sayCount(count)} insights wait`}.</b>
-      {days > 0 && ` ${count > 1 ? "The oldest" : "It"} has waited for ${plural(days, "day")}${long > 1 ? `, and ${sayCount(long)} for more than ${LONG_WAIT}` : ""}.`}
+      <b>{count === 1 ? "1 insight waiting" : `${sayCount(count)} insights waiting`}.</b>
+      {days > 0 && ` ${count > 1 ? "The oldest" : "It"} has been waiting for ${plural(days, "day")}${long > 1 ? `, and ${sayCount(long)} for more than ${LONG_WAIT}` : ""}.`}
     </p>
   );
 }
 
 const SIDES: { value: InsightsOf; label: string; text: string }[] = [
-  { value: "review", label: "What waits for a review", text: "To review" },
-  { value: "mine", label: "What you and your assistant found", text: "Mine" },
-  { value: "everyone", label: "What everyone found", text: "Everyone’s" },
+  { value: "review", label: "Insights waiting for review", text: "To review" },
+  { value: "mine", label: "Insights reported by you and your assistant", text: "Mine" },
+  { value: "everyone", label: "All reported insights", text: "All" },
 ];
 
 /** Insights: the reader's own, and for a reviewer what waits and what was decided (#3338, #3339). */
@@ -123,14 +123,14 @@ export function InsightsPage({ currentPath, onNavigate }: KnowledgePageProps) {
   const { of } = readInsights(currentPath, reviews);
   return (
     <KnowledgeFrame tab="insights" about={of === "mine" ? undefined : REVIEW_ABOUT} onNavigate={onNavigate}>
-      {reviews && <SegmentedControl className="w-fit" label="Whose insights" value={of} onChange={(next) => onNavigate(insightsPath(next), { replace: true })} options={SIDES} />}
+      {reviews && <SegmentedControl className="w-fit" label="Filter insights" value={of} onChange={(next) => onNavigate(insightsPath(next), { replace: true })} options={SIDES} />}
       {/* Its own key: what is selected in one list is not in another. */}
       <InsightList key={of} of={of} currentPath={currentPath} onNavigate={onNavigate} />
     </KnowledgeFrame>
   );
 }
 
-const TITLE: Record<InsightsOf, string> = { mine: "Your insights", review: "Insights to review", everyone: "Everyone’s insights" };
+const TITLE: Record<InsightsOf, string> = { mine: "Your insights", review: "Insights to review", everyone: "All insights" };
 
 function InsightList({ of, currentPath, onNavigate }: KnowledgePageProps & { of: InsightsOf }) {
   const [state, onState] = useListAddress(currentPath, onNavigate);
@@ -155,13 +155,13 @@ function InsightList({ of, currentPath, onNavigate }: KnowledgePageProps & { of:
         state={state}
         onState={onState}
         startSort={of === "review" ? { key: "found", dir: "asc" } : { key: "found", dir: "desc" }}
-        nameLabel="What was found"
+        nameLabel="Insight"
         ranked={false}
         columns={columnsOf(of, list)}
         rowOf={(i) => rowOf(i, { of, state, list, actions, onNavigate })}
         wraps
         filters={filtersOf(of, list)}
-        searchLabel="Search insights and their tables"
+        searchLabel="Search insights"
         views={views}
         selection={of === "review" ? {
           ids: new Set(chosen.keys()),
@@ -171,7 +171,7 @@ function InsightList({ of, currentPath, onNavigate }: KnowledgePageProps & { of:
         } : undefined}
         intro={of === "review" && waiting && <HowManyWait waiting={waiting} />}
         emptyTitle={EMPTY[of].title}
-        empty={<>{EMPTY[of].text}{of === "review" && <span className="mt-3 block"><Button type="button" variant="outline" onClick={() => onNavigate(insightsPath("everyone"))}><BookCheck aria-hidden />See what was decided</Button></span>}</>}
+        empty={<>{EMPTY[of].text}{of === "review" && <span className="mt-3 block"><Button type="button" variant="outline" onClick={() => onNavigate(insightsPath("everyone"))}><BookCheck aria-hidden />View decisions</Button></span>}</>}
       />
       {actions.dialogs}
     </>
@@ -196,7 +196,7 @@ function rowOf(insight: Insight, { of, state, list, actions, onNavigate }: RowCo
     name: insight.name,
     href: inBase(path),
     onOpen: () => onNavigate(path),
-    mark: mark && <span className="rounded-sm border bg-muted px-1.5 text-xs text-muted-foreground" title="The change it was written with was undone">Came back</span>,
+    mark: mark && <span className="rounded-sm border bg-muted px-1.5 text-xs text-muted-foreground" title="The change made from this insight was undone">Returned</span>,
     line: [first, ...(of === "review" ? [] : [sayWhen(new Date(insight.found_at))]), ...(of === "mine" ? [] : [list.nameOf(insight.found_by)]), wordOf(KIND, insight.kind)],
     actions: [rowActions(insight, of, actions)],
   };

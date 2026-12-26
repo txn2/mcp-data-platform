@@ -12,14 +12,14 @@ describe("SignoffBadge (#603, #2908)", () => {
   it("reads Signed off by N of M", () => {
     mockUseSignoff.mockReturnValue({ data: { signed_off: 2, stakeholders: 5 } } as never);
     render(<SignoffBadge targetType="assets" id="a1" />);
-    expect(screen.getByText(/Signed off by 2 of 5/)).toBeInTheDocument();
+    expect(screen.getByText(/Approved by 2 of 5/)).toBeInTheDocument();
   });
 
   it("says over the threads who has approved, who it counts, and who is against it", () => {
     mockUseSignoff.mockReturnValue({ data: { signed_off: 2, stakeholders: 5 } } as never);
     const { rerender, container } = render(<SignoffNote targetType="assets" id="a1" />);
     expect(screen.getByText("2 of 5 people have approved this.")).toBeInTheDocument();
-    expect(screen.getByText("The owner and the 4 people it is shared with. An Approval counts once per person.")).toBeInTheDocument();
+    expect(screen.getByText("Counts one approval per person, from the owner and the 4 people it is shared with.")).toBeInTheDocument();
     rerender(<SignoffNote targetType="assets" id="a1" against="Lena Fischer" />);
     expect(screen.getByText("Lena Fischer declined this.")).toBeInTheDocument();
     expect(screen.getByText("2 of 5 people have approved this.")).toBeInTheDocument();
@@ -44,7 +44,7 @@ describe("SignoffBadge (#603, #2908)", () => {
   });
 
   it("names one other person in the singular", () => {
-    expect(signoffNote(2)).toBe("The owner and the person it is shared with. An Approval counts once per person.");
+    expect(signoffNote(2)).toBe("Counts one approval per person, from the owner and the person it is shared with.");
   });
 
   it("has a sign-off route for assets and collections only", () => {

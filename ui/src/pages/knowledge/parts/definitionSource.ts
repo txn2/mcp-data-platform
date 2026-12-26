@@ -35,9 +35,9 @@ const TAG_MAX = 50;
 /** Tags are kept by their name, so a new word becomes a tag. */
 export const TAGS: PickSource = {
   word: ["tag", "tags"],
-  placeholder: "Search tags, or type a new one",
+  placeholder: "Search tags or enter a new one",
   search: search("tag", "name"),
-  create: { label: "Create the tag", make: (name) => (name.trim() && [...name.trim()].length <= TAG_MAX ? { id: name.trim(), name: name.trim(), detail: "A new tag. Nothing has it yet", icon: Tag, fresh: "New" } : null) },
+  create: { label: "Create tag", make: (name) => (name.trim() && [...name.trim()].length <= TAG_MAX ? { id: name.trim(), name: name.trim(), detail: "New tag", icon: Tag, fresh: "New" } : null) },
 };
 
 export const TERMS: PickSource = { word: ["term", "terms"], placeholder: "Search terms and meanings", search: search("glossary_term", "reference") };

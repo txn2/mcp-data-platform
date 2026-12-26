@@ -65,7 +65,7 @@ func TestRendered(t *testing.T) {
 	}{
 		{"its name, escaped", draw(c, "signup"), "<b class=\"name\">Join &lt;us&gt; &#34;now&#34;</b>"},
 		{"its address", draw(c, "signup"), "<b>platform.example.com/forms/signup</b>"},
-		{"a small frame", draw(c, "signup"), "Open it to fill in the form"},
+		{"a small frame", draw(c, "signup"), "Open to fill in the form"},
 		{"a dark page", draw(c, "signup"), "prefers-color-scheme: dark"},
 		{"no name", draw(c, "untitled"), "<b class=\"name\">untitled</b>"},
 		{"a name that cannot be read", draw(c, "broken"), "<b class=\"name\">broken</b>"},

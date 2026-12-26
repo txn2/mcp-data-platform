@@ -22,16 +22,16 @@ function Who({ post }: { post: Post }) {
   const me = useIsMe(by);
   if (!by || !at) return null;
   const who = me ? "you" : (name ?? by);
-  const did = { open: `${me ? "You" : who} marked it as open again`, planned: `Decided by ${who}`, done: `Marked shipped by ${who}`, declined: `Decided by ${who}` }[status];
+  const did = { open: `Marked as open by ${me ? "you" : who}`, planned: `Decided by ${who}`, done: `Marked as shipped by ${who}`, declined: `Decided by ${who}` }[status];
   return <p className="text-muted-foreground">{did} <When at={at} /></p>;
 }
 
 /** What an agent is told that reports the same thing again. */
 const TOLD: Record<PostStatus, (post: Post) => string> = {
-  open: (p) => `${p.status_changed_by ? "" : "Nobody has decided yet. "}When an agent reports the same thing again, it is added to this post.`,
-  planned: () => "When an agent reports the same thing again, it is still added to this post.",
-  done: (p) => `An agent that reports the same thing again is told that ${p.status_release || "a release"} has it. Its report is not counted. If the change does not help, mark the post as open again.`,
-  declined: () => "An agent that reports the same thing again is told the reason. Its report is not counted.",
+  open: (p) => `${p.status_changed_by ? "" : "No decision yet. "}If an agent reports the same problem again, the report is added to this post.`,
+  planned: () => "If an agent reports the same problem again, the report is still added to this post.",
+  done: (p) => `Agents that report the same problem again are informed that it was fixed in ${p.status_release || "a release"}. Their reports are not counted. If the change does not solve the problem, mark the post as open again.`,
+  declined: () => "Agents that report the same problem again receive the reason. Their reports are not counted.",
 };
 
 const mayBecomeTask = ({ status, task }: Post) => !task && (status === "open" || status === "planned");
@@ -55,7 +55,7 @@ export function Decision({ post, actions, busy, go }: { post: Post; actions: Act
       {post.task && <Task post={post} task={post.task} go={go} />}
       <div className="flex flex-wrap gap-2">
         {busy ? <Button type="button" busy="Saving…">Save</Button> : <TextMenu text={<>{undecided ? "Decide" : "Change"}<ChevronDown aria-hidden /></>} groups={[actions]} variant={undecided ? "default" : "outline"} className="" />}
-        {mayBecomeTask(post) && <Button type="button" variant="ghost" className="text-link" onClick={() => setMaking(true)}>Make a task…</Button>}
+        {mayBecomeTask(post) && <Button type="button" variant="ghost" className="text-link" onClick={() => setMaking(true)}>Create task…</Button>}
       </div>
       {making && <TaskSheet post={post} onClose={() => setMaking(false)} />}
     </Part>

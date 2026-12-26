@@ -8,6 +8,6 @@ export const decided = (made: Promise<unknown>, said: string) =>
     (err: Error) => {
       const since = changedSince(err);
       if (!since) throw new Error(`Nothing was changed: ${err.message}`);
-      toast({ text: since.by ? "Somebody else decided this a moment ago. The page shows what is in use now." : "Nothing was changed: a newer one came in meanwhile. Look at what it changes, then decide." });
+      toast({ text: since.by ? "Someone else just decided this. The page shows what is in use now." : "Nothing was changed, because a newer update arrived. Review the new update, then decide." });
     },
   );

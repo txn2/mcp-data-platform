@@ -113,7 +113,7 @@ function rangeWords(a: AttributeDefinition, value: string): string {
 /** termText is a filter as its chip reads: "Billing code is ACME-2041". */
 export function termText(t: Term, groups: AttributeGroup[], matches?: Record<string, AttributeReason[]>): string {
   const found = findAttribute(groups, t.attribute);
-  if (!found) return "A filter you can't use";
+  if (!found) return "Unavailable filter";
   const a = found.attribute;
   return `${a.label} ${opWords(a, t, reasonText(matches, t.attribute))}`;
 }

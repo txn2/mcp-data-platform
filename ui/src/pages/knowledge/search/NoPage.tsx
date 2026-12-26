@@ -26,12 +26,12 @@ export function NoPage({ found, onClose }: { found: Found | null; onClose: () =>
       title={found.name}
       about={about(found)}
       startAt="title"
-      footer={<><Button type="button" onClick={onClose}>Close</Button><Button type="button" variant="outline" onClick={() => copyText(example, "The example")}><Copy aria-hidden />Copy the example</Button></>}
+      footer={<><Button type="button" onClick={onClose}>Close</Button><Button type="button" variant="outline" onClick={() => copyText(example, "The example")}><Copy aria-hidden />Copy example</Button></>}
     >
       {found.text && <p className="mb-3 wrap-anywhere">{found.text}</p>}
       <Facts>
-        <Fact label="Who can use it">You can, through your persona</Fact>
-        <Fact label="How">Ask your assistant. For example: “{example}”</Fact>
+        <Fact label="Access">Included in your permissions</Fact>
+        <Fact label="How to use">Ask your assistant. For example: “{example}”</Fact>
       </Facts>
     </Sheet>
   );

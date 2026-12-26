@@ -51,7 +51,7 @@ export const attributeWorkHandlers = [
       return { attribute: ref, label: definition(ref)?.attribute.label ?? ref, text: op === "id" ? valueText(want) : want };
     });
     const list = mockList(new Request(url), url.searchParams.get("sub_projects") === "false" ? direct : every, {
-      text: (i) => [i.name, ...i.reasons.map((r) => r.project_name)],
+      text: (i) => [i.name, ...(i.reasons ?? []).map((r) => r.project_name)],
       filters: { kind: (i) => [i.kind] },
       sorts: { name: (a, b) => compareOrdinal(a.name.toLowerCase(), b.name.toLowerCase()), owner: (a, b) => compareOrdinal(owner(a), owner(b)), changed: (a, b) => compareOrdinal(at(a), at(b)) },
       order: (a, b) => compareOrdinal(at(b), at(a)),

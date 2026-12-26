@@ -28,7 +28,7 @@ export function Difference({ d, todo }: { d: SchemaDifference; todo: string }) {
                 </li>
               )}
             </Few>
-            {total > ops.length && <p className="text-muted-foreground">The first {sayCount(ops.length)} of {sayCount(total)} are listed.</p>}
+            {total > ops.length && <p className="text-muted-foreground">Showing the first {sayCount(ops.length)} of {sayCount(total)}.</p>}
           </section>
         );
       })}

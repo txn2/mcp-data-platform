@@ -82,7 +82,7 @@ manage_site command=publish site=marketing archive=mcp:resource:<id> note="From 
 
 The archive is read where it is stored, by range, and the release is rendered at
 publish. A tree already in a bucket publishes from the bucket prefix instead,
-which the portal offers as In cloud storage when a person publishes files. The
+which the portal offers as **Cloud storage** when a person publishes files. The
 bucket is read as you: your persona must hold `s3_list` and `s3_object` and the
 connection, and the bucket must be inside the connection's `bucket_prefix`.
 Either way the release limits apply (`sites.max_release_files`,

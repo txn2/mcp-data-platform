@@ -254,7 +254,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	if wait, ok := siteenv.IsPersonDecision(err); ok {
 		// An agent reached the portal's API through the platform-admin
 		// connection (#2643): its move waits on a person, decided in Approvals.
-		httpjson.WriteError(w, http.StatusConflict, wait.Error()+" Only a person carries this out, in the portal: give them the address to look at.")
+		httpjson.WriteError(w, http.StatusConflict, wait.Error()+" Only a person can do this in the portal: give them the address to review.")
 		return
 	}
 	if refused, ok := errors.AsType[*sitesvc.RefusedError](err); ok {
@@ -268,7 +268,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		}
 	}
 	reqlog.Failed(r, "sites: a portal request failed", err)
-	httpjson.WriteError(w, http.StatusInternalServerError, "this could not be done; try again")
+	httpjson.WriteError(w, http.StatusInternalServerError, "something went wrong; try again")
 }
 
 var errorStatuses = []struct {
@@ -278,17 +278,17 @@ var errorStatuses = []struct {
 }{
 	{site.ErrNotAllowed, http.StatusForbidden, "you do not have permission to do this on this site"},
 	{site.ErrFindTooLong, http.StatusBadRequest, site.ErrFindTooLong.Error()},
-	{site.ErrNotFound, http.StatusNotFound, "no such site"},
-	{site.ErrNoEnvironment, http.StatusNotFound, "the site has no such environment"},
-	{site.ErrNoRelease, http.StatusNotFound, "the site has no such release"},
-	{site.ErrNoDomain, http.StatusNotFound, "no such domain"},
-	{site.ErrNoGrant, http.StatusNotFound, "that person has no access to this site"},
-	{site.ErrNoJob, http.StatusNotFound, "no such job"},
-	{application.ErrNotFound, http.StatusNotFound, "no such application"},
-	{site.ErrNameTaken, http.StatusConflict, "a site with that name exists"},
-	{site.ErrDomainTaken, http.StatusConflict, "that domain is already in use"},
-	{site.ErrDomainsChanged, http.StatusConflict, "someone else changed the domains of this site first; look again and retry"},
-	{site.ErrStale, http.StatusConflict, "someone else moved this environment first; look again and retry"},
+	{site.ErrNotFound, http.StatusNotFound, "this site does not exist"},
+	{site.ErrNoEnvironment, http.StatusNotFound, "this environment does not exist"},
+	{site.ErrNoRelease, http.StatusNotFound, "this release does not exist"},
+	{site.ErrNoDomain, http.StatusNotFound, "this domain does not exist"},
+	{site.ErrNoGrant, http.StatusNotFound, "this person does not have access to the site"},
+	{site.ErrNoJob, http.StatusNotFound, "this job does not exist"},
+	{application.ErrNotFound, http.StatusNotFound, "this application does not exist"},
+	{site.ErrNameTaken, http.StatusConflict, "a site with this name already exists"},
+	{site.ErrDomainTaken, http.StatusConflict, "this domain is already in use"},
+	{site.ErrDomainsChanged, http.StatusConflict, "the domains of this site were changed by someone else; reload the page and try again"},
+	{site.ErrStale, http.StatusConflict, "this environment was changed by someone else; reload the page and try again"},
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -935,7 +935,7 @@ func (a *portalAPI) applicationAddresses(w http.ResponseWriter, r *http.Request)
 	}
 	origin, domains, err := a.d.Runtime.ApplicationAddresses(r.Context(), r.PathValue("name"))
 	if err != nil {
-		httpjson.WriteError(w, http.StatusNotFound, "no such application")
+		httpjson.WriteError(w, http.StatusNotFound, "this application does not exist")
 		return
 	}
 	out := ApplicationAddresses{PageOrigin: origin, Domains: domains}

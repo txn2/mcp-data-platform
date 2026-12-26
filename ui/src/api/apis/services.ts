@@ -21,7 +21,7 @@ export interface Service {
 export interface CatalogChoice {
   id: string;
   name: string;
-  version: string;
+  version?: string;
   description?: string;
   operations: number;
 }

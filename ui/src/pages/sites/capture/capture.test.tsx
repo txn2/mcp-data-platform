@@ -8,16 +8,16 @@ afterEach(end);
 
 const start = async () => {
   const sent = open("/sites/marketing");
-  await menu("More for dev", "Take a picture of a page…");
-  await screen.findByRole("dialog", { name: "Take a picture of a page" });
+  await menu("More actions for dev", "Take a screenshot…");
+  await screen.findByRole("dialog", { name: "Take a screenshot" });
   return sent;
 };
 
 describe("a picture of a page", () => {
   it("is taken of dev at the size of a phone, with what was found on the page", async () => {
     const sent = await start();
-    await act("Take the picture");
-    await screen.findByRole("dialog", { name: /^Picture of \// });
+    await act("Take screenshot");
+    await screen.findByRole("dialog", { name: /^Screenshot of \// });
     expect(changes(sent)[0]).toMatchObject({ path: "/sites/marketing/environments/dev/captures", body: { path: "/", size: "phone", accessibility: true } });
     await reads(/Accessibility/);
     expect(document.querySelector("[role=dialog] img")).toHaveAttribute("src", expect.stringContaining("/captures/"));
@@ -27,7 +27,7 @@ describe("a picture of a page", () => {
     const sent = await start();
     fireEvent.click(screen.getByRole("radio", { name: "Other width" }));
     await fill(/^Width/, "100");
-    await act("Take the picture");
+    await act("Take screenshot");
     await reads(/320/);
     expect(changes(sent)).toEqual([]);
   });
@@ -36,7 +36,7 @@ describe("a picture of a page", () => {
 describe("checking a list of addresses", () => {
   const list = async () => {
     const sent = open("/sites/marketing");
-    await menu("More for prod", "Check a list of addresses…");
+    await menu("More actions for prod", "Check a list of addresses…");
     await screen.findByRole("dialog", { name: "Check a list of addresses" });
     return sent;
   };
@@ -45,7 +45,7 @@ describe("checking a list of addresses", () => {
     const sent = await list();
     await act("Check addresses");
     await reads("Paste at least one address.");
-    await fill(/^Addresses, one on each line/, "/\n/about.htm\n/nowhere-at-all");
+    await fill(/^Addresses, one per line/, "/\n/about.htm\n/nowhere-at-all");
     await act("Check addresses");
     await reads(/not found/i);
     expect(changes(sent)[0]?.path).toBe("/sites/marketing/environments/prod/addresses/check");
@@ -54,9 +54,9 @@ describe("checking a list of addresses", () => {
 
   it("keeps the list when the check cannot start", async () => {
     await list();
-    await fill(/^Addresses, one on each line/, "/a");
+    await fill(/^Addresses, one per line/, "/a");
     await press("Close");
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Addresses, one on each line/)).toHaveValue("/a");
+    expect(screen.getByLabelText(/^Addresses, one per line/)).toHaveValue("/a");
   });
 });

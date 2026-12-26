@@ -11,7 +11,7 @@ import { isUnconfirmed, sayAddress } from "@/lib/person";
 import { plural, sayCount, sayDate } from "@/lib/values";
 import { PersonName } from "../parts";
 import { roleName } from "../words";
-import { aRole, lineKey, ROLES, sayFrom } from "./teamWords";
+import { lineKey, ROLES, sayFrom } from "./teamWords";
 
 const GRID = "grid grid-cols-[2rem_minmax(0,1fr)_2.75rem] items-center gap-x-2.5 gap-y-1.5 md:grid-cols-[2rem_minmax(0,1fr)_8rem_12rem_2rem]";
 export const TEAM_HEAD = `${GRID} text-xs text-muted-foreground max-md:hidden`;
@@ -70,7 +70,7 @@ function Added({ line, busy }: { line: TeamLine; busy?: string }) {
 
 function Remove({ me, name, focus, busy, onRemove }: { me: boolean; name: string; focus: string; busy: boolean; onRemove: () => void }) {
   const Icon = me ? LogOut : X;
-  return <IconButton label={me ? "Leave the project" : `Remove ${name}`} variant="ghost" data-focus={focus} className="max-md:col-start-3 max-md:row-start-2" disabled={busy} onClick={onRemove}><Icon aria-hidden /></IconButton>;
+  return <IconButton label={me ? "Leave project" : `Remove ${name}`} variant="ghost" data-focus={focus} className="max-md:col-start-3 max-md:row-start-2" disabled={busy} onClick={onRemove}><Icon aria-hidden /></IconButton>;
 }
 
 function Picture({ line }: { line: TeamLine }) {
@@ -85,12 +85,12 @@ function Name({ line, me, personaName }: { line: TeamLine; me: boolean; personaN
 }
 
 function Under({ line, project, personaName, open, onOpen }: { line: TeamLine; project: string; personaName: (p: string) => string; open: boolean; onOpen: () => void }) {
-  if (line.unknown_persona) return <>This persona was deleted, so this line gives nobody access.</>;
-  const see = open ? "Hide them" : "See who";
+  if (line.unknown_persona) return <>This persona was deleted and no longer gives anyone access.</>;
+  const see = open ? "Hide people" : "Show people";
   return (
     <>
       {line.persona
-        ? <>{plural(line.people ?? 0, "person", "people")} <Button type="button" variant="link" size="text" aria-expanded={open} aria-label={`${see} is in ${personaName(line.persona)}`} onClick={onOpen}>{see}</Button></>
+        ? <>{plural(line.people ?? 0, "person", "people")} <Button type="button" variant="link" size="text" aria-expanded={open} aria-label={`${see} in ${personaName(line.persona)}`} onClick={onOpen}>{see}</Button></>
         : <PersonUnder line={line} />}
       {line.counts?.role && line.counts.role !== line.role && <span className="block text-foreground">{sayCounts(line, project, personaName)}</span>}
     </>
@@ -98,8 +98,8 @@ function Under({ line, project, personaName, open, onOpen }: { line: TeamLine; p
 }
 
 function PersonUnder({ line }: { line: TeamLine }) {
-  if (line.never_signed_in) return "Has never signed in here";
-  if (!line.name || line.name === line.email) return "Has not set a name";
+  if (line.never_signed_in) return "Has not signed in yet";
+  if (!line.name || line.name === line.email) return "No name set";
   if (line.email && isUnconfirmed(line.email)) return sayAddress(line.email);
   return <a className="rounded-sm outline-none max-md:-my-3 max-md:inline-block max-md:py-3 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring" href={`mailto:${line.email}`}>{line.email}</a>;
 }
@@ -107,7 +107,7 @@ function PersonUnder({ line }: { line: TeamLine }) {
 /** Which role counts, when it is not the one on this line. */
 function sayCounts({ counts }: TeamLine, project: string, personaName: (p: string) => string) {
   const from = sayFrom(counts!, project, personaName);
-  return `Is ${aRole(counts!.role)} here${from ? `, ${from}` : ", as named on this project"}. That role counts.`;
+  return `Effective role: ${roleName(counts!.role ?? "")}${from ? `, ${from}` : ", set on this project"}.`;
 }
 
 const FEW = 8;
@@ -115,7 +115,7 @@ const FEW = 8;
 function InPersona({ project, persona, total = 0 }: { project: string; persona: string; total?: number }) {
   const { data, isError } = usePersonaPeople(project, persona, true);
   const [all, setAll] = useState(false);
-  if (isError) return <p role="alert" className="py-1.5 md:pl-10.5">The names could not be loaded. Close this and open it again.</p>;
+  if (isError) return <p role="alert" className="py-1.5 md:pl-10.5">The names could not be loaded. Close and reopen the list.</p>;
   if (!data) return <div className="md:pl-10.5"><LoadingRows rows={2} /></div>;
   const shown = all ? data.people : data.people.slice(0, FEW);
   const hidden = data.people.length - shown.length;
@@ -124,10 +124,10 @@ function InPersona({ project, persona, total = 0 }: { project: string; persona: 
     <div className="grid gap-1.5 pt-2 md:pl-10.5">
       {data.people.length > 0
         ? <ul className="flex flex-wrap gap-x-4 gap-y-1.5">{shown.map((p) => <li key={p.email} className="flex min-w-0 items-center gap-1.5"><PersonPicture name={p.name} email={p.email} /><PersonName email={p.email} /></li>)}</ul>
-        : <p className="text-muted-foreground">None of them has signed in yet.</p>}
+        : <p className="text-muted-foreground">No one in this persona has signed in yet.</p>}
       {hidden > 0 && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setAll(true)}>Show {hidden} more</Button>}
       {hidden === 0 && rest > 0 && data.people.length > 0 && <p className="text-muted-foreground">And {sayCount(rest)} more.</p>}
-      <p className="text-muted-foreground">An administrator decides who is in a persona. When someone joins it, they are on this project at once.</p>
+      <p className="text-muted-foreground">Administrators manage personas. People added to this persona get access to the project immediately.</p>
     </div>
   );
 }

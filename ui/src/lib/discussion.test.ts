@@ -101,7 +101,7 @@ describe("formatting", () => {
 });
 
 it("says why something failed in the server’s words, or that no answer came", () => {
-  expect(whyNot(new TypeError("Failed to fetch"))).toBe("the connection dropped.");
+  expect(whyNot(new TypeError("Failed to fetch"))).toBe("the connection was lost.");
   expect(whyNot(new Error("this thread was deleted"))).toBe("this thread was deleted.");
-  expect(whyNot(undefined)).toBe("the connection dropped.");
+  expect(whyNot(undefined)).toBe("the connection was lost.");
 });

@@ -21,10 +21,10 @@ export function SpecialistFields({ draft, put }: { draft: Draft; put: (next: Par
   );
   return (
     <>
-      <SwitchField label="Show settings for specialists" value={open} onChange={setOpen} help="Most sign-in services work without changes here." />
+      <SwitchField label="Show advanced settings" value={open} onChange={setOpen} help="Most sign-in services work without changes here." />
       {open && (
-        <div role="group" aria-label="Settings for specialists" className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <Rows label="Information to ask for" one="item" columns={SCOPE} rows={draft.scopes} onChange={(scopes) => put({ scopes })} max={SCOPES_MOST} pasteHelp="They are often called “scopes”" />
+        <div role="group" aria-label="Advanced settings" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          <Rows label="Scopes" one="item" columns={SCOPE} rows={draft.scopes} onChange={(scopes) => put({ scopes })} max={SCOPES_MOST} />
           <CodeBlock title="Example of what a sign-in service answers" text={EXAMPLE} language="JSON" />
           {field("Field with the ID", "claim_subject", "In the example: sub")}
           {field("Field with the email address", "claim_email", "In the example: email")}

@@ -375,9 +375,9 @@ func (h *Handler) readDocument(w http.ResponseWriter, r *http.Request, content *
 	case rec.code() != http.StatusOK:
 		refuse(w, rec)
 	case !rec.html:
-		http.Error(w, "Only an HTML document is exported to PDF.", http.StatusUnsupportedMediaType)
+		http.Error(w, "Only HTML documents can be exported to PDF.", http.StatusUnsupportedMediaType)
 	case rec.tooLarge:
-		http.Error(w, "The document is larger than the platform prints.", http.StatusRequestEntityTooLarge)
+		http.Error(w, "The document is too large to export to PDF.", http.StatusRequestEntityTooLarge)
 	default:
 		return document{body: rec.body.Bytes(), disposition: rec.header.Get("Content-Disposition")}, true
 	}
@@ -400,7 +400,7 @@ func refuse(w http.ResponseWriter, rec *documentRecorder) {
 		}
 	}
 	code := rec.code()
-	http.Error(w, "The document could not be read: "+http.StatusText(code)+".", code)
+	http.Error(w, "The document could not be loaded: "+http.StatusText(code)+".", code)
 }
 
 // documentRecorder is the content route's answer, read in-process. It keeps
@@ -458,11 +458,11 @@ func (*Handler) printFailed(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, headless.ErrUnavailable):
 		http.Error(w, "The PDF renderer is not available. Try again shortly.", http.StatusServiceUnavailable)
 	case errors.Is(err, headless.ErrPDFTooLarge):
-		http.Error(w, "The PDF is larger than the platform returns.", http.StatusRequestEntityTooLarge)
+		http.Error(w, "The PDF is too large to download.", http.StatusRequestEntityTooLarge)
 	case errors.Is(err, context.DeadlineExceeded):
-		http.Error(w, "The document did not finish laying itself out in time to be printed.", http.StatusServiceUnavailable)
+		http.Error(w, "The document took too long to load. Try again.", http.StatusServiceUnavailable)
 	default:
-		http.Error(w, "The document could not be printed.", http.StatusServiceUnavailable)
+		http.Error(w, "The PDF could not be created.", http.StatusServiceUnavailable)
 	}
 }
 

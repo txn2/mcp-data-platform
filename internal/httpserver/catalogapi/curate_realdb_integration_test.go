@@ -177,7 +177,7 @@ func TestNamesOfDefinitions_RealDB(t *testing.T) {
 	group := f.ok(t, roleCurator, http.MethodPost, "/definitions", m{"kind": "glossary_node", "name": "Sales"})
 	term := f.ok(t, roleCurator, http.MethodPost, "/definitions", m{"kind": "glossary_term", "name": "Return", "parent": group["reference"], "description": " Brought back. "})
 	assert.Equal(t, "Brought back.", term["aspects"].(m)["description"])
-	taken := "This name is taken. Choose another one, or open the one that has it."
+	taken := "This name is already in use. Enter another name or open the existing entry."
 	assert.Equal(t, taken, f.refused(t, http.StatusConflict, roleCurator, http.MethodPost, "/definitions", m{"kind": "glossary_term", "name": "return", "parent": group["reference"]}))
 	f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/definitions", m{"kind": "tag", "name": " "})
 	f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/definitions", m{"kind": "tag", "name": "pii", "parent": group["reference"]})
@@ -218,11 +218,11 @@ func TestATableIsWrittenPartByPart_RealDB(t *testing.T) {
 	item := func(aspect, action string, item any) m {
 		return m{"reference": f.ds.String(), "aspect": aspect, "action": action, "item": item}
 	}
-	assert.Equal(t, "Nobody here has this address. Choose a person from the list.",
+	assert.Equal(t, "There is no account with this address. Select a person from the list.",
 		f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/item", item("owners", "add", m{"owner": "the sales team"})))
 	f.ok(t, roleCurator, http.MethodPost, "/item", item("owners", "add", m{"owner": "dana@example.com", "type": "data_steward"}))
 	f.ok(t, roleCurator, http.MethodPost, "/item", item("custom_properties", "add", m{"name": "Loaded at", "value": "5 AM"}))
-	assert.Equal(t, `"Loaded at" is there already. Change that one, or choose another name.`,
+	assert.Equal(t, `"Loaded at" already exists. Edit it or enter another name.`,
 		f.refused(t, http.StatusConflict, roleCurator, http.MethodPost, "/item", item("custom_properties", "add", m{"name": "Loaded at", "value": "6 AM"})))
 	assert.Contains(t, f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/item",
 		item("custom_properties", "add", m{"name": "Kept for", "value": strings.Repeat("x", 501)})), "at most 500")

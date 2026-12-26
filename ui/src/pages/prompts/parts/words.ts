@@ -9,7 +9,7 @@ export type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 export const PROMPTS: Nouns = ["prompt", "prompts"];
 /** The owner of what came with the setup of the portal. */
 export const PORTAL = "The portal";
-export const NOT_IN_ONE = "In no collection";
+export const NOT_IN_ONE = "No collection";
 
 /** Where a prompt is opened from: a person's own list, or everyone's for administrators. */
 export type Home = "/prompts" | "/admin/prompts";
@@ -47,10 +47,10 @@ const NEW_DAYS = 7;
 const OLD_DAYS = 60;
 const daysSince = (at: string) => (Date.now() - new Date(at).getTime()) / DAY;
 
-export const isNew = (p: Pick<PromptRow, "created_at">) => daysSince(p.created_at) <= NEW_DAYS;
+const isNew = (p: Pick<PromptRow, "created_at">) => daysSince(p.created_at) <= NEW_DAYS;
 export const isUnused = (p: PromptRow) => (p.last_run_at ? daysSince(p.last_run_at) > OLD_DAYS : !isNew(p));
 
-export const USE_FILTER: Record<string, string> = { new: "New, not run yet", never: "Never run", old: "Not run in 60 days", recent: "Run in the last 60 days" };
+export const USE_FILTER: Record<string, string> = { new: "New", never: "Never run", old: "Not run in 60 days", recent: "Run in the last 60 days" };
 
 /** The sentence that runs it in a chat. What was not filled in yet stands in angle brackets. */
 export function sentenceOf(p: { name: string; arguments: PromptValue[] }, given: Record<string, string> = {}): string {
@@ -63,6 +63,6 @@ export const COPIED = "Copied. Paste it into the chat with your assistant.";
 /** Why this person cannot move or change it. */
 export function whyNotMine(p: PromptRow, what = "moved"): string | undefined {
   if (p.may_change) return undefined;
-  if (p.system) return `This prompt belongs to the setup of the portal and cannot be ${what}`;
-  return p.library ? `Only an administrator can ${what === "moved" ? "move" : "change"} prompts of the library` : "Only the owner can do this";
+  if (p.system) return `This prompt is part of the portal configuration and cannot be ${what}`;
+  return p.library ? `Only an administrator can ${what === "moved" ? "move" : "change"} prompts in the library` : "Only the owner can do this";
 }

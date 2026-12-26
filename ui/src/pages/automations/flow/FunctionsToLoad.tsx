@@ -9,7 +9,7 @@ const FIRST = 20;
 
 /** What a library offers in place of steps, and how an automation gets it. */
 export function FunctionsToLoad({ library: { functions, load }, onLine }: { library: NonNullable<FlowGraph["library"]>; onLine: (line: number) => void }) {
-  if (functions.length === 0) return <DocumentCard title="No functions to load"><p>This library has no function that an automation can use. Names that begin with _ stay inside the library.</p></DocumentCard>;
+  if (functions.length === 0) return <DocumentCard title="No functions to load"><p>This library has no function that an automation can use. Functions whose names begin with _ can be used only inside the library.</p></DocumentCard>;
   return (
     <DocumentCard title={`${plural(functions.length, "function")} to load`}>
       <p className="text-muted-foreground">A library has no steps of its own. Automations load these functions and use them.</p>
@@ -26,7 +26,7 @@ export function FunctionsToLoad({ library: { functions, load }, onLine }: { libr
           </ul>
         )}
       </Few>
-      <CopyLine title={`Load ${functions.length === 1 ? "it" : "them"} with this line`} text={load} />
+      {load && <CopyLine title={`Load ${functions.length === 1 ? "it" : "them"} with this line`} text={load} />}
     </DocumentCard>
   );
 }

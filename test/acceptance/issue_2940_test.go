@@ -188,7 +188,7 @@ func TestIssue2940_ACollectionTheyCannotOpenIsNotNamed(t *testing.T) {
 	editor.share2947(id, viewerEmail2947, "")
 	added := with2947(t, owner, id, viewerEmail2947)[0]
 	out := editor.call("manage_asset", map[string]any{"action": "revoke_share", "share_id": added["id"]})
-	if strings.Contains(asJSON(out), secret) || !strings.Contains(asJSON(out["still_opens"]), "through a collection") {
+	if strings.Contains(asJSON(out), secret) || !strings.Contains(asJSON(out["still_opens"]), "it is in a collection shared with them") {
 		t.Errorf("what remains: %v", out)
 	}
 }

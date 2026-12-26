@@ -25,10 +25,10 @@ export function Start({ site, release: r }: { site: string; release: ReleaseRow 
   const environment = r.pictures[r.pictures.length - 1];
   return (
     <Card className="flex-row flex-wrap items-start gap-4 px-4">
-      {!r.deleted && <SitePicture src={environment && releasePicture(site, r.number, environment)} alt={`The start page in release ${r.number}`} className="w-55 max-md:w-full" />}
+      {!r.deleted && <SitePicture src={environment && releasePicture(site, r.number, environment)} alt={`Home page in release ${r.number}`} className="w-55 max-md:w-full" />}
       <div className="grid min-w-55 flex-1 justify-items-start gap-1">
         <p className="whitespace-pre-line wrap-anywhere">{note ? (long && !whole ? `${note.slice(0, LONG_NOTE).trimEnd()}…` : note) : <Quiet>No note</Quiet>}</p>
-        {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show the whole note"}</Button>}
+        {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show full note"}</Button>}
       </div>
     </Card>
   );
@@ -41,9 +41,9 @@ export function About({ site, release: r, onNavigate }: { site: string; release:
     <SectionCard title="About">
       <dl className="grid gap-2">
         <Line label="Published"><When at={r.created_at} />, by <Maker release={r} /></Line>
-        <Line label="Made from">{sayOrigin(r.origin) || "Files that were published"}</Line>
+        <Line label="Source">{sayOrigin(r.origin) || "Uploaded files"}</Line>
         {r.base ? <Line label="Based on"><PageLink to={toRelease(site, r.base)} onNavigate={onNavigate}>Release {sayCount(r.base)}</PageLink></Line> : null}
-        {!r.deleted && <Line label="Kept because">{sayKept(r)}</Line>}
+        {!r.deleted && <Line label="Kept for">{sayKept(r)}</Line>}
       </dl>
     </SectionCard>
   );
@@ -66,7 +66,7 @@ function Unread({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
 
 function MoveList({ moves, release: r }: { moves: ReleaseMove[]; release: ReleaseRow }) {
   const [all, setAll] = useState(false);
-  if (moves.length === 0 && !r.deleted) return <p className="text-muted-foreground">It was in no environment yet.</p>;
+  if (moves.length === 0 && !r.deleted) return <p className="text-muted-foreground">Not used in any environment yet.</p>;
   return (
     <>
       <ol className="grid gap-3">

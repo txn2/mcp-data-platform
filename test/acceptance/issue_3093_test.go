@@ -118,7 +118,7 @@ func TestIssue3093_TheZipHoldsTheReleaseByteForByte(t *testing.T) {
 		t.Errorf("an export by release number answered %v", again)
 	}
 	taken, text, err := owner.callRaw("manage_site", map[string]any{"command": "export", "site": s.name, "release": 1})
-	if err != nil || !taken.IsError || !strings.Contains(text, "is already in exports/sites/"+s.name) {
+	if err != nil || !taken.IsError || !strings.Contains(text, "already exists in exports/sites/"+s.name) {
 		t.Errorf("an export onto a taken name answered %v %s", err, firstRunes(text, 300))
 	}
 }
@@ -237,7 +237,7 @@ func TestIssue3093_DownloadReleaseInThePortalGivesTheSameZip(t *testing.T) {
 		_, _, _ = owner.callRaw("manage_resource", map[string]any{"action": "delete", "reference": emptyRef})
 	})
 	status, taken := s.rest(t, keyOwner2604, http.MethodPost, "/releases/1/export", map[string]any{"filename": "portal.zip"})
-	if status == http.StatusOK || !strings.Contains(asString(taken["_raw"]), "is already in") {
+	if status == http.StatusOK || !strings.Contains(asString(taken["_raw"]), "already exists in") {
 		t.Errorf("a taken name answered %d: %v", status, taken["_raw"])
 	}
 }

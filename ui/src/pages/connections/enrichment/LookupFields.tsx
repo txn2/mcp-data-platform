@@ -23,7 +23,7 @@ function useTrinoSource(): PickSource {
   return {
     word: ["connection", "connections"], placeholder: "Search Trino connections", loading: isPending, failed: isError, onRetry: () => void refetch(),
     items: data?.map((c) => ({ id: c.name, name: c.name, detail: c.description, icon: Database })),
-    whenEmpty: "There is no Trino connection yet.",
+    whenEmpty: "No Trino connections yet.",
   };
 }
 
@@ -35,8 +35,8 @@ function ValueField({ name, d, set }: LookupProps & { name: string }) {
     <PickOneField
       label={`Value of :${name}`}
       required
-      missing={`Choose what :${name} stands for.`}
-      source={{ word: ["value", "values"], placeholder: "Search fields, or type a value", items, accept: typedValue, hint: "Or type a value that is always the same." }}
+      missing={`Choose a value for :${name}.`}
+      source={{ word: ["value", "values"], placeholder: "Search fields, or enter a value", items, accept: typedValue, hint: "You can also enter a fixed value." }}
       known={value ? [items.find((i) => i.id === value) ?? itemOf(value)] : []}
       value={value}
       onChange={(id) => set({ values: { ...d.values, [name]: id ?? "" } })}
@@ -55,24 +55,24 @@ function QueryFields({ d, set }: LookupProps) {
   return (
     <>
       <PickOneField label="Trino connection" required missing="Choose a connection." source={source} known={d.connection ? [{ id: d.connection, name: d.connection, icon: Database }] : []} value={d.connection} onChange={(connection) => set({ connection })} />
-      <TextAreaField label="Query" required missing="Write the query." code rows={6} max={20_000} help="Write a colon and a name where a value comes in, such as :store_id. At most 1,000 rows are added." value={d.sql} onChange={write} check={queryProblem} />
+      <TextAreaField label="Query" required missing="Enter a query." code rows={6} max={20_000} help="Use a colon and a name for each value, such as :store_id. Up to 1,000 rows are added." value={d.sql} onChange={write} check={queryProblem} />
       {namesIn(d.sql).map((name) => <ValueField key={name} name={name} d={d} set={set} />)}
     </>
   );
 }
 
 const THINGS = {
-  dataset: { label: "Dataset", icon: Table2, find: findDatasets, word: ["dataset", "datasets"], missing: "Choose a dataset, or a field of the answer that names one.", help: "What the catalog knows about it is added: description, columns, owners. Choose one, or a field of the answer that holds its reference." },
-  definition: { label: "Definition", icon: BookOpen, find: findDefinitions, word: ["definition", "definitions"], missing: "Choose a definition, or a field of the answer that names one.", help: "A word, tag, domain or data product from the catalog. Choose one, or a field of the answer that holds its reference." },
+  dataset: { label: "Dataset", icon: Table2, find: findDatasets, word: ["dataset", "datasets"], missing: "Choose a dataset, or a response field that contains one.", help: "Adds the description, columns and owners from the catalog. Choose a dataset, or a response field that contains its reference." },
+  definition: { label: "Definition", icon: BookOpen, find: findDefinitions, word: ["definition", "definitions"], missing: "Choose a definition, or a response field that contains one.", help: "A glossary term, tag, domain or data product from the catalog. Choose one, or a response field that contains its reference." },
 } as const;
 
-const KINDS: Record<string, string> = { glossary_term: "Word", tag: "Tag", domain: "Domain", data_product: "Data product", glossary_group: "Group of words" };
+const KINDS: Record<string, string> = { glossary_term: "Glossary term", tag: "Tag", domain: "Domain", data_product: "Data product", glossary_group: "Term group" };
 
 function CatalogField({ d, set, adds }: LookupProps & { adds: "dataset" | "definition" }) {
   const { label, icon, find, word, missing, help } = THINGS[adds];
   const answer = readJson(d.answer);
   const fields = fieldItems(answer).filter((i) => typeof valueAt(answer, i.name) === "string");
-  const itemFor = (t: CatalogThing): PickItem => ({ id: t.reference, name: t.name, group: "Always the same", icon, detail: [t.kind && (KINDS[t.kind] ?? t.kind), t.connection && `On ${t.connection}`, t.description].filter(Boolean).join(". ") });
+  const itemFor = (t: CatalogThing): PickItem => ({ id: t.reference ?? "", name: t.name, group: "Fixed value", icon, detail: [t.kind && (KINDS[t.kind] ?? t.kind), t.connection && `On ${t.connection}`, t.description].filter(Boolean).join(". ") });
   const search = async (q: string, signal: AbortSignal) => {
     const has = fields.filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase()));
     return { items: [...(await find(q, signal)).map(itemFor), ...has] };
@@ -81,18 +81,18 @@ function CatalogField({ d, set, adds }: LookupProps & { adds: "dataset" | "defin
   return <PickOneField label={label} required missing={missing} help={help} source={{ word: [...word], placeholder: `Search ${word[1]}`, search, accept: (text) => (text.trim().startsWith("$.") ? typedField(text) : null) }} known={known} value={d.ref} onChange={(ref) => set({ ref })} />;
 }
 
-const ADDS: { value: Adds; label: string }[] = [{ value: "query", label: "Result of a query" }, { value: "dataset", label: "A dataset" }, { value: "definition", label: "A definition" }];
+const ADDS: { value: Adds; label: string }[] = [{ value: "query", label: "Query result" }, { value: "dataset", label: "Dataset" }, { value: "definition", label: "Definition" }];
 
 export function LookupFields({ d, set }: LookupProps) {
   const lacks = mayLack(d);
   return (
     <>
-      <SegmentField label="What it adds" value={d.adds} onChange={(adds) => set({ adds: adds as Adds, ref: null })} options={ADDS} />
+      <SegmentField label="Added information" value={d.adds} onChange={(adds) => set({ adds: adds as Adds, ref: null })} options={ADDS} />
       {d.adds === "query" ? <QueryFields d={d} set={set} /> : <CatalogField key={d.adds} d={d} set={set} adds={d.adds} />}
       {lacks.length > 0 && (
         <Note>
-          If an answer has no {lacks.slice(0, 3).map((f) => `“${f.slice(2)}”`).join(" or ")}, the lookup fails and the assistant gets a warning.{" "}
-          <Button type="button" variant="link" className="px-0" onClick={() => set({ when: "fields", fields: lacks })}>Apply it only when it is there</Button>
+          If a response has no {lacks.slice(0, 3).map((f) => `“${f.slice(2)}”`).join(" or ")}, the lookup fails and the assistant gets a warning.{" "}
+          <Button type="button" variant="link" className="px-0" onClick={() => set({ when: "fields", fields: lacks })}>Apply the rule only if the field exists</Button>
         </Note>
       )}
     </>

@@ -41,9 +41,9 @@ export const settingsRoutes: ScreenshotRoute[] = [
   section("personas"),
   section("access-requests"),
   section("draft-limits"),
-  sheet("channel-add", "channels", "Add a channel"),
-  sheet("region-add", "maps", "Add a region"),
-  sheet("bot-check-add", "bot-checks", "Add a bot check"),
+  sheet("channel-add", "channels", "Add channel"),
+  sheet("region-add", "maps", "Add region"),
+  sheet("bot-check-add", "bot-checks", "Add bot check"),
   opened("email-changed", "email", async (page) => {
     await page.getByRole("switch", { name: "Send email" }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();

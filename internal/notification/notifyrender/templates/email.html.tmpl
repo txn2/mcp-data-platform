@@ -5,7 +5,7 @@
 {{if .Code}}<pre [[code]]>{{.Code}}</pre>{{end}}
 {{range .More}}<p [[text]]>{{range .}}{{if .Bold}}<b>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}</p>
 {{end}}{{if .BodyHTML}}<div [[text]]>{{.BodyHTML}}</div>{{else if .Body}}<p [[text]]>{{.Body}}</p>{{end}}
-{{if .Rest}}<p [[small]]>The report goes on. <a href="{{.Link}}" [[link]]>Read all of it in the portal</a></p>{{end}}
+{{if .Rest}}<p [[small]]>This report is shortened. <a href="{{.Link}}" [[link]]>Read the full report in the portal</a></p>{{end}}
 {{range .Groups}}<h2 [[group]]>{{.Title}}</h2>
 {{range .Rows}}<div [[item]]><p [[row]]>{{.Text}}</p>{{if .Extra}}<p [[extra]]>{{.Extra}}</p>{{end}}{{if .Do}}<p [[row]]><a href="{{.Link}}" [[link]]>{{.Do}}</a></p>{{end}}</div>
 {{end}}{{if .Left}}<p [[small]]>and <a href="{{.Inbox}}" [[link]]>{{.Left}} more in your Inbox</a></p>{{end}}{{end}}

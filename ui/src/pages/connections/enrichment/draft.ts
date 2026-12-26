@@ -81,7 +81,7 @@ const WRITES = /\b(insert\s+into|delete\s+from|drop\s+(table|view|schema)|create
 /** What stands in the way of a query, or "". The server looks more closely. */
 export function queryProblem(sql: string): string {
   const bare = sql.replace(/'(?:[^']|'')*'/g, "''");
-  return READS.test(sql) && !/;\s*\S/.test(bare) && !WRITES.test(bare) ? "" : "Only one query that reads can be used here, such as SELECT.";
+  return READS.test(sql) && !/;\s*\S/.test(bare) && !WRITES.test(bare) ? "" : "Enter a single read-only query, such as SELECT.";
 }
 
 /** All that a test depends on. */
@@ -90,21 +90,21 @@ export const testedWith = ({ name: _name, on: _on, ...d }: RuleDraft): string =>
 export const savedWith = ({ args: _args, answer: _answer, ...d }: RuleDraft): string => JSON.stringify(d);
 
 const inWords = (list: string[]) => list.map((f) => f.slice(2)).join(", ");
-const ADDS: Record<Adds, string> = { query: "A query", dataset: "Facts of a data set", definition: "A definition" };
+const ADDS: Record<Adds, string> = { query: "Query result", dataset: "Dataset information", definition: "Definition" };
 
 /** What a rule says, by the names that its form has. */
 const SAYS: [label: string, of: (d: RuleDraft) => string][] = [
   ["Tool", (d) => d.tool ?? ""],
-  ["When it applies", (d) => (d.when === "always" ? "Every answer" : `With ${inWords(d.fields)}`)],
-  ["What it adds", (d) => ADDS[d.adds]],
+  ["Condition", (d) => (d.when === "always" ? "All responses" : `With ${inWords(d.fields)}`)],
+  ["Added information", (d) => ADDS[d.adds]],
   ["Connection", (d) => d.connection ?? ""],
   ["Query", (d) => d.sql],
-  ["Values of the query", (d) => Object.entries(d.values).map(([name, from]) => `${name}: ${from.slice(2)}`).join(", ")],
-  ["Data set or definition", (d) => (d.ref && isField(d.ref) ? d.ref.slice(2) : (d.ref ?? ""))],
-  ["Name in the answer", (d) => d.as],
-  ["Name of the rule", (d) => d.name],
-  ["Turn it on", (d) => (d.on ? "On" : "Off")],
+  ["Query values", (d) => Object.entries(d.values).map(([name, from]) => `${name}: ${from.slice(2)}`).join(", ")],
+  ["Dataset or definition", (d) => (d.ref && isField(d.ref) ? d.ref.slice(2) : (d.ref ?? ""))],
+  ["Name in the response", (d) => d.as],
+  ["Rule name", (d) => d.name],
+  ["Status", (d) => (d.on ? "On" : "Off")],
 ];
 
 /** What somebody else saved, beside what the form began with. */
-export const theirRule = (was: RuleDraft, theirs: RuleDraft) => SAYS.filter(([, of]) => of(was) !== of(theirs)).map(([label, of]) => ({ label, theirs: of(theirs) || "Nothing" }));
+export const theirRule = (was: RuleDraft, theirs: RuleDraft) => SAYS.filter(([, of]) => of(was) !== of(theirs)).map(([label, of]) => ({ label, theirs: of(theirs) || "None" }));

@@ -15,12 +15,12 @@ const ADDRESS_MOST = 2000;
 export function addressProblem(typed: string): string {
   try {
     const url = new URL(typed.trim());
-    if (url.username || url.password) return "Type the address without a name and a password.";
+    if (url.username || url.password) return "Enter the address without a username and password.";
     if (/^https?:$/.test(url.protocol) && url.hostname) return "";
   } catch {
     // Said below, as for every other text that is no address.
   }
-  return "Type a full address that starts with https:// or http://.";
+  return "Enter a full address that starts with https:// or http://.";
 }
 
 type Which = "configured" | "other";
@@ -31,8 +31,8 @@ function Other({ url, token, refused, onUrl, onToken }: { url: string; token: st
   const said = (field: string) => (refused?.field === field ? refused.why : undefined);
   return (
     <div className="grid gap-4">
-      <TextField label="Address of DataHub" required missing="Type the address." help="The address of its server for programs (GMS). It often ends in 8080." max={ADDRESS_MOST} example="https://datahub.example.com:8080" value={url} onChange={onUrl} check={addressProblem} error={said("datahub-address")} />
-      <SecretField label="Access token" required missing="Type a token." help="A personal access token from the settings of DataHub. It is used for this import only and is not saved." stored={false} value={token} onChange={(v) => onToken(v ?? "")} error={said("datahub-token")} />
+      <TextField label="DataHub address" required missing="Enter the address." help="The address of the metadata service (GMS). The port is often 8080." max={ADDRESS_MOST} example="https://datahub.example.com:8080" value={url} onChange={onUrl} check={addressProblem} error={said("datahub-address")} />
+      <SecretField label="Access token" required missing="Enter a token." help="A personal access token from the DataHub settings. It is used only for this import and is not saved." stored={false} value={token} onChange={(v) => onToken(v ?? "")} error={said("datahub-token")} />
     </div>
   );
 }
@@ -76,8 +76,8 @@ function WhatComes() {
   return (
     <p className="border-t pt-3 text-muted-foreground">
       {nothingScanned
-        ? <><b>No connection was scanned yet.</b> Tables that are not in the catalog are left out. Scan the connections first.</>
-        : "Descriptions, tags, owners, glossary, domains and links between tables are copied. What was changed in this portal is kept. DataHub links in pages and memories change to lead here."}
+        ? <><b>No connections have been scanned yet.</b> Tables that are not in the catalog are skipped. Scan the connections first.</>
+        : "Imports descriptions, tags, owners, the glossary, domains and lineage. Changes made in this portal are kept. DataHub links in pages and memories are updated to point to this catalog."}
     </p>
   );
 }
@@ -98,17 +98,17 @@ export function ImportForm({ onClose, ...props }: FormProps) {
   const ofConfigured = which === "configured";
   const other = <Other {...form} refused={ofConfigured ? null : refused} />;
   return (
-    <SmallForm title="Import from DataHub" dirty={dirty} label="Import" doing="Starting…" failed="The import was not started" say={(error) => `${messageOf(error)}${dirty ? " Everything you typed is still here." : ""}`} onSend={send} onClose={onClose}>
+    <SmallForm title="Import from DataHub" dirty={dirty} label="Import" doing="Starting…" failed="The import could not be started" say={(error) => `${messageOf(error)}${dirty ? " Your entries are still here." : ""}`} onSend={send} onClose={onClose}>
       <div ref={box} className="grid gap-4">
         {configured
           ? (
             <RadioField<Which>
-              label="Which DataHub"
+              label="Source"
               required
               value={which}
               onChange={onWhich}
               error={ofConfigured ? refused?.why : undefined}
-              options={[{ value: "configured", label: "The one in the configuration", help: <><bdi>{bare(configured)}</bdi>. The portal has its token.</> }, { value: "other", label: "Another one", help: "You need its address and a token." }]}
+              options={[{ value: "configured", label: "DataHub from the configuration", help: <><bdi>{bare(configured)}</bdi>. The token is set in the configuration.</> }, { value: "other", label: "Other DataHub", help: "Requires the address and an access token." }]}
               under={{ other }}
             />
           )

@@ -67,8 +67,8 @@ function readHeadings(columns: RowColumn[], cells: string[]): Headings {
   const notes = [
     "Headings",
     ...readAs,
-    ...(lost.length ? [`No column here is called ${listed(lost, "or")}, so ${lost.length > 1 ? "they are" : "it is"} left out`] : []),
-    ...(twice.length ? [`${listed([...new Set(twice)], "and")} comes twice, and the first one counts`] : []),
+    ...(lost.length ? [`No matching column for ${listed(lost, "or")}. ${lost.length > 1 ? "They are" : "It is"} skipped`] : []),
+    ...(twice.length ? [`${listed([...new Set(twice)], "and")} appears twice. The first one is used`] : []),
   ];
   return { columns: map, note: notes.join(". ") };
 }
@@ -96,7 +96,7 @@ interface Values {
 function valuesOf(columns: RowColumn[], line: string, sheet: Sheet | null, split: Splitter): Values {
   const key = columns[0]!;
   if (sheet && line.includes("\t")) {
-    if (!sheet.columns.includes(key.id)) return { values: {}, why: `The headings do not say which column is the name. Call it ${key.label}.` };
+    if (!sheet.columns.includes(key.id)) return { values: {}, why: `The name column is missing. Add the heading ${key.label}.` };
     const cells = cellsOf(line);
     if (cells.slice(sheet.columns.length).some(Boolean)) return { values: {}, why: `This line has ${cells.length} cells, and the table has ${sheet.columns.length} columns` };
     const values: Record<string, string> = {};
@@ -125,8 +125,8 @@ export function readLines(columns: RowColumn[], rows: Row[], text: string, split
   });
   const wrongWith = ({ name, why }: (typeof read)[number], i: number): string => {
     if (why) return why;
-    if (name && read.some((r, n) => n > i && sameText(r.name, name))) return "It comes again further down, and that one counts";
-    return name ? problemWith(key, name) : "It has no name";
+    if (name && read.some((r, n) => n > i && sameText(r.name, name))) return "Duplicate. The later line is used";
+    return name ? problemWith(key, name) : "The name is missing";
   };
   return read.map((r, i): PastedLine => {
     if (i === 0 && sheet?.headings) return { text: r.line, state: "heading", why: sheet.headings.note, given: [] };

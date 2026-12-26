@@ -49,16 +49,18 @@ const issue2069Purpose = "Acceptance for #2069: video embeds and a 1 GiB upload 
 // issue2069CDN is the public CDN the criteria's clip is served from.
 const issue2069CDN = "interactive-examples.mdn.mozilla.net"
 
-// issue2069Deck is a two-slide deck: a Wistia player and a CDN clip, then the
-// YouTube and Vimeo players.
+// issue2069Deck is a deck of one slide: a Wistia player and a CDN clip side by
+// side, then the YouTube and Vimeo players. The slide fits the deck: reveal.js
+// moves a slide that was scrolled back to its top every second, and a browser
+// test that scrolls to a card can have it move away between press and release.
 const issue2069Deck = `<!DOCTYPE html><html><head><title>Clips</title>
 <link rel="stylesheet" href="/portal/vendor/reveal/reveal.css"><script src="/portal/vendor/reveal/reveal.js"></script></head>
 <body><div class="reveal"><div class="slides">
 <section><h2>Clips</h2>
-<iframe id="wistia" src="https://fast.wistia.net/embed/iframe/26sk4lmiix" width="480" height="270" allow="autoplay; fullscreen" allowfullscreen></iframe>
-<video id="cdn" controls muted playsinline poster="https://` + issue2069CDN + `/media/examples/flower.jpg" src="https://` + issue2069CDN + `/media/cc0-videos/flower.mp4" width="480"></video>
-<iframe width="480" height="270" src="https://www.youtube-nocookie.com/embed/M7lc1UVf-VE" title="Embedded web player" allowfullscreen></iframe>
-<iframe src="https://player.vimeo.com/video/76979871" width="480" height="270"></iframe>
+<iframe id="wistia" src="https://fast.wistia.net/embed/iframe/26sk4lmiix" width="320" height="150" allow="autoplay; fullscreen" allowfullscreen></iframe>
+<video id="cdn" controls muted playsinline poster="https://` + issue2069CDN + `/media/examples/flower.jpg" src="https://` + issue2069CDN + `/media/cc0-videos/flower.mp4" width="320" height="150"></video>
+<iframe width="320" height="150" src="https://www.youtube-nocookie.com/embed/M7lc1UVf-VE" title="Embedded web player" allowfullscreen></iframe>
+<iframe src="https://player.vimeo.com/video/76979871" width="320" height="150"></iframe>
 </section></div></div><script>Reveal.initialize({ hash: false });</script></body></html>`
 
 // saveEmbedDeck saves an HTML asset declaring refs and returns its id.

@@ -251,10 +251,10 @@ async function byStoredKey(cookieProblem: SessionProblem): Promise<Partial<AuthS
   return { ...SIGNED_OUT, problem: answer.problem || cookieProblem };
 }
 
-const KEY_WRONG = "This key does not work. It may be mistyped, or it was revoked. Press Show to check it.";
-const KEY_NO_ACCESS = "The key is right, but nobody has given it access yet. Ask the person who gave you the key.";
-const KEY_NOT_CHECKED = "The portal could not be reached. The key was not checked. Try again.";
-const KEY_FAILED = "Something went wrong here, not with the key. Try again in a minute.";
+const KEY_WRONG = "This key is not valid. Check for typing errors or request a new key.";
+const KEY_NO_ACCESS = "This key does not have access yet. Contact the person who gave you the key.";
+const KEY_NOT_CHECKED = "The portal could not be reached. Try again.";
+const KEY_FAILED = "Something went wrong. Try again in a minute.";
 
 /**
  * Why a key was refused, in words of our own. The browser's message for a

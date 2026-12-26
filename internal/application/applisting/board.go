@@ -11,7 +11,7 @@ import (
 
 const (
 	// Grace is how long a list waits for the counts it asked for.
-	Grace = 600 * time.Millisecond
+	Grace = 300 * time.Millisecond
 	// readLimit ends a read nothing answers, which then counts as failed.
 	readLimit = 2 * time.Minute
 	// slowAge is how long the counts of an application a list cannot wait for

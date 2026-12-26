@@ -56,10 +56,10 @@ function Step({ step: s, name, script, go }: { step: TestStep; name: string; scr
 }
 
 const WHY: Record<NonNullable<NotApplying["why"]>, (n: NotApplying, nameOf: Props["nameOf"]) => string> = {
-  off: () => "It is turned off",
+  off: () => "Turned off",
   operation: (n) => `Only for ${sayOperations(n.operations)}`,
   person: (n, nameOf) => `Only for ${sayWho({ personas: n.personas, users: n.users }, nameOf)}`,
-  condition: (n) => (n.condition ? `Only when ${sayCondition(n.condition)}` : "Its conditions are not true"),
+  condition: (n) => (n.condition ? `Only when ${sayCondition(n.condition)}` : "Conditions not met"),
 };
 
 function Others({ others, name, nameOf }: { others: NotApplying[]; name: (n: NotApplying) => string; nameOf: Props["nameOf"] }) {
@@ -67,20 +67,20 @@ function Others({ others, name, nameOf }: { others: NotApplying[]; name: (n: Not
   if (others.length === 0) return null;
   return (
     <div>
-      <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{others.length === 1 ? "1 handler does" : `${sayCount(others.length)} handlers do`} not work on this call</Button>
-      {open && <ul aria-label="Handlers that do not work on this call">{others.map((n) => <li key={n.id} className="border-b py-1.5 last:border-b-0"><span className="wrap-anywhere">{name(n)}</span><span className="block text-muted-foreground wrap-anywhere">{WHY[n.why ?? "operation"](n, nameOf)}</span></li>)}</ul>}
+      <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{others.length === 1 ? "1 handler does" : `${sayCount(others.length)} handlers do`} not apply to this call</Button>
+      {open && <ul aria-label="Handlers that do not apply to this call">{others.map((n) => <li key={n.id} className="border-b py-1.5 last:border-b-0"><span className="wrap-anywhere">{name(n)}</span><span className="block text-muted-foreground wrap-anywhere">{WHY[n.why ?? "operation"](n, nameOf)}</span></li>)}</ul>}
     </div>
   );
 }
 
 function Answer({ call, outcome }: Pick<Tested, "call" | "outcome">) {
-  if (outcome.result === undefined) return outcome.outcome === "runs" && call.result === undefined && Boolean(outcome.transforms) ? <Note>To see what the person gets, add an answer.</Note> : null;
+  if (outcome.result === undefined) return outcome.outcome === "runs" && call.result === undefined && Boolean(outcome.transforms) ? <Note>Add a response to preview the result.</Note> : null;
   const changes = differencesOf(call.result, outcome.result);
   return (
-    <section aria-label="What the person gets" className="grid gap-2">
-      <h3 className="font-semibold">What the person gets</h3>
-      {changes.length === 0 ? <p className="text-muted-foreground">Nothing was changed.</p> : <Few items={changes} few={20} label="Changes" idOf={(c) => c.where}>{(c) => <li className="wrap-anywhere"><b>{c.where}</b> {c.says}</li>}</Few>}
-      <JsonBlock title="The answer" value={outcome.result} />
+    <section aria-label="Response to the person" className="grid gap-2">
+      <h3 className="font-semibold">Response to the person</h3>
+      {changes.length === 0 ? <p className="text-muted-foreground">No changes.</p> : <Few items={changes} few={20} label="Changes" idOf={(c) => c.where}>{(c) => <li className="wrap-anywhere"><b>{c.where}</b> {c.says}</li>}</Few>}
+      <JsonBlock title="Response" value={outcome.result} />
     </section>
   );
 }
@@ -104,23 +104,23 @@ export function TestResult({ tested, handlers, nameOf, stale, go }: Props) {
   const steps = outcome.handlers ?? [];
   const head = headOf(outcome, name, nameOf);
   const lines: ReactNode = steps.length > 0 && (
-    <section aria-label="Step by step">
-      <h3 className="font-semibold">Step by step</h3>
+    <section aria-label="Steps">
+      <h3 className="font-semibold">Steps</h3>
       <Few items={steps} few={12} label="Steps" idOf={(s) => s.id}>{(s) => <Step step={s} name={name(s)} script={handlers.find((h) => h.handler === s.id)?.script_id} go={go} />}</Few>
     </section>
   );
   const copied = [head.title, ...head.lines, sayCall(tested, nameOf), ...steps.map((s) => `${name(s)}: ${STEPS[s.outcome].word}. ${sayStep(s)}`)].join("\n");
   return (
-    <SectionCard title="What would happen" action={<Button type="button" variant="outline" aria-label="Copy the result" onClick={() => void copyText(copied, "result")}><Copy aria-hidden />Copy</Button>}>
+    <SectionCard title="Result" action={<Button type="button" variant="outline" aria-label="Copy result" onClick={() => void copyText(copied, "result")}><Copy aria-hidden />Copy</Button>}>
       <div className="grid gap-3">
-        {stale && <Note>The call was changed since this test. Test it again.</Note>}
+        {stale && <Note>The call was changed after this test. Run the test again.</Note>}
         <Head {...head} />
         <p className="text-muted-foreground wrap-anywhere">{sayCall(tested, nameOf)}</p>
-        {outcome.person_known === false && <Note tone="warn" title="Nobody in the portal has this address.">The test took it as a person without a persona.</Note>}
+        {outcome.person_known === false && <Note tone="warn" title="This address does not belong to a user of the portal.">The test used a person without a persona.</Note>}
         {lines}
         <Answer {...tested} />
         <Others others={outcome.not_applying ?? []} name={name} nameOf={nameOf} />
-        <p className="text-muted-foreground">The test looks at the handlers only. It does not check if the persona may make this call. Watches were not run.</p>
+        <p className="text-muted-foreground">The test includes only handlers. It does not check the permissions of the persona, and watches are not run.</p>
       </div>
     </SectionCard>
   );

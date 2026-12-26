@@ -33,7 +33,7 @@ function useUnlinkFromProject(kind: ProjectKind) {
 function sayRefused(on: boolean, missed: number, of: number, e: unknown): string {
   const what = of === 1 ? "It" : missed === of ? "They" : `${missed} of ${of}`;
   const why = e instanceof Error && e.message ? ` ${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}` : "";
-  return `${what} could not be ${on ? "added" : "taken out"}.${why}${/[.!?]$|^$/.test(why) ? "" : "."}`;
+  return `${what} could not be ${on ? "added" : "removed"}.${why}${/[.!?]$|^$/.test(why) ? "" : "."}`;
 }
 
 /**
@@ -107,9 +107,9 @@ export function useProjectSave(kind: ProjectKind, items: { id: string }[], read:
   async function undo(made: Step[]) {
     try {
       for (const step of [...made].reverse()) await send({ ...step, on: !step.on });
-      toast({ text: "Undone. The projects are as they were." });
+      toast({ text: "Changes undone" });
     } catch {
-      toast({ text: "Not everything was undone. Open Add to project to see where it is now." });
+      toast({ text: "Some changes could not be undone. Open “Add to project” to check the current projects." });
     }
   }
 

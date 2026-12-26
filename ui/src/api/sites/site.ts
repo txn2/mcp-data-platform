@@ -17,7 +17,7 @@ export type MayRelease = "anyone" | "people";
 
 export interface FolderPlace {
   scope: string;
-  scope_id: string;
+  scope_id?: string;
   folder: string;
   /** Its files are made into pages. */
   content: boolean;
@@ -62,7 +62,7 @@ export interface SiteEnvironment {
 
 export interface SiteDomain {
   hostname: string;
-  environment: string;
+  environment?: string;
   public: boolean;
   primary?: boolean;
   mode?: "serve" | "redirect";

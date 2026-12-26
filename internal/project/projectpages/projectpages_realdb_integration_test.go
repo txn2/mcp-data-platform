@@ -127,7 +127,7 @@ func TestAPageGoesWhereItIsPutRealDB(t *testing.T) {
 	brief, err := f.Create(ctx, sam, harbor, New{Text: Text{Title: "Zero: the brief"}, Brief: true})
 	require.NoError(t, err)
 	_, err = f.Create(ctx, sam, harbor, New{Text: Text{Title: "Another brief"}, Brief: true})
-	require.ErrorContains(t, err, "a brief already")
+	require.ErrorContains(t, err, "already has a main page")
 	tills, cards, keys := f.add(t, "Tills", ""), f.add(t, "Cards", ""), f.add(t, "Keys", "")
 	refused := f.add(t, "When a card is refused", cards)
 	assert.Equal(t, []string{"Zero: the brief", "Cards", "  When a card is refused", "Keys", "Tills"}, f.titles(t, ""), "by title until somebody orders them")
@@ -152,10 +152,10 @@ func TestAPageGoesWhereItIsPutRealDB(t *testing.T) {
 	}{
 		"under a page under it": {tills, Place{Under: refused}, "under itself"},
 		"under itself":          {tills, Place{Under: tills}, "under itself"},
-		"under another's page":  {tills, Place{Under: "kp_shared"}, "another page of this project"},
-		"under no page":         {tills, Place{Under: "kp_none"}, "another page of this project"},
-		"before one elsewhere":  {keys, Place{Before: cards}, "not there any more"},
-		"the brief":             {brief.ID, Place{Under: tills}, "stands first"},
+		"under another's page":  {tills, Place{Under: "kp_shared"}, "must be in the same project"},
+		"under no page":         {tills, Place{Under: "kp_none"}, "must be in the same project"},
+		"before one elsewhere":  {keys, Place{Before: cards}, "The page order has changed"},
+		"the brief":             {brief.ID, Place{Under: tills}, "The main page is always first"},
 	} {
 		_, err := f.Move(ctx, sam, harbor, c.page, c.to)
 		require.ErrorContains(t, err, c.says, name)
@@ -294,13 +294,13 @@ func TestTextHasLimits_RealDB(t *testing.T) {
 		tags[i] = long(i + 1)
 	}
 	for says, in := range map[string]Text{
-		"Give the page a title":                 {Title: "  "},
-		"title can have at most 200":            {Title: long(201)},
-		"summary can have at most 300":          {Title: "A", Summary: long(301)},
+		"Enter a title":                         {Title: "  "},
+		"title can have up to 200":              {Title: long(201)},
+		"summary can have up to 300":            {Title: "A", Summary: long(301)},
 		"longer than 1 MB":                      {Title: "A", Body: strings.Repeat("a", project.MaxPageBody+1)},
-		"at most 20 tags":                       {Title: "A", Tags: tags},
-		"tag can have at most 50":               {Title: "A", Tags: []string{long(51)}},
-		"What you changed can have at most 200": {Title: "A", ChangeSummary: long(201)},
+		"up to 20 tags":                         {Title: "A", Tags: tags},
+		"tag can have up to 50":                 {Title: "A", Tags: []string{long(51)}},
+		"The change summary can have up to 200": {Title: "A", ChangeSummary: long(201)},
 	} {
 		require.ErrorContains(t, in.check(&knowledgepage.Page{}), says)
 	}

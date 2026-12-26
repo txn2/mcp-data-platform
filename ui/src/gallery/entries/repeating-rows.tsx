@@ -28,7 +28,7 @@ const SITES: RowColumn[] = [{
 }];
 const ASKS: RowColumn[] = [
   { id: "n", label: "Question", placeholder: "Which store?", required: true, weight: 3, max: 120 },
-  { id: "t", label: "Answer is", type: "list", options: [{ value: "text", label: "Text" }, { value: "num", label: "A number" }, { value: "date", label: "A date" }, { value: "yes", label: "Yes or no" }] },
+  { id: "t", label: "Answer is", type: "list", options: [{ value: "text", label: "Text" }, { value: "num", label: "A number" }, { value: "date", label: "A date" }, { value: "yes", label: "Yes/No" }] },
   { id: "q", label: "Required", type: "check" },
 ];
 
@@ -82,8 +82,8 @@ export const repeatingRows: GalleryEntry = {
     { name: "The list is full", show: () => <Listed {...QUESTION_LIST} label="All questions" max={3} start={QUESTIONS} /> },
     { name: "More than it holds", show: () => <Listed {...QUESTION_LIST} label="Too many questions" max={2} start={QUESTIONS} /> },
     { name: "Nothing yet", show: () => <Listed {...VARIABLES} label="No variables" start={[]} /> },
-    { name: "To read", show: () => <Listed {...QUESTION_LIST} label="Questions to read" start={[...QUESTIONS, [LONG_NAME, "text", true]]} readOnly="Only an administrator can change this." /> },
+    { name: "To read", show: () => <Listed {...QUESTION_LIST} label="Questions to read" start={[...QUESTIONS, [LONG_NAME, "text", true]]} readOnly="Only administrators can change this." /> },
     { name: "Loading", show: () => <div className="w-full rounded-lg border bg-card p-3.5"><LoadingRows rows={5} /></div> },
-    { name: "Did not load", show: () => <div className="w-full rounded-lg border bg-card p-3.5"><NotLoaded small what="The variables" still="Nothing was changed." onRetry={() => {}} /></div> },
+    { name: "Did not load", show: () => <div className="w-full rounded-lg border bg-card p-3.5"><NotLoaded small what="The variables" onRetry={() => {}} /></div> },
   ],
 };

@@ -36,7 +36,7 @@ export function Line({ thing: { file, versions, current } }: { thing: FileThing 
   return (
     <>
       {current !== undefined && <span>Version {current}</span>}
-      <span>{by ? <>{by === me ? "You" : <bdi>{name}</bdi>} changed it</> : "Changed"} <When at={file.updated_at} /></span>
+      <span>{by ? <>{by === me ? "You" : <bdi>{name}</bdi>} changed this file</> : "Changed"} <When at={file.updated_at} /></span>
     </>
   );
 }
@@ -73,16 +73,16 @@ export function Menu({ thing, docActions, onText, onDo }: { thing: FileThing; do
   const tables = useMayMakeTable(thing);
   const changes = [
     ...(can ? [line("edit", "Name, description, tags…", Pencil, () => onDo("edit"))] : []),
-    ...(onText ? [line("text", "Edit the text", SquareTerminal, onText)] : []),
-    ...(can ? [line("version", "New version…", Upload, () => onDo("version"), "Upload a file in its place")] : []),
+    ...(onText ? [line("text", "Edit text", SquareTerminal, onText)] : []),
+    ...(can ? [line("version", "New version…", Upload, () => onDo("version"), "Replace this file")] : []),
     ...(boss ? [line("move", "Move to…", FolderInput, () => onDo("move"))] : []),
-    ...(tables ? [line("table", "Make a table…", Table, () => onDo("table"), "So that it can be queried")] : []),
+    ...(tables ? [line("table", "Create table…", Table, () => onDo("table"), "Query the data with SQL")] : []),
   ];
-  const document = docActions.map((a) => ({ id: a.id, label: a.label, icon: a.icon ?? SquareDashed, onSelect: a.onSelect, reason: a.disabled ? "It is being made." : undefined }));
+  const document = docActions.map((a) => ({ id: a.id, label: a.label, icon: a.icon ?? SquareDashed, onSelect: a.onSelect, reason: a.disabled ? "The file is being prepared." : undefined }));
   const others = [
     ...(admin ? [] : [line("project", "Add to project…", FolderKanban, () => onDo("project"))]),
     line("link", "Copy link", Link, () => copyLink(inBase(`${base}/${encodeURIComponent(id)}`))),
-    ...(file.uri ? [line("address", "Copy the address for assistants", Link, () => copyText(file.uri, "The address"))] : []),
+    ...(file.uri ? [line("address", "Copy reference", Link, () => copyText(file.uri, "The reference"))] : []),
   ];
-  return <ActionMenu label="More for this file" groups={[document, changes, others].filter((g) => g.length > 0)} destructive={boss ? [line("trash", "Delete…", Trash2, () => onDo("trash"))] : []} />;
+  return <ActionMenu label="More actions" groups={[document, changes, others].filter((g) => g.length > 0)} destructive={boss ? [line("trash", "Delete…", Trash2, () => onDo("trash"))] : []} />;
 }

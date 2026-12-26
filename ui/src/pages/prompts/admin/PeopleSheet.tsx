@@ -17,8 +17,8 @@ function options(rows: PromptRow[]): Option<PromptScope>[] {
   const leaves = rows.some((r) => r.scope !== "personal");
   return [
     { value: "global", label: "Everyone" },
-    { value: "persona", label: "People with certain personas" },
-    { value: "personal", label: one ? "Only its owner" : "Only the owner of each", help: leaves && one ? "It leaves the library. Other people can no longer run it." : undefined },
+    { value: "persona", label: "People with specific personas" },
+    { value: "personal", label: one ? "Only its owner" : "Only the owner of each", help: leaves && one ? "It is removed from the library. Other people can no longer run it." : undefined },
   ];
 }
 
@@ -34,8 +34,8 @@ const givesToOthers = (scope: PromptScope | "") => scope === "global" || scope =
 function sayStay(rows: PromptRow[]): string {
   const stay = rows.filter(toReadFirst);
   if (stay.length === 0) return "";
-  if (stay.length === 1) return `${quoted(titleOf(stay[0]!))} does not change, because its text has to be read first. Change it alone to read it.`;
-  return `${plural(stay.length, "prompt")} do not change, because their texts have to be read first. Change each one alone to read it.`;
+  if (stay.length === 1) return `${quoted(titleOf(stay[0]!))} is not changed, because its text has to be reviewed first. Change it individually.`;
+  return `${plural(stay.length, "prompt")} are not changed, because their texts have to be reviewed first. Change them individually.`;
 }
 
 /** What else the choice changes, under the fields. */
@@ -43,8 +43,8 @@ function sayEffect(rows: PromptRow[], scope: PromptScope | ""): string {
   if (!givesToOthers(scope)) return "";
   if (rows.length > 1) return sayStay(rows);
   const row = rows[0]!;
-  const answers = row.request && row.request.kind !== "text" ? "This also answers the request." : "";
-  return [becomesApproved(row) && "It becomes part of the library, approved by you.", answers, sayStopped(row)].filter(Boolean).join(" ");
+  const answers = row.request && row.request.kind !== "text" ? "This also resolves the request." : "";
+  return [becomesApproved(row) && "It is approved by you and added to the library.", answers, sayStopped(row)].filter(Boolean).join(" ");
 }
 
 const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every((name) => b.includes(name));
@@ -54,8 +54,8 @@ const isSame = (p: PromptRow | undefined, scope: PromptScope | "", personas: str
 
 /** Why prompts cannot go to others from here: a text that has to be read first is not here. */
 function whyNot(rows: PromptRow[], approves: boolean, read: PromptRow | undefined) {
-  if (rows.length > 1) return rows.every(toReadFirst) && "Each of them has to be read first.";
-  return approves && !read && "Its text is not here to read yet.";
+  if (rows.length > 1) return rows.every(toReadFirst) && "Each prompt has to be reviewed first.";
+  return approves && !read && "The text is still loading.";
 }
 
 /** What a choice means: whether it changes anything, gives the prompts to others, approves a text by that, and why it cannot be saved. */
@@ -78,9 +78,9 @@ type People = ReturnType<typeof usePeople>;
 
 /** What is said once it is changed. */
 function sayNow(on: PromptRow[], { scope, personas }: People, personaOf: (name: string) => string): string {
-  if (scope === "personal") return `Only ${on.length === 1 ? "its owner" : "the owners"} can use ${subject(on)} now`;
+  if (scope === "personal") return `Only ${on.length === 1 ? "its owner" : "the owners"} can now use ${subject(on)}`;
   const stopped = on.length === 1 ? sayStopped(on[0]!) : "";
-  return `${scope === "global" ? "Everyone" : `People with ${personasOf(personas, personaOf)}`} can use ${subject(on)} now${stopped && `. ${stopped}`}`;
+  return `${scope === "global" ? "Everyone" : `People with ${personasOf(personas, personaOf)}`} can now use ${subject(on)}${stopped && `. ${stopped}`}`;
 }
 
 const argsOf = ({ scope, personas, gives }: People, rows: PromptRow[], reading: Reading) =>
@@ -90,8 +90,8 @@ function Fields({ rows, people: { scope, setScope, personas, setPersonas } }: { 
   const source = usePersonaSource();
   return (
     <>
-      <RadioField label="People" required value={scope as PromptScope} onChange={setScope} options={options(rows)} />
-      {scope === "persona" && <PickManyField label="Personas" required missing="Choose at least one persona." source={source} value={personas} onChange={setPersonas} />}
+      <RadioField label="Available to" required value={scope as PromptScope} onChange={setScope} options={options(rows)} />
+      {scope === "persona" && <PickManyField label="Personas" required missing="Select at least one persona." source={source} value={personas} onChange={setPersonas} />}
       <p role="status" className="text-muted-foreground empty:hidden">{sayEffect(rows, scope)}</p>
     </>
   );
@@ -108,13 +108,13 @@ export function PeopleSheet({ rows, personaOf, onClose, onDone }: { rows: Prompt
     void run({ action: "people", rows, args: argsOf(people, rows, reading), did: "changed", said: (on) => sayNow(on, people, personaOf) }).catch(() => {});
   };
   const cancel = <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>;
-  const sheet = { open: true, kind: "small" as const, title: only ? "Who can use it?" : "Who can use them?", about: subject(rows), onClose, dirty: people.dirty, busy };
+  const sheet = { open: true, kind: "small" as const, title: "Change availability", about: subject(rows), onClose, dirty: people.dirty, busy };
   if (people.gives && reading.newer) return <ReadAgain {...sheet} footer={cancel} reading={reading} error={error} onGoOn={reset} />;
   return (
     <Sheet
       {...sheet}
       onSubmit={save}
-      failure={error && `It was not saved: ${error.message}`}
+      failure={error && `Your changes could not be saved: ${error.message}`}
       footer={<>{cancel}<Button type="submit" reason={people.not} busy={busy && "Saving…"}>Save</Button></>}
     >
       <Fields rows={rows} people={people} />

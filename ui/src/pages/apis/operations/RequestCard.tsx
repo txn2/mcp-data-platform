@@ -27,14 +27,14 @@ export function RequestCard({ op, given, use, onNavigate }: { op: OperationDetai
   };
   React.useEffect(() => {
     if (copied !== "no" || !text.current) return;
-    toast({ text: "It could not be copied. It is selected, so copy it yourself." });
+    toast({ text: "Copying failed. The text is selected so that you can copy it yourself." });
     window.getSelection()?.selectAllChildren(text.current);
   }, [copied]);
   return (
     <Part title="Request">
-      {forms.length > 1 && <SegmentedControl label="Form of the request" className="w-full" value={form.id} onChange={choose} options={forms.map((f) => ({ value: f.id, label: f.label, text: f.label }))} />}
+      {forms.length > 1 && <SegmentedControl label="Request format" className="w-full" value={form.id} onChange={choose} options={forms.map((f) => ({ value: f.id, label: f.label, text: f.label }))} />}
       <pre ref={text} tabIndex={0} aria-label="Request" className="max-h-96 min-w-0 overflow-auto rounded-md border bg-muted p-3 font-mono text-code whitespace-pre-wrap wrap-anywhere outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring md:whitespace-pre">{form.text}</pre>
-      <p className="text-muted-foreground">{hasGaps(form.text) && "Replace the parts in < >. "}{form.note}</p>
+      <p className="text-muted-foreground">{hasGaps(form.text) && "Replace the placeholders in < >. "}{form.note}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" done={copied === "yes" && "Copied"} onClick={() => copy(form.text)}><Copy aria-hidden />Copy</Button>
         {/MCP_API_KEY/.test(form.text) && <Button asChild variant="link"><a href={inBase("/settings#keys")} onClick={openHere(() => onNavigate("/settings#keys"))}>API keys</a></Button>}

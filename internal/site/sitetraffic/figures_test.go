@@ -46,7 +46,7 @@ func TestPeriodOf(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, at(24, 14, 0), p.To, "today ends now")
 	for want, days := range map[string][2]string{
-		"Choose a first and a last day.": {"", "x"}, "is before the first": {"2026-12-10", "2026-12-01"}, "go back 90 days": {"2026-01-01", "2026-12-01"}, "has not begun yet": {"2026-12-26", "2026-12-27"},
+		"Select a start and an end date.": {"", "x"}, "is before the start date": {"2026-12-10", "2026-12-01"}, "available for the last 90 days": {"2026-01-01", "2026-12-01"}, "is in the future": {"2026-12-26", "2026-12-27"},
 	} {
 		_, err := PeriodOf("", days[0], days[1], time.UTC, now)
 		assert.ErrorContains(t, err, want)

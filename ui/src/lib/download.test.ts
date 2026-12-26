@@ -33,8 +33,8 @@ describe("what a running download says", () => {
 
   it("says what takes the time while the offline copy is made", () => {
     expect(progressTitle({ phase: "preparing" })).toBe("Preparing the file…");
-    expect(progressDetail({ phase: "preparing" }, "offline")).toContain("Putting the pictures and other parts into one file.");
-    expect(progressDetail({ phase: "preparing" })).toBe("You can keep reading.");
+    expect(progressDetail({ phase: "preparing" }, "offline")).toContain("Adding images and other content to the file. This usually takes less than a minute.");
+    expect(progressDetail({ phase: "preparing" })).toBe("You can continue reading.");
     expect(percent({ phase: "preparing" })).toBeNull();
   });
 
@@ -46,19 +46,19 @@ describe("what a running download says", () => {
 
   it("counts the bytes when the size is not known, and makes up no share", () => {
     expect(progressTitle(unknown)).toBe("Downloading…");
-    expect(progressDetail(unknown)).toBe("12.4 MB so far. Full size unknown.");
+    expect(progressDetail(unknown)).toBe("12.4 MB so far.");
   });
 
   it("says why it failed and what to do, without a status number", () => {
-    expect(failureMessage(500)).toBe("Something went wrong on our side. Try again in a minute. If it keeps happening, tell an administrator.");
-    expect(failureMessage(null)).toBe("Your connection dropped. Check that you are online, then try again.");
-    expect(failureMessage(403)).toContain("Downloading is turned off for your account.");
+    expect(failureMessage(500)).toBe("Something went wrong. Try again in a minute. If the problem continues, contact an administrator.");
+    expect(failureMessage(null)).toBe("The connection was lost. Check your connection and try again.");
+    expect(failureMessage(403)).toContain("Downloads are turned off for your account. Contact an administrator.");
   });
 
   it("says what each kind of file needs once it is saved", () => {
-    expect(savedDetail(4_404_019, "offline")).toBe("4.2 MB. It opens in any browser, without the internet.");
-    expect(savedDetail(100, "original")).toContain("may need the internet");
-    expect(savedDetail(0, "file")).toBe("It is empty, so the file is too.");
+    expect(savedDetail(4_404_019, "offline")).toBe("4.2 MB. Opens in any browser without an internet connection.");
+    expect(savedDetail(100, "original")).toContain("This is the original file. Its images and data may require an internet connection.");
+    expect(savedDetail(0, "file")).toBe("The file is empty.");
   });
 
   it("reads how long to wait after too many downloads", () => {

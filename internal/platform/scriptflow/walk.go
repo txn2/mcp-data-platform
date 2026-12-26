@@ -2,9 +2,12 @@ package scriptflow
 
 import (
 	"fmt"
+	"maps"
 
 	"go.starlark.net/syntax"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/flowdoc"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/stmtlookup"
 )
 
@@ -77,7 +80,7 @@ func (a *analyzer) record(f *frame, name string, s *syntax.AssignStmt) {
 // are the union of both, and its text is known only where both branches agree.
 func (a *analyzer) ifStmt(f *frame, s *syntax.IfStmt) {
 	a.noteDecides(a.expr(f, s.Cond))
-	envBefore, knownBefore := f.env.clone(), cloneStrings(f.known)
+	envBefore, knownBefore := f.env.clone(), maps.Clone(f.known)
 	a.stmts(f, s.True)
 	envTrue, knownTrue := f.env, f.known
 	f.env, f.known = envBefore, knownBefore
@@ -94,7 +97,7 @@ func (a *analyzer) ifStmt(f *frame, s *syntax.IfStmt) {
 // the steps the next iteration runs.
 func (a *analyzer) forStmt(f *frame, s *syntax.ForStmt) {
 	it := a.expr(f, s.X)
-	f.loops = append(f.loops, clip("for "+a.text(s.Vars)+" in "+a.text(s.X), maxLoopLabel))
+	f.loops = append(f.loops, flowdoc.Clip("for "+a.text(s.Vars)+" in "+a.text(s.X), maxLoopLabel))
 	changed := stmtlookup.AssignedNames(s.Body)
 	for _, id := range stmtlookup.TargetNames(s.Vars) {
 		changed[id] = true
@@ -309,7 +312,7 @@ var mutators = map[string]bool{"append": true, "extend": true, "update": true, "
 func (a *analyzer) call(f *frame, c *syntax.CallExpr) origins {
 	switch fn := c.Fn.(type) {
 	case *syntax.DotExpr:
-		if member, ok := platformMember(c); ok {
+		if member, ok := starcalls.Member(c); ok {
 			return a.platformCall(f, c, member)
 		}
 		return a.methodCall(f, c, fn)
@@ -362,7 +365,7 @@ func (a *analyzer) argOrigins(f *frame, c *syntax.CallExpr) origins {
 // platformCall records one step and returns its result as a new origin.
 func (a *analyzer) platformCall(f *frame, c *syntax.CallExpr, member string) origins {
 	args := a.argOrigins(f, c)
-	if nonStep(member) {
+	if starcalls.NoStep(member) {
 		return origins{}
 	}
 	key := fmt.Sprintf("%s|%d:%d", f.chain, c.Lparen.Line, c.Lparen.Col)

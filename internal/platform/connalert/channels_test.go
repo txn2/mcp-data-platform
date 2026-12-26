@@ -113,5 +113,5 @@ func TestEscalator_EscalatesToChannelsWithNoRecipients(t *testing.T) {
 
 	posts := channelRows(queue.all())
 	require.Len(t, posts, 1, "a revocation nobody acted on is raised in the channel")
-	assert.Equal(t, "Still not working: the connection “billing”", posts[0].payload.Document.Title)
+	assert.Equal(t, "Reminder: sign in again to the connection “billing”", posts[0].payload.Document.Title)
 }

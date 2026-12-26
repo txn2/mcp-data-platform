@@ -25,7 +25,7 @@ test.describe("with a mouse and a keyboard", () => {
     // new-shift starts it. It writes shifts and reads two tables, and two of these are on the site.
     await expect(d.locator('[data-line="on"]')).toHaveCount(6);
     await expect(d.locator('[data-line="off"]')).toHaveCount(4);
-    await expect(about(d, "plan_shifts")).toContainText("Through any number of steps: 1 before it, 4 after it.");
+    await expect(about(d, "plan_shifts")).toContainText("Including indirect links: 1 before it, 4 after it.");
     await box(d, "a1").click();
     await expect(d.getByRole("complementary")).toHaveCount(0);
     await expect(d.locator('[data-line="on"]')).toHaveCount(0);
@@ -70,7 +70,7 @@ test.describe("with a mouse and a keyboard", () => {
   test("300 begin as groups at a size that can be read", async ({ page }) => {
     const d = diagram(page, "Sources and dependents");
     await expect(boxes(d)).toHaveCount(25);
-    await expect(d.getByRole("group", { name: "Size" })).toContainText("100%");
+    await expect(d.getByRole("group", { name: "Zoom" })).toContainText("100%");
     const group = d.getByRole("button", { name: /People: tables.*1 failed/ });
     await group.click();
     await expect(boxes(d)).toHaveCount(36);
@@ -82,13 +82,13 @@ test.describe("with a mouse and a keyboard", () => {
 
   test("with everything open, many lines wait until something is chosen", async ({ page }) => {
     const d = diagram(page, "Sources and dependents");
-    await d.getByRole("button", { name: "Open all groups" }).click();
+    await d.getByRole("button", { name: "Expand all groups" }).click();
     await expect(boxes(d)).toHaveCount(300);
     await expect(d.locator("[data-line]")).toHaveCount(0);
-    await expect(d).toContainText("There are many links, so they show when you choose something.");
+    await expect(d).toContainText("Links are shown when you select an item.");
     await boxes(d).first().click();
     await expect(d.locator('[data-line="on"]').first()).toBeAttached();
-    await d.getByRole("button", { name: "Close all groups" }).click();
+    await d.getByRole("button", { name: "Collapse all groups" }).click();
     await expect(boxes(d)).toHaveCount(25);
   });
 
@@ -109,26 +109,26 @@ test.describe("with a mouse and a keyboard", () => {
     await expect(current).toHaveAttribute("data-spot", first!);
     await expect(find).toBeFocused();
     await find.fill("zebra");
-    await expect(d).toContainText("Nothing matches");
+    await expect(d).toContainText("No results");
     await find.press("Escape");
     await expect(find).toHaveValue("");
   });
 
   test("the size has limits, all of it fits, and the wheel alone scrolls the page", async ({ page }) => {
     const d = diagram(page, "Sources and dependents");
-    const size = d.getByRole("group", { name: "Size" });
-    const larger = size.getByRole("button", { name: "Larger" });
+    const size = d.getByRole("group", { name: "Zoom" });
+    const larger = size.getByRole("button", { name: "Zoom in" });
     for (let i = 0; i < 7; i++) await larger.click();
     await expect(size).toContainText("200%");
     await expect(larger).toBeDisabled();
-    await expect(size.getByRole("button", { name: "Smaller" })).toBeFocused();
+    await expect(size.getByRole("button", { name: "Zoom out" })).toBeFocused();
 
-    await size.getByRole("button", { name: "Show all" }).click();
+    await size.getByRole("button", { name: "Fit to view" }).click();
     const all = canvas(d);
     expect(await all.evaluate((el) => [el.scrollWidth <= el.clientWidth + 1, el.scrollHeight <= el.clientHeight + 1])).toEqual([true, true]);
-    await size.getByRole("button", { name: "Normal size" }).click();
+    await size.getByRole("button", { name: "Actual size" }).click();
     await expect(size).toContainText("100%");
-    await expect(size.getByRole("button", { name: "Show all" })).toBeFocused();
+    await expect(size.getByRole("button", { name: "Fit to view" })).toBeFocused();
 
     await all.hover();
     await page.mouse.wheel(0, 60);
@@ -163,7 +163,7 @@ test.describe("with a mouse and a keyboard", () => {
     await expect(d.locator('[data-spot="row:c1"]')).toBeFocused();
 
     await d.getByRole("searchbox").fill("zebra");
-    await d.getByRole("button", { name: "Clear the search" }).click();
+    await d.getByRole("button", { name: "Clear search" }).click();
     await expect(d.getByRole("searchbox")).toBeFocused();
     await expect(table.getByRole("row")).toHaveCount(11);
   });
@@ -172,7 +172,7 @@ test.describe("with a mouse and a keyboard", () => {
     const d = diagram(page, "Sources and dependents");
     await d.getByRole("button", { name: "Table", exact: true }).click();
     await expect(d.getByRole("rowheader")).toHaveCount(30);
-    await d.getByRole("button", { name: "Show 50 more. 270 are left" }).click();
+    await d.getByRole("button", { name: "Show 50 more (270 remaining)" }).click();
     await expect(d.getByRole("rowheader")).toHaveCount(80);
     await expect(d.getByRole("rowheader").nth(30).locator("[data-spot]")).toBeFocused();
     const me = d.getByRole("row").filter({ has: page.locator('[data-spot="row:me"]') });
@@ -190,7 +190,7 @@ test.describe("with a mouse and a keyboard", () => {
 
   test("what is known but not drawn is named, and is no button that does nothing", async ({ page }) => {
     const d = diagram(page, "Near by");
-    await expect(about(d, "remind_people")).toContainText("tells, not drawn here");
+    await expect(about(d, "remind_people")).toContainText("tells, not shown");
     await expect(about(d, "remind_people").getByRole("button", { name: "store-managers" })).toHaveCount(0);
   });
 
@@ -214,7 +214,7 @@ test.describe("on a phone", () => {
     const d = diagram(page, "Components");
     await expect(d.getByRole("table")).toBeVisible();
     await expect(canvas(d)).toHaveCount(0);
-    await d.getByRole("button", { name: "Drawing" }).tap();
+    await d.getByRole("button", { name: "Diagram" }).tap();
     await box(d, "h1").tap();
     await expect(about(d, "new-shift").getByRole("heading", { name: "new-shift" })).toBeFocused();
     await expect(about(d, "new-shift").getByRole("heading", { name: "new-shift" })).toBeInViewport();

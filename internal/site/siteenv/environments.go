@@ -26,7 +26,7 @@ func (o Ops) RenameEnvironment(ctx context.Context, actor sitesvc.Actor, ref, fr
 	to = strings.TrimSpace(to)
 	switch to {
 	case site.EnvDev, site.EnvProd, site.EnvAlias:
-		return nil, refused("%q is a name the platform keeps: every site has dev and prod, and %q is the old name of dev. Choose another name.", to, site.EnvAlias)
+		return nil, refused("%q is a reserved name. Every site has dev and prod, and %q is the old name of dev. Enter another name.", to, site.EnvAlias)
 	case env.Name:
 		return nil, refused("%s is already named %s", env.Name, to)
 	}
@@ -129,7 +129,7 @@ func (o Ops) CheckName(ctx context.Context, input string) (NameCheck, error) {
 	name := site.NameFrom(input)
 	out := NameCheck{Input: input, Name: name, Addresses: map[string]string{}}
 	if name == "" {
-		out.Refusal = "Type a name with at least one letter or digit."
+		out.Refusal = "Enter a name with at least one letter or digit."
 		return out, nil
 	}
 	st := &site.Site{Name: name, Environments: []site.Environment{{Name: site.EnvDev}, {Name: site.EnvProd}}, MainEnvironment: site.EnvProd}
@@ -158,7 +158,7 @@ func (o Ops) refusalOf(ctx context.Context, name string) (string, error) {
 	}
 	switch _, err := o.Store.GetByName(ctx, name); {
 	case err == nil:
-		return fmt.Sprintf("A site named %q exists. Choose another name.", name), nil
+		return fmt.Sprintf("A site named %q already exists. Enter another name.", name), nil
 	case errors.Is(err, site.ErrNotFound):
 		return "", nil
 	default:

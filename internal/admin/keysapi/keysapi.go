@@ -103,10 +103,10 @@ func (e *refusal) Error() string { return e.msg }
 func invalid(msg string) error { return &refusal{http.StatusBadRequest, msg} }
 
 var (
-	errNotThere = &refusal{http.StatusNotFound, "This key does not exist."}
+	errNotThere = &refusal{http.StatusNotFound, "This key was not found."}
 	errFile     = &refusal{http.StatusConflict, "It is set in the configuration file of the server. Change it or remove it there."}
-	errNobody   = &refusal{http.StatusConflict, "Nobody has signed in with this address. Delete the key."}
-	errEnded    = &refusal{http.StatusConflict, "It has ended. Make a new one."}
+	errNobody   = &refusal{http.StatusConflict, "No user has signed in with this email address. Delete the key."}
+	errEnded    = &refusal{http.StatusConflict, "This key has expired. Create a new key."}
 )
 
 func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -122,12 +122,12 @@ func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, apikeyissue.ErrName):
 		httpjson.WriteError(w, http.StatusBadRequest, apikeyissue.NameRule+".")
 	case errors.Is(err, apikeyissue.ErrNameTaken):
-		httpjson.WriteError(w, http.StatusConflict, "Someone made a key with this name a moment ago. Choose another one.")
+		httpjson.WriteError(w, http.StatusConflict, "A key with this name was just created. Choose another name.")
 	case errors.Is(err, apikeyissue.ErrUnknownPerson):
-		httpjson.WriteError(w, http.StatusBadRequest, "Only people who have signed in can have a key.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Keys can only be created for people who have signed in before.")
 	default:
 		reqlog.Failed(r, "api keys", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The keys could not be read or changed. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The keys could not be loaded or changed. Try again.")
 	}
 }
 
@@ -135,8 +135,8 @@ func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 // in the conversation and in a recording, and a tool cannot have asked the
 // person whose key it is.
 const (
-	shownOnce   = "A key is shown once, so an administrator makes it in the portal, on Admin > Keys."
-	personsWord = "A key is confirmed when its person says that it is theirs, so an administrator confirms it in the portal, on Admin > Keys."
+	shownOnce   = "Keys are shown only once, so an administrator must create them in the portal, on Admin > Keys."
+	personsWord = "An administrator must confirm the key in the portal, on Admin > Keys, after checking with its owner."
 )
 
 // person refuses what a tool call may not do, saying why.

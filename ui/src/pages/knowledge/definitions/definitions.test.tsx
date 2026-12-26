@@ -82,21 +82,21 @@ describe("the lists", () => {
   it("offers the first one where there are none, and only to those who write", async () => {
     const none = (writable: boolean) => http.get(`${BASE}/definitions/list`, () => HttpResponse.json({ items: [], total: 0, all: 0, filters: {}, page: 1, per_page: 50, writable }));
     open("/tags", none(true));
-    expect(await screen.findByText("There are no tags yet")).toBeInTheDocument();
+    expect(await screen.findByText("No tags yet")).toBeInTheDocument();
     await press("New tag");
     expect(await title("New tag")).toBeInTheDocument();
     cleanup();
     open("/glossary?show=groups", none(false));
-    expect(await screen.findByText("Someone who writes in the catalog can add the first one.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Only people who can edit the catalog can add /)).toBeInTheDocument();
   });
 
   it("deletes one from its row, and brings it back", async () => {
     open("/tags?q=daily");
     await choose(/daily/, "Delete…");
     const asked = await screen.findByRole("alertdialog", { name: "Delete “daily”?" }).catch(() => screen.findByRole("dialog", { name: "Delete “daily”?" }));
-    expect(asked).toHaveTextContent(/It is taken off \d+ tables\. The data stays as it is\. Its definition is deleted too\./);
-    fireEvent.click(within(asked).getByRole("button", { name: "Delete the tag" }));
-    await says("“daily” is deleted");
+    expect(asked).toHaveTextContent(/It is removed from \d+ tables\. The data is not changed\. Its definition is also deleted\./);
+    fireEvent.click(within(asked).getByRole("button", { name: "Delete tag" }));
+    await says("“daily” deleted");
     expect(aspectsOf(RETURNS)?.tags).not.toContain("daily");
     await undo();
     expect(aspectsOf(RETURNS)?.tags).toContain("daily");
@@ -117,8 +117,8 @@ describe("one definition", () => {
 
   it("takes it off a column, and puts it on again", async () => {
     open(one("mcp:glossary_term:t4"));
-    await press("Take it off receipts_daily, reason");
-    await says("Taken off receipts_daily, reason");
+    await press("Remove from receipts_daily, reason");
+    await says("Removed from receipts_daily, reason");
     expect(usesOf(findDefinition("mcp:glossary_term:t4")!)).toHaveLength(2);
     await undo();
     expect(usesOf(findDefinition("mcp:glossary_term:t4")!)).toHaveLength(3);
@@ -127,7 +127,7 @@ describe("one definition", () => {
   it("puts a term on single columns of a table", async () => {
     open(one("mcp:glossary_term:t7"));
     await press("Add tables or columns");
-    fireEvent.click(await screen.findByRole("radio", { name: "Single columns" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Columns" }));
     await pick(/^Table/, "returns_by", /returns_by_store/);
     await pick(/^Columns/, "day", /^day/);
     await press("Add 1 column");
@@ -138,10 +138,10 @@ describe("one definition", () => {
   it("moves a table from another domain, and sends it home again", async () => {
     open(one("mcp:domain:d2"));
     await press("Add tables");
-    expect(await screen.findByText("A table that is in another domain moves here.")).toBeInTheDocument();
+    expect(await screen.findByText("Tables in another domain are moved to this one.")).toBeInTheDocument();
     await pick(/^Tables/, "returns_by", /returns_by_store/);
     await press("Add 1 table");
-    await says("1 table added, and taken out of another domain");
+    await says("1 table added, and removed from another domain");
     expect(aspectsOf(RETURNS)?.domain).toBe("mcp:domain:d2");
     await undo();
     expect(aspectsOf(RETURNS)?.domain).toBe("mcp:domain:d1");
@@ -149,9 +149,9 @@ describe("one definition", () => {
 
   it("puts a misspelt tag into the right one, and takes them apart again", async () => {
     open(one("mcp:tag:retuns"));
-    await press("Put them together…");
-    await press("Put them together");
-    await says("“retuns” is now part of “returns”");
+    await press("Merge tags…");
+    await press("Merge tags");
+    await says("“retuns” was merged into “returns”");
     expect(await title("returns")).toBeInTheDocument();
     expect(aspectsOf(RETURNS)?.tags).toContain("returns");
     await undo();
@@ -160,7 +160,7 @@ describe("one definition", () => {
 
   it("moves a term into another group, and back", async () => {
     open(one("mcp:glossary_term:t3"));
-    await choose("More for this term", "Move to another group…");
+    await choose("More actions", "Move to another group…");
     await pick(/^Group/, "finance", /^Finance/);
     await press("Move");
     await says("Moved to “Finance”");
@@ -173,31 +173,31 @@ describe("one definition", () => {
     open(one("mcp:glossary_node:n4"));
     const inside = await screen.findByRole("list", { name: "In this group" });
     expect(within(inside).getAllByRole("link").map((l) => l.textContent)).toEqual(["Shoes", "Return"]);
-    await choose("More for this group", "Delete…");
-    expect(await screen.findByText("What is in it stays: 2 entries move up to “In the store”. “Return” is then there twice.")).toBeInTheDocument();
+    await choose("More actions", "Delete…");
+    expect(await screen.findByText("Its contents are kept: 2 entries move to “In the store”. “Return” will be duplicated.")).toBeInTheDocument();
   });
 
   it("finds one of many in a group, and shows the rest", async () => {
     open(one("mcp:glossary_node:n5"));
     await press("Show 4 more");
     expect(screen.getByRole("link", { name: "Shoe size 47" })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Find among 14" }), { target: { value: "size 40" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search 14" }), { target: { value: "size 40" } });
     expect(within(screen.getByRole("list", { name: "In this group" })).getAllByRole("link")).toHaveLength(1);
     await press("New term in this group");
-    expect(await screen.findByText(/It goes into the group “Shoes”/)).toBeInTheDocument();
+    expect(await screen.findByText(/It will be added to the group “Shoes”/)).toBeInTheDocument();
   });
 
   it("puts an older meaning back, and takes a use back, from the history", async () => {
     open(one("mcp:glossary_term:t4"));
-    await press("Meaning changed");
-    await press("Put the old one back");
-    await says("The old one is back");
+    await press("Definition changed");
+    await press("Restore previous version");
+    await says("Previous version restored");
     expect(aspectsOfDefinition("mcp:glossary_term:t4")).toBe("Everything that comes back.");
     await undo();
     expect(aspectsOfDefinition("mcp:glossary_term:t4")).toMatch(/^Something a customer/);
     await press("1 place added");
-    await press("Take it off again");
-    await says("It is as it was before");
+    await press("Remove it");
+    await says("Change undone");
     expect(usesOf(findDefinition("mcp:glossary_term:t4")!).map((u) => u.column)).not.toContain("amount");
   });
 
@@ -205,7 +205,7 @@ describe("one definition", () => {
     localStorage.setItem("mock-persona", "analyst");
     signIn("sarah.chen@example.com", false);
     open(one("mcp:domain:d3"));
-    expect(await screen.findByText(/^2 more tables are on a connection you do not have access to\. An administrator/)).toBeInTheDocument();
+    expect(await screen.findByText(/^2 more tables are on a connection you do not have access to\. Contact an administrator for access\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Edit|Add|Take)/ })).toBeNull();
   });
 
@@ -218,8 +218,8 @@ describe("one definition", () => {
 
   it("says that one is gone, and goes to the list", async () => {
     open(one("mcp:tag:nothing-has-it"));
-    expect(await screen.findByText("It was deleted, or the address is not complete.")).toBeInTheDocument();
-    await press("Go to all tags");
+    expect(await screen.findByText("It was deleted, or the link is incorrect.")).toBeInTheDocument();
+    await press("View all tags");
     expect(window.location.pathname).toBe("/knowledge/catalog/tags");
   });
 });
@@ -229,12 +229,12 @@ const aspectsOfDefinition = (reference: string) => findDefinition(reference)?.as
 describe("writing one", () => {
   it("creates a term in its group, and takes it back", async () => {
     open("/glossary?new=term&in=mcp%3Aglossary_node%3An3");
-    await press("Create the term");
-    expect(await screen.findByText("Give the term a name.")).toBeInTheDocument();
+    await press("Create term");
+    expect(await screen.findByText("Enter a name for the term.")).toBeInTheDocument();
     await type("Name", "Click and collect");
-    await type("What it means", "Ordered on the website, and picked up in a store.");
-    await press("Create the term");
-    await says("The term is created. Assistants use it from now on");
+    await type("Definition", "Ordered on the website, and picked up in a store.");
+    await press("Create term");
+    await says("The term was created");
     expect(await title("Click and collect")).toBeInTheDocument();
     const reference = new URLSearchParams(window.location.search).get("ref")!;
     expect(findDefinition(reference)?.parent).toBe("mcp:glossary_node:n3");
@@ -246,15 +246,15 @@ describe("writing one", () => {
     open("/tags?new=tag");
     await type("Name", "Daily");
     expect(await screen.findByRole("link", { name: "“daily”" })).toBeInTheDocument();
-    await press("Create the tag");
-    expect(await screen.findByText(/This name is taken\. Choose another one/)).toBeInTheDocument();
+    await press("Create tag");
+    expect(await screen.findByText(/This name is already in use\. Choose another name/)).toBeInTheDocument();
   });
 
   it("renames a tag, follows its new address, and undoes it", async () => {
     open(one("mcp:tag:weekly"));
-    await press("Write it");
+    await press("Add definition");
     await type("Name", "each week");
-    await type("What it means", "Loaded on Mondays.");
+    await type("Definition", "Loaded on Mondays.");
     await press("Save");
     await says(/^Saved/);
     expect(await title("each week")).toBeInTheDocument();
@@ -266,9 +266,9 @@ describe("writing one", () => {
     const tag = { reference: "mcp:tag:weekly", kind: "tag", id: "weekly", slug: "weekly", name: "weekly", aspects: {}, children: [], uses: [], uses_withheld: 3, more_uses: false, writable: true, declared: true, versions: {}, same_name: [], near: [], renamed_unseen: 3 };
     open(`${one("mcp:tag:weekly")}&edit=1`, http.get(`${BASE}/definition`, () => HttpResponse.json(tag)));
     await screen.findByRole("textbox", { name: "Name" });
-    expect(screen.queryByText(/that you may not open/)).toBeNull();
+    expect(screen.queryByText(/You do not have access to its replacement\./)).toBeNull();
     await type("Name", "each week");
-    expect(screen.getByText("A new name also changes 3 tables and columns that you may not open.")).toBeInTheDocument();
+    expect(screen.getByText("Renaming also affects 3 tables and columns you do not have access to.")).toBeInTheDocument();
   });
 
   it("names the group a term is in while it is edited", async () => {
@@ -290,13 +290,13 @@ describe("the words of a history", () => {
   const place = { reference: "r", name: "t" };
   it.each([
     [change({ added: [place, place] }), false, "2 places added"],
-    [change({ removed: [place] }), true, "1 table taken out"],
-    [change({ removed: [place] }), false, "1 place taken off"],
+    [change({ removed: [place] }), true, "1 table removed"],
+    [change({ removed: [place] }), false, "1 place removed"],
     [change({ added: [place], removed: [place] }), true, "Tables changed"],
-    [change({ added: [place], removed: [place] }), false, "Where it is used changed"],
-    [change({ hidden: 2 }), true, "Changed on 2 tables that you cannot open"],
-    [change({ what: "merged", merged: { name: "a", back: true, changed: 1, same: 0 } }), false, "“a” was taken out again"],
-    [change({ what: "parent", value: "g" }), false, "Group written"],
-    [change({ what: "name", previous: "a", value: "b", reverts: "x" }), false, "Name put back"],
+    [change({ added: [place], removed: [place] }), false, "Usage changed"],
+    [change({ hidden: 2 }), true, "Changed on 2 tables you do not have access to"],
+    [change({ what: "merged", merged: { name: "a", back: true, changed: 1, same: 0 } }), false, "“a” was separated again"],
+    [change({ what: "parent", value: "g" }), false, "Group added"],
+    [change({ what: "name", previous: "a", value: "b", reverts: "x" }), false, "Name restored"],
   ])("says what happened", (c, tables, text) => expect(sayChange(c, tables)).toBe(text));
 });

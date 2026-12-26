@@ -171,7 +171,7 @@ func TestIssue3206_AGroupInUseIsRefusedWithTheCount(t *testing.T) {
 	if status, out := admin.rest(http.MethodDelete, groups3206+"/"+key, nil); status != http.StatusOK {
 		t.Fatalf("deleting the group once cleared: %d %v", status, out)
 	}
-	if text := asJSON(lead.call("manage_project", map[string]any{"command": "timeline", "project": with, "limit": 200})); !strings.Contains(text, "attribute group since deleted") {
+	if text := asJSON(lead.call("manage_project", map[string]any{"command": "timeline", "project": with, "limit": 200})); !strings.Contains(text, "an attribute group that no longer exists") {
 		t.Errorf("the project's history does not say the group was deleted: %s", text)
 	}
 	noCanary(t, "the delete's audit row", []byte(deleted3206(t, cleared, key)), map[string]string{"value": code})

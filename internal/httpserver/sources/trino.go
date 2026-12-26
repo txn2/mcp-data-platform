@@ -111,15 +111,15 @@ func (*TrinoSource) Check(op string, params map[string]any) error {
 		return err
 	}
 	if err := trinoread.Check(tmpl); err != nil {
-		return fmt.Errorf("checking the query: %w", err)
+		return fmt.Errorf("the query cannot be used: %w", err)
 	}
 	names, err := trinoread.Names(tmpl)
 	if err != nil {
-		return fmt.Errorf("checking the query: %w", err)
+		return fmt.Errorf("the query cannot be used: %w", err)
 	}
 	for _, name := range names {
 		if _, ok := params[name]; !ok {
-			return fmt.Errorf("the query uses :%s, and no value is chosen for it", name)
+			return fmt.Errorf("the query uses :%s, which has no value", name)
 		}
 	}
 	return nil

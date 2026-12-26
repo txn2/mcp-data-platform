@@ -44,7 +44,7 @@ func TestIssue3503_ATestSaysWhoWasTold(t *testing.T) {
 	}
 	pollUntil(t, "the test in the person's Inbox", channelWait, func() (bool, string) {
 		_, inbox := connectAs(t, devOwnerAPIKey).rest(http.MethodGet, "/api/v1/portal/notifications/list", http.NoBody)
-		return strings.Contains(asJSON(inbox), "Test: Run failures"), asJSON(inbox)
+		return strings.Contains(asJSON(inbox), "Test: Failed runs"), asJSON(inbox)
 	})
 	if status, out := connectAs(t, devAnalystKey).rest(http.MethodPost, path, http.NoBody); status != http.StatusForbidden {
 		t.Errorf("an analyst sent a test: %d %v", status, out)

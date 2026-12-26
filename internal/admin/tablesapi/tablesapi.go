@@ -191,7 +191,7 @@ func writeError(w http.ResponseWriter, err error) {
 		return
 	}
 	slog.Warn("scratch tables: comparing a connection failed", "error", logsan.SanitizeForLog(err.Error()))
-	httpjson.WriteError(w, http.StatusServiceUnavailable, "The connection did not answer. Try again.")
+	httpjson.WriteError(w, http.StatusServiceUnavailable, "The connection did not respond. Try again.")
 }
 
 // decode reads a JSON body, refusing unknown fields and trailing data.

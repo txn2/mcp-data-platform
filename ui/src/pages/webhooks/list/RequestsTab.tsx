@@ -15,8 +15,8 @@ import { Counts } from "./CountCharts";
 export const RANGES = ["1h", "24h", "7d"] as const;
 
 export const COUNTS_SHAPE: Shape = {
-  figures: ["Accepted", "Refused", "Could not be saved", "Answered within"],
-  rows: [{ titles: ["What came in", "How long the sender waited"], height: 250 }, { titles: ["Why it was refused or not saved", "Accepted by source"], height: 220 }],
+  figures: ["Accepted", "Rejected", "Could not be saved", "Response time"],
+  rows: [{ titles: ["Received events", "Response times"], height: 250 }, { titles: ["Reasons for rejected and unsaved requests", "Accepted events by source"], height: 220 }],
 };
 
 export const Time = ({ value, onChange, compared }: { value: TimeRange; onChange: (range: TimeRange) => void; compared?: string }) => (
@@ -51,14 +51,14 @@ export function RequestsTab({ place, show, go, action }: { place: Place; show: (
   const read = useWebhookNumbers(range, source);
   const before = useWebhookNumbersBefore(range, source);
   const { data: total } = useSourceTotal();
-  if (total === 0) return <NoSources title="Nothing can come in yet" action={action}>There is no source. Make one first.</NoSources>;
+  if (total === 0) return <NoSources title="No sources" action={action}>No sources yet. Add a source first.</NoSources>;
   return (
     <>
       <div className="flex flex-wrap items-start gap-3">
         {total !== 1 && <Of source={source} onSource={(name) => show({ source: name })} />}
-        <Time value={range} compared={before.data === null ? "Not compared. The numbers go back 14 days" : undefined} onChange={(next) => show({ range: next })} />
+        <Time value={range} compared={before.data === null ? "No comparison available. Data is kept for 14 days" : undefined} onChange={(next) => show({ range: next })} />
       </div>
-      <Numbers read={read} what="The requests" shape={COUNTS_SHAPE} still="The sources go on receiving.">
+      <Numbers read={read} what="The requests" shape={COUNTS_SHAPE} still="The sources are not affected.">
         {(data) => <Counts data={data} before={before} range={range} source={source} onSource={(name) => show({ source: name })} onRefused={(outcome) => go(refusedOf(source, range, outcome))} />}
       </Numbers>
     </>

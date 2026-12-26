@@ -48,7 +48,7 @@ test("an asset goes to Trash and comes back as it was", async ({ page }) => {
   await find(page, "inventory report");
   await page.getByRole("button", { name: "Restore Weekly Inventory Report" }).click();
   await expect(page.getByText("“Weekly Inventory Report” was restored to Assets.")).toBeVisible();
-  await page.getByRole("button", { name: "Open it" }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Weekly Inventory Report", level: 1 }).first()).toBeVisible();
 });
 
@@ -60,7 +60,7 @@ test("deleting for good is a second question that names what is lost", async ({ 
   await page.getByRole("menuitem", { name: "Delete permanently…" }).click();
   const asked = page.getByRole("dialog", { name: /^Permanently delete/ });
   await expect(asked).toContainText("This cannot be undone.");
-  await asked.getByRole("button", { name: "Keep it" }).click();
+  await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("button", { name: `Actions for ${name}`, exact: true })).toBeVisible();
   await row.click();
   await page.getByRole("menuitem", { name: "Delete permanently…" }).click();
@@ -75,7 +75,7 @@ test("a collection is made, filled with the keyboard and saved", async ({ page }
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("For the visit on Friday");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/collections\/[^/]+\/edit$/);
-  await page.getByRole("button", { name: "Add a section" }).click();
+  await page.getByRole("button", { name: "Add section" }).click();
   await page.getByRole("button", { name: /^Add assets/ }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add assets" });
   await sheet.getByRole("combobox", { name: /^Assets/ }).fill("inventory");
@@ -97,7 +97,7 @@ test("a view opens as a board and leads to its assets", async ({ page }) => {
 
 test("one of several similar assets is kept, and the others are marked as outdated", async ({ page }) => {
   await open(page, "/duplicates");
-  await page.getByRole("table", { name: "Which one to keep" }).first().getByRole("radio").nth(1).check();
+  await page.getByRole("table", { name: "Asset to keep" }).first().getByRole("radio").nth(1).check();
   await page.getByRole("button", { name: /^Mark .* as outdated$/ }).first().click();
   await expect(toast(page)).toBeVisible();
 });
@@ -108,7 +108,7 @@ test("a tag is renamed on every asset, after the form says what happens", async 
   const name = (await row.getAttribute("aria-label"))!.replace("Actions for ", "");
   await row.click();
   await page.getByRole("menuitem", { name: "Rename…" }).click();
-  const sheet = page.getByRole("dialog", { name: "Rename the tag" });
+  const sheet = page.getByRole("dialog", { name: "Rename tag" });
   await sheet.getByRole("textbox", { name: "New name" }).fill("harbor-visit");
   await sheet.getByRole("button", { name: "Rename" }).click();
   await expect(toast(page)).toContainText(`“${name}” is now “harbor-visit”`);
@@ -118,8 +118,8 @@ test("a tag is renamed on every asset, after the form says what happens", async 
 
 test("an administrator gives an asset to another owner", async ({ page }) => {
   await open(page, "/admin/assets?q=inventory+report");
-  await fromRow(page, "Weekly Inventory Report", "Change the owner…");
-  const sheet = page.getByRole("dialog", { name: "Change the owner" });
+  await fromRow(page, "Weekly Inventory Report", "Change owner…");
+  const sheet = page.getByRole("dialog", { name: "Change owner" });
   await sheet.getByRole("combobox").first().fill("emily");
   await page.getByRole("option", { name: /Emily Watson/ }).click();
   await sheet.getByRole("button", { name: /^(Change|Give)/ }).click();

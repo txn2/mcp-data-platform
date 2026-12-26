@@ -267,13 +267,13 @@ func TestHidingSeveral(t *testing.T) {
 	require.Equal(t, http.StatusOK, p.send(t, adminKey, "POST bulk", `{"action":"hide","ids":["broken","no_such","trino_query"]}`, &out))
 	assert.Equal(t, []string{"broken", "trino_query"}, out.Applied)
 	assert.Equal(t, 3, out.Requested)
-	assert.Equal(t, []bulkroute.Skipped{{ID: "no_such", Reason: "There is no tool with this name."}}, out.Skipped)
+	assert.Equal(t, []bulkroute.Skipped{{ID: "no_such", Reason: "This tool was not found."}}, out.Skipped)
 	assert.Equal(t, []string{"broken", "trino_query"}, db.hidden(t.Context()))
 	assert.Equal(t, "alex@example.com", db.held[changewords.KeyHiddenTools].UpdatedBy)
 
 	require.Equal(t, http.StatusOK, p.send(t, adminKey, "POST bulk", `{"action":"hide","ids":["broken","broken"]}`, &out))
 	assert.Empty(t, out.Applied)
-	assert.Equal(t, []bulkroute.Skipped{{ID: "broken", Reason: "It is hidden already."}}, out.Skipped, "named twice, it is one tool")
+	assert.Equal(t, []bulkroute.Skipped{{ID: "broken", Reason: "The tool is already hidden."}}, out.Skipped, "named twice, it is one tool")
 	require.Equal(t, http.StatusOK, p.send(t, adminKey, "POST bulk", `{"action":"show","ids":["broken"]}`, &out))
 	assert.Equal(t, []string{"trino_query"}, db.hidden(t.Context()))
 
@@ -288,8 +288,8 @@ func TestHidingSeveral(t *testing.T) {
 		_, _ = many.WriteString(`,"t` + strings.Repeat("x", i) + `"`)
 	}
 	for body, why := range map[string]string{
-		`{"action":"hide","ids":[]}`:                          "Name the tools.",
-		`{"action":"hide","ids":[` + many.String()[1:] + `]}`: "Name at most 500 tools.",
+		`{"action":"hide","ids":[]}`:                          "Choose at least one tool.",
+		`{"action":"hide","ids":[` + many.String()[1:] + `]}`: "Choose up to 500 tools.",
 		`{"action":`: "",
 	} {
 		var said struct{ Detail string }
@@ -345,8 +345,8 @@ func TestTry_EveryKindOfAnswer(t *testing.T) {
 
 func TestTry_AnErrorInWords(t *testing.T) {
 	for want, content := range map[string][]mcp.Content{
-		"The disk is full.": {&mcp.ImageContent{}, &mcp.TextContent{}, &mcp.TextContent{Text: "The disk is full."}},
-		"The tool reported an error and gave no reason.": {&mcp.ImageContent{}},
+		"The disk is full.":                           {&mcp.ImageContent{}, &mcp.TextContent{}, &mcp.TextContent{Text: "The disk is full."}},
+		"The tool returned an error without details.": {&mcp.ImageContent{}},
 	} {
 		p := start(t, func(c *Config) {
 			c.Server.AddTool(&mcp.Tool{Name: "plain", InputSchema: map[string]any{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

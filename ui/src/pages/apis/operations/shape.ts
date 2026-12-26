@@ -33,9 +33,9 @@ export const shapeOf = (schema: Schema | undefined, shapes: Shapes) => follow(sc
 
 const typeOf = ({ type }: Schema): string => (Array.isArray(type) ? type.find((t) => t !== "null") : type) ?? "";
 
-const WORDS: Record<string, string> = { string: "Text", integer: "Whole number", number: "Number", boolean: "Yes or no", object: "Group", array: "List" };
-const FORMATS: Record<string, string> = { date: "Day", "date-time": "Date and time", binary: "File" };
-const LISTS: Record<string, string> = { Text: "List of texts", "Whole number": "List of whole numbers", Number: "List of numbers", Day: "List of days", Group: "List of groups" };
+const WORDS: Record<string, string> = { string: "Text", integer: "Whole number", number: "Number", boolean: "Yes or no", object: "Object", array: "List" };
+const FORMATS: Record<string, string> = { date: "Date", "date-time": "Date and time", binary: "File" };
+const LISTS: Record<string, string> = { Text: "List of texts", "Whole number": "List of whole numbers", Number: "List of numbers", Date: "List of dates", Object: "List of objects" };
 
 /** A field that holds fields of its own, by name or by any name. */
 const isGroup = (s: Schema) => typeOf(s) === "object" || s.properties !== undefined || s.additionalProperties !== undefined;
@@ -44,9 +44,9 @@ const waysOf = (s: Schema): Schema[] | undefined => s.oneOf ?? s.anyOf;
 /** What kind of value it is, in a word or two. */
 export function kindOf(schema: Schema | undefined, shapes: Shapes): string {
   const { schema: s, missing } = shapeOf(schema, shapes);
-  if (missing || isGroup(s)) return "Group";
+  if (missing || isGroup(s)) return "Object";
   if (typeOf(s) === "array" || s.items) return LISTS[kindOf(s.items, shapes)] ?? "List";
-  return waysOf(s) ? "One of several kinds" : plainKind(s);
+  return waysOf(s) ? "One of several types" : plainKind(s);
 }
 
 const plainKind = (s: Schema) => FORMATS[s.format ?? ""] ?? WORDS[typeOf(s)] ?? (s.enum ? "Text" : "Any value");
@@ -81,7 +81,7 @@ export function fieldsOf(schema: Schema | undefined, shapes: Shapes): Inner[] {
   if (s.items) return fieldsOf(s.items, shapes);
   const named = Object.entries(s.properties ?? {}).map(([name, inner]) => ({ name, schema: inner, needed: s.required?.includes(name) ?? false }));
   const any = s.additionalProperties ? [{ name: "any name", schema: s.additionalProperties, needed: false }] : [];
-  const ways = (waysOf(s) ?? []).map((way, i) => ({ name: nameOfRef(way) ?? way.title ?? `kind ${i + 1}`, schema: way, needed: false }));
+  const ways = (waysOf(s) ?? []).map((way, i) => ({ name: nameOfRef(way) ?? way.title ?? `type ${i + 1}`, schema: way, needed: false }));
   return [...named.sort(byNeed), ...any, ...ways];
 }
 

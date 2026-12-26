@@ -47,13 +47,13 @@ export function portalCurl(op: OperationDetail, how: keyof typeof SIGN_IN | null
   ].join(" \\\n");
 }
 
-const NOT_YOURS = "Your program does not call this. The sign-in service opens it.";
+const NOT_YOURS = "This operation is called by the sign-in service, not by your program.";
 
 function formsOf(op: OperationDetail, given?: Given): RequestForm[] {
-  if (op.for === "link") return [{ id: "none", label: "curl", text: portalCurl(op, null, given), note: op.callback ? NOT_YOURS : "It needs no key. The link itself gives access." }];
+  if (op.for === "link") return [{ id: "none", label: "curl", text: portalCurl(op, null, given), note: op.callback ? NOT_YOURS : "No key required. The link itself gives access." }];
   return [
-    { id: "key", label: "With an API key", text: portalCurl(op, "key", given), note: "It needs an API key of this portal in MCP_API_KEY. The key must be allowed to do this." },
-    { id: "token", label: "With a sign-in token", text: portalCurl(op, "token", given), note: "It needs a sign-in token of a person in TOKEN. The call counts as made by this person." },
+    { id: "key", label: "API key", text: portalCurl(op, "key", given), note: "Requires an API key of this portal in MCP_API_KEY with permission for this operation." },
+    { id: "token", label: "Sign-in token", text: portalCurl(op, "token", given), note: "Requires the sign-in token of a person in TOKEN. The call is recorded for this person." },
   ];
 }
 
@@ -80,8 +80,8 @@ export const portalUse: OperationUse = {
   forms: formsOf,
   tryIt: (op) => op.try === "here" ? {
     target: "this portal",
-    rules: "It is sent from here as you. You need no key.",
-    warns: "It is sent from here as you.",
+    rules: "The request is sent with your account. No key is needed.",
+    warns: "The request is sent with your account.",
     send: ({ path_params, query_params, headers, body, files }) => callHere(op, { path: pathOf(op.path, path_params), query: query_params, headers, body, files }).then(withoutKeys),
   } : undefined,
 };

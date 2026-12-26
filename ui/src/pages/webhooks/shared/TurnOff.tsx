@@ -27,14 +27,14 @@ export function TurnOff({ source, more, onClose }: { source: ListedSource; more?
       onOpenChange={(open) => !open && onClose()}
       title={`Turn off ${nameInTitle(source.name, "source")}?`}
       confirmLabel="Turn off"
-      cancelLabel="Keep it on"
+      cancelLabel="Cancel"
       loading={set.isPending}
-      error={set.error ? `It is still on: ${set.error.message}` : undefined}
-      description={<><p>{whileOff(source)}</p><Stops source={source} />{more}<p>The events that it has are kept.</p></>}
+      error={set.error ? `The source could not be turned off: ${set.error.message}` : undefined}
+      description={<><p>{whileOff(source)}</p><Stops source={source} />{more}<p>Stored events are kept.</p></>}
       onConfirm={() => set.mutate({ name: source.name, enabled: false }, {
         onSuccess: () => {
           onClose();
-          toastWithUndo(`${source.name} is turned off`, () => setEnabled(source.name, true), () => void changed(), `${source.name} is on again`);
+          toastWithUndo(`${source.name} was turned off`, () => setEnabled(source.name, true), () => void changed(), `${source.name} was turned on`);
         },
       })}
     />
@@ -48,8 +48,8 @@ export function useTurnOn(onRefused?: (why: string) => void) {
   return {
     busy: set.isPending,
     run: ({ name, kind }: Pick<ListedSource, "name" | "kind">) => set.mutate({ name, enabled: true }, {
-      onSuccess: () => toastWithUndo(`${name} is turned on${kind === "http" ? ". It accepts requests from now on" : ""}`, () => setEnabled(name, false), () => void changed(), `${name} is off again`),
-      onError: (e) => (onRefused ? onRefused(e.message) : toast({ text: `${name} is still off: ${e.message}` })),
+      onSuccess: () => toastWithUndo(`${name} was turned on${kind === "http" ? ". It now accepts requests" : ""}`, () => setEnabled(name, false), () => void changed(), `${name} was turned off`),
+      onError: (e) => (onRefused ? onRefused(e.message) : toast({ text: `${name} could not be turned on: ${e.message}` })),
     }),
   };
 }

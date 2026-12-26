@@ -60,7 +60,7 @@ function useChosen(project: string, onDone: (picture: NewPicture | null) => void
   };
 }
 
-const NotForAll = ({ library = OWN }: { library?: string }) => library !== OWN && <Note tone="warn" title="Not everyone may see it">Only people who can open {library} see this picture.</Note>;
+const NotForAll = ({ library = OWN }: { library?: string }) => library !== OWN && <Note tone="warn" title="Not visible to everyone">Only people who can open {library} can see this image.</Note>;
 
 /** Puts a picture in a page: a new file, which the project keeps, or one that is in Resources. */
 function PictureSheet({ project, onDone }: { project: string; onDone: (picture: NewPicture | null) => void }) {
@@ -70,19 +70,19 @@ function PictureSheet({ project, onDone }: { project: string; onDone: (picture: 
   return (
     <Sheet
       open
-      title="Add a picture"
+      title="Add image"
       dirty={Boolean(file ?? there)}
       busy={busy}
       onClose={() => onDone(null)}
       onSubmit={chosen.add}
-      failure={failure && <Note tone="error" title="The picture was not added">{failure} Your text is unchanged.</Note>}
-      footer={<><Button type="button" variant="outline" disabled={busy} onClick={() => onDone(null)}>Cancel</Button><Button type="submit" busy={busy && "Adding…"} disabled={!file && !there}>Add picture</Button></>}
+      failure={failure && <Note tone="error" title="The image could not be added">{failure} Your text is not changed.</Note>}
+      footer={<><Button type="button" variant="outline" disabled={busy} onClick={() => onDone(null)}>Cancel</Button><Button type="submit" busy={busy && "Adding…"} disabled={!file && !there}>Add image</Button></>}
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {!there && <UploadField label="A new picture" help="It is saved with the files of this project, so everyone who can open the project sees it." rules={{ maxSize, endings: ENDINGS }} value={file} onChange={chosen.take} />}
-        {!file && <PickOneField label="Or one that is in Resources" empty="Choose a picture" source={source} value={there?.id ?? null} onChange={(_, item) => chosen.choose(item)} />}
+        {!there && <UploadField label="Upload an image" help="Saved in the project’s files and visible to everyone with access to the project." rules={{ maxSize, endings: ENDINGS }} value={file} onChange={chosen.take} />}
+        {!file && <PickOneField label="Or select one from Resources" empty="Select an image" source={source} value={there?.id ?? null} onChange={(_, item) => chosen.choose(item)} />}
         <NotForAll library={there?.detail} />
-        <TextField label="What it shows" help="Read aloud to people who cannot see it, and shown when it does not load." max={200} value={name} onChange={chosen.setName} />
+        <TextField label="Alternative text" help="Read by screen readers, and shown if the image does not load." max={200} value={name} onChange={chosen.setName} />
       </div>
     </Sheet>
   );

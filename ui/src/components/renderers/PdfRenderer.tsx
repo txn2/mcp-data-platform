@@ -50,7 +50,7 @@ function Open({ pdf, name }: { pdf: ReturnType<typeof usePdf>; name: string }) {
       <div ref={pdf.containerRef} tabIndex={0} role="group" className="absolute inset-0 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring" aria-label={name}>
         <div className="pdfViewer" />
       </div>
-      {pdf.loading && <Over><Loading label="Opening the PDF" className="w-full" /></Over>}
+      {pdf.loading && <Over><Loading label="Loading the PDF" className="w-full" /></Over>}
       {pdf.asks && <Over><PasswordForm asks={pdf.asks} /></Over>}
     </>
   );
@@ -63,7 +63,7 @@ function Tools({ pdf }: { pdf: ReturnType<typeof usePdf> }) {
     <>
       <PageTools page={pdf.page} pages={pdf.pages} onGo={pdf.goTo} />
       <ZoomTools scale={pdf.scale} fitted={pdf.fitted} onStep={(by) => pdf.scaleTo(nextZoom(pdf.scale, by))} onFit={() => pdf.scaleTo("fit")} onActual={() => pdf.scaleTo(1)} />
-      <ViewerFind className="md:ml-auto" countId="pdf-find-count" label="Find in this PDF" value={pdf.query} onChange={pdf.look} at={pdf.matches.current} count={pdf.matches.total} onStep={pdf.step} />
+      <ViewerFind className="md:ml-auto" countId="pdf-find-count" label="Search this PDF" value={pdf.query} onChange={pdf.look} at={pdf.matches.current} count={pdf.matches.total} onStep={pdf.step} />
     </>
   );
 }
@@ -73,8 +73,8 @@ const Over = ({ children }: { children: ReactNode }) => <div className="absolute
 const DAMAGED = "the file could not be read as a PDF";
 
 function Failed({ reason, onRetry }: { reason: string; onRetry: () => void }) {
-  if (reason === DAMAGED) return <ViewerSays error title="This PDF is damaged" details={reason}>Part of the file is missing. Download it to try it in another program, or ask for it again.</ViewerSays>;
-  return <ViewerSays error title="This PDF could not be shown" details={reason} actions={<Button type="button" onClick={onRetry}>Try again</Button>}>Your connection may have dropped. Nothing was changed.</ViewerSays>;
+  if (reason === DAMAGED) return <ViewerSays error title="This PDF is damaged" details={reason}>Part of the file is missing. Download it to try another program.</ViewerSays>;
+  return <ViewerSays error title="This PDF could not be loaded" details={reason} actions={<Button type="button" onClick={onRetry}>Try again</Button>}>Check your connection and try again.</ViewerSays>;
 }
 
 /** Back, the page that is shown and can be typed, and on. */
@@ -119,13 +119,13 @@ function PasswordForm({ asks }: { asks: PasswordAsked }) {
       }}
     >
       <LockKeyhole aria-hidden className="size-6.5 text-muted-foreground" />
-      <h3 className="text-base font-semibold">This file has a password</h3>
-      <p className="text-soft-foreground">Type it to open the file here. It is used once and is not saved.</p>
+      <h3 className="text-base font-semibold">This file is password-protected</h3>
+      <p className="text-soft-foreground">Enter the password to open the file. It is not saved.</p>
       <label className="mt-3 grid w-full gap-1 text-left">
         <span className="font-semibold">Password</span>
         <Input ref={field} type="password" autoComplete="off" value={typed} aria-invalid={wrong || undefined} aria-describedby={wrong ? "pdf-password-wrong" : undefined} onChange={(e) => setTyped(e.target.value)} />
       </label>
-      {wrong && <p id="pdf-password-wrong" role="alert" className="w-full text-left text-xs text-destructive">That password did not open it. Check capitals and try again.</p>}
+      {wrong && <p id="pdf-password-wrong" role="alert" className="w-full text-left text-xs text-destructive">Incorrect password. Try again.</p>}
       <Button type="submit" className="mt-3" busy={trying && "Opening…"}>Open</Button>
     </form>
   );

@@ -18,8 +18,8 @@ export function ItemRefusal({ noun, name, owner, left = false, me, children }: {
   children: ReactNode;
 }) {
   return (
-    <Refusal left title={name ? <>You cannot open {nameInTitle(name, noun)} yet</> : "You cannot open this yet"}>
-      <p className="text-soft-foreground">{left ? "Its owner no longer works here, so an administrator will answer." : `It belongs to ${owner || "somebody else"}.`}{me && <> You are signed in as {me}.</>}</p>
+    <Refusal left title={name ? <>You do not have access to {nameInTitle(name, noun)}</> : "You do not have access"}>
+      <p className="text-soft-foreground">{left ? "The owner’s account is no longer active. An administrator will answer your request." : `Owner: ${owner || "unknown"}.`}{me && <> You are signed in as {me}.</>}</p>
       {children}
     </Refusal>
   );
@@ -27,25 +27,25 @@ export function ItemRefusal({ noun, name, owner, left = false, me, children }: {
 
 export function ItemChecking() {
   return (
-    <Refusal icon={null} busy title="One moment">
-      <p role="status" className="flex items-center gap-2"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Looking whether you can open this…</p>
+    <Refusal icon={null} busy title="Checking access">
+      <p role="status" className="flex items-center gap-2"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Checking whether you have access…</p>
     </Refusal>
   );
 }
 
 export function ItemNotChecked({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
   return (
-    <Refusal icon={TriangleAlert} title="This could not be checked">
-      <Line>We do not know yet whether you can open it. The connection may have been lost for a moment.</Line>
-      <Ways><Button type="button" busy={busy && "Looking…"} onClick={onRetry}>Try again</Button></Ways>
+    <Refusal icon={TriangleAlert} title="Your access could not be checked">
+      <Line>Check your connection and try again.</Line>
+      <Ways><Button type="button" busy={busy && "Checking…"} onClick={onRetry}>Try again</Button></Ways>
     </Refusal>
   );
 }
 
 export function ItemOpenNow({ onOpen }: { onOpen: () => void }) {
   return (
-    <Refusal icon={CircleCheck} title="It is open to you now" says="open">
-      <Ways><Button type="button" onClick={onOpen}>Open it</Button></Ways>
+    <Refusal icon={CircleCheck} title="You now have access" says="open">
+      <Ways><Button type="button" onClick={onOpen}>Open</Button></Ways>
     </Refusal>
   );
 }

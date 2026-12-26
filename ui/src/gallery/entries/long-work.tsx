@@ -98,7 +98,7 @@ const rows = (
     <JobRow name={`Importing “${LONG_NAME}”`} state="running" why="Loading its data" startedAt={ago(190)} stop={REFUSES} />
     <JobRow name="Capturing “Opening hours”" state="waiting" why="2 others go first" stop={STOP} />
     <JobRow name={`Releasing “${LONG_WORD}”`} state="failed" why="A picture is not there: img/logo.png" tookMs={65_000} onOpen={nothing} />
-    <JobRow name="Indexing “Store manuals”" state="problems" why="2 of 140 files could not be read" tookMs={4_210_000} onOpen={nothing} />
+    <JobRow name="Indexing “Store manuals”" state="problems" why="2 of 140 files could not be loaded" tookMs={4_210_000} onOpen={nothing} />
     <JobRow name="Copying “Store finder”" state="done" tookMs={8_000} onOpen={nothing} />
     <JobRow name="Capturing “Contact”" state="stopped" why="by Alex Rivera" tookMs={12_000} onOpen={nothing} />
   </div>
@@ -118,9 +118,9 @@ export const longWork: GalleryEntry = {
     { name: "Can no longer be stopped", show: () => <Panel {...RELEASE} name="Releasing version 19 to staging" state="running" at={3} startedAt={ago(148)} stop={STOP} noStop="It can no longer be stopped: visitors are being switched right now." /> },
     { name: "Not heard from", show: () => <Panel {...RELEASE} name="Releasing version 20 to staging" state="running" at={1} done={480} startedAt={ago(50)} lost stop={STOP} /> },
     { name: "Done", show: () => <Panel {...RELEASE} name="Releasing version 21 to staging" state="done" tookMs={142_000} result={DONE} actions={<><Button>Open staging</Button><Button variant="outline">Release it to live</Button></>} onClose={nothing} /> },
-    { name: "Done, with problems", show: () => <Panel {...RELEASE} name="Releasing version 22 to staging" state="problems" tookMs={151_000} result={{ title: "Version 15 is on staging, with 46 problems", problems: PROBLEMS, log: LOG }} actions={<Button>Open staging</Button>} onClose={nothing} /> },
-    { name: "Failed", show: () => <Panel {...RELEASE} name="Releasing version 23 to staging" state="failed" tookMs={67_000} result={{ title: "It failed at “Drawing the pages”", text: "“opening-hours.html” uses a picture that is not there: img/harbor.png.", todo: "Add the picture, or take it out of the page. Then release again.", still: "Visitors still see version 14.", log: LOG }} actions={<Button>Open the page</Button>} onAgain={nothing} onClose={nothing} /> },
-    { name: "Took too long", show: () => <Panel {...RELEASE} name="Releasing version 24 to staging" state="late" tookMs={1_800_000} result={{ title: "It took too long", text: "It did not finish within 30 minutes.", still: "Visitors still see version 14." }} onAgain={nothing} onClose={nothing} /> },
+    { name: "Completed with problems", show: () => <Panel {...RELEASE} name="Releasing version 22 to staging" state="problems" tookMs={151_000} result={{ title: "Version 15 is on staging, with 46 problems", problems: PROBLEMS, log: LOG }} actions={<Button>Open staging</Button>} onClose={nothing} /> },
+    { name: "Failed", show: () => <Panel {...RELEASE} name="Releasing version 23 to staging" state="failed" tookMs={67_000} result={{ title: "It failed at “Drawing the pages”", text: "“opening-hours.html” uses a picture that is not there: img/harbor.png.", todo: "Add the picture, or take it out of the page. Then release again.", still: "Visitors still see version 14.", log: LOG }} actions={<Button>Open page</Button>} onAgain={nothing} onClose={nothing} /> },
+    { name: "Took too long", show: () => <Panel {...RELEASE} name="Releasing version 24 to staging" state="late" tookMs={1_800_000} result={{ title: "The sign-in has expired", text: "It did not finish within 30 minutes.", still: "Visitors still see version 14." }} onAgain={nothing} onClose={nothing} /> },
     { name: "Someone who can only look", show: () => <Panel {...RELEASE} name="Releasing version 25 to staging" state="stopped" tookMs={41_000} result={{ title: "Alex Rivera stopped it", text: "Visitors still see version 14. Nothing of version 15 was kept." }} /> },
     { name: "In a list", show: () => rows },
     { name: "Only a bar", show: () => <><ProgressBar share={0} label="Uploading" /><ProgressBar share={38} label="Uploading" /><ProgressBar share={100} label="Uploading" /><ProgressBar share={null} label="Unpacking" /></> },

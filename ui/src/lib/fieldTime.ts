@@ -45,6 +45,6 @@ const SHORT: Intl.DateTimeFormatOptions = { weekday: "short", hour: "numeric", m
 /** The moment in words, with what it is where the reader is when that differs. */
 export function sayMoment(m: Moment, zone: string, home: string = homeZone()): string {
   const there = `${m.at.toLocaleString("en-US", { ...WHOLE, timeZone: zone })} in ${zoneName(zone)}`;
-  const here = wallTime(m.at, zone) === wallTime(m.at, home) ? "" : `. That is ${m.at.toLocaleString("en-US", { ...SHORT, timeZone: home })} where you are`;
-  return `${there}${here}.${m.twice ? " The clocks go back that night; this is the first of the two." : ""}`;
+  const here = wallTime(m.at, zone) === wallTime(m.at, home) ? "" : `. That is ${m.at.toLocaleString("en-US", { ...SHORT, timeZone: home })} in your time zone`;
+  return `${there}${here}.${m.twice ? " This time occurs twice because of daylight saving time. The first one is used." : ""}`;
 }

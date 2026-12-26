@@ -21,7 +21,7 @@ const breakSite = () => { const app = findApp("shop")!; app.application.contract
 describe("a promotion that left a site", () => {
   it("says what runs, and finishes it from there", async () => {
     findApp("shop")!.leaves = "order-pages/prod";
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await press(/^Promote release 15 to prod/);
     await act("Promote to prod");
     expect(await screen.findByText("prod runs release 15, but a site was not updated")).toBeInTheDocument();
@@ -33,12 +33,12 @@ describe("a promotion that left a site", () => {
 
   it("can be promoted again from the menu once both run the same release", async () => {
     findApp("shop")!.leaves = "order-pages/prod";
-    const sent = open("/applications/app-shop");
+    const sent = open("/applications/app-shop/overview");
     await press(/^Promote release 15 to prod/);
     await act("Promote to prod");
     await screen.findByText("prod runs release 15, but a site was not updated");
     fireEvent.click(within(await sheet()).getAllByRole("button", { name: "Close" })[0]!);
-    await menu("More for prod", /^Promote release 15 again/);
+    await menu("More actions for prod", /^Promote release 15 again/);
     expect(await screen.findByText("prod runs release 15 already. Promoting it again updates the sites of that release that were not updated.")).toBeInTheDocument();
     await act("Promote to prod");
     expect(await screen.findByText("prod runs release 15")).toBeInTheDocument();
@@ -48,7 +48,7 @@ describe("a promotion that left a site", () => {
 
 describe("a release", () => {
   it("says what changes and where before it runs, and then what runs", async () => {
-    const sent = open("/applications/app-shop");
+    const sent = open("/applications/app-shop/overview");
     await press("Release…");
     const asked = await screen.findByRole("dialog", { name: "Release 16" });
     expect(asked).toHaveTextContent("It goes to dev. prod does not change");
@@ -66,7 +66,7 @@ describe("a release", () => {
 
   it("names a site that does not work with it, and releases anyway only when asked again", async () => {
     breakSite();
-    const sent = open("/applications/app-shop");
+    const sent = open("/applications/app-shop/overview");
     await press("Release…");
     await screen.findByLabelText(/^Note/);
     type(/^Note/, "Cancel orders");
@@ -84,7 +84,7 @@ describe("a release", () => {
 
   it("goes on when its window is closed, and a message says how it ended", async () => {
     mockPace.looks = 1;
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await press("Release…");
     await act("Release");
     expect(await screen.findByText("Releasing 16 to dev")).toBeInTheDocument();
@@ -98,14 +98,14 @@ describe("a release", () => {
   });
 
   it("is refused for a problem that stops it, and says which", async () => {
-    open("/applications/app-loyalty");
+    open("/applications/app-loyalty/overview");
     expect(await button("Release…")).toHaveAttribute("aria-disabled", "true");
   });
 });
 
 describe("a promotion", () => {
   it("says what changes in the next environment, and that no data is copied", async () => {
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await press("Promote release 15 to prod…");
     const asked = await screen.findByRole("dialog", { name: "Promote release 15 to prod?" });
     expect(asked).toHaveTextContent("prod runs release 14 now");
@@ -114,11 +114,11 @@ describe("a promotion", () => {
     await act("Promote to prod");
     expect(await screen.findByText("prod runs release 15")).toBeInTheDocument();
     expect(runningIn("shop", "prod")).toBe(15);
-    expect(within(await sheet()).getByRole("button", { name: "Go back to release 14…" })).toBeInTheDocument();
+    expect(within(await sheet()).getByRole("button", { name: "Roll back to release 14…" })).toBeInTheDocument();
   });
 
   it("says what the database refused, what still runs and what to do", async () => {
-    open("/applications/app-stock");
+    open("/applications/app-stock/overview");
     fireEvent.click((await screen.findAllByRole("button", { name: /^Promote release 18 to prod/ }))[0]!);
     await act("Promote to prod");
     expect(await screen.findByText("Migration 9 failed")).toBeInTheDocument();
@@ -142,14 +142,14 @@ describe("a promotion of a release that is not the newest any more", () => {
   const asked = (release: number) => screen.findByRole("dialog", { name: `Promote release ${release} to prod?` });
 
   it("sends the release it asked about, and asks again about the one that is there now", async () => {
-    const sent = open("/applications/app-shop");
+    const sent = open("/applications/app-shop/overview");
     await press("Promote release 15 to prod…");
     await asked(15);
     releaseByAnother();
     await act("Promote to prod");
     const again = await asked(16);
     expect(again).toHaveTextContent("dev has release 16 now. Nothing was promoted.");
-    expect(again).toHaveTextContent("You were asked about release 15. Release 16 was made by Lisa Chang");
+    expect(again).toHaveTextContent("This window was about release 15. Release 16 was created by Lisa Chang");
     expect(within(again).getByRole("list", { name: "What changes in prod" })).toHaveTextContent("Migration 47");
     expect(runningIn("shop", "prod")).toBe(14);
     expect(starts(sent).map((s) => s.body)).toEqual([{ release: 15 }]);
@@ -160,7 +160,7 @@ describe("a promotion of a release that is not the newest any more", () => {
 
   it("says that the migrations stay applied when the release changed while they ran", async () => {
     mockPace.looks = 1;
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await press("Promote release 15 to prod…");
     await asked(15);
     await act("Promote to prod");
@@ -168,13 +168,13 @@ describe("a promotion of a release that is not the newest any more", () => {
     releaseByAnother();
     const again = await screen.findByRole("dialog", { name: "Promote release 16 to prod?" }, { timeout: 8_000 });
     expect(again).toHaveTextContent("dev got release 16 while the migrations of release 15 were applied.");
-    expect(again).toHaveTextContent("Migration 47 is applied to prod and stays applied. Nothing else was moved. prod still runs release 14.");
+    expect(again).toHaveTextContent("Migration 47 is applied to prod and stays applied. Nothing else changed. prod still runs release 14.");
     expect(within(again).getByRole("list", { name: "What changes in prod" })).not.toHaveTextContent("Migration 47");
     expect(runningIn("shop", "prod")).toBe(14);
   }, 12_000);
 
   it("keeps the question as it is while another release is made", async () => {
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await press("Promote release 15 to prod…");
     await asked(15);
     releaseByAnother();
@@ -186,8 +186,8 @@ describe("a promotion of a release that is not the newest any more", () => {
 
 describe("a rollback", () => {
   it("says which data is lost, and puts the earlier release back", async () => {
-    open("/applications/app-shop");
-    await menu("More for prod", "Roll back…");
+    open("/applications/app-shop/overview");
+    await menu("More actions for prod", "Roll back…");
     const asked = await screen.findByRole("dialog", { name: "Roll back prod" });
     expect(await within(asked).findByText(/Rolling back changes prod only\./)).toBeInTheDocument();
     expect(asked).toHaveTextContent("People get it at once. It is recorded as release 16, with the content of release 13.");
@@ -197,8 +197,8 @@ describe("a rollback", () => {
   });
 
   it("sends what it showed, and asks again when another release runs by then", async () => {
-    const sent = open("/applications/app-shop");
-    await menu("More for prod", "Roll back…");
+    const sent = open("/applications/app-shop/overview");
+    await menu("More actions for prod", "Roll back…");
     const first = await sheet();
     fireEvent.click(await within(first).findByRole("radio", { name: /^Release 13/ }));
     const shown = within(await within(first).findByRole("list", { name: "What changes in prod" })).getAllByRole("listitem").map((e) => /^Migration (\d+)/.exec(e.textContent!)?.[1]).filter(Boolean).map(Number);
@@ -215,8 +215,8 @@ describe("a rollback", () => {
 
   it("is refused while a migration of no release is applied there, and names it", async () => {
     findApp("shop")!.applied.prod = 47;
-    open("/applications/app-shop");
-    await menu("More for prod", "Roll back…");
+    open("/applications/app-shop/overview");
+    await menu("More actions for prod", "Roll back…");
     const asked = await sheet();
     expect(await within(asked).findByText("prod cannot be rolled back now.")).toBeInTheDocument();
     expect(asked).toHaveTextContent(/Migration 47, “[^”]+” was applied to prod, but by none of the releases/);
@@ -224,13 +224,13 @@ describe("a rollback", () => {
   });
 
   it("offers the releases before the one a rollback restored, and not the one just taken back", async () => {
-    open("/applications/app-shop");
-    await menu("More for prod", "Roll back…");
+    open("/applications/app-shop/overview");
+    await menu("More actions for prod", "Roll back…");
     await screen.findByText(/Rolling back changes prod only\./);
     await act("Roll back to release 13");
     expect(await screen.findByText("prod is back to release 13")).toBeInTheDocument();
     fireEvent.click(within(await sheet()).getAllByRole("button", { name: "Close" })[0]!);
-    await menu("More for prod", "Roll back…");
+    await menu("More actions for prod", "Roll back…");
     const asked = await sheet();
     expect(await within(asked).findByRole("radio", { name: /^Release 12/ })).toBeChecked();
     expect(within(asked).queryByRole("radio", { name: /^Release 1[3-5]/ })).toBeNull();
@@ -238,21 +238,21 @@ describe("a rollback", () => {
 
   it("says that a site was left when the rollback was made, and where it is rolled back", async () => {
     findApp("shop")!.leaves = "order-pages/prod";
-    open("/applications/app-shop");
-    await menu("More for prod", "Roll back…");
+    open("/applications/app-shop/overview");
+    await menu("More actions for prod", "Roll back…");
     await screen.findByText(/Rolling back changes prod only\./);
     await act("Roll back to release 13");
     expect(await screen.findByText("prod is back to release 13, but a site was not updated")).toBeInTheDocument();
     const window = await sheet();
     expect(window).toHaveTextContent("Open the site and roll it back there.");
     expect(window).not.toHaveTextContent("Nothing was rolled back");
-    expect(within(window).queryByRole("button", { name: /Try again|Choose another/ })).toBeNull();
+    expect(within(window).queryByRole("button", { name: /Try again|Select another/ })).toBeNull();
   });
 
   it("says which migrations a release needs that are not applied", async () => {
     findApp("shop")!.missing = [{ version: 45, name: "add delivery notes", reversible: true }];
-    open("/applications/app-shop");
-    await menu("More for prod", "Roll back…");
+    open("/applications/app-shop/overview");
+    await menu("More actions for prod", "Roll back…");
     const asked = await sheet();
     expect(await within(asked).findByText("prod cannot go to release 13 now.")).toBeInTheDocument();
     expect(asked).toHaveTextContent("It needs migration 45, “add delivery notes”, which is not applied to prod");
@@ -261,18 +261,18 @@ describe("a rollback", () => {
 
   it("opens from the history with the release that was chosen", async () => {
     open("/applications/app-shop/releases?q=11");
-    await menu("More for release 11", /^Roll back prod/);
+    await menu("More actions for release 11", /^Roll back prod/);
     const asked = await sheet();
     expect(await within(asked).findByRole("button", { name: "Roll back to release 11" })).toBeInTheDocument();
     expect(within(asked).getByRole("radio", { name: /^Release 11/ })).toBeChecked();
   });
 });
 
-it("shows nobody but administrators what puts versions into use", async () => {
+it("shows no one but administrators what puts versions into use", async () => {
   begin("jennifer.martinez@example.com", false);
-  open("/applications/app-intake");
+  open("/applications/app-intake/overview");
   expect(await screen.findByRole("heading", { level: 1, name: "intake" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^(Release|Promote|Add environment)/ })).toBeNull();
-  expect(at()).toBe("/applications/app-intake");
+  expect(at()).toBe("/applications/app-intake/overview");
   expect(said()).toBeUndefined();
 });

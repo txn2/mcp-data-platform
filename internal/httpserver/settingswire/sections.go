@@ -62,15 +62,15 @@ func (w *wire) telling() []settingsections.Section {
 			Alert: true, Usual: approvals, Builtin: approvals, Facts: of(w.facts.Approvals),
 		},
 		{
-			ID: "connection-revocations", Name: "Connection revocations", Key: connalert.SettingsSection, Path: admin + "settings/connection-alert",
-			Alert: true, Usual: signedOut, Builtin: signedOut, Facts: of(w.facts.SignedOut), AlsoTold: "whoever signed the connection in",
+			ID: "connection-revocations", Name: "Connection sign-in", Key: connalert.SettingsSection, Path: admin + "settings/connection-alert",
+			Alert: true, Usual: signedOut, Builtin: signedOut, Facts: of(w.facts.SignedOut), AlsoTold: "the person who signed in to the connection",
 		},
 		{
 			ID: "knowledge-review", Name: "Knowledge review", Key: "review_queue_alert", Path: admin + "settings/review-queue-alert",
 			Alert: true, Usual: knowledge, Builtin: knowledge, Facts: w.insights(),
 		},
 		{
-			ID: "run-failures", Name: "Run failures", Key: scriptalert.SettingsSection, Path: admin + "settings/script-run-alert",
+			ID: "run-failures", Name: "Failed runs", Key: scriptalert.SettingsSection, Path: admin + "settings/script-run-alert",
 			Alert: true, Usual: noFailures, Builtin: noFailures, Facts: of(w.facts.Failures), AlsoTold: "the owner of the automation",
 		},
 		{
@@ -97,7 +97,7 @@ func (w *wire) deployment() []settingsections.Section {
 			Usual: cfg.Sites.Settings(), Builtin: siteconfig.Config{}.Settings(), Facts: of(w.facts.Sites), Attention: w.cleanup,
 		},
 		{
-			ID: "embed-hosts", Name: "Embed hosts", Key: embedhosts.SettingsSection, Path: admin + "settings/embed-hosts",
+			ID: "embed-hosts", Name: "Embedded content", Key: embedhosts.SettingsSection, Path: admin + "settings/embed-hosts",
 			Usual: embedhosts.Settings{Hosts: cfg.Portal.Embeds.Configured()}, Builtin: embedhosts.Settings{Hosts: embedhosts.Defaults()},
 			Facts: w.embeds(),
 		},
@@ -106,15 +106,15 @@ func (w *wire) deployment() []settingsections.Section {
 			ID: "resources", Name: "Resources", Key: resourcelimits.Section, Path: admin + "settings/resources",
 			Usual: cfg.Resources.Managed.Limits().Settings(), Builtin: resourcelimits.Config{}.Settings(),
 		},
-		{ID: "bot-checks", Name: "Bot checks", Key: "bot_check/", Path: admin + "bot-checks", Facts: of(w.facts.BotChecks)},
+		{ID: "bot-checks", Name: "Bot protection", Key: "bot_check/", Path: admin + "bot-checks", Facts: of(w.facts.BotChecks)},
 		{ID: "integrations", Name: "Integrations", Key: "integration/", Path: admin + "integrations", Attention: w.runFailed},
-		{ID: "references", Name: "References", Fixed: true, Facts: of(w.references)},
+		{ID: "references", Name: "Link format", Fixed: true, Facts: of(w.references)},
 		{
-			ID: "file-scanner", Name: "File scanner", Key: filescan.SettingsSection, Path: admin + "settings/file-scan",
+			ID: "file-scanner", Name: "Virus scanner", Key: filescan.SettingsSection, Path: admin + "settings/file-scan",
 			Usual: cfg.FileScan.Settings(), Builtin: filescan.Config{}.Settings(), Facts: of(w.facts.Scanning),
 		},
 		{
-			ID: "refused-addresses", Name: "Refused addresses", Fixed: true,
+			ID: "refused-addresses", Name: "Blocked addresses", Fixed: true,
 			Facts: func(context.Context) (any, error) { return refusedlist.Now(), nil },
 		},
 	}

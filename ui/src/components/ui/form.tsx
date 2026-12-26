@@ -104,7 +104,7 @@ export function Form({ onSubmit, onOpenFields, children, className, summaryClass
           <div role="alert" className={cn("flex gap-2 rounded-md bg-error-surface p-3", summaryClass)}>
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
             <div className="flex min-w-0 flex-col items-start">
-              <b>{wrong.length} fields need a change</b>
+              <b>{wrong.length} fields need attention</b>
               {wrong.map((f) => (
                 <button key={f.id} type="button" className="min-h-control min-w-control cursor-pointer text-left text-link underline underline-offset-2 md:min-h-6" onClick={() => goTo(f.id)}>
                   {f.label}

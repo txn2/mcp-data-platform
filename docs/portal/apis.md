@@ -14,16 +14,16 @@ The two reach it differently, which is worth knowing before comparing a page wit
 
 ![The operations of a service](../images/screenshots/light/user-apis-light.webp#only-light)![The operations of a service](../images/screenshots/dark/user-apis-dark.webp#only-dark)
 
-An administrator sees every connection and every operation. What has been loaded, used by a connection or not, is on **Admin > API catalogs**: a catalog's **See its operations** opens the operations of its API descriptions, and `/admin/apis` still opens the same view.
+An administrator sees every connection and every operation. What has been loaded, used by a connection or not, is on **Admin > API catalogs**: a catalog's **View operations** opens the operations of its API descriptions, and `/admin/apis` still opens the same view.
 
 ![The operations of a catalog](../images/screenshots/light/admin-admin-apis-light.webp#only-light)![The operations of a catalog](../images/screenshots/dark/admin-admin-apis-dark.webp#only-dark)
 
 ## One operation
 
 - the method and the full path, and the name an `api_invoke_endpoint` call would use;
-- **What to send**: the values in the path, the query, the headers and the body, each with its type, whether it is needed and what it may be;
-- **What comes back**: one entry for each answer, with its fields;
-- **Calls that worked here**: requests [promoted from calls that worked](../portal/activity.md#calls);
+- **Request fields**: the values in the path, the query, the headers and the body, each with its type, whether it is needed and what it may be;
+- **Responses**: one entry for each answer, with its fields;
+- **Example calls**: requests [promoted from calls that worked](../portal/activity.md#calls);
 - **Used by**, for administrators: the automations and prompts that call it.
 
 The operation is in the address, so it can be linked to:

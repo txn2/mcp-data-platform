@@ -11,7 +11,7 @@ beforeEach(() => begin());
 afterEach(() => { end(); useSendings.setState({ sendings: {}, jobs: {} }); vi.restoreAllMocks(); });
 
 const chooseFolder = async (files: Record<string, string>) => {
-  await screen.findByRole("button", { name: "Choose a folder" });
+  await screen.findByRole("button", { name: "Choose folder" });
   const input = document.querySelector<HTMLInputElement>("input[webkitdirectory]")!;
   const list = Object.entries(files).map(([path, text]) => {
     const f = new File([text], path.split("/").pop()!);
@@ -27,12 +27,12 @@ describe("publishing files", () => {
   it("says what changes and what is lost before anything is sent", async () => {
     const sent = start();
     await press("Publish files…");
-    await reads("This makes release 43 and shows it in dev. Other environments do not change.");
+    await reads("This creates release 43 in dev. Other environments are not changed.");
     await act("Publish to dev");
-    await reads("Choose a folder or a .zip file.");
+    await reads("Select a folder or a .zip file.");
     await chooseFolder({ "site/index.html": "<h1>New</h1>", "site/new.html": "<p>More</p>" });
     await reads(/Compared with release 42: 1 file changed, 1 new\./);
-    await reads(/\d+ files of release 42 are not among these files\./);
+    await reads(/\d+ files of release 42 are missing from these files\./);
     expect(changes(sent).map((s) => s.path)).toEqual(["/sites/marketing/uploads/compare"]);
   });
 
@@ -43,7 +43,7 @@ describe("publishing files", () => {
     await reads(/Compared with release 42/);
     await fill("What changed", "New start page");
     await act("Publish to dev");
-    await screen.findByText("Release 43 is in dev");
+    await screen.findByText("Release 43 published to dev");
     await reads("stage still has release 41 until you promote this one.");
     expect(changes(sent).find((s) => s.path.endsWith("/publish"))?.body).toMatchObject({ note: "New start page" });
     expect(newest(findSite("marketing")!)!.number).toBe(43);
@@ -61,7 +61,7 @@ describe("publishing files", () => {
     await chooseFolder({ "site/index.html": "<h1>New</h1>" });
     await reads(/Compared with release 42/);
     await act("Publish to dev");
-    await screen.findByText("Release 43 is in dev");
+    await screen.findByText("Release 43 published to dev");
     await act("Promote to stage…");
     await screen.findByRole("dialog", { name: "Promote release 43 to stage?" });
     await act("Promote to stage");
@@ -71,7 +71,7 @@ describe("publishing files", () => {
   it("warns when there is no start page", async () => {
     await form();
     await chooseFolder({ "site/about.html": "x" });
-    await reads("There is no file “index.html”.");
+    await reads("The file “index.html” is missing");
   });
 
   it("says that it waits for another publish", async () => {
@@ -87,7 +87,7 @@ describe("publishing files", () => {
     await chooseFolder({ "site/film.mp4": "x" });
     await reads("These files cannot be publishedfilm.mp4: It has 90 MB.");
     await act("Publish to dev");
-    await reads("These files cannot be published. The reason is below.");
+    await reads("These files cannot be published. See the reason below.");
     expect(changes(sent).some((s) => s.path.endsWith("/publish"))).toBe(false);
   });
 
@@ -98,11 +98,11 @@ describe("publishing files", () => {
     await chooseFolder({ "site/index.html": "<h1>Changed</h1>" });
     await reads(/Compared with release 42/);
     await act("Publish to dev");
-    await screen.findByText("The connection dropped");
-    await reads("No release was made. dev still has release 42.");
+    await screen.findByText("The connection was lost");
+    await reads("No release was created. dev still has release 42.");
     drops = false;
-    await act("Send the rest");
-    await screen.findByText("Release 43 is in dev");
+    await act("Continue upload");
+    await screen.findByText("Release 43 published to dev");
     expect(changes(sent).filter((s) => s.path.endsWith("/publish"))).toHaveLength(1);
   });
 
@@ -113,7 +113,7 @@ describe("publishing files", () => {
     await chooseFolder({ "site/index.html": "x" });
     await reads("The comparison with the current release could not be loaded");
     await act("Publish to dev");
-    await reads("These files could not be compared yet.");
+    await reads("The comparison is not finished yet.");
     fails = false;
     await act("Try again");
     await reads(/Compared with release 42/);
@@ -145,22 +145,22 @@ describe("sending files in the background", () => {
 describe("copying a website", () => {
   it("copies into dev, and leaves its forms and gaps to settle", async () => {
     const sent = start();
-    await menu("More for this site", /^Copy a website into dev…/);
-    await fill(/^Address of the website/, "not an address");
+    await menu("More actions", /^Copy an existing website…/);
+    await fill(/^Website address/, "not an address");
     await act("Start copying");
-    await reads("This is not a complete web address.");
-    await fill(/^Address of the website/, "www.example.org");
+    await reads("Enter a complete web address.");
+    await fill(/^Website address/, "www.example.org");
     await act("Start copying");
-    await screen.findByText("www.example.org is copied");
+    await screen.findByText("www.example.org was copied");
     await reads(/pages? (has|have) a form/);
     await reads(/could not be copied/);
     expect(changes(sent)[0]?.body).toMatchObject({ url: "https://www.example.org" });
-    const [choose] = await screen.findAllByRole("button", { name: /^Choose a form for/ });
+    const [choose] = await screen.findAllByRole("button", { name: /^Select form for/ });
     fireEvent.click(choose!);
-    await screen.findByRole("dialog", { name: "Choose a form" });
-    fireEvent.click(await screen.findByRole("combobox", { name: /^Form of this portal/ }));
+    await screen.findByRole("dialog", { name: "Select a form" });
+    fireEvent.click(await screen.findByRole("combobox", { name: /^Form in this portal/ }));
     fireEvent.click((await screen.findAllByRole("option"))[0]!);
-    await act("Use this form");
-    await reads(/(The answers now arrive in this portal|The answers of \d+ of \d+ forms are still sent to the old website)\./);
+    await act("Use form");
+    await reads(/(Submissions are now received in this portal|Submissions of \d+ of \d+ forms are still sent to the old website)\./);
   });
 });

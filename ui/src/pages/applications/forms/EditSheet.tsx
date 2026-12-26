@@ -58,10 +58,10 @@ export function EditSheet({ detail, admin, onClose }: AppPage & { onClose: () =>
       busy={edit.isPending}
       onSubmit={save}
       failure={first.note ?? refusal("The changes were not saved.", edit.error)}
-      footer={<Buttons onClose={onClose} act="Save" busy={edit.isPending} reason={first.note ? "Choose first which values to keep." : undefined} />}
+      footer={<Buttons onClose={onClose} act="Save" busy={edit.isPending} reason={first.note ? "Select which values to keep first." : undefined} />}
     >
       <TextAreaField label="Description" rows={4} max={2_000} value={description} onChange={setDescription} help="Say what the application does. People see the description in the list and in search results." />
-      {admin && <PickOneField label="Owner" required source={people} known={[{ id: start.owner_email, name: ownerName ?? start.owner_email, email: start.owner_email }]} missing="Choose an owner." value={owner} onChange={(next) => setOwner(next)} help="The owner can change the parts, variables and secrets." />}
+      {admin && <PickOneField label="Owner" required source={people} known={[{ id: start.owner_email, name: ownerName ?? start.owner_email, email: start.owner_email }]} missing="Select an owner." value={owner} onChange={(next) => setOwner(next)} help="The owner can change the parts, variables and secrets." />}
     </Sheet>
   );
 }

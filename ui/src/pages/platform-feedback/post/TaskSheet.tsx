@@ -17,21 +17,21 @@ const cut = (text: string, most: number) => ([...text].length > most ? `${[...te
 /** The post in words, for whoever does the task. */
 function textOf(post: Post): string {
   const parts = post.kind === "blocked"
-    ? [["The agent was trying to", post.trying_to], ["What stopped it", post.blocked_by], ["What it suggests", post.suggestion]]
-    : [["What it proposes", post.proposal], ["What it noticed", post.observed], ["What that would change", post.benefit]];
+    ? [["Goal of the agent", post.trying_to], ["Problem", post.blocked_by], ["Suggested solution", post.suggestion]]
+    : [["Suggestion", post.proposal], ["Observation", post.observed], ["Expected benefit", post.benefit]];
   const said = parts.filter(([, text]) => text).map(([label, text]) => `**${label}**\n\n${text}`);
   return [...said, `From Platform feedback: ${window.location.origin}${inBase(`${BASE}/${encodeURIComponent(post.id)}`)}`].join("\n\n");
 }
 
 type Making = ReturnType<typeof useMakeTask>;
 
-const BEFORE = { title: "It was not created", close: "Cancel", go: "Create task" };
+const BEFORE = { title: "The task could not be created", close: "Cancel", go: "Create task" };
 /** The task exists, and only the post does not know it yet: that is all that is tried again. */
-const halfDone = (item: { reference: string }) => ({ title: `${item.reference} was created, but this post does not link to it yet`, close: "Close", go: "Link it again" });
+const halfDone = (item: { reference: string }) => ({ title: `${item.reference} was created, but it is not linked to this post yet`, close: "Close", go: "Link again" });
 
 function failureOf(make: Making, title: string) {
   if (!make.error || make.busy) return undefined;
-  return <Note tone="error" title={title}>{whyNot(make.error)}{make.item ? "" : " What you entered is still here."}</Note>;
+  return <Note tone="error" title={title}>{whyNot(make.error)}{make.item ? "" : " Your entries are still here."}</Note>;
 }
 
 /** Makes a task of a post in a project. */
@@ -51,7 +51,7 @@ export function TaskSheet({ post, onClose }: { post: Post; onClose: () => void }
       open
       onClose={onClose}
       title="New task"
-      about="A work item in a project. This post links to it."
+      about="Creates a work item in a project and links it to this post."
       dirty={!item && changed}
       busy={busy}
       onSubmit={() => void send()}
@@ -61,7 +61,7 @@ export function TaskSheet({ post, onClose }: { post: Post; onClose: () => void }
       {item ? <p>{item.reference} {item.title}</p> : (
         <>
           <PickOneField label="Project" required missing="Choose a project." source={source} value={project} onChange={setProject} />
-          <TextField label="Title" required missing="Say what has to be done." max={TITLE_MAX} value={title} onChange={setTitle} />
+          <TextField label="Title" required missing="Enter a title." max={TITLE_MAX} value={title} onChange={setTitle} />
           <TextAreaField label="Description" rows={10} max={TEXT_MAX} value={text} onChange={setText} />
         </>
       )}

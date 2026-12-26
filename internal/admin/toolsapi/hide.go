@@ -61,7 +61,7 @@ func (c *Config) bulk(w http.ResponseWriter, r *http.Request) {
 	known := slices.DeleteFunc(slices.Clone(in.IDs), func(id string) bool { return !slices.Contains(here, id) })
 	done, err := c.Hidden.Change(r.Context(), c.Admin(r), in.Action == actionHide, known)
 	if errors.Is(err, toolhide.ErrReadOnly) {
-		httpjson.WriteError(w, http.StatusConflict, "This is set in the server's configuration file.")
+		httpjson.WriteError(w, http.StatusConflict, "This is set in the configuration file of the server.")
 		return
 	}
 	if err != nil {
@@ -72,7 +72,7 @@ func (c *Config) bulk(w http.ResponseWriter, r *http.Request) {
 	out := bulkroute.Result{Action: in.Action, Requested: len(in.IDs), Applied: done.Applied, Skipped: []bulkroute.Skipped{}}
 	for _, id := range in.IDs {
 		if !slices.Contains(known, id) {
-			out.Skipped = append(out.Skipped, bulkroute.Skipped{ID: id, Reason: "There is no tool with this name."})
+			out.Skipped = append(out.Skipped, bulkroute.Skipped{ID: id, Reason: "This tool was not found."})
 		} else if why := done.Skipped[id]; why != "" {
 			out.Skipped = append(out.Skipped, bulkroute.Skipped{ID: id, Reason: why})
 		}
@@ -83,11 +83,11 @@ func (c *Config) bulk(w http.ResponseWriter, r *http.Request) {
 func refusedBulk(in bulkroute.Request) string {
 	switch {
 	case in.Action != actionHide && in.Action != actionShow:
-		return "Use the action hide or show."
+		return "The action must be hide or show."
 	case len(in.IDs) == 0:
-		return "Name the tools."
+		return "Choose at least one tool."
 	case len(in.IDs) > bulkroute.MaxItems:
-		return "Name at most 500 tools."
+		return "Choose up to 500 tools."
 	default:
 		return ""
 	}

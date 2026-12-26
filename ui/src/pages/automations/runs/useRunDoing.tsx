@@ -41,7 +41,7 @@ export function StopQuestion({ list, onClose }: { list: Stoppable[]; onClose: ()
       title={one ? `Stop this run of ${nameOf(first!)}?` : `Stop ${plural(list.length, "run")}?`}
       description={
         <>
-          <p>{waits ? "It has not started yet. It will not run." : `${one ? "It ends" : "They end"} now, before the work is finished. Data that ${one ? "it has" : "they have"} already written stays as it is.`}</p>
+          <p>{waits ? "It has not started yet. It will not run." : `${one ? "It ends" : "They end"} now, before the work is finished. Data that ${one ? "it has" : "they have"} already written is kept.`}</p>
           {list.some((r) => r.schedule_id) && <p className="mt-2">The next planned run starts as usual.</p>}
         </>
       }

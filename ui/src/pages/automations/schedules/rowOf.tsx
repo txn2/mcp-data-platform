@@ -20,7 +20,7 @@ const projectsOf = (s: Schedule) => s.automation.projects.map((p) => p.name).joi
 export const columnsOf = (nameOf: (email: string) => string, here: Here): ListColumn<Schedule>[] => [
   { id: "schedule", label: "Schedule", text: saySchedule, width: 220 },
   { id: "next_run", label: "Next run", text: (s) => sayNext(s, here).text, cell: (s) => <TwoLines first={sayNext(s, here).text} second={s.reason} tone={sayNext(s, here).tone} />, width: 190, order: "time" },
-  { id: "owner", label: "Owner", text: (s) => (s.automation.owner ? nameOf(s.automation.owner) : "Nobody"), width: 120, order: "text" },
+  { id: "owner", label: "Owner", text: (s) => (s.automation.owner ? nameOf(s.automation.owner) : "No owner"), width: 120, order: "text" },
   { id: "category", label: "Category", text: (s) => s.automation.category || "None", cell: (s) => orNone(s.automation.category), width: 110, order: "text" },
   { id: "projects", label: "Projects", text: (s) => projectsOf(s) || "None", cell: (s) => orNone(projectsOf(s)), width: 150 },
   { id: "tags", label: "Tags", text: (s) => s.automation.tags.join(", ") || "None", cell: (s) => orNone(s.automation.tags.join(", ")), width: 130, hidden: true },
@@ -50,7 +50,7 @@ export function rowOf(s: Schedule, d: RowDoing, here: Here): ListRow {
     name: titleOf(s.automation),
     href: linkTo(to),
     onOpen: () => d.go(to),
-    line: [saySchedule(s), next.text, s.automation.owner ? d.nameOf(s.automation.owner) : "Nobody owns it"],
+    line: [saySchedule(s), next.text, s.automation.owner ? d.nameOf(s.automation.owner) : "No owner"],
     only: s.automation.owner ? [{ filter: "owner", value: s.automation.owner, label: "Only schedules of this person", icon: User }] : [],
     actions: actionsOf(s, d),
     destructive: [{ id: "remove", label: "Remove the schedule…", icon: Trash2, reason: s.can_change ? (s.has_run ? RAN : undefined) : OWNERS_ONLY, onSelect: () => d.remove(s) }],

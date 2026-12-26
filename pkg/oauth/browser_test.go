@@ -56,7 +56,7 @@ func TestConsentInABrowser_AnAnswerIsShownOnTheWay(t *testing.T) {
 	if allowed.Code != http.StatusOK || allowed.Header().Get("Location") != "" {
 		t.Fatalf("allow = %d %q", allowed.Code, allowed.Header().Get("Location"))
 	}
-	holdsAll(t, "the answer", allowed, "<h1>Allowed</h1>", "claude.ai", "This goes on by itself.")
+	holdsAll(t, "the answer", allowed, "<h1>Access allowed</h1>", "claude.ai", "You are redirected automatically.")
 	_, to, ok := strings.Cut(allowed.Header().Get("Refresh"), "; url=")
 	back, err := url.Parse(to)
 	if !ok || err != nil || !strings.HasPrefix(to, consentRedirect+"?") || back.Query().Get("code") == "" || back.Query().Get("state") != "client-state" {
@@ -68,7 +68,7 @@ func TestConsentInABrowser_AnAnswerIsShownOnTheWay(t *testing.T) {
 
 	page = signIn(t, server)
 	denied := browse(server, http.MethodPost, ConsentPath, url.Values{"consent_id": {consentIDOf(t, page)}, "decision": {"deny"}}, page.Result().Cookies())
-	holdsAll(t, "the refusal", denied, "<h1>Not allowed</h1>", "Nothing was connected.")
+	holdsAll(t, "the refusal", denied, "<h1>Access not allowed</h1>", "The application was not connected.")
 	if !strings.Contains(denied.Header().Get("Refresh"), "error=access_denied") || len(storage.codes) != 1 {
 		t.Fatalf("deny goes on to %q with %d codes", denied.Header().Get("Refresh"), len(storage.codes))
 	}
@@ -90,11 +90,11 @@ func TestConsentInABrowser_TheQuestionLoadsAgainBeforeItEnds(t *testing.T) {
 	pending.CreatedAt = time.Now().Add(-consentMaxAge + 2*time.Minute - time.Second)
 	_ = server.stateStore.SaveState(context.Background(), consentKeyPrefix+id, pending)
 	soon := browse(server, http.MethodGet, address, nil, cookies)
-	holdsAll(t, "the late question", soon, "This question ends in 2 minutes, at ", "test@example.com", "Do not allow")
+	holdsAll(t, "the late question", soon, "This request expires in 2 minutes, at ", "test@example.com", "Do not allow")
 	if got := browse(server, http.MethodPost, ConsentPath, url.Values{"consent_id": {id}, "decision": {"allow"}}, cookies); got.Code != http.StatusOK {
 		t.Fatalf("a question loaded again cannot be answered: %d", got.Code)
 	}
-	holdsAll(t, "the answered question", browse(server, http.MethodGet, address, nil, cookies), "This question was answered before")
+	holdsAll(t, "the answered question", browse(server, http.MethodGet, address, nil, cookies), "This request was already answered")
 }
 
 func TestConsentInABrowser_AnotherAccountStartsTheSameRequestAgain(t *testing.T) {
@@ -138,11 +138,11 @@ func TestABrowserIsShownWhatAProgramReads(t *testing.T) {
 	for name, tc := range map[string]struct{ address, page, program string }{
 		"redirect":  {with("redirect_uri", "https://evil.example/<b>"), "invalid redirect address", "invalid redirect_uri"},
 		"client":    {with("client_id", "nobody"), "unknown client", "invalid client_id"},
-		"ended":     {with("client_id", "ended"), "This connection was ended", "invalid client_id"},
+		"ended":     {with("client_id", "ended"), "This connection was removed", "invalid client_id"},
 		"response":  {with("response_type", "token"), "unsupported response type", "unsupported response_type"},
 		"challenge": {with("code_challenge", "abc"), "unsupported code challenge method", "code_challenge_method"},
-		"state":     {"/oauth/callback?code=a&state=gone", "This question was answered before", "invalid_state"},
-		"provider":  {"/oauth/callback?error=access_denied&error_description=Call+this+number", "The sign-in was not finished.", "Call this number"},
+		"state":     {"/oauth/callback?code=a&state=gone", "This request was already answered", "invalid_state"},
+		"provider":  {"/oauth/callback?error=access_denied&error_description=Call+this+number", "The sign-in was not completed.", "Call this number"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			page := browse(server, http.MethodGet, tc.address, nil, nil)
@@ -169,7 +169,7 @@ func TestABrowserIsShownWhatAProgramReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := browse(server, http.MethodGet, "/oauth/callback?code=a&state=s", nil, nil)
-	holdsAll(t, "a failure", failed, "Signing in could not start", "write to us and name this number")
+	holdsAll(t, "a failure", failed, "Sign-in could not be started", "contact us with this reference number")
 	if failed.Code != http.StatusInternalServerError || strings.Contains(failed.Body.String(), ErrStorageFailure.Error()) {
 		t.Errorf("a failure is %d and shows its cause", failed.Code)
 	}

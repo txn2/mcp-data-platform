@@ -155,3 +155,34 @@ func TestSQLStopsCountingAtItsBound_RealDB(t *testing.T) {
 	assert.Equal(t, 2, counts.Total)
 	assert.False(t, counts.Capped)
 }
+
+// A value that is worked out from a column, and one that is counted by itself,
+// have the numbers any other filter has, and choosing them narrows the list.
+func TestSQLWorksOutTheValuesOfAFilter_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	_, err := db.ExecContext(context.Background(), `CREATE TABLE listed (id serial PRIMARY KEY, name text, note text, owner text, tags text[] NOT NULL DEFAULT '{}', size int);
+		INSERT INTO listed (name, owner, tags, size) VALUES ('a', 'dana@shop', '{x}', 9), ('b', 'sam@shop', '{x,y}', 1), ('c', 'dana@till', '{y}', 9), ('d', NULL, '{}', 1)`)
+	require.NoError(t, err)
+	l := sqlList("")
+	l.Filters["who"] = Filter{Column: "t.owner", Of: func(column string) string { return "split_part(" + column + ", '@', 1)" }}
+	tags := l.Filters["tag"]
+	tags.Apart = true
+	l.Filters["tag"] = tags
+	for name, req := range map[string]Request{"all": {}, "found": {Query: "a"}} {
+		req.Page, req.PerPage = 1, 50
+		_, counts := read(t, db, l, req)
+		if name == "all" {
+			assert.Equal(t, []Value{{Value: "dana", Count: 2}, {Value: "", Count: 1}, {Value: "sam", Count: 1}}, counts.Filters["who"])
+			assert.Equal(t, []Value{{Value: "x", Count: 2}, {Value: "y", Count: 2}}, counts.Filters["tag"])
+			assert.Equal(t, 4, counts.Total)
+			continue
+		}
+		assert.Equal(t, []Value{{Value: "dana", Count: 1}}, counts.Filters["who"])
+		assert.Equal(t, []Value{{Value: "x", Count: 1}}, counts.Filters["tag"])
+	}
+	got, counts := read(t, db, l, Request{Filters: map[string][]string{"who": {"dana"}, "tag": {"y"}}, Page: 1, PerPage: 50})
+	assert.Equal(t, []string{"c"}, got)
+	assert.Equal(t, []Value{{Value: "dana", Count: 1}, {Value: "sam", Count: 1}}, counts.Filters["who"], "without its own choice")
+	assert.Equal(t, []Value{{Value: "x", Count: 1}, {Value: "y", Count: 1}}, counts.Filters["tag"])
+	assert.Equal(t, []Value{{Value: "large", Count: 1}, {Value: "small", Count: 0}}, counts.Filters["size"], "in their own order")
+}

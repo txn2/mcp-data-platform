@@ -31,16 +31,16 @@ const SIGNS = {
 
 const QUESTIONS: Record<Signal, { title: string; text: (pid: number) => string; act: string; no: string; done: string }> = {
   cancel: {
-    title: "Stop this query?", act: "Stop the query", no: "Let it run", done: "The query is stopped. Its session stays open.",
-    text: (pid) => `The query of process ${pid} fails for the person or program that runs it. Its session stays open.`,
+    title: "Stop this query?", act: "Stop query", no: "Cancel", done: "The query was stopped. Its session is still open.",
+    text: (pid) => `The query of process ${pid} fails for the person or program that runs it. The session stays open.`,
   },
   terminate: {
-    title: "End this session?", act: "End the session", no: "Cancel", done: "The session is ended. What it had not saved is undone.",
-    text: (pid) => `Process ${pid} loses its connection to the database. What it changed in its open transaction is undone. The program can connect again.`,
+    title: "End this session?", act: "End session", no: "Cancel", done: "The session was ended. Unsaved changes were rolled back.",
+    text: (pid) => `Process ${pid} is disconnected from the database, and changes in its open transaction are rolled back. The program can connect again.`,
   },
 };
 
-const programOf = ({ application }: Session) => (application ? `program ${application}` : "a program without a name");
+const programOf = ({ application }: Session) => (application ? `program ${application}` : "unnamed program");
 const runs = ({ state }: Session) => state === "active";
 
 /** Stopping a query, or ending the session with it. It asks first: neither can be taken back. */
@@ -49,16 +49,16 @@ export function StopSession({ name, session, several = false }: { name: string; 
   const signal = useSignal(name);
   const stop = async (what: Signal) => {
     const { sent } = await signal.mutateAsync({ pid: session.pid, signal: what }).catch(() => {
-      throw new Error("It was not stopped. The database did not answer. Try again.");
+      throw new Error("The session could not be stopped. The database did not respond. Try again.");
     });
     setAsked(null);
-    toast({ text: sent ? QUESTIONS[what].done : "It had ended by itself already" });
+    toast({ text: sent ? QUESTIONS[what].done : "It has already ended" });
   };
-  if (!session.may_stop) return <p className="text-xs text-muted-foreground">The portal cannot stop {runs(session) ? "this query" : "this session"}. Its session is signed in as {session.user}, and the portal can stop only sessions of its own roles.</p>;
+  if (!session.may_stop) return <p className="text-xs text-muted-foreground">The portal cannot stop {runs(session) ? "this query" : "this session"}. The session belongs to {session.user}. The portal can stop only sessions of its own roles.</p>;
   return (
     <div className="flex flex-wrap gap-2">
-      {runs(session) && <Button variant="outline" size="sm" onClick={() => setAsked("cancel")}>Stop the query…</Button>}
-      <Button variant="outline" size="sm" onClick={() => setAsked("terminate")}>{several ? `End process ${session.pid}…` : "End the session…"}</Button>
+      {runs(session) && <Button variant="outline" size="sm" onClick={() => setAsked("cancel")}>Stop query…</Button>}
+      <Button variant="outline" size="sm" onClick={() => setAsked("terminate")}>{several ? `End process ${session.pid}…` : "End session…"}</Button>
       {asked && (
         <ConfirmDialog
           open
@@ -82,10 +82,10 @@ function SessionPart({ name, session, held, several }: { name: string; session: 
   const program = programOf(session);
   return (
     <div className="grid gap-1.5">
-      <p className="text-xs wrap-anywhere text-muted-foreground">{held && "It is held by "}{held ? program : upper(program)}, signed in to the database as {user}, process {pid}</p>
+      <p className="text-xs wrap-anywhere text-muted-foreground">{held && "Locked by "}{held ? program : upper(program)}, database user {user}, process {pid}</p>
       {query && (
         <div>
-          <Button variant="link" size="sm" className="-ml-1 px-1" aria-expanded={shown} onClick={() => setShown(!shown)}>{runs(session) ? "The query" : "Its last query"}</Button>
+          <Button variant="link" size="sm" className="-ml-1 px-1" aria-expanded={shown} onClick={() => setShown(!shown)}>{runs(session) ? "Query" : "Last query"}</Button>
           {shown && <pre className="max-h-60 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-code whitespace-pre-wrap wrap-anywhere">{query}</pre>}
         </div>
       )}
@@ -131,5 +131,5 @@ export function FindingsCard({ title, findings, ...props }: Props & { title: str
 
 /** Says which part could not be read, so that the rest is still believed. */
 export function UnreadPart({ what, error }: { what: string; error: string }) {
-  return <Note tone="warn" title={`${what} could not be checked.`}>{error && <>The database says: {error.replace(/\.?$/, ". ")}</>}The rest of this page is right.</Note>;
+  return <Note tone="warn" title={`${what} could not be checked.`}>{error && <>Database error: {error.replace(/\.?$/, ". ")}</>}The other values on this page are correct.</Note>;
 }

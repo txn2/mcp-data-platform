@@ -27,7 +27,7 @@ function Wrong({ variables, environments }: { variables: Variable[]; environment
   const secrets = [...new Set(gone.map((g) => g.secret))];
   return (
     <>
-      {secrets.map((secret) => <Note key={secret} tone="error" title={`The secret “${secret}” was deleted.`}>Requests that use {[...new Set(gone.filter((g) => g.secret === secret).map((g) => g.name))].join(", ")} fail. Choose another secret.</Note>)}
+      {secrets.map((secret) => <Note key={secret} tone="error" title={`The secret “${secret}” was deleted.`}>Requests that use {[...new Set(gone.filter((g) => g.secret === secret).map((g) => g.name))].join(", ")} fail. Select another secret.</Note>)}
       {missing.length > 0 && (
         <Note tone="warn" title={`${plural(missing.length, "variable")} ${missing.length === 1 ? "has" : "have"} no value in some environments:`}>
           {missing.slice(0, 3).map((v) => v.name).join(", ")}{missing.length > 3 && ` and ${missing.length - 3} more`}. An automation that reads {missing.length === 1 ? "it" : "them"} there gets no value, or the one written in the automation.
@@ -46,7 +46,7 @@ function Row({ variable, environments, open }: { variable: Variable; environment
         <VariableValues lines={linesOf(variable, environments)} several={environments.length > 1} />
       </div>
       <ActionMenu
-        label={`More for ${name}`}
+        label={`More actions for ${name}`}
         groups={[[
           { id: "edit", label: "Edit…", icon: Pencil, onSelect: () => open({ is: "edit", variable }) },
           { id: "copy", label: "Copy the line for automations", icon: Code, onSelect: () => copyText(lineFor(name), "The line") },
@@ -95,7 +95,7 @@ function DeleteVariable({ id, variable, onClose }: { id: string; variable: Varia
       description="It is deleted in all environments."
       affected={readers.length ? { label: readers.length === 1 ? "One automation reads it and will get no value, or the one written in the automation" : `${readers.length} automations read it and will get no value, or the one written in the automation`, items: readers.map((r) => r.name) } : undefined}
       confirmLabel="Delete variable"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={async () => { await remove.mutateAsync(variable); onClose(); }}
     />
@@ -114,7 +114,7 @@ export function VariablesTab(page: AppPage) {
   const { data, isError, refetch } = useVariables(page.id, page.mayEdit);
   const [opened, open] = useState<Open | null>(null);
   if (!page.mayEdit) return <OwnerOnly what="variables">Ask the owner if you need to know or change a value.</OwnerOnly>;
-  if (!data) return isError ? <NotLoaded what="The variables" still="The automations go on using them." onRetry={() => void refetch()} /> : <SectionCard title="Variables"><Loading /></SectionCard>;
+  if (!data) return isError ? <NotLoaded what="The variables" still="The automations still use them." onRetry={() => void refetch()} /> : <SectionCard title="Variables"><Loading /></SectionCard>;
   return (
     <>
       {data.length === 0

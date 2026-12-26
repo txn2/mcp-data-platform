@@ -57,8 +57,8 @@ function useAtHand(open: boolean, searched: string[]): FindGroup[] {
   const favorites = useFavorites(50, open).data ?? [];
   const seen = new Set(recents.map((r) => `${r.kind}:${r.id}`));
   return [
-    ...group("Searched lately", searched.map((words) => ({ key: `words:${words}`, icon: Clock, name: words, words }))),
-    ...group("Opened lately", recents.map(ofLibrary)),
+    ...group("Recent searches", searched.map((words) => ({ key: `words:${words}`, icon: Clock, name: words, words }))),
+    ...group("Recently opened", recents.map(ofLibrary)),
     ...group("Favorites", favorites.filter((f) => !seen.has(`${f.kind}:${f.id}`)).slice(0, 3).map(ofLibrary)),
     ...group("Go to", placesFor(portal, isAdmin).slice(1, 6).map((p) => ({ key: p.path, icon: ArrowRight, name: p.label, href: p.path }))),
   ];
@@ -94,7 +94,7 @@ export function useFound(typed: string, open: boolean, searched: string[]): Foun
     return { ...NOTHING, short: portal.search, none: places.length === 0, groups: pages, retry: things.retry };
   }
   const { rows, ...rest } = things;
-  return { ...rest, short: false, none: !rest.busy && !rest.failed && places.length + rows.length === 0, groups: [...pages, ...group("Things", rows), allResults(words)] };
+  return { ...rest, short: false, none: !rest.busy && !rest.failed && places.length + rows.length === 0, groups: [...pages, ...group("Items", rows), allResults(words)] };
 }
 
 /** useThings is what the search service finds for the words, once typing pauses. */

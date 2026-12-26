@@ -192,7 +192,7 @@ func stateText(l Listed) string {
 }
 
 var stateWords = map[string]string{
-	StateExpired: "The certificate has expired", StateRouting: "Could not be connected", StatePrivate: "Points to a private address",
+	StateExpired: "The certificate has expired", StateRouting: "Connection failed", StatePrivate: "Points to a private address",
 	StateElsewhere: "Points to another server", StateNoRecord: "No DNS record was found", StateUnchecked: "Not checked yet",
 	StateNoCert: "The certificate is missing", StateExpiring: "The certificate expires soon", StateOK: "Works",
 }

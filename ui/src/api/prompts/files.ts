@@ -81,7 +81,7 @@ interface Listed {
   size_bytes: number;
 }
 
-const NOT_FOR_ALL = "Not everyone who gets the prompt can open it";
+const NOT_FOR_ALL = "Not available to everyone with access to the prompt";
 
 /** Whether everyone who gets the prompt can open a file of this library. */
 const reaches = (library: string, scope: PromptScope, personas: string[]) =>
@@ -91,7 +91,7 @@ const reaches = (library: string, scope: PromptScope, personas: string[]) =>
 export async function findFiles(text: string, { scope, personas, attached }: { scope: PromptScope; personas: string[]; attached: string[] }, signal: AbortSignal): Promise<{ items: PickItem[]; total: number }> {
   const { items, total } = await apiFetch<{ items: Listed[]; total: number }>(`/resources/list?${new URLSearchParams(text.trim() ? { q: text.trim() } : {})}`, { signal });
   const why = (r: Listed) => {
-    if (attached.includes(r.id)) return "Attached already";
+    if (attached.includes(r.id)) return "Already attached";
     return reaches(r.library, scope, personas) ? undefined : NOT_FOR_ALL;
   };
   return { total, items: items.map((r) => ({ id: r.id, name: r.name || r.filename, detail: formatBytes(r.size_bytes), group: libraryName(r.library, r.library_name), reason: why(r) })) };

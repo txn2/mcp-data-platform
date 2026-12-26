@@ -2,7 +2,7 @@
 
 People write in an editor, and what they publish is a page of the site, with no
 release. This page builds one end to end, the way to replace WordPress or any
-site that staff edit every day. If nobody needs an editor, stop at a content
+site that staff edit every day. If no one needs an editor, stop at a content
 site: mcp:knowledge_page:platform-building-a-website.
 
 ```mermaid
@@ -344,7 +344,7 @@ def publish(key, at = None):
     if not item:
         return answer({"error": "not found"}, 404)
     if at and item["published_version"] and not item["waiting"]:
-        return answer({"error": "This page is on the site, and a time would take it off until then. Unpublish it first, or publish the change when it is time."}, 409)
+        return answer({"error": "This page is already published. Scheduling it would unpublish it until then. Unpublish it first or publish the change later."}, 409)
     write("live", key, item["record"], {"visible_from": at or ""})
     platform.execute(MARK, connection = CONNECTION, params = dict(key, version = item["version"], at = at))
     return answer({"published_version": item["version"], "publish_at": at})
@@ -603,7 +603,7 @@ async function api(path, body) {
   const init = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   const res = await fetch("/endpoints/harbor-cms/" + path, init);
   const got = await res.json();
-  if (!res.ok) throw new Error(got.error || "That did not work (" + res.status + ").");
+  if (!res.ok) throw new Error(got.error || "The action could not be completed (" + res.status + ").");
   return got;
 }
 
@@ -669,7 +669,7 @@ function act(work, done) {
 
 form.onsubmit = act(save, "Saved. It is on the preview site, and not yet published.");
 document.getElementById("publish").onclick = act(async () => { await save(); await api(key() + "/publish", {}); }, "Published.");
-document.getElementById("unpublish").onclick = act(() => api(key() + "/unpublish", {}), "Taken off the site.");
+document.getElementById("unpublish").onclick = act(() => api(key() + "/unpublish", {}), "Unpublished.");
 document.getElementById("schedule").onclick = act(async () => { await save(); await api(key() + "/publish", { at: new Date(form.at.value).toISOString() }); }, "Scheduled.");
 document.getElementById("history").onchange = (e) => {
   if (e.target.value) show(form.kind.value, form.slug.value, { ...open, record: JSON.parse(e.target.value) });

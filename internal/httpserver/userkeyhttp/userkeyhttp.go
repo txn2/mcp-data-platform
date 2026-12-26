@@ -203,7 +203,7 @@ func (a *API) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.FromSession == nil || !a.FromSession(r) {
-		writeError(w, http.StatusForbidden, "A key is confirmed in the portal, on Settings > API keys.")
+		writeError(w, http.StatusForbidden, "Confirm the key in the portal under Settings > API keys.")
 		return
 	}
 	a.syncKeys(r)
@@ -347,7 +347,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	a.syncKeys(r)
 	if len(a.mine(email)) >= maxKeysPerUser {
 		writeError(w, http.StatusConflict, fmt.Sprintf(
-			"you already hold %d API keys, which is the most one account may hold. Revoke one to issue another.",
+			"you already have %d API keys, which is the limit. Revoke one to create another.",
 			maxKeysPerUser))
 		return
 	}

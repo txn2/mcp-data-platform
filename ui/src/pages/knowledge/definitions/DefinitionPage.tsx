@@ -29,7 +29,7 @@ import { UsesCard } from "./UsesCard";
 import { useDefinitionActions, useDefinitionMenu, type DefinitionActions } from "./useDefinitionActions";
 import { isGlossary, quoted, WORDS } from "./words";
 
-const GONE = "It was deleted, or the address is not complete.";
+const GONE = "It was deleted, or the link is incorrect.";
 const EDIT = "edit";
 const FIRST = 10;
 
@@ -37,13 +37,13 @@ const searchOf = (path: string) => new URLSearchParams(/\?[^#]*/.exec(path)?.[0]
 
 /** Whoever wrote its name, meaning or group last. */
 function newest(versions: OneDefinition["versions"]): PartVersion | undefined {
-  return Object.values(versions ?? {}).reduce<PartVersion | undefined>((last, v) => (last && last.changed_at > v.changed_at ? last : v), undefined);
+  return Object.values(versions ?? {}).reduce<PartVersion | undefined>((last, v) => (last && (last.changed_at ?? "") > (v.changed_at ?? "") ? last : v), undefined);
 }
 
 function ChangedBy({ versions }: Pick<OneDefinition, "versions">) {
   const last = newest(versions);
   const name = useName(last?.changed_by) ?? last?.changed_by;
-  if (!last) return null;
+  if (!last?.changed_at) return null;
   return <span>{name ? <><bdi>{name}</bdi> changed it</> : "Changed"} <When at={last.changed_at} /></span>;
 }
 
@@ -52,8 +52,8 @@ function Kind({ definition, group, onNavigate }: { definition: OneDefinition; gr
   const { kind, parent } = definition;
   const { One } = WORDS[kind];
   if (parent) return <span>{One} in {group ? <RefLink reference={group.reference} name={group.name} kind="" onNavigate={onNavigate} /> : "a group"}</span>;
-  if (kind === "glossary_term") return <span>{One}, in no group</span>;
-  return <span>{kind === "glossary_node" ? `${One}, at the top` : One}</span>;
+  if (kind === "glossary_term") return <span>{One}, no group</span>;
+  return <span>{kind === "glossary_node" ? `${One}, top level` : One}</span>;
 }
 
 /** A name that is nearly another one's, or the same one in another group. */
@@ -63,14 +63,14 @@ function Alike({ definition, onNavigate, onJoin }: { definition: OneDefinition; 
   return (
     <>
       {typo && writable && (
-        <Note tone="warn" title={`This is written almost like ${quoted(typo.name)}, which is used ${typo.uses === 1 ? "once" : plural(typo.uses, "time")}.`}>
-          <p>It may be a typing mistake.</p>
-          <Button type="button" variant="outline" className="mt-1.5" onClick={() => onJoin(chosenItem("tag", typo.reference, typo.name))}>Put them together…</Button>
+        <Note tone="warn" title={`Similar to ${quoted(typo.name)}, which is used ${typo.uses === 1 ? "once" : plural(typo.uses, "time")}.`}>
+          <p>This may be a typing error.</p>
+          <Button type="button" variant="outline" className="mt-1.5" onClick={() => onJoin(chosenItem("tag", typo.reference, typo.name))}>Merge tags…</Button>
         </Note>
       )}
       {same.length > 0 && (
         <Note>
-          {quoted(name)} means something else in{" "}
+          {quoted(name)} has a different meaning in{" "}
           {same.map((twin, i) => <Fragment key={twin.reference}>{i > 0 && ", "}<RefLink reference={twin.reference} name={twin.parent_name ?? "no group"} kind="" onNavigate={onNavigate} /></Fragment>)}.
         </Note>
       )}
@@ -81,8 +81,8 @@ function Alike({ definition, onNavigate, onJoin }: { definition: OneDefinition; 
 function Meaning({ definition, onNavigate }: { definition: OneDefinition; onNavigate: Navigate }) {
   const text = definition.aspects.description ?? "";
   return (
-    <Part title="What it means" quiet>
-      {text ? <Long key={text}><MarkdownRenderer content={text} bare onNavigate={onNavigate} /></Long> : <p className="text-muted-foreground">Nobody has written yet what {definition.kind === "glossary_node" ? "belongs in it" : "it means"}.</p>}
+    <Part title="Definition" quiet>
+      {text ? <Long key={text}><MarkdownRenderer content={text} bare onNavigate={onNavigate} /></Long> : <p className="text-muted-foreground">No definition yet.</p>}
     </Part>
   );
 }
@@ -109,8 +109,8 @@ function Buttons({ known, writable, onEdit, menu }: { known: Known; writable: bo
   const written = Boolean(known.description);
   return (
     <>
-      {writable && <Button type="button" variant={written ? "outline" : "default"} onClick={onEdit}><Pencil aria-hidden />{written ? "Edit" : "Write it"}</Button>}
-      <ActionMenu label={`More for this ${WORDS[known.kind].one}`} groups={menu.actions} destructive={menu.destructive} />
+      {writable && <Button type="button" variant={written ? "outline" : "default"} onClick={onEdit}><Pencil aria-hidden />{written ? "Edit" : "Add definition"}</Button>}
+      <ActionMenu label="More actions" groups={menu.actions} destructive={menu.destructive} />
     </>
   );
 }
@@ -160,7 +160,7 @@ export function DefinitionPage({ reference, kind, currentPath, onNavigate }: Kno
   const { data: definition, error, refetch } = useOneDefinition(reference);
   const group = useOneDefinition(definition?.parent ?? "");
   const { one, many } = WORDS[kind];
-  const go = isGlossary(kind) ? "Go to the glossary" : `Go to all ${many}`;
+  const go = isGlossary(kind) ? "Go to Glossary" : `View all ${many}`;
   const up = upTo(onNavigate, partLabel(PART_OF[kind]), listOf(partPath(PART_OF[kind]), currentPath));
   if (!definition) return <ThingPage up={up} word={one} name="" load={loadOf(false, error)} onAgain={() => void refetch()} gone={{ text: GONE, go }} />;
   return <Shown key={definition.id} definition={definition} group={group.data} up={up} currentPath={currentPath} onNavigate={onNavigate} />;

@@ -53,7 +53,7 @@ function Rest({ one: { id, row } }: { one: One }) {
   return (
     <>
       {files > 0 && <p>The {plural(files, "file")} it wrote {files === 1 ? "stays" : "stay"}.</p>}
-      {row.state === "running" && <p>It is running now. What this run has changed already stays.</p>}
+      {row.state === "running" && <p>It is running now. Changes already made by this run are kept.</p>}
       {row.projects.length > 0 && <p>It is in {row.projects.length === 1 ? `the project ${quoted(row.projects[0]!.name)}` : `${row.projects.length} projects`} and disappears there too.</p>}
     </>
   );

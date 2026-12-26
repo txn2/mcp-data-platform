@@ -5,7 +5,7 @@ import type { KnowledgePage } from "@/api/portal/types";
 import { holding } from "../data/attributeStore";
 import { mockInsights } from "../data/insights";
 import { mockPageRefs, resolvePageRef } from "../data/knowledgePages";
-import { mockWeb, reached, stepsFrom, wayBetween } from "../data/knowledgeWeb";
+import { mockNetwork, mockWeb } from "../data/knowledgeWeb";
 import { addPage, alikeTo, confirmMockPage, everyPage, factsOf, livePages, pageAt, pagesNaming, purgeAt, refsOf, rowOf, versionsOf, writePage } from "../data/pages";
 import { mockFound, mockList, mockPlace, type MockList } from "../serverList";
 import { mockUndo } from "./shared";
@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 
 const refused = (status: number, detail: string, more: object = {}) => HttpResponse.json({ type: "about:blank", title: detail, status, detail, ...more }, { status });
 const writes = () => globalThis.localStorage?.getItem("mock-persona") !== "analyst";
-const gone = () => refused(404, "There is no page at this address.");
+const gone = () => refused(404, "Page not found.");
 const by = <T,>(key: (row: T) => string) => (a: T, b: T) => key(a).localeCompare(key(b));
 
 const fromLabel = (v: string) => (v.startsWith("vendor:") ? (everyPage().find((p) => p.vendor_catalog === v.slice(7))?.vendor ?? v) : "");
@@ -75,41 +75,12 @@ const onPage = (answer: (p: KnowledgePage, request: Request) => Response | Promi
   return answer(p, request);
 };
 
-const answerWeb = (keep: (ref: string) => boolean, more: object = {}, step?: Map<string, number>) => {
-  const { nodes, edges } = mockWeb();
-  const kept = [...nodes.values()].filter((n) => keep(n.ref)).map((n) => ({ ...n, step: step?.get(n.ref) }));
-  return HttpResponse.json({ nodes: kept, edges: edges.filter((e) => keep(e.from) && keep(e.to)), cut: false, ...more });
-};
-
 const graph = [
-  http.get(`${PATH}/graph/around`, ({ request }) => {
-    const q = new URL(request.url).searchParams;
-    const web = mockWeb();
-    const ref = q.get("ref") ?? "";
-    if (!web.nodes.has(ref)) return refused(404, "There is no such item.");
-    const steps = stepsFrom(web, ref, Number(q.get("steps") ?? 1));
-    return answerWeb((r) => steps.has(r), {}, steps);
-  }),
   http.get(`${PATH}/graph/everything`, ({ request }) => {
-    const tag = new URL(request.url).searchParams.get("tag") ?? "";
-    const { nodes, edges } = mockWeb();
-    const pages = [...nodes.values()].filter((n) => n.kind === "knowledge_page" && (!tag || n.tags?.includes(tag))).map((n) => n.ref);
-    const linked = new Set(edges.filter((e) => pages.includes(e.from) || pages.includes(e.to)).flatMap((e) => [e.from, e.to]));
-    const shown = new Set(tag ? [...pages, ...linked] : nodes.keys());
-    return answerWeb((r) => shown.has(r), { pages: pages.length, alone: pages.filter((p) => !linked.has(p)).length, deleted: [...shown].filter((r) => nodes.get(r)?.state === "deleted").length });
-  }),
-  http.get(`${PATH}/graph/way`, ({ request }) => {
-    const q = new URL(request.url).searchParams;
-    const web = mockWeb();
-    const way = wayBetween(web, q.get("from") ?? "", q.get("to") ?? "");
-    if (!way) return HttpResponse.json({ found: false, nodes: [], edges: [], cut: false });
-    const steps = way.map((ref, i) => web.edges.find((e) => (e.from === ref && e.to === way[i + 1]) || (e.to === ref && e.from === way[i + 1]))).filter(Boolean);
-    return HttpResponse.json({ found: true, nodes: way.map((ref) => web.nodes.get(ref)), edges: steps, cut: false });
-  }),
-  http.get(`${PATH}/graph/reach`, ({ request }) => {
-    const ref = new URL(request.url).searchParams.get("ref") ?? "";
-    const web = mockWeb();
-    return HttpResponse.json({ before: reached(web, ref, "before"), after: reached(web, ref, "after"), more: false });
+    const ref = new URL(request.url).searchParams.get("ref");
+    const { nodes, edges } = mockNetwork();
+    if (ref && !nodes.has(ref)) return refused(404, "There is no such item.");
+    return HttpResponse.json({ nodes: [...nodes.values()], edges, cut: false });
   }),
   http.get(`${PATH}/graph/find`, ({ request }) => {
     const q = new URL(request.url).searchParams;

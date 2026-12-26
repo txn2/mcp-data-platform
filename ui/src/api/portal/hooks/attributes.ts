@@ -156,7 +156,7 @@ export interface AttributeWorkItem {
   name: string;
   path?: string;
   facts: Record<string, unknown>;
-  reasons: AttributeReason[];
+  reasons?: AttributeReason[];
 }
 
 export interface AttributeWork {

@@ -27,15 +27,15 @@ export function ChangeAccessSheet({ site, entry: e, onClose }: { site: Site; ent
   const send = () => change.mutate({ ...targetOf(e), level, environments: level === "manage" ? [] : kept }, {
     onSuccess: ({ undo }) => {
       onClose();
-      done(`${asSentence(name)} ${lowered(sayCan({ level, environments: kept }))} now`, undo);
+      done(`${asSentence(name)} now ${lowered(sayCan({ level, environments: kept }))}`, undo);
     },
   });
   return (
-    <FormSheet title={`Access of ${name}`} act="Save" acting="Saving…" fault="The access was not changed" dirty={!same} busy={change.isPending} error={change.error} onSubmit={same ? onClose : send} onClose={onClose}>
+    <FormSheet title={`Access for ${name}`} act="Save" acting="Saving…" fault="The access could not be changed" dirty={!same} busy={change.isPending} error={change.error} onSubmit={same ? onClose : send} onClose={onClose}>
       {e.kind === "organization"
         ? <EnvironmentChoice site={site} value={environments} onChange={setEnvironments} />
         : <Levels site={site} team={e.kind === "team"} level={level} onLevel={setLevel} environments={environments} onEnvironments={setEnvironments} barred={cannotManage(e)} />}
-      {(e.kind === "organization" || level === "view") && environments.length === 0 && <p className="text-muted-foreground">To take all access away, close this window and choose “Remove access”.</p>}
+      {(e.kind === "organization" || level === "view") && environments.length === 0 && <p className="text-muted-foreground">To remove all access, close this window and choose “Remove access”.</p>}
     </FormSheet>
   );
 }

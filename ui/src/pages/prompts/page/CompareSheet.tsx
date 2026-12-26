@@ -22,10 +22,10 @@ export function CompareSheet({ prompt, version, onClose }: { prompt: PromptDetai
     <Sheet
       open
       wide
-      title={`Version ${version.version} and the one in use`}
+      title={`Version ${version.version} and the current version`}
       onClose={onClose}
       dirty={false}
-      footer={<>{usable && <Button type="button" variant="outline" onClick={() => setAsking(true)}>Use this text again…</Button>}<Button type="button" onClick={onClose}>Close</Button></>}
+      footer={<>{usable && <Button type="button" variant="outline" onClick={() => setAsking(true)}>Restore this version…</Button>}<Button type="button" onClick={onClose}>Close</Button></>}
     >
       <Loaded from={read} what={`Version ${version.version}`}>{(text) => <Difference text={text} prompt={prompt} waits={waits} />}</Loaded>
       {asking && <UseAgain prompt={prompt} version={version.version} onClose={() => setAsking(false)} onDone={onClose} />}
@@ -39,9 +39,9 @@ function Difference({ text, prompt, waits }: { text: PromptVersionText; prompt: 
   const other = names(before) !== names(after);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <p className="text-muted-foreground">{waits ? `From the version in use to version ${text.version}.` : `From version ${text.version} to the version in use.`}</p>
-      <CompareText label="What changed in the text" before={before.content} after={after.content} />
-      {other && <p>It asked for: {names(before)}. Then for: {names(after)}.</p>}
+      <p className="text-muted-foreground">{waits ? `Changes from the current version to version ${text.version}.` : `Changes from version ${text.version} to the current version.`}</p>
+      <CompareText label="Text changes" before={before.content} after={after.content} />
+      {other && <p>Input values before: {names(before)}. After: {names(after)}.</p>}
     </div>
   );
 }
@@ -51,19 +51,19 @@ function UseAgain({ prompt, version, onClose, onDone }: { prompt: PromptDetail; 
   const use = useChangePrompt((no: number) => takeEarlierText(prompt.id, no, prompt.base_version));
   const said = (now: SavedPrompt) => {
     const undo = now.pending_version ? undefined : () => takeEarlierText(prompt.id, prompt.version);
-    toastWithUndo(now.pending_version ? `Version ${now.pending_version} is waiting for approval` : `Version ${now.version} is in use`, undo, () => void againPrompts(qc));
+    toastWithUndo(now.pending_version ? `Version ${now.pending_version} is waiting for approval` : `Version ${now.version} is now the current version`, undo, () => void againPrompts(qc));
   };
   const run = async () => {
-    said(await use.mutateAsync(version).catch((e: Error) => { throw new Error(`Nothing was changed: ${e.message}`); }));
+    said(await use.mutateAsync(version).catch((e: Error) => { throw new Error(`The version could not be restored: ${e.message}`); }));
     onDone();
   };
   return (
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title={`Use the text of version ${version} again?`}
-      description={<p>{prompt.library ? "It becomes the newest version, and has to be approved before anyone gets it." : "It becomes the newest version. The versions in between stay in the list."}</p>}
-      confirmLabel="Use this text"
+      title={`Restore version ${version}?`}
+      description={<p>{prompt.library ? "It is saved as a new version and needs approval before it is used." : "It is saved as a new version. All other versions are kept."}</p>}
+      confirmLabel="Restore version"
       busyLabel="Saving…"
       cancelLabel="Cancel"
       onConfirm={run}

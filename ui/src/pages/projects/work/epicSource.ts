@@ -5,8 +5,8 @@ import type { PickItem, PickSource } from "@/lib/picker";
 import { isShut, orderEpics, sayDay } from "./workWords";
 
 const whenOf = (e: Epic) => {
-  if (e.perpetual) return "Ongoing, without an end";
-  return e.due ? `Due ${sayDay(e.due)}` : "No date yet";
+  if (e.perpetual) return "Ongoing";
+  return e.due ? `Due ${sayDay(e.due)}` : "No due date";
 };
 
 const stateWord = (e: Epic) => (e.status === "archived" ? "Archived" : "Closed");
@@ -16,8 +16,8 @@ export const epicItem = (e: Epic, reason?: string): PickItem => ({ id: e.id, nam
 /** Epics to choose from, open ones first. With `adding`, a closed one says why it takes no more work. */
 export function epicSource(epics: Epic[], { adding = false, except, loading = false }: { adding?: boolean; except?: string; loading?: boolean } = {}): PickSource {
   const reason = (e: Epic) => {
-    if (e.id === except) return "This one";
-    return adding && isShut(e) ? `${stateWord(e)}. Open it again to add work` : undefined;
+    if (e.id === except) return "Current epic";
+    return adding && isShut(e) ? `${stateWord(e)}. Reopen it to add work items` : undefined;
   };
-  return { word: ["epic", "epics"], placeholder: "Find an epic", items: orderEpics(epics, "due").map((e) => epicItem(e, reason(e))), loading };
+  return { word: ["epic", "epics"], placeholder: "Search epics", items: orderEpics(epics, "due").map((e) => epicItem(e, reason(e))), loading };
 }

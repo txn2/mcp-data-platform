@@ -167,12 +167,12 @@ const (
 	msgNotSet      = "no file scanner is set"
 	msgSettings    = "the file scanner's settings could not be read"
 	msgUnreachable = "the file scanner could not be reached"
-	msgTimeout     = "the file scanner did not answer in time"
-	msgAnswer      = "the file scanner did not answer with a verdict"
-	msgTooLarge    = "the file is larger than the file scanner takes"
+	msgTimeout     = "the file scanner did not respond in time"
+	msgAnswer      = "the file scanner sent an invalid response"
+	msgTooLarge    = "the file is too large for the file scanner"
 	msgUnreadable  = "the file could not be read"
 	msgChanged     = "the file changed while it was being scanned"
-	msgBusy        = "the file scanner had other files to scan first, and time ran out"
+	msgBusy        = "the file scanner is busy; try again later"
 )
 
 // store reads and writes the saved settings.

@@ -319,8 +319,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     // does not.
     const write = async (text, by, what) => {
         const reply = await ask('ui/message', { role: 'user', content: [{ type: 'text', text }] });
-        if (reply && !refused(reply)) { say(`${what} is in your message. Press Send there`, by); return; }
-        say(await copy(text) ? `${what} is copied. Paste it into your message` : `Write this to the assistant: ${text}`, by);
+        if (reply && !refused(reply)) { say(`${what} was added to your message. Send it to continue`, by); return; }
+        say(await copy(text) ? `${what} copied. Paste it into your message` : `Send this to the assistant: ${text}`, by);
     };
 
     // Every link opens through the program, which may ask the person first. One
@@ -403,7 +403,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         const failing = d.failing_automations || [], fails = d.failing_automations_total || failing.length;
         if (fails) {
             const one = fails === 1 && failing[0];
-            out.push(line(`${fails.toLocaleString('en-US')} of your automations ${fails === 1 ? 'fails' : 'fail'}`,
+            out.push(line(`${fails.toLocaleString('en-US')} of your automations ${fails === 1 ? 'is' : 'are'} failing`,
                 one ? `/automations/${lastOf(one.reference)}/runs/${encodeURIComponent(one.run_id)}` : '/automations'));
         }
         const said = d.notices?.feedback || [], comments = d.notices?.feedback_total || said.length;
@@ -420,7 +420,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         }
         const rest = shares.length - SHARES;
         if (rest > 0) {
-            out.push(line(`${rest}${d.notices.new_shares_truncated ? ' or more' : ''} other ${rest === 1 ? 'thing was' : 'things were'} shared with you`, '/assets'));
+            out.push(line(`${rest}${d.notices.new_shares_truncated ? ' or more' : ''} other ${rest === 1 ? 'item was' : 'items were'} shared with you`, '/assets'));
         }
         return out;
     };
@@ -429,13 +429,13 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         const site = webLink(CFG.brand_url), about = d.name && d.name !== brand ? d.name : '';
         // The logo is the operator's own configuration, an SVG or a picture.
         const logo = CFG.logo_svg || (CFG.logo_url ? `<img src="${esc(CFG.logo_url)}" alt="${esc(brand)}">` : esc(brand));
-        const mark = site ? `<a class="brand" href="${esc(site)}" title="The website of ${esc(brand)}" aria-label="${esc(brand)}">${logo}</a>` : `<span class="brand">${logo}</span>`;
+        const mark = site ? `<a class="brand" href="${esc(site)}" title="${esc(brand)} website" aria-label="${esc(brand)}">${logo}</a>` : `<span class="brand">${logo}</span>`;
         const url = portal('/');
-        return `<header class="head">${mark}${url ? `<a class="btn primary" href="${esc(url)}">Open the portal</a>` : ''}${about ? `<span class="quiet about">${esc(about)}</span>` : ''}</header>`;
+        return `<header class="head">${mark}${url ? `<a class="btn primary" href="${esc(url)}">Open portal</a>` : ''}${about ? `<span class="quiet about">${esc(about)}</span>` : ''}</header>`;
     };
 
-    const noPersona = () => `<p>Your account has no persona here, so the assistant cannot use anything for you. ${seen.more.help
-        ? `Write to <b>${esc(seen.more.help)}</b> and ask for one.` : 'Ask an administrator for one.'}</p>`;
+    const noPersona = () => `<p>Your account does not have a persona yet, so the assistant cannot access any data. ${seen.more.help
+        ? `Write to <b>${esc(seen.more.help)}</b> to request access.` : 'Contact an administrator to request access.'}</p>`;
 
     const persona = (p) => {
         const name = p.display_name || p.name, text = String(p.description || '').trim();
@@ -452,10 +452,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     const about = (d) => {
         const text = String(d.description || '').trim(), long = text.length > LONG;
         const words = text
-            ? `<div class="md${long && !seen.all ? ' cut' : ''}">${md.parse(text)}</div>${long ? `<div><button type="button" class="text" data-act="all" data-k="all" aria-expanded="${seen.all}">${seen.all ? 'Show less' : 'Show all of it'}</button></div>` : ''}`
-            : '<p class="quiet">The administrators have not written a description yet.</p>';
+            ? `<div class="md${long && !seen.all ? ' cut' : ''}">${md.parse(text)}</div>${long ? `<div><button type="button" class="text" data-act="all" data-k="all" aria-expanded="${seen.all}">${seen.all ? 'Show less' : 'Show more'}</button></div>` : ''}`
+            : '<p class="quiet">No description yet.</p>';
         const names = seen.more.connections || [];
-        const more = names.length > FEW ? ` <button type="button" class="text" data-act="names" data-k="names" aria-expanded="${seen.names}">${seen.names ? 'Show fewer' : `and ${names.length - FEW} more`}</button>` : '';
+        const more = names.length > FEW ? ` <button type="button" class="text" data-act="names" data-k="names" aria-expanded="${seen.names}">${seen.names ? 'Show less' : `and ${names.length - FEW} more`}</button>` : '';
         const list = names.length ? `<p class="names"><b>${count(names.length, 'connection')}:</b> ${(seen.names ? names : names.slice(0, FEW)).map(esc).join(', ')}${more}</p>` : '';
         return `<div class="part"><h3>What you can ask about</h3>${words}${list}</div>`;
     };
@@ -464,7 +464,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     // assistant only.
     const told = (d) => {
         const text = String(d.agent_instructions || '').replace(/^SESSION HANDLE:[\s\S]*?\n\n/, '').trim();
-        return text ? `<details class="told"${seen.told ? ' open' : ''}><summary data-k="told">What the assistant was told</summary><p class="quiet">The platform and its administrators wrote this for the assistant. You do not have to do anything.</p><div class="md">${md.parse(text)}</div></details>` : '';
+        return text ? `<details class="told"${seen.told ? ' open' : ''}><summary data-k="told">Instructions for the assistant</summary><p class="quiet">These instructions are provided to the assistant automatically. No action is needed.</p><div class="md">${md.parse(text)}</div></details>` : '';
     };
 
     const show = (focus) => {
@@ -472,9 +472,9 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         const who = d.persona && (d.persona.display_name || d.persona.name) ? d.persona : null;
         const list = who ? waits(d) : [];
         draw(`${header(d, brand)}
-            <h2 class="title" data-k="title" tabindex="-1">You are connected to ${esc(brand)}${who ? '' : ', but you cannot do anything yet'}</h2>
+            <h2 class="title" data-k="title" tabindex="-1">You are connected to ${esc(brand)}${who ? '' : ', but do not have access yet'}</h2>
             ${who ? persona(who) : noPersona()}
-            ${list.length ? `<div class="part"><h3>Waiting for you</h3><ul class="waits">${list.join('')}</ul></div>` : ''}
+            ${list.length ? `<div class="part"><h3>Needs your attention</h3><ul class="waits">${list.join('')}</ul></div>` : ''}
             ${who ? asks() + about(d) : ''}
             ${told(d)}
             ${d.version ? `<p class="quiet foot">Version ${esc(d.version)}</p>` : ''}`, focus);
@@ -482,7 +482,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
     const failed = () => {
         const again = !host.caps || host.caps.serverTools;
-        draw(problem('This could not be shown', 'You are connected, and the assistant can go on. Only this overview is missing.',
+        draw(problem('The overview could not be loaded', 'You are connected and can continue to use the assistant.',
             again ? '<button type="button" class="btn" data-act="again" data-k="again">Try again</button>' : ''));
     };
 

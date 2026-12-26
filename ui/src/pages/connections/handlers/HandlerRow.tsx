@@ -35,10 +35,10 @@ function Versions({ handler: h, onAsk, go }: Pick<RowProps, "handler" | "onAsk" 
   return (
     <Note
       tone="warn"
-      title={runs ? `Version ${sayCount(newest)} waits for approval.` : "No version is approved."}
+      title={runs ? `Version ${sayCount(newest)} is waiting for approval.` : "No version is approved yet."}
     >
-      {runs ? `Version ${sayCount(runs)} is used until then. ` : `${sayCannot(h)} until then. `}
-      <InnerLink to={toAutomation(h.script_id, runs ? "versions" : "source")} go={go}>{runs ? "Show what changed" : "Show the code"}</InnerLink>{" "}
+      {runs ? `Until then, version ${sayCount(runs)} is used. ` : `${sayCannot(h)} until then. `}
+      <InnerLink to={toAutomation(h.script_id, runs ? "versions" : "source")} go={go}>{runs ? "View changes" : "View code"}</InnerLink>{" "}
       <Button type="button" variant="link" className="px-1" onClick={() => onAsk("approve")}>Approve version {sayCount(newest)}…</Button>
     </Note>
   );
@@ -48,11 +48,11 @@ function Versions({ handler: h, onAsk, go }: Pick<RowProps, "handler" | "onAsk" 
 function Trouble(props: Pick<RowProps, "handler" | "onAsk" | "go" | "open" | "onOpen">) {
   const { handler: h, open, onOpen } = props;
   if (!h.enabled) return null;
-  if (h.cannot_run) return <Note tone="error" title="It cannot run."><span className="wrap-anywhere">{h.cannot_run}</span> {sayCannot(h)}.</Note>;
+  if (h.cannot_run) return <Note tone="error" title="This handler cannot run."><span className="wrap-anywhere">{h.cannot_run}</span> {sayCannot(h)}.</Note>;
   const { runs, newest } = versionsOf(h);
   if (runs !== newest) return <Versions {...props} />;
   if (!h.stats?.errors || open) return null;
-  return <Note tone="warn" title={`${plural(h.stats.errors, "failure")} in the last 24 hours.`}>{sayFailed(h)} <Button type="button" variant="link" className="px-1" onClick={onOpen}>Show the failures</Button></Note>;
+  return <Note tone="warn" title={`${plural(h.stats.errors, "failure")} in the last 24 hours.`}>{sayFailed(h)} <Button type="button" variant="link" className="px-1" onClick={onOpen}>View failures</Button></Note>;
 }
 
 const Cell = ({ children, quiet }: { children: ReactNode; quiet?: boolean }) => <span className={cn("wrap-anywhere max-md:hidden", quiet && "text-muted-foreground")}>{children}</span>;
@@ -81,13 +81,13 @@ function menuOf({ handler: h, place, onAsk, go }: RowProps, connection: string):
   const watch = h.kind === "watch";
   return [
     [
-      { id: "change", label: "Change…", icon: Pencil, onSelect: () => onAsk("change") },
-      { id: "automation", label: "Open the automation", icon: Zap, onSelect: () => go(toAutomation(h.script_id)) },
-      { id: "calls", label: watch ? "Show its runs" : "Show the calls", icon: List, reason: h.stats?.matched ? undefined : "None in the last 24 hours", onSelect: () => go(activityOf(h, connection)) },
+      { id: "change", label: "Edit…", icon: Pencil, onSelect: () => onAsk("change") },
+      { id: "automation", label: "Open automation", icon: Zap, onSelect: () => go(toAutomation(h.script_id)) },
+      { id: "calls", label: watch ? "View runs" : "View calls", icon: List, reason: h.stats?.matched ? undefined : "None in the last 24 hours", onSelect: () => go(activityOf(h, connection)) },
     ],
     place && place.count > 1 ? [
-      { id: "up", label: "Move up", icon: ArrowUp, reason: place.at === 0 ? "It runs first" : undefined, onSelect: () => place.move(-1) },
-      { id: "down", label: "Move down", icon: ArrowDown, reason: place.at === place.count - 1 ? "It runs last" : undefined, onSelect: () => place.move(1) },
+      { id: "up", label: "Move up", icon: ArrowUp, reason: place.at === 0 ? "Already first" : undefined, onSelect: () => place.move(-1) },
+      { id: "down", label: "Move down", icon: ArrowDown, reason: place.at === place.count - 1 ? "Already last" : undefined, onSelect: () => place.move(1) },
     ] : [],
   ];
 }
@@ -95,8 +95,8 @@ function menuOf({ handler: h, place, onAsk, go }: RowProps, connection: string):
 function Arrows({ name, place }: { name: string; place: NonNullable<RowProps["place"]> }) {
   return (
     <span className="flex max-md:hidden">
-      <IconButton label={`Move ${name} up`} reason={place.at === 0 ? "It runs first" : undefined} onClick={() => place.move(-1)}><ArrowUp aria-hidden /></IconButton>
-      <IconButton label={`Move ${name} down`} reason={place.at === place.count - 1 ? "It runs last" : undefined} onClick={() => place.move(1)}><ArrowDown aria-hidden /></IconButton>
+      <IconButton label={`Move ${name} up`} reason={place.at === 0 ? "Already first" : undefined} onClick={() => place.move(-1)}><ArrowUp aria-hidden /></IconButton>
+      <IconButton label={`Move ${name} down`} reason={place.at === place.count - 1 ? "Already last" : undefined} onClick={() => place.move(1)}><ArrowDown aria-hidden /></IconButton>
     </span>
   );
 }
@@ -113,8 +113,8 @@ export function HandlerRow(props: RowProps & { connection: string }) {
         <Head handler={h} open={open} nameOf={nameOf} onOpen={onOpen} />
         <span className="flex items-center gap-1 max-md:ml-auto">
           {several && <Arrows name={name} place={several} />}
-          <SwitchField alone label={`${name}, on or off`} value={h.enabled} busy={busy} onChange={(on) => (on ? onTurnOn() : onAsk("off"))} />
-          <ActionMenu label={`More for ${name}`} groups={menuOf(props, connection)} destructive={[{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => onAsk("delete") }]} />
+          <SwitchField alone label={`Turn ${name} on or off`} value={h.enabled} busy={busy} onChange={(on) => (on ? onTurnOn() : onAsk("off"))} />
+          <ActionMenu label={`More actions for ${name}`} groups={menuOf(props, connection)} destructive={[{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => onAsk("delete") }]} />
         </span>
       </div>
       <Trouble {...props} />

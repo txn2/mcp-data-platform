@@ -150,7 +150,7 @@ function afterLead(days: string, months: string): string {
 
 /** "Weekdays at 8:00 AM" */
 export function cronWords(cron: Cron): string {
-  if (isEvery(cron)) return `${everyText(cron.every)}, counted from when it was saved`;
+  if (isEvery(cron)) return `${everyText(cron.every)}, starting when it was saved`;
   const { lead, times } = timesOf(cron);
   const { days, months } = daysOf(cron);
   if (!lead) return `${days}${months} ${times}`;
@@ -170,7 +170,7 @@ export function clockNotes(cron: Cron, zone: string, here: Here): string[] {
     .flatMap(({ day }) => times.flatMap(({ h, m }) => {
       const shown = momentsOf(day * DAY + h * 3_600_000 + m * 60_000, zone).length;
       const night = `On ${dayText(day, here)}, the clocks go`;
-      if (shown === 0) return [`${night} forward past ${timeText(h, m)}. It does not run at that time.`];
-      return shown === 2 ? [`${night} back and show ${timeText(h, m)} twice. It runs both times.`] : [];
+      if (shown === 0) return [`${night} forward and skip ${timeText(h, m)}. The automation does not run at that time.`];
+      return shown === 2 ? [`${night} back and ${timeText(h, m)} occurs twice. The automation runs both times.`] : [];
     }));
 }

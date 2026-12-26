@@ -42,7 +42,7 @@ const AT_ONCE = 3;
 
 const sayWhy = (err: unknown): string => {
   // What the browser says of a lost connection names no cause a person knows.
-  if (err instanceof TypeError || !(err instanceof Error) || !err.message) return "The connection dropped";
+  if (err instanceof TypeError || !(err instanceof Error) || !err.message) return "The connection was lost";
   return err.message.replace(/\.$/, "");
 };
 

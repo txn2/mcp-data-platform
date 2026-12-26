@@ -43,7 +43,7 @@ export const mcpApps: McpAppRoute[] = [
     config: brand,
     width: 760,
     waitFor: "You are connected to ACME Corp",
-    views: [{ suffix: "agent-instructions", press: "What the assistant was told" }],
+    views: [{ suffix: "agent-instructions", press: "Instructions for the assistant" }],
     tile: {
       connections: ["warehouse", "lakehouse", "orders", "weather"],
       questions: [

@@ -115,7 +115,7 @@ func Notify(ctx context.Context, enq *notification.Enqueuer, s Send) (Result, er
 	out, err := enq.NotifyMessage(ctx, gate, rows)
 	if errors.Is(err, notification.ErrChannelOverCap) {
 		return Result{}, fmt.Errorf("this message would take you past the %d people your messages, "+
-			"and your automations' messages, can reach in an hour; nobody was sent it: %w", gate.MaxPerHour, err)
+			"and your automations' messages, can reach in an hour; no message was sent: %w", gate.MaxPerHour, err)
 	}
 	if err != nil {
 		return Result{}, err

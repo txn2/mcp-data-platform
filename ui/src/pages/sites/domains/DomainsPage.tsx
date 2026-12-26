@@ -17,7 +17,7 @@ import { AddDomainSheet } from "./AddDomainSheet";
 import { ChangeDomain, type DomainAsk } from "./ChangeDomain";
 import { DomainRow } from "./DomainRow";
 
-const WHY = "With a domain such as stores.example.com, people can open the website at an address of your organization. A domain is also needed to open the website to everyone, without signing in.";
+const WHY = "Add a domain, such as stores.example.com, to use your own web address and to make the website public.";
 
 /** Those that need something first, then by environment, its main domain first. */
 function inOrder(list: OwnDomain[], site: Site): OwnDomain[] {
@@ -45,7 +45,7 @@ export function DomainsPage({ site, onNavigate }: SitePageProps) {
         </div>
         {some
           ? <Listed site={site} data={data} onAsk={setAsk} onNavigate={onNavigate} />
-          : <Say icon={Link2} title="This site has no domain yet" actions={add}>{WHY}</Say>}
+          : <Say icon={Link2} title="No domains yet" actions={add}>{WHY}</Say>}
         {!manage && <AskOwner owner={site.owner_email} />}
       </section>
       <OwnAddresses site={site} />
@@ -56,10 +56,10 @@ export function DomainsPage({ site, onNavigate }: SitePageProps) {
 }
 
 function Unread({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
-  return failed ? <NotLoaded what="The domains" still="The website itself still works." onRetry={onRetry} /> : <Loading label="Loading the domains"><LoadingRows rows={6} /></Loading>;
+  return failed ? <NotLoaded what="The domains" onRetry={onRetry} /> : <Loading label="Loading the domains"><LoadingRows rows={6} /></Loading>;
 }
 
-const AskOwner = ({ owner }: { owner: string }) => <p className="text-muted-foreground">Only people who can manage this site can add or change domains. Ask <PersonName email={owner} />.</p>;
+const AskOwner = ({ owner }: { owner: string }) => <p className="text-muted-foreground">Only people who can manage this site can add or change domains. Contact <PersonName email={owner} />.</p>;
 
 const Add = ({ full, onAdd }: { /** How many there can be, where all of them are used. */ full: number; onAdd: () => void }) => <Button type="button" reason={full ? `A site can have ${full} domains. Remove one first.` : undefined} onClick={onAdd}><Plus aria-hidden />Add domain…</Button>;
 
@@ -81,13 +81,13 @@ function OwnAddresses({ site }: { site: Site }) {
   const main = site.main_environment && mainAddress(site);
   const rows = [...(main ? [{ name: "Main address", address: `https://${main}`, opens: site.main_environment }] : []), ...own.filter((o) => bareAddress(o.address) !== main).map((o) => ({ ...o, opens: "" }))];
   return (
-    <SectionCard title="Addresses that every site has">
-      <p className="text-muted-foreground">These addresses always work, and people must sign in to open them.</p>
+    <SectionCard title="Default addresses">
+      <p className="text-muted-foreground">These addresses are always available and require sign-in.</p>
       <ul className="divide-y">
         {rows.map((r) => (
           <li key={r.address} className="grid items-center gap-x-4 py-1.5 md:grid-cols-[minmax(6rem,1fr)_minmax(0,5fr)]">
             <span className="font-semibold wrap-anywhere">{r.name}</span>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5"><WebLink address={r.address} /><CopyButton text={r.address} what={r.opens ? "The main address" : `The address of ${r.name}`} label={r.opens ? "Copy the main address" : `Copy the address of ${r.name}`} />{r.opens && <Quiet>Opens {r.opens}</Quiet>}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5"><WebLink address={r.address} /><CopyButton text={r.address} what={r.opens ? "Main address" : `The address of ${r.name}`} label={r.opens ? "Copy main address" : `Copy address of ${r.name}`} />{r.opens && <Quiet>Opens {r.opens}</Quiet>}</span>
           </li>
         ))}
       </ul>

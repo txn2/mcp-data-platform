@@ -30,14 +30,14 @@ export function readSetupKey(typed: string): SetupKey {
 const letters = (k: SetupKey) => k.key.replace(/[\s=-]/g, "");
 
 const RULES: [(k: SetupKey) => boolean, string][] = [
-  [(k) => k.type === "hotp", "These codes count up instead of changing with the time. That kind cannot be used here."],
-  [(k) => k.type !== "totp", "This is not the address of a setup for codes. It begins with otpauth://totp/."],
-  [(k) => letters(k) === "", "This address has no setup key in it."],
-  [(k) => !/^[a-z2-7]+$/i.test(letters(k)), "A setup key has only the letters A to Z and the numbers 2 to 7."],
-  [(k) => letters(k).length < 16, "This setup key is too short. Copy all of it."],
+  [(k) => k.type === "hotp", "Counter-based codes are not supported."],
+  [(k) => k.type !== "totp", "Enter a setup address that starts with otpauth://totp/."],
+  [(k) => letters(k) === "", "This address does not contain a setup key."],
+  [(k) => !/^[a-z2-7]+$/i.test(letters(k)), "A setup key can contain only the letters A to Z and the numbers 2 to 7."],
+  [(k) => letters(k).length < 16, "This setup key is too short. Copy the complete key."],
   [(k) => ![6, 8].includes(k.digits), "The codes must have 6 or 8 digits."],
   [(k) => !(k.seconds >= 1 && k.seconds <= 300), "The time for a code must be 1 to 300 seconds."],
-  [(k) => !/^SHA(1|256|512)$/.test(k.algorithm), "Codes made in this way cannot be used here. The address has to say SHA1, SHA256 or SHA512."],
+  [(k) => !/^SHA(1|256|512)$/.test(k.algorithm), "This algorithm is not supported. Use SHA1, SHA256 or SHA512."],
 ];
 
 /** What is wrong with a setup key, or "". */
@@ -45,4 +45,4 @@ export const wrongSetupKey = (typed: string): string => RULES.find(([broken]) =>
 
 /** "6 digits, a new one every 30 seconds" */
 export const sayCodes = ({ algorithm, digits, seconds }: Pick<SetupKey, "algorithm" | "digits" | "seconds">): string =>
-  `${digits} digits, a new one every ${seconds} seconds${algorithm === "SHA1" ? "" : `, made with ${algorithm}`}`;
+  `${digits} digits, a new one every ${seconds} seconds${algorithm === "SHA1" ? "" : `, ${algorithm}`}`;

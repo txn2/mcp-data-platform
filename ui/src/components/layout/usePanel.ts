@@ -19,15 +19,18 @@ function useRoom(): boolean {
   return room;
 }
 
+/** Whether the panel of a section is open before the reader chose: only the Admin menu, which is how its pages are found. */
+const openAtFirst = (section: string | undefined) => section === "/admin";
+
 /**
- * usePanel is what stands beside the bar. A section with something to list
- * keeps its panel as a column until it is hidden, and it stays hidden then. A
- * page that wants the width (one asset, one prompt, Settings) goes without it,
- * which changes nothing for the other pages.
+ * usePanel is what stands beside the bar. The panel of a section is closed
+ * until it is opened, and each section remembers its own. A page that wants
+ * the width (one asset, one prompt) goes without it, which changes nothing for
+ * the other pages.
  */
 export function usePanel(route: string, section: string | undefined) {
   const room = useRoom();
-  const [kept, setKept] = useRemembered("portal-panel", true);
+  const [kept, setKept] = useRemembered(`portal-panel${section ?? ""}`, openAtFirst(section));
   const [over, setOver] = useState<PanelName | null>(null);
   const [from, setFrom] = useState<PanelName | null>(null);
   const exists = panelOf(section) !== undefined;

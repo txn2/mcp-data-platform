@@ -9,8 +9,10 @@ import { plural } from "@/lib/values";
 export type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
 export const PAGE = "/applications";
-export type Tab = "overview" | (typeof APPLICATION_TABS)[number];
-export const pageOf = (app: string, tab: Tab = "overview", search = "") => `${PAGE}/${encodeURIComponent(app)}${tab === "overview" ? "" : `/${tab}`}${search}`;
+/** "diagram" is an older address of the flow. */
+export type Tab = Exclude<(typeof APPLICATION_TABS)[number], "diagram">;
+export const tabAt = (part: string | undefined): Tab => (!part || part === "diagram" ? "flow" : (part as Tab));
+export const pageOf = (app: string, tab: Tab = "flow", search = "") => `${PAGE}/${encodeURIComponent(app)}${tab === "flow" ? "" : `/${tab}`}${search}`;
 
 export const NOTE_TONE: Record<NoteKind, Tone> = { problems: "warn", blocked: "bad", failed_migration: "bad", migrations: "warn", unreleased: "wait", unknown: "warn", reading: "off", released: "ok", nothing: "off" };
 

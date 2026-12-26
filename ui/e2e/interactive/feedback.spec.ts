@@ -30,7 +30,7 @@ test.describe("Feedback panel", () => {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Add feedback" })).toBeVisible();
 
-    await page.getByPlaceholder("Write your feedback").fill("The y-axis label is misspelled.");
+    await page.getByPlaceholder("Enter your feedback").fill("The y-axis label is misspelled.");
 
     const [resp] = await Promise.all([
       page.waitForResponse(
@@ -68,7 +68,7 @@ test.describe("Feedback panel", () => {
     expect(resp.status()).toBe(201);
     expect(resp.request().postDataJSON()).not.toHaveProperty("title");
 
-    await page.getByRole("button", { name: "Back to the list" }).click();
+    await page.getByRole("button", { name: "Back to list" }).click();
     await expect(page.getByText("The legend hides the last series.")).toBeVisible();
   });
 
@@ -96,17 +96,17 @@ test.describe("Feedback panel", () => {
       page.waitForResponse(
         (r) => r.url().includes("/threads/") && r.request().method() === "PATCH",
       ),
-      page.getByRole("menuitem", { name: /^Seen/ }).click(),
+      page.getByRole("menuitem", { name: /^Acknowledged/ }).click(),
     ]);
     // The change is a line, not a message card, and carries its Undo.
-    const line = page.locator('[data-testid^="timeline-line-"]', { hasText: "set this to Seen" });
+    const line = page.locator('[data-testid^="timeline-line-"]', { hasText: "set this to Acknowledged" });
     await expect(line).toBeVisible();
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith("/undo") && r.request().method() === "POST"),
       line.getByRole("button", { name: "Undo" }).click(),
     ]);
     await expect(line).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Status: / })).not.toHaveAccessibleName("Status: Seen");
+    await expect(page.getByRole("button", { name: /^Status: / })).not.toHaveAccessibleName("Status: Acknowledged");
   });
 
   // The reply box is one line until something is written (#3299), then has its
@@ -132,7 +132,7 @@ test.describe("Mentions", () => {
     await openAssetFeedback(page);
     await page.getByRole("button", { name: "Add", exact: true }).click();
 
-    const message = page.getByPlaceholder("Write your feedback");
+    const message = page.getByPlaceholder("Enter your feedback");
     await message.fill("cc @marcus");
     await expect(page.getByRole("listbox", { name: "People" })).toBeVisible();
     await page.getByRole("option", { name: /Marcus Johnson/ }).click();
@@ -146,9 +146,9 @@ test.describe("Mentions", () => {
     await page.getByRole("button", { name: "Add", exact: true }).click();
 
     await page
-      .getByPlaceholder("Write your feedback")
+      .getByPlaceholder("Enter your feedback")
       .fill("@outside.contractor(example.com) please look");
-    await expect(page.getByText(/not among the people this item is shared with/)).toBeVisible();
+    await expect(page.getByText(/is not on the list of people this item is shared with/)).toBeVisible();
   });
 
   test("renders a stored mention as a name chip in the timeline", async ({ page }) => {

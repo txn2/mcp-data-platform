@@ -103,18 +103,18 @@ export async function fetchWithProgress(open: () => Promise<Response>, report: (
   }
 }
 
-const LOST = "Your connection dropped. Check that you are online, then try again.";
+const LOST = "The connection was lost. Check your connection and try again.";
 const REFUSED: Record<number, string> = {
   401: "You are signed out. Sign in again, then try again.",
-  403: "Downloading is turned off for your account. Ask an administrator if you need a copy.",
-  404: "It is no longer here. Reload the page to see what is.",
-  410: "It is no longer here. Reload the page to see what is.",
+  403: "Downloads are turned off for your account. Contact an administrator.",
+  404: "The item no longer exists. Reload the page.",
+  410: "The item no longer exists. Reload the page.",
 };
 
 /** Why a download did not finish, and what to do: the status it was refused with, or null when there was no answer. */
 export function failureMessage(status: number | null): string {
   if (status === null) return LOST;
-  return REFUSED[status] ?? "Something went wrong on our side. Try again in a minute. If it keeps happening, tell an administrator.";
+  return REFUSED[status] ?? "Something went wrong. Try again in a minute. If the problem continues, contact an administrator.";
 }
 
 const SOON = 30;
@@ -144,16 +144,16 @@ export function progressTitle(p: DownloadProgress): string {
 
 /** What is under it: the bytes so far, or what takes the time. */
 export function progressDetail(p: DownloadProgress, kind: DownloadKind = "file"): string {
-  if (p.phase === "preparing") return kind === "offline" ? "Putting the pictures and other parts into one file. This usually takes under a minute. You can keep reading." : "You can keep reading.";
+  if (p.phase === "preparing") return kind === "offline" ? "Adding images and other content to the file. This usually takes less than a minute." : "You can continue reading.";
   if (p.total) return `${formatBytes(p.received)} of ${formatBytes(p.total)}`;
-  return p.received > 0 ? `${formatBytes(p.received)} so far. Full size unknown.` : "You can keep reading.";
+  return p.received > 0 ? `${formatBytes(p.received)} so far.` : "You can continue reading.";
 }
 
 /** What is said of a file that was saved whole. */
 export function savedDetail(bytes: number, kind: DownloadKind): string {
-  if (kind === "original") return "This is the original file. Its pictures and data may need the internet.";
-  if (bytes === 0) return "It is empty, so the file is too.";
-  return kind === "offline" ? `${formatBytes(bytes)}. It opens in any browser, without the internet.` : `${formatBytes(bytes)}.`;
+  if (kind === "original") return "This is the original file. Its images and data may require an internet connection.";
+  if (bytes === 0) return "The file is empty.";
+  return kind === "offline" ? `${formatBytes(bytes)}. Opens in any browser without an internet connection.` : `${formatBytes(bytes)}.`;
 }
 
 /** Saves a blob under a file name through a temporary link. */

@@ -214,8 +214,7 @@ func TestIssue2908_EveryTargetListsReadsAndRepliesThroughTheTool(t *testing.T) {
 			if res, text, _ := feedback2908(t, owner, map[string]any{"action": "reply", "thread_id": id, "body": reply}); res.IsError {
 				t.Fatalf("replying on the %s thread: %s", tc.target, text)
 			}
-			// A thread is read by whoever may open what it is on (#3100): the
-			// owner's unshared asset or collection is not the administrator's.
+			// A thread is read by whoever may open what it is on.
 			_, events := owner.rest(http.MethodGet, "/api/v1/portal/threads/"+id+"/events", http.NoBody)
 			if !strings.Contains(fmt.Sprint(events["data"]), reply) {
 				t.Errorf("the portal's timeline of the %s thread lacks the reply: %v", tc.target, events["data"])

@@ -26,15 +26,15 @@ interface CardProps {
 function OneNote({ note, table, writing, onWrite, onNavigate }: CardProps & { note: ContextDocument }) {
   const [open, setOpen] = useState(false);
   const Sign = open ? ChevronDown : ChevronRight;
-  const remove = () => void writing.takeOff({ reference: table.reference, aspect: "context_documents", item: note, was: note }, `“${note.title}” is deleted`, "It was not deleted");
+  const remove = () => void writing.takeOff({ reference: table.reference, aspect: "context_documents", item: note, was: note }, `“${note.title}” deleted`, "The note could not be deleted");
   return (
     <li className="flex items-start gap-2 border-t py-1.5 first:border-t-0">
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
         <Button type="button" variant="link" className="-ml-1 h-auto min-h-control justify-self-start px-1 text-left whitespace-normal md:min-h-6" aria-expanded={open} onClick={() => setOpen(!open)}><Sign aria-hidden />{note.title}</Button>
-        <span className="pl-5 text-xs text-muted-foreground">{note.category || "No heading"}</span>
+        <span className="pl-5 text-xs text-muted-foreground">{note.category || "General"}</span>
         {open && <div className="py-2 pl-5"><Long><MarkdownRenderer content={note.content} bare onNavigate={onNavigate} /></Long></div>}
       </div>
-      {table.writable && <ActionMenu label={`More for the note ${note.title}`} groups={[[{ id: "edit", label: "Edit", icon: Pencil, onSelect: () => onWrite(note) }]]} destructive={[{ id: "delete", label: "Delete it", icon: Trash2, onSelect: remove }]} />}
+      {table.writable && <ActionMenu label={`More actions for note ${note.title}`} groups={[[{ id: "edit", label: "Edit", icon: Pencil, onSelect: () => onWrite(note) }]]} destructive={[{ id: "delete", label: "Delete", icon: Trash2, onSelect: remove }]} />}
     </li>
   );
 }
@@ -45,8 +45,8 @@ export function NotesCard(props: CardProps) {
   const notes = table.aspects.context_documents ?? [];
   if (notes.length === 0 && !table.writable) return null;
   return (
-    <Part title={<span className="flex flex-wrap items-center justify-between gap-2"><span>Notes for assistants {notes.length > 0 && <span className="font-normal text-muted-foreground">{notes.length}</span>}</span>{table.writable && <Button type="button" variant="link" className="px-0" onClick={() => onWrite(null)}><Plus aria-hidden />Add a note</Button>}</span>}>
-      <p className="text-muted-foreground">Assistants read these before they use the {isOperation(table.type) ? "operation" : "table"}.</p>
+    <Part title={<span className="flex flex-wrap items-center justify-between gap-2"><span>Notes for assistants {notes.length > 0 && <span className="font-normal text-muted-foreground">{notes.length}</span>}</span>{table.writable && <Button type="button" variant="link" className="px-0" onClick={() => onWrite(null)}><Plus aria-hidden />Add note</Button>}</span>}>
+      <p className="text-muted-foreground">Assistants read these notes before they use the {isOperation(table.type) ? "operation" : "table"}.</p>
       {notes.length > 0 && <Few items={notes} limit={SHOWN}>{(shown) => <ul>{shown.map((n) => <OneNote key={n.id} {...props} note={n} />)}</ul>}</Few>}
     </Part>
   );

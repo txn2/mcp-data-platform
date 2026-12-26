@@ -33,19 +33,19 @@ export function sayHowApplied({ application }: SchemaRow, row: AppRow | undefine
   const all = row?.environments ?? [];
   const promoted = own.length > 0 && all.length > 1 && !own.includes(all[0]!.name);
   if (!promoted) return `The next release of the application ${name} applies ${isAre(waiting, "it", "them")}.`;
-  return `${isAre(waiting, "It comes", "They come")} into this schema when a release of the application ${name} is promoted to ${listed(own)}.`;
+  return `${isAre(waiting, "It is", "They are")} applied to this schema when a release of the application ${name} is promoted to ${listed(own)}.`;
 }
 
 /** What people can do when the record in the database and the portal do not agree. */
 function WhatToDo({ fix, restore }: { fix: string; restore: boolean }) {
   return (
-    <Part title="What can be done">
+    <Part title="Solution">
       <ul className="ml-4 list-disc">
-        {restore && <li>After a restore: restore the database of the portal and this one to the same time. <b>Everything newer in both is lost.</b></li>}
+        {restore && <li>After a restore from backup: restore the database of the portal and this database to the same point in time. <b>All newer data in both databases is lost.</b></li>}
         <li>{fix}</li>
       </ul>
-      <p className="wrap-anywhere">The record is the table <code className="text-code">mcp_schema.migrations</code> in this database.</p>
-      <p className="text-muted-foreground">The portal cannot do either by itself.</p>
+      <p className="wrap-anywhere">Applied migrations are recorded in the table <code className="text-code">mcp_schema.migrations</code> in this database.</p>
+      <p className="text-muted-foreground">The portal cannot do this automatically.</p>
     </Part>
   );
 }
@@ -56,7 +56,7 @@ function RecordProblemCard({ report, onShow }: Props) {
   const its = report.migrations?.find((m) => m.version === version);
   return (
     <>
-      <StateCard tone="bad" title={title(version)} actions={its && <Button variant="outline" onClick={() => onShow(version)}>Show migration {version}</Button>}>
+      <StateCard tone="bad" title={title(version)} actions={its && <Button variant="outline" onClick={() => onShow(version)}>View migration {version}</Button>}>
         <p>{text(its?.name ?? "", version, report.current_version)}</p>
       </StateCard>
       <WhatToDo fix={fix} restore={restore} />
@@ -65,14 +65,14 @@ function RecordProblemCard({ report, onShow }: Props) {
 }
 
 const Trying = ({ trying, disabled, onTry, main = false }: { trying: boolean; disabled?: boolean; onTry: () => void; main?: boolean }) => (
-  <Button variant={main ? "default" : "outline"} disabled={trying || disabled} onClick={onTry}>{trying ? "Trying…" : "Try them now…"}</Button>
+  <Button variant={main ? "default" : "outline"} disabled={trying || disabled} onClick={onTry}>{trying ? "Testing…" : "Test now…"}</Button>
 );
 
 function Failed({ failure: { migration, event }, props, open }: { failure: NonNullable<ReturnType<typeof failureOf>>; props: Props; open: ReactNode }) {
   const { version, name, transactional } = migration;
   return (
     <StateCard tone="bad" title={`Migration ${version} failed ${sayWhen(new Date(event.at))}`} actions={<><Trying main trying={props.trying} disabled={props.readOnly} onTry={props.onTry} />{open}</>}>
-      <p>“{name}” was not applied{transactional ? ", and nothing in the database was changed by it" : ". It runs outside a transaction, so a part of it may have stayed"}. {whyFailed(event.detail)} The next release or promote that needs it tries it again.</p>
+      <p>“{name}” could not be applied{transactional ? ", and the database was not changed" : ". It runs outside a transaction, so some of its changes may remain"}. {whyFailed(event.detail)} It is applied again with the next release or promotion.</p>
     </StateCard>
   );
 }
@@ -82,14 +82,14 @@ function Waiting({ props, open }: { props: Props; open: (main: boolean) => React
   const n = waitingOf(report).length;
   if (readOnly) {
     return (
-      <StateCard tone="bad" title={`${sayMigrations(n)} cannot be applied`} actions={<><Button onClick={onSettings}>Open the settings</Button>{open(false)}</>}>
-        <p>This connection is read only. As long as it is, a release or promote that needs {isAre(n, "this migration", "these migrations")} fails, and {isAre(n, "it", "they")} cannot be tried here. Turn off “Only reading” in the settings first.</p>
+      <StateCard tone="bad" title={`${sayMigrations(n)} cannot be applied`} actions={<><Button onClick={onSettings}>Open settings</Button>{open(false)}</>}>
+        <p>This connection is read-only. Releases and promotions that need {isAre(n, "this migration", "these migrations")} fail, and {isAre(n, "it", "they")} cannot be tested here. Turn off “Read-only” in the settings first.</p>
       </StateCard>
     );
   }
   return (
     <StateCard tone="wait" title={`${sayMigrations(n)} ${isAre(n, "waits", "wait")}`} actions={<>{open(true)}<Trying trying={trying} onTry={onTry} /></>}>
-      <p>{sayHowApplied(schema, application, n)} {appliedOf(report).length ? `${isAre(n, "It is", "They are")} not in the database yet.` : "No migration is applied yet."}</p>
+      <p>{sayHowApplied(schema, application, n)} {appliedOf(report).length ? `${isAre(n, "It is", "They are")} not applied to the database yet.` : "No migrations have been applied yet."}</p>
     </StateCard>
   );
 }
@@ -101,12 +101,12 @@ export function Top(props: Props) {
   if (report.drift?.length) return <RecordProblemCard {...props} />;
   if (!app) {
     return (
-      <StateCard tone="warn" title="No application has this schema" actions={<Button onClick={onAdd}>Add it to an application…</Button>}>
-        <p>New migrations are refused until the schema is part of an application. The ones that are applied stay as they are.</p>
+      <StateCard tone="warn" title="This schema is not assigned to an application" actions={<Button onClick={onAdd}>Add to an application…</Button>}>
+        <p>New migrations are rejected until the schema is assigned to an application. Applied migrations are not affected.</p>
       </StateCard>
     );
   }
-  const open = (main: boolean) => <Button variant={main ? "default" : "outline"} aria-label={`Open the application ${app.name}`} onClick={() => go(applicationOf(app.id))}>Open the application</Button>;
+  const open = (main: boolean) => <Button variant={main ? "default" : "outline"} aria-label={`Open application ${app.name}`} onClick={() => go(applicationOf(app.id))}>Open application</Button>;
   const failure = failureOf(report);
   if (failure) return <Failed failure={failure} props={props} open={open(false)} />;
   if (waitingOf(report).length > 0) return <Waiting props={props} open={open} />;
@@ -114,7 +114,7 @@ export function Top(props: Props) {
   const used = listed(app.environments ?? []);
   return (
     <StateCard tone="ok" title="All migrations are applied" actions={open(false)}>
-      <p>The structure of this schema is at version {sayCount(report.current_version)}{last && appliedOn(last)}. It belongs to the application “{app.name}”{used && `, and is used in ${used}`}.</p>
+      <p>The structure of this schema is at version {sayCount(report.current_version)}{last && appliedOn(last)}. Application: “{app.name}”{used && `, used in ${used}`}.</p>
     </StateCard>
   );
 }

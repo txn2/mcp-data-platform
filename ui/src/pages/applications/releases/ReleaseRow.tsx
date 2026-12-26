@@ -34,7 +34,7 @@ function menuOf({ detail, id, admin, go, ask }: AppPage, { number }: Release): A
   return [
     admin ? backTo(detail.application, number).map((e) => ({ id: `back-${e.name}`, label: `Roll back ${e.name} to release ${number}…`, icon: RotateCcw, onSelect: () => ask({ is: "rollback", environment: e.name, to: number }) })) : [],
     [
-      { id: "diagram", label: "Show in the diagram", icon: Workflow, onSelect: () => go(pageOf(id, "diagram", `?version=${number}`)) },
+      { id: "flow", label: "Show the flow", icon: Workflow, onSelect: () => go(pageOf(id, "flow", `?version=${number}`)) },
       ...(admin ? [{ id: "export", label: "Export…", hint: "A file for another portal", icon: Download, onSelect: () => ask({ is: "export", release: number }) }] : []),
       { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(pageOf(id, "releases", `?q=${number}`))) },
     ],
@@ -82,7 +82,7 @@ export function ReleaseRow({ release, by, ...page }: AppPage & { release: Releas
           : <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide changes" : plural(lines.length, "change")}</Button>}
         {open && <ChangeList label={`Changes in release ${number}`} lines={lines} few={8} />}
       </div>
-      <ActionMenu label={`More for release ${number}`} groups={menuOf(page, release)} />
+      <ActionMenu label={`More actions for release ${number}`} groups={menuOf(page, release)} />
     </li>
   );
 }

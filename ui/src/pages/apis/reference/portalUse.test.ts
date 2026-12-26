@@ -21,7 +21,7 @@ it("needs no key for an address that a link opens", () => {
   const forms = portalUse.forms(opNamed("get.resources.downloads._token._filename"));
   expect(forms).toHaveLength(1);
   expect(forms[0]!.text).not.toMatch(/API-Key|Bearer/);
-  expect(portalUse.forms(opNamed("get.portal.oauth.callback"))[0]!.note).toMatch(/Your program does not call this/);
+  expect(portalUse.forms(opNamed("get.portal.oauth.callback"))[0]!.note).toMatch(/not by your program/);
 });
 
 it("sends a file with a form", () => {

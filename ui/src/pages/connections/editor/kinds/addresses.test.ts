@@ -20,11 +20,11 @@ describe("a pasted address", () => {
   });
 });
 
-it.each([["a.example.com,b.example.com", /Enter one host/], ["lake:8080", /port goes into its own/], ["lake example", /no spaces/], ["lake.example.com", /^$/]])("a host: %s", (host, says) => expect(wrongHost(host)).toMatch(says));
+it.each([["a.example.com,b.example.com", /Enter one host/], ["lake:8080", /port in its own field/], ["lake example", /without spaces/], ["lake.example.com", /^$/]])("a host: %s", (host, says) => expect(wrongHost(host)).toMatch(says));
 
 describe("another host of the same company", () => {
   const check = (host: string) => wrongOtherHost(host, "https://api.example.com/v1");
-  it.each([["*.example.com", /has a \*/], ["https://a.example.com", /Leave out https/], ["me@a.example.com", /user name/], ["a.example.com:8443", /has a port/], ["a_b.example.com", /not a host name/], ["api.example.com", /address above/], ["10.0.0.7", /private address/], ["files.example.com", /^$/]])("%s", (host, says) => expect(check(host)).toMatch(says));
+  it.each([["*.example.com", /Wildcards \(\*\) are not supported/], ["https://a.example.com", /without https/], ["me@a.example.com", /username/], ["a.example.com:8443", /Remove the port/], ["a_b.example.com", /valid host name/], ["api.example.com", /URL above/], ["10.0.0.7", /Private addresses are allowed only if/], ["files.example.com", /^$/]])("%s", (host, says) => expect(check(host)).toMatch(says));
   it("is only possible beside an encrypted address", () => expect(wrongOtherHost("a.example.com", "http://api.example.com")).toMatch(/https/));
   it("can be private when the address is private", () => expect(wrongOtherHost("10.0.0.8", "https://10.0.0.7")).toBe(""));
   it.each([["localhost", true], ["db.internal", true], ["fd00::1", true], ["172.20.0.1", true], ["172.40.0.1", false], ["example.com", false]])("inside: %s", (host, inside) => expect(isInside(host)).toBe(inside));
@@ -32,8 +32,8 @@ describe("another host of the same company", () => {
 
 describe("a store of files", () => {
   it("has an address without a bucket", () => {
-    expect(wrongStore("https://reports.s3.eu-west-1.amazonaws.com")).toMatch(/name of a bucket/);
-    expect(wrongStore("https://s3.amazonaws.com/reports")).toMatch(/name of a bucket/);
+    expect(wrongStore("https://reports.s3.eu-west-1.amazonaws.com")).toMatch(/Remove the bucket name/);
+    expect(wrongStore("https://s3.amazonaws.com/reports")).toMatch(/Remove the bucket name/);
     expect(wrongStore("https://files.example.com")).toBe("");
     expect(mayNameBucket("https://files.example.com/reports")).toBe(true);
     expect(mayNameBucket("https://files.example.com/")).toBe(false);
@@ -42,5 +42,5 @@ describe("a store of files", () => {
     expect(typedRegion("mx-central-1")?.id).toBe("mx-central-1");
     expect(typedRegion("Mexico")).toBeNull();
   });
-  it("has buckets in small letters", () => expect(wrongPrefix("Reports")).toMatch(/small letters/));
+  it("has buckets in lowercase letters", () => expect(wrongPrefix("Reports")).toMatch(/lowercase letters/));
 });

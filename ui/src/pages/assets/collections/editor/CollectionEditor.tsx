@@ -59,8 +59,8 @@ function ViewOnly({ page, crumbs, onOpen }: { page: CollectionPageAnswer; crumbs
   return (
     <DetailPage crumbs={crumbs} name="Edit collection" word="collection">
       <div className="rounded-lg border bg-card px-5 pb-5">
-        <Say icon={LockKeyhole} title="You can view this collection, but not edit it" actions={<Button type="button" variant="outline" onClick={onOpen}>Open the collection</Button>}>
-          Ask to be made an editor.
+        <Say icon={LockKeyhole} title="You have view-only access to this collection" actions={<Button type="button" variant="outline" onClick={onOpen}>Open collection</Button>}>
+          Request edit access
         </Say>
         <AskForAccess target={{ type: "collection", id: page.id }} />
       </div>
@@ -123,13 +123,13 @@ function Editing({ page, placed, crumbs, path, onNavigate, onAgain }: { page: Co
       name="Edit collection"
       word="collection"
       line={<p>{reach ? `${reach} can open this collection. They see your changes after you save.` : page.mine ? "Only you can open this collection." : "Only the owner can open this collection."}</p>}
-      actions={page.can_manage && <ActionMenu label="More for this collection" destructive={[{ id: "trash", label: "Move to Trash…", icon: Trash2, onSelect: () => setTrashing(true) }]} />}
+      actions={page.can_manage && <ActionMenu label="More actions" destructive={[{ id: "trash", label: "Move to Trash…", icon: Trash2, onSelect: () => setTrashing(true) }]} />}
     >
       <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 [&_[data-focus]]:scroll-mb-40">
-        <TextField label="Name" required max={MOST.name} missing="Type a name." value={draft.name} onChange={(name) => set({ name })} />
+        <TextField label="Name" required max={MOST.name} missing="Enter a name." value={draft.name} onChange={(name) => set({ name })} />
         <TextPart label="Introduction" noun="introduction" value={draft.description} max={MOST.introduction} onChange={(description) => set({ description })} onSave={send} />
         <SizeChoice value={draft.size} onChange={(size) => set({ size })} />
-        {draft.sections.length === 0 && <div className="rounded-lg border bg-card px-5"><Say icon={FolderOpen} title="No sections yet">A section holds assets in the order you choose.</Say></div>}
+        {draft.sections.length === 0 && <div className="rounded-lg border bg-card px-5"><Say icon={FolderOpen} title="No sections yet">Add a section to arrange assets in the order you want.</Say></div>}
         <EditorSections draft={draft} onDraft={setDraft} reach={reach} onLook={setLook} onSave={send} />
         <SaveBar editing={editing} onAgain={onAgain} />
       </div>
@@ -148,7 +148,7 @@ function Editing({ page, placed, crumbs, path, onNavigate, onAgain }: { page: Co
         <ToTrash
           items={[{ id: page.id, name: base.name, assets: base.items.length, mine: page.mine, owner_email: page.owner_email, shared: { people: page.who.people.length - 1, personas: page.who.personas.length, signed_in: page.who.everyone, link: page.who.link } }]}
           admin={page.can_manage}
-          also={changed ? "Your changes on this page are not saved and will be lost." : undefined}
+          also={changed ? "Your unsaved changes will be lost." : undefined}
           onClose={() => setTrashing(false)}
           onDone={() => { release(); onNavigate(path); }}
         />
@@ -160,21 +160,21 @@ function Editing({ page, placed, crumbs, path, onNavigate, onAgain }: { page: Co
 /** What became of the last save, where it is not simply done. */
 function Trouble({ editing: { save }, onAgain }: { editing: Drafting; onAgain: () => Promise<void> }) {
   const clash = changedSince(save.error);
-  const by = useName(clash?.by) || clash?.by || "Somebody";
+  const by = useName(clash?.by) || clash?.by || "Someone";
   if (!save.error || save.isPending) return null;
-  if (!clash) return <Note tone="error" title="The changes were not saved.">{save.error.message} They are still on this page.</Note>;
+  if (!clash) return <Note tone="error" title="Your changes could not be saved.">{save.error.message} They are kept on this page.</Note>;
   return (
     <Note tone="warn" title={`${by} saved this collection ${clash.at ? sayWhen(new Date(clash.at)) : "in the meantime"}.`}>
-      Your changes are still on this page. “Save my version” replaces that version.
-      <div><Button type="button" variant="link" className="px-0" onClick={() => void onAgain()}>Drop my changes and show the version of {by}</Button></div>
+      Your changes are kept on this page. “Save my version” overwrites that version.
+      <div><Button type="button" variant="link" className="px-0" onClick={() => void onAgain()}>Discard my changes and show the version by {by}</Button></div>
     </Note>
   );
 }
 
 function sayState({ long, changed, saved, nameless }: Drafting): string {
-  if (nameless) return "Type a name to save.";
+  if (nameless) return "Enter a name to save.";
   if (long) return `${long} is too long. Shorten the text to save.`;
-  if (changed) return "Not saved yet";
+  if (changed) return "Unsaved changes";
   return saved ? "Saved" : "No changes";
 }
 
@@ -185,7 +185,7 @@ function SaveBar({ editing, onAgain }: { editing: Drafting; onAgain: () => Promi
     <div data-slot="save-bar" className="sticky -bottom-3 z-10 -mx-1 grid gap-2 border-t bg-background px-1 py-3 sm:-bottom-6">
       <Trouble editing={editing} onAgain={onAgain} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" busy={save.isPending && "Saving…"} reason={still || (nameless && "Type a name first.") || (long && "A text is too long.")} onClick={send}>{changedSince(save.error) ? "Save my version" : "Save"}</Button>
+        <Button type="button" busy={save.isPending && "Saving…"} reason={still || (nameless && "Enter a name first.") || (long && "One of the texts is too long.")} onClick={send}>{changedSince(save.error) ? "Save my version" : "Save"}</Button>
         <Button type="button" variant="outline" disabled={save.isPending} reason={still} onClick={changedSince(save.error) ? () => void onAgain() : discard}>Discard changes</Button>
         <span role="status" className="text-muted-foreground">{sayState(editing)}</span>
       </div>

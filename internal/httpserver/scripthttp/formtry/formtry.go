@@ -205,7 +205,7 @@ func (a *api) try(w http.ResponseWriter, r *http.Request) {
 func cannot(spec epform.Spec) string {
 	for _, f := range spec.Fields {
 		if f.Type == epform.TypeFile && f.Required {
-			return "This form asks for a file. Open the preview of the form to try it with one."
+			return "This form requires a file. Open the preview of the form to test it with a file."
 		}
 	}
 	return ""
@@ -232,7 +232,7 @@ func (a *api) start(w http.ResponseWriter, r *http.Request) (*attempt, tryReques
 		httpjson.WriteError(w, http.StatusBadRequest, script.RefuseDraftRun(sc).Error())
 		return nil, in, false
 	case !epform.DefinesSource(source):
-		httpjson.WriteError(w, http.StatusBadRequest, "This code is not a form, or it has a mistake. Press “Check” to see it.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The code is not a form or contains an error. Select “Check” for details.")
 		return nil, in, false
 	}
 	if detail := scriptlint.DraftRefusal(source, a.Destinations); detail != "" {
@@ -253,7 +253,7 @@ type attempt struct {
 
 func (*attempt) refuse(w http.ResponseWriter, err error) {
 	if errors.Is(err, scriptdraft.ErrBusy) {
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "Too many tries are running at the moment. Wait a moment and try again.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "Too many tests are running. Try again in a moment.")
 		return
 	}
 	httpjson.WriteError(w, http.StatusBadRequest, err.Error())

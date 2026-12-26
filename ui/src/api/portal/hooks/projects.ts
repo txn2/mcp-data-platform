@@ -167,8 +167,8 @@ export interface SubProject {
 
 /** A linked item labelled with the project it is linked to. */
 export interface ProjectWorkItem extends ProjectItem {
-  project: string;
-  project_name: string;
+  project?: string;
+  project_name?: string;
 }
 
 export interface ProjectView extends Project {

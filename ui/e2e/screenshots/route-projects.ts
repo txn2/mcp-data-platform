@@ -28,7 +28,7 @@ export const projectRoutes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       await page.getByRole("button", { name: "Add", exact: true }).first().click();
-      await page.getByRole("menuitem", { name: "Something that exists…" }).click();
+      await page.getByRole("menuitem", { name: "Existing item…" }).click();
       await page.getByRole("dialog", { name: "Add to this project" }).waitFor();
     },
   },

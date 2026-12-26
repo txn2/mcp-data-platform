@@ -26,13 +26,13 @@ export function ThingPage(props: ThingProps) {
   if ((error as { status?: number }).status !== 404) return <Unread what="The work item" onRetry={() => { if (!isFetching) void refetch(); }} />;
   return (
     <Card className="px-5 py-0">
-      <Say icon={Search} title="There is no work item with this number" actions={<Button type="button" onClick={() => onNavigate(toProject(project.id, "/work"))}>Go to Work</Button>}>It was deleted, or the number is not right. Look for it by a word from its title.</Say>
+      <Say icon={Search} title="Work item not found" actions={<Button type="button" onClick={() => onNavigate(toProject(project.id, "/work"))}>Go to Work</Button>}>It was deleted, or the number is incorrect.</Say>
     </Card>
   );
 }
 
 const Reading = () => <Card className="px-4 py-1"><Loading label="Loading the work item" /></Card>;
-const Unread = ({ what, onRetry }: { what: string; onRetry: () => void }) => <Card className="px-5 py-0"><NotLoaded what={what} still="Nothing has changed." onRetry={onRetry} /></Card>;
+const Unread = ({ what, onRetry }: { what: string; onRetry: () => void }) => <Card className="px-5 py-0"><NotLoaded what={what} onRetry={onRetry} /></Card>;
 
 type Of<T> = Pick<PartProps, "may" | "onNavigate"> & T;
 

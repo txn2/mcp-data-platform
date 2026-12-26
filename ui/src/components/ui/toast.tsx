@@ -43,7 +43,7 @@ export function Toasts() {
           <span className="mr-1.5 min-w-0 flex-1 wrap-anywhere">{shown.text}</span>
           {shown.undo && <button type="button" className={PRESS} onClick={() => close(shown.undo)}>Undo</button>}
           {shown.open && <button type="button" className={PRESS} onClick={() => close(shown.open!.run)}>{shown.open.label ?? "Open"}</button>}
-          <button type="button" aria-label="Close this message" className={cn(PRESS, "px-0")} onClick={() => close()}><X className="size-3.5" aria-hidden /></button>
+          <button type="button" aria-label="Close message" className={cn(PRESS, "px-0")} onClick={() => close()}><X className="size-3.5" aria-hidden /></button>
         </div>
       )}
     </div>

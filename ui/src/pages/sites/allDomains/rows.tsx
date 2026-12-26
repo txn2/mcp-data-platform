@@ -17,7 +17,7 @@ import { wordsOf, type Navigate } from "../words";
 import { columns } from "./columns";
 import { NOUNS, OPEN_WORDS, SETTINGS, sayRole, sayServes, whereOf } from "./words";
 
-const visit = (d: AnyDomain): Action[] => [{ id: "visit", label: "Open it in a new tab", icon: ExternalLink, onSelect: () => void window.open(`https://${d.hostname}`, "_blank", "noopener") }];
+const visit = (d: AnyDomain): Action[] => [{ id: "visit", label: "Open in new tab", icon: ExternalLink, onSelect: () => void window.open(`https://${d.hostname}`, "_blank", "noopener") }];
 
 export interface RowDoing {
   onNavigate: Navigate;
@@ -38,7 +38,7 @@ export function domainRow(d: AnyDomain, { onNavigate, onRemove, look, open }: Ro
       [
         ...(d.state?.works ? visit(d) : []),
         { id: "check", label: "Check again", icon: RefreshCw, onSelect: () => look(d.hostname) },
-        { id: "record", label: records.length > 1 ? "Copy the DNS records" : "Copy the DNS record", icon: Copy, reason: records.length ? undefined : "It is not in the settings yet", onSelect: () => copyText(records.map(sayRecord).join("\n"), "The record") },
+        { id: "record", label: records.length > 1 ? "Copy DNS records" : "Copy DNS record", icon: Copy, reason: records.length ? undefined : "Not set up in the settings yet", onSelect: () => copyText(records.map(sayRecord).join("\n"), "The record") },
       ],
       [{ id: "home", label: home.label, icon: home.icon, onSelect: () => onNavigate(home.to) }],
     ],
@@ -51,7 +51,7 @@ export function addressRow(d: AnyDomain, onNavigate: Navigate): ListRow {
   const home = whereOf(d, true);
   return {
     id: d.hostname, name: d.hostname, href: inBase(home.to), onOpen: () => onNavigate(home.to), line: [sayServes(d), sayRole(d)],
-    actions: [[...visit(d), { id: "copy", label: "Copy the address", icon: Copy, onSelect: () => copyText(d.hostname, "The address") }], [{ id: "home", label: home.label, icon: home.icon, onSelect: () => onNavigate(home.to) }]],
+    actions: [[...visit(d), { id: "copy", label: "Copy address", icon: Copy, onSelect: () => copyText(d.hostname, "The address") }], [{ id: "home", label: home.label, icon: home.icon, onSelect: () => onNavigate(home.to) }]],
   };
 }
 
@@ -66,8 +66,8 @@ export function wholeList(list: ReturnType<typeof useAnyDomains>, state: ListSta
   }, failed("The list could not be downloaded."));
   const reason = list.total === 0 ? "The list is empty" : undefined;
   return [[
-    { id: "names", label: list.total === 1 ? "Copy its name" : `Copy these ${sayCount(list.total)} names`, hint: "One on each line, for example for the rules of your network", icon: Copy, reason, onSelect: copyAll },
-    { id: "csv", label: `Download ${plural(list.total, ...NOUNS[addresses ? "addresses" : "all"])}`, hint: "All that match, not only this page", icon: Download, reason, onSelect: download },
-    { id: "settings", label: "Settings for sites", hint: "The DNS record and the addresses of this portal", icon: Settings, onSelect: () => onNavigate(SETTINGS) },
+    { id: "names", label: list.total === 1 ? "Copy name" : `Copy ${sayCount(list.total)} names`, hint: "One per line", icon: Copy, reason, onSelect: copyAll },
+    { id: "csv", label: `Download ${plural(list.total, ...NOUNS[addresses ? "addresses" : "all"])}`, hint: "All results, not only this page", icon: Download, reason, onSelect: download },
+    { id: "settings", label: "Site settings", hint: "DNS record and portal addresses", icon: Settings, onSelect: () => onNavigate(SETTINGS) },
   ]];
 }

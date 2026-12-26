@@ -45,10 +45,10 @@ export interface ConnectionTestResult {
 export interface ConnectionInstance {
   kind: string;
   name: string;
-  config: Record<string, unknown>;
-  description: string;
-  created_by: string;
-  updated_at: string;
+  config?: Record<string, unknown>;
+  description?: string;
+  created_by?: string;
+  updated_at?: string;
 }
 
 // ---------------------------------------------------------------------------

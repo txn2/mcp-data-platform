@@ -23,8 +23,8 @@ function Outcome({ event: { result, reason_name } }: { event: EventRow }) {
   const Icon = failed ? TriangleAlert : Clock;
   return (
     <span className="block wrap-anywhere">
-      <span className={failed ? "font-medium text-destructive" : "font-medium"}><Icon aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />{failed ? "Failed" : "Waited"}</span>{" "}
-      {failed ? (reason_name ?? "The record does not say why.") : "for an approval"}
+      <span className={failed ? "font-medium text-destructive" : "font-medium"}><Icon aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />{failed ? "Failed" : "Waiting"}</span>{" "}
+      {failed ? (reason_name ?? "No error message was recorded.") : "for approval"}
     </span>
   );
 }
@@ -34,7 +34,7 @@ function Row({ event: e, who, href, onOpen }: { event: EventRow; who: string; hr
     <li className="border-t first:border-t-0">
       <a href={href} onClick={openHere(onOpen)} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 rounded-md px-1 py-2 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-13">
         <span className="min-w-0">
-          <span className="line-clamp-2 font-medium text-link wrap-anywhere">{e.purpose || "No purpose was given"}</span>
+          <span className="line-clamp-2 font-medium text-link wrap-anywhere">{e.purpose || "No purpose given"}</span>
           <Outcome event={e} />
           <span className="block truncate text-muted-foreground">{who}</span>
         </span>
@@ -62,16 +62,16 @@ export function RecentCalls({ tool, at, period, calls, failed, currentPath, onNa
   const [, , open] = useListAddress(currentPath, onNavigate);
   const list = useEvents(state, { perPage: NEWEST, grows: false });
   const one = useEvent({ state, open, list });
-  const who = (person: string) => (person.includes("@") ? list.nameOf(person) : formatUser(person) || "Not known");
+  const who = (person: string) => (person.includes("@") ? list.nameOf(person) : formatUser(person) || "Unknown");
   const shown = list.rows.length;
   return (
-    <Part title="Recent calls" sub={shown > 1 ? `The newest ${sayCount(shown)}, ${mid(period)}` : `Newest first, ${mid(period)}`} loading={list.load === "loading"} failed={list.load === "failed"} onRetry={list.onAgain}>
+    <Part title="Recent calls" sub={shown > 1 ? `Latest ${sayCount(shown)}, ${mid(period)}` : `Newest first, ${mid(period)}`} loading={list.load === "loading"} failed={list.load === "failed"} onRetry={list.onAgain}>
       {calls === 0 ? <p className="text-muted-foreground">{NO_CALLS}</p> : (
         <>
-          <ShowAs label="Which calls" value={of} onChange={setOf} options={[{ value: "all", label: "All" }, { value: "failed", label: `${sayCount(failed)} failed` }]} />
-          {shown === 0 && <p className="text-muted-foreground">No call failed in this time.</p>}
+          <ShowAs label="Filter calls" value={of} onChange={setOf} options={[{ value: "all", label: "All" }, { value: "failed", label: `${sayCount(failed)} failed` }]} />
+          {shown === 0 && <p className="text-muted-foreground">No failed calls in this period.</p>}
           <ul aria-label={plural(shown, "call")}>{list.rows.map((e) => <Row key={e.id} event={e} who={who(e.person)} href={open.href(e.id)} onOpen={() => open.onOpen(e.id)} />)}</ul>
-          <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => onNavigate(allPath(only && { st: "failed" }))}>{only ? "All failed calls of this tool" : "All calls of this tool"}</Button>
+          <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => onNavigate(allPath(only && { st: "failed" }))}>{only ? "View all failed calls" : "View all calls"}</Button>
         </>
       )}
       {open.id && <EventSheet {...one} onNavigate={onNavigate} />}

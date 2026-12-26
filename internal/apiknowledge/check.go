@@ -70,7 +70,7 @@ func (c Checker) Check(ctx context.Context, a *Archive) ([]Finding, error) {
 	for _, f := range found {
 		key, field, _ := strings.Cut(f.Field, "\x00")
 		if _, ok := held[key]; !ok {
-			held[key] = fmt.Sprintf("It holds what looks like %s, in the %s. The vendor has to take it out.", f.Kind, places[field])
+			held[key] = fmt.Sprintf("It appears to contain %s in the %s. The provider must remove it.", f.Kind, places[field])
 		}
 	}
 	return findings(held), nil
@@ -81,9 +81,9 @@ var places = map[string]string{"title": "title", "summary": "short text", "body"
 
 func unknownTools(names []string) string {
 	if len(names) == 1 {
-		return "It names a tool that this portal does not have: " + names[0] + "."
+		return "It refers to a tool that does not exist here: " + names[0] + "."
 	}
-	return "It names tools that this portal does not have: " + strings.Join(names, ", ") + "."
+	return "It refers to tools that do not exist here: " + strings.Join(names, ", ") + "."
 }
 
 func clean(a *Archive) {

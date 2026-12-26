@@ -127,17 +127,17 @@ func stagesOf(req sitecapture.Request) []stage {
 	switch n := len(req.Look.Steps); n {
 	case 0:
 	case 1:
-		out = append(out, stage{headless.StageSteps, "Doing 1 step"})
+		out = append(out, stage{headless.StageSteps, "Running 1 step"})
 	default:
-		out = append(out, stage{headless.StageSteps, fmt.Sprintf("Doing %d steps", n)})
+		out = append(out, stage{headless.StageSteps, fmt.Sprintf("Running %d steps", n)})
 	}
-	name := "Taking the picture"
+	name := "Taking the screenshot"
 	if n := len(req.Sizes); n > 1 {
-		name = fmt.Sprintf("Taking %d pictures", n)
+		name = fmt.Sprintf("Taking %d screenshots", n)
 	}
 	out = append(out, stage{headless.StagePicture, name})
 	if req.Look.Accessibility {
-		out = append(out, stage{headless.StageAccessibility, "Looking for accessibility problems"})
+		out = append(out, stage{headless.StageAccessibility, "Checking accessibility"})
 	}
 	return out
 }
@@ -208,7 +208,7 @@ var errNone = &NotFoundError{}
 type NotFoundError struct{}
 
 func (*NotFoundError) Error() string {
-	return "There is no such picture. A picture is deleted after 7 days."
+	return "Screenshot not found. Screenshots are deleted after 7 days."
 }
 
 const mine = `site_id = $1 AND created_by = $2 AND environment = ANY($3) AND created_at > NOW() - make_interval(days => $4)`

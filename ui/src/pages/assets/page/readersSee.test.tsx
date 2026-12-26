@@ -56,8 +56,8 @@ describe("Show a version to readers", () => {
     fireEvent.click(button);
 
     const note = await screen.findByRole("alert");
-    expect(note.textContent).toContain(`Nothing was changed. There is a version ${looked + 1} now, and you looked at version ${looked}.`);
-    expect(note.textContent).toContain("Readers still see version 1.");
+    expect(note.textContent).toContain(`Nothing was changed, because version ${looked + 1} was saved in the meantime. You were viewing version ${looked}.`);
+    expect(note.textContent).toContain("Readers currently see version 1.");
     expect(asset.published_version).toBe(1);
     expect(sent()).toEqual([{ version: looked }]);
 
@@ -80,7 +80,7 @@ describe("Show a version to readers", () => {
     addVersion(asset, "two", { by: "marcus.johnson@example.com" });
     fails = true;
     fireEvent.click(button);
-    const look = await screen.findByRole("button", { name: `Show me version ${looked + 1}` });
+    const look = await screen.findByRole("button", { name: `View version ${looked + 1}` });
     expect(screen.queryByRole("button", { name: /to readers/ })).toBeNull();
     fails = false;
     fireEvent.click(look);

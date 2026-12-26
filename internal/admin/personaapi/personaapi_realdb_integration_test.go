@@ -160,7 +160,7 @@ func TestTheListCountsWhoReallyHasAPersona_RealDB(t *testing.T) {
 	assert.Zero(t, by["engineer"].Use.Tools, "a tool without a connection for it cannot be used")
 	assert.Equal(t, "It is set in the configuration file", by["finance"].NotDeletable)
 	assert.Nil(t, by["finance"].ChangedAt)
-	assert.Equal(t, "Every portal needs it", by["admin"].NotDeletable)
+	assert.Equal(t, "This persona is required", by["admin"].NotDeletable)
 	assert.Equal(t, boss, by["analyst"].ChangedBy)
 	assert.Equal(t, "engineer", got.Personas[0].Name, "the most people first")
 
@@ -246,7 +246,7 @@ func TestNoChangeOfAPersonaTakesTheLastAdministratorAway_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	for _, c := range []struct{ name, body, says string }{
 		{"admin", `{"roles":["nobody-has-it"]}`, "Keep a role that someone has"},
-		{"engineer", `{"order":{"after":""}}`, "Choose another place"},
+		{"engineer", `{"order":{"after":""}}`, "Choose another position"},
 	} {
 		var would personaapi.Effect
 		require.Equal(t, 200, s.call("POST", "/"+c.name+"/check", c.body, "", &would))
@@ -265,7 +265,7 @@ func TestNoChangeOfAPersonaTakesTheLastAdministratorAway_RealDB(t *testing.T) {
 	require.Equal(t, 200, s.call("PATCH", "/admin", `{"roles":[]}`, "", nil))
 	var m personaapi.Member
 	require.Equal(t, 200, s.call("GET", "/admin/members/cy@example.com", "", "", &m))
-	assert.Equal(t, "Nobody would be an administrator. Add another person to this persona first.", m.NotRemovable)
+	assert.Equal(t, "At least one administrator is required. Add another person to this persona first.", m.NotRemovable)
 	require.Equal(t, 409, s.call("DELETE", "/admin/members/cy@example.com", "", "", nil))
 }
 
@@ -376,7 +376,7 @@ func TestPeopleAreAddedAndRemovedByHand_RealDB(t *testing.T) {
 	assert.Equal(t, boss, ben.ByHand.By)
 	assert.Equal(t, []personaapi.Ref{{Name: "engineer", DisplayName: "Engineer"}}, ben.Instead)
 	require.Equal(t, 200, s.call("GET", "/analyst/members/cy@example.com", "", "", &ben))
-	assert.Contains(t, ben.NotRemovable, "The role analysts gives it")
+	assert.Contains(t, ben.NotRemovable, "The role analysts assigns this persona")
 
 	require.Equal(t, 200, s.call("DELETE", "/analyst/members/ben@example.com", "", "", &done))
 	assert.Equal(t, 1, done.Changed)
@@ -395,12 +395,12 @@ func TestANewPersonaStartsFromAnother_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"interns"}, made.Roles)
 	assert.Equal(t, 1, made.People)
 	for body, says := range map[string]string{
-		`{"name":"team","display_name":"T","for":"internal","roles":[]}`:                       "Another persona has this name.",
-		`{"name":"Team","display_name":"T","for":"internal","roles":[]}`:                       "Only small letters",
-		`{"name":"list","display_name":"T","for":"internal","roles":[]}`:                       "uses this short name itself",
-		`{"name":"t2","display_name":"","for":"internal","roles":[]}`:                          "Type a name.",
-		`{"name":"t2","display_name":"T","for":"","roles":[]}`:                                 "whom it is for",
-		`{"name":"t2","display_name":"T","for":"internal","roles":["platform-persona:admin"]}`: "A role has only",
+		`{"name":"team","display_name":"T","for":"internal","roles":[]}`:                       "A persona with this name already exists.",
+		`{"name":"Team","display_name":"T","for":"internal","roles":[]}`:                       "Use only lowercase letters",
+		`{"name":"list","display_name":"T","for":"internal","roles":[]}`:                       "This ID is reserved.",
+		`{"name":"t2","display_name":"","for":"internal","roles":[]}`:                          "Enter a name.",
+		`{"name":"t2","display_name":"T","for":"","roles":[]}`:                                 "who the persona is for",
+		`{"name":"t2","display_name":"T","for":"internal","roles":["platform-persona:admin"]}`: "Roles can contain",
 		`{"name":"t2","display_name":"T","for":"internal","from":"courier","roles":[]}`:        "external people",
 	} {
 		var said problem
@@ -417,8 +417,8 @@ func TestTheRulesAreLimited_RealDB(t *testing.T) {
 	long := strings.Repeat("a", 201)
 	for body, says := range map[string]string{
 		`{"rules":{"allow_tools":["` + long + `"]}}`:                                  "200 characters",
-		`{"rules":{"allow_tools":["a b"]}}`:                                           "no spaces",
-		`{"rules":{"allow_tools":["a[b"]}}`:                                           "is not a pattern",
+		`{"rules":{"allow_tools":["a b"]}}`:                                           "Patterns cannot contain spaces or commas.",
+		`{"rules":{"allow_tools":["a[b"]}}`:                                           "is not a valid pattern",
 		`{"instructions":{"mode":"add","text":"` + strings.Repeat("é", 17000) + `"}}`: "larger than 32 KB",
 		`{"instructions":{"mode":"x","text":"a"}}`:                                    "how the text is used",
 		`{"order":{"after":"gone"}}`:                                                  "Choose a persona.",

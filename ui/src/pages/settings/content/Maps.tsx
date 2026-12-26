@@ -57,13 +57,13 @@ const PLAN: SectionPlan<Settings, Form, object> = {
   path: "/settings/maps",
   fields: [
     { id: "enabled", label: "Show streets on maps", noUsual: true },
-    { id: "max_zoom", label: "Detail", say: (z: string) => `${z}, ${sayDetail(Number(z))}` },
-    { id: "allowed_origins", label: "Other websites that may show these maps", say: (all: string[]) => all.join(", ") || "none" },
-    { id: "kept", label: "Kept in", from: "s3_connection", noUsual: true, say: (k: Form["kept"]) => (k === "own" ? "the storage of this portal" : "another storage connection") },
+    { id: "max_zoom", label: "Level of detail", say: (z: string) => `${z}, ${sayDetail(Number(z))}` },
+    { id: "allowed_origins", label: "Allowed websites", say: (all: string[]) => all.join(", ") || "none" },
+    { id: "kept", label: "Store map files in", from: "s3_connection", noUsual: true, say: (k: Form["kept"]) => (k === "own" ? "this portal’s storage" : "another storage connection") },
     { id: "s3_connection", label: "Storage connection", noUsual: true },
-    { id: "bucket", label: "Bucket", noUsual: true, say: (b: string) => b || "the usual one" },
-    { id: "source", label: "Map data", from: "source_url", noUsual: true, say: (k: Form["source"]) => (k === "own" ? "a file that you host" : "the newest public map") },
-    { id: "source_url", label: "Address of the file", noUsual: true },
+    { id: "bucket", label: "Bucket", noUsual: true, say: (b: string) => b || "the default bucket" },
+    { id: "source", label: "Map source", from: "source_url", noUsual: true, say: (k: Form["source"]) => (k === "own" ? "your own file" : "the latest public map") },
+    { id: "source_url", label: "File URL", noUsual: true },
   ],
   read: ({ settings, ...flat }) => {
     const v = { ...settings, ...flat };
@@ -92,21 +92,21 @@ const PLAN: SectionPlan<Settings, Form, object> = {
 function risksOf(was: Form | undefined, now: Form | undefined, regions: MapRegion[]): Risk[] {
   const risks: Risk[] = [];
   if (!was || !now) return risks;
-  if (was.enabled && !now.enabled) risks.push({ title: "Turn off the streets?", text: `Maps in assets have no streets behind them until it is on again.${regions.length ? ` ${regions.length === 1 ? "The region stays" : `The ${plural(regions.length, "region")} stay`}.` : ""}`, act: "Turn it off" });
-  if (regions.length > 0 && placeOf(was) !== placeOf(now)) risks.push({ title: "Keep the files somewhere else?", text: "New regions go to the new place. The ones you have stay where they are, and go on working, until you refresh them.", act: "Change it" });
+  if (was.enabled && !now.enabled) risks.push({ title: "Turn off streets on maps?", text: `Maps in assets show no streets until you turn this on again.${regions.length ? ` ${regions.length === 1 ? "The region is kept" : `The ${plural(regions.length, "region")} are kept`}.` : ""}`, act: "Turn off" });
+  if (regions.length > 0 && placeOf(was) !== placeOf(now)) risks.push({ title: "Change where map files are stored?", text: "New regions are stored in the new location. Existing regions stay where they are and keep working until you refresh them.", act: "Change" });
   return risks;
 }
 
 function sayOff(regions: MapRegion[]): string {
   if (regions.length === 0) return "";
-  const fetching = regions.filter((r) => r.state === "fetching").map((r) => `${r.name} is still fetched to its end. `);
-  return `${plural(regions.length, "region")} ${regions.length === 1 ? "is" : "are"} kept. ${fetching.join("")}${fetching.length ? "No other region is fetched." : "No region is fetched."}`;
+  const fetching = regions.filter((r) => r.state === "fetching").map((r) => `${r.name} is still being downloaded and will finish. `);
+  return `${plural(regions.length, "region")} ${regions.length === 1 ? "is" : "are"} kept. ${fetching.join("")}${fetching.length ? "No other regions are downloaded." : "No regions are downloaded."}`;
 }
 
 /** Off, and nobody is turning it on. */
 const isOff = ({ was, form }: { was?: Form; form?: Form }) => was?.enabled === false && form?.enabled === false;
 
-const sayTrouble = (on: boolean | undefined, trouble: string | undefined) => on && trouble && <><b>{trouble}.</b> The reason is beside {/^(One|1) /.test(trouble) ? "it" : "each of them"}.</>;
+const sayTrouble = (on: boolean | undefined, trouble: string | undefined) => on && trouble && <><b>{trouble}.</b> See the reason next to {/^(One|1) /.test(trouble) ? "it" : "each region"}.</>;
 
 export function Maps() {
   const s = useSection(PLAN);
@@ -117,7 +117,7 @@ export function Maps() {
     <Section
       of={{ ...s, section: { ...s.section, risks: risksOf(was, now, regions) } }}
       title="Maps"
-      about="The streets behind the maps in assets. Every region is a copy that this portal keeps, so a map asks no other website."
+      about="Street maps shown in assets. Each region is stored in this portal, so maps do not load anything from other websites."
       trouble={sayTrouble(was?.enabled, s.view?.attention)}
       note={!still && isOff(s) && <><b>Streets are turned off.</b> {sayOff(regions)}</>}
     >
@@ -126,15 +126,15 @@ export function Maps() {
           <Regions regions={regions} presets={presets} on={was?.enabled === true} still={still} />
           <SettingsGroup title="Settings for all regions">
             <Setting {...s.setting("enabled")} wide>
-              <SwitchField {...s.on("enabled")} help="When this is off, maps in assets have no streets behind them. Nothing is deleted." />
+              <SwitchField {...s.on("enabled")} help="When this is off, maps in assets show no streets. Your regions are kept." />
             </Setting>
             <Setting {...s.setting("max_zoom")} wide>
-              <ListField {...s.on("max_zoom")} required options={ZOOMS} help="Each step makes a region about twice as large. People can zoom in further than this, without new details." />
+              <ListField {...s.on("max_zoom")} required options={ZOOMS} help="Each level roughly doubles the size of a region. People can zoom in further, but no more detail appears." />
               <DetailPicture zoom={Number(form.max_zoom)} />
-              {form.max_zoom !== was?.max_zoom && <p className="text-xs text-muted-foreground">Regions that you have keep their detail until you refresh them.</p>}
+              {form.max_zoom !== was?.max_zoom && <p className="text-xs text-muted-foreground">Existing regions keep their level of detail until you refresh them.</p>}
             </Setting>
             <Setting {...s.setting("allowed_origins")} wide>
-              <Texts {...s.on("allowed_origins")} one="website" max={50} placeholder="www.example.com" check={siteProblem} fix={bareHost} help="Your own sites and this portal always may. An address such as *.example.com allows every subdomain, and not example.com itself." />
+              <Texts {...s.on("allowed_origins")} one="website" max={50} placeholder="www.example.com" check={siteProblem} fix={bareHost} help="Other websites that can show these maps. Your own sites and this portal are always allowed. Use *.example.com to allow every subdomain (example.com itself is not included)." />
             </Setting>
           </SettingsGroup>
           <Files s={s} form={form} resolved={settings?.resolved_bucket} />
@@ -145,36 +145,36 @@ export function Maps() {
 }
 
 function fileProblem(text: string): string {
-  if (!/^https?:\/\/[^\s/]+\/\S+$/.test(text.trim())) return "It has to be a whole address, such as https://files.example.com/planet.pmtiles.";
-  return /\.pmtiles(\?|$)/.test(text.trim()) ? "" : "The file has to end in .pmtiles.";
+  if (!/^https?:\/\/[^\s/]+\/\S+$/.test(text.trim())) return "Enter a full address, such as https://files.example.com/planet.pmtiles.";
+  return /\.pmtiles(\?|$)/.test(text.trim()) ? "" : "The file name must end in .pmtiles.";
 }
 
 function Files({ s, form, resolved }: { s: SectionOf<Settings, Form>; form: Form; resolved?: string }) {
   const same = s.was !== undefined && placeOf(s.was) === placeOf(form);
   const bucket = (same && resolved) || form.bucket.trim();
   return (
-    <SettingsGroup title="Where the files are and where they come from">
+    <SettingsGroup title="Source and storage">
       <Setting {...s.setting("kept")} wide>
-        <RadioField beside {...s.on("kept")} onChange={(kept) => s.set({ kept, bucket: kept === s.was?.kept ? s.was.bucket : "" })} options={[{ value: "own", label: "The storage of this portal" }, { value: "other", label: "Another storage connection" }]} />
+        <RadioField beside {...s.on("kept")} onChange={(kept) => s.set({ kept, bucket: kept === s.was?.kept ? s.was.bucket : "" })} options={[{ value: "own", label: "This portal’s storage" }, { value: "other", label: "Another storage connection" }]} />
       </Setting>
       {form.kept === "other" && (
         <Setting {...s.setting("s3_connection")}>
-          <PickOneField {...s.on("s3_connection")} required missing="Choose the connection." source={STORAGE} known={knownConnection(form.s3_connection)} onChange={(s3_connection) => s.set({ s3_connection, bucket: "" })} />
+          <PickOneField {...s.on("s3_connection")} required missing="Choose a connection." source={STORAGE} known={knownConnection(form.s3_connection)} onChange={(s3_connection) => s.set({ s3_connection, bucket: "" })} />
         </Setting>
       )}
       <Setting {...s.setting("bucket")}><Bucket {...s.on("bucket")} connection={form.kept === "other" ? form.s3_connection : null} own={form.kept === "own"} /></Setting>
       <div className="col-span-full grid gap-0.5">
-        <span className="font-semibold">Your own map file</span>
+        <span className="font-semibold">Use your own map file</span>
         <span className="wrap-anywhere">
-          Put a file that ends in .pmtiles into the folder <code className="font-mono text-code">{FOLDER}</code> of the bucket {bucket && <b>{bucket}</b>}{!bucket && "above"}. It becomes a region with the name of the file. This also works without internet.
+          Upload a .pmtiles file to the folder <code className="font-mono text-code">{FOLDER}</code> in the bucket {bucket && <b>{bucket}</b>}{!bucket && "above"}. It appears as a region with the name of the file. This works without internet access.
         </span>
       </div>
       <Setting {...s.setting("source")} wide>
         <RadioField
           beside
           {...s.on("source")}
-          options={[{ value: "newest", label: "The newest public map", help: "OpenStreetMap, made new every day." }, { value: "own", label: "A file that you host", help: "For a network without internet, or your own map." }]}
-          under={{ own: <Setting {...s.setting("source_url")} wide><TextField {...s.on("source_url")} required missing="Type the address of the file." max={2000} example="https://files.example.com/planet.pmtiles" check={fileProblem} /></Setting> }}
+          options={[{ value: "newest", label: "Latest public map", help: "OpenStreetMap, updated daily." }, { value: "own", label: "Your own file", help: "For networks without internet access, or for your own map." }]}
+          under={{ own: <Setting {...s.setting("source_url")} wide><TextField {...s.on("source_url")} required missing="Enter the address of the file." max={2000} example="https://files.example.com/planet.pmtiles" check={fileProblem} /></Setting> }}
         />
       </Setting>
     </SettingsGroup>
@@ -184,15 +184,15 @@ function Files({ s, form, resolved }: { s: SectionOf<Settings, Form>; form: Form
 /** The buckets of the connection by name. Where it does not list them, the name is typed. */
 function Bucket({ connection, own, ...field }: { label: string; value: string; onChange: (value: string) => void; connection: string | null; own: boolean }) {
   const buckets = useBuckets(connection);
-  if (own) return <TextField {...field} max={63} help="Leave it empty for the bucket of the portal’s own files." />;
-  if (!connection) return <TextField {...field} required reason="Choose the connection first" />;
-  if (buckets.isError) return <TextField {...field} required missing="Type the name of the bucket." max={63} help="This connection does not say which buckets it has. Type the name." />;
+  if (own) return <TextField {...field} max={63} help="Leave empty to use this portal’s default bucket." />;
+  if (!connection) return <TextField {...field} required reason="Choose a connection first" />;
+  if (buckets.isError) return <TextField {...field} required missing="Enter a bucket name." max={63} help="This connection does not list its buckets. Enter the name." />;
   return (
     <PickOneField
       {...field}
       required
-      missing="Choose the bucket."
-      source={{ word: ["bucket", "buckets"], placeholder: "Search the buckets", items: buckets.data?.buckets.map((b) => ({ id: b, name: b })), loading: buckets.isPending }}
+      missing="Choose a bucket."
+      source={{ word: ["bucket", "buckets"], placeholder: "Search buckets", items: buckets.data?.buckets.map((b) => ({ id: b, name: b })), loading: buckets.isPending }}
       known={field.value ? [{ id: field.value, name: field.value }] : []}
       value={field.value || null}
       onChange={(b) => field.onChange(b ?? "")}

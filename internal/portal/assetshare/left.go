@@ -26,11 +26,11 @@ type Removed struct {
 func (r Removed) Sentence() string {
 	switch {
 	case r.Unchecked:
-		return "Whether they can still open it could not be checked."
+		return "Their remaining access could not be checked."
 	case len(r.StillOpens) > 0:
-		return "They can still open it: " + strings.Join(r.StillOpens, "; ") + "."
+		return "They still have access: " + strings.Join(r.StillOpens, "; ") + "."
 	}
-	return "They can no longer open it."
+	return "They no longer have access."
 }
 
 // collectionGrants lists the collections whose share opens an asset to a
@@ -99,9 +99,9 @@ func (r *Removed) ownCollection(ctx context.Context, s *Service, id string, pers
 	case err != nil || coll == nil:
 		r.Unchecked = true
 	case coll.OwnerID != "" && coll.OwnerID == person.UserID:
-		r.add("they own it")
+		r.add("they are the owner")
 	case s.cfg.Access.CanViewCollection(ctx, coll, person):
-		r.add("they have access another way")
+		r.add("they have access in another way")
 	}
 }
 
@@ -133,9 +133,9 @@ func (r *Removed) lastLook(ctx context.Context, s *Service, assetID string, pers
 	}
 	switch {
 	case access.OwnsAsset(asset, person):
-		r.add("they own it")
+		r.add("they are the owner")
 	case s.cfg.Access.CanViewAsset(ctx, assetID, asset, person):
-		r.add("they have access another way")
+		r.add("they have access in another way")
 	}
 }
 
@@ -144,9 +144,9 @@ func (r *Removed) lastLook(ctx context.Context, s *Service, assetID string, pers
 func way(revoked, live portaldomain.Share, persona string) string {
 	switch {
 	case !named(live):
-		return "anyone with its link can"
+		return "it is available to anyone with the link"
 	case sameRecipient(live, revoked):
-		return "another share with them is still on"
+		return "it is also shared with them separately"
 	case live.SharedWithPersona != "" && personaname.Holds(persona, live.SharedWithPersona):
 		return fmt.Sprintf("the %s group has access", live.SharedWithPersona)
 	}
@@ -191,5 +191,5 @@ func (s *Service) collection(ctx context.Context, id string, by *access.User) st
 			return fmt.Sprintf("the collection %q is shared with them", c.Name)
 		}
 	}
-	return "through a collection"
+	return "it is in a collection shared with them"
 }

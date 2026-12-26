@@ -8,8 +8,8 @@ import { plural } from "@/lib/values";
 // What the pages about assets call things.
 
 export const STATUS: Record<AssetStatusValue | "none", { word: string; help: string }> = {
-  draft: { word: "Draft", help: "Not finished yet" },
-  published: { word: "Published", help: "Finished and ready to use" },
+  draft: { word: "Draft", help: "Not finished" },
+  published: { word: "Published", help: "Ready to use" },
   deprecated: { word: "Outdated", help: "Replaced by something newer" },
   none: { word: "No status", help: "No status is set" },
 };
@@ -22,19 +22,19 @@ export const kindWord = (label: string): string => label.replace(/ \([^)]*\)$/, 
 /** The kinds of the server, by what a filter calls them. */
 export const KIND_WORD: Record<string, string> = {
   web: "Web page", app: "Interactive page", csv: "Table", book: "Excel workbook", parquet: "Data file", ndjson: "Records", doc: "Text page",
-  pdf: "PDF", word: "Word document", slides: "Presentation", svg: "Drawing", picture: "Picture", chart: "Chart", diagram: "Diagram",
+  pdf: "PDF", word: "Word document", slides: "Presentation", svg: "Image (SVG)", picture: "Image", chart: "Chart", diagram: "Diagram",
   board: "Whiteboard", motion: "Animation", video: "Video", audio: "Audio", json: "JSON", text: "Plain text", code: "Code", other: "Other file",
 };
 
 export const KIND_HELP: Record<string, string> = {
-  web: "A report or dashboard, for example",
-  app: "A page with buttons, filters or other controls",
-  csv: "Rows and columns, CSV",
-  doc: "Text with headings",
-  parquet: "A large table, Parquet",
-  ndjson: "One record per line, NDJSON",
-  svg: "Drawn with lines, SVG",
-  slides: "PowerPoint or OpenDocument slides",
+  web: "Such as a report or dashboard",
+  app: "With buttons, filters or other controls",
+  csv: "CSV",
+  doc: "Markdown",
+  parquet: "Parquet",
+  ndjson: "NDJSON",
+  svg: "SVG",
+  slides: "PowerPoint or OpenDocument",
 };
 
 const may = { viewer: "You can view", editor: "You can edit", owner: "Only you" };
@@ -62,8 +62,8 @@ export function whoOpens(row: { mine: boolean; permission: "owner" | SharePermis
 export function Signs({ asset }: { asset: Pick<AssetRow, "verification" | "incomplete"> }) {
   return (
     <>
-      {asset.verification && <Hint text={asset.verification.changed_since_verified ? "Verified, and changed since" : "Verified: someone checked it"}><span role="img" aria-label="Verified" className="inline-flex shrink-0"><BadgeCheck aria-hidden className="size-3.5 text-ok" /></span></Hint>}
-      {asset.incomplete && <Hint text="Not complete: it was cut at the limit for exports"><span role="img" aria-label="Not complete" className="inline-flex shrink-0"><TriangleAlert aria-hidden className="size-3.5 text-warn" /></span></Hint>}
+      {asset.verification && <Hint text={asset.verification.changed_since_verified ? "Changed since verified" : "Verified"}><span role="img" aria-label="Verified" className="inline-flex shrink-0"><BadgeCheck aria-hidden className="size-3.5 text-ok" /></span></Hint>}
+      {asset.incomplete && <Hint text="Incomplete: the export limit was reached"><span role="img" aria-label="Incomplete" className="inline-flex shrink-0"><TriangleAlert aria-hidden className="size-3.5 text-warn" /></span></Hint>}
     </>
   );
 }

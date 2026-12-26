@@ -115,7 +115,7 @@ func TestShareCollectionWithSeveral(t *testing.T) {
 	assert.Equal(t, sharedCollectionID, applied[0]["collection_id"])
 	assert.Equal(t, []any{shares.shares[0].ID}, applied[0]["share_ids"])
 	assert.Equal(t, []any{}, applied[0]["still_opens"])
-	assert.Contains(t, out[fieldMessage], "can no longer open it")
+	assert.Contains(t, out[fieldMessage], "They no longer have access")
 	assert.True(t, shares.shares[0].Revoked)
 	assert.False(t, shares.shares[1].Revoked)
 
@@ -190,7 +190,7 @@ func TestRevokeFromSeveralAssets(t *testing.T) {
 	applied := list(t, out, "applied")
 	require.Len(t, applied, 2)
 	assert.Equal(t, []any{"s1", "s1b"}, applied[0]["share_ids"], "duplicates end together")
-	assert.Equal(t, []any{"anyone with its link can"}, applied[1]["still_opens"])
+	assert.Equal(t, []any{"it is available to anyone with the link"}, applied[1]["still_opens"])
 	skipped := list(t, out, "skipped")
 	require.Len(t, skipped, 3)
 	assert.Contains(t, skipped[0]["reason"], "not shared with lee@example.com directly")
@@ -291,7 +291,7 @@ func TestRevokeStopped(t *testing.T) {
 
 	msg := revokedFromMessage(revokeOutput{RevokedFrom: lee, Applied: []revokedItem{{Unchecked: true}}}, 1)
 	assert.Contains(t, msg, "1 of those could not be checked")
-	assert.Equal(t, assetshare.Removed{Unchecked: true}.Sentence(), "Whether they can still open it could not be checked.")
+	assert.Equal(t, assetshare.Removed{Unchecked: true}.Sentence(), "Their remaining access could not be checked.")
 }
 
 // What a share or a revoke over several items says counts what happened, and

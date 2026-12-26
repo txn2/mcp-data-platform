@@ -73,8 +73,8 @@ function answer(id: string, { answer: a, note, calls, until }: Omit<RequestAnswe
   if (!r || !sees(r)) return missing();
   const did = { approved: "approved", denied: "declined", withdrawn: "taken back", expired: "ended", pending: "" }[r.status];
   if (r.status !== "pending") return problem(409, `This request was already ${did}.`, { decided_status: r.status, decided_by: r.decided_by, decided_at: r.closed_at, note: r.request.decision_comment });
-  if (a === "approve" && r.words.blocked) return problem(422, "The connection was deleted since. There is nothing left to approve, so the request can only be declined.");
-  if (a === "decline" && !note?.trim()) return problem(422, "Say why, so that it can be done better next time.");
+  if (a === "approve" && r.words.blocked) return problem(422, "The connection has been deleted. There is nothing left to approve, so the request can only be declined.");
+  if (a === "decline" && !note?.trim()) return problem(422, "Enter a reason.");
   const status = { approve: "approved", decline: "denied", withdraw: "withdrawn" } as const;
   const request: ApprovalRequest = r.type === "call" && a === "approve"
     ? { ...r.request, calls_approved: calls ?? r.request.calls_asked, calls_used: 0, until: until ?? waits(DAY).toISOString() }

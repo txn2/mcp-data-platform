@@ -61,7 +61,7 @@ describe("AttributeFilter", () => {
     apply();
     expect(address()).toEqual(["client-project.billing-code:is:ACME-2041"]);
     // It stays open, for the next one.
-    expect(screen.getByRole("searchbox", { name: "Find an attribute" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search attributes" })).toBeInTheDocument();
     close();
     expect(await screen.findByRole("group", { name: "Attribute filters" })).toHaveTextContent("Billing code is ACME-2041");
     const button = screen.getByRole("button", { name: /^Attributes/ });
@@ -75,11 +75,11 @@ describe("AttributeFilter", () => {
   it("narrows the attributes offered as a name is typed", async () => {
     setUp();
     await openFilter();
-    type("Find an attribute", "phase");
+    type("Search attributes", "phase");
     expect(screen.getByRole("button", { name: "Phase" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Billing code" })).toBeNull();
-    type("Find an attribute", "nothing like it");
-    expect(screen.getByText("No attribute is called “nothing like it”")).toBeInTheDocument();
+    type("Search attributes", "nothing like it");
+    expect(screen.getByText("No attributes match “nothing like it”")).toBeInTheDocument();
   });
 
   it("takes several options, and a range of days", async () => {
@@ -155,7 +155,7 @@ describe("AttributeFilter", () => {
     await choose("Email");
     type("Value", "nobody@example.com");
     apply();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing you can open has this value.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No items have this value.");
     expect(address()).toEqual([]);
   });
 
@@ -183,7 +183,7 @@ describe("AttributeFilter", () => {
     }
     renderWithQuery(<Full />);
     await openFilter();
-    expect(await screen.findByText("10 are on already. Remove one to add another.")).toBeInTheDocument();
+    expect(await screen.findByText("10 are already in use. Remove one to add another.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Phase" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: /^Billing code/ })).not.toHaveAttribute("aria-disabled");
   });
@@ -192,14 +192,14 @@ describe("AttributeFilter", () => {
 describe("a filter the server refuses", () => {
   it("shows its message and what to do", () => {
     renderWithQuery(<FilterRefused error={new ApiError(400, '"x" is not an attribute you can filter by; manage_project command=attributes lists them')} nouns="sites" />);
-    expect(screen.getByText("This filter can't be used")).toBeInTheDocument();
+    expect(screen.getByText("This filter is not available")).toBeInTheDocument();
     expect(screen.getByText('"x" is not an attribute you can filter by')).toBeInTheDocument();
     expect(screen.getByText("Remove it to see your sites.")).toBeInTheDocument();
   });
 
   it("shows any other failure as it is", () => {
     renderWithQuery(<FilterRefused error={new ApiError(500, "the store is away")} nouns="sites" />);
-    expect(screen.queryByText("This filter can't be used")).toBeNull();
+    expect(screen.queryByText("Filter by attribute")).toBeNull();
     expect(screen.getByText("the store is away")).toBeInTheDocument();
   });
 });

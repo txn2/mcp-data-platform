@@ -124,7 +124,7 @@ export function useTrying(tool: ToolPage) {
     const before = { runs, shown };
     setRuns([]);
     setShown(null);
-    toast({ text: "The list is cleared", undo: () => { setRuns(before.runs); setShown(before.shown); } });
+    toast({ text: "The list was cleared", undo: () => { setRuns(before.runs); setShown(before.shown); } });
   };
 
   const one = runs.find((r) => r.id === shown);

@@ -5,17 +5,26 @@ import type { CodePlace, FlowGraph, FlowStep } from "@/api/automations/flow";
 // server gives places and the ways between them, in the order of the code.
 
 export type Item =
-  | { kind: "step"; id: string; step: FlowStep; no: number }
-  | { kind: "if"; id: string; text: string; line: number; yes: Item[]; no: Item[] }
+  | {
+      kind: "step";
+      id: string;
+      step: FlowStep;
+      no: number;
+      /** What its author wrote about it. */
+      caption: string;
+      /** What the same call makes besides, such as the table over a file. */
+      also: FlowStep[];
+    }
+  | { kind: "if"; id: string; text: string; caption: string; line: number; yes: Item[]; no: Item[] }
   | { kind: "loop" | "function"; id: string; text: string; caption: string; line: number; items: Item[] }
-  | { kind: "stop" | "return"; id: string; text: string; line: number }
+  | { kind: "stop" | "return"; id: string; text: string; caption: string; line: number }
   /** The rest of what is around it is left out. */
   | { kind: "leave"; id: string }
   /** One of several ways in which it can be started. */
   | { kind: "start"; id: string; text: string; items: Item[] };
 
 type Structure = NonNullable<FlowGraph["structure"]>;
-type StepItem = Extract<Item, { kind: "step" }>;
+export type StepItem = Extract<Item, { kind: "step" }>;
 
 class Builder {
   private no = 0;
@@ -33,15 +42,14 @@ class Builder {
 
   whole(): Item[] {
     const { nodes } = this.s;
-    const first = this.beside.filter((n) => n.role === "input").map((n) => this.step(n));
     const starts = nodes.flatMap((n, i) => (n.kind === "start" ? [i] : []));
-    if (starts.length < 2) return [...first, ...this.range(0, nodes.length, undefined)];
-    return [...first, ...starts.map((from, i): Item => ({ kind: "start", id: nodes[from]!.id, text: nodes[from]!.label ?? "", items: this.range(from, starts[i + 1] ?? nodes.length, undefined) }))];
+    if (starts.length < 2) return this.range(0, nodes.length, undefined);
+    return starts.map((from, i): Item => ({ kind: "start", id: nodes[from]!.id, text: nodes[from]!.label ?? "", items: this.range(from, starts[i + 1] ?? nodes.length, undefined) }));
   }
 
-  private step(step: FlowStep): StepItem {
+  private step(step: FlowStep, caption = ""): StepItem {
     this.no += 1;
-    return { kind: "step", id: step.id, step, no: this.no };
+    return { kind: "step", id: step.id, step, no: this.no, caption, also: this.beside.filter((n) => n.role !== "input" && n.line === step.line) };
   }
 
   /** The box around a place that stands directly in `box`. */
@@ -89,10 +97,9 @@ class Builder {
   }
 
   private simple(place: CodePlace): Item[] {
-    if (place.kind === "stop" || place.kind === "return") return [{ kind: place.kind, id: place.id, text: place.label ?? "", line: place.line ?? 0 }];
+    if (place.kind === "stop" || place.kind === "return") return [{ kind: place.kind, id: place.id, text: place.label ?? "", caption: place.caption ?? "", line: place.line ?? 0 }];
     const step = place.kind === "step" && this.steps.find((n) => n.id === place.step);
-    if (!step) return [];
-    return [step, ...this.beside.filter((n) => n.role !== "input" && n.line === step.line)].map((n) => this.step(n));
+    return step ? [this.step(step, place.caption)] : [];
   }
 
   /** Where one answer to a question leads, or undefined when that is outside of `box`. */
@@ -114,7 +121,7 @@ class Builder {
     const yes = this.way(place.id, "yes", box);
     const no = Math.min(this.way(place.id, "no", box) ?? to, to);
     const leave: Item = { kind: "leave", id: `${place.id}:leave` };
-    const item = (yesItems: Item[], noItems: Item[]) => out.push({ kind: "if", id: place.id, text: place.label ?? "", line: place.line ?? 0, yes: yesItems, no: noItems });
+    const item = (yesItems: Item[], noItems: Item[]) => out.push({ kind: "if", id: place.id, text: place.label ?? "", caption: place.caption ?? "", line: place.line ?? 0, yes: yesItems, no: noItems });
     if (yes !== at + 1) {
       // Nothing is done for "yes" but to go somewhere else.
       if (yes === undefined) {
@@ -136,7 +143,10 @@ class Builder {
   }
 }
 
-/** The steps of a version, or none when its code cannot be read. */
+/**
+ * The steps of a version, or none when its code cannot be read. What the last
+ * run saved is no step of its own: the steps that use it name it.
+ */
 export const treeOf = ({ structure, nodes }: Pick<FlowGraph, "structure" | "nodes">): Item[] => (structure ? new Builder(structure, nodes).whole() : []);
 
 /** Everything in it, from the first to the last. */
@@ -148,11 +158,3 @@ export function flat(items: Item[]): Item[] {
 }
 
 export const stepsIn = (items: Item[]): StepItem[] => flat(items).filter((x): x is StepItem => x.kind === "step");
-
-/** A function with more steps than this is closed until somebody opens it. */
-const MANY = 8;
-
-/** The functions that begin closed. What is around `open` is never closed. */
-export function closedAtFirst(items: Item[], open?: string): Set<string> {
-  return new Set(flat(items).filter((x) => x.kind === "function" && stepsIn(x.items).length > MANY && !flat(x.items).some((y) => y.id === open)).map((x) => x.id));
-}

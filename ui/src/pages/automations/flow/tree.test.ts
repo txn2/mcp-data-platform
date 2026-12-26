@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { findAutomation } from "@/mocks/data/automations/store";
 import { sourceOf } from "@/mocks/data/automations/code";
 import { graphOf } from "@/mocks/data/automations/graph";
-import { closedAtFirst, flat, stepsIn, treeOf, type Item } from "./tree";
+import { stepsIn, treeOf, type Item } from "./tree";
 
 const read = (main: string, more = "") => treeOf(graphOf(`${more}def main():\n${main}`));
 const words = (items: Item[]): unknown[] => items.map((x) => {
@@ -41,8 +41,8 @@ describe("treeOf", () => {
     const { nodes, structure } = graphOf(sourceOf(findAutomation("au-region")!));
     const steps = stepsIn(treeOf({ nodes, structure }));
     expect(steps.map((s) => s.no)).toEqual(steps.map((_, i) => i + 1));
-    expect(steps).toHaveLength(nodes.length);
-    expect(steps[0]!.step.kind).toBe("state");
+    // What the last run saved is given to the steps, and is no step.
+    expect(steps.map((s) => s.id)).toEqual(nodes.filter((n) => n.kind !== "state").map((n) => n.id));
   });
 
   it("shows each way in which it can be started", () => {
@@ -59,18 +59,5 @@ describe("treeOf", () => {
 
   it("has no steps for code that cannot be read", () => {
     expect(treeOf(graphOf("def main():\n    while True:\n        pass\n"))).toEqual([]);
-  });
-});
-
-describe("closedAtFirst", () => {
-  const big = read("    tell()\n", `def tell():\n${`    ${NOTE}\n`.repeat(9)}\n\n`);
-
-  it("closes a function of many steps", () => {
-    expect([...closedAtFirst(big)]).toEqual([big[0]!.id]);
-  });
-
-  it("leaves it open around the step where the run failed", () => {
-    expect(closedAtFirst(big, stepsIn(big)[3]!.id).size).toBe(0);
-    expect(flat(big)).toHaveLength(10);
   });
 });

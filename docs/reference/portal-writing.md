@@ -1,116 +1,138 @@
 # Writing for the Portal
 
-How the portal speaks. Every label, help text, message and email in it follows this page, so that a person who has never seen the product can use it. The rules apply to people and to agents who write for it.
+The rules for every text a person sees in the portal, on shared pages and in emails: titles, labels, buttons, help, empty states, errors, dialogs and notifications. They apply to people and to agents who write for it.
+
+The standard is the wording of any well-known business website, such as Stripe, GitHub or Google Workspace. If a customer has to read a text twice, or a word is used in a way they have not seen elsewhere, rewrite it.
 
 ## Rules
 
-1. **Name the thing, never “what …”.**
-    - Before: “What your connections have, and what people wrote about it. Assistants read the same.”
-    - After: “Tables and columns from every connection you can open, with their descriptions, owners and tags. Assistants use these descriptions too.”
-2. **Say what happens, not how it works.**
-    - Before: “Indexing runs when the platform has both a database and a configured embedding provider.”
-    - After: “Search by meaning is not set up yet: an administrator has to connect a service for it. After that you see here which things can be found and which are still being prepared.”
-3. **Begin with what the person wants to know.**
-    - Before: “Not the portal’s own hostname or anything under the pages domain.”
-    - After: “Type an address you own, such as stores.example.com.”
-4. **Use the words of the person.**
-    - Before: “Your account is not assigned to a persona.”
-    - After: “You do not have access yet. Write to help@harbor.example.com.”
-5. **Say what to do next.**
-    - Before: “This script could not be loaded.”
-    - After: “This automation could not be loaded. It may have been deleted, or it is not shared with you. Go to Automations.”
-6. **Whole sentences, no riddles.**
-    - Before: “That is a failure to reach it rather than an absence.”
-    - After: “The table could not be reached just now. Try again.”
-7. **The consequence comes before the button, not after.**
-    - Before: “A site serves this folder, so everyone who can open that site can now open this zip.”
-    - After: “Everyone who can open the site will be able to open this file.”
-8. **No history.**
-    - Before: “No longer offered. It stays until you choose another.”
-    - After: “This choice is not in the list. Keep it, or choose another.”
-9. **Nothing hidden behind a technical name.**
-    - Before: “Adding the tool to tools.deny removes it from tools/list for every client.”
-    - After: “If you hide it, no assistant is shown this tool. That does not take away the right to use it.”
-10. **One word for one thing.**
-    - Before: “automation”, “script” and “run” for the same job in one email
-    - After: “automation” for the job, “run” for one time it ran
+1. **Use the usual word for a thing.** Do not invent a name or describe the thing instead of naming it.
+2. **No riddles, coined phrases or personification.** Settings do not “stand”, files do not “belong”, and an alert is not “told” to anyone.
+3. **Write short, active sentences** that say what happens or what to do.
+4. **Leave out the reasons behind the design**, how it works inside, and how it used to be.
+5. **A setting says what it changes**, for whom, and how to use it.
+6. **An error says what happened and what to do next.**
+7. **An empty state says what appears there and how to add it.**
+8. **Say the consequence before the action**, not after it.
+9. **Use the same name for the same thing everywhere**: in the menu, the page, the dialog, the email and the docs.
+10. **Use the established technical term** where there is one, such as STARTTLS or DNS record, and explain it in the help text if needed.
+
+## Examples
+
+| Where | Do not write | Write |
+|---|---|---|
+| Saved views in a side pane | Views you save will stand here. | No saved views yet. Set filters, then select “Save view”. |
+| Filter in Resources | Files of colleagues | Personal libraries |
+| Admin > Catalog | What is left out | Excluded schemas and tables |
+| Alert settings | Who is told, Told now | Recipients |
+| Settings | Nobody has changed this yet. These are the usual values. | Default settings |
+| Settings > Email, encryption | Protected after connecting | STARTTLS |
+| Settings > Email, sender | It stands before the address | Sender name |
+| Project overview | How it goes | Progress |
+| Project overview | What belongs to it | Related items |
+| Work item | Nobody does it | Unassigned |
+| Delete dialog | Keep it | Cancel |
+| Error on saving | It was not saved. Your text is still here. | Your changes could not be saved. Try again. |
+| Error on loading | This table is not here. | Table not found. It may have been removed, or you do not have access to it. |
+| Name field | Type a name. | Enter a name. |
+| Name already used | There is one with this name. Choose another one. | A collection with this name already exists. Enter another name. |
+| Two people editing | Somebody else was faster. | This page has been changed since you opened it. Reload it and try again. |
+| Access | One you cannot open | You do not have access |
 
 ## Kinds of message
 
-Each says these things, in this order.
-
 | Kind | What it says |
 |---|---|
-| Help under a field | What to type, one example, and what will happen. |
-| Nothing here yet | What will be here, and how to put the first one here. |
-| Something went wrong | What did not work, whether anything is lost, and what to do. |
-| You may not | What is missing, and who can help. |
-| Asking before something is lost | The heading names the thing. The text says what goes and what stays. The button repeats the verb. |
-| Before a risky setting | What will happen to whom, before it is turned on. |
-| Set in the configuration file | Where it is set, and that this page cannot change it. |
-| It worked | What is true now, in a few words, with Undo when it can be undone. |
+| Help under a field | What to enter, with an example, and what the setting changes. |
+| Empty state | What appears here and how to add the first item. |
+| Error | What happened and what to do. |
+| No permission | Which access is missing and who can give it. |
+| Confirmation dialog | The title names the item. The text says what is deleted or changed and what is kept. The button repeats the verb. |
+| Risky setting | Who is affected and how, before it is turned on. |
+| Set in the configuration file | Where it is set, and that it cannot be changed on this page. |
+| Success | The result in a few words, with Undo if it can be undone. |
 
-Most fields need no help text: write one only where the name is not enough. Ask a question only when something is lost or other people are affected. Otherwise do it, and offer Undo.
+Most fields need no help text. Write it only where the label is not enough. Ask for confirmation only when something is lost or other people are affected. Otherwise do it and offer Undo.
 
 ## Buttons
 
-A button is called the same on every page.
+A button has the same label on every page.
 
-| Word | What it does | Not |
+| Label | Use | Not |
 |---|---|---|
-| Delete | It goes to Trash, or is gone for good. The question says which. | Destroy, purge |
-| Remove | It leaves this list and goes on existing elsewhere. | Unlink, detach |
-| New … | Starts something that was not there: New project. | Add new |
-| Create … | Finishes what New started: Create project. | Submit, OK |
-| Add | Something that exists comes into a list. | Attach, register |
-| Save | What you changed is kept. | Apply, update |
-| Discard changes | What you changed is thrown away. | Reset, revert |
-| Cancel | Nothing happens, and you are back. | Abort, never mind |
-| Close | A window or a panel goes away. Nothing in it changes. | Dismiss, hide |
-| Turn off | It stops until someone turns it on. Then: Turn on. | Disable, deactivate |
-| Pause | A schedule waits until someone resumes it. Then: Resume. | Suspend, snooze |
-| Run | It works once, now. | Execute, trigger |
-| Share | Other people can open it. | Grant |
-| Revoke | An access or a key ends at once, for good. | Invalidate, kill |
-| Approve | You say yes. The other answer is Decline. | Accept, reject |
-| Release | The saved copy you choose becomes the one that people see. | Promote, deploy, publish to |
-| Restore | It comes back as it was, from Trash or an older version. | Undelete, revert to |
+| Delete | Moves an item to Trash or deletes it permanently. The dialog says which. | Destroy, purge |
+| Remove | Removes an item from a list. The item itself is kept. | Unlink, detach, take out |
+| New … | Opens the form for a new item: New project. | Add new |
+| Create … | Submits that form: Create project. | Submit, OK |
+| Add | Adds an existing item to a list. | Attach, register |
+| Edit | Opens an item for changes. | Change it |
+| Save | Saves the changes. | Apply, update |
+| Discard changes | Deletes unsaved changes. | Reset, revert, throw away |
+| Cancel | Closes a form or dialog without any change. | Keep it, abort, never mind |
+| Close | Closes a window or panel. | Dismiss, hide |
+| Turn off | Stops a feature until it is turned on again. The opposite is Turn on. | Disable, switch off |
+| Pause | Stops a schedule until it is resumed. The opposite is Resume. | Suspend, snooze |
+| Run | Runs an automation once, now. | Execute, trigger |
+| Share | Gives other people access. | Grant |
+| Revoke | Ends an access or a key permanently. | Invalidate, kill |
+| Approve | Accepts a request. The opposite is Decline. | Accept, reject, refuse |
+| Release | Makes a saved version the live version. | Promote, deploy, publish to |
+| Restore | Restores an item from Trash or an earlier version. | Undelete, bring back |
 
-States have one list too, `STATUSES` in `ui/src/lib/status.ts`: each is a shape and a word, never a color alone.
+The status labels are in one list as well, `STATUSES` in `ui/src/lib/status.ts`. Each has a shape and a word, never a color alone.
+
+## Usual words
+
+| Write | Not |
+|---|---|
+| Created by, Created on | Made by, Made |
+| Type | Kind |
+| Visible to | Who can open it |
+| Owner, Assignee | Who it belongs to, who does it |
+| No one, Unassigned, No owner | Nobody |
+| Recipients, notified | Who is told, told |
+| Status, Progress | How it goes, how it stands |
+| Due date, Overdue | The day, late |
+| Description | What it is for |
+| Enter, Select | Type, choose |
+| Expires | Lives until |
+| Not found, no access | Not here, one you cannot open |
+| The server did not respond | It did not answer |
+| No longer | Any more, not there now |
 
 ## Words
 
-The first time one of these words stands on a page it can be pressed, and its sentence opens. The sentences live in `ui/src/lib/glossary.ts`; a page uses `<Word>` and writes none of its own.
+A term can be selected where it first appears on a page to show its explanation. The explanations are in `ui/src/lib/glossary.ts`. A page uses `<Word>` and does not write its own.
 
 | Word | What it is |
 |---|---|
-| Access key | A long password for a program. The program can do what the key allows, so keep it secret. |
-| API | A way for one program to ask another for something. Weather, payments and shipping offer one. |
-| Application | A tool with its own pages that your team built here, such as a shift planner. |
-| Approval | A yes from someone else that a change needs before it happens. |
-| Asset | Something finished that you or an assistant made here: a report, a chart, a page. |
-| Assistant | The AI program you talk to, such as Claude. Here it can do only what you are allowed to do. |
-| Automation | A job that runs by itself: at a set time, or when something happens. |
-| Catalog | What each table and column means, and who can answer questions about it. |
-| Collection | Several things put together under one name, in an order you choose. |
-| Connection | The saved way into another system, such as a database, with its address and its sign-in. |
-| Domain | The address people type, such as stores.example.com. |
-| Endpoint | An address that other programs call to start an automation and get its answer. |
-| Environment | A separate copy of a site or an application. You try things in one, and people use the other. |
-| Epic | A large piece of work, split into work items. |
-| Handler | What starts an automation: a time, a new version of a file, a form, or a call from another program. |
-| Insight | Something learned while working, written down so that someone can check it. After a yes it can be added to what everyone knows here. |
-| Knowledge page | A page where your team writes down how things are done and what words mean. |
-| Persona | A named set of permissions: which tools and connections someone can use. You can have more than one. |
-| Project | A place for a team, with its work, its pages and its things. |
-| Prompt | A saved instruction for an assistant that you can use again. |
-| Reference | A short text that points to one thing here, such as mcp:asset:ast_7c1e. In something you share, it lets readers load that thing too. |
-| Release | A saved copy of a site or an application at one moment. You choose which one people see, and can go back. |
-| Resource | A file you put here so that people and assistants can use it. |
-| Saved view | A list with its search and filters, saved under a name. |
-| Scratch table | A table made from your own file, to ask questions of it together with other data. Everyone who can use its connection can read it. |
-| Secret | A password or key that is stored here and never shown again. Automations can use it without seeing it. |
-| Site | Web pages that you make and show here. |
-| Tool | One thing an assistant can do here, such as search or run a query. |
-| Webhook | An address where another system reports that something happened. |
-| Work item | One thing to do, with someone who does it and a state. |
+| Access key | A password that a program uses to sign in. Anyone who has the key can use it, so keep it secret. |
+| API | An interface that programs use to exchange data, for example with a payment or shipping service. |
+| Application | A custom tool with its own pages, such as a shift planner. |
+| Approval | Permission from another person that a change needs before it is made. |
+| Asset | A report, chart, page or other file created by you, an assistant or an automation. |
+| Assistant | An AI program such as Claude. It has the same access as the person using it. |
+| Automation | A task that runs on a schedule or when something happens. |
+| Catalog | The list of all tables and columns, with their descriptions, owners and tags. |
+| Collection | A group of assets that can be shared together. |
+| Connection | The saved address and sign-in for another system, such as a database. |
+| Domain | A web address, such as stores.example.com. |
+| Endpoint | A web address that other programs call to run an automation and get the result. |
+| Environment | A separate copy of a site or application, for example one for testing and one for production. |
+| Epic | A large piece of work that is split into work items. |
+| Handler | What starts an automation, such as a schedule, a new file version, a form or a request from another program. |
+| Insight | A fact about your data that an assistant or a person suggested. After approval it is added to a page or the catalog. |
+| Knowledge page | A page that documents how your business works. Assistants use it to answer questions. |
+| Persona | A set of permissions that controls which tools and connections a person can use. A person can have more than one. |
+| Project | A shared space for a team with work items, pages, files and other items. |
+| Prompt | A saved instruction for an assistant that can be reused. |
+| Reference | A link to an item in text form, such as mcp:asset:ast_7c1e. In a shared item, it also gives readers access to the linked item. |
+| Release | A saved version of a site or application. You choose which release is live and can return to an earlier one. |
+| Resource | An uploaded file that people and assistants can use. |
+| Saved view | A saved combination of search and filters for a list. |
+| Scratch table | A table created from a file, so that it can be queried together with other data. Everyone with access to its connection can read it. |
+| Secret | A stored password or key that is never shown again. Automations can use it without revealing it. |
+| Site | A website that is built and hosted here. |
+| Tool | An action an assistant can perform, such as searching or running a query. |
+| Webhook | A web address where another system sends events. |
+| Work item | A task with an assignee and a status. |

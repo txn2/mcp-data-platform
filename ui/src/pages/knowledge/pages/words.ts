@@ -19,17 +19,17 @@ export const PORTAL = "The portal";
 export const authorOf = ({ updated_by: by, vendor }: { updated_by?: string; vendor?: string }, name?: string): string =>
   by?.startsWith("catalog:") ? (vendor ?? "The vendor") : name || by || PORTAL;
 
-const FROM: Record<string, string> = { here: "Written here", project: "A project", builtin: "Built-in" };
+const FROM: Record<string, string> = { here: "Your organization", project: "A project", builtin: "Built-in" };
 
 export const FROM_HELP: Record<string, string> = {
-  here: "For everyone, written by people here",
+  here: "Pages created in your organization",
   project: "Pages of the projects you are in",
-  builtin: "They come with the portal and explain it",
+  builtin: "Documentation included with the portal",
 };
 
-export const vendorHelp = (vendor: string) => `Only people who can use ${vendor} see these pages`;
+export const vendorHelp = (vendor: string) => `Visible only to people who can use ${vendor}`;
 
-/** "Written here", "Built-in", or who made the API it comes with. */
+/** "Your organization", "Built-in", or who made the API it comes with. */
 export const sayFrom = (from: string, vendor?: string) => FROM[from] ?? vendor ?? "An API";
 
 /** What a value of the filter is called, where the server does not say. */

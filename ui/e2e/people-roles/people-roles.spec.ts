@@ -18,7 +18,7 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("PEOPLE_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -26,20 +26,20 @@ test("it says what a role gives before Add, and refuses the reserved prefix", as
   await signInWithKey(page);
   await page.goto(`/portal/admin/users/${encodeURIComponent(env("PEOPLE_PERSON"))}`);
   await page.getByRole("button", { name: "Add a role" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a role" });
+  const dialog = page.getByRole("dialog", { name: "Add role" });
   const field = dialog.getByRole("combobox", { name: /^Role/ });
 
   await field.click();
   await field.fill("platform-persona:admin");
-  await expect(page.getByText(/A role has letters, numbers/)).toBeVisible();
+  await expect(page.getByText(/A role can contain letters, numbers/)).toBeVisible();
   await expect(page.getByRole("option", { name: "platform-persona:admin" })).toHaveCount(0);
 
   await field.fill(env("PEOPLE_ROLE"));
   await page.getByRole("option", { name: env("PEOPLE_ROLE") }).first().click();
-  await expect(dialog).toContainText("Gives no persona.");
-  await expect(dialog).toContainText(`They can run ${env("PEOPLE_AUTOMATION")}.`);
+  await expect(dialog).toContainText("Assigns no persona");
+  await expect(dialog).toContainText(`Gives access to run ${env("PEOPLE_AUTOMATION")}.`);
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  const line = page.getByRole("list", { name: "Roles added here" }).getByRole("listitem").filter({ hasText: env("PEOPLE_ROLE") });
-  await expect(line).toContainText("Added here by");
+  const line = page.getByRole("list", { name: "Added in the portal" }).getByRole("listitem").filter({ hasText: env("PEOPLE_ROLE") });
+  await expect(line).toContainText("Added by");
 });

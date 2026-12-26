@@ -51,13 +51,13 @@ export function AccessPage(props: SitePageProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="site-access" className="text-base font-semibold">Everyone with access <Quiet className="font-normal">{sayCount(data.all)}</Quiet></h2>
           <span className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => setOpen({ is: "check" })}>Check one person…</Button>
+            <Button type="button" variant="outline" onClick={() => setOpen({ is: "check" })}>Check access…</Button>
             <Button type="button" onClick={() => ask({ kind: "share" })}><Share2 aria-hidden />Share…</Button>
           </span>
         </div>
         <Narrow list={list} state={state} onState={onState} />
         {data.total === 0
-          ? <p>Nobody matches. Somebody can also have access through a team or a persona: use “Check one person”.</p>
+          ? <p>No results. People can also have access through a team or a persona. Use “Check access” to look up a person.</p>
           : <ul aria-labelledby="site-access" className="rounded-md border bg-card">{list.rows.map((e) => <AccessRow key={idOfEntry(e)} site={site} entry={e} onAct={act} />)}</ul>}
         {data.total > data.per_page && <Pager page={state.page} perPage={data.per_page} total={data.total} onPage={(page) => onState({ ...state, page })} />}
         <Below site={site} all={data.all} />
@@ -107,7 +107,7 @@ function Closed({ count, onShow }: { count: number; onShow: () => void }) {
 function Below({ site, all }: { site: Site; all: number }) {
   return (
     <>
-      {all === 1 && <p>Nobody else has access yet.{site.environments.some((e) => e.public_domains.length > 0) && " Public domains are open to everyone."}</p>}
+      {all === 1 && <p>No one else has access yet.{site.environments.some((e) => e.public_domains.length > 0) && " Public domains are open to everyone."}</p>}
       <p className="text-muted-foreground">Administrators can open and manage every site.{!site.permissions.own && <> Only the owner, <PersonName email={site.owner_email} />, or an administrator can change who manages this site.</>}</p>
     </>
   );
@@ -116,7 +116,7 @@ function Below({ site, all }: { site: Site; all: number }) {
 /** One sentence for each environment. */
 function Openers({ site, facts }: { site: Site; facts?: SiteFacts }) {
   return (
-    <SectionCard title="Who can open each environment">
+    <SectionCard title="Visibility by environment">
       <ul className="divide-y">
         {site.environments.map((e) => (
           <li key={e.name} className="grid gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0 md:grid-cols-[minmax(6rem,1fr)_minmax(0,5fr)]">

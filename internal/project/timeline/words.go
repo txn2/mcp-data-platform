@@ -126,11 +126,11 @@ func pagePath(r *row) string { return projectPath(r.project, "/knowledge/"+url.P
 func pageChange(r *row) said {
 	switch r.action {
 	case projectevent.PageDeleted:
-		return ending("Deleted the page", r.note, "that is gone now")
+		return ending("Deleted the page", r.note, gone)
 	case projectevent.PageRestored:
-		return ending("Brought back the page", r.note, "that is gone now").at(pagePath(r), linkKnowledge)
+		return ending("Restored the page", r.note, gone).at(pagePath(r), linkKnowledge)
 	}
-	return ending("Moved the page", r.note, "that is gone now").at(pagePath(r), linkKnowledge)
+	return ending("Moved the page", r.note, gone).at(pagePath(r), linkKnowledge)
 }
 
 func teamChange(r *row) said {
@@ -172,9 +172,9 @@ func (v *view) besides(r *row) said {
 	case r.action == projectevent.Unrelated:
 		s = ending("No longer related to", name, "another project")
 	case r.item == "":
-		return said{summary: "Moved to the top level"}
+		return said{summary: "Removed the parent project"}
 	default:
-		s = ending("Moved under", name, "another project")
+		s = ending("Parent project changed to", name, "another project")
 	}
 	if name != "" {
 		s = s.at(projectPath(r.item, ""), "project")
@@ -193,15 +193,15 @@ func (v *view) recordChange(r *row) said {
 	case projectevent.Archived:
 		return said{summary: "Archived the project"}
 	case projectevent.Reopened:
-		return said{summary: "Reopened the project"}
+		return said{summary: "Restored the project"}
 	case projectevent.KeyChanged:
-		return said{summary: "Changed the work key from " + r.from + " to " + r.to}
+		return said{summary: "Changed the work item prefix from " + r.from + " to " + r.to}
 	case projectevent.GroupAdded:
-		return ending("Added", r.note, "an attribute group since deleted")
+		return ending("Added", r.note, "an attribute group "+gone)
 	case projectevent.GroupRemoved:
-		return ending("Removed", r.note, "an attribute group since deleted")
+		return ending("Removed", r.note, "an attribute group "+gone)
 	}
-	return ending("Changed", r.note, "an attribute since deleted")
+	return ending("Changed", r.note, "an attribute "+gone)
 }
 
 // workChange is a change to an epic or a work item, named by its title as the
@@ -209,11 +209,11 @@ func (v *view) recordChange(r *row) said {
 func workChange(r *row) said {
 	name := r.note
 	if name == "" {
-		name = "An item since deleted"
+		name = "An item " + gone
 	}
 	switch r.action {
 	case projectevent.WorkCreated, projectevent.EpicCreated:
-		return ending("Created", r.note, "an item since deleted")
+		return ending("Created", r.note, oneGone)
 	case projectevent.WorkState, projectevent.EpicStatus:
 		return about(name, " moved from "+stateWords(r.from)+" to "+stateWords(r.to))
 	case projectevent.WorkAssigned, projectevent.EpicOwner:
@@ -225,9 +225,9 @@ func workChange(r *row) said {
 	case projectevent.WorkRestored:
 		return about(name, " restored from the archive")
 	case projectevent.WorkRenamed, projectevent.EpicRenamed:
-		return ending("Renamed", r.note, "an item since deleted")
+		return ending("Renamed", r.note, oneGone)
 	case projectevent.WorkDescribed, projectevent.EpicDescribed:
-		return ending("Changed the text of", r.note, "an item since deleted")
+		return ending("Edited the description of", r.note, oneGone)
 	}
 	return about(name, " moved to another epic")
 }

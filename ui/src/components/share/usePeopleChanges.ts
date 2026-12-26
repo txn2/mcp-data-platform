@@ -6,7 +6,7 @@ import { named, recipientKey, recipientOf, removedText } from "./model";
 import type { ShareData } from "./useShareData";
 
 /** because is what the server said when it refused. */
-export const because = (e: unknown): string => (e instanceof Error && e.message ? e.message : "The connection dropped.");
+export const because = (e: unknown): string => (e instanceof Error && e.message ? e.message : "The connection was lost.");
 
 /**
  * removeAll revokes every grant of the item to one recipient, where older

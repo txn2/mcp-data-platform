@@ -181,20 +181,20 @@ func TestARefusedPageIsNotWrittenRealDB(t *testing.T) {
 		page, says string
 		in         Text
 	}{
-		"no title":              {tills, "Give the page a title", Text{Title: " ", Body: "New"}},
+		"no title":              {tills, "Enter a title", Text{Title: " ", Body: "New"}},
 		"under itself":          {tills, "under itself", Text{Title: "Tills", Body: "New", Under: &tills}},
 		"under one under it":    {tills, "under itself", Text{Title: "Tills", Body: "New", Under: &cards}},
-		"under one elsewhere":   {tills, "another page of this project", Text{Title: "Tills", Body: "New", Under: new("kp_shared")}},
-		"a brief under another": {brief.ID, "stands first", Text{Title: "The brief", Body: "New", Under: &tills}},
+		"under one elsewhere":   {tills, "must be in the same project", Text{Title: "Tills", Body: "New", Under: new("kp_shared")}},
+		"a brief under another": {brief.ID, "The main page is always first", Text{Title: "The brief", Body: "New", Under: &tills}},
 	} {
 		_, err := f.Save(ctx, sam, harbor, c.page, c.in)
 		require.ErrorContains(t, err, c.says, name)
 		assert.Equal(t, was, f.state(t), name)
 	}
 	_, err = f.Create(ctx, sam, harbor, New{Text: Text{Title: ""}})
-	require.ErrorContains(t, err, "Give the page a title")
+	require.ErrorContains(t, err, "Enter a title")
 	_, err = f.Create(ctx, sam, harbor, New{Text: Text{Title: "Signs", Under: new("kp_shared")}})
-	require.ErrorContains(t, err, "another page of this project")
+	require.ErrorContains(t, err, "must be in the same project")
 	_, err = f.Create(ctx, viewer, harbor, New{Text: Text{Title: "Signs"}})
 	require.ErrorIs(t, err, project.ErrNotAllowed)
 	assert.Equal(t, was, f.state(t))

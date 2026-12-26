@@ -22,7 +22,7 @@ interface TargetProps {
   onDone: () => void;
 }
 
-const SAVED = "Saved. Assistants use it from now on";
+const SAVED = "Saved";
 const MARKS_MAX = 50;
 const shared = { who: WHO_READS, max: TEXT_MAX, refused: REFUSED };
 
@@ -36,8 +36,8 @@ function DescriptionWriting({ table, writing, onDone }: TargetProps) {
   return (
     <Writing<Text>
       {...shared}
-      title={table.aspects.description ? <>Edit “{table.name}”</> : <>Describe “{table.name}”</>}
-      label="What it holds"
+      title={table.aspects.description ? <>Edit “{table.name}”</> : <>Add description for “{table.name}”</>}
+      label="Description"
       word="description"
       draftKey={`table:${table.reference}`}
       start={describedIn(table)}
@@ -83,7 +83,7 @@ function ColumnWriting({ table, nameOf, writing, onDone, name }: TargetProps & {
     <Writing<ColumnText>
       {...shared}
       title={<>Edit “{name}”</>}
-      label="What it means"
+      label="Description"
       word="column"
       draftKey={`full-column:${reference}`}
       start={start}
@@ -126,22 +126,22 @@ function NoteWriting({ table, writing, onDone, note }: TargetProps & { note: Con
     <Writing<NoteText>
       {...shared}
       title={note ? <>Edit “{note.title}”</> : "New note"}
-      label="What assistants should know"
+      label="Note"
       word="note"
       draftKey={`note:${table.reference}:${note?.id ?? "new"}`}
       start={{ value: noteText(note), versions: {} }}
       fresh={!note}
-      save={note ? "Save" : "Create the note"}
+      save={note ? "Save" : "Create note"}
       onRead={note ? async () => {
         const now = (await readTable(table.reference)).aspects.context_documents?.find((d) => d.id === note.id);
-        if (!now) throw new ApiError(CONFLICT, "Somebody deleted this note while you were writing.");
+        if (!now) throw new ApiError(CONFLICT, "This note was deleted in the meantime.");
         return { value: noteText(now), versions: {} };
       } : undefined}
       read={({ title, heading, text }) => [title, heading, text].filter(Boolean).join("\n\n")}
       onSend={send}
       onDone={onDone}
-      before={({ title }, change) => <TextField label="Title" required missing="Give the note a title." max={TITLE_MAX} value={title} onChange={(v) => change({ title: v })} example="How to add up amounts" />}
-      after={({ heading }, change) => <PickOneField label="Heading" help="Notes with the same heading are grouped. Optional." source={headings} value={heading || null} known={heading ? [{ id: heading, name: heading }] : []} onChange={(id) => change({ heading: id ?? "" })} />}
+      before={({ title }, change) => <TextField label="Title" required missing="Enter a title." max={TITLE_MAX} value={title} onChange={(v) => change({ title: v })} example="How to add up amounts" />}
+      after={({ heading }, change) => <PickOneField label="Group" help="Optional. Notes with the same group are shown together." source={headings} value={heading || null} known={heading ? [{ id: heading, name: heading }] : []} onChange={(id) => change({ heading: id ?? "" })} />}
     />
   );
 }

@@ -98,37 +98,37 @@ func lines(l ...string) []pageframe.Line {
 
 var wordsOf = map[kind]words{
 	refusedThere: {status: http.StatusForbidden, button: tryAgain, other: true, say: func(a, idp string, _ *trouble) []pageframe.Line {
-		return lines(idp + " did not let you in. You may have canceled, or your account may not be allowed to use " + a + ".")
+		return lines(idp + " did not complete the sign-in. It may have been canceled, or your account may not have access to " + a + ".")
 	}},
 	unconfirmed: {status: http.StatusForbidden, button: tryAgain, say: func(a, idp string, t *trouble) []pageframe.Line {
 		return []pageframe.Line{
-			pageframe.Say("Your email address ", pageframe.Bold(t.email), " is not confirmed at "+idp+", and "+a+" needs that."),
-			pageframe.Say("Confirm it there first. Then try again."),
+			pageframe.Say("Your email address ", pageframe.Bold(t.email), " is not verified at "+idp+". "+a+" requires a verified address."),
+			pageframe.Say("Verify the address there, then try again."),
 		}
 	}},
 	tooOld: {status: http.StatusBadRequest, button: signIn, say: func(string, string, *trouble) []pageframe.Line {
-		return lines("This sign-in is too old or was already used. It works once, for 10 minutes.")
+		return lines("This sign-in has expired or was already used. A sign-in must be completed within 10 minutes.")
 	}},
 	elsewhere: {status: http.StatusBadRequest, button: signIn, say: func(string, string, *trouble) []pageframe.Line {
 		return lines("This sign-in was started in another browser or at another address.", "Start again here.")
 	}},
 	ours: {status: http.StatusServiceUnavailable, code: codeOurs, button: tryAgain, say: func(string, string, *trouble) []pageframe.Line {
-		return lines("The fault is on our side, not in your account.", later)
+		return lines("Something went wrong on our side.", later)
 	}},
 	noEmail: {status: http.StatusForbidden, code: codeNoEmail, other: true, say: func(a, idp string, _ *trouble) []pageframe.Line {
-		return lines(idp + " gave no email address for your account, and " + a + " needs one.")
+		return lines(idp + " did not provide an email address for your account. " + a + " requires one.")
 	}},
 	unreachable: {status: http.StatusServiceUnavailable, button: tryAgain, say: func(_, idp string, _ *trouble) []pageframe.Line {
-		return lines(idp+" does not answer just now. The fault is not yours.", later)
+		return lines(idp+" is not responding.", later)
 	}},
 	setUpWrong: {status: http.StatusForbidden, code: codeSetUpWrong, say: func(a, _ string, _ *trouble) []pageframe.Line {
-		return lines(a + " is not set up correctly. The fault is not yours, and trying again does not help.")
+		return lines("Sign-in to " + a + " is not set up correctly. Contact the person who runs it.")
 	}},
 	unusable: {status: http.StatusForbidden, code: codeUnusable, button: tryAgain, say: func(a, idp string, _ *trouble) []pageframe.Line {
-		return lines(idp + " sent an answer that " + a + " could not use. Try once more.")
+		return lines(idp + " sent a response that " + a + " could not process. Try again.")
 	}},
 	noSignIn: {status: http.StatusNotFound, code: codeNoSignIn, say: func(a, _ string, _ *trouble) []pageframe.Line {
-		return lines("Nobody can sign in here yet, because " + a + " has no sign-in.")
+		return lines("Sign-in has not been set up for " + a + ".")
 	}},
 }
 
@@ -163,12 +163,12 @@ func (s *Service) notSignedIn(w http.ResponseWriter, r *http.Request, t Target, 
 
 // copyLead says who gets the line under it.
 func (s *Service) copyLead(code string) string {
-	lead := "Tell the people who gave you this address:"
+	lead := "Send this information to the person who gave you the address:"
 	if help := s.From.Brand.Help; help != "" {
-		lead = "Write to " + help + " and copy this into it:"
+		lead = "Write to " + help + " and include this information:"
 	}
 	if code == codeOurs {
-		lead = "If it goes on, " + strings.ToLower(lead[:1]) + lead[1:]
+		lead = "If the problem continues, " + strings.ToLower(lead[:1]) + lead[1:]
 	}
 	return lead
 }
@@ -207,9 +207,9 @@ func (s *Service) answer(w http.ResponseWriter, r *http.Request, t Target, a tex
 // notFound is one of the sign-in's addresses that nothing answers.
 func (s *Service) notFound(w http.ResponseWriter, r *http.Request, t Target) {
 	s.answer(w, r, t, text{http.StatusNotFound, "404 page not found", pageframe.Card{
-		Heading: "This page does not exist", At: t.Host,
-		Lines:   lines("The application is here, but it has no page at this address. The link may be old."),
-		Actions: []pageframe.Action{{Label: "Go to the first page", Href: rootPath, Primary: true}},
+		Heading: "Page not found", At: t.Host,
+		Lines:   lines("The application has no page at this address. The link may be out of date."),
+		Actions: []pageframe.Action{{Label: "Go to home page", Href: rootPath, Primary: true}},
 	}})
 }
 
@@ -217,7 +217,7 @@ func (s *Service) notFound(w http.ResponseWriter, r *http.Request, t Target) {
 // had ended. Its button opens the page again, which asks for the one missing.
 func (s *Service) Ended(w http.ResponseWriter, r *http.Request, t Target) {
 	s.answer(w, r, t, text{http.StatusUnauthorized, "your sign-in has ended; open this page again", pageframe.Card{
-		Heading: heading, At: t.Host, Lines: lines("Your sign-in ended while the page was open. Sign in, then you come back to it."),
+		Heading: heading, At: t.Host, Lines: lines("Your session has expired. Sign in to return to this page."),
 		Actions: []pageframe.Action{{Label: signIn, Href: PathCapture, Primary: true}},
 	}})
 }
@@ -226,16 +226,16 @@ func (s *Service) Ended(w http.ResponseWriter, r *http.Request, t Target) {
 // one: this application's session was the only one ended.
 func (s *Service) signedOut(w http.ResponseWriter, r *http.Request, t Target, p *Provider) {
 	c := pageframe.Card{
-		Heading: "You are signed out", At: t.Host, Lines: lines("You are signed out of " + named(t) + "."),
+		Heading: "You have signed out", At: t.Host, Lines: lines("You have signed out of " + named(t) + "."),
 		Actions: []pageframe.Action{{Label: "Sign in again", Href: StartURL(rootPath)}},
 	}
 	if p != nil {
 		still, there := pageframe.Say("You may still be signed in at "+service(p.Issuer)+". "), s.signOutThere(r.Context(), p)
 		if there != "" {
-			still = append(still, pageframe.Bold("On a shared computer,"), pageframe.Span{Text: " sign out there too."})
-			c.Actions = append(c.Actions, pageframe.Action{Label: "Sign out there too", Href: there})
+			still = append(still, pageframe.Bold("On a shared computer,"), pageframe.Span{Text: " sign out there as well."})
+			c.Actions = append(c.Actions, pageframe.Action{Label: "Sign out there", Href: there})
 		} else {
-			still = append(still, pageframe.Bold("On a shared computer,"), pageframe.Span{Text: " close the browser too."})
+			still = append(still, pageframe.Bold("On a shared computer,"), pageframe.Span{Text: " close the browser as well."})
 		}
 		c.Lines = append(c.Lines, still)
 	}
@@ -276,21 +276,20 @@ func (s *Service) capturePage(w http.ResponseWriter, status int, v captureView) 
 	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
 	a, n, back := named(v.Target), s.From.Name(), s.portalPage(v.Target)
 	c := pageframe.Card{
-		Heading: "Use this account for pictures of pages?", At: v.Target.Host,
-		Lines: lines("When you, or an assistant that works for you, take a picture of a page of " + a +
-			", it shows what this account sees. Anyone you give the picture to sees that too."),
+		Heading: "Use this account for screenshots?", At: v.Target.Host,
+		Lines: lines("Screenshots of " + a + " taken by you or your assistant will show the content this account can see. Anyone you share a screenshot with can see it too."),
 		Facts: []pageframe.Fact{
 			{Name: "In " + a, Value: v.Person, Note: "Signed in through " + v.Issuer},
 			{Name: "In " + n, Value: v.User},
 		},
 	}
 	if v.Changed {
-		c.Warn = pageframe.Say("The account in " + a + " has changed since you opened this page. Nothing was saved. Look at it again.")
+		c.Warn = pageframe.Say("The account in " + a + " has changed since you opened this page. Your choice was not saved. Check the account and try again.")
 	}
 	if v.Confirmed {
-		c.Heading, c.Lines = "Pictures use this account now", lines("It works while you are signed in to "+a+" with it.")
+		c.Heading, c.Lines = "Screenshots now use this account", lines("This applies while you are signed in to "+a+" with this account.")
 		stop := pageframe.Span{Text: "Stop using this account", Href: back}
-		c.More = []pageframe.Line{pageframe.Say("To stop it, press ", stop, " where you take pictures in "+n+".")}
+		c.More = []pageframe.Line{pageframe.Say("To turn this off, select ", stop, " on the screenshot page in "+n+".")}
 	} else {
 		c.Actions = []pageframe.Action{{
 			Label: "Use this account", Post: PathCapture, Fields: []pageframe.Field{{Name: fieldAccount, Value: v.Account}}, Primary: true,
@@ -324,7 +323,7 @@ func (s *Service) notStored(w http.ResponseWriter, r *http.Request, t Target, er
 		return
 	}
 	s.show(w, http.StatusServiceUnavailable, t, pageframe.Card{
-		Heading: "This was not saved", At: t.Host, Lines: lines("The fault is on our side. " + later),
+		Heading: "Your choice could not be saved", At: t.Host, Lines: lines("Something went wrong on our side. " + later),
 		Actions: []pageframe.Action{{Label: tryAgain, Href: PathCapture, Primary: true}},
 		More:    []pageframe.Line{s.From.FaultLine(refnumber.Fault(r, what, err))},
 	})

@@ -24,12 +24,12 @@ describe("Resources", () => {
     open("/resources");
     expect(await file("My Resources")).toBeTruthy();
     expect(await file("Global")).toBeTruthy();
-    expect(await file("Files of colleagues")).toBeTruthy();
+    expect(await file("Personal libraries")).toBeTruthy();
     cleanup();
     signIn(false);
     open("/resources");
     expect(await file("Global")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Files of colleagues" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Personal libraries" })).toBeNull();
   });
 
   it("offers no change to a person who may only read the folder", async () => {
@@ -47,14 +47,14 @@ describe("Resources", () => {
   it("looks in every library, or in this one alone when that is asked", async () => {
     open("/resources/lib/global/documentation?q=runbook");
     expect(await file("ETL Runbook")).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("group", { name: "Look in" })).getByRole("button", { name: "This folder" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Search in" })).getByRole("button", { name: "This folder" }));
     await waitFor(() => expect(screen.queryByRole("link", { name: "ETL Runbook" })).toBeNull());
   });
 
   it("says that a folder is gone, and leads back", async () => {
     open("/resources/lib/global/nowhere", http.get(`${AT}/list`, () => HttpResponse.json({ detail: "no folder" }, { status: 404 })));
     expect(await screen.findByText("Folder not found")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Go to the top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to top level" }));
     await waitFor(() => expect(window.location.pathname).not.toMatch(/nowhere/));
   });
 
@@ -62,7 +62,7 @@ describe("Resources", () => {
     open("/resources");
     await file("Global");
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    const asked = await screen.findByRole("dialog", { name: "Upload into which folder?" });
+    const asked = await screen.findByRole("dialog", { name: "Upload files" });
     fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });

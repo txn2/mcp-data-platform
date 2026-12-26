@@ -101,7 +101,7 @@ func (h *handler) check(w http.ResponseWriter, r *http.Request) {
 	}
 	host, ok := hostOf(in.Address)
 	if !ok {
-		httpjson.WriteError(w, http.StatusBadRequest, "This is not an address. It should look like www.example.com or 203.0.113.24.")
+		httpjson.WriteError(w, http.StatusBadRequest, "This is not a valid address. Enter a domain or IP address, for example www.example.com or 203.0.113.24.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), wait)
@@ -112,7 +112,7 @@ func (h *handler) check(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !missing {
 		h.trail.Record(r.Context(), h.actor(r), auditTool, map[string]any{"address": host}, errors.New("the lookup failed"))
 		reqlog.Failed(r, "settings: looking up an address failed", err)
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "It could not be checked, because the name service did not answer. Try again.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "The address could not be checked because the DNS server did not respond. Try again.")
 		return
 	}
 	out := result(found, missing)
@@ -160,14 +160,14 @@ func isName(host string) bool {
 
 // where says what the addresses of a reason are.
 var where = map[string]string{
-	egressguard.ClassLoopback:         "It is this computer itself.",
-	egressguard.ClassPrivate:          "It is in your own network.",
-	egressguard.ClassCGNAT:            "It is in a shared network of a provider, which some private networks use too.",
-	egressguard.ClassLinkLocal:        "Cloud servers hand out their own keys at such addresses.",
-	egressguard.ClassMulticast:        "It is an address of many computers at once.",
-	egressguard.ClassUnspecified:      "It is an address of no computer.",
-	egressguard.ClassEmbeddedIPv4:     "It hides another address, which could be in your own network.",
-	egressguard.ClassInternalHostname: "It is a name inside a network.",
+	egressguard.ClassLoopback:         "It is a loopback address of the server.",
+	egressguard.ClassPrivate:          "It is in a private network.",
+	egressguard.ClassCGNAT:            "It is in a shared address range (carrier-grade NAT), which is also used in private networks.",
+	egressguard.ClassLinkLocal:        "It is a link-local address. Cloud providers use such addresses to provide server credentials.",
+	egressguard.ClassMulticast:        "It is a multicast address.",
+	egressguard.ClassUnspecified:      "It is an unspecified address.",
+	egressguard.ClassEmbeddedIPv4:     "It contains another address, which can be in a private network.",
+	egressguard.ClassInternalHostname: "It is an internal host name.",
 }
 
 func result(v egressguard.Verdict, missing bool) Result {
@@ -177,20 +177,20 @@ func result(v egressguard.Verdict, missing bool) Result {
 	}
 	leads := ""
 	if v.Address != "" && v.Address != v.Host {
-		leads = " It leads to " + v.Address + "."
+		leads = " It resolves to " + v.Address + "."
 	}
 	switch {
 	case missing:
-		out.Says = v.Host + " was not found, so the portal cannot reach it. Check how it is written."
+		out.Says = v.Host + " was not found. Check the spelling."
 	case !v.Refused:
-		out.Says = v.Host + " is not refused." + leads + " If something still fails, the reason is another one."
+		out.Says = v.Host + " is not blocked." + leads + " If the connection still fails, there is another cause."
 	case v.Class == egressguard.ClassDenied:
-		out.Says = v.Host + " is refused." + leads + " It is in the range " + v.Range + ", which this platform refuses."
+		out.Says = v.Host + " is blocked." + leads + " It is in the range " + v.Range + ", which is always blocked."
 		if v.Range == "" { // the address inside it is
-			out.Says = v.Host + " is refused." + leads + " It carries an address that this platform refuses."
+			out.Says = v.Host + " is blocked." + leads + " It contains an address that is always blocked."
 		}
 	default:
-		out.Says = v.Host + " is refused." + leads + " " + where[v.Class] + " Only the configuration file can allow it."
+		out.Says = v.Host + " is blocked." + leads + " " + where[v.Class] + " It can only be allowed in the configuration file."
 	}
 	return out
 }

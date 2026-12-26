@@ -50,7 +50,7 @@ describe("ParquetRenderer", () => {
     const schema = screen.getByTestId("parquet-schema");
     expect(within(schema).getByText("BIGINT")).toBeInTheDocument();
     expect(within(schema).getByText("Whole number")).toBeInTheDocument();
-    expect(within(schema).getByText(/Cannot be used in a table/)).toBeInTheDocument();
+    expect(within(schema).getByText(/Not supported in tables/)).toBeInTheDocument();
     const facts = screen.getByTestId("parquet-facts");
     expect(facts).toHaveTextContent("Rows3");
     expect(facts).toHaveTextContent("2 row groups");
@@ -70,7 +70,7 @@ describe("ParquetRenderer", () => {
     await screen.findByText("201 to 400");
     expect(reads[1]).toEqual({ rowStart: 200, rowEnd: 400 });
 
-    fireEvent.change(screen.getByLabelText("Find in all rows"), { target: { value: "25004" } });
+    fireEvent.change(screen.getByLabelText("Search all rows"), { target: { value: "25004" } });
     await screen.findByText("1 of 25,000 rows matches");
     expect(reads.slice(2)).toEqual([{ rowStart: 400, rowEnd: 10_400 }, { rowStart: 10_400, rowEnd: 20_400 }, { rowStart: 20_400, rowEnd: 25_000 }]);
     expect(screen.getByRole("button", { name: "Open row 25000" })).toBeInTheDocument();

@@ -85,12 +85,12 @@ function useWebhook({ one, of, now, onClose }: FormProps) {
 
 const HELP = {
   admin: "A source receives events from another system, a mailbox, a database or a form.",
-  owner: "You can choose the forms that you own. Other sources are added by an administrator.",
+  owner: "You can select the forms that you own. Other sources are added by an administrator.",
 };
 
 function SourceField({ one, of, value, onChange }: Pick<FormProps, "one" | "of"> & { value: Found | null; onChange: (item: Found | null) => void }) {
   const source = useSources(one.id, of.environments, one.admin);
-  return <PickOneField label="Source" required missing="Choose a source." help={HELP[one.admin ? "admin" : "owner"]} source={source} known={value ? [value] : []} value={value?.id ?? null} onChange={(_, item) => onChange(item as Found | null)} error={value ? whyNotStart(one) : undefined} />;
+  return <PickOneField label="Source" required missing="Select a source." help={HELP[one.admin ? "admin" : "owner"]} source={source} known={value ? [value] : []} value={value?.id ?? null} onChange={(_, item) => onChange(item as Found | null)} error={value ? whyNotStart(one) : undefined} />;
 }
 
 export function WebhookForm(props: FormProps) {

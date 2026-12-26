@@ -103,7 +103,7 @@ export function collectionRow(c: Collection): CollectionRow {
     id: c.id,
     name: c.name,
     owner_email: collectionOwner(c),
-    description: c.description,
+    description: c.description ?? "",
     updated_at: c.updated_at,
     created_at: c.created_at,
     sections: c.sections.length,

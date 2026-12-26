@@ -172,7 +172,7 @@ func TestMoveConnections_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"api/web store"}, out.Applied)
 	assert.Equal(t, []string{"api/web store"}, w.moved)
 	require.Len(t, out.Skipped, 2)
-	assert.Equal(t, "It does not use this catalog any more.", out.Skipped[0].Reason)
+	assert.Equal(t, "This catalog is no longer used by the connection.", out.Skipped[0].Reason)
 	assert.Equal(t, "It is set in the configuration file of the server.", out.Skipped[1].Reason)
 	assert.Equal(t, http.StatusBadRequest, w.do(t, http.MethodPost, "/shop-3/move-connections", `{"to":"shop-4"}`, "", nil))
 }

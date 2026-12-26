@@ -34,8 +34,8 @@ interface Props {
 
 const OVERVIEW = "overview";
 
-const PORTAL = <Note title="This catalog belongs to the portal.">The portal renews it at every start, so it cannot be changed. A copy of it can.</Note>;
-const IN_FILE = <Note title="This server takes its settings from its configuration file.">Catalogs can be read here, and not changed.</Note>;
+const PORTAL = <Note title="This is a built-in catalog.">It is updated every time the portal starts and cannot be changed. You can copy it to a new version.</Note>;
+const IN_FILE = <Note title="The settings of this server are in its configuration file.">Catalogs are read-only here.</Note>;
 
 function goneOf(error: Error | null, deleted: boolean): Gone | undefined {
   if (deleted || (error as { status?: number } | null)?.status === 404) return { kind: "deleted" };
@@ -48,8 +48,8 @@ function needsOf(catalog: OneCatalog, part: string, go: Navigate): Need[] {
   return catalog.api_descriptions.filter((d) => d.waiting).map((d) => ({
     id: d.name,
     title: `The description “${d.title}” changed.`,
-    text: "Connections use the old one until you decide.",
-    act: "See what changed",
+    text: "Connections use the old description until you decide.",
+    act: "View changes",
     onAct: () => go(catalog.api_descriptions.length === 1 ? pageOf(catalog.id, "descriptions") : descriptionPage(catalog.id, d.name)),
   }));
 }
@@ -59,12 +59,12 @@ function Actions({ catalog: c, canChange, canCopy, onDo, go }: { catalog: OneCat
     <>
       {canChange && <Button type="button" variant="outline" onClick={() => onDo("edit")}><Pencil aria-hidden />Edit</Button>}
       <ActionMenu
-        label="More for this catalog"
+        label="More actions"
         groups={[
           [
             { id: "id", label: "Copy ID", hint: c.id.slice(0, 40), icon: Copy, onSelect: () => copyText(c.id, "The ID") },
             { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(pageOf(c.id))) },
-            { id: "operations", label: "See its operations", hint: "In APIs", icon: List, onSelect: () => go(operationsPage(c.id)) },
+            { id: "operations", label: "View operations", hint: "Opens the APIs page", icon: List, onSelect: () => go(operationsPage(c.id)) },
           ],
           canCopy ? [{ id: "copy", label: "Copy to a new version…", icon: CopyPlus, onSelect: () => onDo("copy") }] : [],
         ]}
@@ -121,8 +121,8 @@ function Shown({ catalog: c, part, description, frame, onNavigate, onDeleted }: 
 function Doing({ catalog: c, doing, onDo, go, onDeleted }: { catalog: OneCatalog; doing: CatalogDoing; onDo: (doing: CatalogDoing) => void; go: Navigate; onDeleted: () => void }) {
   const close = () => onDo(null);
   const first = c.versions.length
-    ? { say: ["Move it to another version", "Move them to another version"] as [string, string], label: "Move the connections…", onPress: () => onDo("move") }
-    : { say: ["Choose another catalog in this connection", "Choose another catalog in these connections"] as [string, string], label: "Open Connections", onPress: () => go(`/admin/connections?q=${encodeURIComponent(c.connections[0]?.name ?? "")}`) };
+    ? { say: ["Move the connection to another version first", "Move the connections to another version first"] as [string, string], label: "Move connections…", onPress: () => onDo("move") }
+    : { say: ["Choose another catalog in this connection first", "Choose another catalog in these connections first"] as [string, string], label: "Open Connections", onPress: () => go(`/admin/connections?q=${encodeURIComponent(c.connections[0]?.name ?? "")}`) };
   switch (doing) {
     case "edit": return <EditCatalog catalog={c} onClose={close} />;
     case "copy": return <CopyCatalog catalog={c} onClose={close} onOpen={(other) => go(pageOf(other))} />;

@@ -64,7 +64,7 @@ function useEditing<V>({ label, value, onSave, onTheirs }: EditFactProps<V>) {
     try {
       await onSave(draft.now, over);
       close();
-      toast({ text: `${label} saved`, undo: () => void onSave(draft.was, true).catch(() => toast({ text: `${label} could not be put back` })) });
+      toast({ text: `${label} saved`, undo: () => void onSave(draft.was, true).catch(() => toast({ text: `${label} could not be restored` })) });
     } catch (err) {
       setProblem(err instanceof ChangedMeanwhile ? { theirs: err.theirs as V, by: err.by } : { failed: saySaveFailed(err) });
     } finally {
@@ -131,9 +131,9 @@ function Editor<V>({ editing, label, children }: { editing: Editing<V>; label: s
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Leave without saving the ${label.toLowerCase()}?`}
-        description="What you changed is not kept."
-        confirmLabel="Leave without saving"
+        title={`Discard changes to ${label.toLowerCase()}?`}
+        description="Your changes will be lost."
+        confirmLabel="Discard"
         cancelLabel="Keep editing"
         onConfirm={close}
       />
@@ -146,10 +146,10 @@ function Clash<V>({ by, theirs, saving, onMine, onTheirs }: { by: string; theirs
   return (
     <div role="alert">
       <Note tone="warn" title={`${by} changed this while you were editing`}>
-        <Scrolls label="What they wrote" className="my-1 max-h-40">{said || "They removed it."}</Scrolls>
+        <Scrolls label="Their version" className="my-1 max-h-40">{said || "They removed the text."}</Scrolls>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" busy={saving && "Saving…"} onClick={onMine}>Keep mine</Button>
-          <Button type="button" variant="outline" disabled={saving} onClick={onTheirs}>Use theirs</Button>
+          <Button type="button" variant="outline" busy={saving && "Saving…"} onClick={onMine}>Use my version</Button>
+          <Button type="button" variant="outline" disabled={saving} onClick={onTheirs}>Use their version</Button>
         </div>
       </Note>
     </div>
@@ -169,7 +169,7 @@ function Prose({ children, button }: { children: React.ReactNode; button: React.
     <div className="flex max-w-205 items-start gap-2">
       <div className="min-w-0 flex-1 pt-1 md:flex-initial">
         <p ref={text} className={cn("wrap-anywhere whitespace-pre-line", !all && "line-clamp-3")}>{children}</p>
-        {(cut || all) && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+        {(cut || all) && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
       </div>
       {button}
     </div>

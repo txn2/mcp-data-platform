@@ -154,6 +154,14 @@ var sortOrders = map[Sort]string{
 	SortSizeDesc:   "size_bytes DESC, id",
 }
 
+// orderBy is the filter's SQL ordering.
+func (f *Filter) orderBy() string {
+	if f.ByID {
+		return "id"
+	}
+	return f.Sort.orderByClause()
+}
+
 // orderByClause maps a sort to its SQL ordering. An unknown value falls back to
 // the default so a malformed query parameter degrades to the normal list rather
 // than failing or reaching the SQL.
@@ -184,6 +192,12 @@ type Filter struct {
 	Sort   Sort   // ordering; empty selects SortUpdated
 	Limit  int
 	Offset int
+	// ByID orders by id, which no edit or move changes, whatever Sort says. With
+	// AfterID, the last id of a page, it reads the next page, which neither
+	// repeats nor leaves out a resource when others come and go.
+	ByID bool
+	// AfterID narrows the listing to the resources whose id follows this one.
+	AfterID string
 	// AllScopes lists every library in the deployment, whatever Scopes holds.
 	//
 	// It is the one predicate a set of (scope, scope_id) pairs cannot express:

@@ -36,24 +36,24 @@ function Text({ text }: { text: string }) {
 
 function BackToOriginal({ tool, onClose }: { tool: ToolPage; onClose: () => void }) {
   const save = useSaveText(tool.text_key);
-  const by = useName(tool.changed?.by) || tool.changed?.by || "somebody";
+  const by = useName(tool.changed?.by) || tool.changed?.by || "someone";
   const restore = async () => {
     try {
-      await save.mutateAsync({ now: tool.description, version: tool.text_version, said: "Assistants read the original again" });
+      await save.mutateAsync({ now: tool.description, version: tool.text_version, said: "The original description was restored" });
       onClose();
     } catch (e) {
-      throw changedSince(e) ? new Error("Somebody saved another text since you opened this page. Close this and read it first.") : e;
+      throw changedSince(e) ? new Error("Another person changed this text after you opened the page. Close this dialog and check the new text first.") : e;
     }
   };
   return (
     <ConfirmDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
-      title="Use the original description again?"
-      description={`The text of ${by} is no longer used, and assistants read the original of “${titleOf(tool)}” again. The Change Log keeps this text.`}
-      confirmLabel="Use the original"
+      title="Restore the original description?"
+      description={`The text of ${by} is replaced by the original description of “${titleOf(tool)}”. The current text is kept in the change log.`}
+      confirmLabel="Restore original"
       busyLabel="Saving…"
-      cancelLabel="Keep the text"
+      cancelLabel="Cancel"
       onConfirm={restore}
     />
   );
@@ -61,8 +61,8 @@ function BackToOriginal({ tool, onClose }: { tool: ToolPage; onClose: () => void
 
 /** Where a text comes from that nobody changed here. */
 function Unchanged({ tool: { description, original_from, kind, connection } }: { tool: ToolPage }) {
-  if (original_from === "file") return <p className="text-muted-foreground">This text is set in the server’s configuration file.</p>;
-  return description ? <p className="text-muted-foreground">This is the original text{kind === "mcp" && `, as the server of ${connection} sends it`}.</p> : null;
+  if (original_from === "file") return <p className="text-muted-foreground">This text is set in the configuration file of the server.</p>;
+  return description ? <p className="text-muted-foreground">This is the original text{kind === "mcp" && `, provided by the server of ${connection}`}.</p> : null;
 }
 
 function Origin({ tool, comparing, onCompare, onBack }: { tool: ToolPage; comparing: boolean; onCompare: () => void; onBack: () => void }) {
@@ -70,14 +70,14 @@ function Origin({ tool, comparing, onCompare, onBack }: { tool: ToolPage; compar
   if (!tool.changed) return <Unchanged tool={tool} />;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="text-muted-foreground">Changed by {by || tool.changed.by || "somebody"}, <When at={tool.changed.at} /></span>
-      {tool.original && <Button type="button" variant="link" className="px-1" onClick={onCompare}>{comparing ? "Hide the changes" : "See what was changed"}</Button>}
-      {!tool.read_only && <Button type="button" variant="link" className="px-1" onClick={onBack}>Use the original…</Button>}
+      <span className="text-muted-foreground">Last changed by {by || tool.changed.by || "unknown"}, <When at={tool.changed.at} /></span>
+      {tool.original && <Button type="button" variant="link" className="px-1" onClick={onCompare}>{comparing ? "Hide changes" : "View changes"}</Button>}
+      {!tool.read_only && <Button type="button" variant="link" className="px-1" onClick={onBack}>Restore original…</Button>}
     </div>
   );
 }
 
-const NONE = "This tool has no description. Assistants see only its name and its arguments, and may use it in the wrong way.";
+const NONE = "No description. Assistants see only the name and the arguments of this tool and may use it incorrectly.";
 
 /** What assistants read about the tool, where the text comes from, and changing it. */
 export function Description({ tool, onRead }: { tool: ToolPage; onRead: () => Promise<ToolPage | undefined> }) {
@@ -91,9 +91,9 @@ export function Description({ tool, onRead }: { tool: ToolPage; onRead: () => Pr
   if (part === "edit") return <DescriptionEditor tool={tool} onRead={onRead} onDone={done} />;
   const comparing = part === "compare" && Boolean(tool.changed);
   return (
-    <SectionCard title="What assistants are told" action={tool.read_only ? undefined : <Button ref={edit} type="button" variant="outline" onClick={() => setPart("edit")}><Pencil aria-hidden />{tool.description ? "Edit" : "Write a description"}</Button>}>
+    <SectionCard title="Description for assistants" action={tool.read_only ? undefined : <Button ref={edit} type="button" variant="outline" onClick={() => setPart("edit")}><Pencil aria-hidden />{tool.description ? "Edit" : "Add description"}</Button>}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-        {comparing ? <CompareText label="What was changed" before={tool.original} after={tool.description} /> : tool.description ? <Text text={tool.description} /> : <p>{NONE}</p>}
+        {comparing ? <CompareText label="Changes" before={tool.original} after={tool.description} /> : tool.description ? <Text text={tool.description} /> : <p>{NONE}</p>}
         <Origin tool={tool} comparing={comparing} onCompare={() => setPart(comparing ? "" : "compare")} onBack={() => setPart("back")} />
       </div>
       {part === "back" && <BackToOriginal tool={tool} onClose={() => setPart("")} />}

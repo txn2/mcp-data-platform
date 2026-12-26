@@ -16,13 +16,13 @@ import type { One, Over } from "./useOne";
 
 type Opened = (one: One, onClose: () => void, after: () => void) => ReactNode;
 
-/** The overview has the last run in its first tile. */
-const onOverview = ({ id, base, currentPath }: One) => currentPath.replace(/[?#].*$/, "") === toAutomation(id, undefined, base);
+/** The overview shows the run that starts, with the way to it. */
+const showsRun = ({ id, base, currentPath }: One) => currentPath.replace(/[?#].*$/, "") === toAutomation(id, "overview", base);
 
 const again: Opened = (one, onClose) => {
   const { row, base, go } = one;
   const last = row.last_run;
-  return last && <RunSheet automation={row} earlier={{ id: last.id, when: sayWhen(new Date(last.started_at ?? last.created_at)) }} base={base} onClose={onClose} onNavigate={go} shown={onOverview(one)} />;
+  return last && <RunSheet automation={row} earlier={{ id: last.id, when: sayWhen(new Date(last.started_at ?? last.created_at)) }} base={base} onClose={onClose} onNavigate={go} shown={showsRun(one)} />;
 };
 
 const stop: Opened = ({ row }, onClose) => {
@@ -31,7 +31,7 @@ const stop: Opened = ({ row }, onClose) => {
 };
 
 const WINDOWS: Record<NonNullable<Over>, Opened> = {
-  run: (one, onClose) => <RunSheet automation={one.row} base={one.base} onClose={onClose} onNavigate={one.go} shown={onOverview(one)} />,
+  run: (one, onClose) => <RunSheet automation={one.row} base={one.base} onClose={onClose} onNavigate={one.go} shown={showsRun(one)} />,
   again,
   stop,
   rename: (one, onClose) => <RenameSheet one={one} onClose={onClose} />,

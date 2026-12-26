@@ -24,21 +24,21 @@ export function About({ all, page, onNavigate }: { all: boolean; page: Page; onN
   const path = session && sessionPath(all, session);
   return (
     <SideCard>
-      <h2 className="font-semibold">About this call</h2>
-      <SideFact label="Who"><Caller page={page} /></SideFact>
+      <h2 className="font-semibold">Details</h2>
+      <SideFact label="Person"><Caller page={page} /></SideFact>
       <SideFact label="When"><When at={page.created_at} /></SideFact>
-      <SideFact label="Session">{path ? <ItemLink name={page.session_title || "Open its session"} href={inBase(path)} onOpen={() => onNavigate(path)} /> : <Gap kind="none">Not part of a session</Gap>}</SideFact>
+      <SideFact label="Session">{path ? <ItemLink name={page.session_title || "Open session"} href={inBase(path)} onOpen={() => onNavigate(path)} /> : <Gap kind="none">No session</Gap>}</SideFact>
       {page.connection && <SideFact label="Connection">{page.connection}</SideFact>}
       <SideFact label="Tool">{page.tool_title}</SideFact>
       {all && page.persona && <SideFact label="Persona">{page.persona}</SideFact>}
-      <SideFact label="Sent back">{sentBack(page)}</SideFact>
-      <Button type="button" variant="outline" onClick={() => copyText(displayRef(page.reference), "The reference")}><AtSign aria-hidden />Copy the reference</Button>
-      <p className="text-xs text-muted-foreground">Paste it to an assistant, and it uses exactly this call.</p>
+      <SideFact label="Response size">{sentBack(page)}</SideFact>
+      <Button type="button" variant="outline" onClick={() => copyText(displayRef(page.reference), "The reference")}><AtSign aria-hidden />Copy reference</Button>
+      <p className="text-xs text-muted-foreground">Give this reference to an assistant to use this call again.</p>
     </SideCard>
   );
 }
 
-const sentBack = ({ outcome, response_chars: size }: Page): ReactNode => (outcome === "failed" ? "Nothing" : formatBytes(size));
+const sentBack = ({ outcome, response_chars: size }: Page): ReactNode => (outcome === "failed" ? "None" : formatBytes(size));
 
 function Caller({ page }: { page: Page }) {
   const caller = callerOf(page);

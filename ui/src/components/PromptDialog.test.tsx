@@ -27,10 +27,10 @@ describe("PromptDialog", () => {
     const { onConfirm } = draw();
     type("");
     send();
-    expect(screen.getByRole("alert")).toHaveTextContent("Type a name.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a name.");
     type("a".repeat(23));
     send();
-    expect(screen.getByRole("alert")).toHaveTextContent("Take out 3.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Remove 3.");
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
@@ -45,18 +45,18 @@ describe("PromptDialog", () => {
     const { onOpenChange } = draw();
     type("Weekly");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.getByRole("alertdialog", { name: "Throw away what you typed?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Discard your changes?" })).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Throw away" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("stays open with the text when saving is refused", async () => {
-    draw({ onConfirm: vi.fn().mockRejectedValue(new Error("The connection dropped.")) });
+    draw({ onConfirm: vi.fn().mockRejectedValue(new Error("The connection was lost.")) });
     type("Weekly");
     send();
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("The connection dropped.");
+    expect(screen.getByRole("alert")).toHaveTextContent("The connection was lost.");
     expect(screen.getByLabelText("Name")).toHaveValue("Weekly");
   });
 });

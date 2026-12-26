@@ -28,15 +28,15 @@ export function NewFile({ site, asked, onClose, onNavigate }: FileDialogProps) {
   const [name, setName] = useState("");
   const path = pathFor(kind, folder ?? "", name);
   const there = useFileFolder(site.name, folder ?? "", "name", 1, folder !== null).data?.items ?? [];
-  const check = () => nameProblem(path) || (there.some((f) => f.path === path) ? `There is a file ${quoted(path)} already. Choose another name.` : "");
+  const check = () => nameProblem(path) || (there.some((f) => f.path === path) ? `A file named ${quoted(path)} already exists. Choose another name.` : "");
   const address = site.addresses[DEV] ? `${bareAddress(site.addresses[DEV])}${addressPath(path)}` : "";
   return (
     <FormSheet title="New file" act="Continue" acting="Continue" fault="" dirty={name !== ""} busy={false} onSubmit={() => { onClose(); onNavigate(toFile(site.name, path, true)); }} onClose={onClose}>
-      <SegmentField label="Kind" value={kind} onChange={setKind} options={[{ value: "page", label: "Page" }, { value: "css", label: "Style" }, { value: "js", label: "Script" }, { value: "data", label: "Data" }, { value: "text", label: "Text" }]} />
+      <SegmentField label="Type" value={kind} onChange={setKind} options={[{ value: "page", label: "Page" }, { value: "css", label: "Stylesheet" }, { value: "js", label: "Script" }, { value: "data", label: "Data" }, { value: "text", label: "Text" }]} />
       <SiteFolderField site={site.name} value={folder} onChange={setFolder} />
-      <TextField label="Name" required max={200} example="summer-sale" missing="Type a name, such as summer-sale." value={name} onChange={setName} check={check} />
-      {path && <p className="text-muted-foreground wrap-anywhere">{kind === "page" && address ? `The address in dev is ${address}` : `The file is ${path}`}</p>}
-      <p className="text-muted-foreground">The file is saved after you write its content.</p>
+      <TextField label="Name" required max={200} example="summer-sale" missing="Enter a name, such as summer-sale." value={name} onChange={setName} check={check} />
+      {path && <p className="text-muted-foreground wrap-anywhere">{kind === "page" && address ? `Address in dev: ${address}` : `File: ${path}`}</p>}
+      <p className="text-muted-foreground">The file is saved after you add its content.</p>
     </FormSheet>
   );
 }

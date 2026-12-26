@@ -34,11 +34,11 @@ export function HistoryPage({ site, location, onNavigate }: SitePageProps) {
   const list = useSiteHistory(site.name, state);
   const { data } = list.query;
   if (!data) return list.query.isError ? <NotLoaded what="The history" onRetry={() => void list.query.refetch()} /> : <Loading label="Loading the history"><LoadingRows rows={8} /></Loading>;
-  if (data.all === 0) return <Say icon={HistoryIcon} title="Nothing has happened yet">Each release, promotion and change to this site is listed here, with the person who made it.</Say>;
+  if (data.all === 0) return <Say icon={HistoryIcon} title="No history yet">Releases, promotions and changes to this site appear here.</Say>;
   const narrowed = isNarrowed(state);
   const filters: ListFilter[] = [
     { id: "environment", label: "Environment", options: list.choices("environment", (v) => (site.environments.some((e) => e.name === v) ? undefined : `${v}, no longer exists`)) },
-    { id: "kind", label: "Kind of change", options: list.choices("kind", (v) => KINDS[v as HistoryKind]?.[0]) },
+    { id: "kind", label: "Type of change", options: list.choices("kind", (v) => KINDS[v as HistoryKind]?.[0]) },
     { id: "person", label: "Person", options: list.choices("person") },
     { id: "at", label: "Time", kind: "days", options: list.choices("at") },
   ];
@@ -46,9 +46,9 @@ export function HistoryPage({ site, location, onNavigate }: SitePageProps) {
     <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-labelledby="site-history">
       <h2 id="site-history" className="text-base font-semibold">History</h2>
       {(data.all >= FEW || narrowed) && <FilterBar filters={filters} state={state} onState={onState} />}
-      {list.pageFailed && <Note tone="error" title="The newest answer did not load."><Button type="button" variant="link" className="px-1" onClick={list.onAgain}>Try again</Button></Note>}
+      {list.pageFailed && <Note tone="error" title="The list could not be updated."><Button type="button" variant="link" className="px-1" onClick={list.onAgain}>Try again</Button></Note>}
       <p role="status" className="text-muted-foreground">{narrowed ? `${sayCount(data.total)} of ${plural(data.all, "change")}` : plural(data.all, "change")}</p>
-      {data.total === 0 ? <p>No change matches these filters.</p> : <Days events={list.rows} site={site} onNavigate={onNavigate} />}
+      {data.total === 0 ? <p>No changes match these filters.</p> : <Days events={list.rows} site={site} onNavigate={onNavigate} />}
       {data.total > data.per_page && <Pager page={state.page} perPage={data.per_page} total={data.total} onPage={(page) => onState({ ...state, page })} />}
     </section>
   );

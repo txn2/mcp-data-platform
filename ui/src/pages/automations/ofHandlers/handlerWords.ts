@@ -11,7 +11,7 @@ import { HANDLER, quoted, saySchedule, sayTask } from "../words";
 // What the part "Handlers" of an automation says about each of them (#3409).
 
 export type Group = "times" | "outside" | "files" | "calls" | "tasks";
-export const GROUPS: Record<Group, string> = { times: "At fixed times", outside: "From outside", files: "When a file changes", calls: "On calls to a connection", tasks: "Tasks of the portal" };
+export const GROUPS: Record<Group, string> = { times: "At fixed times", outside: "From outside", files: "When a file changes", calls: "On calls to a connection", tasks: "Portal tasks" };
 
 export const GROUP_OF: Record<HandlerType, Group> = { schedule: "times", form: "outside", endpoint: "outside", webhook: "outside", data: "files", policy: "calls", transform: "calls", watch: "calls", integration: "tasks" };
 
@@ -22,7 +22,7 @@ export const kindName = (type: HandlerType): string => HANDLER[type].name.toLowe
 
 /** What one can add, in the order of the menu. */
 export const OFFERS: { kind: HandlerKind; type: HandlerType; hint: string }[] = [
-  { kind: "schedule", type: "schedule", hint: "Every day, week or month, at the times you choose" },
+  { kind: "schedule", type: "schedule", hint: "Every day, week or month, at the times you select" },
   { kind: "endpoint", type: "form", hint: "People open the form at its own address and send it" },
   { kind: "endpoint", type: "endpoint", hint: "A website or another system calls an address and gets an answer, such as the stock of a store" },
   { kind: "webhook", type: "webhook", hint: "Another system sends an event, such as a new order" },
@@ -38,7 +38,7 @@ const ON_CALLS: HandlerKind[] = ["policy", "transform", "watch"];
 export function whyNotAdd({ handlers, add, max_per_kind: most = 0 }: HandlersOf, kind: HandlerKind, admin: boolean): string | undefined {
   const offer = add.find((o) => o.kind === kind);
   if (!offer || offer.allowed) return undefined;
-  if (most > 0 && handlers.filter((h) => h.kind === kind).length >= most) return `There are ${most} already. That is the most for one automation.`;
+  if (most > 0 && handlers.filter((h) => h.kind === kind).length >= most) return `This automation already has ${most}, which is the limit.`;
   if (!admin && kind === "endpoint") return "Only an administrator can add an endpoint";
   if (!admin && ON_CALLS.includes(kind)) return `Only an administrator can add a ${kind}, because it works on calls of other people`;
   return offer.reason;

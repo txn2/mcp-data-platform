@@ -56,7 +56,7 @@ function Again({ host, site, until, children }: { host: string; site?: string; u
 export function useLook(site?: string): (host: string) => void {
   const { check } = useDomainWork(site);
   return (host) => check.mutate(host, {
-    onSuccess: ({ checked }) => toast({ text: checked === false ? `${host} was checked a moment ago. Try again in a minute.` : `${host} is checked` }),
+    onSuccess: ({ checked }) => toast({ text: checked === false ? `${host} was just checked. Try again in a minute.` : `${host} checked` }),
     onError: (e) => toast({ text: `The check did not finish. ${wordsOf(e)}` }),
   });
 }
@@ -68,7 +68,7 @@ function runOf({ routing: r }: Domain): string {
 
 function WhatFailed({ domain: d, manage, admin }: Props & { admin: boolean }) {
   if (admin) return <p className="wrap-anywhere">The script that connects domains failed{d.state?.detail ? `: ${d.state.detail}` : "."}</p>;
-  return <p>{manage ? "Try again. If it fails again, tell an administrator of this portal." : "The people who manage this site can try again."}</p>;
+  return <p>{manage ? "Try again. If the problem continues, contact an administrator." : "The people who manage this site can try again."}</p>;
 }
 
 /** What to do when the script that connects domains failed. */
@@ -82,9 +82,9 @@ export function ConnectAgain(props: Props & { admin: boolean; onNavigate: Naviga
       <WhatFailed {...props} />
       <div className="flex flex-wrap items-center gap-3 empty:hidden">
         {manage && <Button type="button" variant="outline" busy={connect.isPending && "Starting…"} onClick={start}><RefreshCw aria-hidden />Connect again<span className="sr-only"> {d.hostname}</span></Button>}
-        {run && <PageLink to={run} onNavigate={onNavigate}><ExternalLink aria-hidden className="size-3.5" />Open the script run</PageLink>}
+        {run && <PageLink to={run} onNavigate={onNavigate}><ExternalLink aria-hidden className="size-3.5" />Open script run</PageLink>}
       </div>
-      {connect.error && <p role="alert" className="text-destructive">It was not started. {wordsOf(connect.error)}</p>}
+      {connect.error && <p role="alert" className="text-destructive">The script could not be started. {wordsOf(connect.error)}</p>}
     </div>
   );
 }

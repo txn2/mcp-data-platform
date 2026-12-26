@@ -4,7 +4,7 @@ import type { One } from "./useOne";
 /** Why nobody can start it now, for the button that would. */
 export function cannotStart({ state, cannot_run }: Pick<ListedAutomation, "state" | "cannot_run">): string | undefined {
   if (state === "off") return "The automation is turned off";
-  if (state === "outdated") return "The automation is outdated and does not run any more";
+  if (state === "outdated") return "The automation is outdated and no longer runs";
   return cannot_run;
 }
 

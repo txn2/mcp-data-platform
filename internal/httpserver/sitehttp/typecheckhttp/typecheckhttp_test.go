@@ -62,7 +62,7 @@ func (h harness) serve(t *testing.T, method, path, body string) *httptest.Respon
 		Queue: q, Releases: fakeReleases{build: `{"entries":["a.ts"],"typecheck":{}}`},
 		Site: func(w http.ResponseWriter, r *http.Request) (Caller, *http.Request, bool) {
 			if !allowed {
-				httpjson.WriteError(w, http.StatusNotFound, "no such site")
+				httpjson.WriteError(w, http.StatusNotFound, "this site does not exist")
 				return Caller{}, r, false
 			}
 			return Caller{SiteID: "site_1", Actor: sitesvc.Actor{Email: "pat@example.com"}}, r, true

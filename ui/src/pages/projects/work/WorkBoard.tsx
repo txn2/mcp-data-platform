@@ -14,11 +14,11 @@ import type { Desk, Place } from "./useDesk";
 import { useNews } from "./useNews";
 import { capital, outcomeWord, sayDue, STATES } from "./workWords";
 
-const waitsFor = (x: WorkItem) => (x.blocked_by ? `Waits for ${x.blocked_by.reference}, ${x.blocked_by.title}` : capital(x.blocked_reason ?? "") || "What it waited for is gone");
+const waitsFor = (x: WorkItem) => (x.blocked_by ? `Blocked by ${x.blocked_by.reference}, ${x.blocked_by.title}` : capital(x.blocked_reason ?? "") || "The blocking item was deleted");
 
 function linesOf(x: WorkItem, news: ReadonlySet<string>): BoardCard["lines"] {
   return [
-    ...(news.has(x.id) ? [{ icon: ArrowRight, text: "Somebody moved it here just now" }] : []),
+    ...(news.has(x.id) ? [{ icon: ArrowRight, text: "Just moved here by someone else" }] : []),
     ...(x.state === "blocked" ? [{ icon: CircleAlert, text: waitsFor(x), warn: true }] : []),
     ...(x.state === "closed" ? [{ icon: x.outcome === "dropped" ? X : Check, text: outcomeWord(x.outcome) }] : []),
     ...(x.assignee_off_team ? [{ icon: UserX, text: "Not on the team", warn: true }] : []),
@@ -28,7 +28,7 @@ function linesOf(x: WorkItem, news: ReadonlySet<string>): BoardCard["lines"] {
 function Foot({ item: x }: { item: WorkItem }) {
   return (
     <>
-      {x.assignee ? <Person email={x.assignee} className="items-center max-w-3/5 [&_span]:truncate" /> : <span>Nobody yet</span>}
+      {x.assignee ? <Person email={x.assignee} className="items-center max-w-3/5 [&_span]:truncate" /> : <span>Unassigned</span>}
       <span className="ml-auto" />
       {x.due && x.state !== "closed" && <span className={cn(x.late && "font-medium text-destructive")}>{capital(sayDue(x))}</span>}
       <span className="inline-flex max-w-full min-w-0 items-center gap-1"><Layers aria-hidden className="size-3.5 shrink-0" /><span className="sr-only">Epic </span><span className="truncate">{x.epic_title}</span></span>
@@ -63,7 +63,7 @@ export function WorkBoard({ board, desk, visible, startAt, whole, onWhole, onArc
   const some = board.items.some((x) => x.state === "closed") || board.closed_hidden > 0;
   const foot = (
     <>
-      {old && <Button type="button" variant="link" onClick={() => onWhole(!whole)}>{whole ? "Only the last 14 days" : `Show ${sayCount(board.closed_hidden)} closed earlier`}</Button>}
+      {old && <Button type="button" variant="link" onClick={() => onWhole(!whole)}>{whole ? "Show only the last 14 days" : `Show ${sayCount(board.closed_hidden)} closed earlier`}</Button>}
       {board.can_archive && some && <Button type="button" variant="link" onClick={onArchiveClosed}><Archive aria-hidden />Archive closed items…</Button>}
     </>
   );
@@ -86,7 +86,7 @@ export function WorkBoard({ board, desk, visible, startAt, whole, onWhole, onArc
       ask={(id, to) => { const x = items.current.get(id); return x && desk.ask(x, to.in as WorkState); }}
       onMove={board.can_write ? async ({ id, to, answer, undo }) => {
         const x = items.current.get(id);
-        if (!x) throw new Error("It is no longer on this board.");
+        if (!x) throw new Error("This item is no longer on the board.");
         await desk.move(x, placeOf(board.items, id, to), answer, undo);
       } : undefined}
     />

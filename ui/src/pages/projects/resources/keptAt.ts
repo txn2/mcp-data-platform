@@ -17,7 +17,7 @@ function address(scope: string, id: string, folders: string[], user: UserProfile
   return ["/resources/lib", tabOf(scope, id, user), ...folders].map((p, i) => (i ? encodeURIComponent(p) : p)).join("/");
 }
 
-const library = (scope: string, id: string, mine: boolean) => ({ global: "Global library", user: mine ? "Your library" : "A person’s library", project: "Files of a project" })[scope] ?? `Library of ${id}`;
+const library = (scope: string, id: string, mine: boolean) => ({ global: "Global library", user: mine ? "Your library" : "Personal library", project: "Project files" })[scope] ?? `Library of ${id}`;
 
 export function keptAt(i: ListedItem, user: UserProfile | null): { says: string; path: string } {
   const [scope = "global", id = "", path = ""] = [i.facts.scope, i.facts.scope_id, i.facts.path].map((v) => (typeof v === "string" ? v : ""));

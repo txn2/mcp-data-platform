@@ -17,26 +17,27 @@ const attention = (items: object[], not_checked: object[] = []) => answers("/das
 
 it("says first what is wrong, since when, and leads to where it is repaired", async () => {
   openDashboard();
-  await screen.findByRole("heading", { name: "5 things need attention" });
+  await screen.findByRole("heading", { name: "5 items need attention" });
   const box = screen.getByRole("region", { name: "Needs attention" });
-  expect(within(box).getByText("File storage does not answer")).toBeInTheDocument();
+  fireEvent.click(within(box).getByRole("button", { name: "Show" }));
+  expect(within(box).getByText("File storage does not respond")).toBeInTheDocument();
   expect(within(box).getByText(/^Since .+ Files cannot be opened or saved\.$/)).toBeInTheDocument();
-  await press("button", "See the requests");
+  await press("button", "View requests");
   expect(where()).toBe("/admin/audit/api/acme-billing-api?at=1h");
 });
 
 it("marks the tab that a problem is on, and folds the problems away on it", async () => {
   openDashboard("/admin/audit/events");
   expect(await screen.findByRole("tab", { name: /Health.*needs attention/i })).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByText("File storage does not answer")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("File storage does not respond")).toBeNull());
   await press("button", "Show");
-  expect(screen.getByText("File storage does not answer")).toBeInTheDocument();
+  expect(screen.getByText("File storage does not respond")).toBeInTheDocument();
 });
 
 it("says that nothing needs attention, and what could not be checked", async () => {
   openDashboard("/admin", attention([], [{ what: "copies", why: "no_answer" }]));
-  expect(await screen.findByText("Nothing needs attention.")).toBeInTheDocument();
-  expect(screen.getByText(/Running copies cannot be checked because the metrics server does not answer\./)).toBeInTheDocument();
+  expect(await screen.findByText("No problems found.")).toBeInTheDocument();
+  expect(screen.getByText(/Instances cannot be checked because the metrics server does not respond\./)).toBeInTheDocument();
 });
 
 it("checks again without what was found a minute ago", async () => {
@@ -51,17 +52,18 @@ it("words every problem the platform can find", async () => {
     { kind: "tool_failing", tab: "mcp", tool: { tool: "trino_query", title: "Run a query", calls: 40, failed: 22, usual: 1 } },
     { kind: "mail_not_set_up", tab: "deliveries", count: 1, mail_server: "none", kept_days: 7 },
     { kind: "mail_not_set_up", tab: "deliveries", count: 2, mail_server: "off", kept_days: 7 },
-    { kind: "emails_not_sent", tab: "deliveries", count: 52, reason_name: "The mail server does not answer", at },
+    { kind: "emails_not_sent", tab: "deliveries", count: 52, reason_name: "The mail server does not respond", at },
     { kind: "messages_not_sent", tab: "deliveries", count: 1, reason_name: "The channel was deleted", at },
     { kind: "copy_restarted", tab: "health", count: 1, at, others: 2 },
     { kind: "connection_failing", tab: "api", name: "store", connection: { connection: "store", requests: 100, failed: 50, usual: 0 } },
     { kind: "clock_is_wrong", tab: "health", count: 3 },
   ]));
+  fireEvent.click(await screen.findByRole("button", { name: "Show" }));
   for (const words of [
-    "“Run a query” fails more often than usual", "22 of 40 calls failed in the last hour. Usually it is about 1.", "No mail server is set up", "Email is turned off", "1 email waits. After 7 days they are not sent any more.",
-    "52 emails were not sent", "1 message to a channel was not sent", "One copy of the platform restarted 1 hour ago", "2 other copies are running.", "Every second request to store fails", "Before, none failed.", "Something else needs attention",
+    "“Run a query” fails more often than usual", "22 of 40 calls failed in the last hour. Usual number of failures: about 1.", "No mail server is configured", "Email is turned off", "1 email waiting. Emails are discarded after 7 days.",
+    "52 emails were not sent", "1 message to a channel was not sent", "One instance restarted 1 hour ago", "2 other instances are running.", "Every second request to store fails", "Previously, none failed.", "Another problem was found",
   ]) expect(await screen.findByText(words)).toBeInTheDocument();
-  await press("button", "See the failed calls");
+  await press("button", "View failed calls");
   expect(where()).toBe("/admin/audit/events?f.at=1h&f.event=mcp_tool_call&f.event=apigateway_invoke&f.st=failed&f.tool=trino_query");
 });
 
@@ -94,14 +96,14 @@ it("keeps the chosen time in the address, for this tab and the others", async ()
 it("says that calls are not recorded", async () => {
   localStorage.setItem("mock-persona", "no-database");
   openDashboard();
-  expect(await screen.findByText("Calls are not recorded.")).toBeInTheDocument();
+  expect(await screen.findByText("Calls are not recorded")).toBeInTheDocument();
   expect(screen.queryByText("Top Tools")).toBeNull();
 });
 
 it("keeps the page when the numbers do not come, and asks again", async () => {
   let down = true;
   openDashboard("/admin", http.get(`${ADMIN}/dashboard/mcp`, () => (down ? HttpResponse.json({ detail: "x" }, { status: 500 }) : undefined)));
-  expect(await screen.findByText("The numbers of the calls could not be loaded")).toBeInTheDocument();
+  expect(await screen.findByText("The call data could not be loaded")).toBeInTheDocument();
   expect(await screen.findByRole("region", { name: "Needs attention" })).toBeInTheDocument();
   down = false;
   await press("button", "Try again");
@@ -110,7 +112,7 @@ it("keeps the page when the numbers do not come, and asks again", async () => {
 
 it("shows the newest failed calls, and one of them whole", async () => {
   openDashboard();
-  expect(await screen.findByText(/^The newest failed calls, last 7 days$/)).toBeInTheDocument();
+  expect(await screen.findByText(/^Latest failed calls, last 7 days$/)).toBeInTheDocument();
   await press("link", /acme-ledger-api/);
   await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("The upstream answered 400."));
 });
@@ -132,35 +134,35 @@ it("shows the requests of one connection and of one endpoint, and the way back u
 
 it("says that a connection is not there, and that there is no metrics server", async () => {
   openDashboard("/admin/audit/api/shop");
-  expect(await screen.findByText("There is no connection named “shop”")).toBeInTheDocument();
+  expect(await screen.findByText("The connection “shop” does not exist")).toBeInTheDocument();
   cleanup();
   localStorage.setItem("mock-persona", "no-database");
   openDashboard("/admin/audit/api");
-  expect(await screen.findByText(/Numbers about API requests/)).toBeInTheDocument();
+  expect(await screen.findByText(/Data about API requests/)).toBeInTheDocument();
 });
 
-it("shows what the platform depends on and every running copy, the one in trouble first", async () => {
+it("shows what the platform depends on and all instances, the one in trouble first", async () => {
   openDashboard("/admin/audit/health");
-  expect(await screen.findByText(/^Has not answered for \d+ minutes\. /)).toBeInTheDocument();
-  expect(screen.getByText("Memory is almost full")).toBeInTheDocument();
-  expect(screen.getByText("2 need attention, 1 is well")).toBeInTheDocument();
-  await press("button", /^Show how it changed: .*9wlzt$/);
-  expect(await screen.findByRole("button", { name: /^Hide the charts of/ })).toBeInTheDocument();
+  expect(await screen.findByText(/^Not responding for \d+ minutes\. /)).toBeInTheDocument();
+  expect(screen.getByText("Memory almost full")).toBeInTheDocument();
+  expect(screen.getByText("2 need attention, 1 working")).toBeInTheDocument();
+  await press("button", /^Show charts for .*9wlzt$/);
+  expect(await screen.findByRole("button", { name: /^Hide charts for/ })).toBeInTheDocument();
 });
 
 it("knows what it depends on without a metrics server", async () => {
   localStorage.setItem("mock-persona", "no-database");
   openDashboard("/admin/audit/health");
   expect(await screen.findByText("Database")).toBeInTheDocument();
-  expect(screen.queryByText("Memory is almost full")).toBeNull();
+  expect(screen.queryByText("Memory almost full")).toBeNull();
 });
 
 it("compares nothing where days were not measured", async () => {
   const week = mockApiActivity("7d")!;
   const steps = week.steps.map((s, i) => (i === 1 || i === 2 ? { ...s, measured: false } : s));
   openDashboard("/admin/audit/api?at=7d", http.get(`${ADMIN}/dashboard/api`, () => HttpResponse.json({ ...week, steps })));
-  expect(await screen.findByText("2 of 7 days were not measured, so nothing is compared.")).toBeInTheDocument();
-  expect(screen.getAllByText("Not compared").length).toBeGreaterThan(2);
+  expect(await screen.findByText("2 of 7 days were not measured, so no comparison is shown.")).toBeInTheDocument();
+  expect(screen.getAllByText("No comparison").length).toBeGreaterThan(2);
 });
 
 it("leads from the bar of an hour to the calls of that hour", async () => {

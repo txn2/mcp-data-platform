@@ -19,10 +19,10 @@ export function Topics({ source, onTopic, hrefOf, onOpen }: Ways & { source: Ope
     <div className="grid content-start gap-3">
       <div>
         <h2 className="text-base font-semibold">Choose an operation</h2>
-        <p className="text-muted-foreground">You see here what it takes and what it returns.</p>
+        <p className="text-muted-foreground">Its parameters and responses are shown here.</p>
       </div>
       {isPending && <Loading label="Loading the topics"><LoadingRows rows={6} /></Loading>}
-      {isError && <NotLoaded small what="The topics" still="You can choose an operation from the list." onRetry={() => void refetch()} />}
+      {isError && <NotLoaded small what="The topics" still="You can still choose an operation from the list." onRetry={() => void refetch()} />}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
         {(all ? named : named.slice(0, FIRST)).map((t) => (
           <section key={t.name} className="rounded-lg border bg-card p-3.5">

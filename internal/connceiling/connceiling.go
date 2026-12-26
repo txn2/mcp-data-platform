@@ -13,7 +13,7 @@ import (
 type Setting struct {
 	Key string `json:"key" example:"max_query_depth"`
 	// Label is what the editor calls the setting.
-	Label string `json:"label" example:"Most levels in a query"`
+	Label string `json:"label" example:"Maximum query depth"`
 	// Most is the highest value a save takes, in words.
 	Most string `json:"most" example:"1,000"`
 
@@ -57,9 +57,9 @@ func (l limit) beyond(v any) bool {
 
 // ofCalls are the limits of the calls to a web API, whatever it speaks.
 var ofCalls = []limit{
-	{key: "connect_timeout", label: "Longest wait for a connection", words: "1 hour", most: int64(time.Hour), isTime: true},
-	{key: "call_timeout", label: "Longest call", words: "1 hour", most: int64(time.Hour), isTime: true},
-	{key: "max_response_bytes", label: "Largest answer", words: "2 GB", most: 2 << 30},
+	{key: "connect_timeout", label: "Connection timeout", words: "1 hour", most: int64(time.Hour), isTime: true},
+	{key: "call_timeout", label: "Call timeout", words: "1 hour", most: int64(time.Hour), isTime: true},
+	{key: "max_response_bytes", label: "Maximum response size", words: "2 GB", most: 2 << 30},
 }
 
 // limits are those of each kind. They bind what is saved, not what is running:
@@ -70,8 +70,8 @@ var ofCalls = []limit{
 var limits = map[string][]limit{
 	"api": ofCalls,
 	"graphql": append([]limit{
-		{key: "max_query_depth", label: "Most levels in a query", words: "1,000", most: 1000},
-		{key: "namespace_depth", label: "Most parts in the name of an operation", words: "10", most: 10},
+		{key: "max_query_depth", label: "Maximum query depth", words: "1,000", most: 1000},
+		{key: "namespace_depth", label: "Maximum namespace depth", words: "10", most: 10},
 	}, ofCalls...),
 }
 

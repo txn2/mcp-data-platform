@@ -44,7 +44,7 @@ const (
 // Reason is one reason a secret relates to a project.
 type Reason struct {
 	Why  string `json:"why" enums:"stored,variable,sign_in,sent,allowed,linked" example:"variable"`
-	Text string `json:"text" example:"Named by MAIL_TOKEN in booking/prod"`
+	Text string `json:"text" example:"Used as MAIL_TOKEN in booking/prod"`
 	// Application, Variable and Environment are what names or stores it, and
 	// Connection what sends it, each "" where the reason has none.
 	Application string `json:"application,omitempty" example:"booking"`

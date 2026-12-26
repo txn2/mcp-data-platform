@@ -33,7 +33,7 @@ export function Part<T>({ id, title, about, action, query, rows, children }: {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         {about && <p className="text-muted-foreground">{about}</p>}
         {data !== undefined && children(data)}
-        {data === undefined && (query.isPending ? <LoadingRows rows={rows} /> : <NotLoaded small what="This part" onRetry={() => void query.refetch()} />)}
+        {data === undefined && (query.isPending ? <LoadingRows rows={rows} /> : <NotLoaded small what="These settings" onRetry={() => void query.refetch()} />)}
       </div>
     </SectionCard>
   );

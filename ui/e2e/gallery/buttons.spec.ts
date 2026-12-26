@@ -16,7 +16,7 @@ test("a finger on a button that is off shows why", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/portal/gallery/buttons");
   await page.getByRole("button", { name: "Release to live" }).first().tap({ force: true }); // aria-disabled reads as disabled to Playwright
-  await expect(page.getByRole("tooltip")).toContainText("Nothing has changed");
+  await expect(page.getByRole("tooltip")).toContainText("Nothing has changed since the last release.");
   await context.close();
 });
 
@@ -37,7 +37,7 @@ test("a menu works by keyboard, and an action that is off says why and does noth
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
   await page.keyboard.press("End");
-  const last = page.getByRole("menuitem", { name: /Delete the site/ });
+  const last = page.getByRole("menuitem", { name: /Delete site/ });
   await expect(last).toBeFocused();
   await expect(last).toContainText("Wait until the release is done.");
   await page.keyboard.press("Enter");

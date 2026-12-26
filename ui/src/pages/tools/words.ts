@@ -6,24 +6,24 @@ import type { ToolRow } from "@/api/admin/hooks/tools";
 // What the pages of the tools call things (#3441 to #3444).
 
 export const EFFECTS: Record<ToolEffect, { word: string; help: string; icon: LucideIcon }> = {
-  reads: { word: "Only reads", help: "It does not change anything.", icon: BookOpen },
-  adds: { word: "Adds", help: "It adds something new. It does not change or delete what is there.", icon: Plus },
-  changes: { word: "Can change or delete", help: "At least one of its actions changes or deletes something.", icon: Pencil },
-  unstated: { word: "Not stated", help: "The tool does not say whether it changes data, so assistants treat it as if it might.", icon: Info },
+  reads: { word: "Read-only", help: "Does not change data.", icon: BookOpen },
+  adds: { word: "Adds data", help: "Adds new data. Existing data is not changed or deleted.", icon: Plus },
+  changes: { word: "Changes or deletes data", help: "At least one action of this tool changes or deletes data.", icon: Pencil },
+  unstated: { word: "Unknown", help: "The tool does not specify whether it changes data. Assistants assume that it can.", icon: Info },
 };
 export const effectOf = (value: string): (typeof EFFECTS)[ToolEffect] | undefined => (EFFECTS as Partial<typeof EFFECTS>)[value as ToolEffect];
 
 export const STATUS_HELP: Record<string, string> = {
-  shown: "Assistants are told that it exists",
-  hidden: "Assistants are not told that it exists",
-  failing: "5 or more calls failed, and at least 1 in 10",
-  changed: "Someone rewrote what assistants read",
+  shown: "Assistants can see this tool",
+  hidden: "Assistants cannot see this tool",
+  failing: "At least 5 calls and 10% of all calls failed",
+  changed: "The description for assistants was changed",
 };
 
-type Standing = "Shown" | "Hidden" | "Fails often";
+type Standing = "Visible" | "Hidden" | "Fails often";
 export const standing = ({ hidden, fails_often }: Pick<ToolRow, "hidden" | "fails_often">): Standing => {
   if (hidden) return "Hidden";
-  return fails_often ? "Fails often" : "Shown";
+  return fails_often ? "Fails often" : "Visible";
 };
 
 /** A tool that has no title of its own is called by its name, in words. */

@@ -368,9 +368,9 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if out == nil {
-		detail := "No file that you can choose has this reference. Check it, or ask an administrator. You can choose only files that you own."
+		detail := "File not found. Check the reference. You can select only files that you own."
 		if c.Admin {
-			detail = "No file has this reference. Check it."
+			detail = "File not found. Check the reference."
 		}
 		httpjson.WriteError(w, http.StatusNotFound, detail)
 		return

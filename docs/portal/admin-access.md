@@ -36,7 +36,7 @@ A key whose name begins with `user:` was made before that beginning was kept for
 
 - **Add users** adds one person, or several addresses pasted at once, before they have signed in, with personas if you like. Those who are here already stay as they are.
 - Personas can be added, and **No access** set or cleared, for several people at once. The question names them and says what changes.
-- The page of a user shows their personas, roles and email addresses, what they own, and what they can use. **Find out if they can use something** answers for a tool, a connection or a part of the portal whether they can use it, which persona allows it and by which rule.
+- The page of a user shows their personas, roles and email addresses, what they own, and what they can use. **Check a permission** answers for a tool, a connection or a part of the portal whether they can use it, which persona allows it and by which rule.
 
 Users need a database. See [People](../personas/people.md) for how personas, roles, **No access** and addresses count.
 

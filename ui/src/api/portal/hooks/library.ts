@@ -31,7 +31,7 @@ export interface TrashItem {
   content_type?: string;
   owner_email?: string;
   deleted_at: string;
-  purge_at: string;
+  purge_at?: string;
 }
 
 export interface TrashPage {

@@ -21,22 +21,22 @@ for (const [address, name, now] of old) {
 
 test("a new connection is tried with what is typed, and added", async ({ page }) => {
   await openAdmin(page, "connections", "Connections");
-  await page.getByRole("button", { name: "Add a connection" }).click();
+  await page.getByRole("button", { name: "Add connection" }).click();
   await page.getByRole("button", { name: /^Trino/ }).click();
   await page.getByLabel(/^Host/).fill("https://lake.example.com:8443/ui");
   await page.getByRole("button", { name: "Use “lake”" }).click();
   await page.getByLabel(/^User/).first().fill("portal");
-  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await page.getByRole("button", { name: "Test", exact: true }).click();
   await expect(page.getByText(/3 catalogs found/)).toBeVisible();
   await page.getByRole("button", { name: "Add connection", exact: true }).click();
-  await expect(page.getByText("“lake” is added")).toBeVisible();
+  await expect(page.getByText("“lake” was added")).toBeVisible();
 });
 
 test("a stored secret is never on the page, and a new address asks for it again", async ({ page }) => {
   await openAdmin(page, "connections/trino/warehouse/edit", "warehouse");
   expect(await page.content()).not.toContain("[REDACTED]");
   await page.getByLabel(/^(Address|Server|Host)/).first().fill("other.example.com");
-  await expect(page.getByText(/enter (it|the password) again|again, because/i).first()).toBeVisible();
+  await expect(page.getByText(/Enter this value again/).first()).toBeVisible();
 });
 
 test("leaving the editor with a change asks first, by keyboard", async ({ page }) => {
@@ -63,10 +63,10 @@ test("a newer version than the one that was read is shown, and not approved by t
   await openAdmin(page, "connections/api/shop/handlers?mock=newer", "shop");
   await page.getByRole("button", { name: "Approve version 4…" }).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(page.getByText(/There is a version 5 now, and you read version 4/)).toBeVisible();
+  await expect(page.getByText(/There is a version 5 now, but you opened version 4/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "What version 5 changed" })).toBeVisible();
   await page.getByRole("button", { name: "Approve version 5" }).click();
-  await expect(page.getByText(/^Version 5 is approved/)).toBeVisible();
+  await expect(page.getByText(/^Version 5 was approved/)).toBeVisible();
 });
 
 test("the list and one connection fit a phone", async ({ page }) => {

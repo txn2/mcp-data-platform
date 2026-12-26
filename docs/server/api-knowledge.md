@@ -18,11 +18,11 @@ A catalog that belongs to the portal has no vendor knowledge. A copy of it can h
 
 ## Setting the knowledge URL
 
-Open the catalog under **Admin > API catalogs** and its **Knowledge** tab. **Add the address** asks for:
+Open the catalog under **Admin > API catalogs** and its **Knowledge** tab. **Add URL** asks for:
 
-- **Web address**: the archive's https address, the knowledge URL. It may carry a key in its query. The URL is stored as written and shown to administrators with each query value masked. It is never written to an error, an audit row, a change report or a notification; an error names the host and path alone.
-- **When there is an update**: **Ask me first**, or **Use it at once**. An update that waits lists every page and automation it adds, changes or removes, with what changed in each page, and waits for **Use the update** or **Do not use it**. It is decided once: a second administrator reads who decided. An update that was not used is not offered again until the vendor publishes another one.
-- **Look for updates**: every day (the default), every week, every month, or only when an administrator selects **Look now**. After a change the next look is planned from the last one, and the tab says when it is.
+- **URL**: the https URL of the archive, the knowledge URL. It may carry a key in its query. The URL is stored as written and shown to administrators with each query value masked. It is never written to an error, an audit row, a change report or a notification; an error names the host and path alone.
+- **When an update is found**: **Review before applying**, or **Apply automatically**. An update waiting for review lists every page and automation it adds, changes or removes, with the changes in each page, and waits for **Apply update…** or **Dismiss…**. It is decided once: a second administrator sees who decided. A dismissed update is not offered again until the provider publishes another one.
+- **Check for updates**: every day (the default), every week, every month, or only when an administrator selects **Check now**. The tab shows the time of the next check, which is calculated from the last one.
 
 The tab also lists the catalog's connections and which are trusted, every vendor page with its version and status, every automation with what the last import made of it, and the history of updates.
 
@@ -43,7 +43,7 @@ Every page and automation then passes these checks:
   - a stored secret's placeholder passes: `{{secret:<name>}}` or `{{totp:<name>}}` with a name a secret can be stored under (lower case letters, digits, `.`, `_` and `-`), and the literal documentation forms `{{secret:<name>}}` and `{{totp:<name>}}`. A credential written beside a placeholder is still found, and so are braces around anything that is not a valid name or around a provider token
   - the check for this deployment's own stored values reads the whole text, placeholders included, so a stored value written inside the braces is held
 
-A held item is listed under **Left out** with its reason, a sentence such as "It names a tool that this portal does not have: x_report.", and not imported. An automation must also pass the save gate every saved script passes (its tests, coverage and lint); one that fails is skipped and listed with the reason.
+A held item is listed under **Left out** with its reason, a sentence such as "It refers to a tool that does not exist here: x_report.", and not imported. An automation must also pass the save gate every saved script passes (its tests, coverage and lint); one that fails is skipped and listed with the reason.
 
 ## Pages
 
@@ -53,7 +53,7 @@ Deleting the catalog retires its vendor pages the same way: they leave search, f
 
 A vendor page's images are not loaded and its Mermaid diagrams are not drawn: the portal shows where each image would come from, and a diagram's source on request.
 
-**Hide it** in the menu of a page on the catalog's Knowledge tab removes it from search and fetch on this deployment, and later imports leave it hidden. **Show it again** brings it back.
+**Hide** in the menu of a page on the catalog's Knowledge tab removes it from search and fetch on this deployment, and later imports leave it hidden. **Show** makes it available again.
 
 ## Automations: templates and libraries
 

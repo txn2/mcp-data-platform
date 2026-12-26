@@ -48,9 +48,9 @@ func siteList(sites Sites) string {
 	}
 	switch {
 	case sites.Others == 1:
-		parts = append(parts, "1 site you cannot open")
+		parts = append(parts, "1 site you do not have access to")
 	case sites.Others > 1:
-		parts = append(parts, fmt.Sprintf("%d sites you cannot open", sites.Others))
+		parts = append(parts, fmt.Sprintf("%d sites you do not have access to", sites.Others))
 	}
 	return strings.Join(parts, " and ")
 }
@@ -58,7 +58,7 @@ func siteList(sites Sites) string {
 // ConflictWords is why a plan with a name taken cannot be carried out.
 func ConflictWords(p *Answer) string {
 	first := p.Conflicts[0]
-	name := "a file you cannot open"
+	name := "a file you do not have access to"
 	if first.Name != "" {
 		name = fmt.Sprintf("%q", first.Name)
 	}

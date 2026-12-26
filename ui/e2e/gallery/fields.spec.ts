@@ -8,9 +8,9 @@ test.beforeEach(async ({ page }) => {
 test("a form with mistakes is not sent, lists them and goes to the first", async ({ page }) => {
   const form = page.getByRole("form", { name: "New endpoint" });
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(form.getByText("2 fields need a change")).toBeVisible();
+  await expect(form.getByText("2 fields need attention")).toBeVisible();
   await expect(form.getByLabel("Name")).toBeFocused();
-  await expect(form.getByText("Type a name, such as Weekly sales.")).toBeVisible();
+  await expect(form.getByText("Enter a name, such as Weekly sales.")).toBeVisible();
   await form.getByRole("button", { name: "Contact" }).click();
   await expect(form.getByLabel("Contact")).toBeFocused();
 
@@ -27,7 +27,7 @@ test("an error waits until the field is left, then follows the typing", async ({
   await expect(contact).not.toHaveAttribute("aria-invalid", "true");
   await contact.blur();
   await expect(contact).toHaveAttribute("aria-invalid", "true");
-  await expect(contact).toHaveAccessibleDescription(/is not a whole address/);
+  await expect(contact).toHaveAccessibleDescription(/is not a complete address/);
   await contact.fill("dana@example.com");
   await expect(contact).not.toHaveAttribute("aria-invalid", "true");
 });
@@ -39,7 +39,7 @@ test("a limit is counted near the end and the error says how much to take out", 
   await expect(title).toHaveAccessibleDescription(/70 of 80/);
   await title.fill("x".repeat(83));
   await title.blur();
-  await expect(title).toHaveAccessibleDescription(/Take out 3\./);
+  await expect(title).toHaveAccessibleDescription(/Remove 3\./);
 });
 
 test("a pasted length of time finds its unit, and one out of range is refused", async ({ page }) => {
@@ -70,7 +70,7 @@ test("a switch works by keyboard and says what it is doing", async ({ page }) =>
 });
 
 test("radio choices move with the arrows", async ({ page }) => {
-  const group = page.getByRole("radiogroup", { name: "Who can open it" });
+  const group = page.getByRole("radiogroup", { name: "Visible to" });
   await group.getByRole("radio", { name: /team/ }).focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -83,7 +83,7 @@ test("a time names its zone, and one the clocks skip is refused", async ({ page 
   const night = page.getByLabel("On a night the clocks change");
   await night.focus();
   await night.blur();
-  await expect(night).toHaveAccessibleDescription(/this time does not exist in Chicago/);
+  await expect(night).toHaveAccessibleDescription(/This time does not exist in Chicago/);
 });
 
 test("a stored secret can be replaced, and kept after all", async ({ page }) => {
@@ -94,6 +94,6 @@ test("a stored secret can be replaced, and kept after all", async ({ page }) => 
   await page.keyboard.type("short");
   await password.blur();
   await expect(password).toHaveAccessibleDescription(/at least 8 characters/);
-  await secrets.getByRole("button", { name: "Keep the stored one" }).click();
+  await secrets.getByRole("button", { name: "Keep stored value" }).click();
   await expect(secrets.getByText("Set by Priya Shah on December 3")).toBeVisible();
 });

@@ -3,7 +3,6 @@ import { CircleStop, Eye, History } from "lucide-react";
 import { useRuns } from "@/api/automations/runs";
 import type { ListedRun } from "@/api/automations/types";
 import { useListViews } from "@/api/portal/hooks/listViews";
-import { PageTitle } from "@/components/patterns/PageTitle";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { ListPage } from "@/components/ui/list";
@@ -13,7 +12,7 @@ import { EMPTY_LIST, type ListState } from "@/lib/list";
 import { useListAddress } from "@/lib/useListAddress";
 import { plural, sayCount } from "@/lib/values";
 import { useAuthStore } from "@/stores/auth";
-import { SectionTabs } from "../parts/SectionTabs";
+import { AutomationsFrame } from "../parts/AutomationsFrame";
 import { Segments } from "../parts/Segments";
 import { useChosen } from "../parts/useChosen";
 import { useParams } from "../parts/useParams";
@@ -66,7 +65,7 @@ function ShowSwitch({ part: { now, onShow }, count }: { part: Part; count: (v: s
 }
 
 const AsSwitch = ({ charts, onCharts }: { charts: boolean; onCharts: (on: boolean) => void }) => (
-  <SegmentedControl className="ml-auto" label="Shown as" value={charts ? "charts" : "list"} onChange={(v) => onCharts(v === "charts")} options={[{ value: "list", label: "List", text: "List" }, { value: "charts", label: "Charts", text: "Charts" }]} />
+  <SegmentedControl label="Shown as" value={charts ? "charts" : "list"} onChange={(v) => onCharts(v === "charts")} options={[{ value: "list", label: "List", text: "List" }, { value: "charts", label: "Charts", text: "Charts" }]} />
 );
 
 function Hidden({ part: { hidden, onHide }, nameOf }: { part: Part; nameOf: (id: string) => string | undefined }) {
@@ -95,7 +94,7 @@ function emptyOf(part: Part, base: Base, onNavigate: Navigate) {
   return { emptyTitle: title, empty: <>{text}<span className="mt-2 block"><Button type="button" variant="link" className="px-0" onClick={go}>{narrowed ? "Show all runs" : "Go to Automations"}</Button></span></> };
 }
 
-const sayKept = (list?: { kept_days?: number }) => `Each time an automation starts is one run.${list?.kept_days ? ` Runs are kept for ${plural(list.kept_days, "day")}.` : ""}`;
+const sayKept = (days: number | undefined) => (days ? `Each time an automation starts is one run. Runs are kept for ${plural(days, "day")}.` : undefined);
 
 interface PageProps {
   currentPath: string;
@@ -116,15 +115,14 @@ function RunList({ currentPath, onNavigate, admin, onCharts }: PageProps & { adm
   const count = (v: string) => data?.filters.show?.find((s) => s.value === v)?.count ?? 0;
   const known = (id: string) => [...(data?.filters.automation ?? []), ...(data?.filters.hide ?? [])].find((f) => f.value === id)?.label;
   return (
-    <>
+    <AutomationsFrame at="runs" about={sayKept(data?.kept_days)} currentPath={currentPath} onNavigate={onNavigate}>
       <ListPage
         {...list}
         all={part.now === "all" ? data?.all : count(part.now)}
-        title="Automations"
-        holds="Runs"
+        title="Runs"
+        within="bar"
         nouns={["run", "runs"]}
         icon={History}
-        intro={phone ? undefined : sayKept(data)}
         state={part.shown}
         onState={part.onShown}
         startSort={{ key: "started", dir: "desc" }}
@@ -135,22 +133,15 @@ function RunList({ currentPath, onNavigate, admin, onCharts }: PageProps & { adm
         searchLabel="Search runs"
         views={views}
         filters={filtersOf(list, admin)}
-        parts={
-          <>
-            <SectionTabs at="runs" currentPath={currentPath} onNavigate={onNavigate} />
-            <div className="flex items-center justify-between gap-2">
-              {data && data.all > 0 && <ShowSwitch part={part} count={count} />}
-              {admin && <AsSwitch charts={false} onCharts={onCharts} />}
-            </div>
-          </>
-        }
+        parts={data && data.all > 0 && <ShowSwitch part={part} count={count} />}
+        layouts={admin && <AsSwitch charts={false} onCharts={onCharts} />}
         tools={phone && part.now === "all" && count("attention") > 0 && <Button type="button" variant="outline" onClick={() => part.onShow("attention")}>{labelOf("attention", count("attention"))}</Button>}
         notes={<Hidden part={part} nameOf={known} />}
         selection={selection}
         {...emptyOf(part, base, onNavigate)}
       />
       {doing.over}
-    </>
+    </AutomationsFrame>
   );
 }
 
@@ -166,14 +157,9 @@ export function RunsPage({ currentPath, onNavigate }: PageProps) {
     onNavigate(`${base}/runs?${q}`);
   };
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
-      <div>
-        <PageTitle>Automations</PageTitle>
-        <p className="mt-1 text-muted-foreground">The numbers of all automations on this portal. Open a number to see its runs.</p>
-      </div>
-      <SectionTabs at="runs" currentPath={currentPath} onNavigate={onNavigate} />
-      <div className="flex"><AsSwitch charts onCharts={() => set({ as: null, at: null })} /></div>
+    <AutomationsFrame at="runs" about="Results, times and slowest runs of all automations. Select a number to see its runs." currentPath={currentPath} onNavigate={onNavigate}>
+      <div className="flex justify-end"><AsSwitch charts onCharts={() => set({ as: null, at: null })} /></div>
       <Charts currentPath={currentPath} onNavigate={onNavigate} toRuns={toRuns} schedules={`${base}/schedules`} />
-    </div>
+    </AutomationsFrame>
   );
 }

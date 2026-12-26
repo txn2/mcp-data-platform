@@ -181,7 +181,7 @@ func (r *Request) connections() []string {
 // stillConnected refuses approving calls on a connection that is gone.
 func (s *Service) stillConnected(ctx context.Context, r *Request) error {
 	if s.Disconnected(ctx, []*Request{r})[r.ID] {
-		return refused("the connection was deleted since. There is nothing left to approve, so the request can only be declined")
+		return refused("the connection has been deleted, so the request can only be declined")
 	}
 	return nil
 }

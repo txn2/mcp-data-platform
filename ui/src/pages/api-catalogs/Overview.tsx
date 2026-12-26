@@ -42,7 +42,7 @@ function Connections({ connections, go }: { connections: CatalogConnection[]; go
   return (
     <div className="grid gap-2">
       {connections.length > FEW_CONNECTIONS && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search connections" aria-label="Search connections" />}
-      {found.length === 0 && <p>Nothing matches.</p>}
+      {found.length === 0 && <p>No results.</p>}
       <Few items={found} few={FEW_CONNECTIONS} label="Connections" idOf={connectionId}>
         {(c) => (
           <li className="border-b py-1.5 last:border-b-0">
@@ -62,14 +62,14 @@ export function Overview({ catalog: c, canChange, go, onMove }: { catalog: OneCa
   const offers = users.length > 0 && ` ${sayNames(users.map((u) => u.name))} ${users.length === 1 ? "offers" : "offer"} no operations.`;
   return (
     <div className="grid gap-3.5">
-      <SectionCard title="API descriptions" action={canChange && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden />Add an API description</Button>}>
-        {c.descriptions === 0 && <p>There is no API description yet.{offers}</p>}
+      <SectionCard title="API descriptions" action={canChange && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden />Add API description</Button>}>
+        {c.descriptions === 0 && <p>No API description yet.{offers}</p>}
         <Few items={c.api_descriptions} few={FEW_DESCRIPTIONS} label="API descriptions" idOf={(d) => d.name}>{(d) => <DescriptionLine catalog={c} description={d} go={go} />}</Few>
       </SectionCard>
       <SectionCard title={withCount("Connections that use it", users.length)} action={canChange && users.length > 0 && c.versions.length > 0 && <Button type="button" variant="outline" onClick={onMove}>Move to another version…</Button>}>
         {users.length > 0
           ? <Connections connections={users} go={go} />
-          : <p>No connection uses this catalog. Choose it in an API or GraphQL connection, then people and assistants can use its operations.</p>}
+          : <p>No connection uses this catalog. Choose it in an API or GraphQL connection to make its operations available.</p>}
       </SectionCard>
       {adding && <AddDescription catalog={c} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); go(pageOf(c.id, "descriptions")); }} />}
     </div>
@@ -84,7 +84,7 @@ function LongText({ text }: { text: string }) {
   return (
     <div>
       <p className="whitespace-pre-line wrap-anywhere">{cut && !all ? `${text.slice(0, LONG)}…` : text}</p>
-      {cut && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all"}</Button>}
+      {cut && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </div>
   );
 }
@@ -101,8 +101,8 @@ export function AboutCatalog({ catalog: c, go }: { catalog: OneCatalog; go: Go }
         <SideFact label="ID"><CopyId id={c.id} what="the ID" whole /></SideFact>
         <SideFact label="Operations">{plural(c.operations, "operation")}</SideFact>
         <SideFact label="Added"><When at={c.added_at} /></SideFact>
-        <SideFact label="Added by">{c.portal ? "The portal" : <Person email={c.added_by} />}</SideFact>
-        {c.changed_by && c.changed_at && <SideFact label="Changed"><When at={c.changed_at} className={IN_LINE} /> by <Person email={c.changed_by} /></SideFact>}
+        <SideFact label="Added by">{c.portal ? "Built in" : <Person email={c.added_by} />}</SideFact>
+        {c.changed_by && c.changed_at && <SideFact label="Last changed"><When at={c.changed_at} className={IN_LINE} /> by <Person email={c.changed_by} /></SideFact>}
       </SideCard>
       {c.versions.length > 0 && (
         <SideCard>
@@ -110,7 +110,7 @@ export function AboutCatalog({ catalog: c, go }: { catalog: OneCatalog; go: Go }
           <Few items={c.versions} few={FEW_VERSIONS} label="Other versions" idOf={(v) => v.id}>
             {(v) => (
               <li className="py-1">
-                <InnerLink to={pageOf(v.id)} go={go}>{v.version ? `Version ${v.version}` : "Without a version"}</InnerLink>
+                <InnerLink to={pageOf(v.id)} go={go}>{v.version ? `Version ${v.version}` : "No version"}</InnerLink>
                 <span className="block text-xs text-muted-foreground">{v.connections ? `Used by ${plural(v.connections, "connection")}` : "Not used"}</span>
               </li>
             )}

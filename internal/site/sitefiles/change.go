@@ -186,9 +186,9 @@ func checkMove(req MoveRequest, w *sitesvc.Working) (MoveRequest, error) {
 			continue
 		}
 		if !folder {
-			return req, refuse("There is already a file with the name %q. Choose another name.", req.To)
+			return req, refuse("A file named %q already exists. Enter another name.", req.To)
 		}
-		return req, refuse("There is already a folder with the name %q. Choose another name.", strings.TrimSuffix(req.To, slash))
+		return req, refuse("A folder named %q already exists. Enter another name.", strings.TrimSuffix(req.To, slash))
 	}
 	if !found {
 		return req, refuse("dev has no %q.", strings.TrimSuffix(req.From, slash))
@@ -201,7 +201,7 @@ func cleanMove(req MoveRequest) (MoveRequest, error) {
 	folder := strings.HasSuffix(req.From, slash)
 	for _, p := range []*string{&req.From, &req.To} {
 		if n := utf8.RuneCountInString(*p); n > maxPath {
-			return req, refuse("The name has %d characters with its folders. It can have at most %d.", n, maxPath)
+			return req, refuse("The path has %d characters. The limit is %d.", n, maxPath)
 		}
 		clean, err := sitesvc.CleanPath(strings.Trim(*p, slash))
 		if err != nil {
@@ -213,9 +213,9 @@ func cleanMove(req MoveRequest) (MoveRequest, error) {
 	}
 	switch {
 	case req.From == req.To:
-		return req, refuse("The new name is the same as the old one.")
+		return req, refuse("Enter a different name.")
 	case site.IsDataFile(req.From) || site.IsDataFile(req.To):
-		return req, refuse("%q has a meaning for the site by its name, so it cannot be renamed, and no other file can get this name.", path.Base(req.From))
+		return req, refuse("%q is a reserved file name. The file cannot be renamed, and other files cannot use this name.", path.Base(req.From))
 	case folder && strings.HasPrefix(req.To, req.From):
 		return req, refuse("A folder cannot be moved into itself.")
 	}
@@ -419,7 +419,7 @@ func (s *Service) ReplaceForms(ctx context.Context, actor sitesvc.Actor, ref, po
 		return nil, err
 	}
 	if len(req.Forms) == 0 {
-		return nil, refuse("Choose a form for at least one page.")
+		return nil, refuse("Select a form for at least one page.")
 	}
 	files, byName := map[string]bool{}, map[string]site.File{}
 	for _, f := range w.Files {
@@ -432,7 +432,7 @@ func (s *Service) ReplaceForms(ctx context.Context, actor sitesvc.Actor, ref, po
 			return nil, refuse("dev has no page %q.", page)
 		}
 		if !sitecrawl.FormName(form) {
-			return nil, refuse("There is no form %q.", form)
+			return nil, refuse("The form %q does not exist.", form)
 		}
 		body, err := s.Sites.ReadStored(ctx, w.Site.ID, byName[name])
 		if err != nil {
@@ -440,7 +440,7 @@ func (s *Service) ReplaceForms(ctx context.Context, actor sitesvc.Actor, ref, po
 		}
 		changed, n := sitecrawl.ReplaceForms(body, portalURL, form)
 		if n == 0 {
-			return nil, refuse("The page %q has no form any more.", page)
+			return nil, refuse("The page %q no longer has a form.", page)
 		}
 		pub.Files = append(pub.Files, sitesvc.InputFile{Path: name, Body: changed})
 	}

@@ -14,7 +14,7 @@ async function signIn(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("MSG_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -45,16 +45,16 @@ test("the Inbox shows who sent it, and opens the report", async ({ page }) => {
 test("Settings offers the choice for messages", async ({ page }) => {
   await page.goto("/portal/settings");
   await expect(page.getByText("Messages", { exact: true })).toBeVisible();
-  await expect(page.getByText("A person or an automation sends you a message or a report.")).toBeVisible();
+  await expect(page.getByText("A person or an automation sends you a message or report.")).toBeVisible();
 });
 
 test("an administrator lets a persona message people", async ({ page }) => {
   await page.goto(`/portal/admin/personas/${encodeURIComponent(env("MSG_PERSONA"))}/portal`);
-  const messages = page.getByRole("switch", { name: "Messages to people" });
+  const messages = page.getByRole("switch", { name: "Message people" });
   await expect(messages).not.toBeChecked();
   await messages.click();
-  const unsaved = page.getByRole("region", { name: "Changes that are not saved" });
-  await expect(unsaved).toContainText("Messages to people");
+  const unsaved = page.getByRole("region", { name: "Unsaved changes" });
+  await expect(unsaved).toContainText("Message people");
   await unsaved.getByRole("button", { name: "Save" }).click();
   await expect(unsaved).toHaveCount(0);
   await page.reload();

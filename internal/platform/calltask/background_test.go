@@ -101,3 +101,26 @@ func TestExports_AStaleRunIsReadAsFailed(t *testing.T) {
 	assert.Equal(t, exportasync.StatusFailed, found.Status)
 	assert.Equal(t, msgReplicaGone, found.Message)
 }
+
+// Who asked for the export's ending (the audit log, #3614) is handed how the
+// work ended, after the call itself was answered.
+func TestExports_HandsOnHowTheWorkEnded(t *testing.T) {
+	exports := New(Options{Store: newMemStore(), Retention: time.Hour}).Exports()
+	ended := make(chan mcp.Result, 1)
+	ctx := mcptask.WithCompletion(caller("jane", false), func(_ context.Context, res mcp.Result, err error) {
+		assert.NoError(t, err)
+		ended <- res
+	})
+	release := make(chan struct{})
+	run, _, err := exports.Start(ctx, "api_export", "k1", func(context.Context) (*mcp.CallToolResult, error) {
+		<-release
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "page 3 answered 503"}}}, nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, exportasync.StatusRunning, run.Status)
+	assert.Empty(t, ended)
+	close(release)
+	res, ok := (<-ended).(*mcp.CallToolResult)
+	require.True(t, ok)
+	assert.True(t, res.IsError)
+}

@@ -20,7 +20,7 @@ function Consequence({ row, detail }: { row: PartRow } & Pick<AppPage, "detail">
     case "site": return <p>The site is kept and stays online, but its pages can no longer reach the automations of this application, so its forms and sign-in stop working. Releases no longer update it.</p>;
     case "schema": return <p><b>Automations of this application can no longer use these tables,</b> so they fail. The tables and their data are kept.</p>;
     case "asset": return <p>The asset is kept.{from ? ` People then see its newest version, ${latest_version}.` : ""} <b>It cannot be added to the application again.</b></p>;
-    default: return <p>The webhook source is kept and goes on receiving events.</p>;
+    default: return <p>The webhook source is kept and continues to receive events.</p>;
   }
 }
 
@@ -40,7 +40,7 @@ export function RemovePart({ id, detail, row, onClose }: AppPage & { row: PartRo
       title={named ? `Remove “${row.name}” from the application?` : "Remove this part from the application?"}
       description={<Consequence row={row} detail={detail} />}
       confirmLabel="Remove part"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={run}
     />

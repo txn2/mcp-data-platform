@@ -36,7 +36,7 @@ export function AddConnection({ currentPath, onNavigate }: { currentPath: string
   // With a kind, the form asks before leaving. Between two kinds only the name and the description can be lost.
   useUnsavedChangesGuard(kind === null && (words.name !== "" || words.description !== ""));
   return (
-    <Frame title="Add a connection" back="Connections" to={PAGE} go={onNavigate}>
+    <Frame title="Add connection" back="Connections" to={PAGE} go={onNavigate}>
       {kind
         ? <SettingsForm key={kind} kind={kind} saved={KIND_WORDS[kind].start} words={words} onWords={setWords} onKind={() => setKind(null)} onNavigate={onNavigate} back={PAGE} />
         : <KindCards onChoose={setKind} />}
@@ -62,20 +62,20 @@ export function EditConnection({ kind, name, onNavigate }: { kind: ConnectionKin
   const failed = one.error ?? settings.error;
   return (
     <Frame title={`Edit ${name}`} back={name} to={to} go={onNavigate}>
-      {open ? <Known open={open} words={words} setWords={setWords} to={to} onNavigate={onNavigate} /> : failed ? <Missing error={failed} onAgain={again} go={onNavigate} /> : <Loading label="Opening the settings" />}
+      {open ? <Known open={open} words={words} setWords={setWords} to={to} onNavigate={onNavigate} /> : failed ? <Missing error={failed} onAgain={again} go={onNavigate} /> : <Loading label="Loading settings" />}
     </Frame>
   );
 }
 
 function Missing({ error, onAgain, go }: { error: Error; onAgain: () => void; go: Go }) {
-  if ((error as { status?: number }).status === 404) return <Say title="There is no such connection" actions={<Button type="button" onClick={() => go(PAGE)}>All connections</Button>}>Someone deleted it, or the link is wrong.</Say>;
-  return <NotLoaded what="The settings" still="The connection itself goes on working." onRetry={onAgain} />;
+  if ((error as { status?: number }).status === 404) return <Say title="Connection not found" actions={<Button type="button" onClick={() => go(PAGE)}>All connections</Button>}>It was deleted, or the link is incorrect.</Say>;
+  return <NotLoaded what="The settings" still="The connection still works." onRetry={onAgain} />;
 }
 
 function Known({ open, words, setWords, to, onNavigate }: { open: { connection: OneConnection; config: Record<string, unknown> }; words: Words; setWords: (words: Words) => void; to: string; onNavigate: Go }) {
   const { connection, config } = open;
   if (!connection.can_change) {
-    return <Say icon={FileCog} title="It cannot be changed here" actions={<Button type="button" onClick={() => onNavigate(to)}>Open the connection</Button>}>{connection.set_in === "file" ? "It is set in the configuration file. Whoever runs the platform changes it there." : "It belongs to the portal itself."}</Say>;
+    return <Say icon={FileCog} title="Cannot be changed in the portal" actions={<Button type="button" onClick={() => onNavigate(to)}>Open connection</Button>}>{connection.set_in === "file" ? "It is set in the configuration file of the server. Ask the server administrator to change it there." : "This is a built-in connection."}</Say>;
   }
   return <SettingsForm kind={connection.kind} connection={connection} saved={config} words={words} onWords={setWords} onNavigate={onNavigate} back={to} />;
 }

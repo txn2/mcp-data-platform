@@ -116,10 +116,10 @@ func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		}
 		httpjson.WriteError(w, status, ruled.Message)
 	case errors.Is(err, people.ErrNoPerson):
-		httpjson.WriteError(w, http.StatusNotFound, "This user was not found. Nobody has signed in with this email address, and nobody has added it.")
+		httpjson.WriteError(w, http.StatusNotFound, "This user was not found. No one has signed in with this email address, and it was not added.")
 	default:
 		reqlog.Failed(r, "a request about users failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The users could not be read or changed. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The users could not be loaded or changed. Try again.")
 	}
 }
 

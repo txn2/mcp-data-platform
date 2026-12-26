@@ -25,7 +25,7 @@ export function DraftLimits() {
   const known = all?.map((p) => p.name);
   const peopleOf = (name: string) => all?.find((p) => p.name === name)?.people;
   return (
-    <Section of={s} title="Draft limits" about="How long people may let an automation run to test it, before it is saved." side={longer && <LongTests now={now} />}>
+    <Section of={s} title="Draft limits" about="How long a test run of an unsaved automation can take." side={longer && <LongTests now={now} />}>
       {() => (
         <SettingsGroup>
           <Most now={now} />
@@ -35,8 +35,8 @@ export function DraftLimits() {
                 {...s.on("personas")}
                 was={s.was?.personas}
                 idOf={(l) => l.persona}
-                add="Add a persona"
-                none={`No persona has a longer time. Everyone except administrators stops after ${sayTime(allOf(now))}.`}
+                add="Add persona"
+                none={`No personas have a longer limit. The limit for everyone except administrators is ${sayTime(allOf(now))}.`}
                 row={(l) => {
                   const people = peopleOf(l.persona);
                   return { title: nameOf(l.persona), text: `Up to ${sayTime(l.seconds)}${people === undefined ? "" : `, ${plural(people, "person", "people")}`}`, trouble: limitTrouble(l, now, known) };
@@ -51,31 +51,31 @@ export function DraftLimits() {
   );
 }
 
-const FILE = <>It is set in the configuration file, as <code className="font-mono text-code wrap-anywhere">scripts.draft.max_seconds</code>. Whoever installed the platform can change it there.</>;
+const FILE = <>This is set in the configuration file, as <code className="font-mono text-code wrap-anywhere">scripts.draft.max_seconds</code>. Ask the server administrator to change it there.</>;
 
 /** Who may test for how long, before any of the personas below. */
 function Most({ now }: { now: DraftSettings | undefined }) {
   const [most, all] = [mostOf(now), allOf(now)];
   const longer = most > all;
-  const lines = longer ? [["Administrators", sayTime(most)], ["Personas below", "Their own time"], ["Everyone else", sayTime(all)]] : [["Everyone", sayTime(all)]];
+  const lines = longer ? [["Administrators", sayTime(most)], ["Personas below", "Custom limit"], ["Everyone else", sayTime(all)]] : [["Everyone", sayTime(all)]];
   return (
     <div className="col-span-full grid grid-cols-[minmax(0,1fr)] gap-3">
       <dl className="grid max-w-120 gap-1">
         {lines.map(([who, time]) => <div key={who} className="flex justify-between gap-3 border-b pb-1"><dt>{who}</dt><dd className="font-medium">{time}</dd></div>)}
       </dl>
-      {longer ? <p className="text-xs text-muted-foreground">Nobody can get more than {sayTime(most)}. {FILE}</p> : <Note><b>Nobody can test for longer than {sayTime(all)} on this platform.</b> {FILE}</Note>}
+      {longer ? <p className="text-xs text-muted-foreground">The highest possible limit is {sayTime(most)}. {FILE}</p> : <Note><b>The highest possible limit on this platform is {sayTime(all)}.</b> {FILE}</Note>}
     </div>
   );
 }
 
 function LongTests({ now }: { now: DraftSettings | undefined }) {
   const lines = [
-    { id: "by-itself", title: "It runs on by itself. The assistant asks for the result later." },
-    { id: "how-many", title: `One person can have ${sayCount(now?.per_person ?? 2)} of them at the same time, and each server ${sayCount(now?.per_replica ?? 4)} in all. The next one is refused and can be started again later.` },
-    { id: "too-much", title: "Whoever asks for more time than they may have gets the longest that is allowed." },
-    { id: "several", title: "Somebody with several personas gets the longest time of them." },
+    { id: "by-itself", title: "The test continues in the background. The assistant gets the result later." },
+    { id: "how-many", title: `Each person can have ${sayCount(now?.per_person ?? 2)} test runs at the same time, and each server ${sayCount(now?.per_replica ?? 4)} in total. Further test runs are rejected until one finishes.` },
+    { id: "too-much", title: "If someone requests more time than allowed, the longest allowed time is used." },
+    { id: "several", title: "If a person has several personas, the longest limit applies." },
   ];
-  return <Beside title={`A test of more than ${sayTime(allOf(now))}`}><Lines lines={lines} /></Beside>;
+  return <Beside title={`Tests longer than ${sayTime(allOf(now))}`}><Lines lines={lines} /></Beside>;
 }
 
 const UNITS = ["s", "m", "h"] as ("s" | "m" | "h")[];
@@ -85,21 +85,21 @@ function LimitForm({ thing, others, onClose, onDone, source, known, least, most 
   const start = { persona: thing && (!known || known.includes(thing.persona)) ? thing.persona : null, seconds: thing?.seconds ?? Math.min(5 * MINUTE, most) };
   const [persona, setPersona] = useState<string | null>(start.persona);
   const [seconds, setSeconds] = useState<number | null>(start.seconds);
-  const [title, act] = thing ? ["Change the time", "Change"] : ["Add a persona", "Add"];
-  const items = source.items?.map((p) => ({ ...p, reason: others.some((o) => o.persona === p.id) ? "Already in the list" : undefined }));
+  const [title, act] = thing ? ["Change the limit", "Change"] : ["Add persona", "Add"];
+  const items = source.items?.map((p) => ({ ...p, reason: others.some((o) => o.persona === p.id) ? "Already added" : undefined }));
   return (
     <Sheet
       open
       onClose={onClose}
       title={title}
-      about="It works once you save the section."
+      about="Applies after you save this section."
       dirty={persona !== start.persona || seconds !== start.seconds}
       onSubmit={() => onDone({ persona: persona!, seconds: seconds! })}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">{act}</Button></>}
     >
       <div className="grid gap-5">
-        <PickOneField label="Persona" required missing="Choose the persona." help="Administrators have the longest time already." source={{ ...source, items }} value={persona} onChange={setPersona} />
-        <DurationField label="May test for" required units={UNITS} example="5 minutes" also={(n) => (n > least && n <= most ? "" : `Type more than ${sayTime(least)}. ${sayTime(most)} is the longest.`)} help={`More than ${sayTime(least)}, and up to ${sayTime(most)}.`} value={seconds} onChange={setSeconds} />
+        <PickOneField label="Persona" required missing="Choose a persona." help="Administrators already have the longest limit." source={{ ...source, items }} value={persona} onChange={setPersona} />
+        <DurationField label="Time limit" required units={UNITS} example="5 minutes" also={(n) => (n > least && n <= most ? "" : `Enter more than ${sayTime(least)} and at most ${sayTime(most)}.`)} help={`More than ${sayTime(least)}, and up to ${sayTime(most)}.`} value={seconds} onChange={setSeconds} />
       </div>
     </Sheet>
   );

@@ -38,7 +38,7 @@ describe("One request (#3332)", () => {
   it("says what a yes does, and that it does not carry a release out", async () => {
     const sent = open("apr_release_store");
     await heading("Put release 41 of “marketing” on production");
-    expect(screen.getByText(/This does not start automatically/)).toBeInTheDocument();
+    expect(screen.getByText(/It is not done automatically/)).toBeInTheDocument();
     const dialog = await start("Approve…");
     expect(dialog).toHaveTextContent("An approval cannot be undone.");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Go ahead." } });
@@ -46,32 +46,32 @@ describe("One request (#3332)", () => {
     const said = await heading("Approved", 2);
     await waitFor(() => expect(said).toHaveFocus());
     expect(sent.find((r) => r.path.endsWith("/apr_release_store/approve"))?.body).toEqual({ note: "Go ahead." });
-    expect(screen.getByText(/It is not done yet\./)).toBeInTheDocument();
+    expect(screen.getByText(/Not completed yet\./)).toBeInTheDocument();
     // Only who asked can carry it out.
-    expect(screen.queryByRole("button", { name: "Put it there now" })).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: /Next one: Allow 5 more/ }));
+    expect(screen.queryByRole("button", { name: "Release now" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /Next request: Allow 5 more/ }));
     await heading(/Allow 5 more “addSubscribers” calls/);
   });
 
   it("lists the changed files of a release, and opens what changed in one", async () => {
     open("apr_mine_release");
     fireEvent.click(await screen.findByRole("button", { name: "index.html" }));
-    expect(await screen.findByRole("dialog", { name: "What changed in index.html" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Changes in index.html" })).toBeInTheDocument();
     expect(await screen.findByText(/added, \d+ removed/)).toBeInTheDocument();
   });
 
   it("lets who asked carry out what was approved", async () => {
     const sent = open("apr_mine_release");
-    fireEvent.click(await screen.findByRole("button", { name: "Put it there now" }));
-    await screen.findByText("It is done");
+    fireEvent.click(await screen.findByRole("button", { name: "Release now" }));
+    await screen.findByText("Done");
     expect(sent.some((r) => r.path.endsWith("/sites/marketing/requests/apr_mine_release/carry-out"))).toBe(true);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Put it there now" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Release now" })).toBeNull());
   });
 
   it("allows fewer calls, for the time that is chosen", async () => {
     const sent = open("apr_call_subscribers");
     const dialog = await start("Approve…");
-    fireEvent.change(within(dialog).getByRole("textbox", { name: /Calls to allow/ }), { target: { value: "3" } });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Number of calls/ }), { target: { value: "3" } });
     fireEvent.click(within(dialog).getByRole("radio", { name: /1 hour/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     await heading("Approved", 2);
@@ -85,7 +85,7 @@ describe("One request (#3332)", () => {
     const sent = open("apr_call_one");
     const dialog = await start("Decline…");
     fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
-    expect((await within(dialog).findAllByText("Say why, so that it can be done better next time.")).length).toBeGreaterThan(0);
+    expect((await within(dialog).findAllByText("Enter a reason.")).length).toBeGreaterThan(0);
     expect(sent.some((r) => r.path.endsWith("/decline"))).toBe(false);
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Not this customer." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
@@ -98,7 +98,7 @@ describe("One request (#3332)", () => {
     const dialog = await start("Approve…");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Fine with me." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
-    expect((await screen.findByText(/decided first/)).closest("p")).toHaveTextContent("Your answer was not used.");
+    expect((await screen.findByText(/already decided/)).closest("p")).toHaveTextContent("Your decision was not saved.");
     expect(screen.getByText("Fine with me.")).toBeInTheDocument();
     expect(screen.getByText("Not yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve…" })).toBeNull();
@@ -109,33 +109,33 @@ describe("One request (#3332)", () => {
     const dialog = await start("Approve…");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Fine." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
-    expect(await within(dialog).findByText("It was not approved.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("The request could not be approved.")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox")).toHaveValue("Fine.");
   });
 
   it("warns against deciding when what changes did not load", async () => {
     open("apr_handler_paying", http.get(`${API}/scripts/:id/versions/:version`, () => problem(500, "no")));
-    expect(await screen.findByText(/Do not decide before you have seen it/)).toBeInTheDocument();
+    expect(await screen.findByText(/Review the details before you decide\./)).toBeInTheDocument();
   });
 
   it("can only be declined when there is nothing left to approve", async () => {
     open("apr_call_gone");
-    expect(await screen.findByText("The connection was deleted since.")).toBeInTheDocument();
-    expect(screen.getByText("There is nothing left to approve, so it can only be declined.")).toBeInTheDocument();
+    expect(await screen.findByText("The connection has been deleted.")).toBeInTheDocument();
+    expect(screen.getByText("The item no longer exists, so you can only decline this request.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve…" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Decline…" }).length).toBeGreaterThan(0);
   });
 
   it("says that a request is not for this reader", async () => {
     open("apr_nope");
-    expect(await screen.findByText("You cannot open this request")).toBeInTheDocument();
+    expect(await screen.findByText("Request not available")).toBeInTheDocument();
   });
 
   it("shows who asked that it waits, and for whom", async () => {
     localStorage.setItem("mock-persona", "analyst");
     signIn("sarah.chen@example.com", false);
     open("apr_public_benefits");
-    expect(await heading("It waits for an answer", 2)).toBeInTheDocument();
+    expect(await heading("Waiting for a decision", 2)).toBeInTheDocument();
     expect(screen.getByText(/ask an administrator to decline it/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve…" })).toBeNull();
   });

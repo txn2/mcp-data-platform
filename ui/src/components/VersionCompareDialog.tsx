@@ -77,7 +77,7 @@ export function VersionCompareDialog({ file, contentType, versions, currentVersi
       onClose={onClose}
       footer={
         <>
-          {onGoBack && from !== currentVersion && <Button type="button" variant="outline" onClick={() => onGoBack(from)}>Go back to version {from}</Button>}
+          {onGoBack && from !== currentVersion && <Button type="button" variant="outline" onClick={() => onGoBack(from)}>Restore version {from}</Button>}
           <Button type="button" onClick={onClose}>Done</Button>
         </>
       }
@@ -85,7 +85,7 @@ export function VersionCompareDialog({ file, contentType, versions, currentVersi
       <div data-testid="version-compare" className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           <VersionChoice {...choice} label="Before" value={from} other={to} onChange={(v) => setPair({ from: v, to })} />
-          <IconButton label="Swap the two versions" className="mt-6.5" onClick={() => setPair({ from: to, to: from })}><ArrowRight aria-hidden /></IconButton>
+          <IconButton label="Swap versions" className="mt-6.5" onClick={() => setPair({ from: to, to: from })}><ArrowRight aria-hidden /></IconButton>
           <div className="grid max-md:col-span-2"><VersionChoice {...choice} label="After" value={to} other={from} onChange={(v) => setPair({ from, to: v })} /></div>
         </div>
         <Compared key={`${from}-${to}`} file={file} contentType={contentType} versions={versions} from={from} to={to} />
@@ -108,7 +108,7 @@ function Compared(props: ComparedProps) {
   if (resolveRenderer({ contentType, fileName: file.name }).kind === "image") return <Pictures file={file} pair={pair} />;
   if (!comparable(contentType, file.name)) return <Apart {...props} />;
   if (pair.some((v) => v && exceedsInlineLimit(v.content_type, v.size_bytes, file.name))) {
-    return <Apart {...props} title="Too large to compare here" text="Download both and compare them on your computer." />;
+    return <Apart {...props} title="Too large to compare here" text="Download both files to compare them." />;
   }
   return <Texts {...props} />;
 }
@@ -116,7 +116,7 @@ function Compared(props: ComparedProps) {
 function Pictures({ file, pair }: { file: StoredFile; pair: (FileVersion | undefined)[] }) {
   return (
     <>
-      <p>There are no words to compare, so both pictures are shown.</p>
+      <p>These files have no text to compare. Both images are shown.</p>
       <div className="grid gap-3 md:grid-cols-2">
         {pair.map((v) => v && (
           <figure key={v.version} className="grid min-w-0 content-start gap-2 rounded-md border p-2.5">
@@ -134,7 +134,7 @@ function Apart({ file, contentType, from, to, title, text }: ComparedProps & { t
   const download = useVersionDownload(file);
   const workbook = resolveRenderer({ contentType, fileName: file.name }).kind === "workbook";
   const said = workbook ? "Workbooks cannot be compared here" : "These files cannot be compared here";
-  const todo = `Download both and compare them ${workbook ? "in Excel" : "on your computer"}. The version notes above describe each change.`;
+  const todo = `Download both files to compare them${workbook ? " in Excel" : ""}.`;
   return (
     <>
       <Say icon={FileSpreadsheet} title={title ?? said} actions={[from, to].map((n) => <Button key={n} type="button" variant="outline" disabled={download.busy} onClick={() => download.get(n)}><Download aria-hidden />Version {n}</Button>)}>
@@ -157,10 +157,10 @@ function Texts(props: ComparedProps) {
       <Say
         error
         icon={TriangleAlert}
-        title={both ? `Versions ${from} and ${to} could not be read.` : `Version ${lost} could not be read.`}
+        title={both ? `Versions ${from} and ${to} could not be loaded.` : `Version ${lost} could not be loaded.`}
         actions={<Button type="button" onClick={() => failed.forEach((q) => void q.refetch())}>Try again</Button>}
       >
-        {!both && `Version ${lost === from ? to : from} is fine.`}
+        {!both && `Version ${lost === from ? to : from} can be opened.`}
       </Say>
     );
   }
@@ -184,7 +184,7 @@ function Differences({ file, contentType, versions, from, to, before, after }: C
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {hasWords && <ShowAs label="What to compare" value={reading} onChange={setReading} options={[{ value: "words", label: "Words" }, { value: "code", label: "Code" }]} />}
+        {hasWords && <ShowAs label="Compare" value={reading} onChange={setReading} options={[{ value: "words", label: "Text" }, { value: "code", label: "Code" }]} />}
         {!phone && <ShowAs label="Layout" value={side} onChange={setSide} options={[{ value: "one", label: "One column" }, { value: "two", label: "Side by side" }]} />}
         <span className="flex-1" />
         {place.count > 0 && <span role="status" data-testid="version-compare-stats"><span className="text-ok">{sayCount(added)} added</span>, <span className="text-destructive">{sayCount(removed)} removed</span></span>}
@@ -207,14 +207,14 @@ function NoDifference({ from, to, code, onCode }: { from: number; to: number; co
   const changed = Math.max(added, removed);
   if (changed === 0) {
     return (
-      <Say icon={CircleCheck} title="These two are the same">
-        Version {from} and version {to} have the same content. Someone saved without changing anything, or changed it back.
+      <Say icon={CircleCheck} title="No changes">
+        Version {from} and version {to} have the same content.
       </Say>
     );
   }
   return (
-    <Say icon={FileCode} title="No words changed" actions={<Button type="button" onClick={onCode}>See the code</Button>}>
-      Only the design is different: {plural(changed, "line")} {changed === 1 ? "was" : "were"} changed in the code.
+    <Say icon={FileCode} title="No text changes" actions={<Button type="button" onClick={onCode}>View code</Button>}>
+      Only the design changed: {plural(changed, "line")} {changed === 1 ? "was" : "were"} changed in the code.
     </Say>
   );
 }
@@ -223,6 +223,6 @@ function NoDifference({ from, to, code, onCode }: { from: number; to: number; co
 function Skipped({ versions, from, to }: Pick<ComparedProps, "versions" | "from" | "to">): ReactNode {
   const skipped = versions.filter((v) => !completeVersion(v) && v.version > Math.min(from, to) && v.version < Math.max(from, to)).map((v) => v.version).sort((a, b) => a - b);
   if (skipped.length === 0) return null;
-  if (skipped.length === 1) return <Note>Version {skipped[0]} is incomplete and cannot be compared, so its changes are part of what you see here.</Note>;
-  return <Note>Versions {skipped.join(", ")} are incomplete and cannot be compared, so their changes are part of what you see here.</Note>;
+  if (skipped.length === 1) return <Note>Version {skipped[0]} is incomplete and cannot be compared. Its changes are included here.</Note>;
+  return <Note>Versions {skipped.join(", ")} are incomplete and cannot be compared. Their changes are included here.</Note>;
 }

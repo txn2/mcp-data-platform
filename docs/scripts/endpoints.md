@@ -805,7 +805,7 @@ without the override, every public endpoint was refused; those became
 
 ## Bot checks
 
-The bot checks are configured under Admin > Settings > Bot checks: a list of
+Bot checks are configured under Admin > Settings > Bot protection: a list of
 named checks, each with a provider and that provider's settings
 (`GET /api/v1/admin/bot-checks`, `GET|PUT|DELETE /api/v1/admin/bot-checks/{name}`,
 the `bot_checks` table). A `bot_check` endpoint names one, so a public read can
@@ -882,8 +882,8 @@ page says so.
 Turnstile and hCaptcha take the provider's `site_key`, which the widget is
 rendered with, and `secret_name`, a stored secret (Admin > Secrets) holding the
 provider's secret key, whose `allow_connections` names `bot_check` and which
-lists no personas. Settings > Bot checks stores that secret itself: choose
-**Store it now** and enter a name and the provider's secret key, and
+lists no personas. Settings > Bot protection stores that secret itself: choose
+**Enter a new key** and enter a name and the provider's secret key, and
 the key is stored encrypted, limited to bot checks and to no persona, before the
 check is saved naming it. Admin > Secrets lists `bot_check` (and `script_token`)
 under **Platform uses**, beside the connections. The key is read
@@ -1069,6 +1069,6 @@ filter **What starts it** finds the ones with an endpoint or a form. `GET
 
 ## The flow diagram
 
-An endpoint script's Flow tab draws `handle(req)`: the platform calls it with
+The page of an endpoint script opens on Flow, which draws `handle(req)`: the platform calls it with
 each request, as it calls `main()` for a run. A script that defines both draws
 `main()`.

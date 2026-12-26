@@ -9,7 +9,7 @@ const Text = ({ insight }: { insight: InsightDetail }) => <div className="rounde
 
 /** In a form about one insight: it was corrected while the form was open. */
 export function NewerNote({ insight }: { insight: InsightDetail }) {
-  return <Note tone="warn" title="It was corrected since you read it. This is the new text:"><MarkdownRenderer content={insight.text} bare /></Note>;
+  return <Note tone="warn" title="This insight was edited. Latest text:"><MarkdownRenderer content={insight.text} bare /></Note>;
 }
 
 /** Insights that were corrected before a decision about them arrived. They are read, and then decided or left. */
@@ -19,16 +19,16 @@ export function NewerQuestion({ insights, declining, onDecide, onClose }: { insi
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title={`${one ? "This insight was" : `${plural(insights.length, "insight")} were`} corrected since you read ${one ? "it" : "them"}`}
+      title={`${one ? "This insight was" : `${plural(insights.length, "insight")} were`} edited since you opened ${one ? "it" : "them"}`}
       description={
         <div className="grid gap-2">
-          <p>{one ? "It still waits. This is the new text:" : "They still wait. These are the new texts:"}</p>
+          <p>{one ? "It is still waiting for review. Latest text:" : "They are still waiting for review. Latest texts:"}</p>
           {insights.map((i) => <Text key={i.id} insight={i} />)}
         </div>
       }
       confirmLabel={declining ? "Decline" : "Approve"}
-      cancelLabel="Decide later"
-      onConfirm={() => orSay(declining ? "Nothing was declined" : "Nothing was approved", onDecide)}
+      cancelLabel="Cancel"
+      onConfirm={() => orSay(declining ? "The insights could not be declined" : "The insights could not be approved", onDecide)}
     />
   );
 }

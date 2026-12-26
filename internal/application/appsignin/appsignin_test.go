@@ -249,11 +249,11 @@ func TestWhoChecks(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, status)
 		status, text := w.ask(t, post(t, prod+path, body), owner, nil)
 		assert.Equal(t, http.StatusForbidden, status)
-		assert.Contains(t, text, "Administrators check")
+		assert.Contains(t, text, "Only administrators can test")
 		r := post(t, prod+path, body)
 		status, text = w.ask(t, r.WithContext(selfcall.MarkTool(r.Context())), admin, nil)
 		assert.Equal(t, http.StatusForbidden, status)
-		assert.Contains(t, text, "A person checks")
+		assert.Contains(t, text, "can be tested only in the portal")
 		status, _ = w.ask(t, post(t, prod+path, `{"issuer":`), admin, nil)
 		assert.Equal(t, http.StatusBadRequest, status)
 	}
@@ -272,7 +272,7 @@ func TestCheckAddress(t *testing.T) {
 
 	w.ask(t, post(t, prod+"sign-in/check-address", `{"issuer":"`+w.service.URL+`/elsewhere"}`), admin, &got)
 	assert.Equal(t, appidentity.CheckNoAnswer, got.Outcome)
-	assert.Contains(t, got.Detail, "No sign-in service answers")
+	assert.Contains(t, got.Detail, "No sign-in service responded")
 	status, _ := w.ask(t, post(t, prod+"sign-in/check-address", `{"issuer":"not an address"}`), admin, nil)
 	assert.Equal(t, http.StatusUnprocessableEntity, status)
 	require.Len(t, w.audit.events, 3)
@@ -290,7 +290,7 @@ func TestTestOfAClient(t *testing.T) {
 	assert.Equal(t, checked{Outcome: appidentity.CheckWorks}, test(withTyped), "a client that is accepted is refused only the code")
 	assert.Equal(t, []string{typed}, w.sent)
 	w.answer = "invalid_client"
-	assert.Contains(t, test(withTyped).Detail, "refused the client secret")
+	assert.Contains(t, test(withTyped).Detail, "rejected the client secret")
 	w.answer = "server_error"
 	assert.Equal(t, appidentity.CheckUnclear, test(withTyped).Outcome)
 	for _, e := range w.audit.events {
@@ -315,12 +315,8 @@ func TestSessions(t *testing.T) {
 	at := time.Now()
 	w.mock.ExpectQuery(`^SELECT s\.public_id.*ended_at IS NULL.*ORDER BY lower`).
 		WillReturnRows(sqlmock.NewRows(personRow).AddRow("as_1", " Kim Park ", "kim@example.com", "8f2c", "https://login.example.com", at, at, at.Add(time.Hour)))
-	for range 2 {
-		w.mock.ExpectQuery(`^SELECT count\(\*\) FROM`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
-	}
-	for range 2 {
-		w.mock.ExpectQuery(`count\(\*\)`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c"}).AddRow(1, 1, 1))
-	}
+	w.mock.ExpectQuery(`^SELECT count\(\*\) FROM`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
+	w.mock.ExpectQuery(`GROUPING SETS`).WillReturnRows(sqlmock.NewRows([]string{"part", "value", "n"}).AddRow(-1, "", 1))
 	var got people
 	w.ask(t, get(t, prod+"sessions/list?sort=name&q=kim"), owner, &got)
 	require.Len(t, got.Items, 1)

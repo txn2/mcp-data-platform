@@ -291,7 +291,7 @@ Who is emailed about any request in the queue (#2725):
   controls, one decided with who decided it and when ("Approved by
   sam@example.com on ...", or Declined) and nothing left to do. A request the
   reader may not read, or one deleted, reads "This request can't be shown."
-  with **Open your Inbox**. A link from an email sent before #2907,
+  with **Open Inbox**. A link from an email sent before #2907,
   `/portal/approvals?request=<id>`, opens the same page. The same request is
   listed in its approver's Inbox under Waiting for you, decided there in place.
 

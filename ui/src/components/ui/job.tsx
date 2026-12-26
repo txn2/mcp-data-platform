@@ -71,7 +71,7 @@ function useStop(stop: StopQuestion | undefined, live: boolean) {
       title={stop.title}
       description={stop.text}
       confirmLabel={stop.act}
-      cancelLabel="Let it go on"
+      cancelLabel="Continue"
       destructive
       onConfirm={() => void go()}
     />
@@ -175,7 +175,7 @@ function Now({ steps, at = 0, done = 0, now, startedAt, usual, usualMost }: JobP
   const expect = sayUsual(usual, usualMost, ms / 1000);
   return (
     <div className="grid gap-1">
-      <ProgressBar share={shareDone(steps?.[at], done)} label="How far it is" />
+      <ProgressBar share={shareDone(steps?.[at], done)} label="Progress" />
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="min-w-0 wrap-anywhere">{steps ? sayStep(steps, at, done) : now}</span>
         <span className="text-xs text-muted-foreground">{startedAt && soFar(ms)}</span>
@@ -185,15 +185,15 @@ function Now({ steps, at = 0, done = 0, now, startedAt, usual, usualMost }: JobP
   );
 }
 
-const goesFirst = (ahead: number) => (ahead > 0 ? `${ahead === 1 ? "1 other goes" : `${ahead} others go`} first. It starts by itself.` : "It starts by itself in a moment.");
+const goesFirst = (ahead: number) => (ahead > 0 ? `${ahead === 1 ? "1 other job is" : `${ahead} other jobs are`} ahead in the queue. It starts automatically.` : "It starts automatically in a moment.");
 
 function StopRow({ stop, noStop, halt, waits, ask }: { stop?: StopQuestion; noStop?: string; halt: Halt; waits: boolean; ask: () => void }) {
   if (!stop) return null;
   return (
     <div className="grid justify-items-start gap-2">
-      {halt === "refused" && <Note tone="error" title="It could not be stopped" className="w-full">It is still running.</Note>}
+      {halt === "refused" && <Note tone="error" title="The job could not be stopped" className="w-full">It is still running.</Note>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" busy={halt === "stopping" && "Stopping…"} reason={noStop} onClick={ask}>{waits ? "Take it out of the line" : "Stop"}</Button>
+        <Button type="button" variant="outline" busy={halt === "stopping" && "Stopping…"} reason={noStop} onClick={ask}>{waits ? "Cancel" : "Stop"}</Button>
         {noStop && <span className="text-xs text-muted-foreground">{noStop}</span>}
       </div>
     </div>
@@ -215,14 +215,14 @@ function Problems({ problems }: { problems: JobProblem[] }) {
 }
 
 function Wrote({ log }: { log: string }) {
-  const { button, refused } = useCopyText(log, "what it wrote");
+  const { button, refused } = useCopyText(log, "the output");
   return (
     <details className="group">
       <summary className="inline-flex min-h-control cursor-pointer list-none items-center gap-1 rounded-sm text-soft-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />What it wrote
+        <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />Output
       </summary>
       <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
-        <pre tabIndex={0} aria-label="What it wrote" className="max-h-80 w-full overflow-auto rounded-sm border bg-muted px-3 py-2.5 font-mono text-code whitespace-pre-wrap wrap-anywhere focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{log}</pre>
+        <pre tabIndex={0} aria-label="Output" className="max-h-80 w-full overflow-auto rounded-sm border bg-muted px-3 py-2.5 font-mono text-code whitespace-pre-wrap wrap-anywhere focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{log}</pre>
         {button}
         {refused}
       </div>
@@ -236,7 +236,7 @@ function Outcome({ text, problems, todo, still }: JobResult) {
     <>
       {text && <div className="max-w-[70ch] wrap-anywhere">{text}</div>}
       {problems && <Problems problems={problems} />}
-      {todo && <div className="max-w-[70ch] wrap-anywhere"><b>What to do:</b> {todo}</div>}
+      {todo && <div className="max-w-[70ch] wrap-anywhere"><b>Solution:</b> {todo}</div>}
       {still && <div className="text-xs text-muted-foreground wrap-anywhere">{still}</div>}
     </>
   );
@@ -296,7 +296,7 @@ function Going(props: JobPanelProps & { halt: Halt; ask: () => void }) {
   const waits = state === "waiting";
   return (
     <>
-      {lost && <Note tone="warn" title="The connection to this page dropped">The work continues on the server. This is how it was when last heard from.</Note>}
+      {lost && <Note tone="warn" title="The connection was lost">The job continues on the server. This is its last known status.</Note>}
       {waits ? <p>{goesFirst(ahead)}</p> : <Now {...props} />}
       <Steps {...props} />
       {leave && <p className="flex gap-2"><Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 wrap-anywhere">{leave}</span></p>}
@@ -361,8 +361,8 @@ export function JobRow({ state, name, why, share = null, startedAt, tookMs, stop
     <div data-slot="job-row" className="flex items-start gap-3 border-b py-3 last:border-b-0 max-md:flex-wrap">
       <div className="grid min-w-0 flex-1 gap-1 max-md:basis-full">
         <span className="line-clamp-2 font-semibold wrap-anywhere">{name}</span>
-        <Status word={jobWord(state)} why={halt === "refused" ? "It could not be stopped. It is still running." : why} />
-        {state === "running" && <ProgressBar share={share} label={`How far “${name}” is`} className="mt-1 max-w-150" />}
+        <Status word={jobWord(state)} why={halt === "refused" ? "The job could not be stopped. It is still running." : why} />
+        {state === "running" && <ProgressBar share={share} label={`Progress of “${name}”`} className="mt-1 max-w-150" />}
       </div>
       <RowTime state={state} startedAt={startedAt} tookMs={tookMs} />
       {live && stop && <Button type="button" variant="outline" aria-label={`Stop: ${name}`} busy={halt === "stopping" && "Stopping…"} onClick={ask}>Stop</Button>}

@@ -39,7 +39,7 @@ func TestIssue3504_AFailedTestSaysItsKindOnly(t *testing.T) {
 	}
 	delete(body, "password")
 	body["host"] = "elsewhere.example.com"
-	if status, out := c.rest(http.MethodPut, path, jsonBody(t, body)); status != http.StatusBadRequest || !strings.Contains(asString(out["detail"]), "Type the password again") {
+	if status, out := c.rest(http.MethodPut, path, jsonBody(t, body)); status != http.StatusBadRequest || !strings.Contains(asString(out["detail"]), "Enter the password again") {
 		t.Errorf("another server got the stored password: %d %v", status, out)
 	}
 	restore()

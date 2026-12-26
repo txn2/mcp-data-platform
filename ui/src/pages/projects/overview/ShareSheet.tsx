@@ -43,7 +43,7 @@ function Sharing({ site, project, had, title, onClose }: { site: Site; project: 
   const done = ({ undo }: { undo?: Parameters<typeof undoChange>[0] }) => {
     onClose();
     void refresh();
-    toastWithUndo(how === "none" ? `The team has no access of its own to “${site.name}” now` : `The team can ${how} “${site.name}” now`, undo && (() => undoChange(undo)), () => void refresh());
+    toastWithUndo(how === "none" ? `The team no longer has access to “${site.name}”` : `The team can now ${how} “${site.name}”`, undo && (() => undoChange(undo)), () => void refresh());
   };
   const save = () => {
     if (how === "none") remove.mutate({ project: project.id }, { onSuccess: done });
@@ -53,16 +53,16 @@ function Sharing({ site, project, had, title, onClose }: { site: Site; project: 
     <Sheet
       open
       title={title}
-      about={how === "none" ? undefined : "Everyone on the team gets this access, also people who join later. It ends when they leave, or when the site is taken out of the project."}
+      about={how === "none" ? undefined : "Applies to all current and future team members. Access ends when a person leaves the team or the site is removed from the project."}
       onClose={onClose}
       dirty={how !== before.how || which.join() !== before.which.join()}
       busy={busy}
       onSubmit={save}
-      failure={failure && <Note tone="error" title="It was not saved">{failure.message}</Note>}
+      failure={failure && <Note tone="error" title="Your changes could not be saved">{failure.message}</Note>}
       footer={<SheetButtons busy={busy} onClose={onClose}>{had ? "Save" : "Share"}</SheetButtons>}
     >
       <RadioField<How>
-        label="They can"
+        label="Access"
         required
         value={how}
         onChange={setHow}
@@ -76,13 +76,13 @@ function Sharing({ site, project, had, title, onClose }: { site: Site; project: 
 const beforeOf = (had?: TeamAccess): { how: How; which: string[] } => ({ how: had?.level ?? "view", which: had?.environments ?? [] });
 
 const choices = (site: Site, had: boolean) => [
-  { value: "view" as const, label: "View", help: "See the addresses that are not public" },
-  { value: "manage" as const, label: "Manage", help: "Leads and Members who are on the team by name change files, release and share it. Viewers, and people who are on the team through a persona, only view", reason: site.permissions.own ? undefined : "Only its owner or an administrator can choose this" },
-  ...(had ? [{ value: "none" as const, label: "No access from the project", help: "The team loses its access. Public pages stay open to everyone" }] : []),
+  { value: "view" as const, label: "View", help: "Can open the addresses that are not public" },
+  { value: "manage" as const, label: "Manage", help: "Leads and members can change files, release and share the site. Viewers and people added through a persona can only view it", reason: site.permissions.own ? undefined : "Only the owner or an administrator can select this" },
+  ...(had ? [{ value: "none" as const, label: "No access", help: "The team loses access. Public pages remain public" }] : []),
 ];
 
 function Which({ site, which, onWhich }: { site: Site; which: string[]; onWhich: (which: string[]) => void }) {
   const closed = closedOf(site);
-  if (closed.length === 0) return <p className="text-muted-foreground">Every address of this site is public already.</p>;
-  return <ChecksField label="Which addresses" help="If you choose no address, they can open all of them." value={which} onChange={onWhich} options={closed.map((e) => ({ value: e.name, label: e.name, help: site.addresses[e.name]?.replace(/^https?:\/\//, "") }))} />;
+  if (closed.length === 0) return <p className="text-muted-foreground">All addresses of this site are already public.</p>;
+  return <ChecksField label="Addresses" help="Leave empty to include all addresses." value={which} onChange={onWhich} options={closed.map((e) => ({ value: e.name, label: e.name, help: site.addresses[e.name]?.replace(/^https?:\/\//, "") }))} />;
 }

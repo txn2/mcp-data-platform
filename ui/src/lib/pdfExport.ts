@@ -44,7 +44,7 @@ export async function downloadPdf(url: string): Promise<void> {
   const res = await fetch(url, { credentials: "same-origin" });
   if (!res.ok) {
     const text = (await res.text().catch(() => "")).trim();
-    throw new Error(text && !text.startsWith("{") ? text : `The PDF could not be made (HTTP ${res.status}).`);
+    throw new Error(text && !text.startsWith("{") ? text : `The PDF could not be created (HTTP ${res.status}).`);
   }
   const blob = await res.blob();
   const href = URL.createObjectURL(blob);

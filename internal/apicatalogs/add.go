@@ -159,7 +159,7 @@ type Copy struct {
 func (s *Service) Copy(ctx context.Context, id string, in Copy, by string) (string, error) {
 	c := apicatalog.Catalog{ID: strings.TrimSpace(in.ID), Version: strings.TrimSpace(in.Version), CreatedBy: by}
 	if c.Version == "" {
-		return "", refuse(http.StatusBadRequest, "version", "Type a version.")
+		return "", refuse(http.StatusBadRequest, "version", "Enter a version.")
 	}
 	if err := s.there(ctx, id); err != nil {
 		return "", err
@@ -198,7 +198,7 @@ func (s *Service) make(ctx context.Context, in NewDescription) (apicatalog.SpecE
 	name := cmp.Or(strings.TrimSpace(in.Name), firstName)
 	if apicatalog.ValidateSpecName(name) != nil {
 		return apicatalog.SpecEntry{}, set.watch, refuse(http.StatusBadRequest, "name",
-			"Use small letters, digits, hyphens and underscores, up to 64 characters. The first and the last one is a letter or a digit.")
+			"Use lowercase letters, numbers, hyphens and underscores, up to 64 characters. The name must begin and end with a letter or number.")
 	}
 	entry, err := s.open(ctx, in.Source, "")
 	if err != nil {
@@ -234,7 +234,7 @@ func (s *Service) AddDescription(ctx context.Context, catalog string, in NewDesc
 		}
 		for _, name := range names {
 			if name == entry.SpecName {
-				return refuse(http.StatusConflict, "name", "This catalog has a description named “%s” already. Type another name.", name)
+				return refuse(http.StatusConflict, "name", "This catalog already has a description named “%s”. Enter another name.", name)
 			}
 		}
 		return s.store(ctx, catalog, entry, watch, by)

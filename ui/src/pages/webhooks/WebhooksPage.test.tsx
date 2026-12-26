@@ -24,27 +24,29 @@ const rowOf = async (name: string) => (await screen.findByRole("link", { name })
 describe("the list of sources", () => {
   it("says first what is wrong, with the reason and what happens next", async () => {
     open("");
+    await press("Show");
     const card = (await screen.findByRole("heading", { name: /sources need attention$/ })).closest("[data-slot=card]") as HTMLElement;
-    expect(within(card).getByText(/files of events are not made yet\. Nothing is lost/)).toBeInTheDocument();
-    fireEvent.click(within(card).getByRole("button", { name: "Show the error of supplier-prices" }));
+    expect(within(card).getByText(/could not be created yet\. No events are lost/)).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Show error of supplier-prices" }));
     expect(within(card).getByText(/connection refused/)).toBeInTheDocument();
   });
 
   it("leads from a source that refuses everything to what it refused", async () => {
     open("");
+    await press("Show");
     await press(/^Show all /);
-    await press("Show them, the refused requests of stock-counts");
-    expect(await screen.findByRole("tab", { name: "Refused", selected: true })).toBeInTheDocument();
+    await press("View the rejected requests of stock-counts");
+    expect(await screen.findByRole("tab", { name: "Rejected", selected: true })).toBeInTheDocument();
     expect(window.location.search).toContain("f.source=stock-counts");
   });
 
-  it("asks before one is turned off, and turns it on again with Undo", async () => {
+  it("asks before one was turned off, and turns it on again with Undo", async () => {
     const sent = open("?q=supplier-prices");
     await rowOf("supplier-prices");
     await chooseIn("Actions for supplier-prices", "Turn off…");
     expect(await screen.findByText("The automation “Supplier price changes” no longer starts with its events.")).toBeInTheDocument();
     await press("Turn off");
-    await waitFor(() => expect(said()).toBe("supplier-prices is turned off"));
+    await waitFor(() => expect(said()).toBe("supplier-prices was turned off"));
     undo();
     await waitFor(() => expect(sentTo(sent, "PUT", /enabled$/).map((s) => s.body)).toEqual([{ enabled: false }, { enabled: true }]));
   });
@@ -53,37 +55,37 @@ describe("the list of sources", () => {
     open("?q=team-inbox");
     await rowOf("team-inbox");
     fireEvent.keyDown(screen.getByRole("button", { name: "Actions for team-inbox" }), { key: "Enter" });
-    expect(await screen.findByRole("menuitem", { name: /^Turn on/ })).toHaveTextContent("It waits for its password.");
+    expect(await screen.findByRole("menuitem", { name: /^Turn on/ })).toHaveTextContent("The password has not been entered.");
   });
 
   it("sets after how long people are told, and takes it back", async () => {
     const sent = open("?q=billing");
     await rowOf("billing-events");
-    await chooseIn("Actions for billing-events", "When it is silent…");
-    fireEvent.click(await screen.findByRole("radio", { name: /^Nobody is told/ }));
+    await chooseIn("Actions for billing-events", "Inactivity alert…");
+    fireEvent.click(await screen.findByRole("radio", { name: /^Off/ }));
     await press("Save");
-    await waitFor(() => expect(said()).toBe("Nobody is told when billing-events is silent"));
+    await waitFor(() => expect(said()).toBe("Inactivity alerts for billing-events are turned off"));
     undo();
     await waitFor(() => expect(sentTo(sent, "PUT", /silence$/).map((s) => s.body)).toEqual([{ minutes: 0 }, { minutes: 1440 }]));
   });
 
   it.each([404, 503])("says what is missing where webhooks cannot work: %i", async (status) => {
     open("", http.get(LIST, () => HttpResponse.json({ detail: "no" }, { status })));
-    expect(await screen.findByText("Webhooks are not set up here")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New source" })).toBeNull();
+    expect(await screen.findByText("Webhooks are not set up")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add source" })).toBeNull();
   });
 
   it("can be tried again after another failure", async () => {
     open("", http.get(LIST, () => HttpResponse.json({ detail: "no" }, { status: 500 })));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.queryByText("Webhooks are not set up here")).toBeNull();
+    expect(screen.queryByText("Webhooks are not set up")).toBeNull();
   });
 });
 
 describe("the other parts of Webhooks", () => {
   it("shows why requests were refused, and opens one of the reasons", async () => {
     open("?tab=requests&source=new-orders&at=7d");
-    expect(await screen.findByRole("heading", { name: /^What came in/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Received events/ })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("link", { name: /^Too large/ }));
     await waitFor(() => expect(window.location.search).toMatch(/tab=refused.*f\.source=new-orders.*f\.outcome=too_large/));
   });
@@ -96,21 +98,21 @@ describe("the other parts of Webhooks", () => {
     })));
     const link = await screen.findByRole("link", { name: /JSON/ });
     fireEvent.click(link);
-    expect(await screen.findByText("What to do:")).toBeInTheDocument();
+    expect(await screen.findByText("Solution:")).toBeInTheDocument();
     expect(screen.getAllByText(evil).length).toBeGreaterThan(0);
     expect(document.querySelector("img[src='x']")).toBeNull();
   });
 
   it.each([
     [12, /12 events on its disk are saved when it starts again/],
-    [0, /No event waits on its disk/],
+    [0, /No events are waiting on its disk/],
   ])("says what happens to the %i events of a server that stopped", async (events, says) => {
     open("?tab=servers", http.get(`${ADMIN}/webhooks/status`, async () => {
       const spool = { replica: "portal-1", reporting: false, events, bytes: 900, max_bytes: 1000, max_age_seconds: 3600, drain_failures: 0, drained_events: 5, started_at: "2026-12-24T08:00:00Z", updated_at: "2026-12-24T08:59:00Z" };
       const empty: Partial<WebhookStatusOverview["history"]> = { replicas: [], ack: [], compactions: [], storage: [], sizing: { warn_at_percent: 50 } as WebhookStatusOverview["history"]["sizing"] };
       return HttpResponse.json({ range: "day", from: "2026-12-23T09:00:00Z", to: "2026-12-24T09:00:00Z", sources: [], volume: [], spools: [spool], history: empty });
     }));
-    expect(await screen.findByText("It has stopped.")).toBeInTheDocument();
+    expect(await screen.findByText("This server has stopped.")).toBeInTheDocument();
     expect(screen.getByText(says)).toBeInTheDocument();
   });
 });

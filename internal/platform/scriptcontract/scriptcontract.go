@@ -435,9 +435,10 @@ WHAT IS AVAILABLE
       or a list of at most 50. An entry that is not one person of the user
       directory fails the call, and nobody is told. Each gets it in their
       Inbox, and by email as they chose, from the script's owner, whose
-      persona needs Messages to people. No link is added unless link is given; data, target
-      and reply_to are for channels. The result's recipients lists who was
-      told. A call past the owner's people_per_hour (the list action) fails.
+      persona needs Message people turned on. No link is added unless link
+      is given; data, target and reply_to are for channels. The result's
+      recipients lists who was told. A call past the owner's
+      people_per_hour (the list action) fails.
   platform.publish(channel, name, message="", key="", repeat_after="",
           access="", expires_in="", target="", people=None)  Post a
       portal asset to a channel: the asset's name, its content (a CSV as a

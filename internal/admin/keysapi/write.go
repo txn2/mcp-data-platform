@@ -36,8 +36,8 @@ const (
 )
 
 const (
-	nameReserved = "Names that begin with user: are only for keys that people make themselves."
-	nameTaken    = "There is a key with this name already."
+	nameReserved = "Names that start with user: are reserved for personal keys."
+	nameTaken    = "A key with this name already exists."
 )
 
 // The names a change of a key is audited under.
@@ -142,7 +142,7 @@ func (h *handler) request(in Input, by string) (apikeyissue.Request, error) {
 	if err := checkName(req.Name); err != nil {
 		return req, err
 	}
-	if err := limit("What it is for", req.Description, maxDescription); err != nil {
+	if err := limit("The description", req.Description, maxDescription); err != nil {
 		return req, err
 	}
 	var err error
@@ -155,14 +155,14 @@ func (h *handler) request(in Input, by string) (apikeyissue.Request, error) {
 		}
 	} else {
 		if len(req.Roles) == 0 {
-			return req, invalid("Choose a persona, or at least one role.")
+			return req, invalid("Choose a persona or at least one role.")
 		}
 		if req.Email, err = contactOf(in.Contact, req.Name); err != nil {
 			return req, err
 		}
 	}
 	if in.Ends == "" {
-		return req, invalid("Say when the key ends, or never.")
+		return req, invalid("Choose an expiration date, or “Never”.")
 	}
 	req.ExpiresAt, err = ends(in.Ends, in.TimeZone, h.cfg.Now())
 	return req, err
@@ -170,7 +170,7 @@ func (h *handler) request(in Input, by string) (apikeyissue.Request, error) {
 
 func checkName(name string) error {
 	if name == "" {
-		return invalid("Type a name.")
+		return invalid("Enter a name.")
 	}
 	if err := limit("The name", name, maxName); err != nil {
 		return err
@@ -199,7 +199,7 @@ func contactOf(raw, name string) (string, error) {
 	}
 	address, err := user.NormalizeEmail(raw)
 	if err != nil || utf8.RuneCountInString(address) > maxContact {
-		return "", invalid("This is not a whole email address.")
+		return "", invalid("This is not a valid email address.")
 	}
 	return address, nil
 }
@@ -215,11 +215,11 @@ func (h *handler) roles(name string, own []string) ([]string, error) {
 		}
 		p, ok := h.cfg.Personas.Get(name)
 		if !ok || p.Combined() {
-			return nil, invalid("This persona does not exist any more. Choose another one.")
+			return nil, invalid("This persona no longer exists. Choose another persona.")
 		}
 		role := h.roleFor(p)
 		if role == "" {
-			return nil, invalid("No role gives only this persona. Choose roles instead.")
+			return nil, invalid("No role is assigned only to this persona. Choose roles instead.")
 		}
 		return []string{role}, nil
 	}
@@ -231,7 +231,7 @@ func checkRoles(own []string) ([]string, error) {
 	for _, role := range own {
 		role = strings.TrimSpace(role)
 		if !roleShape.MatchString(role) || persona.IsAssignedRole(role) {
-			return nil, invalid(fmt.Sprintf("%q cannot be a role. A role is 1 to 128 letters, digits and . _ - :", role))
+			return nil, invalid(fmt.Sprintf("%q is not a valid role. Roles can contain up to 128 letters, numbers and the characters . _ - :", role))
 		}
 		if !slices.Contains(out, role) {
 			out = append(out, role)
@@ -260,14 +260,14 @@ func ends(what, zone string, now time.Time) (at *time.Time, err error) {
 	}
 	loc, err := time.LoadLocation(zone)
 	if err != nil {
-		return nil, invalid("This time zone is not known.")
+		return nil, invalid("This time zone is not valid.")
 	}
 	day, err := time.ParseInLocation(time.DateOnly, what, loc)
 	if err != nil {
-		return nil, invalid("Choose a day.")
+		return nil, invalid("Choose a date.")
 	}
 	if !day.After(now) {
-		return nil, invalid("Choose a day after today.")
+		return nil, invalid("Choose a date in the future.")
 	}
 	return new(day.AddDate(0, 0, 1).Add(-time.Second).UTC()), nil
 }
@@ -374,7 +374,7 @@ func (h *handler) changeOf(k Key, in ChangeInput) (apikeystore.Change, error) {
 	c := apikeystore.Change{}
 	if in.Description != nil && *in.Description != k.Description {
 		text := strings.TrimSpace(*in.Description)
-		if err := limit("What it is for", text, maxDescription); err != nil {
+		if err := limit("The description", text, maxDescription); err != nil {
 			return c, err
 		}
 		c.Description = &text

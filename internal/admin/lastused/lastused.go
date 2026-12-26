@@ -48,7 +48,7 @@ func GroupSince(at *time.Time, made, since, now time.Time) string {
 }
 
 var labels = map[string]string{
-	Week: "Last 7 days", Month: "Last 30 days", Quarter: "Last 90 days", Older: "Longer ago", Never: "Never", Unknown: "Not known",
+	Week: "Last 7 days", Month: "Last 30 days", Quarter: "Last 90 days", Older: "More than 90 days ago", Never: "Never", Unknown: "Unknown",
 }
 
 // Label is what a person reads for a group.

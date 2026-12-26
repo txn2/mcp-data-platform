@@ -22,7 +22,7 @@ import { cut, kindOf, useLinkEnd, type SharedFile, type SharedPage } from "./sha
 // (#2530), and every other kind as it is stored.
 const DownloadButton = lazy(() => import("@/components/StandaloneDownload").then((m) => ({ default: m.DownloadButton })));
 
-const ENDED = "The link has ended, so the file can no longer be downloaded.";
+const ENDED = "This link has expired. The file can no longer be downloaded.";
 
 function FileDownload({ file, name, over, icon }: { file: SharedFile; name: string; over: boolean; icon?: boolean }) {
   if (over) {
@@ -83,7 +83,7 @@ function menuOf(page: SharedPage, { over, source, showSource, showAbout }: Readi
   return [
     // Exporting reads the file again, which an ended link does not allow.
     ...document.map((a) => (over && a.id === "export-pdf" ? { ...a, reason: ENDED } : a)),
-    ...(writtenAs(page.file!, page.name) && !source ? [{ id: "source", label: "Show the text behind it", icon: FileText, onSelect: () => showSource(true) }] : []),
+    ...(writtenAs(page.file!, page.name) && !source ? [{ id: "source", label: "Show source", icon: FileText, onSelect: () => showSource(true) }] : []),
     { id: "about", label: "About", icon: Info, onSelect: showAbout },
   ];
 }
@@ -106,11 +106,11 @@ function Strip({ page, reading, phone }: { page: SharedPage; reading: Reading; p
   const file = page.file!;
   const written = writtenAs(file, page.name);
   if (!phone && !written) return null;
-  const back = written === "page" ? "Show the page" : "Show the picture";
+  const back = written === "page" ? "Show page" : "Show image";
   return (
     <div className="flex items-center gap-2 border-b px-3 py-1.5 print:hidden">
       <span className="min-w-0 flex-1 text-muted-foreground">{kindOf(file.contentType, page.name, file.content)}, {formatBytes(file.sizeBytes)}</span>
-      {written && (!phone || reading.source) && <Button type="button" variant="link" onClick={() => reading.showSource(!reading.source)}>{reading.source ? back : "Show the text behind it"}</Button>}
+      {written && (!phone || reading.source) && <Button type="button" variant="link" onClick={() => reading.showSource(!reading.source)}>{reading.source ? back : "Show source"}</Button>}
       {phone && <><span className="flex shrink-0"><FileDownload file={file} name={page.name} over={reading.over} icon /></span><FullScreen onClick={reading.expand} /></>}
     </div>
   );
@@ -162,13 +162,13 @@ function About({ page, onClose }: { page: SharedPage; onClose: () => void }) {
   const rows: [string, ReactNode][] = [
     ["Name", page.name],
     ...(page.sharedBy ? [["Shared by", page.sharedBy] as [string, ReactNode]] : []),
-    ["Kind", `${fileKindName({ contentType: file.contentType, fileName: page.name, content: file.content })}, ${formatBytes(file.sizeBytes)}`],
+    ["Type", `${fileKindName({ contentType: file.contentType, fileName: page.name, content: file.content })}, ${formatBytes(file.sizeBytes)}`],
     ...(file.version ? [["Version", file.version] as [string, ReactNode]] : []),
-    ["Made", <When key="made" at={page.made} />],
-    ["Changed", <When key="changed" at={page.changed} />],
+    ["Created", <When key="made" at={page.made} />],
+    ["Updated", <When key="changed" at={page.changed} />],
     ...(file.tags?.length ? [["Tags", <span key="tags" className="flex flex-wrap gap-1">{file.tags.map((t) => <Badge key={t} variant="outline" className="shrink wrap-anywhere whitespace-normal">{t}</Badge>)}</span>] as [string, ReactNode]] : []),
     ["Description", page.description
-      ? <><span className="whitespace-pre-wrap">{description.shown}</span>{description.toggle("Show all of it")}</>
+      ? <><span className="whitespace-pre-wrap">{description.shown}</span>{description.toggle("Show more")}</>
       : <span key="none" className="text-muted-foreground">None</span>],
   ];
   return (

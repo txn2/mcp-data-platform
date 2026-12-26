@@ -10,13 +10,12 @@ import (
 	"time"
 )
 
-// #3100: who already has access to an asset or a collection is decided as the
-// portal decides it. Being an administrator opens neither: the portal's asset
-// and collection pages refuse an administrator with no grant. So notify
-// publish with access=share gives an administrator recipient a share, as it
-// gives anyone else, and that person then opens the asset in the portal; and a
-// mention or a reply on an item never tells an administrator who cannot open
-// it.
+// #3100: the people who already have access to an asset or a collection are
+// those it belongs to or is shared with. An administrator opens the page of
+// every asset (#3626) and collection (#3361), and that is not a share. So
+// notify publish with access=share gives an administrator recipient a share, as
+// it gives anyone else; and a mention or a reply on an item never tells an
+// administrator it is not shared with.
 //
 // The administrator is a person signed in through Keycloak holding the
 // dp_admin role, so the user directory records them under the admin persona,
@@ -44,6 +43,18 @@ func status3100(t *testing.T, s externalSession, path string) int {
 	return status
 }
 
+// permission3100 is what a share gives the administrator on an asset they
+// open, "" without a share.
+func permission3100(t *testing.T, s externalSession, path string) string {
+	t.Helper()
+	status, asset := s.do(t, http.MethodGet, path, nil)
+	if status != http.StatusOK || asset["is_owner"] != false {
+		t.Fatalf("%s reading %s: %d %v; want an asset of somebody else", s.email, path, status, asset)
+	}
+	permission, _ := asset["share_permission"].(string)
+	return permission
+}
+
 // about3100 is the person's Inbox rows about an item, by its id or its title.
 func about3100(t *testing.T, s externalSession, id, title string) []map[string]any {
 	t.Helper()
@@ -63,8 +74,8 @@ func about3100(t *testing.T, s externalSession, id, title string) []map[string]a
 // TestIssue3100_PublishGivesAnAdministratorAShare: an owner who is not an
 // administrator publishes their asset to an administrator who holds no grant.
 // The administrator is given a viewer share, is told, and opens the asset
-// through the portal route; an administrator the asset was not sent to still
-// cannot.
+// through the portal route as one it is shared with; an administrator the asset
+// was not sent to opens it without a share.
 func TestIssue3100_PublishGivesAnAdministratorAShare(t *testing.T) {
 	m := newTeam3044(t, nil)
 	owner := m.person("owner")
@@ -77,8 +88,8 @@ func TestIssue3100_PublishGivesAnAdministratorAShare(t *testing.T) {
 			recipient := admin3100(t, m.admin, "recipient")
 			assetID, title := asset2906(t, owner, "3100")
 			path := "/api/v1/portal/assets/" + assetID
-			if got := status3100(t, recipient, path); got != http.StatusForbidden {
-				t.Fatalf("before the publish the administrator's GET answered %d, want 403: the portal admits no administrator without a grant", got)
+			if got := permission3100(t, recipient, path); got != "" {
+				t.Fatalf("before the publish the administrator has %q on the asset, want no share", got)
 			}
 
 			args["action"], args["asset"] = "publish", assetID
@@ -94,22 +105,22 @@ func TestIssue3100_PublishGivesAnAdministratorAShare(t *testing.T) {
 			if shares := shares3044(t, owner, assetID); shares[recipient.email] != "viewer" {
 				t.Errorf("shares = %v; want a viewer share for %s", shares, recipient.email)
 			}
-			if got := status3100(t, recipient, path); got != http.StatusOK {
-				t.Errorf("after the publish the administrator's GET answered %d, want 200", got)
+			if got := permission3100(t, recipient, path); got != "viewer" {
+				t.Errorf("after the publish the administrator has %q on the asset, want viewer", got)
 			}
 			awaitInbox(t, sessionInbox(t, recipient), recipient.email, title, 1)
-			if got := status3100(t, bystander, path); got != http.StatusForbidden {
-				t.Errorf("an administrator the asset was not sent to opened it: %d", got)
+			if got := permission3100(t, bystander, path); got != "" {
+				t.Errorf("an administrator the asset was not sent to has %q on it", got)
 			}
 		})
 	}
 }
 
-// TestIssue3100_AMentionNeverReachesAnAdministratorWhoCannotOpen: on an asset
+// TestIssue3100_AMentionNeverReachesAnAdministratorWithoutAShare: on an asset
 // and on a collection, the owner opens a thread naming a person the item is
 // shared with and an administrator it is not shared with. The person is told;
-// the administrator is not, and cannot open the thread either.
-func TestIssue3100_AMentionNeverReachesAnAdministratorWhoCannotOpen(t *testing.T) {
+// the administrator is not, and finds the thread only on the item's page.
+func TestIssue3100_AMentionNeverReachesAnAdministratorWithoutAShare(t *testing.T) {
 	m := newTeam3044(t, nil)
 	owner, reader := m.person("owner"), m.person("reader")
 	outsider := admin3100(t, m.admin, "outsider")
@@ -119,10 +130,10 @@ func TestIssue3100_AMentionNeverReachesAnAdministratorWhoCannotOpen(t *testing.T
 	assetThread := thread2906(t, owner.externalSession, assetID, body)
 	awaitAbout3100(t, reader, assetID, title)
 	if rows := about3100(t, outsider, assetID, title); len(rows) != 0 {
-		t.Errorf("an administrator who cannot open the asset was told of its thread: %v", rows)
+		t.Errorf("an administrator the asset is not shared with was told of its thread: %v", rows)
 	}
-	if got := status3100(t, outsider, "/api/v1/portal/threads/"+assetThread); got != http.StatusForbidden {
-		t.Errorf("the administrator opened a thread on an asset the portal refuses them: %d", got)
+	if got := status3100(t, outsider, "/api/v1/portal/threads/"+assetThread); got != http.StatusOK {
+		t.Errorf("the administrator's GET of a thread on an asset they open answered %d, want 200", got)
 	}
 
 	collName := fmt.Sprintf("acc-3100 collection %d", time.Now().UnixNano())
@@ -163,8 +174,8 @@ func TestIssue3100_AMentionNeverReachesAnAdministratorWhoCannotOpen(t *testing.T
 	if rows := about3100(t, outsider, collID, collName); len(rows) != 0 {
 		t.Errorf("an administrator the collection is not shared with was told of its thread: %v", rows)
 	}
-	if got := status3100(t, outsider, "/api/v1/portal/threads/"+collThread); got != http.StatusForbidden {
-		t.Errorf("the administrator opened a thread on a collection that is not shared with them: %d", got)
+	if got := status3100(t, outsider, "/api/v1/portal/threads/"+collThread); got != http.StatusOK {
+		t.Errorf("the administrator's GET of a thread on a collection they open answered %d, want 200", got)
 	}
 }
 

@@ -29,7 +29,7 @@ const personOf = (who = "") => whoActed(who).person;
 function sayWho(who: string | undefined, names: Record<string, string>): string {
   const { person, application } = whoActed(who);
   const name = names[person.toLowerCase()] || person || nobody;
-  return application ? `${name} with a release of “${application}”` : name;
+  return application ? `${name}, with a release of “${application}”` : name;
 }
 const at = (when?: string) => (when ? sayDateAndHour(new Date(when)) : "");
 
@@ -49,13 +49,13 @@ function MigrationRow({ migration: m, names, opened }: { migration: Migration; n
           <span className="block wrap-anywhere"><b>{m.version}</b> {m.name}</span>
           <span className="block text-xs wrap-anywhere text-muted-foreground">{whenAndWho(m, names)}</span>
         </span>
-        {m.state === "drift" && <span className="flex shrink-0 items-center gap-1 text-destructive"><CircleX aria-hidden className="size-4" />Not the same</span>}
+        {m.state === "drift" && <span className="flex shrink-0 items-center gap-1 text-destructive"><CircleX aria-hidden className="size-4" />Different</span>}
       </Button>
       {open && (
         <div className="grid gap-3 pb-3 pl-7">
-          {!m.transactional && <p>It runs by itself, outside a transaction. That way the table can be used while an index is made. It cannot be tried first, and if it fails halfway, a part of it can stay.</p>}
-          <CodeBlock title="What it does" text={m.up} language="SQL" />
-          {m.down ? <CodeBlock title="How it is taken back" text={m.down} language="SQL" /> : <p><b>It cannot be taken back.</b> It has no SQL for that.</p>}
+          {!m.transactional && <p>This migration runs outside a transaction so that the table stays available while the index is created. It cannot be tested. If it fails, some of its changes can remain.</p>}
+          <CodeBlock title="Changes" text={m.up} language="SQL" />
+          {m.down ? <CodeBlock title="Rollback" text={m.down} language="SQL" /> : <p><b>It cannot be rolled back.</b> The migration contains no rollback SQL.</p>}
         </div>
       )}
     </li>
@@ -74,7 +74,7 @@ export function MigrationsCard({ title, migrations, opened }: { title: string; m
   return (
     <Part title={withCount(title, migrations.length)}>
       {migrations.length > SEARCHED && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search migrations" aria-label={`Search migrations: ${title.toLowerCase()}`} />}
-      {found.length === 0 && <p>No migration matches. <Button variant="link" size="text" onClick={() => setText("")}>Clear the search</Button></p>}
+      {found.length === 0 && <p>No migrations match. <Button variant="link" size="text" onClick={() => setText("")}>Clear search</Button></p>}
       <Few key={place >= FEW ? "far" : "near"} items={found} few={Math.max(FEW, place + 1)} label={title} idOf={(m) => String(m.version)}>{(m) => <MigrationRow migration={m} names={names} opened={opened} />}</Few>
     </Part>
   );

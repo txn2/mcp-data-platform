@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { PanelLeft } from "lucide-react";
-import { useIsMobile } from "@/hooks/useIsMobile";
+import { PaneButton } from "@/components/patterns/PaneButton";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { accountNavItems, ADMIN_PURPOSE, isNavActive, portalNavItems } from "./nav/navItems";
@@ -15,24 +14,22 @@ export function aboutOf(route: string): { key: string; name: string; text: strin
 
 const KEY = "about.";
 
-/** Open the first time a section is visited, so it is read once; on a phone it waits to be asked for. */
-function wasOpen(section: string, phone: boolean): boolean {
+/** It is closed until the reader asks for it with the button in the bar on top, and stays open then. */
+function wasOpen(section: string): boolean {
   try {
-    const kept = localStorage.getItem(KEY + section);
-    return kept === null ? !phone : kept === "true";
+    return localStorage.getItem(KEY + section) === "true";
   } catch {
-    return !phone;
+    return false;
   }
 }
 
 /** useAbout is whether the sentence about each section is open. A section that was closed stays closed. */
 export function useAbout(route: string) {
-  const phone = useIsMobile();
   const about = aboutOf(route);
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   if (!about) return undefined;
   // On a page of one thing it waits to be asked for: the thing comes first.
-  const open = chosen[about.key] ?? (!ofOneThing(route) && wasOpen(about.key, phone));
+  const open = chosen[about.key] ?? (!ofOneThing(route) && wasOpen(about.key));
   const onToggle = () => {
     setChosen((was) => ({ ...was, [about.key]: !open }));
     try {
@@ -50,29 +47,29 @@ export function useAbout(route: string) {
  * own name, so its kind is only read out here; a page that draws its whole
  * heading gives no title.
  */
-export function PageHeading({ title, quiet = false, beside, about }: {
+export function PageHeading({ title, quiet = false, row = false, about }: {
   title?: string;
   /** The page draws the name of its one thing, so this one is read out only. */
   quiet?: boolean;
-  /** The panel of this section, when it is hidden. */
-  beside?: { label: string; onOpen: () => void };
+  /** The page has no row for the button that opens the side pane, so it gets one here. */
+  row?: boolean;
   about?: ReturnType<typeof useAbout>;
 }) {
   const shown = quiet ? undefined : title;
   return (
     <>
       {quiet && title && <h1 className="sr-only">{title}</h1>}
-      {(shown || beside) && <NameRow title={shown} beside={beside} />}
+      {(shown || row) && <NameRow title={shown} />}
       {about?.open && <About name={about.name} text={about.text} onToggle={about.onToggle} />}
     </>
   );
 }
 
-function NameRow({ title, beside }: { title?: string; beside?: { label: string; onOpen: () => void } }) {
+function NameRow({ title }: { title?: string }) {
   return (
-    <div className={cn("mb-3 flex flex-wrap items-center gap-2", !title && "max-md:hidden")}>
-      {title && <h1 className="min-w-0 flex-1 text-xl font-semibold wrap-anywhere">{title}</h1>}
-      {beside && <Button type="button" variant="outline" className="max-md:hidden" onClick={beside.onOpen}><PanelLeft aria-hidden />{beside.label}</Button>}
+    <div className={cn("mb-3 flex min-h-8 flex-wrap items-center gap-2", !title && "max-md:hidden")}>
+      {title && <h1 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{title}</h1>}
+      <PaneButton claims={false} />
     </div>
   );
 }

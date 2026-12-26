@@ -53,6 +53,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifyhttp"
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogcuration"
@@ -178,7 +179,7 @@ type source struct {
 // "joining" it.
 var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/pkg/audit/postgres":                      {auditpg.SQLSamples, 2},
-	"github.com/txn2/mcp-data-platform/pkg/resource":                            {resource.SQLSamples, 22},
+	"github.com/txn2/mcp-data-platform/pkg/resource":                            {resource.SQLSamples, 23},
 	"github.com/txn2/mcp-data-platform/internal/portal/foldergrant":             {foldergrant.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/portal/portalstore":             {portalstore.SQLSamples, 4},
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore":              {reachstore.SQLSamples, 4},
@@ -186,6 +187,7 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt":                 {feedbackprompt.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/views":                   {views.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlist":               {assetlist.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/listquery":                      {listquery.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/portal/filelist":                {filelist.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/portal/ownership":               {ownership.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks":              {assetlinks.SQLSamples, 0},
@@ -195,9 +197,9 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags":               {assettags.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/sqlrank":                        {sqlrank.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/ftsquery":                       {ftsquery.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/pkg/prompt/postgres":                     {promptpg.SQLSamples, 5},
+	"github.com/txn2/mcp-data-platform/pkg/prompt/postgres":                     {promptpg.SQLSamples, 6},
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcetrash":         {resourcetrash.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore":           {scriptstore.SQLSamples, 4},
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore":           {scriptstore.SQLSamples, 5},
 	"github.com/txn2/mcp-data-platform/internal/configlog":                      {configlog.SQLSamples, 5},
 	"github.com/txn2/mcp-data-platform/internal/thumbdue":                       {thumbdue.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/approval":                       {approval.SQLSamples, 2},

@@ -7,7 +7,7 @@ const LONG = 300;
 
 /** How the last scan went, with the reason under it. */
 export function ResultMark({ of, never }: { of: ScannedConnection; never: boolean }) {
-  if (of.scanning) return <Status word={of.scanning === "waiting" ? "Waits to be scanned" : "Scanning…"} tone={of.scanning === "waiting" ? "wait" : "go"} />;
+  if (of.scanning) return <Status word={of.scanning === "waiting" ? "Waiting to be scanned" : "Scanning…"} tone={of.scanning === "waiting" ? "wait" : "go"} />;
   const { word, tone } = RESULTS[of.result];
   const why = sayWhy(of, never);
   return (

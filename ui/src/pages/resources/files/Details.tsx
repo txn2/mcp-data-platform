@@ -22,7 +22,7 @@ import { kindOfFile, placeOfFile, type FileItem, type FolderItem, type Kept } fr
 import { libraryName, sayPlace } from "./libraries";
 import { parentOf } from "./place";
 
-const SEARCH: Record<string, string> = Object.fromEntries(SEARCH_CHOICES.map((c) => [c.value, c.value === "none" ? "No. People open it from its folder" : c.label]));
+const SEARCH: Record<string, string> = Object.fromEntries(SEARCH_CHOICES.map((c) => [c.value, c.value === "none" ? "No" : c.label]));
 
 function UsedBy({ used, onNavigate }: { used: UseList; onNavigate: Navigate }) {
   return (
@@ -40,7 +40,7 @@ function AskedFacts({ row, mine, onNavigate }: { row: FileRow; mine: boolean; on
   const used = useItemUses("resources", row.id).data?.used_by;
   return (
     <>
-      {who && <Fact label="Who can open it"><WhoHas who={who} mine={mine} noun="file" /></Fact>}
+      {who && <Fact label="Visible to"><WhoHas who={who} mine={mine} noun="file" /></Fact>}
       {whole && <Fact label="Included in search">{SEARCH[whole.index_policy ?? "full"]}</Fact>}
       {used && used.total > 0 && <Fact label="Used by"><UsedBy used={used} onNavigate={onNavigate} /></Fact>}
     </>
@@ -54,16 +54,16 @@ function FileFacts({ item: { row }, mine, onTag, onNavigate }: { item: FileItem;
     <>
       <FileThumb file={row} className="aspect-auto h-44 rounded-md" />
       <Facts>
-        <Fact label="Where">{placeOfFile(row) || "Shared with you"}</Fact>
-        <Fact label="Kind">{kindOfFile(row)}</Fact>
+        <Fact label="Location">{placeOfFile(row) || "Shared with you"}</Fact>
+        <Fact label="Type">{kindOfFile(row)}</Fact>
         <Fact label="Size">{formatBytes(row.size_bytes)}</Fact>
         <Fact label="Changed"><When at={row.updated_at} /></Fact>
         <Fact label="Uploaded by"><Person email={row.uploader_email} /></Fact>
         <Fact label="Version">{row.version}</Fact>
         <AskedFacts row={row} mine={mine} onNavigate={onNavigate} />
-        {row.projects.length > 0 && <Fact label="In projects">{row.projects.map((p) => p.name).join(", ")}</Fact>}
+        {row.projects.length > 0 && <Fact label="Projects">{row.projects.map((p) => p.name).join(", ")}</Fact>}
         {row.on_site && <Fact label="On sites">{onSites(row)}</Fact>}
-        <Fact label="Last read">{row.last_read_at ? <When at={row.last_read_at} /> : "Not yet"}</Fact>
+        <Fact label="Last opened">{row.last_read_at ? <When at={row.last_read_at} /> : "Not yet"}</Fact>
       </Facts>
       {row.description && <Part title="Description"><p className="wrap-anywhere whitespace-pre-line">{row.description}</p></Part>}
       {row.tags.length > 0 && <Part title="Tags"><TagList tags={row.tags} onOpen={onTag} limit={20} /></Part>}
@@ -77,8 +77,8 @@ function FolderFacts({ item: { row } }: { item: FolderItem }) {
   return (
     <>
       <Facts>
-        <Fact label="Where">{sayPlace(row.library, parentOf(row.path), row.library_name)}</Fact>
-        <Fact label="Kind">Folder</Fact>
+        <Fact label="Location">{sayPlace(row.library, parentOf(row.path), row.library_name)}</Fact>
+        <Fact label="Type">Folder</Fact>
         <Fact label="Size">{plural(row.files, "file")}, {formatBytes(row.size_bytes)}</Fact>
         {row.newest_at && <Fact label="Changed"><When at={row.newest_at} /></Fact>}
         <Fact label="Library">{libraryName(row.library, row.library_name)}</Fact>

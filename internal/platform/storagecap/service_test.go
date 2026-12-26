@@ -186,7 +186,7 @@ func TestReportShape(t *testing.T) {
 	assert.Equal(t, int64(37), *r.Buckets[0].Unused)
 	assert.Equal(t, int64(2), *r.Buckets[0].Missing)
 	assert.Nil(t, r.Buckets[1].Unused, "previews were not compared")
-	assert.Equal(t, "The record of events", r.Database.Tables[0].Holds)
+	assert.Equal(t, "Audit events", r.Database.Tables[0].Holds)
 	assert.Equal(t, "Automations", r.Database.Tables[1].Holds, "an index is for what its table is for")
 	require.NotNil(t, r.LastScan)
 	assert.Equal(t, int64(8), r.LastScan.Objects)

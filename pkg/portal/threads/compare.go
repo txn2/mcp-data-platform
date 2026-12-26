@@ -37,7 +37,7 @@ type OvertakenError struct {
 
 // Error implements error.
 func (*OvertakenError) Error() string {
-	return "somebody else wrote in this thread first; nothing of yours was saved"
+	return "someone else replied first; your reply was not saved"
 }
 
 // ReadUpTo implements Comparing.

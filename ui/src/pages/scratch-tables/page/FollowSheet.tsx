@@ -23,7 +23,7 @@ export function FollowSheet({ table, onClose }: { table: ScratchDetail; onClose:
   const send = () => {
     if (now === was) return onClose();
     put({ follows: now === "newest" }, (after) => {
-      const text = after.follows ? "The table follows the file now" : `The table keeps version ${sayCount(after.version)}`;
+      const text = after.follows ? "The table now follows the file" : `The table stays on version ${sayCount(after.version)}`;
       toastWithUndo(text, () => changeTable(t.id, { follows: t.follows }, after.base_version), () => againTables(qc, t));
       onClose();
     });
@@ -37,11 +37,11 @@ export function FollowSheet({ table, onClose }: { table: ScratchDetail; onClose:
       busy={save.isPending}
       onClose={onClose}
       onSubmit={send}
-      failure={note || save.error && <><b>It was not saved.</b> {save.error.message}</>}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={note ? "Choose first which values to keep." : undefined} busy={save.isPending && "Saving…"}>Save</Button></>}
+      failure={note || save.error && <><b>Your changes could not be saved.</b> {save.error.message}</>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={note ? "First choose which values to keep." : undefined} busy={save.isPending && "Saving…"}>Save</Button></>}
     >
-      <RadioField label="What the table shows" value={now} onChange={setNow} options={[{ value: "newest", label: "The table always has the newest version" }, { value: "this", label: "The table keeps this version" }]} />
-      {moves && <p className="text-muted-foreground">The table is updated to version {sayCount(t.newest_version)} at once.</p>}
+      <RadioField label="Table version" value={now} onChange={setNow} options={[{ value: "newest", label: "Always use the latest version" }, { value: "this", label: "Stay on this version" }]} />
+      {moves && <p className="text-muted-foreground">The table is updated to version {sayCount(t.newest_version)} immediately.</p>}
     </Sheet>
   );
 }

@@ -55,7 +55,7 @@ export function sayNext(x: Pick<WorkItem, "due" | "late">, now = new Date()): st
   const day = midnight(x.due);
   const far = Math.round((day.getTime() - midnight(isoDay(now)).getTime()) / DAY);
   const near = Math.abs(far) < 2 ? nearDay(x.due, now) : Math.abs(far) < 7 ? sayWeekdayAlone(day) : sayDate(day, now);
-  return `${x.late ? "Late since" : "Due"} ${near}`;
+  return `${x.late ? "Overdue since" : "Due"} ${near}`;
 }
 
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -64,7 +64,7 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 export const short = (text: string, most = 60) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 
 /** What a blocked item waits for, on one line. */
-export const sayWait = (x: WorkItem) => (x.blocked_by ? `waits for ${x.blocked_by.reference}` : x.blocked_reason || "what it waited for is gone");
+export const sayWait = (x: WorkItem) => (x.blocked_by ? `blocked by ${x.blocked_by.reference}` : x.blocked_reason || "the blocking item was deleted");
 
 /* What is chosen for the board and the list, as the address holds it. */
 
@@ -84,10 +84,10 @@ export const NO_FILTER: WorkFilter = { q: "", epics: [], people: [], due: "", st
 
 export const DUE_CHOICES: { value: DueChoice; label: string }[] = [
   { value: "", label: "Any time" },
-  { value: "late", label: "Late" },
+  { value: "late", label: "Overdue" },
   { value: "7d", label: "Next 7 days" },
   { value: "30d", label: "Next 30 days" },
-  { value: "none", label: "No date" },
+  { value: "none", label: "No due date" },
 ];
 
 const query = (location: string) => new URLSearchParams(location.split("#")[0]!.split("?")[1] ?? "");
@@ -111,7 +111,7 @@ export const readView = (location: string): View => {
 };
 
 export type Grouping = "epic" | "none";
-export const EPIC_ORDERS = { due: "Due first", risk: "Late and at risk first", name: "By name", finished: "Most finished first" } as const;
+export const EPIC_ORDERS = { due: "Due date", risk: "Overdue and at risk", name: "Name", finished: "Progress" } as const;
 export type EpicOrder = keyof typeof EPIC_ORDERS;
 
 /** How the list is laid out. */
@@ -189,7 +189,7 @@ export function orderEpics(epics: Epic[], order: EpicOrder): Epic[] {
 export function sayRisk(e: Epic): string {
   const after = dueAfterEnd(e);
   return [
-    e.counts.late > 0 && `${plural(e.counts.late, "item")} ${e.counts.late === 1 ? "is" : "are"} late`,
+    e.counts.late > 0 && `${plural(e.counts.late, "item")} ${e.counts.late === 1 ? "is" : "are"} overdue`,
     after > 0 && `${plural(after, "item")} ${after === 1 ? "is" : "are"} due after the epic ends`,
   ].filter(Boolean).join(". ");
 }
@@ -197,9 +197,9 @@ export function sayRisk(e: Epic): string {
 /** Why a change was not made, for the line on the thing itself. */
 export function whyRefused(error: unknown, nameOf: (email: string) => string): string {
   const since = changedSince(error);
-  if (since) return `${since.by ? nameOf(since.by) : "Somebody"} changed it a moment ago, so look at it first.`;
+  if (since) return `${since.by ? nameOf(since.by) : "Someone"} just changed this item. Check the latest version first.`;
   const status = (error as { status?: number } | null)?.status;
   if (status === 403) return "You no longer have permission to edit this project.";
-  if (status === 404) return "It is no longer on this board, or you can no longer open this project.";
-  return status && error instanceof Error ? error.message : "The connection dropped.";
+  if (status === 404) return "The item is no longer on this board, or you no longer have access to the project.";
+  return status && error instanceof Error ? error.message : "The connection was lost.";
 }

@@ -175,7 +175,7 @@ func (h *handler) setSMTP(w http.ResponseWriter, r *http.Request) {
 	}
 	err := h.cfg.Settings.Set(r.Context(), req.Settings(), h.cfg.Author(r))
 	if errors.Is(err, smtp.ErrPasswordNeeded) {
-		writeError(w, http.StatusBadRequest, "The server changed. Type the password again: the stored one is only used with the server it was saved for.")
+		writeError(w, http.StatusBadRequest, "The server was changed. Enter the password again. The saved password is only used with its original server.")
 		return
 	}
 	if err != nil {

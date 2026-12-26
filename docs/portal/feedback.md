@@ -14,7 +14,7 @@ signed-in person reaches it, and it opens on **Waiting for you**. Its tabs are:
 | **General** | The General (standalone) channel's threads. |
 | **Notifications** | Everything you were told, emailed or not, with an unread count. |
 
-Recent, General and **New feedback** need your persona's portal Feedback area. A
+Recent, General and new feedback need your persona's portal Feedback area. A
 persona without it still has Waiting for you (its approval and access requests)
 and Notifications, and its people are sent no thread's title or id. Which kinds
 of notification are also emailed is set in [Settings](../server/notifications.md#user-notification-preferences).
@@ -23,11 +23,11 @@ of notification are also emailed is set in [Settings](../server/notifications.md
 
 | Kind | When it is listed | Answered in place |
 |------|-------------------|-------------------|
-| **Approval** | A request you can decide, such as an agent's request to make a site public. | **See what it does**, then **Approve**; **Decline…** with a reason |
-| **Access request** | Someone asked for access to an item you own, to look at it or to change it. See [Requesting access](assets.md#requesting-access). | **Let them look**, **Let them change it**, **Decline…** with a reason if you give one |
-| **Feedback** | An open thread needing resolution on what you own or edit, or a General thread when the General feedback list reaches you. | **Answer**, **Mark it resolved**, or ask the author whether it is fixed |
+| **Approval** | A request you can decide, such as an agent's request to make a site public. | **Preview**, then **Approve**; **Decline…** with a reason |
+| **Access request** | Someone asked for access to an item you own, to look at it or to change it. See [Requesting access](assets.md#requesting-access). | **Allow viewing**, **Allow editing**, **Decline…** with a reason if you give one |
+| **Feedback** | An open thread needing resolution on what you own or edit, or a General thread when the General feedback list reaches you. | **Answer**, **Mark as resolved**, or ask the author whether it is fixed |
 | **Mention** | A message names you and you have not read it. | **Answer**, **No answer needed** |
-| **Validation** | Someone asked you to confirm your feedback was resolved correctly. | **Yes, it is fixed**, or **No…** with what is still wrong |
+| **Validation** | Someone asked you to confirm your feedback was resolved correctly. | **Yes, fixed**, or **No…** with what is still wrong |
 | **Insight** | An insight is waiting in the knowledge review queue (administrators). It names the page it would be added to, when one fits. | Opens the insight |
 
 Each entry says what it is, who asked, what it is about, why it waits for you and
@@ -73,7 +73,7 @@ you own.
 
 ## The feedback panel
 
-Open the **Feedback** button in an asset, collection, prompt, or knowledge-page viewer to open the feedback panel beside the item, or under it on a screen narrower than 1024px. Nothing lies over the item while it is open, so you can keep scrolling a document or paging a deck as you write, and what you have typed stays. The arrow keys page a deck unless your cursor is in a text box. It lists the threads on that item with their kind, status, author, and activity under **Open**, **Closed** and **All**, and says how many the owner still has to close. In markdown or plain-text content (an asset, a prompt, or a knowledge page), select a passage before pressing **Add**, or press **Point at a passage** in the form, to attach your feedback to it. In the Knowledge hub, each knowledge-page card shows an open-thread badge so you can see where feedback is waiting.
+Open the **Feedback** button in an asset, collection, prompt, or knowledge-page viewer to open the feedback panel beside the item, or under it on a screen narrower than 1024px. Nothing lies over the item while it is open, so you can keep scrolling a document or paging a deck as you write, and what you have typed stays. The arrow keys page a deck unless your cursor is in a text box. It lists the threads on that item with their kind, status, author, and activity under **Open**, **Closed** and **All**, and says how many the owner still has to close. In markdown or plain-text content (an asset, a prompt, or a knowledge page), select a passage before pressing **Add**, or press **Select a passage** in the form, to attach your feedback to it. In the Knowledge hub, each knowledge-page card shows an open-thread badge so you can see where feedback is waiting.
 
 On a phone the panel is a sheet under the item (#2705). It opens at 60% of the screen; tap or drag its handle, or the arrow in its header, to make it fill the screen below the top bar and back again, and the size you chose stays as you move between threads. An open thread's own row replaces the panel's header, with what can be done with the thread under its **…** menu. The comments and the thread's subject scroll as one surface, and the reply box waits as a single row until you write, so the conversation gets most of the sheet. While you type with the on-screen keyboard open, the reply, its buttons and the last lines of the comment you are answering stay on screen.
 
@@ -89,15 +89,15 @@ The reply box is one line until you write in it. Then it has formatting tools fo
 
 ## Internal and shared threads
 
-A thread is **Internal** or **Shared** (#2227). An internal thread is for the organization: a person of an [external persona](../personas/overview.md#external-personas) never sees it, in a list, a count, the sign-off, or by its address, and a mention or notification of it reaches nobody external. A shared thread is seen by everyone who can open the item, external people included. New feedback is internal: **People here with access to it**. **More choices** in the form has **Also visitors with a link to it**, which makes it shared. A shared thread says that visitors with a link can see it, and the item's owner, an editor or an administrator can change it later with **Let visitors see it**, which asks first, or **Hide from visitors** in the thread's **…** menu; the change is recorded on the timeline. A thread an external person opens is always shared, and an external person cannot change one.
+A thread is **Internal** or **Shared** (#2227). An internal thread is for the organization: a person of an [external persona](../personas/overview.md#external-personas) never sees it, in a list, a count, the sign-off, or by its address, and a mention or notification of it reaches nobody external. A shared thread is seen by everyone who can open the item, external people included. New feedback is internal: **People with access**. **More options** in the form has **People with access and visitors with a link**, which makes it shared. A shared thread says that visitors with a link can see it, and the item's owner, an editor or an administrator can change it later with **Show to visitors**, which asks first, or **Hide from visitors** in the thread's **…** menu; the change is recorded on the timeline. A thread an external person opens is always shared, and an external person cannot change one.
 
 ## Sign-off
 
-An asset or collection shared with others shows how many people have approved it where its threads are listed (#603, #2908): **N of M people have approved this** in its feedback panel, and **Signed off by N of M** on its threads in Waiting for you. M is the item's owner and the people it is shared with (a share to a persona adds no one), and N is how many of them left an Approval; each person counts once. The panel says who the count is out of. An item shared with nobody shows no badge, since its owner alone is not a sign-off. It is read from `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff`.
+An asset or collection shared with others shows how many people have approved it where its threads are listed (#603, #2908): **Approved by N of M** in its feedback panel and on its threads in Waiting for you. M is the item's owner and the people it is shared with (a share to a persona adds no one), and N is how many of them left an Approval; each person counts once. The panel says who the count is out of. An item shared with nobody shows no badge, since its owner alone is not a sign-off. It is read from `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff`.
 
 ## Asking the author to validate
 
-The item's owner, an editor, an administrator, or on a General thread a person the General feedback list reaches, can ask the person who raised a thread to confirm it was resolved correctly: **Ask if it is fixed** in the thread's **…** menu, or in Waiting for you (#2908). The thread then waits on the author, who answers **Yes, it is fixed** or that it is still wrong, on the thread or in Waiting for you; saying that it is still wrong re-opens the thread. While it waits, the thread says who was asked and when. The author cannot ask themselves, and the ask is refused when the author can no longer open what the thread is about, saying to share it with them first. It is `POST /api/v1/portal/threads/{id}/validation-request`, and `manage_feedback action=request_validation` asks through the same route.
+The item's owner, an editor, an administrator, or on a General thread a person the General feedback list reaches, can ask the person who raised a thread to confirm it was resolved correctly: **Request confirmation** in the thread's **…** menu, or in Waiting for you (#2908). The thread then waits on the author, who answers **Yes, fixed** or that it is still wrong, on the thread or in Waiting for you; saying that it is still wrong re-opens the thread. While it waits, the thread says who was asked and when. The author cannot ask themselves, and the ask is refused when the author can no longer open what the thread is about, saying to share it with them first. It is `POST /api/v1/portal/threads/{id}/validation-request`, and `manage_feedback action=request_validation` asks through the same route.
 
 ## Starting a thread
 
@@ -117,7 +117,7 @@ Type `@` anywhere in a feedback message or reply to address someone directly. Th
 
 The suggestions are the people who can already open the item being discussed: its owner and everyone it is shared with, directly or through a collection. Knowledge pages and the standalone channel are open to every signed-in user, so any known user may be mentioned there. This is deliberate. A mention sends the item's title and an excerpt of the comment by email, so it may only go to someone who could open the item anyway.
 
-Whether a mention is delivered is decided by the same rule that decides who can open the item (#2512): a person who opens it through a share to their persona, an email share or a collection share can be mentioned, judged by the roles they last signed in with. A person the item is not shared with by any route is not. On an asset or a collection that includes an administrator: the portal's asset and collection pages refuse an administrator with no grant, so the item's threads do too, and a mention or a reply never tells them of it (#3100). Where this page says an administrator can act on a thread, it is one who can open the item.
+Whether a mention is delivered is decided by the same rule that decides who can open the item (#2512): a person who opens it through a share to their persona, an email share or a collection share can be mentioned, judged by the roles they last signed in with. A person the item is not shared with by any route is not. On an asset or a collection that includes an administrator: they can open every asset and collection and read and answer its threads there, but a mention or a reply tells them only when the item is shared with them (#3100).
 
 You can still type an address by hand. If it belongs to someone without access, the composer says so while you are writing and the mention posts as ordinary text: it is not recorded, not rendered as a chip, and delivers nothing. Share the item with them first, then mention them.
 
@@ -139,7 +139,7 @@ Administrators read the posts in **Admin > Platform feedback**. **Blocked** list
 
 A post has a page of its own: what the agent tried and what stopped it, or what it observed and proposes; the decision; the reports, with the personas and sessions they came from; and to whom it was sent, with **Send again** for a delivery that failed. The decision is **Planned**, **Shipped** (with the release it shipped in, required), **Declined** (with the reason, required) or **Open** again. An agent that posts the same thing after that is told the release or the reason instead. A task for a project can be made from a post.
 
-**How often asked** shows, over the last 7, 30 or 90 days and for each persona, how often agents were asked to report (a refusal, a missing capability, a gate, a pattern in their calls) and how many posts followed. A managed script's calls are never asked. A server without a database keeps no posts, and the page says so.
+**Feedback requests** shows, over the last 7, 30 or 90 days and for each persona, how often agents were asked to report (a refusal, a missing capability, a gate, a pattern in their calls) and how many posts followed. A managed script's calls are never asked. A server without a database keeps no posts, and the page says so.
 
 ## Editing and deleting a message
 

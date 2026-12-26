@@ -6,7 +6,7 @@ import {
   type AccessTargetType,
 } from "@/api/portal/hooks";
 
-const KIND: Record<AccessRequest["target_type"], string> = { asset: "Asset", collection: "Collection", prompt: "Prompt", resource: "Resource", site: "Site", portal: "The portal", section: "A section of the portal" };
+const KIND: Record<AccessRequest["target_type"], string> = { asset: "Asset", collection: "Collection", prompt: "Prompt", resource: "Resource", site: "Site", portal: "Portal", section: "Portal section" };
 
 function asked(r: AccessRequest, named: boolean): AskedAccess {
   return {
@@ -33,7 +33,7 @@ export function AccessRequestsList({ target }: { target?: { type: AccessTargetTy
       quiet
       tellsWhy
       id="access-requests"
-      title="Asking for access"
+      title="Access requests"
       requests={(data?.requests ?? []).map((r) => asked(r, !target))}
       onDecide={(r, decision, reason) => mutateAsync({ id: r.id, decision, reason })}
     />

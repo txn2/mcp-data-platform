@@ -189,6 +189,7 @@ func (r *Recorder) recordFrom(ctx context.Context, ev audit.Event) (Record, bool
 		CreatedAt:     ev.Timestamp.UTC(),
 
 		ArgumentsNotKept: ev.ArgumentsNotKept,
+		WorkEnded:        ev.WorkEnded,
 	}
 	switch kind {
 	case KindSQL:

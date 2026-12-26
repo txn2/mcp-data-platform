@@ -24,8 +24,8 @@ const show = (address: string) =>
 it.each<[AttributeKind, string, string, string]>([
   ["project", "prj_web", "Client project", "/projects/prj_web/details"],
   ["site", "marketing", "Client deliverable", "/sites/marketing"],
-  ["application", "shop", "Client deliverable", "/applications/app-shop"],
-  ["automation", "script-001", "Review", "/automations/script-001"],
+  ["application", "shop", "Client deliverable", "/applications/app-shop/overview"],
+  ["automation", "script-001", "Review", "/automations/script-001/overview"],
   ["asset", "ast-001", "Client deliverable", "/assets/ast-001?tab=details"],
   ["collection", "col-001", "Review", "/collections/col-001"],
   ["knowledge_page", "kp-seed-1", "Review", "/knowledge/pages/kp-seed-1"],

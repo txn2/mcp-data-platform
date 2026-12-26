@@ -63,7 +63,7 @@ type Config struct {
 }
 
 const (
-	noConnection = "This connection does not exist any more."
+	noConnection = "This connection no longer exists."
 	toolSchema   = "graphql_schema_change"
 )
 
@@ -205,7 +205,7 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request) (tk *graphqlkit
 		return nil, nil, false
 	}
 	if err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The schema did not arrive whole. Send it again.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The upload of the schema was incomplete. Upload it again.")
 		return nil, nil, false
 	}
 	return tk, payload, true
@@ -224,7 +224,7 @@ func (h *handler) replaced(w http.ResponseWriter, r *http.Request, held gqlschem
 			who = by
 		}
 	}
-	httpjson.WriteError(w, http.StatusConflict, who+" changed the schema meanwhile. Check yours again to compare it with that one.")
+	httpjson.WriteError(w, http.StatusConflict, who+" changed the schema in the meantime. Check your schema again to compare them.")
 	return true
 }
 
@@ -258,7 +258,7 @@ func (h *handler) uploaded(r *http.Request, name string, info graphqlkit.SchemaI
 func uploadRefusal(payload []byte, err error) string {
 	head := strings.ToLower(string(payload[:min(len(payload), headRead)]))
 	if strings.Contains(head, "openapi") || strings.Contains(head, "swagger") {
-		return "This is a description of a REST API (OpenAPI), not a GraphQL schema. Add it to an API catalog instead."
+		return "This is an OpenAPI description, not a GraphQL schema. Add it to an API catalog instead."
 	}
 	return err.Error()
 }

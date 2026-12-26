@@ -21,5 +21,5 @@ export function ZoneField({ value, onChange, ...field }: Partial<FieldProps> & {
     return { word: ["time zone", "time zones"], placeholder: "Search cities", items: [itemOf(home, now), ...zones().filter((z) => z !== home).map((z) => itemOf(z, now))] };
   }, []);
   const help = value === homeZone() ? "This is your own." : `Yours is ${zoneName(homeZone())}.`;
-  return <PickOneField label="Time zone" required missing="Choose a time zone." help={help} source={source} known={value ? [itemOf(value, Date.now())] : []} value={value || null} onChange={(id) => onChange(id ?? "")} {...field} />;
+  return <PickOneField label="Time zone" required missing="Select a time zone." help={help} source={source} known={value ? [itemOf(value, Date.now())] : []} value={value || null} onChange={(id) => onChange(id ?? "")} {...field} />;
 }

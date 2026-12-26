@@ -43,7 +43,7 @@ type Notice = Partial<NotificationItem> & Pick<NotificationItem, "category" | "s
 
 const fresh: Notice[] = [
   { hours: 0.2, category: "script_run", subject: "“Daily sales report” failed", excerpt: "It could not read the table sales.daily: the connection was refused. It tries again at 7:00.", link: "/portal/automations/script-001", unread: true },
-  { hours: 1.5, category: "share", subject: "priya.patel@example.com asks to change Q4 Revenue Dashboard", actor: "priya.patel@example.com", item_title: "Q4 Revenue Dashboard", link: "/portal/feedback#waiting", unread: true },
+  { hours: 1.5, category: "share", subject: "priya.patel@example.com requests edit access to Q4 Revenue Dashboard", actor: "priya.patel@example.com", item_title: "Q4 Revenue Dashboard", link: "/portal/feedback#waiting", unread: true },
   { hours: 5, category: "mention", subject: "david.park@example.com mentioned you on \"Q4 Revenue Dashboard\"", actor: "david.park@example.com", item_id: "thr-asset-1", item_title: "Q4 Revenue Dashboard", thread_id: "thr-asset-1", excerpt: "Can you confirm the wording before we publish?", link: "/portal/feedback#thread-thr-asset-1", unread: true },
   { hours: 7, category: "comment", subject: "lisa.chang@example.com asked about \"Q3 Regional Review\"", actor: "lisa.chang@example.com", item_id: "thr-week", item_title: "Q3 Regional Review", thread_id: "thr-week", excerpt: "Which week does this start with?", link: "/portal/feedback#thread-thr-week", unread: true },
   { hours: 9, category: "approval", subject: "Your request was approved: Put release 40 of “marketing” on production", actor: "marcus.johnson@example.com", excerpt: "Looks good. Please do it before noon.", link: "/portal/approvals/apr_mine_release", unread: true },
@@ -52,9 +52,9 @@ const fresh: Notice[] = [
   { hours: 28, category: "channel", subject: "The Sunday run is slow", channel: "store-news", excerpt: "We move half of it to Saturday night.", link: "https://chat.example.com/store-news", unread: true },
   { hours: 32, category: "share", subject: "lisa.chang@example.com shared the asset \"Q3 Revenue by Region\" with you", actor: "lisa.chang@example.com", item_title: "Q3 Revenue by Region", persona: "analyst", link: "/portal/assets/ast-004" },
   { hours: 60, category: "alert", subject: "The sales feed is 41 minutes behind", excerpt: "It normally arrives by 6:15.", link: "/portal/admin/events" },
-  { hours: 75, category: "connection_auth", subject: "Sign in to crm again", excerpt: "The sign-in of this connection ran out. Automations that use it have stopped.", link: "/portal/admin/connections" },
-  { hours: 100, category: "review_queue", subject: "6 insights wait for review", link: "/portal/knowledge#review" },
-  { hours: 130, category: "verification", subject: "Revenue Definition should be checked again", item_title: "Revenue Definition", excerpt: "Nobody confirmed it for 90 days.", link: "/portal/knowledge/pages/kp-seed-2" },
+  { hours: 75, category: "connection_auth", subject: "Sign in to crm again", excerpt: "The access of this connection expired. Automations that use it have stopped.", link: "/portal/admin/connections" },
+  { hours: 100, category: "review_queue", subject: "6 insights are waiting for review", link: "/portal/knowledge#review" },
+  { hours: 130, category: "verification", subject: "Revenue Definition should be checked again", item_title: "Revenue Definition", excerpt: "It has not been confirmed for 90 days.", link: "/portal/knowledge/pages/kp-seed-2" },
   { hours: 200, category: "account", subject: "Your sign-in key ends in 7 days", excerpt: "Make a new one before it stops working.", link: "/portal/settings" },
   { hours: 260, category: "share", subject: "marcus.johnson@example.com shared the collection \"Everything the stores need for the opening of the season, with all plans, lists and pictures\" with you", actor: "marcus.johnson@example.com", item_title: "Everything the stores need for the opening of the season, with all plans, lists and pictures", link: "/portal/collections/col-001" },
 ];

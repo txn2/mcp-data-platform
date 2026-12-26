@@ -10,7 +10,7 @@ import { mockUndo } from "./shared";
 const PATH = "/api/v1/portal/memory/records";
 
 const refused = (status: number, detail: string) => HttpResponse.json({ type: "about:blank", title: detail, status, detail }, { status });
-const gone = () => refused(404, "This memory was deleted, or it belongs to someone else.");
+const gone = () => refused(404, "This memory was deleted or belongs to someone else.");
 const find = (id: unknown) => mockMemoryRecords().find((m) => m.id === id);
 const by = (key: (m: MemoryDetail) => string) => (a: MemoryDetail, b: MemoryDetail) => key(a).localeCompare(key(b));
 const STANDS = ["out_of_date", "in_use", "replaced", "forgotten"];

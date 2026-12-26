@@ -177,7 +177,7 @@ func TestCallback_Refusals(t *testing.T) {
 	}{
 		"no binder cookie": {binder: false, want: http.StatusBadRequest, message: "started in another browser"},
 		"a provider error": {
-			binder: true, want: http.StatusForbidden, message: "did not let you in. You may have canceled",
+			binder: true, want: http.StatusForbidden, message: "did not complete the sign-in. It may have been canceled",
 			mutate: func(_ *harness, _ url.Values, r *http.Request) { r.URL.RawQuery = "error=access_denied" },
 		},
 		"another host": {
@@ -189,7 +189,7 @@ func TestCallback_Refusals(t *testing.T) {
 		"an expired token":   {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()}},
 		"another issuer":     {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"iss": "https://evil.example"}},
 		"another client":     {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"azp": "other"}},
-		"an unverified mail": {binder: true, want: http.StatusForbidden, message: "is not confirmed at", claims: jwt.MapClaims{"email_verified": false}},
+		"an unverified mail": {binder: true, want: http.StatusForbidden, message: "is not verified at", claims: jwt.MapClaims{"email_verified": false}},
 		"no subject":         {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"sub": ""}},
 		"no mail":            {binder: true, want: http.StatusForbidden, message: "SIGNIN-11", claims: jwt.MapClaims{"email": "", "email_verified": false}},
 	}
@@ -240,7 +240,7 @@ func TestCallback_AStateIsUsedOnce(t *testing.T) {
 	require.Equal(t, http.StatusFound, h.callback(q, binder).Code)
 	again := h.callback(q, binder)
 	assert.Equal(t, http.StatusBadRequest, again.Code)
-	assert.Contains(t, again.Body.String(), "too old or was already used", "a replayed callback is refused")
+	assert.Contains(t, again.Body.String(), "has expired or was already used", "a replayed callback is refused")
 
 	h.now = h.now.Add(signInTTL + time.Minute)
 	q2, b2 := h.start("/")
@@ -254,7 +254,7 @@ func TestCallback_TheProviderRefusingTheCode(t *testing.T) {
 	h.idp.tokenErr = "invalid_grant"
 	w := h.callback(q, binder)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "too old or was already used")
+	assert.Contains(t, w.Body.String(), "has expired or was already used")
 	h.idp.tokenErr = "server_error"
 	q, binder = h.start("/")
 	w = h.callback(q, binder)
@@ -311,7 +311,7 @@ func TestSignOut(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.svc.Serve(w, r, h.target())
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "You are signed out")
+	assert.Contains(t, w.Body.String(), "You have signed out")
 	assert.True(t, h.store.ended[digest(ck.Value)])
 
 	p := h.store.providers[key(appID, envDev)]
@@ -344,7 +344,7 @@ func TestStart_AnUnreachableProvider(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.svc.Serve(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://"+host+PathStart, http.NoBody), h.target())
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
-	assert.Contains(t, w.Body.String(), "does not answer just now. The fault is not yours.")
+	assert.Contains(t, w.Body.String(), "is not responding.")
 }
 
 func TestBearer(t *testing.T) {

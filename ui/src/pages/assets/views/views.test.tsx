@@ -52,7 +52,7 @@ describe("What a view says", () => {
 
   it("does not name a collection that the reader cannot open", () => {
     const say = (names: Record<string, string>) => saysFilters({ collection: ["c1"] }, { names } as never).map((f) => f.text);
-    expect(say({})).toEqual(["In a collection you cannot open"]);
+    expect(say({})).toEqual(["In a collection without access"]);
     expect(say({ c1: "Store photos" })[0]).toContain("Store photos");
   });
 });

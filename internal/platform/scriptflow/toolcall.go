@@ -6,7 +6,9 @@ import (
 
 	"go.starlark.net/syntax"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/flowdoc"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/sqlread"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/stmtlookup"
 )
 
@@ -179,7 +181,7 @@ func (c *card) genericTool(n *Node, f map[string]syntax.Expr, tool string) {
 	for _, k := range []string{"asset_id", "reference", "name", "registration_id", "table_name", "uri"} {
 		if v, ok := f[k]; ok {
 			vt, _ := c.value(v)
-			n.Detail = append(n.Detail, k+" "+clip(vt, 40))
+			n.Detail = append(n.Detail, k+" "+flowdoc.Clip(vt, 40))
 			break
 		}
 	}
@@ -350,15 +352,15 @@ func txStatementExprs(body []syntax.Stmt, tx string, sc *scope) (stmts, copies [
 	lists := stmtlookup.ListsBound(body)
 	for _, stmt := range body {
 		syntax.Walk(stmt, func(node syntax.Node) bool {
-			call, member := txCall(node, tx)
+			call, member := starcalls.OnParam(node, tx)
 			switch member {
 			case KindQuery, memberExecute:
 				stmts = append(stmts, call.Args[0])
 			case memberBatch:
-				batch, _ := stmtlookup.Statements(sc, callArg(call, "statements", 0), lists)
+				batch, _ := stmtlookup.Statements(sc, starcalls.Arg(call, "statements", 0), lists)
 				stmts = append(stmts, batch...)
 			case memberCopyIn:
-				copies = append(copies, callArg(call, argTable, 0))
+				copies = append(copies, starcalls.Arg(call, argTable, 0))
 			}
 			return true
 		})
@@ -388,44 +390,8 @@ func (c *card) addCopies(ref *DataRef, tables ...syntax.Expr) {
 	}
 }
 
-// txCall is node as a call of a member of the transaction parameter tx, with
-// at least one argument, and the member it calls; "" when it is not one.
-func txCall(node syntax.Node, tx string) (call *syntax.CallExpr, member string) {
-	call, ok := node.(*syntax.CallExpr)
-	if !ok || len(call.Args) == 0 {
-		return nil, ""
-	}
-	dot, ok := call.Fn.(*syntax.DotExpr)
-	if !ok {
-		return nil, ""
-	}
-	if recv, ok := dot.X.(*syntax.Ident); !ok || recv.Name != tx {
-		return nil, ""
-	}
-	return call, dot.Name.Name
-}
-
 // memberBatch is the member that runs a list of statements in one round trip.
 const memberBatch = "batch"
-
-// callArg is a call's argument by keyword, or by position among the
-// positional arguments.
-func callArg(call *syntax.CallExpr, name string, pos int) syntax.Expr {
-	i := 0
-	for _, a := range call.Args {
-		if b, ok := a.(*syntax.BinaryExpr); ok && b.Op == syntax.EQ {
-			if id, ok := b.X.(*syntax.Ident); ok && id.Name == name {
-				return b.Y
-			}
-			continue
-		}
-		if i == pos {
-			return a
-		}
-		i++
-	}
-	return nil
-}
 
 // union is a with each of b it lacks.
 func union(a, b []string) []string {

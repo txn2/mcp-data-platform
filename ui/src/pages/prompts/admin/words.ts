@@ -20,31 +20,31 @@ export function sayPeople(p: PromptRow, personaOf: PersonaOf): string {
 
 /** What a request asks for, in one line of the list. */
 export function sayRequest(r: PromptRequest, personaOf: PersonaOf): string {
-  if (r.kind === "text") return "A new text";
-  return `Offer it to ${r.kind === "everyone" ? "everyone" : and((r.personas ?? []).map(personaOf))}`;
+  if (r.kind === "text") return "New text";
+  return `Make available to ${r.kind === "everyone" ? "everyone" : and((r.personas ?? []).map(personaOf))}`;
 }
 
 /** What stands under the status. */
 export function sayMore(p: PromptRow): string {
   if (!p.enabled) return "Turned off";
   if (!p.request) return "";
-  return p.request.kind === "text" ? "A new text waits" : "Request to decide";
+  return p.request.kind === "text" ? "New text to review" : "Open request";
 }
 
 export const sayStanding = (p: PromptRow) => [STATUS[p.status], sayMore(p).toLowerCase()].filter(Boolean).join(", ");
 
 /** Why nobody can run it, although it was given to people. */
 export function sayStopped(p: PromptRow): string {
-  if (!p.enabled) return "It is turned off. Nobody can run it until you turn it on.";
-  if (p.status === "deprecated") return "It stays outdated, so it is not in the library.";
-  return p.status === "superseded" ? "It stays replaced, so it is not in the library." : "";
+  if (!p.enabled) return "The prompt is turned off. It cannot be run until you turn it on.";
+  if (p.status === "deprecated") return "It is still marked as outdated, so it is not in the library.";
+  return p.status === "superseded" ? "It is still marked as replaced, so it is not in the library." : "";
 }
 
 /** What happens when a request is approved. */
 export function sayAfter(p: PromptRow, r: PromptRequest, personaOf: PersonaOf): string {
   const stopped = sayStopped(p);
   const who = (all: boolean, names: string[], one: string, many: string) => (all ? `Everyone ${one}` : `People with ${personasOf(names, personaOf)} ${many}`);
-  if (r.kind === "text") return stopped ? `The new text is used from then on. ${stopped}` : `${who(p.scope !== "persona", p.personas, "gets", "get")} the new text at once.`;
-  if (stopped) return `It stands in the library for ${r.kind === "everyone" ? "everyone" : `people with ${personasOf(r.personas ?? [], personaOf)}`}. ${stopped}`;
-  return `${who(r.kind === "everyone", r.personas ?? [], "can", "can")} run it, and it stands in the library.`;
+  if (r.kind === "text") return stopped ? `The new text is used after approval. ${stopped}` : `${who(p.scope !== "persona", p.personas, "gets", "get")} the new text immediately.`;
+  if (stopped) return `It is added to the library for ${r.kind === "everyone" ? "everyone" : `people with ${personasOf(r.personas ?? [], personaOf)}`}. ${stopped}`;
+  return `${who(r.kind === "everyone", r.personas ?? [], "can", "can")} run it from the library.`;
 }

@@ -353,7 +353,7 @@ func (d Deps) gone(w http.ResponseWriter, r *http.Request) {
 	d.answer(w, r, out, err)
 }
 
-const errNoPicture = "There is no picture of this release."
+const errNoPicture = "This release does not have a preview image."
 
 // picture handles GET /api/v1/portal/sites/{site}/releases/{number}/picture.
 //
@@ -428,7 +428,7 @@ func (d Deps) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.Exports == nil {
-		d.Refuse(w, r, &sitesvc.RefusedError{Msg: "This release cannot be downloaded, because the storage for files is not set up."})
+		d.Refuse(w, r, &sitesvc.RefusedError{Msg: "This release cannot be downloaded because file storage is not set up."})
 		return
 	}
 	zip, err := d.Exports.Zip(r.Context(), s.Actor, sitetool.ExportRequest{

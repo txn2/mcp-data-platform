@@ -178,7 +178,7 @@ func IsSelfIssuedName(name string) bool {
 }
 
 // NameRule is what a name of a key can have, for the person who types it.
-const NameRule = "A name can have the letters a to z and A to Z, numbers, and . _ -"
+const NameRule = "Names can contain only letters without accents, numbers and the characters . _ -"
 
 var nameShape = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 

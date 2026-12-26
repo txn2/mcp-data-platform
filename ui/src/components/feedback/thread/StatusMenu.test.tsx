@@ -16,15 +16,15 @@ describe("StatusMenu (#2532)", () => {
     render(<StatusMenu status="open" disabled={false} onChange={onChange} />);
     fireEvent.keyDown(screen.getByRole("button", { name: "Status: Open" }), { key: "Enter" });
     for (const d of [
-      "Waiting for someone to act",
-      "Someone replied, and it can be closed",
-      "The owner knows, and will act on it",
+      "Waiting for a response",
+      "Someone replied. It can be closed",
+      "The owner will work on it",
       "Done. No more reminders",
-      "Decided against. No more reminders",
+      "No change planned. No more reminders",
     ]) {
       expect(screen.getByText(d)).toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Seen/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Acknowledged/ }));
     expect(onChange).toHaveBeenCalledWith("acknowledged");
   });
 });

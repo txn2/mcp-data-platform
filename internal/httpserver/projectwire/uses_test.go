@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
@@ -107,7 +108,7 @@ func TestItems_WebhookSourceSummary(t *testing.T) {
 	assert.Equal(t, whsource.HealthHealthy, got.Facts["status"])
 	assert.Equal(t, int64(42), got.Facts["events_last_day"])
 	assert.Equal(t, []string{"file-orders"}, got.Facts["automations"])
-	assert.Equal(t, "one file for each hour, with every message that came in, and the files attached to them", got.Facts["keeps"])
+	assert.Equal(t, "one file per hour, containing all received messages and their attachments", got.Facts["keeps"])
 
 	got, ok = it.one(ctx, project.Actor{Admin: true}, project.KindWebhookSource, "orders-hook")
 	require.True(t, ok)
@@ -122,8 +123,8 @@ func TestItems_WebhookSourceSummary(t *testing.T) {
 
 // TestWhatASourceKeepsInWords (#3326).
 func TestWhatASourceKeepsInWords(t *testing.T) {
-	assert.Equal(t, "one file for every 15 minutes, with every event that came in", keeps(&whsource.Summary{Input: whsource.InputHTTP, EveryMinutes: 15}))
-	assert.Equal(t, "one file for each hour, with every form that was sent", keeps(&whsource.Summary{Input: whsource.InputForm, EveryMinutes: 60}))
+	assert.Equal(t, "one file per 15 minutes, containing all received events", keeps(&whsource.Summary{Input: whsource.InputHTTP, EveryMinutes: 15}))
+	assert.Equal(t, "one file per hour, containing all form submissions", keeps(&whsource.Summary{Input: whsource.InputForm, EveryMinutes: 60}))
 }
 
 // A source's files are named only to a reader of the library they are kept in.
@@ -232,4 +233,15 @@ func TestItems_RetiredTable(t *testing.T) {
 			assert.Equal(t, "analytics", got.Facts["connection"])
 		})
 	}
+}
+
+// The connections a source names are kept by its text: another text is read,
+// and a source that names none is kept as such.
+func TestConnectionsNamed_KeptByTheText(t *testing.T) {
+	source := "def main():\n    return platform.query(connection=\"crm\", sql=\"SELECT 1\")\n"
+	want := []namedConnection{{name: "crm", via: []string{scriptrun.CapabilityQuery}}}
+	assert.Equal(t, want, connectionsNamed(source))
+	assert.Equal(t, want, connectionsNamed(source))
+	assert.Equal(t, "erp", connectionsNamed(strings.ReplaceAll(source, "crm", "erp"))[0].name)
+	assert.Empty(t, connectionsNamed("def main():\n    return 1\n"))
 }

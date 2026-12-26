@@ -21,7 +21,7 @@ const until = (s: DomainState) => (s.certificate_until ? ` The certificate is va
 
 export const KIND_WORDS: Record<DomainKind, string> = {
   expired: "Certificate has expired",
-  routing_failed: "Could not be connected",
+  routing_failed: "Setup failed",
   private_address: "Points to a private address",
   other_server: "Points to another server",
   no_record: "DNS record is missing",
@@ -33,11 +33,11 @@ export const KIND_WORDS: Record<DomainKind, string> = {
 
 const LONGER: Record<DomainKind, (s: DomainState) => [Tone, string]> = {
   expired: () => ["error", "The certificate has expired. Browsers warn visitors before they open the website."],
-  routing_failed: () => ["error", "The domain could not be connected to this portal."],
+  routing_failed: () => ["error", "The domain could not be set up."],
   private_address: () => ["warn", "The domain points to a private address."],
   other_server: () => ["warn", "Setup is not finished: the DNS record is wrong."],
   no_record: () => ["warn", "Setup is not finished: the DNS record is missing."],
-  not_checked: () => ["plain", "Setup is not finished: the domain is not checked yet."],
+  not_checked: () => ["plain", "Setup is not finished: the domain has not been checked yet."],
   no_certificate: () => ["warn", "Setup is not finished: the certificate is missing."],
   expiring: (s) => ["warn", `Works, but the certificate expires ${inDays(s)}.`],
   ok: (s) => ["ok", `Works.${until(s)}`],
@@ -67,14 +67,14 @@ export function messageFor(d: Domain): string {
     ...lines,
     "",
     `If there are other A, AAAA or CNAME records for ${d.hostname}, please remove them.`,
-    "Please tell me when it is done.",
+    "Please let me know when it is done.",
   ].join("\n");
 }
 
 /** What people find who type the domain. */
 export function sayOpens(d: Domain & { public?: boolean }): string {
-  if (d.mode === "redirect") return `Visitors go to ${d.redirects_to ?? `the main domain of ${d.environment}`}`;
-  return `Opens ${d.environment}. ${d.public ? "Anyone can open it." : "People must sign in."}`;
+  if (d.mode === "redirect") return `Visitors are redirected to ${d.redirects_to ?? `the main domain of ${d.environment}`}`;
+  return `Opens ${d.environment}. ${d.public ? "Visible to anyone." : "Sign-in required."}`;
 }
 
 /** "a and b redirect", with the verb that fits. */

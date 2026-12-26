@@ -45,7 +45,7 @@ export function Address({ one, handler: h, onChange }: { one: One; handler: OfHa
     <>
       {h.warning && <Note tone="warn" title="The limit for one internet address may stop everyone at once.">The portal does not know the addresses of the visitors and takes all of them for one. An administrator can change this in the configuration of the server.</Note>}
       <Line one={one} handler={h} template={template} />
-      {template && <p className="text-xs text-muted-foreground wrap-anywhere">Replace what stands in {"{ }"} with a value. For example: /endpoints/{h.endpoint}{exampleOf(h.path!)}</p>}
+      {template && <p className="text-xs text-muted-foreground wrap-anywhere">Replace the part in {"{ }"} with a value. For example: /endpoints/{h.endpoint}{exampleOf(h.path!)}</p>}
       {form && <OpenToAll one={one} handler={h} onChange={onChange} />}
     </>
   );

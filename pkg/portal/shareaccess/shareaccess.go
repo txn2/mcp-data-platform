@@ -32,10 +32,10 @@ const (
 // Denial messages. They name the reason so a viewer can act on it (sign in, or
 // ask the sender) instead of guessing.
 const (
-	MsgSignInRequired = "This link requires you to sign in. " +
-		"Open it again after signing in to the platform."
+	MsgSignInRequired = "You must sign in to use this link. " +
+		"Sign in, then open it again."
 	MsgNotRecipient = "This link is restricted to the person it was shared with. " +
-		"You are signed in as a different user. Ask the sender to share it with you."
+		"You are signed in with a different account. Ask the sender to share it with you."
 	MsgRevoked = "This share link has been revoked."
 	MsgExpired = "This share link has expired."
 )

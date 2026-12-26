@@ -13,7 +13,7 @@ export interface MineLook {
   group: GroupBy;
 }
 
-export const GROUPS: { value: GroupBy; label: string }[] = [{ value: "day", label: "By day" }, { value: "state", label: "By state" }, { value: "project", label: "By project" }];
+export const GROUPS: { value: GroupBy; label: string }[] = [{ value: "day", label: "By due date" }, { value: "state", label: "By status" }, { value: "project", label: "By project" }];
 
 export function readMine(location: string): MineLook {
   const q = new URLSearchParams(location.split("#")[0]!.split("?")[1] ?? "");
@@ -51,7 +51,7 @@ export interface MineGroup {
   items: WorkItem[];
 }
 
-const DAYS: [string, string][] = [["late", "Late"], ["today", "Today"], ["week", "In the next 7 days"], ["later", "Later"], ["none", "Without a day"]];
+const DAYS: [string, string][] = [["late", "Overdue"], ["today", "Today"], ["week", "Next 7 days"], ["later", "Later"], ["none", "No due date"]];
 const STATES: [string, string][] = [["blocked", "Blocked"], ["todo", "To Do"], ["backlog", "Backlog"]];
 
 function dayGroup(x: WorkItem): string {

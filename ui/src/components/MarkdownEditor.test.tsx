@@ -90,12 +90,12 @@ describe("writing", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("has a Picture button only where a picture can be chosen", async () => {
+  it("has an Image button only where an image can be chosen", async () => {
     const { unmount } = render(<Page start="a" />);
-    expect(screen.queryByRole("button", { name: "Picture" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Image" })).not.toBeInTheDocument();
     unmount();
     render(<Page onPicture={() => Promise.resolve({ name: "Store map", address: "/map.png" })} />);
-    press("Picture");
+    press("Image");
     await waitFor(() => expect(written()).toBe("![Store map](/map.png)\n"));
   });
 });
@@ -123,14 +123,14 @@ describe("what it says below the text", () => {
 });
 
 describe("adding a link", () => {
-  const box = () => screen.getByRole("searchbox", { name: "What should it open?" });
+  const box = () => screen.getByRole("searchbox", { name: "Link to" });
 
   it("links the selected words to something in the portal", async () => {
     search.found = [{ kind: "knowledge_page", id: "p1", name: "How we count a sale" }];
     render(<Page start="See the rules" />);
     select(4, 13);
     press("Link");
-    expect(screen.getByRole("textbox", { name: /Words to show/ })).toHaveValue("the rules");
+    expect(screen.getByRole("textbox", { name: /Link text/ })).toHaveValue("the rules");
     fireEvent.change(box(), { target: { value: "count" } });
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(screen.getByText("Knowledge page")).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe("adding a link", () => {
     select(1);
     press("Link");
     fireEvent.change(box(), { target: { value: "example.com/returns" } });
-    expect(screen.getByText(/Opens the web page https:\/\/example.com\/returns/)).toBeInTheDocument();
+    expect(screen.getByText(/Web page: https:\/\/example.com\/returns/)).toBeInTheDocument();
     press("Add link");
     await waitFor(() => expect(written()).toBe("a [https://example.com/returns](https://example.com/returns)"));
   });
@@ -162,7 +162,7 @@ describe("adding a link", () => {
     render(<Page start="a" />);
     press("Link");
     fireEvent.change(box(), { target: { value: "sales" } });
-    expect(screen.getByText(/something may be missing/)).toBeInTheDocument();
+    expect(screen.getByText(/Some results may be missing\. You can still paste an address\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     search.failed = false;
   });

@@ -375,7 +375,7 @@ func TestIssue1694_ARevocationNobodyActedOnIsEscalated(t *testing.T) {
 	if !strings.Contains(rows[0].Subject, name) {
 		t.Errorf("the escalation does not name the connection: %q", rows[0].Subject)
 	}
-	if !strings.Contains(strings.ToLower(rows[0].Subject), "still") {
+	if !strings.HasPrefix(rows[0].Subject, "Reminder: ") {
 		t.Errorf("the escalation reads like the first alert rather than like a connection nobody came back to: %q",
 			rows[0].Subject)
 	}

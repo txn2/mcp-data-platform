@@ -28,31 +28,31 @@ export function Regions({ regions, presets, on, still }: { regions: MapRegion[];
   const [limit, setLimit] = useState(FIRST);
   const [asked, setAsked] = useState<MapRegion | null>(null);
   const refresh = useRefreshRegion();
-  const add = !still && <Button type="button" data-focus="add" onClick={() => setAdding(true)}><Plus aria-hidden />Add a region</Button>;
+  const add = !still && <Button type="button" data-focus="add" onClick={() => setAdding(true)}><Plus aria-hidden />Add region</Button>;
   const found = regions.filter((r) => !text.trim() || finds({ id: r.id, name: r.name, words: r.id }, text));
   const again = async (r: MapRegion) => {
     try {
       await refresh.mutateAsync(r.id);
-      toast({ text: `${r.name} is fetched again.${r.archive ? " Maps use the older one until then" : ""}` });
+      toast({ text: `${r.name} is being downloaded again.${r.archive ? " Maps use the previous version until then" : ""}` });
     } catch (err) {
-      toast({ text: `${r.name} was not refreshed. ${saySaveFailed(err)}` });
+      toast({ text: `${r.name} could not be refreshed. ${saySaveFailed(err)}` });
     }
   };
   return (
     <div ref={box}>
       {regions.length === 0 ? (
-        <Say icon={Globe} title="There are no regions yet" actions={add}>A region is a part of the world. Add the ones that your maps show. Without one, maps have no streets behind them.</Say>
+        <Say icon={Globe} title="No regions yet" actions={add}>A region is a part of the world. Add the regions your maps cover. Without regions, maps show no streets.</Say>
       ) : (
         <Card role="region" aria-label="Regions" className="@container grid grid-cols-[minmax(0,1fr)] gap-3 p-3 md:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold">{plural(regions.length, "region")}</h2>
-              <p className="text-muted-foreground">{formatBytes(regions.reduce((sum, r) => sum + (r.archive?.size_bytes ?? 0), 0))} in all</p>
+              <p className="text-muted-foreground">{formatBytes(regions.reduce((sum, r) => sum + (r.archive?.size_bytes ?? 0), 0))} in total</p>
             </div>
             {add}
           </div>
-          {regions.length > FIRST && <SearchInput type="search" className="max-w-100" aria-label="Search the regions" placeholder="Search the regions" value={text} onChange={(e) => { setText(e.target.value); setLimit(FIRST); }} />}
-          {found.length === 0 && <p role="status">No region matches “{text.trim().slice(0, 60)}”. <Button type="button" variant="link" className="px-1" onClick={() => setText("")}>Show all</Button></p>}
+          {regions.length > FIRST && <SearchInput type="search" className="max-w-100" aria-label="Search regions" placeholder="Search regions" value={text} onChange={(e) => { setText(e.target.value); setLimit(FIRST); }} />}
+          {found.length === 0 && <p role="status">No regions match “{text.trim().slice(0, 60)}”. <Button type="button" variant="link" className="px-1" onClick={() => setText("")}>Show all</Button></p>}
           <ul aria-label="Regions">
             {found.slice(0, limit).map((r) => <RegionRow key={r.id} region={r} on={on} still={still} onRefresh={() => void again(r)} onDelete={() => setAsked(r)} />)}
           </ul>
@@ -71,19 +71,19 @@ function Deleting({ region, onClose }: { region: MapRegion | null; onClose: () =
   if (region) last.current = region;
   const r = last.current;
   if (!r) return null;
-  const loss = r.origin === "upload" ? "Your own file is deleted from the bucket. This cannot be undone." : "You can add it again later, and it is fetched again.";
+  const loss = r.origin === "upload" ? "Your own file is deleted from the bucket. This cannot be undone." : "You can add the region again later.";
   return (
     <ConfirmDialog
       open={region !== null}
       onOpenChange={(open) => !open && onClose()}
       title={`Delete ${r.name}?`}
-      description={`Maps that show this part of the world have no streets there. ${loss}`}
-      confirmLabel="Delete the region"
-      cancelLabel="Keep it"
+      description={`Maps will show no streets in this part of the world. ${loss}`}
+      confirmLabel="Delete region"
+      cancelLabel="Cancel"
       destructive
       onConfirm={async () => {
         await remove.mutateAsync(r.id);
-        toast({ text: `${r.name} is deleted` });
+        toast({ text: `${r.name} was deleted` });
         onClose();
       }}
     />

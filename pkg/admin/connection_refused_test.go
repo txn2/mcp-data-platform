@@ -88,7 +88,7 @@ func TestTheDefaultPasswordFollowsNoConnection(t *testing.T) {
 	}
 	refused := put("trino.example.com")
 	assert.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
-	assert.Contains(t, refused.Body.String(), "would send the one of this connection to another address: lake.")
+	assert.Contains(t, refused.Body.String(), "would send the password of this connection to a different address: lake.")
 	assert.NotContains(t, refused.Body.String(), "real-1")
 	assert.Empty(t, store.setCalls)
 	assert.Equal(t, http.StatusOK, put("away.example.com").Code, "at its own address the password may change")

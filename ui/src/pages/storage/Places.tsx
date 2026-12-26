@@ -16,10 +16,10 @@ import { sayGrowth, sayMeasured, SETTINGS } from "./words";
 const FIRST = 8;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const MARKS = { critical: "Almost full", warning: "Getting full" };
+const MARKS = { critical: "Almost full", warning: "Nearly full" };
 function Mark({ place: { level, unread } }: { place: Place }) {
   if (!level) return null;
-  const word = level === "unread" ? (unread?.why === "not_reporting" ? "Not reporting" : "Not read") : MARKS[level];
+  const word = level === "unread" ? (unread?.why === "not_reporting" ? "Not reporting" : "Not available") : MARKS[level];
   return <span className="inline-flex items-center gap-1"><TriangleAlert aria-hidden className={cn("size-3.5", level === "warning" ? "text-warn" : "text-destructive")} />{word}</span>;
 }
 
@@ -27,21 +27,21 @@ const TONES = { critical: "error", warning: "warn", unread: 1, "": 1 } as const;
 
 function sayRoom({ total, used, percent, from }: Place): string {
   if (total === null) return "";
-  return from === "shared" ? `. Room for ${formatBytes(Math.max(total - used, 0))} more on the disks` : ` of ${formatBytes(total)}, ${Math.floor(percent ?? 0)}%`;
+  return from === "shared" ? `. ${formatBytes(Math.max(total - used, 0))} free on the disks` : ` of ${formatBytes(total)}, ${Math.floor(percent ?? 0)}%`;
 }
 
 /** What is used, and of how much. */
 function Used({ place: p, go }: { place: Place; go: (path: string) => void }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-1">
-      {p.percent !== null && <Meter label={`${p.name}: used`} percent={p.percent} tone={TONES[p.level]} says={`${Math.floor(p.percent)}% is used`} />}
+      {p.percent !== null && <Meter label={`Space used: ${p.name}`} percent={p.percent} tone={TONES[p.level]} says={`${Math.floor(p.percent)}% used`} />}
       <span>
         {formatBytes(p.used)}
         <span className="text-muted-foreground">{sayRoom(p)}</span>
       </span>
-      {p.spool && <span className="text-muted-foreground">Waiting webhooks: {formatBytes(p.spool.bytes)} of {formatBytes(p.spool.max_bytes)}. Reported <When at={p.spool.updated_at} /></span>}
-      {p.total === null && p.from === "shared" && <span className="text-muted-foreground">The room on the disks is not known now.</span>}
-      {hasNoLimit(p) && <span className="text-muted-foreground">No limit is known. <InnerLink inText to={SETTINGS} go={go}>Set a limit</InnerLink></span>}
+      {p.spool && <span className="text-muted-foreground">Webhooks waiting: {formatBytes(p.spool.bytes)} of {formatBytes(p.spool.max_bytes)}. Reported <When at={p.spool.updated_at} /></span>}
+      {p.total === null && p.from === "shared" && <span className="text-muted-foreground">The free disk space is not available now.</span>}
+      {hasNoLimit(p) && <span className="text-muted-foreground">No limit set. <InnerLink inText to={SETTINGS} go={go}>Set a limit</InnerLink></span>}
     </div>
   );
 }
@@ -50,7 +50,7 @@ const FASTER = 1.15, SLOWER = 0.85;
 
 function sayCompared(week: number, month: number) {
   if (week > month * FASTER) return "faster than in the last 30 days";
-  return week < month * SLOWER ? "slower than in the last 30 days" : "as in the last 30 days";
+  return week < month * SLOWER ? "slower than in the last 30 days" : "same as in the last 30 days";
 }
 
 function Growth({ place: p }: { place: Place }) {
@@ -60,16 +60,16 @@ function Growth({ place: p }: { place: Place }) {
 }
 
 function sayWhen(p: Place): string {
-  if (p.from === "shared" && p.total !== null) return "When the disks are full";
-  if (p.total === null) return "Not known";
-  if (isNew(p)) return "Not known yet";
-  return upper(sayFull(p)) || "Does not grow";
+  if (p.from === "shared" && p.total !== null) return "Limited by the disks";
+  if (p.total === null) return "Unknown";
+  if (isNew(p)) return "Not available yet";
+  return upper(sayFull(p)) || "No growth";
 }
 
 function Unread({ place: { unread, used, total } }: { place: Place }) {
   const numbers = `${formatBytes(used)}${total === null ? "" : ` of ${formatBytes(total)}`}`;
   const at = unread && sayDateAndHour(new Date(unread.at));
-  return <p className="xl:col-span-3">{unread?.why === "not_reporting" ? `This server has sent no numbers since ${at}. The last ones: ` : `The servers of the file storage did not answer. The last numbers, from ${at}: `}{numbers}.</p>;
+  return <p className="xl:col-span-3">{unread?.why === "not_reporting" ? `This server has not reported since ${at}. Last reported values: ` : `The file storage servers did not respond. Values from ${at}: `}{numbers}.</p>;
 }
 
 function Row({ place, open, onOpen, go }: { place: Place; open: boolean; onOpen: () => void; go: (path: string) => void }) {
@@ -90,8 +90,8 @@ function Row({ place, open, onOpen, go }: { place: Place; open: boolean; onOpen:
         {place.unread ? <Unread place={place} /> : (
           <>
             <Used place={place} go={go} />
-            <div><h4 className="font-medium">Growth in 7 days</h4><Growth place={place} /></div>
-            <div><h4 className="font-medium">Full</h4>{sayWhen(place)}</div>
+            <div><h4 className="font-medium">7-day growth</h4><Growth place={place} /></div>
+            <div><h4 className="font-medium">Estimated full</h4>{sayWhen(place)}</div>
           </>
         )}
         <div className="max-xl:-ml-2"><Button type="button" variant="ghost" aria-expanded={open} aria-label={`History of ${place.name}`} className="text-link" onClick={onOpen}><Sign aria-hidden />History</Button></div>
@@ -106,11 +106,11 @@ export function Places({ places, opened, onOpen, go }: { places: Place[]; opened
   const [all, setAll] = useState(false);
   const shown = all ? places : places.filter((p, i) => i < FIRST || p.store === opened);
   return (
-    <SectionCard title="Where the platform stores data">
+    <SectionCard title="Storage locations">
       <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
         <ul className="w-full">{shown.map((p) => <Row key={p.store} place={p} open={p.store === opened} onOpen={() => onOpen(p.store === opened ? "" : p.store)} go={go} />)}</ul>
         {places.length > FIRST && <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sayCount(places.length)}`}</Button>}
-        <p className="text-muted-foreground">When a place is full is worked out from its growth in the last 7 days and in the last 30 days. Where both differ, both days are given.</p>
+        <p className="text-muted-foreground">The estimate is based on the growth in the last 7 days and in the last 30 days. If the two differ, both dates are shown.</p>
       </div>
     </SectionCard>
   );

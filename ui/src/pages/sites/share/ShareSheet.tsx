@@ -76,7 +76,7 @@ function ShareForm({ site, asked, onClose, onSent }: DialogProps & { onSent: (se
   const nothing = !people && projects.length === 0;
   const names = new Map(who.map((w) => [w.id, w.name]));
   const whom = people ? { who } : { project: project ?? "" };
-  const act = nothing ? "Add to a project…" : actFor(whom);
+  const act = nothing ? "Add to project…" : actFor(whom);
   const send = () => {
     if (nothing) return ask({ kind: "project" });
     const body = bodyFor(right, whom, letter);
@@ -89,7 +89,7 @@ function ShareForm({ site, asked, onClose, onSent }: DialogProps & { onSent: (se
     });
   };
   return (
-    <FormSheet title={`Share ${quoted(site.name)}`} act={act} acting="Sharing…" fault="Nothing was shared" dirty={who.length + letter.message.length > 0} busy={share.isPending} error={share.error} onSubmit={send} onClose={onClose}>
+    <FormSheet title={`Share ${quoted(site.name)}`} act={act} acting="Sharing…" fault="The site could not be shared" dirty={who.length + letter.message.length > 0} busy={share.isPending} error={share.error} onSubmit={send} onClose={onClose}>
       <SegmentField label="Share with" value={to} onChange={setTo} options={[{ value: "people", label: "People and personas" }, { value: "team", label: "Team of a project" }]} />
       {people ? <People site={site} who={who} level={right.level} onWho={setWho} /> : <TeamOf projects={projects} project={project} onProject={setPicked} />}
       {!nothing && <Levels site={site} team={!people} level={right.level} onLevel={(level) => setRight({ ...right, level })} environments={right.environments} onEnvironments={(environments) => setRight({ ...right, environments })} />}
@@ -117,24 +117,24 @@ const actFor = (to: Whom) => ("who" in to && to.who.length > 1 ? `Share with ${t
 function People({ site, who, level, onWho }: { site: Site; who: PickItem[]; level: SiteLevel; onWho: (who: PickItem[]) => void }) {
   const already = useAlready(site, who);
   const personas = useSharePersonas().data?.personas ?? [];
-  const source = useRecipientSource(personas, { placeholder: "Search people and personas, or type an email address", guestDetail: "Has not signed in here yet", footer: "For someone who has not signed in here yet, type the whole email address." }, {
+  const source = useRecipientSource(personas, { placeholder: "Search people and personas or enter an email address", guestDetail: "Has not signed in yet", footer: "For someone who has not signed in yet, enter the full email address." }, {
     why: (key) => (key === `p:${site.owner_email.toLowerCase()}` ? "Owns the site" : undefined),
   });
   return (
     <>
-      <PickManyField label="People and personas" required missing="Choose a person or a persona." source={source} value={who.map((w) => w.id)} known={who} onChange={(_, items) => onWho(items)} limit={(items) => problemOf(items, level)} />
+      <PickManyField label="People and personas" required missing="Select a person or a persona." source={source} value={who.map((w) => w.id)} known={who} onChange={(_, items) => onWho(items)} limit={(items) => problemOf(items, level)} />
       <AboutChosen chosen={who} already={already} />
     </>
   );
 }
 
 function TeamOf({ projects, project, onProject }: { projects: { id: string; name: string }[]; project: string | null; onProject: (project: string | null) => void }) {
-  if (projects.length === 0) return <p>This site is not in a project yet. Add it to a project first, then share it with the team.</p>;
+  if (projects.length === 0) return <p>This site is not part of a project. Add it to a project to share it with the team.</p>;
   const chosen = projects.find((p) => p.id === project);
   return (
     <>
-      <PickOneField label="Project" required missing="Choose a project." source={{ word: ["project", "projects"], placeholder: "Search the projects of this site", items: projects.map((p) => ({ id: p.id, name: p.name, icon: FolderKanban })) }} value={project} onChange={onProject} />
-      {chosen && <p className="text-muted-foreground">Everyone on the team of {quoted(chosen.name)} gets access, also people who join the team later. People who leave the team lose this access.</p>}
+      <PickOneField label="Project" required missing="Select a project." source={{ word: ["project", "projects"], placeholder: "Search the projects of this site", items: projects.map((p) => ({ id: p.id, name: p.name, icon: FolderKanban })) }} value={project} onChange={onProject} />
+      {chosen && <p className="text-muted-foreground">Everyone on the team of {quoted(chosen.name)} gets access, including people added later. People who leave the team lose access.</p>}
     </>
   );
 }
@@ -160,7 +160,7 @@ function AboutChosen({ chosen, already }: { chosen: PickItem[]; already: Map<str
   return (
     <div className="grid gap-1 text-muted-foreground wrap-anywhere empty:hidden">
       {personas.length > 0 && <p>{sayPersonas(personas)}</p>}
-      {had.length > 0 && <p>{had.length === 1 ? `${had[0]!.name} already has access: ${hadOf(already.get(had[0]!.id)!)}` : `${had.length} of them already have access`}. Your choice below replaces it.</p>}
+      {had.length > 0 && <p>{had.length === 1 ? `${had[0]!.name} already has access: ${hadOf(already.get(had[0]!.id)!)}` : `${had.length} of them already have access`}. The access selected below replaces it.</p>}
       {fresh.length > 0 && <p>{sayFresh(fresh)} Check the spelling.</p>}
     </div>
   );
@@ -168,10 +168,10 @@ function AboutChosen({ chosen, already }: { chosen: PickItem[]; already: Map<str
 
 function sayPersonas(personas: PickItem[]): string {
   const [who, what] = personas.length === 1 ? [`the persona ${quoted(personas[0]!.name)}`, "it"] : [`one of the ${personas.length} personas`, "one of them"];
-  return `Everyone with ${who} gets access, also people who get ${what} later.`;
+  return `Everyone with ${who} gets access, including people added to ${what} later.`;
 }
 
 function sayFresh(fresh: PickItem[]): string {
-  if (fresh.length === 1) return `${fresh[0]!.name} has not signed in here yet. This person gets access at the first sign-in with this address.`;
-  return `${plural(fresh.length, "person", "people")} have not signed in here yet. They get access at their first sign-in with these addresses.`;
+  if (fresh.length === 1) return `${fresh[0]!.name} has not signed in yet and gets access at the first sign-in with this address.`;
+  return `${plural(fresh.length, "person", "people")} have not signed in yet and get access at their first sign-in with these addresses.`;
 }

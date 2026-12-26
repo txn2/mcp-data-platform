@@ -36,7 +36,7 @@ export interface PromptDialogProps {
   onConfirm: (values: Record<string, string>) => void | Promise<void>;
 }
 
-const LOSE = { title: "Throw away what you typed?", text: "Nothing has been saved.", leave: "Throw away", stay: "Keep typing" };
+const LOSE = { title: "Discard your changes?", text: "Your changes have not been saved.", leave: "Discard", stay: "Keep editing" };
 
 const start = (fields: PromptDialogField[]) => Object.fromEntries(fields.map((f) => [f.name, f.defaultValue ?? ""]));
 
@@ -66,7 +66,7 @@ export function PromptDialog({ open, onOpenChange, title, description, fields, c
     try {
       await onConfirm(values);
     } catch (err) {
-      setRefused(err instanceof Error && err.message ? err.message : "It could not be saved.");
+      setRefused(err instanceof Error && err.message ? err.message : "Your changes could not be saved.");
     } finally {
       setBusy(false);
     }

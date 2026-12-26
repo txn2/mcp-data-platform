@@ -11,7 +11,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 type Scope = Resource["scope"];
-type Lib = { scope: Scope; scope_id: string };
+type Lib = { scope: Scope; scope_id?: string };
 
 const MINE: Lib = { scope: "user", scope_id: ME };
 const GLOBAL: Lib = { scope: "global", scope_id: "" };
@@ -140,7 +140,7 @@ export const setPurpose = ({ scope, scope_id }: Lib, path: string, text: string)
 export const fileNamed = (id: string) => allFiles.find((r) => r.id === id && !trashed.has(r.id));
 export const opened = (id: string) => void fresh.delete(id);
 
-const isOutside = (id: string) => OUTSIDERS.some((p) => p.id === id);
+const isOutside = (id?: string) => OUTSIDERS.some((p) => p.id === id);
 /** The projects of somebody who is no administrator. In the second one they only read. */
 const PROJECTS_OPEN = [assetProjects[0]!.id, assetProjects[2]!.id];
 const READ_ONLY = `project:${assetProjects[2]!.id}`;
@@ -150,7 +150,7 @@ const PERSONAS = ["analyst", "store-manager", "inventory-analyst", "data-enginee
 export function libraryOf(r: Lib & { id?: string }): string {
   if (r.scope === "global") return "global";
   if (r.scope === "persona") return isAdmin() || r.scope_id === "analyst" ? `persona:${r.scope_id}` : "";
-  if (r.scope === "project") return isAdmin() || PROJECTS_OPEN.includes(r.scope_id) ? `project:${r.scope_id}` : "";
+  if (r.scope === "project") return isAdmin() || PROJECTS_OPEN.includes(r.scope_id ?? "") ? `project:${r.scope_id}` : "";
   if (r.scope_id === ME) return "mine";
   if (r.id && shares.has(r.id) && !isAdmin()) return "shared";
   if (isOutside(r.scope_id) || isAdmin()) return `user:${r.scope_id}`;
@@ -217,7 +217,7 @@ export function rowOfFile(r: Resource): FileRow {
   const share = shares.get(r.id);
   const may = mayChange(library, r.path, r);
   const n = Number(/\d+$/.exec(r.id)?.[0] ?? 0);
-  const linked = r.scope === "project" ? [{ id: r.scope_id, name: NAMES[`project:${r.scope_id}`]! }] : n % 5 === 3 ? [assetProjects[n % assetProjects.length]!] : [];
+  const linked = r.scope === "project" ? [{ id: r.scope_id ?? "", name: NAMES[`project:${r.scope_id}`]! }] : n % 5 === 3 ? [assetProjects[n % assetProjects.length]!] : [];
   return {
     id: r.id, name: r.display_name, filename: r.original_filename ?? r.filename, library, ...(library !== "shared" && { path: r.path }), ...(library.includes(":") && { library_name: libraryName(library) }),
     description: r.description, kind, group, content_type: r.mime_type, size_bytes: r.size_bytes, tags: r.tags, version: head!.version, created_at: r.created_at, updated_at: r.updated_at,

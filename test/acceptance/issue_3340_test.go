@@ -31,7 +31,7 @@ func TestIssue3340_AChangeSaysWhatWasThereAndIsUndone(t *testing.T) {
 	if undone["status"] != "undone" || under(undone, "undone", "reason") != "Only one region counts so." {
 		t.Errorf("after undoing it: %v", undone)
 	}
-	says(t, c.does(http.StatusConflict, http.MethodPost, changesAPI+"/"+change+"/undo", "", map[string]any{}), "This change was undone already.")
+	says(t, c.does(http.StatusConflict, http.MethodPost, changesAPI+"/"+change+"/undo", "", map[string]any{}), "This change was already undone.")
 	if back := c.got(insightsAPI + "/" + insight); back["status"] != "waiting" || back["came_back"] != true {
 		t.Errorf("the insight after it: %v", back)
 	}

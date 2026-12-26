@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /** Whether the last thing in a bar has gone to a second line. */
 function wraps(bar: HTMLElement): boolean {
@@ -22,4 +22,16 @@ export function useFolded(ref: RefObject<HTMLElement | null>, on: boolean, width
     if (on && !folded && bar && !bar.querySelector('[aria-expanded="true"]') && wraps(bar)) setShort({ width, holds });
   }, [ref, on, folded, width, holds, now]);
   return folded;
+}
+
+/**
+ * useFoldedBar is useFolded for a bar with a window of its own, such as every
+ * filter. Whether the window is open is kept here and not with its button,
+ * which is another one in a folded bar.
+ */
+export function useFoldedBar(on: boolean, width: number, holds: string, now: unknown) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const folded = useFolded(bar, on, width, holds, open || now);
+  return { bar, folded, open, setOpen };
 }

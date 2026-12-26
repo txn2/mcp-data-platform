@@ -96,7 +96,7 @@ function Email({ start, fails, fromFile, refused, ...rest }: EmailProps) {
       risks={risksOf(was, now)}
       onSave={async () => {
         await wait();
-        if (fails) throw new Error("the connection dropped");
+        if (fails) throw new Error("the connection was lost");
         const next = { ...now, password: null };
         setWas(next);
         setNow(next);
@@ -125,7 +125,7 @@ const GROUPS: SettingsGroupOf[] = [
     { id: "Email", label: "Email", settings: FIELDS.map((f) => ({ id: f.id, label: f.label, words: f.id === "host" ? "smtp mail" : undefined })) },
     { ...plainItem("Channels"), trouble: "One channel does not deliver" },
     { ...plainItem("Delivery history"), elsewhere: true },
-    { ...plainItem("General feedback"), trouble: "A new post reaches nobody" },
+    { ...plainItem("General feedback"), trouble: "New posts have no recipients" },
   ] },
   { title: "Alerts", items: ["Approvals", "Knowledge review", "Webhooks"].map(plainItem) },
   { title: "Content", items: [{ ...plainItem("Sites"), settings: [{ id: "big", label: "Largest file" }, { id: "domain", label: "Domain", words: "address", way: "Press “Add a domain” to see it." }] }, plainItem("Embed hosts")] },
@@ -173,7 +173,7 @@ export const settingsPage: GalleryEntry = {
     { name: "Cards beside the settings", show: () => <div className="w-full"><Email saved={null} actions={<Button variant="outline">Open Delivery history</Button>} side={<SideCard><h2 className="font-semibold">The last 7 days</h2><p>38 sent</p></SideCard>} note={<><b>Jordan Lee made the same change a minute ago.</b> There is nothing left to save.</>} /></div> },
     { name: "A list whose entries are saved one by one", show: box(() => <SettingsSection title="Channels" about="Places where alerts are posted." within actions={<Button>Add a channel</Button>}><SettingsGroup title="1 channel"><p>store-ops</p></SettingsGroup></SettingsSection>) },
     { name: "Only to look at", show: box(() => <Email still="Only an administrator can change these." />) },
-    { name: "Nowhere to save", show: box(() => <Email still="Nothing here can be changed. This platform has no database to save settings in. Whoever installed the platform can add one." />) },
+    { name: "Nowhere to save", show: box(() => <Email still="Settings cannot be changed because this platform has no database. Contact the server administrator to add one." />) },
     { name: "The name of a box that is not one of the shared fields", show: () => <div className="grid w-full max-w-80 gap-1.5"><Label htmlFor="to">Send a test email to</Label><Input id="to" type="email" /></div> },
     { name: "Loading", show: box(() => <Email load="loading" />) },
     { name: "Did not load", show: box(() => <Email load="failed" onAgain={() => {}} />) },

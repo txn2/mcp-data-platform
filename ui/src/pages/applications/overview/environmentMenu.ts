@@ -9,7 +9,7 @@ import { lastOf, type AppPage } from "../page/asks";
 function againOf(facts: EnvironmentFacts | undefined, release: number, ask: AppPage["ask"]): Action[] {
   if (!facts?.same || !facts.before) return [];
   const from = facts.before;
-  return [{ id: "again", label: `Promote release ${release} again…`, hint: "Does what the last promotion left undone", icon: RefreshCw, reason: facts.waiting ? "A move here waits for approval." : undefined, onSelect: () => ask({ is: "promote", from }) }];
+  return [{ id: "again", label: `Promote release ${release} again…`, hint: "Finishes the last promotion", icon: RefreshCw, reason: facts.waiting ? "A release or rollback is waiting for approval." : undefined, onSelect: () => ask({ is: "promote", from }) }];
 }
 
 /** What can be done with an environment, for whom it is. */

@@ -87,7 +87,7 @@ export const useTeamChange = (id: string, edit: TeamEdit, enabled = true) =>
   useQuery({ queryKey: [...teamKey(id), "change", edit], queryFn: () => askTeamChange(id, edit), enabled, placeholderData: (was) => was, gcTime: 0 });
 
 export const usePersonaPeople = (id: string, persona: string, enabled: boolean) =>
-  useQuery({ queryKey: [...PROJECTS, id, "people", persona], queryFn: () => apiFetch<{ people: { email: string; name: string }[]; total: number }>(`${projectPath(id)}/people?${new URLSearchParams({ persona })}`), enabled });
+  useQuery({ queryKey: [...PROJECTS, id, "people", persona], queryFn: () => apiFetch<{ people: { email: string; name?: string }[]; total: number }>(`${projectPath(id)}/people?${new URLSearchParams({ persona })}`), enabled });
 
 /** Reads again who is on the project, which its header counts too. */
 export function useTeamRefresh(id: string) {

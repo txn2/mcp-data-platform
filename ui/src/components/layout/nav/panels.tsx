@@ -45,7 +45,7 @@ function Find({ value, onChange, label }: { value: string; onChange: (value: str
 function NoneHas({ find, onAll }: { find: string; onAll: () => void }) {
   return (
     <p role="status" className="px-1.5 text-muted-foreground wrap-anywhere">
-      Nothing has “{find.trim()}” in it. <Button variant="link" className="h-auto px-0" onClick={onAll}>Show all</Button>
+      No results for “{find.trim()}”. <Button variant="link" className="h-auto px-0" onClick={onAll}>Show all</Button>
     </p>
   );
 }
@@ -69,7 +69,7 @@ export function AdminPanel({ at, onGo }: { at: string; onGo: (path: string) => v
     .filter((g) => g.items.length > 0);
   return (
     <>
-      <Find value={find} onChange={setFind} label="Find an admin page" />
+      <Find value={find} onChange={setFind} label="Search admin pages" />
       {groups.map((g) => (
         <PanelGroup key={g.label} label={g.label}>
           {g.items.map((i) => <PanelRow key={i.path} label={i.label} find={find} here={isNavActive(i.path, at)} onClick={() => onGo(i.path)} />)}
@@ -86,18 +86,18 @@ export function FavoritesPanel({ at, onGo }: { at: string; onGo: (path: string) 
   const [find, setFind] = useState("");
   const { data, isPending, isError, refetch } = useFavorites(200);
   if (isPending) return <Waiting what="your favorites" />;
-  if (isError) return <NotLoaded small what="Your favorites" still="They are still there." onRetry={() => void refetch()} />;
+  if (isError) return <NotLoaded small what="Your favorites" onRetry={() => void refetch()} />;
   if (data.length === 0) {
     return (
-      <Say small icon={Star} title="No favorites yet" actions={<Button variant="outline" onClick={() => onGo("/assets")}>Look at Assets</Button>}>
-        Press the star on anything you open often, and it appears here.
+      <Say small icon={Star} title="No favorites yet" actions={<Button variant="outline" onClick={() => onGo("/assets")}>Go to Assets</Button>}>
+        Select the star next to an item to add it to your favorites.
       </Say>
     );
   }
   const shown = data.filter((f) => has(`${f.name} ${LIBRARY_KINDS[f.kind].one}`, find));
   return (
     <>
-      {data.length > FEW && <Find value={find} onChange={setFind} label="Find a favorite" />}
+      {data.length > FEW && <Find value={find} onChange={setFind} label="Search favorites" />}
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-px">
         {shown.map((f) => <Favorite key={`${f.kind}:${f.id}`} item={f} find={find} here={at.split(/[?#]/)[0] === libraryItemPath(f)} onGo={onGo} />)}
       </ul>
@@ -113,7 +113,7 @@ function Favorite({ item, find, here, onGo }: { item: LibraryItem; find: string;
     <li className="flex items-center gap-0.5">
       <PanelRow icon={icon} label={item.name} detail={word} find={find} here={here} onClick={() => onGo(libraryItemPath(item))} />
       <ActionMenu
-        label={`More about ${item.name}`}
+        label={`More actions for ${item.name}`}
         groups={[[{ id: "remove", label: "Remove from favorites", icon: Star, onSelect: () => set.mutate({ kind: item.kind, id: item.id, on: false }) }]]}
       />
     </li>
@@ -135,7 +135,7 @@ export function SectionsPanel({ sections, at, badges, bar, phone, isAdmin, onGo,
     <>
       {!phone && (
         <p className="px-1.5 text-muted-foreground">
-          Press a pin to put a section in the bar on the left. {bar.full ? <b role="status">It is full: take one out first.</b> : "It holds eight."}
+          Pin up to eight sections to the sidebar. {bar.full && <b role="status">The sidebar is full. Unpin a section first.</b>}
         </p>
       )}
       {SECTION_GROUPS.map((group) => {
@@ -164,15 +164,15 @@ export function SectionsPanel({ sections, at, badges, bar, phone, isAdmin, onGo,
 
 function PinButton({ section, bar }: { section: PortalSection; bar: Bar }) {
   const on = bar.paths.includes(section.path);
-  const reason = !on && bar.full ? "The bar is full. Take one out first." : undefined;
+  const reason = !on && bar.full ? "The sidebar is full. Unpin a section first." : undefined;
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
       aria-pressed={on}
-      aria-label={`${section.label} in the bar`}
-      title={reason ? undefined : on ? "Take out of the bar" : "Put in the bar"}
+      aria-label={`Pin ${section.label}`}
+      title={reason ? undefined : on ? "Unpin" : "Pin"}
       reason={reason}
       className={cn("text-muted-foreground", on && "text-link [&_svg]:fill-current")}
       onClick={() => bar.toggle(section.path)}
@@ -219,7 +219,7 @@ function InSection({ what, icon, items, pending, failed, onRetry, empty, all, at
   if (failed) return <NotLoaded small what={`Your ${what}`} onRetry={onRetry} />;
   return (
     <>
-      {(items.length > FEW || find) && <Find value={find} onChange={onFind} label={`Find in ${what}`} />}
+      {(items.length > FEW || find) && <Find value={find} onChange={onFind} label={`Search ${what}`} />}
       <PanelRow icon={ArrowRight} label={all.label} here={route === all.path} onClick={() => onGo(all.path)} />
       {items.length > 0 && (
         <PanelGroup label={group}>
@@ -240,7 +240,7 @@ function ProjectsHere({ at, onGo }: HereProps) {
   const [find, setFind] = useState("");
   const q = useProjects();
   const items = (q.data?.projects ?? []).filter((p) => has(p.name, find)).map((p) => ({ path: `/projects/${encodeURIComponent(p.id)}`, label: p.name }));
-  return <InSection what="projects" icon={FolderKanban} items={items} pending={q.isPending} failed={q.isError} onRetry={() => void q.refetch()} empty="Your projects will stand here." all={{ path: "/projects", label: "All projects" }} at={at} onGo={onGo} find={find} onFind={setFind} />;
+  return <InSection what="projects" icon={FolderKanban} items={items} pending={q.isPending} failed={q.isError} onRetry={() => void q.refetch()} empty="No projects yet." all={{ path: "/projects", label: "All projects" }} at={at} onGo={onGo} find={find} onFind={setFind} />;
 }
 
 function KnowledgeHere({ at, onGo }: HereProps) {
@@ -248,21 +248,22 @@ function KnowledgeHere({ at, onGo }: HereProps) {
   const asked = useDebounced(find.trim(), 300);
   const q = useInfiniteKnowledgePages(asked ? { q: asked } : undefined);
   const items = (q.data?.data ?? []).map((p) => ({ path: `/knowledge/pages/${encodeURIComponent(p.id)}`, label: p.title }));
-  return <InSection what="pages" icon={BookOpen} items={items} pending={q.isLoading && !find} failed={q.isError} onRetry={() => void q.refetch()} empty="The pages will stand here." all={{ path: "/knowledge/pages", label: "All pages" }} at={at} onGo={onGo} find={find} onFind={setFind} />;
+  return <InSection what="pages" icon={BookOpen} items={items} pending={q.isLoading && !find} failed={q.isError} onRetry={() => void q.refetch()} empty="No pages yet." all={{ path: "/knowledge/pages", label: "All pages" }} at={at} onGo={onGo} find={find} onFind={setFind} />;
 }
 
 function AssetsHere({ at, onGo }: HereProps) {
   const [find, setFind] = useState("");
   const q = useViews();
   const items = (q.data ?? []).filter((v) => has(v.name, find)).map((v) => ({ path: `/views/${encodeURIComponent(v.id)}`, label: v.name }));
-  return <InSection what="views" icon={Boxes} group="Saved views" items={items} pending={q.isPending} failed={q.isError} onRetry={() => void q.refetch()} empty="Views you save will stand here." all={{ path: "/assets", label: "All assets" }} at={at} onGo={onGo} find={find} onFind={setFind} />;
+  return <InSection what="views" icon={Boxes} items={items} pending={q.isPending} failed={q.isError} onRetry={() => void q.refetch()} empty="No saved views yet. Set filters in Assets, then select “Save view”." all={{ path: "/assets", label: "All assets" }} at={at} onGo={onGo} find={find} onFind={setFind} />;
 }
 
-const HERE: Record<string, { button: string; Panel: React.ComponentType<HereProps> }> = {
-  "/projects": { button: "All projects", Panel: ProjectsHere },
-  "/knowledge": { button: "All pages", Panel: KnowledgeHere },
-  "/assets": { button: "Saved views", Panel: AssetsHere },
-  "/admin": { button: "All admin pages", Panel: AdminPanel },
+/** The panel of a section. Its title is also what the button says that opens it. */
+const HERE: Record<string, { title: string; Panel: React.ComponentType<HereProps> }> = {
+  "/projects": { title: "Your projects", Panel: ProjectsHere },
+  "/knowledge": { title: "Page topics", Panel: KnowledgeHere },
+  "/assets": { title: "Saved views", Panel: AssetsHere },
+  "/admin": { title: "Admin menu", Panel: AdminPanel },
 };
 
 /** What stands beside the bar in a section, if the section has something to list there. */

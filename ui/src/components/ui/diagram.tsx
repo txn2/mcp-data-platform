@@ -38,17 +38,17 @@ export interface DiagramProps extends DiagramLinks {
   onChoose?: (id: string | null) => void;
 }
 
-const WORDS: DiagramWords = { from: "Comes from", to: "Goes to", start: "Nothing comes before it.", end: "Nothing comes after it.", unit: "calls" };
+const WORDS: DiagramWords = { from: "Source", to: "Target", start: "No sources.", end: "No targets.", unit: "calls" };
 const count = (n: number, [one, several]: [string, string]) => `${n.toLocaleString("en-US")} ${n === 1 ? one : several}`;
 /** With fewer than this everything is in view, so there is nothing to look for. */
 const SEARCHED = 6;
 
 function Switch({ table, onChange }: { table: boolean; onChange: (table: boolean) => void }) {
   return (
-    <div role="group" aria-label="Shown as" className="flex shrink-0 overflow-hidden rounded-md border border-input">
+    <div role="group" aria-label="View" className="flex shrink-0 overflow-hidden rounded-md border border-input">
       {[false, true].map((t) => (
         <button key={String(t)} type="button" aria-pressed={table === t} className="h-control min-w-11 cursor-pointer border-l border-l-border bg-card px-2.5 outline-none first:border-l-0 hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-link" onClick={() => onChange(t)}>
-          {t ? "Table" : "Drawing"}
+          {t ? "Table" : "Diagram"}
         </button>
       ))}
     </div>
@@ -58,7 +58,7 @@ function Switch({ table, onChange }: { table: boolean; onChange: (table: boolean
 function Find({ title, state, table }: { title: string; state: DiagramState; table: boolean }) {
   const { query, found, match } = state;
   const said = () => {
-    if (found.length === 0) return "Nothing matches";
+    if (found.length === 0) return "No results";
     return table ? count(found.length, ["match", "matches"]) : `${match + 1} of ${found.length}`;
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -72,13 +72,13 @@ function Find({ title, state, table }: { title: string; state: DiagramState; tab
     <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-1.5 max-md:basis-full">
       <div className="relative min-w-0 flex-[0_1_17.5rem] max-md:flex-1">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <input type="search" data-spot="find" aria-label={`Find in ${title}`} placeholder="Find a name or a kind" className={cn(boxClass, "pl-8.5")} value={query} onChange={(e) => state.search(e.target.value)} onKeyDown={onKeyDown} />
+        <input type="search" data-spot="find" aria-label={`Search ${title}`} placeholder="Search" className={cn(boxClass, "pl-8.5")} value={query} onChange={(e) => state.search(e.target.value)} onKeyDown={onKeyDown} />
       </div>
       {query.trim() && <span role="status" className="shrink-0 text-xs text-muted-foreground">{said()}</span>}
       {query.trim() && !table && (
         <>
-          <IconButton label="The one before" disabled={found.length < 2} onClick={() => state.toMatch(-1)}><ChevronUp aria-hidden /></IconButton>
-          <IconButton label="The next one" disabled={found.length < 2} onClick={() => state.toMatch(1)}><ChevronDown aria-hidden /></IconButton>
+          <IconButton label="Previous result" disabled={found.length < 2} onClick={() => state.toMatch(-1)}><ChevronUp aria-hidden /></IconButton>
+          <IconButton label="Next result" disabled={found.length < 2} onClick={() => state.toMatch(1)}><ChevronDown aria-hidden /></IconButton>
         </>
       )}
     </div>
@@ -88,8 +88,8 @@ function Find({ title, state, table }: { title: string; state: DiagramState; tab
 /** What a diagram of one thing says, since there is no line to follow. */
 function alone(state: DiagramState, known: DiagramFacts) {
   const n = state.facts.nodes[0]!;
-  if (known.edges.some((e) => e.from === n.id || e.to === n.id)) return "What it is linked to is not drawn here. Press it to see that.";
-  return n.hidden ? "It is linked only to items that you cannot open." : "Nothing is linked to it.";
+  if (known.edges.some((e) => e.from === n.id || e.to === n.id)) return "Its links are not shown in the diagram. Select it to see them.";
+  return n.hidden ? "It is linked only to items you do not have access to." : "No links.";
 }
 
 const DATA_LINES = "A solid line shows data moving. A dashed line means one item starts another.";
@@ -103,11 +103,11 @@ function sayLines({ edges }: DiagramFacts, lines: string | undefined, unit: stri
 function sayLegend(state: DiagramState, { lines, known }: Pick<DiagramProps, "lines" | "known">, unit: string, phone: boolean) {
   const { nodes } = state.facts;
   const says = [
-    tooManyLines(state) && !state.chosen && "There are many links, so they show when you choose something.",
+    tooManyLines(state) && !state.chosen && "Links are shown when you select an item.",
     sayLines(state.facts, lines, unit),
-    nodes.some(failed) && "A red border means it failed.",
-    !state.allOpen && "A double border marks a group. Open it to see its items.",
-    nodes.some((n) => n.change?.mark === "gone") && "Struck through: it was removed.",
+    nodes.some(failed) && "A red border means that a step failed.",
+    !state.allOpen && "A double border marks a group. Expand it to see its items.",
+    nodes.some((n) => n.change?.mark === "gone") && "Strikethrough means that an item was removed.",
     nodes.length < 2 ? alone(state, known ?? state.facts) : "Select an item to see its links.",
     nodes.length > 1 && !phone && "Drag to move the diagram, or use the arrow keys.",
   ];
@@ -123,7 +123,7 @@ function Tools({ title, state, table }: { title: string; state: DiagramState; ta
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2">
       <Find title={title} state={state} table={table} />
-      {!table && state.folds.length > 0 && <Button variant="ghost" onClick={() => state.foldAll(!state.allOpen)}>{state.allOpen ? "Close all groups" : "Open all groups"}</Button>}
+      {!table && state.folds.length > 0 && <Button variant="ghost" onClick={() => state.foldAll(!state.allOpen)}>{state.allOpen ? "Collapse all groups" : "Expand all groups"}</Button>}
     </div>
   );
 }
@@ -216,5 +216,5 @@ export function Diagram(props: DiagramProps) {
 function Instead({ title, none, loading, failed: broken, onRetry }: DiagramProps) {
   if (loading) return <Loading label={`Loading ${title}`} />;
   if (!broken) return <p className="text-xs text-muted-foreground">{none}</p>;
-  return <Say error small icon={TriangleAlert} title="The diagram could not be loaded" actions={onRetry && <Button onClick={onRetry}>Try again</Button>}>The rest of the page is right.</Say>;
+  return <Say error small icon={TriangleAlert} title="The diagram could not be loaded" actions={onRetry && <Button onClick={onRetry}>Try again</Button>}>The rest of the page is not affected.</Say>;
 }

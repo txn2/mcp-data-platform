@@ -31,7 +31,7 @@ func (h *handler) uses(w http.ResponseWriter, r *http.Request) {
 		Kind: conn.Kind, Name: conn.Name, Default: conn.Default,
 	}, h.cfg.Author(r))
 	if err != nil {
-		listanswer.Failed(w, r, "what uses the connection", err)
+		listanswer.Failed(w, r, "where the connection is used", err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, found)

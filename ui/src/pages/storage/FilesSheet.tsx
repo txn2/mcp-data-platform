@@ -18,8 +18,8 @@ const SEARCH_FROM = 8;
 const KINDS: Record<StorageEntry["kind"], string> = { asset: "Asset", resource: "Resource", collection: "Collection", automation: "Automation", site: "Site", table: "Table", map: "Map" };
 /** What of an entry is gone, when it is not the entry itself. */
 function sayPart({ part, version }: StorageEntry): string {
-  if (part === "picture") return "only its preview picture is missing";
-  if (part === "copy") return "the copy that queries read is missing";
+  if (part === "picture") return "only its preview image is missing";
+  if (part === "copy") return "the copy used by queries is missing";
   return part === "version" ? `version ${version ?? ""} is missing`.replace("  ", " ") : "";
 }
 
@@ -44,8 +44,8 @@ function Unused({ file }: { file: StorageFile }) {
 }
 
 function sayWhat(of: FilesOf["of"], deletes: string) {
-  if (of === "missing") return "People see these entries, but opening one fails, because its file is gone. Upload the file again or delete the entry.";
-  return `No asset, resource or site has these files. ${deletes ? `The platform deletes them at the next count, when they are older than ${deletes}.` : "Nobody loses anything when they are deleted."}`;
+  if (of === "missing") return "These items are still listed, but they cannot be opened because their files are missing. Upload the file again or delete the item.";
+  return `These files do not belong to an asset, resource or site. ${deletes ? `They are deleted at the next count if they are older than ${deletes}.` : "They can be deleted safely."}`;
 }
 
 type List = ReturnType<typeof useStorageFiles>;
@@ -54,14 +54,14 @@ function Found({ list, title, searched, go }: { list: List; title: string; searc
   const first = list.data?.pages[0];
   if (list.isError) return <NotLoaded small what="The list" onRetry={() => void list.refetch()} />;
   if (!first) return <LoadingRows rows={6} />;
-  if (first.items.length === 0) return <p className="text-muted-foreground">{searched ? "Nothing matches." : "There are none any more."}</p>;
+  if (first.items.length === 0) return <p className="text-muted-foreground">{searched ? "No results." : "None."}</p>;
   return (
     <>
       <ul aria-label={title}>
         {list.data!.pages.flatMap((p) => p.items).map((f) => <li key={f.key} className="grid justify-items-start gap-0.5 border-b py-2 wrap-anywhere last:border-b-0">{f.entry ? <Entry entry={f.entry} go={go} /> : <Unused file={f} />}</li>)}
       </ul>
       {list.hasNextPage && <Button type="button" variant="outline" className="justify-self-start" busy={list.isFetchingNextPage && "Loading…"} onClick={() => void list.fetchNextPage()}>Show more</Button>}
-      {first.counted > first.all && <p className="text-muted-foreground">Only the first {sayCount(first.all)} of {sayCount(first.counted)} can be listed.</p>}
+      {first.counted > first.all && <p className="text-muted-foreground">The list shows only the first {sayCount(first.all)} of {sayCount(first.counted)}.</p>}
     </>
   );
 }
@@ -84,7 +84,7 @@ export function FilesSheet({ files, title, deletes, onClose, go }: Props) {
     <Sheet open kind="side" onClose={onClose} title={title} about={`${sayPurpose(files.purpose)}, ${files.bucket}`} footer={<Button type="button" onClick={onClose}>Close</Button>}>
       <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
         <p>{sayWhat(files.of, deletes)}</p>
-        {many && <SearchInput type="search" aria-label="Search this list" placeholder="Search this list" value={typed} onChange={(e) => setTyped(e.target.value)} />}
+        {many && <SearchInput type="search" aria-label="Search files" placeholder="Search files" value={typed} onChange={(e) => setTyped(e.target.value)} />}
         <Found list={list} title={title} searched={typed !== ""} go={go} />
       </div>
     </Sheet>

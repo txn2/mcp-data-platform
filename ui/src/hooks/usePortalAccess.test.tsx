@@ -51,9 +51,9 @@ describe("usePortalAccess", () => {
 describe("SectionHiddenNotice", () => {
   it("names the section the persona does not include", () => {
     render(<SectionHiddenNotice section="Automations" path="/automations" />);
-    expect(screen.getByText(/Your access does not include this section/)).toBeInTheDocument();
+    expect(screen.getByText(/This section is not included in your permissions/)).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "You do not have Automations" }),
+      screen.getByRole("heading", { name: "You do not have access to Automations" }),
     ).toBeInTheDocument();
   });
 });
@@ -77,7 +77,7 @@ describe("SectionGate", () => {
       </SectionGate>,
     );
     expect(screen.queryByText("the pages")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "You do not have Automations" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You do not have access to Automations" })).toBeInTheDocument();
   });
 
   it("leaves an administrator route and a route no area governs alone", () => {

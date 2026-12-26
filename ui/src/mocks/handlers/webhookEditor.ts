@@ -58,7 +58,7 @@ function looked({ source, username, password, imap }: MailboxInput): MailboxLook
   if (!password && saved && !saved.auth.secret_set) return { state: "waiting", message: "The password is not entered yet.", ...NO_LOOK };
   if (!password && !same) return { state: "enter_again", message: "Enter the password.", ...NO_LOOK };
   if (imap.host.includes("down")) return { state: "down", message: `dial tcp: lookup ${imap.host}: no such host`, ...NO_LOOK };
-  if (password?.includes("wrong")) return { state: "refused", message: "The mailbox did not accept the username or the password.", ...NO_LOOK };
+  if (password?.includes("wrong")) return { state: "refused", message: "The mail server rejected the username or password.", ...NO_LOOK };
   const name = imap.host === "imap.gmail.com" ? "mx.google.com" : "mx.example.com";
   return { state: "works", folders: FOLDERS.map(([folder, messages]) => ({ name: folder, messages })), more_folders: false, server_name: { name, in: 50, of: 50 }, server_name_certain: true };
 }

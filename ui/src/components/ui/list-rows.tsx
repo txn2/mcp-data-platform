@@ -9,6 +9,7 @@ import { ActionMenu, type Action } from "./action-menu";
 import { IconButton } from "./button";
 import type { FittedColumns, ListColumn } from "./list-columns";
 import { ListName, openHere, TwoLineName } from "./list-name";
+import { Skeleton } from "./skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 
 /** What every row has, whatever the list is of. */
@@ -92,7 +93,7 @@ function linkActions({ onPreview, onStar, starred, href }: ListRow): Action[] {
   return [
     ...(onPreview ? [{ id: "preview", label: "Preview", icon: Eye, onSelect: onPreview }] : []),
     ...(href ? [{ id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: () => void window.open(href, "_blank", "noopener") }] : []),
-    ...(onStar ? [{ id: "star", label: starred ? "Remove the star" : "Star", icon: Star, onSelect: onStar }] : []),
+    ...(onStar ? [{ id: "star", label: starred ? "Remove from favorites" : "Add to favorites", icon: Star, onSelect: onStar }] : []),
     ...(href ? [{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(href) }] : []),
   ];
 }
@@ -110,13 +111,13 @@ function PhoneName({ row: { href, onOpen }, className, children }: { row: ListRo
   return <a href={href} onClick={openHere(onOpen)} className={cn(className, "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring")}>{children}</a>;
 }
 
-const Starred = () => <><Star aria-hidden className="size-3.5 shrink-0 fill-current text-warn" /><span className="sr-only">Starred</span></>;
+const Starred = () => <><Star aria-hidden className="size-3.5 shrink-0 fill-current text-warn" /><span className="sr-only">Favorite</span></>;
 
 /** The star before a name: a button where it can be changed here. */
 function RowStar({ row: { name, starred, onStar }, className }: { row: ListRow; className?: string }) {
   if (!onStar) return starred ? <Starred /> : null;
   return (
-    <IconButton size="icon-sm" label={starred ? `Take the star off ${name}` : `Star ${name}, to find it again`} className={className} onClick={onStar}>
+    <IconButton size="icon-sm" label={starred ? `Remove ${name} from favorites` : `Add ${name} to favorites`} className={className} onClick={onStar}>
       <Star aria-hidden className={cn(starred ? "fill-current text-foreground" : "text-muted-foreground")} />
     </IconButton>
   );
@@ -235,8 +236,8 @@ export function PhoneRows<R>(props: RowsProps<R>) {
     <>
       {onPick && (
         <label className="flex min-h-11 cursor-pointer items-center border-b">
-          <Tick label={`Select these ${rows.length}`} checked={all} some={some} onPick={() => onPickAll?.()} className="size-11" />
-          <span aria-hidden>Select these {rows.length}</span>
+          <Tick label={`Select all ${rows.length} on this page`} checked={all} some={some} onPick={() => onPickAll?.()} className="size-11" />
+          <span aria-hidden>Select all {rows.length} on this page</span>
         </label>
       )}
       <ul>
@@ -306,3 +307,44 @@ export const sayOrder = <R,>(columns: ListColumn<R>[], nameLabel: string, sort: 
   const column = columns.find((c) => c.id === sort.key);
   return `${column?.label ?? nameLabel}: ${sayDirection(column?.order ?? "text", sort.dir).toLowerCase()}`;
 };
+
+const BARS = ["w-3/5", "w-2/5", "w-1/2", "w-2/3", "w-[45%]"] as const;
+const barOf = (row: number, column = 0) => BARS[(row * 2 + column) % BARS.length]!;
+const WAITING = Array.from({ length: 8 }, (_, i) => i);
+
+/** A list while its rows are read: the same headings, in the same places, as when they are here. */
+export function WaitingRows<R>({ fitted: { shown, widths }, nameLabel, as, ticks }: { fitted: FittedColumns<R>; nameLabel: string; as: "table" | "phone" | "pictures" | "drawing"; ticks: boolean }) {
+  if (as === "drawing") return <div className="h-96" />;
+  if (as === "pictures") {
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(11.875rem,1fr))] gap-3">
+        {WAITING.map((i) => <div key={i} className="overflow-hidden rounded-lg border bg-card"><div className="h-26 bg-muted" /><div className="grid h-12 content-center gap-2 px-2.5"><Skeleton className={cn("h-2.5", barOf(i))} /><Skeleton className="h-2 w-2/5" /></div></div>)}
+      </div>
+    );
+  }
+  if (as === "phone") {
+    return <>{WAITING.map((i) => <div key={i} className={cn("grid h-15.5 content-center gap-2 border-b pr-3.5 last:border-b-0", ticks ? "pl-11" : "pl-3.5")}><Skeleton className={cn("h-3", barOf(i))} /><Skeleton className={cn("h-2.5", barOf(i, 1))} /></div>)}</>;
+  }
+  return (
+    <Table scrolls={false} className="table-fixed">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          {ticks && <TableHead className="w-8.5 p-0" />}
+          <TableHead>{nameLabel}</TableHead>
+          {shown.map((c) => <TableHead key={c.id} style={{ width: widths[c.id] }} className={cn(c.number && "text-right")}>{c.label}</TableHead>)}
+          <TableHead className="w-11" />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {WAITING.map((i) => (
+          <TableRow key={i} className="h-11 hover:bg-transparent">
+            {ticks && <TableCell />}
+            <TableCell><Skeleton className={cn("h-2.5", barOf(i))} /></TableCell>
+            {shown.map((c, n) => <TableCell key={c.id}><Skeleton className={cn("h-2.5", c.number ? "ml-auto w-8" : barOf(i, n + 1))} /></TableCell>)}
+            <TableCell />
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

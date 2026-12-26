@@ -496,10 +496,14 @@ type scope struct {
 // the caller can bind them after the fixed query/vector parameters.
 func scopeFilters(s scope, startIdx int) (clause string, args []any) {
 	idx := startIdx
+	if s.createdBy != "" {
+		clause = fmt.Sprintf(" AND LOWER(%s) = LOWER($%d)", colCreatedBy, idx)
+		args = append(args, s.createdBy)
+		idx++
+	}
 	for _, f := range []struct {
 		col, val string
 	}{
-		{colCreatedBy, s.createdBy},
 		{colDimension, s.dimension},
 		{colPersona, s.persona},
 		{colStatus, s.status},
@@ -722,7 +726,7 @@ func (s *postgresStore) EntityLookup(ctx context.Context, urn, persona, createdB
 	if createdBy == "" {
 		qb = qb.Where(pushedTo(persona))
 	} else {
-		qb = qb.Where(sq.Eq{colCreatedBy: createdBy})
+		qb = qb.Where(WrittenBy(colCreatedBy, createdBy))
 		if persona != "" {
 			qb = qb.Where(sq.Eq{colPersona: persona})
 		}
@@ -869,10 +873,16 @@ func (s *postgresStore) Supersede(ctx context.Context, oldID, newID string) erro
 	return nil
 }
 
+// WrittenBy is the condition that a column of authors names the person at an
+// address, however it is written (#3617). Nobody has the empty address.
+func WrittenBy(column, email string) sq.Sqlizer {
+	return sq.Expr("(LOWER("+column+") = LOWER(?) AND "+column+" <> '')", email)
+}
+
 // applyFilter adds filter conditions to a SELECT builder.
 func applyFilter(qb sq.SelectBuilder, filter Filter) sq.SelectBuilder {
 	if filter.CreatedBy != "" {
-		qb = qb.Where(sq.Eq{colCreatedBy: filter.CreatedBy})
+		qb = qb.Where(WrittenBy(colCreatedBy, filter.CreatedBy))
 	}
 	if filter.Persona != "" {
 		qb = qb.Where(sq.Eq{colPersona: filter.Persona})

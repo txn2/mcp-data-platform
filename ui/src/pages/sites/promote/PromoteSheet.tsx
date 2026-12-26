@@ -22,18 +22,18 @@ export function WhoSees({ environment: e, facts }: { environment: SiteEnvironmen
 }
 
 function When({ environment: e, asks }: { environment: SiteEnvironment; asks: boolean }) {
-  if (statusOf(e) === "offline") return <>{e.name} is offline now, and stays offline until you bring it online.</>;
-  if (statusOf(e) === "redirect") return <>It redirects now, so visitors do not see the release yet.</>;
-  return asks ? <>They see the new release after it is approved and you promote it.</> : <>They see the new release at once.</>;
+  if (statusOf(e) === "offline") return <>{e.name} is offline and stays offline until you bring it online.</>;
+  if (statusOf(e) === "redirect") return <>It redirects visitors, so they do not see the release yet.</>;
+  return asks ? <>They will see the new release after it is approved and promoted.</> : <>They will see the new release immediately.</>;
 }
 
 /** What visitors see now, and what they will see. */
 export function BeforeAfter({ now, next }: { now: { src?: string; words: ReactNode }; next: { src?: string; words: ReactNode } }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-      <figure className="grid gap-1"><SitePicture src={now.src} alt="The start page now" /><figcaption className="text-muted-foreground">{now.words}</figcaption></figure>
+      <figure className="grid gap-1"><SitePicture src={now.src} alt="Current home page" /><figcaption className="text-muted-foreground">{now.words}</figcaption></figure>
       <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
-      <figure className="grid gap-1"><SitePicture src={next.src} alt="The start page afterwards" /><figcaption className="font-medium">{next.words}</figcaption></figure>
+      <figure className="grid gap-1"><SitePicture src={next.src} alt="New home page" /><figcaption className="font-medium">{next.words}</figcaption></figure>
     </div>
   );
 }
@@ -45,11 +45,11 @@ export function PromoteSheet({ site, facts, asked, onClose }: DialogProps) {
   return e && before ? <Promote site={site} facts={facts} e={e} before={before} made={asked.release} onClose={onClose} /> : null;
 }
 
-const ASK = { act: "Request approval", acting: "Sending the request…", fault: "The approval was not requested" };
+const ASK = { act: "Request approval", acting: "Sending the request…", fault: "The approval could not be requested" };
 
 function Approval({ environment: e, asks }: { environment: SiteEnvironment; asks: boolean }) {
-  if (!asks) return <Note tone="info" title={`Releases to ${e.name} need the approval of an administrator.`}>You are one, so this also records your approval.</Note>;
-  return <Note tone="info" title="An administrator has to approve this.">Until then, {e.name} {e.release ? `keeps release ${sayCount(e.release)}` : "stays empty"}.</Note>;
+  if (!asks) return <Note tone="info" title={`Releases to ${e.name} require approval from an administrator.`}>As an administrator, you approve the release when you promote it.</Note>;
+  return <Note tone="info" title="Approval required">Until then, {e.name} {e.release ? `keeps release ${sayCount(e.release)}` : "stays empty"}.</Note>;
 }
 
 function Promote({ site, facts, e, before, made, onClose }: { site: Site; facts?: SiteFacts; e: SiteEnvironment; before: SiteEnvironment; made?: number; onClose: () => void }) {
@@ -59,7 +59,7 @@ function Promote({ site, facts, e, before, made, onClose }: { site: Site; facts?
   const [release] = useState(made ?? before.release);
   const admin = useAuthStore((s) => s.user?.is_admin ?? false);
   const asks = e.requires_approval === true && !admin;
-  const words = asks ? ASK : { act: `Promote to ${e.name}`, acting: "Promoting…", fault: "The release was not promoted" };
+  const words = asks ? ASK : { act: `Promote to ${e.name}`, acting: "Promoting…", fault: "The release could not be promoted" };
   const promote = usePromote(site.name);
   const done = useSiteDone(site.name);
   const send = () =>
@@ -67,13 +67,13 @@ function Promote({ site, facts, e, before, made, onClose }: { site: Site; facts?
       onSuccess: (a) => {
         onClose();
         if (waits(a)) done("Approval requested");
-        else done(statusOf(e) === "online" ? `${e.name} has release ${sayCount(release)}` : `${e.name} has release ${sayCount(release)}, but it is not online`, a.undo);
+        else done(statusOf(e) === "online" ? `${e.name} now has release ${sayCount(release)}` : `${e.name} now has release ${sayCount(release)}, but is not online`, a.undo);
       },
     });
   return (
     <FormSheet
       title={`Promote release ${sayCount(release)} to ${e.name}?`}
-      about={e.release ? `${e.name} has release ${sayCount(e.release)} now` : `${e.name} has no release yet`}
+      about={e.release ? `${e.name} currently has release ${sayCount(e.release)}` : `${e.name} has no release yet`}
       {...words}
       dirty={reason !== ""}
       busy={promote.isPending}
@@ -85,11 +85,11 @@ function Promote({ site, facts, e, before, made, onClose }: { site: Site; facts?
       {e.requires_approval && <Approval environment={e} asks={asks} />}
       {e.release > 0
         ? <>
-          <BeforeAfter now={{ src: pictureOf(site.name, e.name, e.release), words: `Now, release ${sayCount(e.release)}` }} next={{ src: pictureOf(site.name, before.name, release), words: `Then, release ${sayCount(release)}` }} />
-          <ChangedFiles site={site.name} from={e.release} to={release} none="No file is different. Only the number of the release changes." failed="You can still promote." />
+          <BeforeAfter now={{ src: pictureOf(site.name, e.name, e.release), words: `Current: release ${sayCount(e.release)}` }} next={{ src: pictureOf(site.name, before.name, release), words: `New: release ${sayCount(release)}` }} />
+          <ChangedFiles site={site.name} from={e.release} to={release} none="No file changes." failed="You can still promote the release." />
         </>
-        : <><p>This is the first release in {e.name}.</p><SitePicture src={pictureOf(site.name, before.name, release)} alt="The start page visitors will see" className="max-w-80" /></>}
-      {asks && <TextAreaField label="Reason" max={2000} help="The administrator reads this before deciding." value={reason} onChange={setReason} />}
+        : <><p>This is the first release in {e.name}.</p><SitePicture src={pictureOf(site.name, before.name, release)} alt="New home page" className="max-w-80" /></>}
+      {asks && <TextAreaField label="Reason" max={2000} help="Shown to the administrator who reviews the request." value={reason} onChange={setReason} />}
     </FormSheet>
   );
 }

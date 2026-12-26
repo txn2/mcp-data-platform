@@ -34,9 +34,9 @@ export interface CatalogRow {
 }
 
 export interface PartVersion {
-  version: string;
-  changed_by: string;
-  changed_at: string;
+  version?: string;
+  changed_by?: string;
+  changed_at?: string;
 }
 
 /** Who wrote each part last. A part that nobody wrote is left out. */

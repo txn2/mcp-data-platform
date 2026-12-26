@@ -17,7 +17,7 @@ import { ALL, checkName, cleanName, draftsOf, NAME_MOST, readValue, VALUE_MOST, 
 const secretsFor = (app: string): PickSource => ({
   word: ["secret", "secrets"],
   placeholder: "Search secrets",
-  whenEmpty: "There is no secret you can use. An administrator can store one, or let you use one.",
+  whenEmpty: "There is no secret you can use. An administrator can add one or give you access to one.",
   search: async (text, signal) => {
     const { items, total } = await findUsableSecrets(app, text, signal);
     return { total, items: items.map((s) => ({ id: s.placeholder, name: s.name, icon: KeyRound, detail: saySecret(s) })) };
@@ -37,8 +37,8 @@ interface ValueProps {
 
 /** The text or the secret, once it is said which of them it is. */
 function ValueBody({ draft, onChange, secrets }: ValueProps) {
-  if (draft.kind === "text") return <TextAreaField label="Text" required missing="Type the text." rows={2} max={VALUE_MOST} value={draft.text} onChange={(text) => onChange({ ...draft, text })} />;
-  if (draft.kind === "secret") return <PickOneField label="Secret" required missing="Choose a secret." source={secrets} known={knownSecret(draft.secret)} value={draft.secret} onChange={(secret) => onChange({ ...draft, secret })} />;
+  if (draft.kind === "text") return <TextAreaField label="Text" required missing="Enter the text." rows={2} max={VALUE_MOST} value={draft.text} onChange={(text) => onChange({ ...draft, text })} />;
+  if (draft.kind === "secret") return <PickOneField label="Secret" required missing="Select a secret." source={secrets} known={knownSecret(draft.secret)} value={draft.secret} onChange={(secret) => onChange({ ...draft, secret })} />;
   return null;
 }
 
@@ -79,7 +79,7 @@ function useDrafted(app: string, environments: string[], variable: Variable | un
   return {
     name, setName, drafts, save, dirty, note: first.note,
     put: (environment: string) => (next: Draft) => setDrafts({ ...drafts, [environment]: next }),
-    reason: first.note ? "Choose first which values to keep." : Object.keys(values).length === 0 ? "Give it a value in at least one environment." : undefined,
+    reason: first.note ? "Select which values to keep first." : Object.keys(values).length === 0 ? "Give it a value in at least one environment." : undefined,
     send: () => (variable && !dirty ? onClose() : save.mutate({ name, values, old: variable && first.based }, { onSuccess: onClose, onError: caught })),
   };
 }
@@ -91,7 +91,7 @@ export function VariableSheet({ id, detail, variables, variable, onClose }: AppP
   const { name, setName, drafts, save, dirty, note, put, reason, send } = useDrafted(id, environments, variable, onClose);
   const secrets = useMemo(() => secretsFor(id), [id]);
   const common = drafts[ALL]!;
-  const taken = (v: string) => (variables.some((x) => x.name === v) ? `A variable called ${v} exists already.` : "");
+  const taken = (v: string) => (variables.some((x) => x.name === v) ? `A variable called ${v} already exists.` : "");
   return (
     <Sheet
       open
@@ -103,7 +103,7 @@ export function VariableSheet({ id, detail, variables, variable, onClose }: AppP
       failure={note ?? refusal("The variable was not saved.", save.error)}
       footer={<Buttons onClose={onClose} act={variable ? "Save" : "Add variable"} busy={save.isPending} reason={reason} />}
     >
-      {!variable && <TextField label="Name" required missing="Type a name." max={NAME_MOST} example="ORDER_LIMIT" value={name} onChange={(v) => setName(cleanName(v))} check={(v) => checkName(v) || taken(v)} help="Capital letters, numbers and _." />}
+      {!variable && <TextField label="Name" required missing="Enter a name." max={NAME_MOST} example="ORDER_LIMIT" value={name} onChange={(v) => setName(cleanName(v))} check={(v) => checkName(v) || taken(v)} help="Capital letters, numbers and _." />}
       <RadioField label={several ? "Value for all environments" : "Value"} value={common.kind} onChange={(kind) => put(ALL)({ ...common, kind })} options={several ? [...COMMON, NO_COMMON] : COMMON} />
       <ValueBody draft={common} onChange={put(ALL)} secrets={secrets} />
       {several && environments.map((e) => (

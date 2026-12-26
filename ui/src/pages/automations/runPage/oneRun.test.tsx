@@ -35,7 +35,7 @@ describe("a run that failed", () => {
   });
 
   it.each([
-    ["service", "A service did not answer."],
+    ["service", "A service did not respond."],
     ["memory", "It needed more memory than it may use."],
     ["refused", "It did not run: the owner has no access to the connection “finance”."],
   ])("gives the reason of %s in plain words", async (kind, reason) => {
@@ -46,11 +46,11 @@ describe("a run that failed", () => {
 
 describe("a run that did not do its work", () => {
   it.each([
-    ["skipped", "It did not run, because the run before it was still going."],
-    ["stopped", "stopped it. What it had already written stays."],
+    ["skipped", "It did not run, because the previous run was still active."],
+    ["stopped", "stopped it. Data that it had already written is kept."],
     ["declined", "It was declined. Nothing was sent."],
-    ["expired", "Nobody decided in time. Nothing was sent."],
-    ["withdrawn", "The request was taken back. Nothing was sent."],
+    ["expired", "No decision was made in time. Nothing was sent."],
+    ["withdrawn", "The request was withdrawn. Nothing was sent."],
     ["queued", "It has not started yet."],
     ["silent", "It has stopped answering."],
     ["stopping", "It is stopping."],
@@ -59,9 +59,9 @@ describe("a run that did not do its work", () => {
     expect(await happened()).toHaveTextContent(words);
   });
 
-  it("says when it is not there any more", async () => {
+  it("says when the item no longer exists", async () => {
     open("/automations/au-region/runs/long-gone");
-    expect(await screen.findByText("This run does not exist any more")).toBeInTheDocument();
+    expect(await screen.findByText("This run no longer exists")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "All runs" })[0]!);
     expect(here()).toBe("/automations/au-region/runs");
   });
@@ -83,7 +83,7 @@ it("stops a run that is going, after it was asked", async () => {
 it("shows neither values nor printed text to who may not see them", async () => {
   asAnalyst();
   open(at("ok"));
-  expect(await screen.findByText("You see how it went, but not what it was given, printed and wrote")).toBeInTheDocument();
+  expect(await screen.findByText("You can see the result of this run, but not its values, printed text and files")).toBeInTheDocument();
   expect(screen.queryByText("Values it was given")).not.toBeInTheDocument();
   expect(screen.queryByText("Printed text")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Run again…" })).not.toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("running again", () => {
     // The window shows that it loads first, and then is another one.
     expect(await screen.findByText(/These are the values of the run from/)).toBeInTheDocument();
     const sheet = await dialog("Run again");
-    expect(within(sheet).getByText(/It holds a secret, so it is not taken from the earlier run/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/This value is secret and is not copied from the earlier run/)).toBeInTheDocument();
     const field = await within(sheet).findByLabelText(/^Text for the first page/, { selector: "input" });
     expect(field).toHaveValue("");
     fireEvent.click(within(sheet).getByRole("button", { name: "Run now" }));

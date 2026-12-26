@@ -26,8 +26,8 @@ export interface TrashRow {
   file_kind?: string;
   size_bytes?: number;
   owner_email?: string;
-  /** "" for things deleted before this was kept. */
-  deleted_by: string;
+  /** Missing for things deleted before this was recorded. */
+  deleted_by?: string;
   deleted_at: string;
   purge_at: string;
   days_left: number;

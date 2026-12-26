@@ -44,4 +44,4 @@ const msgContentMissing = "This resource's stored file is missing. " +
 // to one it answered with "no such object". Carries no colon: writeError
 // truncates a 5xx body at the first one.
 const msgContentUnavailable = "Could not read this resource's stored file. " +
-	"The storage backend did not answer."
+	"The storage did not respond."

@@ -38,7 +38,7 @@ export interface RowProps {
   onNavigate: (path: string) => void;
 }
 
-const DID = { approved: "approved", denied: "declined", declined: "declined", withdrawn: "took it back", expired: "" } as const;
+const DID = { approved: "approved", denied: "declined", declined: "declined", withdrawn: "withdrew", expired: "" } as const;
 
 /** Who answered first, when that is why an answer was refused. */
 function firstOf(error: unknown, nameOf: RowProps["nameOf"]): (First & { newest?: string }) | null {
@@ -47,8 +47,8 @@ function firstOf(error: unknown, nameOf: RowProps["nameOf"]): (First & { newest?
   const before = answeredBefore(error) ?? accessAnsweredBefore(error);
   if (!before) return null;
   const did = DID[before.status as keyof typeof DID];
-  if (!did) return { text: "The time for this is over. Nobody answered it." };
-  if (did === "took it back") return { text: `It was taken back ${sayWhen(new Date(before.at))}.` };
+  if (!did) return { text: "This request has expired." };
+  if (did === "withdrew") return { text: `It was withdrawn ${sayWhen(new Date(before.at))}.` };
   return { text: `${nameOf(before.by)} ${did} this first, ${sayWhen(new Date(before.at))}.`, said: "note" in before ? before.note : undefined };
 }
 
@@ -68,7 +68,7 @@ export function useAnswer({ entry, nameOf, onDone }: Pick<RowProps, "entry" | "n
 
   const refused = (error: unknown, typed: boolean) => {
     const by = firstOf(error, nameOf);
-    if (!by) return setFailure(error instanceof Error ? error.message : "The connection dropped.");
+    if (!by) return setFailure(error instanceof Error ? error.message : "The connection was lost.");
     if (by.newest) setSeen({ of: shown, newest: by.newest });
     if (typed || by.newest) setFirst(by);
     else onDone({ text: by.text, other: true });

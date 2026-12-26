@@ -53,11 +53,11 @@ export function crumbsOf({ place, name, group }: Where, home: Home, hrefOf: (p: 
   return { above: all.slice(0, -1), here: all[all.length - 1]!.name };
 }
 
-const READS: Record<string, string> = { global: "Administrators add and change them.", persona: "You can read these files but not change them." };
+const READS: Record<string, string> = { global: "Managed by administrators.", persona: "You have read-only access." };
 
 /** What the reader may do here, where the library does not say it already. */
 function sayMay({ place: { library }, mayAdd, admin, libraries }: Where): string {
-  if (mayAdd) return library === "global" && !admin ? "You can add and change files in this folder." : "";
+  if (mayAdd) return library === "global" && !admin ? "You can add and edit files in this folder." : "";
   return (libraries && READS[library.split(":")[0]!]) ?? "";
 }
 
@@ -73,7 +73,7 @@ export function About({ where, folder }: { where: Where; folder?: FolderRow }) {
     <div className="grid gap-1">
       {purpose && <p className="whitespace-pre-line wrap-anywhere">{purpose}</p>}
       {opens && <p className="flex gap-1.5 text-muted-foreground"><Icon aria-hidden className="mt-0.5 size-3.5 shrink-0" />{opens}</p>}
-      {library === "shared" && <p className="text-muted-foreground">The person who shared a file can stop sharing it at any time. You get a message when something is shared with you.</p>}
+      {library === "shared" && <p className="text-muted-foreground">You are notified when a file is shared with you.</p>}
     </div>
   );
 }

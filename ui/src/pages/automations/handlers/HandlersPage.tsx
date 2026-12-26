@@ -8,7 +8,7 @@ import type { ListView } from "@/components/ui/list-views";
 import { EMPTY_LIST } from "@/lib/list";
 import { useListAddress } from "@/lib/useListAddress";
 import { sayCount } from "@/lib/values";
-import { SectionTabs } from "../parts/SectionTabs";
+import { AutomationsFrame } from "../parts/AutomationsFrame";
 import { Segments } from "../parts/Segments";
 import { useChosen } from "../parts/useChosen";
 import { useOnOff } from "../parts/useOnOff";
@@ -42,15 +42,14 @@ export function HandlersPage({ currentPath, onNavigate }: { currentPath: string;
   const count = (v: string) => (v === "all" ? data?.all : data?.filters.show?.find((s) => s.value === v)?.count) ?? 0;
   const empty = EMPTY[segment.now];
   return (
-    <>
+    <AutomationsFrame at="handlers" currentPath={currentPath} onNavigate={onNavigate}>
       <ListPage
         {...list}
         all={count(segment.now)}
-        title="Automations"
-        holds="Handlers"
+        title="Handlers"
+        within="bar"
         nouns={["handler", "handlers"]}
         icon={Zap}
-        intro="A handler starts an automation by itself: a schedule, a form, an event of another system or a call on a connection."
         state={segment.shown}
         onState={segment.onShown}
         startSort={{ key: "automation", dir: "asc" }}
@@ -62,12 +61,7 @@ export function HandlersPage({ currentPath, onNavigate }: { currentPath: string;
         searchLabel="Search handlers or automations"
         views={views}
         filters={filtersOf(list)}
-        parts={
-          <>
-            <SectionTabs at="handlers" currentPath={currentPath} onNavigate={onNavigate} />
-            {data && data.all > 0 && <div className="flex"><Segments now={segment.now} onShow={segment.onShow} options={[["all", `All ${sayCount(count("all"))}`], ["attention", `Need attention ${sayCount(count("attention"))}`], ["off", `Off ${sayCount(count("off"))}`]]} /></div>}
-          </>
-        }
+        parts={data && data.all > 0 && <Segments now={segment.now} onShow={segment.onShow} options={[["all", `All ${sayCount(count("all"))}`], ["attention", `Need attention ${sayCount(count("attention"))}`], ["off", `Off ${sayCount(count("off"))}`]]} />}
         selection={{
           ...chose,
           actions: [[
@@ -79,6 +73,6 @@ export function HandlersPage({ currentPath, onNavigate }: { currentPath: string;
         empty={<>{empty.text}<span className="mt-2 block"><Button type="button" variant="link" className="px-0" onClick={() => (segment.now === "all" ? onNavigate(ADMIN) : segment.onShow("all"))}>{segment.now === "all" ? "Go to Automations" : "Show all handlers"}</Button></span></>}
       />
       {question}
-    </>
+    </AutomationsFrame>
   );
 }

@@ -14,7 +14,7 @@ the deployment has whichever half owns it.
 ![Admin Connections: every connection of the deployment, with its state](../images/screenshots/light/admin-admin-connections-light.webp#only-light)![Admin Connections: every connection of the deployment, with its state](../images/screenshots/dark/admin-admin-connections-dark.webp#only-dark)
 
 A connection this file declares cannot be changed or deleted there: its page
-says that the file declares it. **Add a connection** creates one in the
+says that the file declares it. **Add connection** creates one in the
 database instead, with a form for each kind, so a deployment can add one without a config-file change and a restart. It offers
 the kinds that support several instances (`pkg/admin/connection_handler.go`,
 `knownConnectionKinds`). Every connection is scanned into the platform's own

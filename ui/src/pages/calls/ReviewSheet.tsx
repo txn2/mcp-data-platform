@@ -13,7 +13,7 @@ import { publishedText } from "./page/requestText";
 import { listedOn, nameOf, whatRan } from "./words";
 
 const NOTE_MAX = 1000;
-const DONE: Record<ReviewAct, string> = { promote: "Published", reject: "Declined", unpublish: "It is not published any more", "put-back": "It waits for review again" };
+const DONE: Record<ReviewAct, string> = { promote: "Published", reject: "Declined", unpublish: "No longer published", "put-back": "Returned to the review list" };
 const BACK: Partial<Record<ReviewAct, ReviewAct>> = { promote: "unpublish", reject: "put-back" };
 
 /** The four things that can be done about publishing a call. Publishing and declining can be taken back from the message about them. */
@@ -22,7 +22,7 @@ export function useReview(all: boolean) {
   const run = async (id: string, act: ReviewAct, given?: ReviewGiven) => {
     await review.mutateAsync({ id, act, given });
     const back = BACK[act];
-    const refused = (e: Error) => toast({ text: `It was not taken back. ${e.message}` });
+    const refused = (e: Error) => toast({ text: `The call could not be unpublished. ${e.message}` });
     toast({ text: DONE[act], undo: back && (() => review.mutate({ id, act: back }, { onSuccess: () => toast({ text: DONE[back] }), onError: refused })) });
   };
   return { run, busy: review.isPending };
@@ -85,14 +85,14 @@ function useSent({ all, call }: Props) {
 }
 
 function Sent({ text, waits, failed, onRetry, out, setOut }: ReturnType<typeof useSent>) {
-  if (waits) return <Loading label="Loading what was sent"><LoadingRows rows={2} /></Loading>;
-  if (failed) return <NotLoaded what="What was sent with it" still="If you publish it now, that is left out." onRetry={onRetry} />;
+  if (waits) return <Loading label="Loading the request values"><LoadingRows rows={2} /></Loading>;
+  if (failed) return <NotLoaded what="The request values" still="If you publish now, the values are left out." onRetry={onRetry} />;
   if (!text) return null;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-      <p>{out ? "These values are left out." : "Colleagues who can use this API see these values."}</p>
-      <Shown label="What was sent" text={text} />
-      <CheckField label="Leave these values out" help="Then only the name, the reason, the method and the operation are listed." value={out} onChange={setOut} />
+      <p>{out ? "These values are not published." : "Everyone who can use this API will see these values."}</p>
+      <Shown label="Request values" text={text} />
+      <CheckField label="Do not publish these values" help="Only the name, the reason, the method and the operation are published." value={out} onChange={setOut} />
     </div>
   );
 }
@@ -103,18 +103,18 @@ function Publish(props: Props) {
   const { go, busy, failure } = useDoing(props, "promote");
   return (
     <Sheet
-      open kind="small" title="Publish this for everyone?" about={nameOf(call)} dirty={false} startAt="title" busy={busy} onClose={onClose} onSubmit={() => void go(sent.given)}
-      failure={NOT("It was not published.", failure)}
-      footer={<><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Not now</Button></DialogClose><Button type="submit" disabled={sent.waits} busy={busy && "Publishing…"}>Publish</Button></>}
+      open kind="small" title="Publish this call?" about={nameOf(call)} dirty={false} startAt="title" busy={busy} onClose={onClose} onSubmit={() => void go(sent.given)}
+      failure={NOT("The call could not be published.", failure)}
+      footer={<><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose><Button type="submit" disabled={sent.waits} busy={busy && "Publishing…"}>Publish</Button></>}
     >
-      <Shown label="What ran" text={whatRan(call)} />
+      <Shown label="Query or request" text={whatRan(call)} />
       <Sent {...sent} />
-      <p>It is listed {listedOn(call)}, with its reason, for people and assistants to use again. Results are not published. You can take it back at any time.</p>
+      <p>The call and its reason are listed {listedOn(call)}, so that people and assistants can reuse it. Results are not published. You can unpublish it at any time.</p>
     </Sheet>
   );
 }
 
-const KEPT = { title: "Close without declining?", text: "What you wrote stays here until you leave the page.", leave: "Close", stay: "Keep writing" };
+const KEPT = { title: "Close without declining?", text: "Your text is kept until you leave the page.", leave: "Close", stay: "Keep writing" };
 
 function Decline(props: Props) {
   const { call, note, onNote, onClose } = props;
@@ -122,11 +122,11 @@ function Decline(props: Props) {
   return (
     <Sheet
       open kind="small" title="Decline this call?" about={nameOf(call)} dirty={note.trim() !== ""} question={KEPT} busy={busy} onClose={onClose} onSubmit={() => void go({ note: note.trim() })}
-      failure={NOT("It was not declined.", failure)}
+      failure={NOT("The call could not be declined.", failure)}
       footer={<><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose><Button type="submit" busy={busy && "Declining…"}>Decline</Button></>}
     >
-      <p>It leaves the list of calls that wait for review. It is not deleted, and you can put it back at any time.</p>
-      <TextAreaField label="Why not?" rows={3} max={NOTE_MAX} value={note} onChange={onNote} help="It stands on the page of the call." />
+      <p>The call is removed from the review list. It is not deleted, and you can return it to the list at any time.</p>
+      <TextAreaField label="Reason" rows={3} max={NOTE_MAX} value={note} onChange={onNote} help="Shown on the page of the call." />
     </Sheet>
   );
 }
@@ -135,8 +135,8 @@ function TakeBack(props: Props) {
   const { go, busy, failure } = useDoing(props, "unpublish");
   return (
     <ConfirmDialog
-      open title="Take it back?" confirmLabel="Take it back" busyLabel="Taking it back…" cancelLabel="Leave it published" loading={busy} onOpenChange={(open) => !open && props.onClose()} onConfirm={() => go()}
-      description="Other people will no longer find this call. What was already made from it does not change." error={failure && `It is still published. ${failure}`}
+      open title="Unpublish this call?" confirmLabel="Unpublish" busyLabel="Unpublishing…" cancelLabel="Cancel" loading={busy} onOpenChange={(open) => !open && props.onClose()} onConfirm={() => go()}
+      description="Other people can no longer find this call. Items that were created from it are not affected." error={failure && `The call is still published. ${failure}`}
     />
   );
 }

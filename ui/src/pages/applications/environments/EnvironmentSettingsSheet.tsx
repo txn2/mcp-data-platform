@@ -20,7 +20,7 @@ const sayWho = (e: Environment) => (e.who_may_release === "people" ? "People onl
 function Stops({ detail, environment }: Pick<AppPage, "detail"> & { environment: string }) {
   const names = (detail.script_parts ?? []).filter((s) => !s.pinned[environment]).map((s) => s.name);
   if (names.length === 0) return null;
-  return <Note tone="warn" title={`${plural(names.length, "automation")} ${names.length === 1 ? "stops" : "stop"} in ${environment} until a release with ${names.length === 1 ? "it" : "them"} is there:`}>{names.join(", ")}</Note>;
+  return <Note tone="warn" title={`${plural(names.length, "automation")} ${names.length === 1 ? "stops" : "stop"} in ${environment} until ${names.length === 1 ? "it is" : "they are"} in a release:`}>{names.join(", ")}</Note>;
 }
 
 /** Who releases into an environment, and what runs in it (#3370). */
@@ -34,7 +34,7 @@ export function EnvironmentSettingsSheet({ detail, id, environment, onClose }: A
     read: () => readApplication(id).then((a) => of(a.environments)),
     differ: (was, theirs) => [
       ...(was.who_may_release === theirs.who_may_release ? [] : [{ label: "Who can release here", theirs: sayWho(theirs) }]),
-      ...(was.released_only === theirs.released_only ? [] : [{ label: "Automations that are in no release yet", theirs: theirs.released_only ? "They do not run" : "They run" }]),
+      ...(was.released_only === theirs.released_only ? [] : [{ label: "Automations without a release", theirs: theirs.released_only ? "They do not run" : "They run" }]),
     ],
     onTheirs: (theirs) => { setWho(theirs.who_may_release); setOnly(theirs.released_only); },
   });
@@ -53,11 +53,11 @@ export function EnvironmentSettingsSheet({ detail, id, environment, onClose }: A
       busy={edit.isPending}
       onSubmit={save}
       failure={first.note ?? refusal("The settings were not saved.", edit.error)}
-      footer={<Buttons onClose={onClose} act="Save" busy={edit.isPending} reason={first.note ? "Choose first which values to keep." : undefined} />}
+      footer={<Buttons onClose={onClose} act="Save" busy={edit.isPending} reason={first.note ? "Select which values to keep first." : undefined} />}
     >
       <WhoField value={who} onChange={setWho} />
       <RadioField
-        label="Automations that are in no release yet"
+        label="Automations without a release"
         value={only ? "no" : "yes"}
         onChange={(v) => setOnly(v === "no")}
         options={[

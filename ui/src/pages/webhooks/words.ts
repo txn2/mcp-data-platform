@@ -9,27 +9,27 @@ import { plural } from "@/lib/values";
 // What the pages of the webhook sources call things (#3490).
 
 export const PAGE = "/admin/webhooks";
-export const NOT_HERE = "They need a database, a storage for Resources, and a Trino connection to make their tables with. One of these is missing, so there are no sources and none can be made. Whoever runs the server can add it.";
+export const NOT_HERE = "Webhooks need a database, file storage for Resources and a Trino connection to create tables. At least one of these is not configured. Ask the server administrator to add it.";
 export const sourceAt = (name: string, part?: string): string => `${PAGE}/${encodeURIComponent(name)}${part ? `/${part}` : ""}`;
 
 /** Its table among the scratch tables. */
 export const tableAt = (table: string): string => `/scratch-tables?q=${encodeURIComponent(table)}`;
 
 export const KINDS: Record<SourceKind, { label: string; help: string; icon: LucideIcon; /** What is sent, for one and for several. */ unit: [string, string] }> = {
-  http: { label: "Posted requests", help: "Another system sends its events to an address of this portal", icon: Webhook, unit: ["request", "requests"] },
-  imap: { label: "Mailbox", help: "The portal reads a mailbox. Each message is an event", icon: Mail, unit: ["message", "messages"] },
-  postgres: { label: "Application database", help: "The portal reads a table or the notifications of a database", icon: Database, unit: ["row", "rows"] },
-  form: { label: "Form", help: "Each time a form is sent", icon: ClipboardList, unit: ["answer", "answers"] },
+  http: { label: "HTTP requests", help: "Another system sends events to a URL of this portal", icon: Webhook, unit: ["request", "requests"] },
+  imap: { label: "Mailbox", help: "The portal checks a mailbox. Each message is an event", icon: Mail, unit: ["message", "messages"] },
+  postgres: { label: "Application database", help: "The portal reads events from a table or from database notifications", icon: Database, unit: ["row", "rows"] },
+  form: { label: "Form", help: "Each form submission is an event", icon: ClipboardList, unit: ["answer", "answers"] },
 };
 
 const isKind = (kind: string): kind is SourceKind => Object.keys(KINDS).includes(kind);
 export const kindLabel = (kind: string): string => (isKind(kind) ? KINDS[kind].label : kind);
 
 export const STATES: Record<SourceState, { word: string; tone: Tone; help: string }> = {
-  receiving: { word: "Receiving", tone: "ok", help: "An event in the last 24 hours, and everything is packed" },
-  silent: { word: "Silent", tone: "wait", help: "No event in the last 24 hours" },
-  failing: { word: "Failing", tone: "bad", help: "It cannot be read, or events could not be packed into a file" },
-  off: { word: "Turned off", tone: "off", help: "Nothing is accepted" },
+  receiving: { word: "Active", tone: "ok", help: "Received an event in the last 24 hours, and all files were created" },
+  silent: { word: "Inactive", tone: "wait", help: "No event in the last 24 hours" },
+  failing: { word: "Failing", tone: "bad", help: "The source cannot be read, or files could not be created" },
+  off: { word: "Turned off", tone: "off", help: "No events are accepted" },
 };
 
 export const stateLabel = (state: string): string => (state in STATES ? STATES[state as SourceState].word : state);
@@ -49,22 +49,22 @@ interface OutcomeWords {
 
 /** Why something was not accepted, and what to do about it. */
 export const OUTCOMES: Record<Outcome, OutcomeWords> = {
-  unauthorized: { title: "Wrong secret or signature", answer: "401", what: "The request did not prove that it comes from the sender.", todo: "Compare the secret of the source with the one that the sender uses, and enter the same one in both places." },
-  too_large: { title: "Too large", answer: "413", what: "It is larger than this source accepts.", todo: "Raise the limit in the settings of the source, or let the sender send less at once. If one request holds very many events, raise the number of events that may wait." },
-  rate_limited: { title: "Too many in a minute", answer: "429", what: "The source accepts only so many requests in a minute. The sender was told when to try again.", todo: "If this many are normal, raise the limit in the settings of the source." },
-  buffer_full: { title: "Too many events are waiting", answer: "503", what: "The source had no room for more events in memory. The sender was told when to try again.", todo: "If this happens often, raise the limit in the settings of the source.", ours: true },
-  spool_full: { title: "No room on the server", answer: "503", what: "The space for events that wait to be saved was used up, or the oldest of them had waited for too long.", todo: "Look at Servers on the page Webhooks: the events there are not saved fast enough.", ours: true },
-  write_failed: { title: "Could not be saved", answer: "503", what: "The portal could not save the events. The sender was told to try again.", todo: "Look at Servers on the page Webhooks. If a server was restarting, nothing has to be done.", ours: true },
-  sender_gone: { title: "The sender did not wait", answer: "No answer", what: "The sender closed the connection before it got the answer. Its events may be saved all the same.", todo: "Let the sender wait longer for the answer." },
-  invalid_body: { title: "Not valid JSON", answer: "400", what: "The content could not be read as JSON.", todo: "Look at what the sender sends. A source accepts only JSON." },
-  unreadable: { title: "A message could not be read", answer: "No answer", what: "The message is damaged. It stays in the mailbox, and the portal does not try it again.", todo: "Open the message in the mailbox. The folder and the number of the message are below. If you need it here, ask the sender for a new one." },
+  unauthorized: { title: "Wrong secret or signature", answer: "401", what: "The request could not be verified.", todo: "Compare the secret of the source with the secret at the sender. Both must be the same." },
+  too_large: { title: "Too large", answer: "413", what: "The request is larger than this source allows.", todo: "Raise the limit in the settings of the source, or make the sender send smaller requests. If one request contains many events, raise the maximum number of waiting events." },
+  rate_limited: { title: "Rate limit exceeded", answer: "429", what: "The source received more requests per minute than allowed. The response tells the sender when to try again.", todo: "If this volume is normal, raise the limit in the settings of the source." },
+  buffer_full: { title: "Too many events are waiting", answer: "503", what: "The source reached its maximum number of waiting events. The response tells the sender when to try again.", todo: "If this happens often, raise the limit in the settings of the source.", ours: true },
+  spool_full: { title: "No space on the server", answer: "503", what: "The space for waiting events was full, or the oldest event had waited too long.", todo: "Open Webhooks > Servers. The events are not being saved fast enough.", ours: true },
+  write_failed: { title: "Could not be saved", answer: "503", what: "The portal could not save the events. The response asked the sender to try again.", todo: "Open Webhooks > Servers. If a server was restarting, no action is needed.", ours: true },
+  sender_gone: { title: "Sender disconnected", answer: "No response", what: "The sender closed the connection before it received the response. Its events may have been saved.", todo: "Increase the timeout at the sender." },
+  invalid_body: { title: "Not valid JSON", answer: "400", what: "The content is not valid JSON.", todo: "Check the content that the sender sends. A source accepts only JSON." },
+  unreadable: { title: "A message could not be read", answer: "No response", what: "The message is damaged. It stays in the mailbox and is not processed again.", todo: "Open the message in the mailbox. Its folder and number are shown below. If you need its content here, ask the sender to send it again." },
 };
 
 const isOutcome = (outcome: string): outcome is Outcome => Object.keys(OUTCOMES).includes(outcome);
 /** Another version of the server can name one that this page does not know. */
-const OTHER: OutcomeWords = { title: "Refused", answer: "Not known", what: "The source did not accept it.", todo: "Read what the server noted below." };
-const TOO_LARGE_ROW: OutcomeWords = { title: "Too large", answer: "None", what: "The row is larger than this source accepts. It was removed from the table, and it is not saved.", todo: "Raise the limit in the settings of the source. The application has to write this event again." };
-const TOO_LARGE_NOTIFICATION: OutcomeWords = { ...TOO_LARGE_ROW, what: "The notification is larger than this source accepts. It is lost: the database does not keep notifications.", todo: "Raise the limit in the settings of the source. The application has to send this event again." };
+const OTHER: OutcomeWords = { title: "Rejected", answer: "Unknown", what: "The source rejected the event.", todo: "See the server message below." };
+const TOO_LARGE_ROW: OutcomeWords = { title: "Too large", answer: "None", what: "The row is larger than this source allows. It was deleted from the table and was not saved.", todo: "Raise the limit in the settings of the source. The application must then write this event again." };
+const TOO_LARGE_NOTIFICATION: OutcomeWords = { ...TOO_LARGE_ROW, what: "The notification is larger than this source allows. It is lost, because the database does not store notifications.", todo: "Raise the limit in the settings of the source. The application must then send this event again." };
 
 export const outcomeTitle = (outcome: string): string => (isOutcome(outcome) ? OUTCOMES[outcome].title : OTHER.title);
 export const isOurs = (outcome: string): boolean => isOutcome(outcome) && OUTCOMES[outcome].ours === true;
@@ -87,16 +87,16 @@ export const since = (at: string, now = Date.now()): string => sayGap(now - Date
 export const sayMinutes = (minutes: number): string => sayQuantity(minutes * 60, DURATION);
 export const sayAnswered = (ms: number): string => formatTook(ms);
 
-const packed = (n = 0) => `${plural(n, "file")} not made yet`;
+const packed = (n = 0) => `${plural(n, "file")} not created yet`;
 
 /** Why it is in this state, in a few words. */
 export function whyOf({ state, problem, last_event_at: last, waits_for: waits }: Pick<ListedSource, "state" | "problem" | "last_event_at" | "waits_for">): string {
-  if (state === "off") return waits ? "Waits for its password" : "";
-  const said: Partial<Record<SourceProblem["kind"], string>> = { cannot_read: "It cannot be read", files_not_made: packed(problem?.count), all_refused: "Everything is refused" };
+  if (state === "off") return waits ? "Password needed" : "";
+  const said: Partial<Record<SourceProblem["kind"], string>> = { cannot_read: "Cannot be read", files_not_made: packed(problem?.count), all_refused: "All requests rejected" };
   const named = problem && said[problem.kind];
   if (named) return named;
   if (state !== "silent") return "";
-  return last ? `No event for ${since(last)}` : "Never received an event";
+  return last ? `No events for ${since(last)}` : "No events received";
 }
 
 /** What it takes its events from: "Mailbox invoices@example.com". */
@@ -110,10 +110,10 @@ export const addressOf = (name: string): string => `${window.location.origin}/ho
 
 /** What happens while a source is off. */
 export function whileOff({ kind, what }: Pick<ListedSource, "kind" | "what">): string {
-  if (kind === "http") return "Requests to its address are answered with 404, as if there were no source. An event that is sent meanwhile is lost, unless the sender sends it again later.";
-  if (kind === "form") return "The form can no longer be sent, because its answers cannot be kept.";
-  if (kind === "imap") return "The portal no longer reads the mailbox. The messages stay there.";
-  return isOutbox(what) ? "The portal no longer reads the database. New rows wait in the table until you turn it on again." : "The portal no longer reads the database. Notifications that are sent meanwhile are lost.";
+  if (kind === "http") return "Requests to its URL are answered with status 404. Events sent while the source is off are lost, unless the sender sends them again.";
+  if (kind === "form") return "The form cannot be submitted, because its answers cannot be saved.";
+  if (kind === "imap") return "The portal stops checking the mailbox. The messages stay in the mailbox.";
+  return isOutbox(what) ? "The portal stops reading the database. New rows stay in the table until you turn the source on again." : "The portal stops reading the database. Notifications sent while the source is off are lost.";
 }
 
 /** A table is written with its schema. The channels of notifications have no dot. */

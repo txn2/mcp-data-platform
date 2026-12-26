@@ -21,7 +21,7 @@ function useTaken(name: string, automation: string, was: string | undefined): st
   const asked = useDebounced(name, 250);
   const { data } = useNameCheck("/endpoints/name-available", { name: asked, automation }, asked !== "" && asked !== was);
   if (asked !== name || name === was || data?.available !== false) return "";
-  return data.reason ?? "Another endpoint has this address. Choose another name.";
+  return data.reason ?? "Another endpoint has this address. Enter another name.";
 }
 
 /** The last part of the address. */
@@ -30,7 +30,7 @@ export function AddressField({ value, onChange, automation, was, suggested, pref
   const taken = useTaken(name, automation, was);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <TextField label="Address" required prefix={prefix} max={63} missing="Type the last part of the address." help="Small letters, numbers, - and _." value={value} onChange={onChange} check={() => (name ? "" : "Use at least one letter or number.")} error={taken || error} />
+      <TextField label="Address" required prefix={prefix} max={63} missing="Enter the last part of the address." help="Small letters, numbers, - and _." value={value} onChange={onChange} check={() => (name ? "" : "Use at least one letter or number.")} error={taken || error} />
       {name && name !== value && <p className="text-xs text-muted-foreground">It becomes <span className="font-mono wrap-anywhere">{name}</span>.</p>}
       {!value.trim() && suggested && <div><Button type="button" variant="link" wrap className="px-0" onClick={() => onChange(suggested)}>Use {suggested}</Button></div>}
     </div>
@@ -50,7 +50,7 @@ const answering: PickSource = {
 };
 
 export function AnsweringField({ value, onChange }: { value: PickItem | null; onChange: (item: PickItem | null) => void }) {
-  return <PickOneField label="Automation" required missing="Choose an automation." help="Its code must contain an answer to requests. An assistant can add one." source={answering} value={value?.id ?? null} known={value ? [value] : undefined} onChange={(_, item) => onChange(item)} />;
+  return <PickOneField label="Automation" required missing="Select an automation." help="Its code must contain an answer to requests. An assistant can add one." source={answering} value={value?.id ?? null} known={value ? [value] : undefined} onChange={(_, item) => onChange(item)} />;
 }
 
 const ALL: PickItem = { id: EVERYONE, name: "Everyone who is signed in, and all API keys", group: "All", icon: Users };
@@ -59,7 +59,7 @@ const ALL: PickItem = { id: EVERYONE, name: "Everyone who is signed in, and all 
 const known = (caller: string): PickItem => {
   if (caller === EVERYONE) return ALL;
   const [kind, ...name] = caller.split(":");
-  return { id: caller, name: name.join(":"), icon: kind === "persona" ? Users : KeyRound, ...(kind === "deleted_key" && { trouble: "was deleted and lets nobody in" }) };
+  return { id: caller, name: name.join(":"), icon: kind === "persona" ? Users : KeyRound, ...(kind === "deleted_key" && { trouble: "was deleted and no longer works" }) };
 };
 
 export function CallersField({ automation, value, onChange, help, all }: { automation: string; value: string[]; onChange: (v: string[]) => void; help?: string; /** Whether everyone is one of the choices. */ all?: boolean }) {
@@ -98,6 +98,6 @@ export function BotCheckField({ value, onChange }: { value: string; onChange: (v
   const { data } = useBotChecks();
   const checks = data?.checks.filter((c) => c.usable || c.name === value) ?? [];
   const options = checks.map((c) => ({ value: c.name, label: PROVIDER[c.provider] ? `${c.name}: ${PROVIDER[c.provider]}` : c.name }));
-  return <ListField label="Bot check" required help={data && checks.length === 0 ? "No bot check is set up. Add one in Settings, Bot checks." : "An administrator sets them up in Settings, Bot checks."} value={value || null} onChange={onChange} options={value && !checks.some((c) => c.name === value) ? [{ value, label: value }, ...options] : options} />;
+  return <ListField label="Bot check" required help={data && checks.length === 0 ? "No bot check is set up. Add one in Settings, Bot protection." : "An administrator sets them up in Settings, Bot protection."} value={value || null} onChange={onChange} options={value && !checks.some((c) => c.name === value) ? [{ value, label: value }, ...options] : options} />;
 }
 

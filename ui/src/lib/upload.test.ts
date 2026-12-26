@@ -17,7 +17,7 @@ const say = (f: UploadFile | undefined) => sayFile(f!, { versions: true }).text;
 
 describe("what may be added", () => {
   it("is said before a file is chosen", () => {
-    expect(sayRules(RULES)).toBe("Up to 5,000 files, each at most 1 GB.");
+    expect(sayRules(RULES)).toBe("Up to 5,000 files, up to 1 GB each.");
     expect(sayRules({ maxSize: 1024, maxCount: 1, endingsSay: "a .pem or .crt file" })).toBe("A .pem or .crt file. At most 1 KB.");
   });
 
@@ -43,7 +43,7 @@ describe("a name that is taken", () => {
   it("becomes the new version until a person chooses", () => {
     const [f] = add([["Photo.jpg", 9]]).files;
     expect(f).toMatchObject({ clash: true, twice: false, take: "new", as: "photo.jpg" });
-    expect(say(f)).toBe("9 B. photo.jpg is there already");
+    expect(say(f)).toBe("9 B. photo.jpg already exists");
   });
 
   it("gets the first free number when both are kept", () => {
@@ -51,20 +51,20 @@ describe("a name that is taken", () => {
     const { files } = add([["photo.jpg", 9]], rules);
     const [f] = settle([{ ...files[0]!, take: "both", chosen: true }], rules);
     expect(f!.as).toBe("photo-3.jpg");
-    expect(say(f)).toBe("9 B. Will be called photo-3.jpg");
+    expect(say(f)).toBe("9 B. Will be named photo-3.jpg");
   });
 
   it("numbers a second one on the list, and never makes it a version of the first", () => {
     const { files } = add([["a.jpg", 1], ["A.jpg", 2]], { ...RULES, there: [] });
     expect(files.map((f) => [f.as, f.twice])).toEqual([["a.jpg", false], ["a-2.jpg", true]]);
-    expect(say(files[1])).toBe("2 B. This name is on the list twice. Will be called a-2.jpg");
+    expect(say(files[1])).toBe("2 B. This name is on the list twice. Will be named a-2.jpg");
   });
 
   it("leaves a second one out where both cannot be kept", () => {
     const { files } = add([["a.jpg", 1], ["a.jpg", 2]], { ...RULES, there: [], taken: ["new", "skip"] });
     expect(files[1]).toMatchObject({ take: "skip" });
     expect(files.filter(willGo)).toHaveLength(1);
-    expect(say(files[1])).toBe("2 B. Left out, it is on this list twice");
+    expect(say(files[1])).toBe("2 B. Skipped, because it is on the list twice");
   });
 
   it("is free again when the one before it is left out", () => {
@@ -83,7 +83,7 @@ describe("a name that is taken", () => {
 
 describe("what is said", () => {
   it("names a tidied name before it is uploaded", () => {
-    expect(say(add([["Shop List.csv", 0]]).files[0])).toBe("Empty, 0 bytes. Will be called shop-list.csv");
+    expect(say(add([["Shop List.csv", 0]]).files[0])).toBe("Empty, 0 bytes. Will be named shop-list.csv");
   });
 
   it("follows a file to its end", () => {
@@ -93,7 +93,7 @@ describe("what is said", () => {
     expect(say({ ...f!, state: "done" })).toBe("Added");
     expect(say({ ...f!, state: "done", clash: true, take: "new" })).toBe("Added as the new version");
     expect(sayFile({ ...f!, state: "done", clash: true, take: "new" }).text).toBe("Replaced");
-    expect(sayFile({ ...f!, state: "failed", why: "The connection dropped" })).toEqual({ text: "The connection dropped", tone: "bad" });
+    expect(sayFile({ ...f!, state: "failed", why: "The connection was lost" })).toEqual({ text: "The connection was lost", tone: "bad" });
   });
 
   it("puts what needs a person first", () => {
@@ -104,8 +104,8 @@ describe("what is said", () => {
   it("sums up what arrived and what did not", () => {
     const { files } = add([["photo.jpg", 10], ["ok.jpg", 10], ["c.jpg", 10], ["d.jpg", 10]]);
     const end = files.map((f, i): UploadFile => ({ ...f, state: (["done", "done", "failed", "stopped"] as const)[i]! }));
-    expect(sayResult(end, { versions: true })).toEqual({ title: "1 file added, 1 got a new version.", rest: "1 could not be uploaded. 1 you stopped.", bad: true });
-    expect(sayResult(end, { form: true })).toEqual({ title: "Your answers are not sent yet.", rest: "2 files are missing.", bad: true });
+    expect(sayResult(end, { versions: true })).toEqual({ title: "1 file added, 1 updated to a new version.", rest: "1 could not be uploaded. 1 canceled.", bad: true });
+    expect(sayResult(end, { form: true })).toEqual({ title: "Your form has not been sent yet.", rest: "2 files are missing.", bad: true });
     expect(progressOf(end)).toEqual({ done: 2, of: 2, bytes: 20, ofBytes: 20 });
   });
 });

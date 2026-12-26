@@ -20,7 +20,7 @@ function Tabs({ className, orientation = "horizontal", ...props }: React.Compone
         data-slot="tabs"
         data-orientation={orientation}
         orientation={orientation}
-        className={cn("group/tabs flex gap-3 data-[orientation=horizontal]:flex-col", className)}
+        className={cn("group/tabs flex gap-3 data-[orientation=horizontal]:flex-col data-[orientation=horizontal]:*:data-[slot=tabs-list]:shrink-0", className)}
         {...props}
       />
     </PanelsContext.Provider>

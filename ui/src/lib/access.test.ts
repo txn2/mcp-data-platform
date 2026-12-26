@@ -18,7 +18,7 @@ const said = (list: Access[], anyone?: string) => {
 
 describe("the answer", () => {
   it.each([
-    ["nobody", [], "Nobody can open this project yet."],
+    ["nobody", [], "No one can open this project yet."],
     ["you alone", [person("Priya", "lead", { you: true })], "Only you can open this project."],
     ["someone else alone", [person("Jordan", "lead")], "1 person can open this project. Jordan can change it."],
     ["you and a viewer", [person("Priya", "lead", { you: true }), person("Q", "viewer")], "2 people can open this project. You can change it."],

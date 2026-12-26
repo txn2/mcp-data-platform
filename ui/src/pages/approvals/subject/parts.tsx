@@ -6,8 +6,8 @@ import { Loading, LoadingRows, Note } from "@/components/ui/say";
 export function Unseen({ title, waits, trying, onAgain }: { title: string; waits: boolean; trying: boolean; onAgain: () => void }) {
   return (
     <DocumentCard title={title}>
-      <Note tone="error" title="It could not be loaded.">
-        {waits && "Do not decide before you have seen it. "}
+      <Note tone="error" title="The details could not be loaded.">
+        {waits && "Review the details before you decide. "}
         <Button type="button" variant="link" className="px-1" busy={trying && "Loading…"} onClick={onAgain}>Try again</Button>
       </Note>
     </DocumentCard>

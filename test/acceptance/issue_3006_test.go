@@ -127,7 +127,7 @@ func confirm3006(t *testing.T, host string) string {
 	t.Helper()
 	session := signedIn2878(t, host, emailDana2878).session
 	cookies, page := confirmPage3006(t, host, session)
-	if r := press3006(t, host, cookies, "same-origin", account3006(t, page)); r.status != http.StatusOK || !strings.Contains(r.body, "Pictures use this account now") {
+	if r := press3006(t, host, cookies, "same-origin", account3006(t, page)); r.status != http.StatusOK || !strings.Contains(r.body, "Screenshots now use this account") {
 		t.Fatalf("confirming: %d %s", r.status, r.body)
 	}
 	return session

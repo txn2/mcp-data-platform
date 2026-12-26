@@ -31,22 +31,22 @@ type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
 function whyHidden({ hidden, read_only }: Tool) {
   if (read_only) return FILE_SAYS;
-  return { rule: "A rule hides it", file: "The configuration file decides", name: undefined }[hidden?.why ?? "name"];
+  return { rule: "Hidden by a rule", file: "Set in the configuration file", name: undefined }[hidden?.why ?? "name"];
 }
 
 function Actions({ tool, tab, onHide, go }: { tool: Tool; tab: ToolTab; onHide: () => void; go: Navigate }) {
   const showing = useShowing();
-  const show = () => showing.mutate({ action: "show", tools: [{ name: tool.name, title: titleOf(tool) }] }, { onError: (e) => toast({ text: `Not shown: ${e.message}` }) });
+  const show = () => showing.mutate({ action: "show", tools: [{ name: tool.name, title: titleOf(tool) }] }, { onError: (e) => toast({ text: `The tool could not be shown: ${e.message}` }) });
   return (
     <>
       {tab !== "try" && <Button type="button" variant="outline" onClick={() => go(toolPath(tool.name, "try"))}><Play aria-hidden />Try it</Button>}
       <ActionMenu
-        label="More for this tool"
+        label="More actions"
         groups={[
           [
-            { id: "name", label: "Copy the name for assistants", icon: Copy, onSelect: () => copyText(tool.name, "The name") },
+            { id: "name", label: "Copy tool name", icon: Copy, onSelect: () => copyText(tool.name, "The tool name") },
             { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(toolPath(tool.name))) },
-            ...(tool.counted ? [{ id: "calls", label: "See its calls", icon: History, onSelect: () => go(callsPath("24h", { tool: tool.name })) }] : []),
+            ...(tool.counted ? [{ id: "calls", label: "View calls", icon: History, onSelect: () => go(callsPath("24h", { tool: tool.name })) }] : []),
           ],
           [tool.hidden
             ? { id: "show", label: "Show to assistants", icon: Eye, reason: whyHidden(tool), onSelect: show }
@@ -62,10 +62,10 @@ function HiddenNote({ tool: { name, hidden }, go }: { tool: Tool; go: Navigate }
   if (!hidden) return null;
   const to = toolPath(name, "visibility");
   return (
-    <Note tone="warn" title="Assistants are not told that this tool exists.">
-      {hidden.why === "name" && <>Someone hid it. <InnerLink inText to={to} go={go}>Change this in Visibility</InnerLink></>}
-      {hidden.why === "rule" && <>The rule <code className="text-code wrap-anywhere">{hidden.rule}</code> hides it, and every other tool whose name fits. <InnerLink inText to={to} go={go}>See the rule in Visibility</InnerLink></>}
-      {hidden.why === "file" && "The server’s configuration file has a list of the tools that are shown, and this one is not on it."}
+    <Note tone="warn" title="This tool is hidden from assistants.">
+      {hidden.why === "name" && <>You can show it again. <InnerLink inText to={to} go={go}>Open Visibility</InnerLink></>}
+      {hidden.why === "rule" && <>The rule <code className="text-code wrap-anywhere">{hidden.rule}</code> hides all tools with a matching name. <InnerLink inText to={to} go={go}>View rule in Visibility</InnerLink></>}
+      {hidden.why === "file" && "The configuration file of the server lists the visible tools, and this tool is not in the list."}
     </Note>
   );
 }
@@ -84,7 +84,7 @@ export function ToolPage(props: Props) {
   const { data, error, refetch } = useToolPage(name);
   usePlaceName(data && titleOf(data));
   const frame = { crumbs: [{ label: "Tools", onOpen: () => onNavigate(LIST) }], word: "tool" };
-  if (!data && isMissing(error)) return <DetailPage {...frame} name="Tool" gone={{ kind: "unknown", why: "Its connection was removed, the server behind it stopped offering it, or the link is wrong." }} />;
+  if (!data && isMissing(error)) return <DetailPage {...frame} name="Tool" gone={{ kind: "unknown", why: "Its connection was removed, the server no longer provides it, or the link is incorrect." }} />;
   if (!data) return <DetailPage {...frame} name="Tool" load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
   return <Whole {...props} tool={data} onRead={() => refetch().then((r) => r.data)} />;
 }

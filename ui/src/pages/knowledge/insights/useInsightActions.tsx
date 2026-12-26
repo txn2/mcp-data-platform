@@ -47,7 +47,7 @@ export function useInsightActions({ of, state, onDecided, onTakenBack, onManyDon
   const send = async (body: Decide, insight: Insight) => {
     const { insight: decided, next } = await decide.mutateAsync(body);
     close();
-    const end = of === "review" && !next && onDecided ? ". Nothing else waits" : "";
+    const end = of === "review" && !next && onDecided ? ". No more insights to review" : "";
     toastWithUndo(`${DID[body.decision]}: ${quoted(insight)}${end}`, undoOf(decided.undo), refresh);
     onDecided?.(next);
   };
@@ -60,8 +60,8 @@ export function useInsightActions({ of, state, onDecided, onTakenBack, onManyDon
     const now = await readAgain(insight.id);
     if (now.may[may]) return now;
     close();
-    if (now.status === "outdated" && !now.decision) toast({ text: `Another note replaced ${quoted(insight)} before you decided${now.replaced_by?.name ? `: “${short(now.replaced_by.name)}”` : ""}` });
-    else toast({ text: `Somebody decided about ${quoted(insight)} before you. It is now: ${wordOf(STATUS, now.status)}` });
+    if (now.status === "outdated" && !now.decision) toast({ text: `${quoted(insight)} was replaced before you decided${now.replaced_by?.name ? `: “${short(now.replaced_by.name)}”` : ""}` });
+    else toast({ text: `Someone else already decided on ${quoted(insight)}. Status: ${wordOf(STATUS, now.status)}` });
     return undefined;
   };
 
@@ -103,7 +103,7 @@ export function useInsightActions({ of, state, onDecided, onTakenBack, onManyDon
   const takeItBack = async (insight: Insight) => {
     const { undo } = await takeBack.mutateAsync(insight.id);
     close();
-    toastWithUndo("The insight is taken back", undoOf(undo), refresh);
+    toastWithUndo("Insight withdrawn", undoOf(undo), refresh);
     onTakenBack?.();
   };
 
@@ -156,10 +156,10 @@ function Dialogs({ asked, onClose, send, sendMany, takeItBack, refresh }: Dialog
         open
         onOpenChange={onClose}
         title={`Approve ${plural(size, "insight")}?`}
-        description="This confirms that all of these insights are true. No page or table is changed yet."
+        description="This confirms that all selected insights are correct. Pages and tables are not changed."
         confirmLabel="Approve"
-        cancelLabel="Look again"
-        onConfirm={() => orSay("They were not approved", () => sendMany(asked.picked))}
+        cancelLabel="Cancel"
+        onConfirm={() => orSay("The insights could not be approved", () => sendMany(asked.picked))}
       />
     );
   }
@@ -176,7 +176,7 @@ function Dialogs({ asked, onClose, send, sendMany, takeItBack, refresh }: Dialog
           onClose={onClose}
           onSaved={(saved) => {
             onClose();
-            toastWithUndo(insight.status === "declined" ? "Sent again. It waits for a review" : "Saved. The people who review see it as it is now", undoOf(saved.undo), refresh);
+            toastWithUndo(insight.status === "declined" ? "Resubmitted for review" : "Saved", undoOf(saved.undo), refresh);
           }}
         />
       );
@@ -185,13 +185,13 @@ function Dialogs({ asked, onClose, send, sendMany, takeItBack, refresh }: Dialog
         <ConfirmDialog
           open
           onOpenChange={onClose}
-          title="Take this insight back?"
+          title="Withdraw this insight?"
           name={insight.name}
-          description="The insight is removed from your list and from the review list. Your assistant will stop using it."
-          confirmLabel="Take it back"
-          busyLabel="Taking it back…"
-          cancelLabel="Keep it"
-          onConfirm={() => orSay("It was not taken back", () => takeItBack(insight))}
+          description="The insight is removed from your list and from review. Your assistant will stop using it."
+          confirmLabel="Withdraw"
+          busyLabel="Withdrawing…"
+          cancelLabel="Cancel"
+          onConfirm={() => orSay("The insight could not be withdrawn", () => takeItBack(insight))}
         />
       );
   }
@@ -199,5 +199,5 @@ function Dialogs({ asked, onClose, send, sendMany, takeItBack, refresh }: Dialog
 
 /** Why an insight was not approved, for the list, which has no other place to say it. */
 function sayNotApproved(insight: Insight, error: unknown): void {
-  toast({ text: `Not approved: ${quoted(insight)}. ${messageOf(error)}` });
+  toast({ text: `${quoted(insight)} could not be approved. ${messageOf(error)}` });
 }

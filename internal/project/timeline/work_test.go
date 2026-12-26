@@ -17,7 +17,7 @@ func TestWorkEntries(t *testing.T) {
 		action, subject, from, to, note, want string
 	}{
 		{projectevent.WorkCreated, projectevent.SubjectWorkItem, "", "todo", "Send the survey", "Created Send the survey"},
-		{projectevent.WorkCreated, projectevent.SubjectWorkItem, "", "todo", "", "Created an item since deleted"},
+		{projectevent.WorkCreated, projectevent.SubjectWorkItem, "", "todo", "", "Created an item that no longer exists"},
 		{projectevent.WorkState, projectevent.SubjectWorkItem, "todo", "blocked", "Send the survey", "Send the survey moved from To Do to Blocked"},
 		{projectevent.WorkState, projectevent.SubjectWorkItem, "todo", "doing", "Send the survey", "Send the survey moved from To Do to Doing"},
 		{projectevent.WorkArchived, projectevent.SubjectWorkItem, "", "", "Send the survey", "Send the survey archived"},
@@ -29,7 +29,7 @@ func TestWorkEntries(t *testing.T) {
 		{projectevent.WorkDue, projectevent.SubjectWorkItem, "", "2026-12-19", "A", "A due 2026-12-19"},
 		{projectevent.EpicDue, projectevent.SubjectEpic, "2026-12-19", "", "S", "S no longer due 2026-12-19"},
 		{projectevent.WorkDue, projectevent.SubjectWorkItem, "2026-12-19", "2026-12-24", "A", "A due 2026-12-24 instead of 2026-12-19"},
-		{projectevent.WorkMoved, projectevent.SubjectWorkItem, "kp_a", "kp_b", "", "An item since deleted moved to another epic"},
+		{projectevent.WorkMoved, projectevent.SubjectWorkItem, "kp_a", "kp_b", "", "An item that no longer exists moved to another epic"},
 	} {
 		r := &row{kind: KindProject, action: tc.action, subject: tc.subject, from: tc.from, to: tc.to, note: tc.note, project: "prj_1", item: "kp_1"}
 		s := v.ofProject(r)
@@ -38,5 +38,5 @@ func TestWorkEntries(t *testing.T) {
 		assert.Equal(t, linkWork, s.link)
 	}
 	s := v.ofProject(&row{kind: KindProject, action: projectevent.KeyChanged, subject: projectevent.SubjectProject, from: "AW", to: "WEB", project: "prj_1"})
-	assert.Equal(t, "Changed the work key from AW to WEB", s.summary)
+	assert.Equal(t, "Changed the work item prefix from AW to WEB", s.summary)
 }

@@ -14,8 +14,8 @@ const Buttons = ({ children }: { children: React.ReactNode }) => <div className=
 export function AttentionNote({ k, onDo }: { k: ApiKey; onDo: (doing: KeyDoing) => void }) {
   if (k.attention === "unconfirmed") {
     return (
-      <Note tone="warn" title="This key does not work.">
-        It was made while the address of its owner was not verified. Ask {ownerName(k)} whether the key is theirs. If it is, confirm it. If not, delete it.
+      <Note tone="warn" title="This key is not active.">
+        This key was created before the owner’s email address was verified. Ask {ownerName(k)} whether it is their key, then confirm or delete it.
         <Buttons>
           <Button type="button" variant="outline" onClick={() => onDo({ what: "confirm", k })}>Confirm…</Button>
           <Button type="button" variant="outline" onClick={() => onDo({ what: "delete", keys: [k] })}>Delete…</Button>
@@ -29,11 +29,11 @@ export function AttentionNote({ k, onDo }: { k: ApiKey; onDo: (doing: KeyDoing) 
 function ActedAs({ k, contact, onDo }: { k: ApiKey; contact: string; onDo: (doing: KeyDoing) => void }) {
   const name = useName(contact) ?? contact;
   return (
-    <Note tone="warn" title={<>This key acted as {name} before and now acts as itself, {k.address}.</>}>
-      If a program should act as that person, make a key that belongs to them and use it instead.
+    <Note tone="warn" title={<>This key used to act as {name}. It now acts as {k.address}.</>}>
+      If the program should act as {name}, create a key for {name} and use that key instead.
       <Buttons>
-        <Button type="button" variant="outline" onClick={() => onDo({ what: "confirm", k })}>It is right as it is…</Button>
-        <Button type="button" variant="outline" className="max-w-full" onClick={() => onDo({ what: "make", owner: contact })}><span className="truncate">Make a key for {name}…</span></Button>
+        <Button type="button" variant="outline" onClick={() => onDo({ what: "confirm", k })}>Dismiss…</Button>
+        <Button type="button" variant="outline" className="max-w-full" onClick={() => onDo({ what: "make", owner: contact })}><span className="truncate">Create key for {name}…</span></Button>
       </Buttons>
     </Note>
   );
@@ -46,21 +46,21 @@ export function ConfirmKey({ k, onClose }: { k: ApiKey; onClose: () => void }) {
   const title = nameInTitle(k.label, "key");
   const run = () => confirm.mutateAsync(k.name).then(
     () => {
-      toast({ text: theirs ? `The key ${title} works now, for ${ownerName(k)}` : `The key ${title} stays as it is` });
+      toast({ text: theirs ? `The key ${title} is now active for ${ownerName(k)}` : `The notice for the key ${title} was dismissed` });
       onClose();
     },
-    (e: Error) => { throw new Error(`The key was not confirmed: ${e.message}`); },
+    (e: Error) => { throw new Error(`The key could not be confirmed: ${e.message}`); },
   );
   return (
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title={theirs ? `Confirm the key ${title}?` : `Leave the key ${title} as it is?`}
+      title={theirs ? `Confirm the key ${title}?` : `Dismiss the notice for the key ${title}?`}
       name={k.label}
       description={theirs
-        ? <><p>It works from then on as {ownerName(k)}{k.owner && ownerName(k) !== k.owner.email && ` (${k.owner.email})`}: whoever has the key can do what they can do. Confirm it only if they told you that the key is theirs.</p><p className="mt-2">This cannot be undone. You can still delete the key.</p></>
-        : <p>It goes on as itself, {k.address}, and not as {k.contact}. It is not pointed out any more.</p>}
-      confirmLabel={theirs ? "Confirm the key" : "Leave it as it is"}
+        ? <><p>The key will act as {ownerName(k)}{k.owner && ownerName(k) !== k.owner.email && ` (${k.owner.email})`}. Anyone who has the key gets the same permissions. Confirm it only if {ownerName(k)} told you that it is their key.</p><p className="mt-2">This cannot be undone. You can still delete the key.</p></>
+        : <p>The key continues to act as {k.address}, not as {k.contact}. This notice is no longer shown.</p>}
+      confirmLabel={theirs ? "Confirm key" : "Dismiss"}
       busyLabel="Saving…"
       onConfirm={run}
     />

@@ -35,7 +35,7 @@ import { ViewWindow, type ViewDoing } from "./ViewWindows";
 
 const HERE = "/views";
 /** Two people see different assets in the same view. */
-const OPENS: Nouns = ["asset that you can open", "assets that you can open"];
+const OPENS: Nouns = ["asset you have access to", "assets you have access to"];
 const pathOf = (id: string) => `${HERE}/${encodeURIComponent(id)}`;
 
 /** One saved view: the assets that match its filters now (#3359). */
@@ -62,7 +62,7 @@ function Whose({ view }: { view: ViewRow }) {
   const names = useNames([view.owner_email]);
   if (!view.mine) {
     const owner = names[view.owner_email.toLowerCase()] ?? view.owner_email;
-    return <>{owner} shared this view with you. You can {view.permission === "viewer" ? "open it, and make your own copy." : "change its name and filters."}</>;
+    return <>{owner} shared this view with you. You can {view.permission === "viewer" ? "open and duplicate it." : "edit its name and filters."}</>;
   }
   const who = whoHas(view);
   return <>{who === "Only you" ? "Only you can open this view" : `Shared with ${who.replace("Everyone", "everyone")}`}</>;
@@ -78,7 +78,7 @@ function Head({ view, crumbs, onDo }: { view: ViewRow; crumbs: Crumbs; onDo: (wh
       crumbs={crumbs}
       title={view.name}
       marks={(
-        <IconButton label={view.starred ? "Take the star off this view" : "Star this view, to find it again"} aria-pressed={view.starred} onClick={() => star.mutate({ id: view.id, on: !view.starred }, { onError: (e) => toast({ text: `The star was not changed. ${e.message}` }) })}>
+        <IconButton label={view.starred ? "Remove from favorites" : "Add to favorites"} aria-pressed={view.starred} onClick={() => star.mutate({ id: view.id, on: !view.starred }, { onError: (e) => toast({ text: `Your favorites could not be updated. ${e.message}` }) })}>
           <Star aria-hidden className={cn(view.starred ? "fill-current text-foreground" : "text-muted-foreground")} />
         </IconButton>
       )}
@@ -90,7 +90,7 @@ function Head({ view, crumbs, onDo }: { view: ViewRow; crumbs: Crumbs; onDo: (wh
           {!edits && <Button type="button" variant="outline" onClick={() => onDo("duplicate")}><Copy aria-hidden />Duplicate</Button>}
           {edits && (
             <ActionMenu
-              label="More for this view"
+              label="More actions"
               groups={[[{ id: "rename", label: "Rename…", icon: Pencil, onSelect: () => onDo("rename") }, copy]]}
               destructive={mine ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => onDo("delete") }] : []}
             />
@@ -114,11 +114,11 @@ const draftFrom = (view: ViewRow, { filters: { [CONTAINS]: words = [], ...filter
 
 /** How the changes stand: not saved, refused, or overtaken by somebody else's. */
 function sayChanged(error: Error | null, shared: boolean): { tone: "warn" | "error" | "plain"; title: string; text: string } {
-  const still = shared ? "Other people still see the saved view." : "The saved view is as it was.";
+  const still = shared ? "Other people still see the saved version." : "The saved view is not changed.";
   const first = changedSince(error);
-  if (first) return { tone: "warn", title: `${first.by || "Somebody else"} changed this view while you had it open.`, text: "Saving replaces their changes." };
-  if (error) return { tone: "error", title: `The changes were not saved. ${error.message}`, text: still };
-  return { tone: "plain", title: "You changed this view for yourself.", text: still };
+  if (first) return { tone: "warn", title: `${first.by || "Someone else"} changed this view since you opened it.`, text: "Saving overwrites their changes." };
+  if (error) return { tone: "error", title: `Your changes could not be saved. ${error.message}`, text: still };
+  return { tone: "plain", title: "You have unsaved changes to this view.", text: still };
 }
 
 /** What the reader changed for themselves, and what can be done with it. */
@@ -144,8 +144,8 @@ function Changed({ view, look, onCopy }: { view: ViewRow; look: LookOfView; onCo
     <Note tone={tone} title={title}>
       {text}
       <div className="mt-2 flex flex-wrap gap-2">
-        {edits && <Button type="button" busy={save.isPending && "Saving…"} onClick={() => send(over)}>{over ? "Save mine" : SAVE[String(shared)]}</Button>}
-        {!edits && <Button type="button" onClick={onCopy}>Save as your own view</Button>}
+        {edits && <Button type="button" busy={save.isPending && "Saving…"} onClick={() => send(over)}>{over ? "Overwrite" : SAVE[String(shared)]}</Button>}
+        {!edits && <Button type="button" onClick={onCopy}>Save as new view</Button>}
         <Button type="button" variant="outline" disabled={save.isPending} onClick={() => { save.reset(); look.onDiscard(); }}>Discard changes</Button>
       </div>
     </Note>
@@ -156,7 +156,7 @@ function Shows({ view, look, nameOf }: { view: ViewRow; look: LookOfView; nameOf
   const groups = useFilterGroups("asset").data;
   const { filters } = look.look;
   const items = saysFilters(filters, { nameOf, names: view.list?.names, groups });
-  if (items.length === 0) return <p className="text-muted-foreground">Shows all assets that you can open.</p>;
+  if (items.length === 0) return <p className="text-muted-foreground">Shows all assets you have access to.</p>;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="text-muted-foreground">Shows</span>
@@ -200,8 +200,8 @@ function Closed({ view, look }: { view: ViewRow; look: LookOfView }) {
   return (
     <>
       <Shows view={view} look={look} nameOf={(e) => names[e] ?? e} />
-      <Note tone="warn" title="This view shows only assets of a collection that you cannot open, so the list is empty.">Ask the owner of the collection for access.</Note>
-      <div className="rounded-lg border bg-card px-5"><Say icon={Boxes} title="No assets match this view">New assets that match appear here once you can open the collection.</Say></div>
+      <Note tone="warn" title="This view shows a collection you do not have access to.">Request access from the owner of the collection.</Note>
+      <div className="rounded-lg border bg-card px-5"><Say icon={Boxes} title="No assets match this view">Matching assets appear here when you have access to the collection.</Say></div>
     </>
   );
 }
@@ -240,13 +240,13 @@ function Matching({ view, look, onNavigate, onDo }: { view: ViewRow; look: LookO
         columns={columns}
         rowOf={rows.rowOf}
         open={look.open.id}
-        searchLabel="Search in this view"
+        searchLabel="Search this view"
         pictures
         selection={by ? undefined : rows.selection}
         drawing={by && <ViewBoard key={by} by={by} asked={asked} name={view.name} nameOf={list.nameOf} onOpen={(id) => onNavigate(`/assets/${encodeURIComponent(id)}`)} onLook={look.open.onOpen} onDo={rows.onDo} />}
         notes={<>{rows.left}<RemovedFilters removed={list.query.data?.removed_filters ?? []} onHide={() => look.onLook({ filters: Object.fromEntries(Object.entries(look.look.filters).filter(([f]) => !list.query.data?.removed_filters?.includes(f))) })} /></>}
         emptyTitle="No assets match this view"
-        empty={<>New assets that match appear here automatically. {edits && <>You can also change the filters.<span className="mt-3 block"><Button type="button" onClick={() => onDo("filters")}>Edit filters</Button></span></>}</>}
+        empty={<>New assets that match the filters appear here automatically. {edits && <>You can also edit the filters.<span className="mt-3 block"><Button type="button" onClick={() => onDo("filters")}>Edit filters</Button></span></>}</>}
       />
       {rows.windows}
     </>

@@ -66,8 +66,8 @@ export function AddPersonas({ users, version, has, ...rest }: AddProps & { users
     >
       {(check) => (
         <>
-          <PersonasField required value={personas.map((p) => p.id)} onChange={(ids, items) => setPersonas(ids.map((id) => items.find((i) => i.id === id) ?? { id, name: id }))} has={has} help={one ? "They keep what they have now." : "Added to what they have now. It counts from their next request."} />
-          <Effect check={check} n={users.length} none="Nothing changes: their other personas allow the same." />
+          <PersonasField required value={personas.map((p) => p.id)} onChange={(ids, items) => setPersonas(ids.map((id) => items.find((i) => i.id === id) ?? { id, name: id }))} has={has} help={one ? "Existing personas are kept." : "Added to the existing personas. Applies from the next request."} />
+          <Effect check={check} n={users.length} none="No changes: their other personas allow the same." />
         </>
       )}
     </Adding>
@@ -79,17 +79,17 @@ export function AddRole({ user, version, roles, here, ...rest }: AddProps & { us
   const [role, setRole] = React.useState<string | null>(null);
   const source = useRoleSource({
     reasonOf: (r) => {
-      if (here.includes(r)) return "It was added already";
-      return roles.includes(r) ? "They have it from the sign-in system" : undefined;
+      if (here.includes(r)) return "Already added";
+      return roles.includes(r) ? "Already assigned by the sign-in system" : undefined;
     },
   });
   return (
-    <Adding {...rest} title="Add a role" about={nameOf(user)} change={role ? { people: [user.email], add_roles: [role] } : null} version={version} dirty={role !== null} said={() => `The role is added. ${countsWhen(user)}`}>
+    <Adding {...rest} title="Add role" about={nameOf(user)} change={role ? { people: [user.email], add_roles: [role] } : null} version={version} dirty={role !== null} said={() => `The role was added. ${countsWhen(user)}`}>
       {(check) => (
         <>
-          <PickOneField label="Role" required missing="Choose a role, or type one." help="It counts as if the sign-in system had sent it." source={source} value={role} onChange={(next) => setRole(next)} />
+          <PickOneField label="Role" required missing="Choose a role or enter one." help="Has the same effect as a role from the sign-in system." source={source} value={role} onChange={(next) => setRole(next)} />
           <Effect check={check} n={1} none="">{(effect) => <RoleGives effect={effect} />}</Effect>
-          {check.data && <p className="text-muted-foreground">Their keys without roles of their own get it too.</p>}
+          {check.data && <p className="text-muted-foreground">Keys of this user without their own roles also get this role.</p>}
         </>
       )}
     </Adding>
@@ -109,14 +109,14 @@ function RoleGives({ effect }: { effect: EffectOf }) {
   return (
     <div role="status" className="grid gap-1">
       <p>{sayPersona({ fresh: quoted(fresh), lost: quoted(lost), first: r.first && `“${r.first.display_name}”`, gives: quoted(r.gives) })}</p>
-      {r.first && <p>They can read the folder and the prompts of {quoted(r.gives)}.</p>}
-      <p>{r.automations.length ? `They can run ${firstOf(r.automations)}.` : "No automation is shared with it."}</p>
+      {r.first && <p>Gives read access to the folder and the prompts of {quoted(r.gives)}.</p>}
+      <p>{r.automations.length ? `Gives access to run ${firstOf(r.automations)}.` : "No automations are shared with this role."}</p>
     </div>
   );
 }
 
 function sayPersona({ fresh, lost, first, gives }: { fresh: string; lost: string; first?: string; gives: string }): string {
-  if (fresh) return `Gives ${fresh}${lost && `, in place of ${lost}`}.`;
-  if (first) return `Gives no new persona: ${first} comes first.`;
-  return gives ? `Gives no new persona: they have ${gives} already.` : "Gives no persona.";
+  if (fresh) return `Assigns ${fresh}${lost && `, replacing ${lost}`}.`;
+  if (first) return `Assigns no new persona, because ${first} has a higher priority.`;
+  return gives ? `Assigns no new persona, because this user already has ${gives}.` : "Assigns no persona.";
 }

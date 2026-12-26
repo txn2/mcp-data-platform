@@ -55,7 +55,7 @@ function named(route: string, groups: AttributeGroup[] | undefined, work: FoundW
 
 function NotYet({ work }: { work: ReturnType<typeof useValueWork> }) {
   if (work.isPending) return <Card className="px-3.5 py-3"><LoadingRows rows={8} /></Card>;
-  return work.isLoadingError && <NotLoaded what="This list" still="Nothing has changed." onRetry={() => void work.refetch()} />;
+  return work.isLoadingError && <NotLoaded what="This list" still="No data was changed." onRetry={() => void work.refetch()} />;
 }
 
 const isGone = (e: Error | null) => e instanceof ApiError && [400, 403, 404].includes(e.status);
@@ -100,11 +100,11 @@ function Head({ value, work, gone, onChoose, onNavigate }: { value: Named; work?
       <div className="min-w-0 flex-1 basis-60">
         <Where value={value} onNavigate={onNavigate} />
         <Title value={value} />
-        {all > 0 && <p className="text-muted-foreground">{plural(all, "item")} you can open {all === 1 ? "has" : "have"} this {noun} or {all === 1 ? "belongs" : "belong"} to a project with it.</p>}
+        {all > 0 && <p className="text-muted-foreground">{plural(all, "item")} that you can open {all === 1 ? "has" : "have"} this {noun}, directly or through {all === 1 ? "its" : "their"} project.</p>}
       </div>
       <div className="flex items-center gap-1.5">
-        {!gone && <Button type="button" variant="outline" data-focus="value" onClick={onChoose}><Replace aria-hidden />Another {noun}</Button>}
-        <ActionMenu label="More for this page" groups={[[{ id: "link", label: "Copy link to this list", hint: "With its kinds, search, order and sub-projects", icon: Link, onSelect: () => copyLink(window.location.href) }]]} />
+        {!gone && <Button type="button" variant="outline" data-focus="value" onClick={onChoose}><Replace aria-hidden />Choose another {noun}</Button>}
+        <ActionMenu label="More actions" groups={[[{ id: "link", label: "Copy link to this list", hint: "Includes the selected types, search, sorting and sub-projects", icon: Link, onSelect: () => copyLink(window.location.href) }]]} />
       </div>
     </div>
   );
@@ -129,7 +129,7 @@ function Title({ value: { text, label, attribute } }: { value: Named }) {
   return (
     <>
       <PageTitle className={cn("wrap-anywhere", long && !whole && "line-clamp-3")}>{person ? <PersonName email={text} /> : text || label}</PageTitle>
-      {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show more"}</Button>}
     </>
   );
 }
@@ -140,7 +140,7 @@ function Sections({ work, asked, phone, noun, onLook, onNavigate }: { work: Foun
   const here = ORDER.map((kind) => ({ kind, items: work.items.filter((i) => i.kind === kind) })).filter((s) => s.items.length > 0);
   const first = here.find((s) => !shut.includes(s.kind))?.kind;
   if (here.length === 0) {
-    return <Card className="px-3.5 py-3"><Say icon={Search} small title="No matching items" actions={<Button type="button" variant="outline" onClick={() => onLook(NO_LOOK)}>Show all</Button>}>{asked.q ? `Nothing here has “${asked.q.slice(0, 60)}” in its name or in the name of its project.` : "Nothing here is of these kinds."}</Say></Card>;
+    return <Card className="px-3.5 py-3"><Say icon={Search} small title="No matching items" actions={<Button type="button" variant="outline" onClick={() => onLook(NO_LOOK)}>Show all</Button>}>{asked.q ? `No items or projects match “${asked.q.slice(0, 60)}”.` : "No items of the selected types."}</Say></Card>;
   }
   return here.map(({ kind, items }) => (
     <ValueSection
@@ -163,8 +163,8 @@ function Sections({ work, asked, phone, noun, onLook, onNavigate }: { work: Foun
 function Nothing({ value: { noun, text }, onChoose }: { value: Named; onChoose: () => void }) {
   return (
     <Card className="px-3.5 py-3">
-      <Say icon={text ? Search : Ban} title={text ? `Nothing you can open has this ${noun}` : `Nothing you can open has the ${noun} from this link`} actions={<Button type="button" onClick={onChoose}>Choose another {noun}</Button>}>
-        {text ? "Something may have it that is not shared with you. A Lead of that project can add you." : "The value may have changed since the link was made, or you may not have access to the items that use it."}
+      <Say icon={text ? Search : Ban} title={text ? `No items with this ${noun}` : `No items with the ${noun} from this link`} actions={<Button type="button" onClick={onChoose}>Choose another {noun}</Button>}>
+        {text ? "Items that are not shared with you are not listed. To get access, contact a Lead of the project." : "The value may have been changed, or you do not have access to the items that use it."}
       </Say>
     </Card>
   );
@@ -175,7 +175,7 @@ function Gone({ onNavigate }: { onNavigate: Navigate }) {
     <div className="grid gap-3">
       <PageTitle className="sr-only">Attribute</PageTitle>
       <Card className="px-3.5 py-3">
-        <Say icon={Ban} title="There is nothing to show here" actions={<Button type="button" onClick={() => onNavigate("/projects")}>Go to Projects</Button>}>This attribute was deleted, or you do not have access to it. Your projects and everything in them have not changed.</Say>
+        <Say icon={Ban} title="Attribute not found" actions={<Button type="button" onClick={() => onNavigate("/projects")}>Go to Projects</Button>}>This attribute was deleted, or you do not have access to it. Your projects and their items were not changed.</Say>
       </Card>
     </div>
   );

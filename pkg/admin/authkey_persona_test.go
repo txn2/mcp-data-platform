@@ -65,8 +65,8 @@ func TestCreateAuthKey_PersonaResolution(t *testing.T) {
 		assert.Empty(t, resp.Persona)
 		require.Len(t, resp.Warnings, 1)
 		assert.Equal(t,
-			`No persona carries any of the roles "nobody-has-this", so this key authenticates and lists no tools. `+
-				`Roles the personas carry: "dp_admin", "dp_analyst", "sso_admins".`,
+			`No persona has any of the roles "nobody-has-this", so this key can sign in but has no tools. `+
+				`Roles of the personas: "dp_admin", "dp_analyst", "sso_admins".`,
 			resp.Warnings[0])
 	})
 
@@ -77,7 +77,7 @@ func TestCreateAuthKey_PersonaResolution(t *testing.T) {
 
 		require.Equal(t, http.StatusCreated, code)
 		require.Len(t, resp.Warnings, 1)
-		assert.Contains(t, resp.Warnings[0], `"admin" is the name of a persona, not one of its roles; that persona carries "dp_admin".`)
+		assert.Contains(t, resp.Warnings[0], `"admin" is the name of a persona, not one of its roles; that persona has the roles "dp_admin".`)
 	})
 
 	t.Run("a persona carrying no roles is named as unreachable", func(t *testing.T) {
@@ -86,8 +86,8 @@ func TestCreateAuthKey_PersonaResolution(t *testing.T) {
 		_, resp := createKey(t, h, `{"name":"ci","roles":["orphan"]}`)
 
 		require.Len(t, resp.Warnings, 1)
-		assert.Contains(t, resp.Warnings[0], "This deployment defines no persona that carries a role.")
-		assert.Contains(t, resp.Warnings[0], "that persona carries no roles, so no key reaches it.")
+		assert.Contains(t, resp.Warnings[0], "This platform has no persona with a role.")
+		assert.Contains(t, resp.Warnings[0], "that persona has no roles, so no key can use it.")
 	})
 
 	t.Run("a role a persona carries names the persona and warns of nothing", func(t *testing.T) {
@@ -118,7 +118,7 @@ func TestCreateAuthKey_PersonaResolution(t *testing.T) {
 
 		require.Len(t, resp.Warnings, 1)
 		assert.Equal(t,
-			`No persona carries any of the roles "admin", so this key authenticates and lists no tools. Roles the personas carry: "dp_admin", "sso_admins".`,
+			`No persona has any of the roles "admin", so this key can sign in but has no tools. Roles of the personas: "dp_admin", "sso_admins".`,
 			resp.Warnings[0])
 	})
 

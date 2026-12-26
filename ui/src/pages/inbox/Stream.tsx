@@ -87,7 +87,7 @@ export function StreamBody({ what, still, read, shown, total, empty, step, child
         <div className="flex flex-wrap items-center gap-2.5">
           <Button type="button" variant="outline" busy={read.isFetchingNextPage && "Loading…"} onClick={() => void read.fetchNextPage()}>Show {Math.min(step, total - shown)} more</Button>
           <span className="text-xs text-muted-foreground">{sayCount(shown)} of {sayCount(total)}</span>
-          {read.isFetchNextPageError && <span role="alert" className="text-destructive">They did not load. Try again.</span>}
+          {read.isFetchNextPageError && <span role="alert" className="text-destructive">More could not be loaded. Try again.</span>}
         </div>
       )}
     </>

@@ -43,7 +43,7 @@ function Go({ path, className, onNavigate, children }: { path: string; className
   return <a href={inBase(path)} onClick={open} className={cn("rounded-sm text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center", className)}>{children}</a>;
 }
 
-const FROM: Partial<Record<FoundKind, string>> = { insight: "Found by", feedback: "From" };
+const FROM: Partial<Record<FoundKind, string>> = { insight: "Reported by", feedback: "From" };
 
 function Facts({ found, nameOf, onNavigate }: Pick<RowProps, "found" | "nameOf" | "onNavigate">) {
   const by = found.by && found.kind !== "memory" && `${FROM[found.kind] ?? "By"} ${nameOf(found.by)}`;
@@ -64,7 +64,7 @@ function actionsOf(found: Found, path: string | null): Action[] {
       { id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: () => void window.open(inBase(path), "_blank", "noopener") },
       { id: "link", label: "Copy link", icon: LinkIcon, onSelect: () => copyLink(inBase(path)) },
     ] : []),
-    ...(found.reference ? [{ id: "ref", label: "Copy the reference for an assistant", hint: "It finds exactly this one", icon: AtSign, onSelect: () => copyText(found.reference!, "The reference") }] : []),
+    ...(found.reference ? [{ id: "ref", label: "Copy reference", hint: "Paste it into a chat to point the assistant to this item", icon: AtSign, onSelect: () => copyText(found.reference!, "The reference") }] : []),
   ];
 }
 
@@ -74,7 +74,7 @@ function Row({ found, nameOf, onInfo, onNavigate }: RowProps) {
   const Icon = pictureOf(found);
   const status = sayStatus(found);
   const name = <Marked text={found.name} find={found.words} />;
-  const more: Action[][] = [found.tables.slice(0, TABLES_SHOWN).map((t) => ({ id: t.reference, label: `Open the table ${t.name}`, icon: Database, onSelect: () => onNavigate(catalogHref(t.reference)!) })), actionsOf(found, path)].filter((g) => g.length > 0);
+  const more: Action[][] = [found.tables.slice(0, TABLES_SHOWN).map((t) => ({ id: t.reference, label: `Open table ${t.name}`, icon: Database, onSelect: () => onNavigate(catalogHref(t.reference)!) })), actionsOf(found, path)].filter((g) => g.length > 0);
   return (
     <li className="flex items-start gap-2.5 border-b py-2.5 last:border-b-0">
       <Icon aria-hidden className="mt-0.5 size-4.5 shrink-0 text-muted-foreground max-md:mt-3" />
@@ -89,7 +89,7 @@ function Row({ found, nameOf, onInfo, onNavigate }: RowProps) {
         {found.matched.length > 0 && <p className="line-clamp-2 text-soft-foreground wrap-anywhere">{found.matched.join(" · ")}</p>}
         <Facts found={found} nameOf={nameOf} onNavigate={onNavigate} />
       </div>
-      {more.length > 0 && <ActionMenu label={`More for ${found.name}`} groups={more} />}
+      {more.length > 0 && <ActionMenu label={`More actions for ${found.name}`} groups={more} />}
     </li>
   );
 }
@@ -104,7 +104,7 @@ function Best({ items, row }: { items: Found[]; row: (f: Found) => ReactNode }) 
     <section aria-label="Results" className={CARD}>
       <ul>{items.slice(0, limit).map(row)}</ul>
       {left > 0 && <div className="border-t py-2.5"><Button type="button" variant="outline" onClick={() => setLimit(limit + STEP)}>Show {Math.min(STEP, left)} more</Button></div>}
-      {left <= 0 && items.length >= MOST_FOUND && <p className="border-t py-2.5 text-muted-foreground">These are the {MOST_FOUND} best. Add a word, or choose a kind, to see others.</p>}
+      {left <= 0 && items.length >= MOST_FOUND && <p className="border-t py-2.5 text-muted-foreground">These are the {MOST_FOUND} best results. Add a word or select a type to narrow the search.</p>}
     </section>
   );
 }

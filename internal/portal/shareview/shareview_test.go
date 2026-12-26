@@ -337,14 +337,14 @@ func TestProblems(t *testing.T) {
 		text    string
 	}{
 		"no such link":           {nil, "/portal/view/other", 404, "This link does not open anything", "404 page not found"},
-		"deleted asset":          {deleted, "/portal/view/tok", 410, "This was deleted", "This asset has been deleted."},
-		"asset row gone":         {func(w *world) { delete(w.assets, "a1") }, "/portal/view/tok", 404, "This was deleted", "Asset not found."},
-		"store unreachable":      {func(w *world) { w.fault = errDown }, "/portal/view/tok", 404, "This cannot be shown just now", "Asset not found."},
-		"file unreadable":        {func(w *world) { w.files = nil }, "/portal/view/tok", 500, "This cannot be shown just now", "Failed to retrieve content."},
+		"deleted asset":          {deleted, "/portal/view/tok", 410, "This item was deleted", "This asset has been deleted."},
+		"asset row gone":         {func(w *world) { delete(w.assets, "a1") }, "/portal/view/tok", 404, "This item was deleted", "Asset not found."},
+		"store unreachable":      {func(w *world) { w.fault = errDown }, "/portal/view/tok", 404, "This page is temporarily unavailable", "Asset not found."},
+		"file unreadable":        {func(w *world) { w.files = nil }, "/portal/view/tok", 500, "This page is temporarily unavailable", "The content could not be loaded."},
 		"collection's content":   {func(w *world) { w.collection() }, "/portal/view/tok/content", 400, "This link does not open anything", "Not an asset share."},
 		"item of an asset share": {nil, "/portal/view/tok/items/a9/view", 404, "This link does not open anything", "404 page not found"},
-		"item not in it":         {func(w *world) { w.collection() }, "/portal/view/tok/items/a9/view", 403, "This is not in the collection", "Asset not in this collection."},
-		"collection gone":        {func(w *world) { w.collection().coll = nil }, "/portal/view/tok", 404, "This was deleted", "Collection not found."},
+		"item not in it":         {func(w *world) { w.collection() }, "/portal/view/tok/items/a9/view", 403, "Item not found in this collection", "This asset is not in the collection."},
+		"collection gone":        {func(w *world) { w.collection().coll = nil }, "/portal/view/tok", 404, "This item was deleted", "Collection not found."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld()

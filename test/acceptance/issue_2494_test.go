@@ -368,7 +368,7 @@ func issue2494RequestNotices(t *testing.T, admin *client, name string, version i
 		t.Fatalf("reading the notification history: %d %v", status, body)
 	}
 	rows, _ := body["data"].([]any)
-	want := fmt.Sprintf("needs your approval: Version %d of the form %s", version, name)
+	want := fmt.Sprintf("requests your approval: Version %d of the form %s", version, name)
 	got := map[string]int{}
 	for _, r := range rows {
 		row, _ := r.(map[string]any)

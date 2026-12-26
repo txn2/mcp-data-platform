@@ -10,12 +10,12 @@ export function usePageActions() {
     remove: async (page: { id: string; title: string }, hides: boolean) => {
       await deletePage(page.id);
       await refresh();
-      toastWithUndo(hides ? `${quoted(page.title)} is hidden` : `${quoted(page.title)} is in Trash`, () => restorePage(page.id), after, "It is back");
+      toastWithUndo(hides ? `${quoted(page.title)} was hidden` : `${quoted(page.title)} was moved to Trash`, () => restorePage(page.id), after, "Page restored");
     },
-    restore: async (page: { id: string; title: string }, hidden: boolean) => {
+    restore: async (page: { id: string }) => {
       await restorePage(page.id);
       await refresh();
-      toastWithUndo(hidden ? "It is back in the list" : "It is restored, and links to it work again", () => deletePage(page.id), after);
+      toastWithUndo("Page restored", () => deletePage(page.id), after);
     },
   };
 }

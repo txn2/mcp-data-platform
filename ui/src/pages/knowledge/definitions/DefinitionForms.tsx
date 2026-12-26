@@ -38,7 +38,7 @@ function Columns({ value, onChange }: { value: string[]; onChange: (ids: string[
   const [table, setTable] = useState<PickItem | null>(null);
   return (
     <>
-      <PickOneField label="Table" required missing="Choose the table that has the columns." source={tableSource()} value={table?.id ?? null} known={table ? [table] : []} onChange={(_, item) => { setTable(item); onChange([]); }} />
+      <PickOneField label="Table" required missing="Select a table." source={tableSource()} value={table?.id ?? null} known={table ? [table] : []} onChange={(_, item) => { setTable(item); onChange([]); }} />
       {table && <ColumnsOf key={table.id} reference={table.id} value={value} onChange={onChange} />}
     </>
   );
@@ -46,7 +46,7 @@ function Columns({ value, onChange }: { value: string[]; onChange: (ids: string[
 
 function ColumnsOf({ reference, value, onChange }: { reference: string; value: string[]; onChange: (ids: string[]) => void }) {
   const { data, isPending, isError, refetch } = useCatalogTable(reference);
-  return <PickManyField label="Columns" required missing="Choose at least one." source={columnSource(data, isPending, isError, () => void refetch())} value={value} onChange={onChange} max={USES_AT_ONCE} />;
+  return <PickManyField label="Columns" required missing="Select at least one." source={columnSource(data, isPending, isError, () => void refetch())} value={value} onChange={onChange} max={USES_AT_ONCE} />;
 }
 
 /** Puts a term or a tag on tables or columns, or tables into a domain or a data product. */
@@ -56,10 +56,10 @@ export function PutForm({ about, writing, onClose }: FormProps) {
   const [chosen, setChosen] = useState<string[]>([]);
   const label = chosen.length ? `Add ${plural(chosen.length, what === "tables" ? "table" : "column")}` : "Add";
   return (
-    <SmallForm title={words.put} about={quoted(about.name)} dirty={chosen.length > 0} label={label} doing="Adding…" failed="Nothing was added" onClose={onClose} say={sayMeanwhile} onSend={() => writing.put(about, chosen)}>
-      {!words.tables && <SegmentField label="Put it on" value={what} onChange={(v) => { setWhat(v); setChosen([]); }} options={[{ value: "tables", label: "Whole tables" }, { value: "columns", label: "Single columns" }]} />}
+    <SmallForm title={words.put} about={quoted(about.name)} dirty={chosen.length > 0} label={label} doing="Adding…" failed="Nothing could be added" onClose={onClose} say={sayMeanwhile} onSend={() => writing.put(about, chosen)}>
+      {!words.tables && <SegmentField label="Add to" value={what} onChange={(v) => { setWhat(v); setChosen([]); }} options={[{ value: "tables", label: "Tables" }, { value: "columns", label: "Columns" }]} />}
       {what === "tables"
-        ? <PickManyField label="Tables" help={about.kind === "domain" ? "A table that is in another domain moves here." : undefined} required missing="Choose at least one." source={tableSource(about.kind === "domain")} value={chosen} onChange={setChosen} max={USES_AT_ONCE} />
+        ? <PickManyField label="Tables" help={about.kind === "domain" ? "Tables in another domain are moved to this one." : undefined} required missing="Select at least one." source={tableSource(about.kind === "domain")} value={chosen} onChange={setChosen} max={USES_AT_ONCE} />
         : <Columns value={chosen} onChange={setChosen} />}
     </SmallForm>
   );
@@ -71,8 +71,8 @@ export function MoveForm({ about, writing, onClose }: FormProps) {
   const same = (group?.id ?? null) === was;
   const send = () => (same ? Promise.resolve() : writing.move(about, group));
   return (
-    <SmallForm title="Move to another group" about={quoted(about.name)} dirty={!same} label="Move" doing="Moving…" failed="It was not moved" onClose={onClose} say={sayMeanwhile} onSend={send}>
-      <PickOneField label="Group" help="Leave it empty for no group." source={groupsWithout(about.reference)} value={group?.id ?? null} known={group ? [group] : []} onChange={(_, item) => setGroup(item)} />
+    <SmallForm title="Move to another group" about={quoted(about.name)} dirty={!same} label="Move" doing="Moving…" failed="The term could not be moved" onClose={onClose} say={sayMeanwhile} onSend={send}>
+      <PickOneField label="Group" help="Leave empty for no group." source={groupsWithout(about.reference)} value={group?.id ?? null} known={group ? [group] : []} onChange={(_, item) => setGroup(item)} />
     </SmallForm>
   );
 }
@@ -87,12 +87,12 @@ export function JoinForm({ about, into, writing, onClose, onJoined }: FormProps 
     onJoined(tag!.id);
   };
   return (
-    <SmallForm title="Put two tags together" about={`${name}, ${places ? `on ${places}` : "not used"}`} dirty={tag !== null} label="Put them together" doing="Working…" failed="Nothing has changed" onClose={onClose} say={sayMeanwhile} onSend={send}>
+    <SmallForm title="Merge tags" about={`${name}, ${places ? `on ${places}` : "not used"}`} dirty={tag !== null} label="Merge tags" doing="Merging…" failed="The tags could not be merged" onClose={onClose} say={sayMeanwhile} onSend={send}>
       <PickOneField
-        label="The tag that stays"
-        help={`All tables and columns tagged ${name} will get this tag instead, and ${name} will be deleted${about.description ? ", with what is written about it" : ""}.`}
+        label="Tag to keep"
+        help={`All tables and columns tagged ${name} will get this tag instead. ${name} will be deleted${about.description ? ", including its description" : ""}.`}
         required
-        missing="Choose the tag that stays."
+        missing="Select the tag to keep."
         source={tagsWithout(about.reference)}
         value={tag?.id ?? null}
         known={tag ? [tag] : []}

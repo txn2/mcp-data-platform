@@ -43,7 +43,7 @@ func TestCompare(t *testing.T) {
 	}
 	assert.Equal(t, map[string][]string{
 		"query:notes":    {"“from” is new and needed"},
-		"query:customer": {"“name” of the answer is String, before String!", "the answer has no “city” any more"},
+		"query:customer": {"“name” of the answer is String, before String!", "“city” was removed from the answer"},
 		"query:deals":    {"in “filter”: “owner” is needed now"},
 		"mutation:move":  {"“id” is needed now", "in “to”: the choice WON is gone", "in “to”: the choice LOST is new"},
 	}, what)

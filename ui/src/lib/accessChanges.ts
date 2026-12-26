@@ -11,7 +11,7 @@ export interface AccessChanges {
   onPutBack?: (a: Access) => Promise<unknown>;
 }
 
-const because = (e: unknown) => (e instanceof Error && e.message ? e.message : "The connection dropped.");
+const because = (e: unknown) => (e instanceof Error && e.message ? e.message : "The connection was lost.");
 
 /** Runs changes to who has access, one for each person at a time, and says what came of each. */
 export function useAccessChanges(roles: AccessRole[], { onRole, onRemove, onPutBack }: AccessChanges) {
@@ -35,11 +35,11 @@ export function useAccessChanges(roles: AccessRole[], { onRole, onRemove, onPutB
   const setRole = (a: Access, role: string, undo = true): Promise<void> => {
     const was = a.role;
     const back = () => void setRole({ ...a, role }, was, false);
-    const now = a.you ? `You are ${label(role)} now` : `${nameOf(a)}: ${label(role)}`;
-    return run(a, "Saving…", async () => onRole?.(a, role), { text: now, undo: undo && !a.you ? back : undefined }, `Not changed: ${nameOf(a)} ${a.you ? "are" : "is"} still ${label(was)}.`);
+    const now = a.you ? `Your role is now ${label(role)}` : `${nameOf(a)}: ${label(role)}`;
+    return run(a, "Saving…", async () => onRole?.(a, role), { text: now, undo: undo && !a.you ? back : undefined }, `The role of ${nameOf(a)} could not be changed.`);
   };
 
-  const putBack = (a: Access) => run(a, "Adding…", async () => onPutBack?.(a), { text: `${nameOf(a)} has access again` }, `${nameOf(a)} was not added again.`);
+  const putBack = (a: Access) => run(a, "Adding…", async () => onPutBack?.(a), { text: `${nameOf(a)} has access again` }, `${nameOf(a)} could not be added again.`);
 
   /** Refuses with the reason, for the question that asked first to show. */
   const remove = async (a: Access) => {

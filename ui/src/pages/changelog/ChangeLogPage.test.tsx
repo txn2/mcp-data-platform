@@ -39,8 +39,8 @@ it("shows who changed what, by name and in a few words", async () => {
   await waitFor(() => expect(row).toHaveTextContent("Sarah Chen"));
   expect(row).toHaveTextContent("Server, Port, Password");
   expect(row).toHaveTextContent("Setting");
-  expect(screen.getAllByText("Not known").length).toBeGreaterThan(0);
-  expect(screen.getByText("Back to the original")).toBeInTheDocument();
+  expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
+  expect(screen.getByText("Reset to original")).toBeInTheDocument();
   expect(screen.getByText("Deleted")).toBeInTheDocument();
 });
 
@@ -49,15 +49,15 @@ it("asks the server for a view, and for what a row says", async () => {
   expect(await screen.findByRole("heading", { name: "Deleted" })).toBeInTheDocument();
   expect(sent.some((s) => s.path.includes("/changes/list?f.act=deleted&tz="))).toBe(true);
   fireEvent.keyDown(await button("Actions for shop"), { key: "Enter" });
-  expect(screen.getByRole("menuitem", { name: "Only changes of shop" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("menuitem", { name: "Only changes of this person" }));
+  expect(screen.getByRole("menuitem", { name: "Show only changes of shop" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Show only changes by this person" }));
   await waitFor(() => expect(sent.some((s) => s.path.includes("f.by="))).toBe(true));
 });
 
 it("explains the kinds in their filter", async () => {
   open();
-  fireEvent.click(await button("Kind"));
-  expect(await screen.findByText("Rules that every assistant reads")).toBeInTheDocument();
+  fireEvent.click(await button("Type"));
+  expect(await screen.findByText("Rules for every assistant")).toBeInTheDocument();
 });
 
 it("says that a server without a database records nothing", async () => {
@@ -74,7 +74,7 @@ it("opens a change from its row, and goes to the next one", async () => {
   const sheet = await screen.findByRole("dialog", { name: "Setting" });
   expect(await within(sheet).findByText("Password")).toBeInTheDocument();
   expect(window.location.search).toMatch(/^\?open=\d+$/);
-  expect(within(sheet).getByRole("link", { name: "Open the setting" })).toHaveAttribute("href", expect.stringMatching(/\/admin\/settings\/email$/));
+  expect(within(sheet).getByRole("link", { name: "Open setting" })).toHaveAttribute("href", expect.stringMatching(/\/admin\/settings\/email$/));
   fireEvent.keyDown(document.body, { key: "j" });
   expect(await screen.findByRole("dialog", { name: "Connection" })).toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "receipts-archive" })).toBeInTheDocument();
@@ -82,35 +82,35 @@ it("opens a change from its row, and goes to the next one", async () => {
 
 it("goes to where the thing is set", async () => {
   openOne(changeOf("setting/smtp").id);
-  fireEvent.click(await screen.findByRole("link", { name: "Open the setting" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Open setting" }));
   expect(window.location.pathname).toMatch(/\/admin\/settings\/email$/);
 });
 
 it("shows what a deleted thing had, and that it is gone from its earlier changes", async () => {
   openOne(changeOf("connection/api/shop").id);
-  expect(await screen.findByRole("heading", { name: "What it had" })).toBeInTheDocument();
-  expect(screen.getByText("that this kind does not know")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Open the connection" })).toBeNull();
+  expect(await screen.findByRole("heading", { name: "Deleted values" })).toBeInTheDocument();
+  expect(screen.getByText("unknown for this type")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Open connection" })).toBeNull();
   cleanup();
   openOne(changeOf("connection/api/shop", 1).id);
-  expect(await screen.findByText("It was deleted since.")).toBeInTheDocument();
+  expect(await screen.findByText("This item was deleted later.")).toBeInTheDocument();
 });
 
 it("says when nothing was changed, and when the log has no name", async () => {
   openOne(mockChanges().find((c) => c.action === "changed" && c.name === "weather")!.id);
-  expect(await screen.findByText("It was saved, but nothing was changed.")).toBeInTheDocument();
+  expect(await screen.findByText("Saved without changes.")).toBeInTheDocument();
   cleanup();
   openOne(mockChanges().find((c) => c.by === "")!.id);
-  expect(await screen.findByText("The log has no name for this change.")).toBeInTheDocument();
+  expect(await screen.findByText("The details of this change are not in the log.")).toBeInTheDocument();
 });
 
 it("compares a text with the one before, and shows each whole", async () => {
   openOne(changeOf(INSTRUCTIONS).id);
-  expect(await screen.findByRole("region", { name: "What changed in the text" })).toHaveTextContent("Added: and transaction queries");
+  expect(await screen.findByRole("region", { name: "Text changes" })).toHaveTextContent("Added: and transaction queries");
   fireEvent.click(screen.getByRole("radio", { name: "Before" }));
-  expect(screen.getByRole("region", { name: "The text before" })).not.toHaveTextContent("and transaction queries");
+  expect(screen.getByRole("region", { name: "Previous text" })).not.toHaveTextContent("and transaction queries");
   fireEvent.click(screen.getByRole("radio", { name: "After" }));
-  expect(screen.getByRole("region", { name: "The text after" })).toHaveTextContent("and transaction queries");
+  expect(screen.getByRole("region", { name: "New text" })).toHaveTextContent("and transaction queries");
 });
 
 it("says why there is no text before", async () => {
@@ -118,38 +118,38 @@ it("says why there is no text before", async () => {
   expect(await screen.findByText(/^This is the first change in the log\./)).toBeInTheDocument();
   cleanup();
   openOne(changeOf("platform/tool.trino_query.description").id);
-  expect(await screen.findByText(/^Before this change the original was used\./)).toBeInTheDocument();
+  expect(await screen.findByText(/^Before this change, the original text was used\./)).toBeInTheDocument();
   cleanup();
   openOne(changeOf("platform/tool.trino_query.description", 1).id);
-  expect(await screen.findByRole("region", { name: "The text that was deleted" })).toHaveTextContent("Weeks start on Monday.");
+  expect(await screen.findByRole("region", { name: "Deleted text" })).toHaveTextContent("Weeks start on Monday.");
 });
 
 it("names the tools that were hidden and shown again", async () => {
   openOne(changeOf("platform/tools.deny").id);
   expect(await screen.findByRole("list", { name: "Hidden with this change" })).toHaveTextContent("graphql_export");
-  fireEvent.click(await button("Show all 4 that were hidden after it"));
-  expect(screen.getByRole("list", { name: "All that were hidden after it" })).toHaveTextContent("crm__delete_* every tool whose name fits");
-  fireEvent.click(await button("Hide the whole list"));
+  fireEvent.click(await button("Show all 4 hidden tools"));
+  expect(screen.getByRole("list", { name: "All hidden tools after this change" })).toHaveTextContent("crm__delete_* all tools that match this name");
+  fireEvent.click(await button("Hide list"));
   cleanup();
   openOne(changeOf("platform/tools.deny", 1).id);
-  expect(await screen.findByRole("list", { name: "Shown again" })).toHaveTextContent("shop__cancel_order");
-  expect(await button("Show the tool that was hidden after it")).toBeInTheDocument();
+  expect(await screen.findByRole("list", { name: "Shown with this change" })).toHaveTextContent("shop__cancel_order");
+  expect(await button("Show the other tool that was hidden")).toBeInTheDocument();
 });
 
 it("uses an earlier text again after a question, shows that change, and takes it back", async () => {
   const [now, earlier] = [changeOf(INSTRUCTIONS), changeOf(INSTRUCTIONS, 1)];
   const sent = open(`?open=${earlier.id}&f.kind=agent_instructions`);
-  fireEvent.click(await button("Use this text again…"));
-  const question = await screen.findByRole("dialog", { name: /^Use the text of \w+ \d+(, \d+)? again\?$/ });
+  fireEvent.click(await button("Restore this text…"));
+  const question = await screen.findByRole("dialog", { name: /^Restore the text of \w+ \d+(, \d+)?\?$/ });
   expect(within(question).getByRole("region")).toHaveTextContent("Removed: and transaction queries");
-  fireEvent.click(within(question).getByRole("button", { name: "Use this text" }));
-  await waitFor(() => expect(said()?.text).toMatch(/^The text of .+ is used again$/));
+  fireEvent.click(within(question).getByRole("button", { name: "Restore text" }));
+  await waitFor(() => expect(said()?.text).toMatch(/^The text of .+ was restored$/));
   const put = sent.find((s) => s.method === "PUT")!;
   expect(put.path).toContain("server.agent_instructions");
   const made = changeOf(INSTRUCTIONS);
   expect(made.id).toBeGreaterThan(now.id);
   await waitFor(() => expect(window.location.search).toContain(`open=${made.id}`));
-  expect(await screen.findByText("This is the newest change. It is in use now.")).toBeInTheDocument();
+  expect(await screen.findByText("This is the latest version and is in use.")).toBeInTheDocument();
   said()!.undo!();
   await waitFor(() => expect(said()?.text).toBe("Undone"));
   expect(changeOf(INSTRUCTIONS).id).toBeGreaterThan(made.id);
@@ -157,8 +157,8 @@ it("uses an earlier text again after a question, shows that change, and takes it
 
 it("clears the filters when the new change would not be in them", async () => {
   open(`?open=${changeOf("platform/tools.deny", 1).id}&f.by=lisa.chang@example.com`);
-  fireEvent.click(await button("Use this list again…"));
-  fireEvent.click(await button("Use this list"));
+  fireEvent.click(await button("Restore this list…"));
+  fireEvent.click(await button("Restore list"));
   await waitFor(() => expect(window.location.search).toBe(`?open=${changeOf("platform/tools.deny").id}`));
   expect(said()?.text).toMatch(/^The list of /);
 });
@@ -166,12 +166,12 @@ it("clears the filters when the new change would not be in them", async () => {
 it("changes nothing when somebody else saved first, and asks again about what they saved", async () => {
   const DESCRIPTION = "platform/server.description";
   openOne(changeOf(DESCRIPTION, 1).id);
-  fireEvent.click(await button("Use this text again…"));
-  const question = await screen.findByRole("dialog", { name: /^Use the text of/ });
+  fireEvent.click(await button("Restore this text…"));
+  const question = await screen.findByRole("dialog", { name: /^Restore the text of/ });
   mockWriteText("server.description", "kevin.wilson@example.com", "Another text.");
   const theirs = changeOf(DESCRIPTION).id;
-  fireEvent.click(within(question).getByRole("button", { name: "Use this text" }));
-  expect(await within(question).findByText("Nothing was changed: Kevin Wilson saved another text since you opened this.")).toBeInTheDocument();
+  fireEvent.click(within(question).getByRole("button", { name: "Restore text" }));
+  expect(await within(question).findByText("Nothing was changed, because Kevin Wilson saved another text after you opened this page.")).toBeInTheDocument();
   expect(changeOf(DESCRIPTION).id).toBe(theirs);
   expect(within(question).getByRole("region")).toHaveTextContent("Removed: Another");
   fireEvent.click(within(question).getByRole("button", { name: "Try again" }));
@@ -180,9 +180,9 @@ it("changes nothing when somebody else saved first, and asks again about what th
 
 it("says that nothing was changed when the connection drops or the server refuses", async () => {
   openOne(changeOf("platform/tool.trino_query.description", 2).id, http.put(ENTRIES, () => HttpResponse.json({ detail: "the text is too long" }, { status: 400 })));
-  fireEvent.click(await button("Use this text again…"));
-  fireEvent.click(await button("Use this text"));
+  fireEvent.click(await button("Restore this text…"));
+  fireEvent.click(await button("Restore text"));
   expect(await screen.findByText("Nothing was changed: the text is too long.")).toBeInTheDocument();
-  fireEvent.click(await button("Keep what is used now"));
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Use the text of/ })).toBeNull());
+  fireEvent.click(await button("Cancel"));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Restore the text of/ })).toBeNull());
 });

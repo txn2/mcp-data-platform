@@ -32,7 +32,7 @@ const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function libraryItem(row: LibraryRow): PickItem {
   const { library } = row;
   const may = row.may_add || row.may_add_folders?.length;
-  return { id: library, name: libraryName(library, row.name), detail: libraryAbout(library, row.name) || (library.startsWith("project:") ? "A project" : undefined), icon: libraryIcon(library), reason: may ? undefined : "You can read these files but not add to them" };
+  return { id: library, name: libraryName(library, row.name), detail: libraryAbout(library, row.name) || (library.startsWith("project:") ? "A project" : undefined), icon: libraryIcon(library), reason: may ? undefined : "You have read-only access" };
 }
 
 /** Which library. An administrator can also name a person. */
@@ -43,8 +43,8 @@ function useLibrarySource(libraries: LibraryRow[] = [], people: boolean): PickSo
     placeholder: "Search libraries",
     items: libraries.filter((l) => l.library !== "shared" && !isGroup(l.library)).map(libraryItem),
     ...(admin && people && {
-      hint: "To put files in somebody’s My Resources, type their full email address.",
-      accept: (text: string) => (ADDRESS.test(text.trim()) ? { id: `user:${text.trim().toLowerCase()}`, name: text.trim(), detail: "My Resources of this person", icon: User } : null),
+      hint: "To use another person’s library, enter their full email address.",
+      accept: (text: string) => (ADDRESS.test(text.trim()) ? { id: `user:${text.trim().toLowerCase()}`, name: text.trim(), detail: "This person’s library", icon: User } : null),
     }),
   };
 }
@@ -56,7 +56,7 @@ function folderSource(library: string, { top, make, why }: { top?: string; make?
   const item = (f: FolderRow): PickItem => ({ id: f.path, name: f.name, detail: inWords(f), icon: Folder, reason: why(f.path) });
   return {
     word: ["folder", "folders"],
-    placeholder: make ? "Search folders, or type the name of a new one" : "Search folders",
+    placeholder: make ? "Search folders or enter a new name" : "Search folders",
     search: async (text, signal) => {
       const { items, total } = await apiFetch<{ items: FolderRow[]; total: number }>(`/resources/folders?${new URLSearchParams({ library, ...(text.trim() && { q: text.trim() }) })}`, { signal });
       const first = top && !text.trim() ? [{ id: "", name: top, icon: Library, reason: why("") }] : [];
@@ -64,7 +64,7 @@ function folderSource(library: string, { top, make, why }: { top?: string; make?
     },
     ...(make && {
       create: {
-        label: "Create the folder",
+        label: "Create folder",
         make: (name: string) => {
           const tidy = folderName(name);
           return tidy ? { id: NEW + tidy, name: tidy, detail: make(tidy), icon: FolderPlus, fresh: "New" } : null;
@@ -103,7 +103,7 @@ export function PlaceFields({ value, onChange, top = false, library: only, peopl
   };
   return (
     <>
-      {!only && <PickOneField label="Library" required missing="Choose a library." source={source} known={typed} value={library || null} onChange={pick} />}
+      {!only && <PickOneField label="Library" required missing="Select a library." source={source} known={typed} value={library || null} onChange={pick} />}
       {library && <FolderField key={library} value={value} onChange={onChange} name={name} top={top} libraries={libraries} refuse={refuse} />}
       {library && <p className="text-muted-foreground">{whoOpensLibrary(library, name)}</p>}
     </>
@@ -122,17 +122,17 @@ function FolderField({ value, onChange, name, top, libraries, refuse }: Pick<Pro
   const { library, path, made } = value;
   // A person's own files are not in a tree to look through: their folders are made there if they are missing.
   const free = isPerson(library);
-  const atTop = `At the top of ${name}`;
+  const atTop = `Top level of ${name}`;
   const why = (at: string) => {
     if (free) return undefined;
-    return mayAddAt(libraries, { library, path: at }, admin) ? refuse?.({ library, path: at }) : "You can read this folder but not add files";
+    return mayAddAt(libraries, { library, path: at }, admin) ? refuse?.({ library, path: at }) : "You have read-only access to this folder";
   };
   const deep = (at: string) => why(at) ?? (depthOf(at) >= DEEPEST ? NO_DEEPER : undefined);
   const pick = (id: string | null) => onChange(id?.startsWith(NEW) ? { library, path: "", made: id.slice(NEW.length) } : { library, path: id });
   return (
     <>
-      <PickOneField label="Folder" required missing="Choose a folder, or type the name of a new one." source={folderSource(library, { top: top ? atTop : undefined, make: () => "A new folder", why })} known={knownFolder(value)} value={pickedFolder(value)} onChange={pick} />
-      {made && !free && <PickOneField label="Make it in" required missing="Choose where to make it." source={folderSource(library, { top: atTop, why: deep })} known={[path ? known(path) : { id: "", name: atTop }]} value={path} onChange={(id) => onChange({ ...value, path: id ?? "" })} />}
+      <PickOneField label="Folder" required missing="Select a folder or enter a new name." source={folderSource(library, { top: top ? atTop : undefined, make: () => "A new folder", why })} known={knownFolder(value)} value={pickedFolder(value)} onChange={pick} />
+      {made && !free && <PickOneField label="Parent folder" required missing="Select a parent folder." source={folderSource(library, { top: atTop, why: deep })} known={[path ? known(path) : { id: "", name: atTop }]} value={path} onChange={(id) => onChange({ ...value, path: id ?? "" })} />}
     </>
   );
 }

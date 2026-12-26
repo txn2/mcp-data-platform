@@ -29,7 +29,7 @@ export function Gone({ table, onNavigate }: { table: CatalogTable; onNavigate: N
   return (
     <Note tone="warn" title={`This ${word} no longer exists.`}>
       <p>
-        When the portal last looked at <bdi>{connection}</bdi>{scanned && `, ${sayDateAndHour(new Date(scanned))}`}, it did not find this {word}. It was there until {sayDate(new Date(removed))}. It was renamed, moved or deleted. Its description and notes are kept.
+        At the last scan of <bdi>{connection}</bdi>{scanned && `, ${sayDateAndHour(new Date(scanned))}`}, this {word} was not found. It was last seen {sayDate(new Date(removed))}. It may have been renamed, moved or deleted. Its description and notes are kept.
         {path && <> The same {word} is on <bdi>{placeOf(live).connection}</bdi>: <ItemLink name="open that one" href={inBase(path)} onOpen={() => onNavigate(path)} /></>}
       </p>
     </Note>
@@ -38,7 +38,7 @@ export function Gone({ table, onNavigate }: { table: CatalogTable; onNavigate: N
 
 export function Description({ text, onNavigate }: { text: string; onNavigate: Navigate }) {
   return (
-    <Part title="What it holds" quiet>
+    <Part title="Description" quiet>
       {text ? <Long key={text}><MarkdownRenderer content={text} bare onNavigate={onNavigate} /></Long> : <p className="text-muted-foreground">No description yet.</p>}
     </Part>
   );
@@ -47,16 +47,16 @@ export function Description({ text, onNavigate }: { text: string; onNavigate: Na
 export function TableButtons({ table, onNavigate, onDescribe }: { table: CatalogTable; onNavigate: Navigate; onDescribe: () => void }): ReactNode {
   const described = Boolean(table.aspects.description);
   const { path } = placeOf(table.reference);
-  const [label, what] = isOperation(table.type) ? ["Copy the address", "The address"] : ["Copy the name for a query", "The name"];
+  const [label, what] = isOperation(table.type) ? ["Copy reference", "The reference"] : ["Copy name for queries", "The name"];
   return (
     <>
-      {table.writable && <Button type="button" variant={described ? "outline" : "default"} onClick={onDescribe}><Pencil aria-hidden />{described ? "Edit" : "Describe it"}</Button>}
+      {table.writable && <Button type="button" variant={described ? "outline" : "default"} onClick={onDescribe}><Pencil aria-hidden />{described ? "Edit" : "Add description"}</Button>}
       <ActionMenu
-        label="More for this table"
+        label="More actions"
         groups={[[
           { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(thingPath(table.reference))) },
           { id: "name", label, icon: Copy, onSelect: () => copyText(path, what) },
-          { id: "graph", label: "See how it is connected", icon: Waypoints, onSelect: () => onNavigate(graphPath(table.reference)) },
+          { id: "graph", label: "View in graph", icon: Waypoints, onSelect: () => onNavigate(graphPath(table.reference)) },
         ]]}
       />
     </>

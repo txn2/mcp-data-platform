@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 // down, with the handle across its top or the button in its header.
 
 function sizeLabel(sheet: PanelSheetState): string {
-  return sheet.size === "full" ? "Make the feedback sheet smaller" : "Make the feedback sheet bigger";
+  return sheet.size === "full" ? "Collapse feedback" : "Expand feedback";
 }
 
 function toggle(sheet: PanelSheetState) {

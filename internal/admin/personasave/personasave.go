@@ -40,7 +40,7 @@ func (e *InvalidError) Error() string { return e.Err.Error() }
 func (e *InvalidError) Unwrap() error { return e.Err }
 
 // noAdministrator is what a refused change says, in the words of the page.
-const noAdministrator = "Nobody would be an administrator. Keep a role that someone has, or add a person by hand first."
+const noAdministrator = "At least one administrator is required. Keep a role that someone has, or add a person manually first."
 
 // Registry is the personas this replica serves.
 type Registry interface {

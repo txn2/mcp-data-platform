@@ -12,7 +12,7 @@ export const TARGETS: Record<ChangeKind, { word: string; icon: LucideIcon }> = {
   domain: { word: "Domain", icon: Layers },
   data_product: { word: "Data product", icon: Package },
   instructions: { word: "Instructions for assistants", icon: ScrollText },
-  other: { word: "Something else", icon: Boxes },
+  other: { word: "Other", icon: Boxes },
 };
 
 const REFERENCES: Record<string, ChangeKind> = { knowledge_page: "page", dataset: "table", column: "table", glossary_term: "term" };

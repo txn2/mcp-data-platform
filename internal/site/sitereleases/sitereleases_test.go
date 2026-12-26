@@ -203,7 +203,7 @@ func TestChangesFilesAndRedirects(t *testing.T) {
 	_, err = w.s.Changes(ctx, w.Site(), 1, 2, page)
 	refused, ok := errors.AsType[*sitesvc.RefusedError](err)
 	require.True(t, ok)
-	assert.Contains(t, refused.Msg, "The files of release 1 were deleted")
+	assert.Contains(t, refused.Msg, "Release 1 cannot be compared because its files have been deleted")
 	files, err := w.s.Files(ctx, w.Site(), 2, page)
 	require.NoError(t, err)
 	assert.Equal(t, 2, files.Total)

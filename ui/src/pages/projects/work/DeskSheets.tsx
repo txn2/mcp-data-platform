@@ -32,14 +32,14 @@ export function QuickDays({ onChoose }: { onChoose: (day: string) => void }) {
   return <div className="flex flex-wrap gap-2">{QUICK.map(([label, day]) => <Button key={label} type="button" variant="outline" onClick={() => onChoose(day())}>{label}</Button>)}</div>;
 }
 
-const failed = (text?: string) => text && <Note tone="error" title="It was not saved">{text}</Note>;
+const failed = (text?: string) => text && <Note tone="error" title="Your change could not be saved">{text}</Note>;
 
 function PickSheet({ title, about, label, busy, failure, source, known, value, none, onSave, onClose }: FactProps<string> & {
   label: string;
   source: PickSource;
   known?: Parameters<typeof PickOneField>[0]["known"];
   value: string | null;
-  /** The answer that leaves it empty: "Nobody". */
+  /** The answer that leaves it empty: "Unassigned". */
   none?: string;
 }) {
   return (
@@ -54,7 +54,7 @@ function PickSheet({ title, about, label, busy, failure, source, known, value, n
       failure={failed(failure)}
       footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>{none && value && <Button type="button" variant="outline" disabled={busy} onClick={() => onSave("")}>{none}</Button>}</>}
     >
-      <PickOneField label={label} help="It is saved when you choose." source={source} known={known} value={value} onChange={(id) => { if (id && id !== value) onSave(id); }} />
+      <PickOneField label={label} help="Your selection is saved immediately." source={source} known={known} value={value} onChange={(id) => { if (id && id !== value) onSave(id); }} />
     </Sheet>
   );
 }
@@ -62,7 +62,7 @@ function PickSheet({ title, about, label, busy, failure, source, known, value, n
 /** Chooses one of the people on the team. */
 export function PersonSheet({ project, value, ...props }: FactProps<string> & { project: string; value?: string }) {
   const { source } = usePeople(project);
-  return <PickSheet {...props} label="Person" none="Nobody" source={source} known={value ? [{ id: value, name: value, email: value }] : []} value={value || null} />;
+  return <PickSheet {...props} label="Assignee" none="Unassigned" source={source} known={value ? [{ id: value, name: value, email: value }] : []} value={value || null} />;
 }
 
 export function EpicSheet({ epics, value, ...props }: FactProps<string> & { epics: Epic[]; value: string }) {
@@ -89,7 +89,7 @@ export function DaySheet({ title, about, value, note, busy, failure, onSave, onC
       failure={failed(failure)}
       footer={<SheetButtons busy={busy} onClose={onClose}>Save</SheetButtons>}
     >
-      <DateField label="Day" value={day} onChange={setDay} />
+      <DateField label="Due date" value={day} onChange={setDay} />
       <QuickDays onChoose={setDay} />
       {said && <p role="status" className="text-warn">{said}</p>}
     </Sheet>
@@ -98,7 +98,7 @@ export function DaySheet({ title, about, value, note, busy, failure, onSave, onC
 
 /** That a day lies after the epic it belongs to. */
 export function afterEpic(epic: Epic | undefined) {
-  return (day: string) => (epic?.due && day > epic.due ? `That is after “${short(epic.title)}” ends, ${sayDay(epic.due)}.` : "");
+  return (day: string) => (epic?.due && day > epic.due ? `This is after the due date of “${short(epic.title)}”, ${sayDay(epic.due)}.` : "");
 }
 
 /** Which items of an epic are due after a day. */

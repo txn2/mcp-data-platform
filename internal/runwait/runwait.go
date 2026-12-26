@@ -74,7 +74,7 @@ func AnsweredText(status string, files []File) string {
 	case StatusWithdrawn:
 		return "The request for what the run planned was withdrawn. None of it was sent."
 	case StatusExpired:
-		return "Nobody decided what the run planned in time. None of it was sent."
+		return "The run was not approved in time. Nothing it planned was sent."
 	}
 	return ""
 }
@@ -83,15 +83,15 @@ func AnsweredText(status string, files []File) string {
 func fileText(status, what string) string {
 	switch status {
 	case StatusWaiting:
-		return "The run needs " + what + " approved, and is waiting for it. It wrote nothing."
+		return "The run is waiting for approval of " + what + ". No changes were made."
 	case StatusApproved:
-		return "The run waited for " + what + ", which was approved, and another run started in its place."
+		return "A new run was started after " + what + " was approved."
 	case StatusDeclined:
-		return "The run waited for " + what + ", which was declined. It wrote nothing."
+		return "The approval request for " + what + " was declined. No changes were made."
 	case StatusWithdrawn:
-		return "The request the run waited on, for " + what + ", was withdrawn. It wrote nothing."
+		return "The approval request for " + what + " was withdrawn. No changes were made."
 	case StatusExpired:
-		return "Nobody decided " + what + " in time. The run wrote nothing."
+		return "The approval request for " + what + " expired. No changes were made."
 	}
 	return ""
 }

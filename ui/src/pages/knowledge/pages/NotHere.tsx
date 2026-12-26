@@ -35,7 +35,7 @@ function Away({ facts, up, onNavigate }: { facts: PageFacts; up: Up; onNavigate:
     setBusy(true);
     setFailure("");
     try {
-      await restore({ id: facts.id ?? "", title }, hidden);
+      await restore({ id: facts.id ?? "" });
     } catch (error) {
       setFailure(messageOf(error));
       setBusy(false);
@@ -48,12 +48,12 @@ function Away({ facts, up, onNavigate }: { facts: PageFacts; up: Up; onNavigate:
       name={title}
       title={`${quoted(title)} is ${hidden ? "hidden" : "in Trash"}`}
       actions={<>
-        {facts.may_edit !== false && <Button type="button" busy={busy && "Bringing it back…"} onClick={() => void bring()}>{hidden ? "Bring it back" : "Restore it"}</Button>}
-        <Button type="button" variant="outline" onClick={() => onNavigate(PAGES_PATH)}>Go to the list of pages</Button>
+        {facts.may_edit !== false && <Button type="button" busy={busy && "Restoring…"} onClick={() => void bring()}>Restore page</Button>}
+        <Button type="button" variant="outline" onClick={() => onNavigate(PAGES_PATH)}>Go to Pages</Button>
       </>}
     >
-      {hidden ? "Nobody finds it in the list or by searching. You can bring it back here." : `Nobody can read it now, and links to it do not work. It is kept for ${KEPT_DAYS} days.`}
-      {failure && <Note tone="error" title="It was not brought back." className="mt-2 text-left">{failure}</Note>}
+      {hidden ? "The page is hidden from the list and from search. You can restore it here." : `The page is not available, and links to it do not work. It is kept for ${KEPT_DAYS} days.`}
+      {failure && <Note tone="error" title="The page could not be restored." className="mt-2 text-left">{failure}</Note>}
     </Empty>
   );
 }
@@ -64,14 +64,14 @@ export function NotHere({ facts, up, onNavigate }: { facts?: PageFacts; up: Up; 
   if (facts?.state === "closed") {
     const vendor = facts.vendor ?? "an API";
     return (
-      <Empty icon={LockKeyhole} up={up} name="Page" title="You cannot read this page" actions={<Button type="button" onClick={() => onNavigate(PAGES_PATH)}><BookOpen aria-hidden />See the other pages</Button>}>
-        It comes with {vendor}, and only people who can use {vendor} see it. An administrator can change what you can use.
+      <Empty icon={LockKeyhole} up={up} name="Page" title="You do not have access to this page" actions={<Button type="button" onClick={() => onNavigate(PAGES_PATH)}><BookOpen aria-hidden />Go to Pages</Button>}>
+        It belongs to {vendor} and is visible only to people who can use {vendor}. Contact an administrator for access.
       </Empty>
     );
   }
   return (
-    <Empty icon={SearchX} up={up} name="Page" title="There is no page at this address" actions={<><Button type="button" onClick={() => onNavigate(askedPath({ words: "" }))}>Search Knowledge</Button><Button type="button" variant="outline" onClick={() => onNavigate(PAGES_PATH)}>Go to the list of pages</Button></>}>
-      It was deleted, or the address is not complete. Look for it by a word that is in it.
+    <Empty icon={SearchX} up={up} name="Page" title="Page not found" actions={<><Button type="button" onClick={() => onNavigate(askedPath({ words: "" }))}>Search Knowledge</Button><Button type="button" variant="outline" onClick={() => onNavigate(PAGES_PATH)}>Go to Pages</Button></>}>
+      It was deleted, or the link is incorrect. Try searching for it.
     </Empty>
   );
 }

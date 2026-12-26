@@ -3,9 +3,9 @@ import { DocumentCard } from "@/components/ui/document-parts";
 import { When } from "@/components/ui/values";
 
 const ENDED: Record<string, string> = {
-  retried: "Stopped by a fault of the portal, and started again",
+  retried: "Stopped by an error in the portal and started again",
   released: "The server was restarted, and the run started again",
-  shed: "Put back, because the server was short of memory",
+  shed: "Restarted because the server was low on memory",
   lease_expired: "Stopped responding",
   unresponsive: "Stopped responding",
 };

@@ -27,7 +27,7 @@ interface StoryProps {
   current?: (what: string) => string | undefined;
 }
 
-const KINDS = [{ value: "state", label: "State" }, { value: "field", label: "Days, people and text" }];
+const KINDS = [{ value: "state", label: "Status" }, { value: "field", label: "Details" }];
 const TALK_KINDS = [{ value: "talk", label: "Comments" }, ...KINDS];
 
 /** What was changed and what people say about it. Without Feedback, only what was changed. */
@@ -68,7 +68,7 @@ function Story(props: StoryProps & { talk?: ItemTalk }) {
   const names = useNames(peopleIn(history, talk));
   const naming = useNamed({ type: "knowledge_page", id });
   const entries = useEntries(props, names, talk?.conversations);
-  const about = { entries, none: "Nothing has happened yet.", onPutBack, current };
+  const about = { entries, none: "No changes yet.", onPutBack, current };
   if (!talk) return <History title="History" kinds={KINDS} {...about} />;
   const said: Talk = {
     onPost: (text, conversation) => (conversation ? talk.answer(conversation, text) : talk.start(text)),

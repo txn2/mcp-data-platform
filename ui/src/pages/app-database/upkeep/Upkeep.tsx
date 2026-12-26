@@ -49,15 +49,15 @@ function Question({ action, table, tables, bytes, onClose, onRun }: { action: Ac
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={action.locks ? "Make this table smaller?" : `${action.label}, in the whole database?`}
+      title={action.locks ? "Shrink this table?" : `${action.label} for the whole database?`}
       description={action.locks ? (
         <div className="grid gap-2">
           {table && <p className="wrap-anywhere"><code className="text-code">{shortName(nameOf(table))}</code>, {formatBytes(table.size_bytes)}</p>}
-          <p><b>Nobody can read or change the table until it is done.</b> For a large table that can take minutes. Applications that use it wait or fail.</p>
-          <p>The server needs as much free disk room as the table takes. After 10 minutes it is stopped, and the table is as before.</p>
+          <p><b>The table cannot be read or changed until this is complete.</b> For large tables, this can take several minutes. Applications that use the table wait or fail.</p>
+          <p>The server needs free disk space of the same size as the table. If the operation is not complete after 10 minutes, it is stopped and the table is not changed.</p>
         </div>
-      ) : <p>{plural(tables, "table")}{bytes > 0 && ` with ${formatBytes(bytes)}`}. Reading and changing go on, but the server has more to do. After 10 minutes it is stopped.</p>}
-      confirmLabel={action.locks ? "Make it smaller" : "Run it"}
+      ) : <p>{plural(tables, "table")}{bytes > 0 && ` with ${formatBytes(bytes)}`}. The tables stay available, but the server load increases. The operation is stopped after 10 minutes.</p>}
+      confirmLabel={action.locks ? "Shrink table" : "Run"}
       destructive={action.locks}
       onConfirm={() => { onClose(); onRun(); }}
     />
@@ -72,7 +72,7 @@ function ActionRow({ action, chosen, busy, onPress }: { action: Action; chosen: 
       <div className="min-w-0 flex-1 basis-60">
         <h3><b>{label}</b> <span className="text-xs text-muted-foreground">{known}</span></h3>
         <p>{text}</p>
-        {locks ? <p className="mt-0.5 flex gap-1.5 text-destructive"><TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />Nobody can read or change the table until it is done.</p> : <p className="text-xs text-muted-foreground">Reading and changing go on meanwhile.</p>}
+        {locks ? <p className="mt-0.5 flex gap-1.5 text-destructive"><TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />The table cannot be read or changed until this is complete.</p> : <p className="text-xs text-muted-foreground">Tables stay available.</p>}
       </div>
       <Button variant="outline" disabled={busy} aria-label={`${label}: ${blocked ? "choose a table first" : "run"}`} onClick={onPress}>{blocked ? "Choose a table" : `Run${locks || !chosen ? "…" : ""}`}</Button>
     </li>
@@ -84,9 +84,9 @@ function Running({ name, running, mine }: { name: string; running: UpkeepRunning
   const { pid, user, seconds, may_stop, statement } = running;
   return (
     <li className="grid gap-2 border-b py-2.5 last:border-b-0">
-      <p><b>{action?.label ?? "Something else runs"}</b>{mine && <>: {mine}</>}</p>
-      <ProgressBar share={null} label={action?.label ?? "It runs"} />
-      <p className="text-muted-foreground">It has been running for {spell(seconds)}. It is stopped after 10 minutes. You can leave this page.{action?.command === "reindex" && " If it is stopped before it is done, an index that cannot be used may stay behind. Health shows it."}</p>
+      <p><b>{action?.label ?? "Another operation is running"}</b>{mine && <>: {mine}</>}</p>
+      <ProgressBar share={null} label={action?.label ?? "Running"} />
+      <p className="text-muted-foreground">Running for {spell(seconds)}. The operation is stopped after 10 minutes. You can leave this page.{action?.command === "reindex" && " If it is stopped early, an invalid index may remain. It is then listed under Health."}</p>
       <StopSession name={name} session={{ pid, user, may_stop, seconds, state: "active", state_seconds: seconds, application: "", query: statement }} />
     </li>
   );
@@ -99,7 +99,7 @@ function DoneRow({ item, by }: { item: UpkeepDone; by?: string }) {
       <span className="flex items-start gap-1.5 wrap-anywhere">{!done && <CircleX aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />}<span className="min-w-0">{actionOf(command).label}: {table ? <code className="text-code">{shortName(table)}</code> : "all tables"}</span></span>
       {!done && <span className="block">{sayWhy(item)}</span>}
       {!done && item.said && <span className="block font-mono text-code wrap-anywhere">{item.said}</span>}
-      <span className="block text-xs text-muted-foreground"><When at={at} className={IN_LINE} />{by && ` by ${by}`}{done && took > 0 && `. It took ${sayDuration(took)}`}</span>
+      <span className="block text-xs text-muted-foreground"><When at={at} className={IN_LINE} />{by && ` by ${by}`}{done && took > 0 && `. Duration: ${sayDuration(took)}`}</span>
     </li>
   );
 }
@@ -111,7 +111,7 @@ function useEnds(items: UpkeepDone[] | null | undefined, running: number, starte
   useEffect(() => {
     const before = seen.current;
     const ended = last && last.id !== before.last && running === 0 && (before.running > 0 || last.id === started);
-    if (ended) toast({ text: last.done ? `Done: ${actionOf(last.command).label.toLowerCase()}` : sayWhy(last) });
+    if (ended) toast({ text: last.done ? `Completed: ${actionOf(last.command).label.toLowerCase()}` : sayWhy(last) });
     seen.current = { running, last: last?.id };
   }, [last, running, started]);
 }
@@ -141,8 +141,8 @@ function Now({ name, running, refused }: { name: string; running: UpkeepRunning[
   if (!shown) return null;
   return (
     <div ref={box} className="grid gap-2">
-      {refused && <Note tone="error" title="It was not started.">{refused}</Note>}
-      {running.length > 0 && <ul aria-label="Running now" className="rounded-md border px-3">{running.map((r) => <Running key={r.pid} name={name} running={r} mine={scopeOf(r.statement)} />)}</ul>}
+      {refused && <Note tone="error" title="The operation could not be started.">{refused}</Note>}
+      {running.length > 0 && <ul aria-label="Running operation" className="rounded-md border px-3">{running.map((r) => <Running key={r.pid} name={name} running={r} mine={scopeOf(r.statement)} />)}</ul>}
     </div>
   );
 }
@@ -158,10 +158,10 @@ export function UpkeepCard({ name, table, onTable }: Props) {
     if (action.needsTable && !table) return field.current?.querySelector<HTMLElement>("button, input")?.click();
     return action.locks || !table ? setAsked(action) : run(action);
   };
-  if (none) return <Part title="Upkeep"><p>The database has no tables yet, so there is nothing to do.</p></Part>;
+  if (none) return <Part title="Maintenance"><p>The database has no tables yet.</p></Part>;
   return (
-    <Part title="Upkeep">
-      <p>The database cleans up and counts by itself. Do it here when Health says so, or after a large change.</p>
+    <Part title="Maintenance">
+      <p>The database maintains itself automatically. Use these operations when Health recommends them, or after large changes.</p>
       <Now name={name} running={running} refused={start.isError ? said(start.error) : ""} />
       <div ref={field}><PickOneField
         label="Table"
@@ -170,11 +170,11 @@ export function UpkeepCard({ name, table, onTable }: Props) {
         known={known}
         value={table}
         onChange={(id) => onTable(id)}
-        note={one && `${Math.round(one.dead_ratio * 100)}% of its rows are dead: they were changed or deleted and still take room.`}
-        help="Without a table, the whole database is worked on. “Build the indexes again” and “Make the table smaller” need a table."
+        note={one && `${Math.round(one.dead_ratio * 100)}% of the rows are dead rows that still use disk space.`}
+        help="If no table is selected, the operation runs for the whole database. “Rebuild indexes” and “Shrink table” require a table."
       /></div>
-      <ul aria-label="What can be done">{ACTIONS.map((a) => <ActionRow key={a.command} action={a} chosen={!!table} busy={start.isPending || running.length > 0} onPress={() => press(a)} />)}</ul>
-      {upkeep.data && !upkeep.data.running_known && <Note tone="warn">The database did not say what runs now, so something may be running that is not shown.</Note>}
+      <ul aria-label="Operations">{ACTIONS.map((a) => <ActionRow key={a.command} action={a} chosen={!!table} busy={start.isPending || running.length > 0} onPress={() => press(a)} />)}</ul>
+      {upkeep.data && !upkeep.data.running_known && <Note tone="warn">The running operations could not be loaded. Another operation may be running.</Note>}
       <Before upkeep={upkeep} />
       {asked && <Question action={asked} table={one} tables={list.all ?? 0} bytes={list.rows.length === list.all ? list.rows.reduce((sum, t) => sum + t.size_bytes, 0) : 0} onClose={() => setAsked(null)} onRun={() => run(asked)} />}
     </Part>
@@ -190,12 +190,12 @@ export function scopeOf(statement: string): string {
 function Before({ upkeep }: { upkeep: ReturnType<typeof useUpkeep> }) {
   const items = upkeep.data?.items ?? [];
   const names = useNames(items.map((i) => i.by));
-  if (!upkeep.data) return upkeep.isError ? <NotLoaded small what="What was done before" onRetry={() => void upkeep.refetch()} /> : <Loading />;
+  if (!upkeep.data) return upkeep.isError ? <NotLoaded small what="The previous operations" onRetry={() => void upkeep.refetch()} /> : <Loading />;
   if (items.length === 0) return null;
   return (
     <div>
-      <h3 className="font-semibold">Done before</h3>
-      <Few items={items} few={FEW} label={upper("done before")} idOf={(i) => i.id}>{(i) => <DoneRow item={i} by={i.by && (names[i.by.toLowerCase()] ?? i.by)} />}</Few>
+      <h3 className="font-semibold">History</h3>
+      <Few items={items} few={FEW} label={upper("history")} idOf={(i) => i.id}>{(i) => <DoneRow item={i} by={i.by && (names[i.by.toLowerCase()] ?? i.by)} />}</Few>
     </div>
   );
 }

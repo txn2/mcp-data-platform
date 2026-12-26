@@ -301,13 +301,13 @@ func graphTruncationNotice(totalPages, shownPages int, nodesDropped bool) string
 	case pagesDropped && nodesDropped:
 		return "Showing the " + strconv.Itoa(shownPages) + " most recently updated of " + strconv.Itoa(totalPages) +
 			" pages, and the graph reached its " + strconv.Itoa(maxGraphNodes) +
-			"-node limit, so some referenced entities are not drawn. Filter by tag to see the rest."
+			"-node limit, so some items are not shown. Filter by tag to see the rest."
 	case pagesDropped:
 		return "Showing the " + strconv.Itoa(shownPages) + " most recently updated of " + strconv.Itoa(totalPages) +
 			" pages. Filter by tag to see the rest."
 	case nodesDropped:
 		return "The graph reached its " + strconv.Itoa(maxGraphNodes) +
-			"-node limit, so some referenced entities are not drawn. Filter by tag to narrow it."
+			"-node limit, so some items are not shown. Filter by tag to see fewer items."
 	default:
 		return ""
 	}

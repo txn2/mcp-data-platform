@@ -36,9 +36,9 @@ interface Props {
 }
 
 function TextButton({ file, source, onSource, onWrite }: Pick<Props, "onWrite"> & { file: Resource; source: boolean; onSource: (source: boolean) => void }) {
-  if (onWrite) return <Button type="button" variant="outline" onClick={onWrite}><Pencil aria-hidden />Edit the text</Button>;
+  if (onWrite) return <Button type="button" variant="outline" onClick={onWrite}><Pencil aria-hidden />Edit text</Button>;
   if (!isText(file) || exceedsInlineLimit(file.mime_type, file.size_bytes, file.filename) || PLAIN.includes(rendererOf(file))) return null;
-  return <Button type="button" variant="outline" aria-pressed={source} onClick={() => onSource(!source)}>Show {source ? "the preview" : "the text"}</Button>;
+  return <Button type="button" variant="outline" aria-pressed={source} onClick={() => onSource(!source)}>Show {source ? "preview" : "text"}</Button>;
 }
 
 /** The file itself: the version that is shown, as a document or as its text. */
@@ -68,7 +68,7 @@ export function FileText({ thing: { id, file }, url, onDownload, onClose }: { th
       sizeBytes={file.size_bytes}
       version={file.updated_at}
       mostWhy={MOST_WHY}
-      whenBroken="Items that use this file could not display it."
+      whenBroken="Items that use this file may not be able to display it."
       onSave={save.mutateAsync}
       onDownload={onDownload}
       onClose={onClose}

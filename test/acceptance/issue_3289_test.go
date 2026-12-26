@@ -93,7 +93,7 @@ func TestIssue3289_SomeoneWithNoPersonaIsToldSoOnTheSharedCard(t *testing.T) {
 		t.Fatalf("status %d, type %q; want a 403 page", status, header.Get("Content-Type"))
 	}
 	oneCard(t, "the no-access page", page)
-	for _, want := range []string{"You do not have access yet", "Ask an administrator", `href="/portal/auth/logout"`} {
+	for _, want := range []string{"You do not have access yet", "An administrator gives access by assigning a role", `href="/portal/auth/logout"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the no-access page does not hold %q", want)
 		}

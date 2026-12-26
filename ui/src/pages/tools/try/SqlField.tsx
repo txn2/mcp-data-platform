@@ -21,7 +21,7 @@ function TablePicker({ onPick }: { onPick: (name?: string) => void }) {
   useEffect(() => box.current?.querySelector<HTMLElement>("[role=combobox]")?.focus(), []);
   return (
     <div ref={box} className="flex items-start gap-2">
-      <Picker label="Table to insert" source={tableSource} value={[]} onChange={([name]) => onPick(name)} />
+      <Picker label="Table" source={tableSource} value={[]} onChange={([name]) => onPick(name)} />
       <Button type="button" variant="ghost" onClick={() => onPick()}>Cancel</Button>
     </div>
   );
@@ -45,10 +45,10 @@ export function SqlField({ label, help, required, value, onChange }: { label: st
   };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      <div ref={box}><TextAreaField label={label} help={help} required={required} missing="Write a query." code rows={phone ? 8 : 10} value={value} onChange={onChange} /></div>
+      <div ref={box}><TextAreaField label={label} help={help} required={required} missing="Enter a query." code rows={phone ? 8 : 10} value={value} onChange={onChange} /></div>
       {choosing
         ? <TablePicker onPick={(name) => { setChoosing(false); if (name) put(name); }} />
-        : <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setChoosing(true)}><Table2 aria-hidden />Insert a table</Button>}
+        : <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setChoosing(true)}><Table2 aria-hidden />Insert table</Button>}
       {tables.map(({ table, columns }) => (
         <div key={table} role="group" aria-label={`Columns of ${table}`} className="flex max-h-32 flex-wrap items-center gap-1.5 overflow-y-auto">
           <span className="text-muted-foreground">Columns of {table}</span>

@@ -191,7 +191,7 @@ func (c comparer) fields(name string) []string {
 		g := now.Fields.ForName(f.Name)
 		switch {
 		case g == nil:
-			what = append(what, fmt.Sprintf("the answer has no “%s” any more", f.Name))
+			what = append(what, fmt.Sprintf("“%s” was removed from the answer", f.Name))
 		case g.Type.String() != f.Type.String():
 			what = append(what, fmt.Sprintf("“%s” of the answer is %s, before %s", f.Name, g.Type, f.Type))
 		}

@@ -26,7 +26,7 @@ async function give(request: Request, find: (id: string) => Owned | undefined) {
   const before = ids.flatMap((id) => find(id) ?? []).map(({ thing, facts }) => ({ thing, facts, was: structuredClone(thing), knew: structuredClone(facts) }));
   const res = bulkAnswer({ action: "owner", ids }, (id) => {
     const found = find(id);
-    if (!found) return "it is not there any more";
+    if (!found) return "the item no longer exists";
     const { thing, facts, owner } = found;
     if (owner === email) return "they own it already";
     const stays = keep_access && (facts.owner_state ?? "person") === "person" ? 1 : 0;

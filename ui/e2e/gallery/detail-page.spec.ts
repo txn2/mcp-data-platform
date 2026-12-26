@@ -17,20 +17,20 @@ test("the first screen says what it is, whether it works and what waits", async 
   await expect(site(page).getByRole("heading", { level: 1, name: "Store finder" })).toBeVisible();
   await expect(site(page).getByRole("status").first()).toHaveText("Online");
   await expect(site(page).getByText("Version 14, released 3 days ago")).toBeVisible();
-  await expect(site(page).getByRole("group", { name: "Needs you" }).getByRole("listitem")).toHaveCount(2);
+  await expect(site(page).getByRole("group", { name: "Needs attention" }).getByRole("listitem")).toHaveCount(2);
 });
 
 test("more that waits comes on request, with the cursor on the next one", async ({ page }) => {
   const wrong = specimen(page, "Something is wrong, and much waits");
   await wrong.getByRole("button", { name: "3 more" }).click();
-  const waits = wrong.getByRole("group", { name: "Needs you" });
+  const waits = wrong.getByRole("group", { name: "Needs attention" });
   await expect(waits.getByRole("listitem")).toHaveCount(5);
   await expect(waits.getByRole("button").nth(2)).toBeFocused();
 });
 
 test("a long description is cut, and shown on request", async ({ page }) => {
   const wrong = specimen(page, "Something is wrong, and much waits");
-  await wrong.getByRole("button", { name: "Show all of it" }).click();
+  await wrong.getByRole("button", { name: "Show more" }).click();
   await expect(wrong.getByRole("button", { name: "Show less" })).toBeFocused();
 });
 
@@ -77,12 +77,12 @@ test("Escape asks before it drops what was typed, and not when nothing was", asy
   await page.keyboard.press("Enter");
   await page.keyboard.type("North");
   await page.keyboard.press("Escape");
-  const question = page.getByRole("dialog", { name: "Leave without saving the region?" });
+  const question = page.getByRole("dialog", { name: "Discard changes to region?" });
   await question.getByRole("button", { name: "Keep editing" }).click();
   await expect(facts(page).getByRole("textbox", { name: "Region" })).toHaveValue("North");
   await facts(page).getByRole("textbox", { name: "Region" }).focus();
   await page.keyboard.press("Escape");
-  await question.getByRole("button", { name: "Leave without saving" }).click();
+  await question.getByRole("button", { name: "Discard" }).click();
   await expect(facts(page).getByRole("button", { name: "Add a region" })).toBeVisible();
 });
 
@@ -90,7 +90,7 @@ test("a save that failed keeps the text and says why", async ({ page }) => {
   await facts(page).getByRole("button", { name: "Change main color" }).click();
   await facts(page).getByRole("textbox", { name: "Main color" }).fill("Green");
   await facts(page).getByRole("button", { name: "Save" }).click();
-  await expect(facts(page).getByText("It was not saved: the connection dropped. What you entered is still here.")).toBeVisible();
+  await expect(facts(page).getByText("Your changes could not be saved: the connection was lost. Your entries are kept.")).toBeVisible();
   await expect(facts(page).getByRole("textbox", { name: "Main color" })).toHaveValue("Green");
 });
 
@@ -103,10 +103,10 @@ test("a change by somebody else is shown beside mine, and I choose", async ({ pa
   };
   await change();
   await shot(page, "clash-1440");
-  await facts(page).getByRole("button", { name: "Use theirs" }).click();
+  await facts(page).getByRole("button", { name: "Use their version" }).click();
   await expect(facts(page)).toContainText("saved while you were typing");
   await change();
-  await facts(page).getByRole("button", { name: "Keep mine" }).click();
+  await facts(page).getByRole("button", { name: "Use my version" }).click();
   await expect(facts(page)).toContainText("mine");
   await expect(facts(page).getByRole("alert")).toHaveCount(0);
 });

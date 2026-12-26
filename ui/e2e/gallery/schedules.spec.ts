@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test("the next five runs are always on screen and follow every choice", async ({ page }) => {
   const form = page.getByRole("form", { name: "New schedule" });
-  const answer = form.getByRole("group", { name: "When it will run" });
+  const answer = form.getByRole("group", { name: "Next runs" });
   await expect(answer).toContainText("Weekdays at 8:00 AM, Chicago time.");
   await expect(answer.getByRole("listitem")).toHaveCount(5);
   await expect(answer).toContainText("0 8 * * 1-5");
@@ -25,7 +25,7 @@ test("the next five runs are always on screen and follow every choice", async ({
 });
 
 test("a schedule in another zone says the reader's time beside each run", async ({ page }) => {
-  const answer = page.getByRole("form", { name: "Far away" }).getByRole("group", { name: "When it will run" });
+  const answer = page.getByRole("form", { name: "Far away" }).getByRole("group", { name: "Next runs" });
   await expect(answer).toContainText("Tokyo time");
   await expect(answer.getByRole("listitem").first()).toContainText("for you");
 });
@@ -40,14 +40,14 @@ test("a wrong expression is explained, is not saved and gets the cursor", async 
   await expect(form.getByText(/^Saved/)).toHaveCount(0);
 
   await field.fill("0 23 * * *");
-  await expect(form.getByRole("group", { name: "When it will run" })).toContainText("Every day at 11:00 PM");
+  await expect(form.getByRole("group", { name: "Next runs" })).toContainText("Every day at 11:00 PM");
 });
 
 test("a removed time gives the cursor to one that is left", async ({ page }) => {
   const form = page.getByRole("form", { name: "New schedule" });
-  await form.getByRole("button", { name: "Add a time" }).click();
+  await form.getByRole("button", { name: "Add time" }).click();
   await expect(form.getByLabel("Time 2")).toBeFocused();
-  await form.getByRole("button", { name: /^Take out/ }).last().click();
+  await form.getByRole("button", { name: /^Remove \d/ }).last().click();
   await expect(form.getByLabel("Time", { exact: true })).toBeVisible();
   const lost = await page.evaluate(() => document.activeElement === document.body);
   expect(lost).toBe(false);
@@ -60,7 +60,7 @@ test("the drawing and the list hold the same runs, and a row opens to words", as
   await page.keyboard.press("Enter");
   await expect(row).toHaveAttribute("aria-expanded", "true");
   await expect(day.getByText("2:00 AM", { exact: true })).toBeVisible();
-  await expect(day.getByRole("button", { name: "Open the automation" })).toBeVisible();
+  await expect(day.getByRole("button", { name: "Open automation" })).toBeVisible();
 
   await day.getByRole("button", { name: "List" }).click();
   await expect(day.getByText("Now, 4:10 PM")).toBeVisible();

@@ -13,17 +13,17 @@ export interface Difference {
 
 /** Somebody else saved while a form was open: what they changed, and whose values go on. */
 function SavedFirst({ by, at, changes, onMine, onTheirs }: ChangedSince & { changes: Difference[]; onMine: () => void; onTheirs: () => void }) {
-  const name = useName(by) ?? by ?? "Somebody";
+  const name = useName(by) ?? by ?? "Someone";
   return (
     <div role="alert" data-slot="saved-first">
-      <Note tone="warn" title={<><bdi>{name}</bdi> saved this {at ? <When at={at} /> : "while you were changing it"}</>}>
-        <p>Nothing of yours is saved yet.</p>
+      <Note tone="warn" title={<><bdi>{name}</bdi> saved this {at ? <When at={at} /> : "while you were editing"}</>}>
+        <p>Your changes have not been saved.</p>
         <dl className="my-1.5 grid gap-1.5">
           {changes.map((c) => <div key={c.label}><dt className="font-semibold">{c.label} now</dt><dd>{c.theirs}</dd></div>)}
         </dl>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={onMine}>Keep mine</Button>
-          <Button type="button" variant="outline" onClick={onTheirs}>Take theirs</Button>
+          <Button type="button" variant="outline" onClick={onMine}>Use my values</Button>
+          <Button type="button" variant="outline" onClick={onTheirs}>Use their values</Button>
         </div>
       </Note>
     </div>
@@ -36,7 +36,7 @@ function SavedFirst({ by, at, changes, onMine, onTheirs }: ChangedSince & { chan
  * `note` then asks whose values go on. A form that stays open after its save
  * goes on from the new state with `rebase`.
  */
-export function useSavedFirst<T extends { version: string }>({ start, read, differ, onTheirs }: {
+export function useSavedFirst<T extends { version?: string }>({ start, read, differ, onTheirs }: {
   start: T;
   /** Reads it again. */
   read: () => Promise<T>;

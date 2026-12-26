@@ -18,19 +18,19 @@ import { LeftOutCard } from "./LeftOutCard";
 const OFTEN = 30 * 60;
 
 const DOES = [
-  "It reads the names of tables, columns and operations. It does not read rows.",
-  "New tables get into the catalog, so that people and assistants can find them.",
-  "Tables that are gone are marked. What people wrote about them is kept.",
-  "Only connections to Trino, to APIs and to GraphQL services are scanned.",
+  "Reads the names of tables, columns and operations. Rows are not read.",
+  "Adds new tables to the catalog so that people and assistants can find them.",
+  "Marks tables that no longer exist. Their descriptions and tags are kept.",
+  "Includes only Trino, API and GraphQL connections.",
 ];
 
 function HowOften({ settings, onChange }: { settings: ScanSettings; onChange: () => void }) {
   const every = readInterval(settings.scan_interval);
   return (
-    <DocumentCard title="How often">
+    <DocumentCard title="Schedule">
       <p>All connections are scanned <b>{sayEvery(every)}</b>. {sayNext(settings.next_at)}</p>
-      {every < OFTEN && <Note tone="warn">Every scan asks each connection for all its tables. Many scans in a short time can slow a database down.</Note>}
-      <div><Button type="button" variant="outline" aria-label="Change how often scans run" onClick={onChange}><Pencil aria-hidden />Change…</Button></div>
+      {every < OFTEN && <Note tone="warn">Each scan lists all tables of each connection. Frequent scans can slow down a database.</Note>}
+      <div><Button type="button" variant="outline" aria-label="Edit scan schedule" onClick={onChange}><Pencil aria-hidden />Edit…</Button></div>
     </DocumentCard>
   );
 }
@@ -49,19 +49,19 @@ function Settings({ settings }: { settings: ScanSettings }) {
 
   /** One press, saved at once. A refusal leaves the list as it was, and says so. */
   const setEntries = (of: Exclusion, entries: string[], said: string) =>
-    save.mutate({ was: settings, change: { exclusions: withEntries(settings.exclusions, of, entries) }, said: () => said }, { onError: (error) => toast({ text: `It was not changed. ${saySaveError(error)}` }) });
+    save.mutate({ was: settings, change: { exclusions: withEntries(settings.exclusions, of, entries) }, said: () => said }, { onError: (error) => toast({ text: `The exclusions could not be changed. ${saySaveError(error)}` }) });
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <LeftOutCard
         settings={settings}
         onAdd={(of) => setAsked({ what: "out", of })}
-        onScanAgain={(of, entry) => setEntries(of, of.entries.filter((e) => e !== entry), `${quoted(entry)} is in the catalog again after the next scan`)}
-        onRemoveAll={(of) => setEntries(of, [], `The entries of ${quoted(of.connection)} are removed`)}
+        onScanAgain={(of, entry) => setEntries(of, of.entries.filter((e) => e !== entry), `${quoted(entry)} will be scanned again with the next scan`)}
+        onRemoveAll={(of) => setEntries(of, [], `The exclusions for ${quoted(of.connection)} were removed`)}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <HowOften settings={settings} onChange={() => setAsked({ what: "often" })} />
-        <DocumentCard title="What a scan does"><ul className="grid list-disc gap-1 pl-5">{DOES.map((line) => <li key={line}>{line}</li>)}</ul></DocumentCard>
+        <DocumentCard title="About scans"><ul className="grid list-disc gap-1 pl-5">{DOES.map((line) => <li key={line}>{line}</li>)}</ul></DocumentCard>
         <LastSaved by={settings.updated_by} at={settings.updated_at} />
       </div>
       {asked?.what === "out" && <LeaveOutForm of={asked.of} onClose={close} />}
@@ -77,7 +77,7 @@ export function ScanSettingsPage({ onNavigate }: CatalogPartProps) {
     <CatalogTabs tab="settings" onNavigate={onNavigate}>
       {data && <Settings settings={data} />}
       {!data && !isError && <Loading label="Loading the settings" />}
-      {!data && isError && <NotLoaded what="The settings" still="Scans still run as they are set." onRetry={() => void refetch()} />}
+      {!data && isError && <NotLoaded what="The settings" still="Scans still run with the current settings." onRetry={() => void refetch()} />}
     </CatalogTabs>
   );
 }

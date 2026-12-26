@@ -16,7 +16,7 @@ const refused = (status: number, detail: string, more: object = {}) => HttpRespo
 
 /** The answer to a save that was based on something older. */
 export const changedSince = (by = "lisa.chang@example.com") =>
-  refused(409, "Somebody changed this since you opened it.", { type: "urn:mcp-data-platform:problem:changed-since", changed_by: by, changed_at: hoursAgo(0.05) });
+  refused(409, "Someone changed this after you opened it.", { type: "urn:mcp-data-platform:problem:changed-since", changed_by: by, changed_at: hoursAgo(0.05) });
 
 export const basedOn = (request: Request) => request.headers.get("If-Match")?.replace(/"/g, "");
 
@@ -25,7 +25,7 @@ async function save(s: MockSection, request: Request) {
   const version = basedOn(request);
   if (version !== undefined && version !== String(mockSays("fresh") ? 0 : s.version)) return changedSince(s.changed_by);
   const body = (await request.json()) as Values;
-  const no = mockSays("refused") ? "The platform does not take this. One of the values cannot be used here." : s.refuse?.(body);
+  const no = mockSays("refused") ? "One of the values is not valid." : s.refuse?.(body);
   if (no) return refused(400, no);
   store(s, body);
   return HttpResponse.json(valuesOf(s));
@@ -74,10 +74,10 @@ function testAlert(id: string) {
 }
 
 const MAIL_KINDS = [
-  { typed: "refused@", failure: "recipient", detail: "The mail server does not take this address." },
-  { typed: "signin@", failure: "sign_in", detail: "The mail server refused the sign-in name or the password." },
-  { typed: "down@", failure: "unreachable", detail: "The mail server does not answer." },
-  { typed: "sender@", failure: "sender", detail: "The mail server refused the sender address." },
+  { typed: "refused@", failure: "recipient", detail: "The mail server rejected this address." },
+  { typed: "signin@", failure: "sign_in", detail: "The mail server rejected the username or password." },
+  { typed: "down@", failure: "unreachable", detail: "No mail server responded at this address and port." },
+  { typed: "sender@", failure: "sender", detail: "The mail server does not allow this account to send from this address." },
 ];
 
 const KEEP_STEP = 40;
@@ -115,7 +115,7 @@ const mapHandlers = [
     const b = (await request.json()) as { preset?: string; id?: string; name?: string; bounds?: MapBounds };
     const preset = mockMapPresets.find((p) => p.id === b.preset);
     const id = b.id ?? preset?.id ?? "";
-    if (mapValues.regions.some((r) => r.id === id)) return refused(400, "A region with this name exists already.");
+    if (mapValues.regions.some((r) => r.id === id)) return refused(400, "A region with this name already exists.");
     const region = { id, name: b.name ?? preset?.name ?? id, ...(preset ? { preset: preset.id } : {}), origin: "fetch", bounds: b.bounds ?? preset!.bounds, max_zoom: Number(maps.saved.max_zoom), state: "queued", progress_bytes: 0, total_bytes: 0 } as MapRegion;
     mapValues.regions = [...mapValues.regions, region as (typeof mapValues.regions)[number]];
     return HttpResponse.json(region, { status: 201 });
@@ -130,7 +130,7 @@ const mapHandlers = [
   }),
   http.post(`${ADMIN}/settings/maps/estimate`, async ({ request }) => {
     const { bounds } = (await request.json()) as { bounds: MapBounds };
-    return mockSays("nosize") ? refused(503, "The map source did not answer. Try again later.", { failure: "source_silent" }) : HttpResponse.json({ size_bytes: Math.round(area(bounds) * 6_000_000) + 400_000, max_zoom: Number(maps.saved.max_zoom) });
+    return mockSays("nosize") ? refused(503, "The map source did not respond. Try again later.", { failure: "source_silent" }) : HttpResponse.json({ size_bytes: Math.round(area(bounds) * 6_000_000) + 400_000, max_zoom: Number(maps.saved.max_zoom) });
   }),
   http.get(`${ADMIN}/settings/maps/buckets`, ({ request }) => (new URL(request.url).searchParams.get("connection") === "reports" ? HttpResponse.json({ buckets: ["map-files", "reports", "shop-data"] }) : refused(503, "The connection does not list its buckets."))),
 ];
@@ -153,11 +153,11 @@ const askHandlers = [
   http.post(`${ADMIN}/settings/sites/check-domain`, async ({ request }) => {
     const { domain } = (await request.json()) as { domain: string };
     if (domain.includes("portal.")) return HttpResponse.json({ domain, state: "holds_portal", addresses: [], says: "The portal is at an address of this domain." });
-    if (domain.includes("another")) return HttpResponse.json({ domain, state: "another", addresses: ["203.0.113.10"], says: "Something else answers at addresses under it, although they lead to the address of this portal. It is another portal, or a server in front of this one that does not pass on this domain yet." });
-    if (domain.includes("nocert")) return HttpResponse.json({ domain, state: "unconfirmed", addresses: ["203.0.113.10"], says: `Addresses under it lead to the address of this portal. Whether it is this portal that answers could not be checked, because there is no valid certificate for *.${domain} yet.` });
-    if (domain.includes("elsewhere")) return HttpResponse.json({ domain, state: "elsewhere", addresses: ["198.51.100.7"], says: "Addresses under it lead somewhere else, to 198.51.100.7." });
-    if (domain.includes("nowhere")) return HttpResponse.json({ domain, state: "nowhere", addresses: [], says: `Addresses under it lead nowhere yet. Add a record for *.${domain} where the domain is managed.` });
-    return HttpResponse.json({ domain, state: "here", addresses: ["203.0.113.10"], says: "Addresses under it lead to this portal." });
+    if (domain.includes("another")) return HttpResponse.json({ domain, state: "another", addresses: ["203.0.113.10"], says: "Subdomains point to the address of this portal, but another server responds. Check whether a proxy in front of the portal forwards this domain." });
+    if (domain.includes("nocert")) return HttpResponse.json({ domain, state: "unconfirmed", addresses: ["203.0.113.10"], says: `Subdomains point to the address of this portal. The connection could not be checked because there is no valid certificate for *.${domain} yet.` });
+    if (domain.includes("elsewhere")) return HttpResponse.json({ domain, state: "elsewhere", addresses: ["198.51.100.7"], says: "Subdomains point to a different address: 198.51.100.7." });
+    if (domain.includes("nowhere")) return HttpResponse.json({ domain, state: "nowhere", addresses: [], says: `No DNS record found for subdomains. Add a DNS record for *.${domain} at your DNS provider.` });
+    return HttpResponse.json({ domain, state: "here", addresses: ["203.0.113.10"], says: "Subdomains point to this portal." });
   }),
   http.get(`${ADMIN}/settings/sites/keep-preview`, ({ request }) => {
     const keep = Number(new URL(request.url).searchParams.get("keep"));

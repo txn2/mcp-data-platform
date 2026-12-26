@@ -22,7 +22,7 @@ function unpreparedOf({ application: { environments, schema }, prepare }: Applic
 }
 
 function PrepareFirst({ schema, ask }: { schema: string; ask: AppPage["ask"] }) {
-  return <Note tone="warn" title={`The automations and migrations contain the name “${schema}”.`}>In a second environment, they would change the data of the first one. <Button type="button" variant="link" size="text" onClick={() => ask({ is: "prepare" })}>Review the changes…</Button></Note>;
+  return <Note tone="warn" title={`The automations and migrations use the schema name “${schema}”.`}>In a second environment, they would change the data of the first one. <Button type="button" variant="link" size="text" onClick={() => ask({ is: "prepare" })}>Review the changes…</Button></Note>;
 }
 
 /** Where it stands among the others, and what that means for a release. */
@@ -37,10 +37,10 @@ function Position({ names, name, after, onChange }: { names: string[]; name: str
         required
         value={after || "first"}
         onChange={(v) => onChange(v === "first" ? FIRST : v)}
-        options={[{ value: "first", label: "First, where releases arrive" }, ...before.map((b) => ({ value: b, label: `After ${b}` }))]}
-        help={`${names[names.length - 1]} stays the last one, because people and other systems use it.`}
+        options={[{ value: "first", label: "First, for new releases" }, ...before.map((b) => ({ value: b, label: `After ${b}` }))]}
+        help={`${names[names.length - 1]} stays last because people and other systems use it.`}
       />
-      <ol aria-label="The way of a release" className="flex flex-wrap items-center gap-1.5">
+      <ol aria-label="Environment order" className="flex flex-wrap items-center gap-1.5">
         {order.map((n, i) => (
           <li key={i} className="flex min-w-0 items-center gap-1.5">
             {i > 0 && <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
@@ -66,7 +66,7 @@ export function AddEnvironmentSheet({ detail, id, ask, onClose }: AppPage & { on
   return (
     <Sheet
       open
-      title="Add an environment"
+      title="Add environment"
       onClose={onClose}
       dirty={name !== "" || tables !== ""}
       busy={add.isPending}
@@ -77,7 +77,7 @@ export function AddEnvironmentSheet({ detail, id, ask, onClose }: AppPage & { on
       {unprepared && <PrepareFirst schema={schema} ask={ask} />}
       <TextField label="Name" required max={32} example="test" value={name} onChange={(v) => setName(v.toLowerCase().replace(/[\s_]/g, "-"))} check={check} help="Small letters, numbers and dashes." />
       <Position names={names} name={name} after={after} onChange={setAfter} />
-      {schema && <TextField label="Name of its schema" max={63} value={tables} onChange={(v) => setTables(asSchema(v) || v)} check={(v) => (v ? checkSchema(v) : "")} help={`Leave this empty to use the suggested name${asSchema(name) ? `, ${schema}_${asSchema(name)}` : ""}. The tables have the same structure as in ${names[names.length - 1]} and are empty.`} />}
+      {schema && <TextField label="Database schema" max={63} value={tables} onChange={(v) => setTables(asSchema(v) || v)} check={(v) => (v ? checkSchema(v) : "")} help={`Leave this empty to use the suggested name${asSchema(name) ? `, ${schema}_${asSchema(name)}` : ""}. The tables have the same structure as in ${names[names.length - 1]} and are empty.`} />}
       <WhoField value={who} onChange={setWho} />
     </Sheet>
   );

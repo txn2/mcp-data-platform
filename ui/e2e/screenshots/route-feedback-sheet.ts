@@ -27,7 +27,7 @@ async function openSheet(page: Page, size: { width: number; height: number }): P
 async function openThread(page: Page, size = PHONE): Promise<void> {
   await openSheet(page, size);
   await page.locator('[data-testid="feedback-panel-body"] [data-thread]').first().click();
-  await page.getByRole("button", { name: "Back to the list" }).waitFor();
+  await page.getByRole("button", { name: "Back to list" }).waitFor();
   await page.waitForTimeout(400);
 }
 
@@ -98,7 +98,7 @@ export const assetFeedbackRoutes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       await openThread(page);
-      await page.getByRole("button", { name: "More for this thread" }).click();
+      await page.getByRole("button", { name: "More actions for this thread" }).click();
       await page.waitForTimeout(300);
     },
     afterCapture: async (page) => {

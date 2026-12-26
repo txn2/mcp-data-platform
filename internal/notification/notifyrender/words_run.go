@@ -37,7 +37,7 @@ const (
 const repeatedFailure = 3
 
 // passes ends a failure that is usually over by the next run.
-const passes = " This usually passes by itself."
+const passes = " This is usually temporary."
 
 // runWords are what a failure means: why it failed, what comes next where
 // that is not the next run, and whether the error is shown under it.
@@ -48,30 +48,30 @@ type runWords struct {
 
 // causes are the failures whose words do not depend on anything else.
 var causes = map[string]runWords{
-	causeUpstream:  {why: "a service it uses did not answer, or answered with an error." + passes, shown: true},
-	causeTransient: {why: "it met a problem that it knows." + passes, shown: true},
+	causeUpstream:  {why: "a service it uses did not respond or returned an error." + passes, shown: true},
+	causeTransient: {why: "a known temporary problem occurred." + passes, shown: true},
 	causeMemory: {
-		why:  "it needed more memory than one run may use.",
-		next: "The next run will stop in the same place, unless it reads the data in smaller parts.",
+		why:  "it exceeded the memory limit for a run.",
+		next: "The next run will fail in the same way unless the automation processes the data in smaller parts.",
 	},
 	causeWorkerLost: {
-		why: "it was interrupted several times. The usual reason is that it needs too much memory.",
-		next: "This run is not started again. Let it read the data in smaller parts, " +
+		why: "it was interrupted several times. The most common cause is high memory use.",
+		next: "This run will not be retried. Process the data in smaller parts, " +
 			"or ask an administrator for more memory.",
 	},
 	causeState: {
-		why:  "another run of it finished first and noted how far it had come, so this one could not.",
-		next: "What it wrote is kept. The next run goes on from where the other one stopped.",
+		why:  "another run of this automation finished first and saved its progress, so this run could not save its own.",
+		next: "The output of this run is kept. The next run continues from the saved progress.",
 	},
-	causePlatform: {why: "the portal could not start it. There is nothing to correct in the automation."},
+	causePlatform: {why: "the portal could not start it. The automation does not need to be changed."},
 }
 
 // refusals are why a run was not started, by what its error says.
 var refusals = []struct{ says, why string }{
-	{"disabled", "it was turned off after this run was planned."},
-	{"superseded", "it was replaced by another automation after this run was planned."},
-	{"deprecated", "it was withdrawn after this run was planned."},
-	{"library", "it was made a library after this run was planned, and a library does not run."},
+	{"disabled", "it was turned off after this run was scheduled."},
+	{"superseded", "it was replaced by another automation after this run was scheduled."},
+	{"deprecated", "it was deprecated after this run was scheduled."},
+	{"library", "it was changed to a library after this run was scheduled, and libraries do not run."},
 }
 
 // runLetter is a run that failed with nobody present, or the first one that
@@ -97,12 +97,12 @@ func runLetter(n notification.Notification, f facts) letter {
 		l.Subject, l.Heading, l.Line = "Did not run: "+name, quoted(p.ItemTitle)+" did not run", quoted(name)+" did not run"
 		l.Paras = nil
 		if when := planned(p, f); when != "" {
-			l.Paras = []para{say("It was planned for" + strings.TrimPrefix(when, " on") + fullStop)}
+			l.Paras = []para{say("It was scheduled for" + strings.TrimPrefix(when, " on") + fullStop)}
 		}
 	case p.Repeats >= repeatedFailure:
 		l.Subject = "Failed " + number(p.Repeats) + " times in a row: " + cut(name, shorterName)
 	}
-	l.Paras = append(l.Paras, say(bold("Why:"), " "+w.why))
+	l.Paras = append(l.Paras, say(bold("Reason:"), " "+w.why))
 	if w.shown {
 		l.withError(p)
 	}
@@ -110,7 +110,7 @@ func runLetter(n notification.Notification, f facts) letter {
 		l.More = []para{say(next)}
 	}
 	if p.Held {
-		l.After = []string{"Until it works again, you get no more emails about it, whatever the reason."}
+		l.After = []string{"You will not receive more emails about this automation until it succeeds again."}
 	}
 	return l
 }
@@ -130,7 +130,7 @@ func comesNext(p notification.Payload, f facts, next string) string {
 	if next != "" || at.IsZero() {
 		return next
 	}
-	return "The next run is " + timewords.DayWord(at, f.now, f.zone) + " at " + timewords.Clock(at, f.zone) + fullStop
+	return "Next run: " + timewords.DayWord(at, f.now, f.zone) + " at " + timewords.Clock(at, f.zone) + fullStop
 }
 
 // ofTheCode reports whether a cause is an error of the automation's own code. A
@@ -145,19 +145,19 @@ func failure(p notification.Payload) runWords {
 	case p.Cause == causeRefused:
 		w = refusal(p.Message)
 	case ofTheCode(p.Cause):
-		w = runWords{why: "its code stopped with an error.", shown: true}
+		w = runWords{why: "the code stopped with an error.", shown: true}
 	default:
 		// A cause this build does not know, from a newer one, is named as it
 		// is and not read as the code's fault (#2876).
-		w = runWords{why: "the reason is recorded as " + quoted(p.Cause) + fullStop, shown: true}
+		w = runWords{why: "the recorded reason is " + quoted(p.Cause) + fullStop, shown: true}
 	}
 	if p.Repeats >= repeatedFailure && w.shown {
 		again := ", now " + number(p.Repeats) + " times in a row for the same reason."
 		if ofTheCode(p.Cause) {
-			w.why = strings.TrimSuffix(w.why, fullStop) + again + " It does not go away by itself."
-			w.next = "Correct the code, test it, and save it. Until then every run fails."
+			w.why = strings.TrimSuffix(w.why, fullStop) + again + " This does not resolve itself."
+			w.next = "Correct the code, test it and save it. Until then, every run will fail."
 		} else {
-			w.why = strings.TrimSuffix(w.why, fullStop+passes) + again + " Find out why it does not pass."
+			w.why = strings.TrimSuffix(w.why, fullStop+passes) + again + " Check why the problem continues."
 		}
 	}
 	if w.next == "" {
@@ -168,14 +168,14 @@ func failure(p notification.Payload) runWords {
 
 // byEvent is what comes next for a run that no schedule started.
 var byEvent = map[string]string{
-	triggerData:  "It runs again when the next file arrives. This file is not read again by itself.",
-	triggerEvent: "It runs again when the next event arrives. This event is not handled again by itself.",
+	triggerData:  "It runs again when the next file arrives. This file will not be processed again automatically.",
+	triggerEvent: "It runs again when the next event arrives. This event will not be processed again automatically.",
 }
 
 func refusal(message string) runWords {
 	for _, r := range refusals {
 		if strings.Contains(message, r.says) {
-			return runWords{why: r.why, next: "It does not run again until someone turns it on."}
+			return runWords{why: r.why, next: "It will not run again until someone turns it on."}
 		}
 	}
 	return runWords{why: "the portal did not start it.", shown: true}
@@ -197,7 +197,7 @@ func begun(p notification.Payload, f facts) string {
 	when := planned(p, f)
 	switch {
 	case by == "":
-		return firstOf(when, " by itself")
+		return firstOf(when, " automatically")
 	case when == "":
 		return " " + by
 	}
@@ -219,20 +219,20 @@ func worksLetter(p notification.Payload, f facts) letter {
 	r := p.Recovery
 	name := cut(oneLine(p.ItemTitle), subjectName)
 	runs := count(r.FailedRuns, "run")
-	ran := "It ran without a mistake."
+	ran := "The last run was successful."
 	if !r.RecoveredAt.IsZero() {
-		ran = "It ran " + f.at(r.RecoveredAt) + ", without a mistake."
+		ran = "It ran successfully " + f.at(r.RecoveredAt) + "."
 	}
-	failed := "Before that, " + runs + " had failed, since " + f.since(r.FailingSince) + fullStop
+	failed := "Before that, " + runs + " failed since " + f.since(r.FailingSince) + fullStop
 	if r.OpeningError != "" {
 		failed += " The reason was:"
 	}
 	return letter{
-		Subject: "Works again: " + name, Pre: runs + " had failed since " + f.day(r.FailingSince) + fullStop,
-		Heading: quoted(p.ItemTitle) + " works again", Line: quoted(name) + " works again",
+		Subject: "Resolved: " + name, Pre: runs + " failed since " + f.day(r.FailingSince) + fullStop,
+		Heading: quoted(p.ItemTitle) + " is working again", Line: quoted(name) + " is working again",
 		Paras: []para{say(ran), say(failed)}, Code: cut(r.OpeningError, quoteLength),
-		More: []para{say("The missed work is not done later, unless the automation does that itself. " +
-			"Look at the runs if you need those days.")},
+		More: []para{say("Failed runs are not repeated automatically. " +
+			"Check the run history if you need the missing data.")},
 		Button: seeRun, Do: seeRun,
 	}
 }

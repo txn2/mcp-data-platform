@@ -57,7 +57,7 @@ func TestCheckList(t *testing.T) {
 
 func TestCheckList_Refusals(t *testing.T) {
 	c, s, _ := fixture()
-	for want, text := range map[string]string{"at least one address": " \n", "at most 5000": strings.Join(distinct(MaxPaths+1), "\n")} {
+	for want, text := range map[string]string{"at least one address": " \n", "The limit is 5000": strings.Join(distinct(MaxPaths+1), "\n")} {
 		_, err := c.CheckList(t.Context(), sitesvc.Actor{Email: owner}, ListRequest{Site: "marketing", Text: text})
 		assert.ErrorContains(t, err, want)
 	}

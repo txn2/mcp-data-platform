@@ -14,5 +14,5 @@ func NameOf(column string) string {
 	name := "(SELECT NULLIF(TRIM(u.first_name || ' ' || u.last_name), '') FROM users u WHERE u.email = " +
 		"COALESCE((SELECT a.email FROM user_aliases a WHERE a.alias = lower(" + column + ")), lower(" + column + ")))"
 	return "CASE WHEN lower(" + column + ") LIKE '%@" + user.UnconfirmedDomain + "' THEN " +
-		"COALESCE(" + name + ", 'Somebody') || ' (address not confirmed)' ELSE COALESCE(" + name + ", " + column + ") END"
+		"COALESCE(" + name + ", 'Someone') || ' (address not confirmed)' ELSE COALESCE(" + name + ", " + column + ") END"
 }

@@ -5,8 +5,8 @@
 export function wrongHost(host: string): string {
   const name = host.trim();
   if (/,/.test(name)) return "Enter one host.";
-  if (/^[^:]+:\d+$/.test(name)) return "The port goes into its own field.";
-  return /[\s/?#@]/.test(name) ? "A host has no spaces and none of / ? # @, such as trino.example.com." : "";
+  if (/^[^:]+:\d+$/.test(name)) return "Enter the port in its own field.";
+  return /[\s/?#@]/.test(name) ? "Enter a host name without spaces or the characters / ? # @, such as trino.example.com." : "";
 }
 
 export interface PastedHost {

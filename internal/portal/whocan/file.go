@@ -24,7 +24,7 @@ func (rd Reader) WriteFile(w http.ResponseWriter, r *http.Request, c resource.Cl
 func (rd Reader) library(ctx context.Context, f *resource.Resource) ([]Grant, error) {
 	switch f.Scope {
 	case resource.ScopeGlobal:
-		return []Grant{{Everyone: true, Why: "Everyone in the company"}}, nil
+		return []Grant{{Everyone: true, Why: "Everyone in the organization"}}, nil
 	case resource.ScopePersona:
 		return []Grant{{Persona: f.ScopeID, Why: "Persona " + f.ScopeID}}, nil
 	case resource.ScopeUser:

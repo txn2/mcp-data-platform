@@ -25,7 +25,7 @@ const LIST: MockList<SiteRow> = {
   filters: {
     attention: (r) => [attention(r) ? "yes" : "no"], open_to: (r) => [r.open_to], owner: (r) => [r.owner_email], project: (r) => (r.projects.length ? r.projects.map((p) => p.id) : ["none"]), status: (r) => (r.status.length ? r.status.map((n) => n.kind) : ["up_to_date"]),
   },
-  labels: { project: (id) => sites.flatMap((s) => s.projects).find((p) => p.id === id)?.name ?? (id === "none" ? "In no project" : id) },
+  labels: { project: (id) => sites.flatMap((s) => s.projects).find((p) => p.id === id)?.name ?? (id === "none" ? "No project" : id) },
   sorts: {
     name: (a, b) => a.name.localeCompare(b.name), status: (a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name), address: (a, b) => a.address.localeCompare(b.address), open_to: (a, b) => a.open_to.localeCompare(b.open_to),
     requests: (a, b) => (a.requests_24h ?? 0) - (b.requests_24h ?? 0), owner: (a, b) => nameOf(a.owner_email).localeCompare(nameOf(b.owner_email)),

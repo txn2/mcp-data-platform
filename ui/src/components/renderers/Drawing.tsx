@@ -38,16 +38,16 @@ export function Drawing({ host, testId, fit, name, size, starts, failure, onRetr
 }
 
 function NotDrawn({ failure: { why, details }, onRetry }: { failure: DrawingFailure; onRetry?: () => void }) {
-  if (why === "source") return <ViewerSays error title="This could not be drawn" details={details}>{mistakeIn(details)} Correct it to see the drawing.</ViewerSays>;
+  if (why === "source") return <ViewerSays error title="This diagram could not be displayed" details={details}>{mistakeIn(details)} Correct the error to see the diagram.</ViewerSays>;
   const again = onRetry && <Button type="button" onClick={onRetry}>Try again</Button>;
   if (why === "data") {
     return (
-      <ViewerSays error title="The numbers for this chart could not be loaded" details={details} actions={again}>
-        The chart reads them from another file, and that file could not be opened. You may not have access to it.
+      <ViewerSays error title="The data for this chart could not be loaded" details={details} actions={again}>
+        The chart uses data from another file that could not be opened. You may not have access to it.
       </ViewerSays>
     );
   }
-  return <ViewerSays error title="This could not be drawn" details={details} actions={again}>The drawing did not arrive. The file itself was not changed.</ViewerSays>;
+  return <ViewerSays error title="This diagram could not be displayed" details={details} actions={again}>The diagram could not be loaded. Try again in a moment.</ViewerSays>;
 }
 
 /** The size of what was drawn, read once it is in the page. */

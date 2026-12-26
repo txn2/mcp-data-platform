@@ -42,9 +42,12 @@ export function useDrag(onDrop: (id: string, to: Place) => void) {
         if (!same(to, over)) setOver(to);
       },
       onDrop: (e) => {
-        if (id === null || !over) return;
+        if (id === null) return;
+        // Read here, not from `over`: a quick drop comes before `over` is set.
+        const to = find(e, id);
+        if (!to) return;
         e.preventDefault();
-        onDrop(id, { in: over.in, before: over.before });
+        onDrop(id, { in: to.in, before: to.before });
         end();
       },
     }),

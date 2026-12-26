@@ -13,7 +13,7 @@ import { useMe } from "../work/usePeople";
 import { sayWhat, type ToolsProps } from "./timeAsked";
 import { askedOf, KINDS, kindOf, plainSum } from "./timeWords";
 
-const inThisTime = (n: number) => `${sayCount(n)} in this time`;
+const inThisTime = (n: number) => `${sayCount(n)} in this period`;
 
 /** What the timeline is narrowed to: kinds of things, kinds of change, and who did it. */
 export function TimeFilters({ project, look, phone, offered, hasSubs, onLook, onClose }: ToolsProps & { onClose: () => void }) {
@@ -34,16 +34,16 @@ export function TimeFilters({ project, look, phone, offered, hasSubs, onLook, on
       onSubmit={() => { onLook({ ...now, cell: null }); onClose(); }}
       footer={<SheetButtons onClose={onClose}>{sayShow(said)}</SheetButtons>}
     >
-      <ChecksField label="Kind of item" value={now.kinds} onChange={(k) => put({ kinds: k })} options={kinds.map((k) => ({ value: k.id, label: `${k.label} (${sayCount(offered?.kinds.find((o) => o.value === k.id)?.count ?? 0)})` }))} />
-      <PickManyField label="Activity" empty="Any change" source={source("kind of change", "kinds of change", "Search, such as “released”", what)} known={what} value={now.what} onChange={(v) => put({ what: v })} />
-      <PickManyField label="Who did it" empty="Anyone" source={source("person", "people", "Search people", people)} known={people} value={now.who} onChange={(v) => put({ who: v })} />
-      <CheckField label="Failed runs and rollbacks only" value={now.wrong} onChange={(v) => put({ wrong: v })} />
-      {hasSubs && phone && <CheckField label="Also what happened in sub-projects" value={now.sub} onChange={(v) => put({ sub: v })} />}
+      <ChecksField label="Item type" value={now.kinds} onChange={(k) => put({ kinds: k })} options={kinds.map((k) => ({ value: k.id, label: `${k.label} (${sayCount(offered?.kinds.find((o) => o.value === k.id)?.count ?? 0)})` }))} />
+      <PickManyField label="Activity" empty="Any change" source={source("type of change", "types of change", "Search activities", what)} known={what} value={now.what} onChange={(v) => put({ what: v })} />
+      <PickManyField label="Person" empty="Anyone" source={source("person", "people", "Search people", people)} known={people} value={now.who} onChange={(v) => put({ who: v })} />
+      <CheckField label="Only failed runs and rollbacks" value={now.wrong} onChange={(v) => put({ wrong: v })} />
+      {hasSubs && phone && <CheckField label="Include sub-projects" value={now.sub} onChange={(v) => put({ sub: v })} />}
     </Sheet>
   );
 }
 
-const sayShow = (said?: string) => (said === "Nothing" ? "Nothing fits" : `Show ${said ?? "it"}`);
+const sayShow = (said?: string) => (said === "Nothing" ? "No matches" : `Show ${said ?? "it"}`);
 
 const source = (one: string, many: string, placeholder: string, items: PickItem[]): PickSource => ({ word: [one, many], placeholder, items });
 

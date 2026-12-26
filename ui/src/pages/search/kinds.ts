@@ -14,18 +14,18 @@ export interface SearchKind {
 
 /** Every kind the search service answers with, by subject (#3291). */
 export const SEARCH_KINDS: SearchKind[] = [
-  { source: "assets", one: "Asset", many: "Assets", icon: LayoutGrid, group: "What people make" },
-  { source: "prompts", one: "Prompt", many: "Prompts", icon: MessageSquareText, group: "What people make" },
-  { source: "scripts", one: "Automation", many: "Automations", icon: Zap, group: "What people make" },
-  { source: "knowledge_pages", one: "Knowledge page", many: "Knowledge pages", icon: BookOpen, group: "What is known" },
-  { source: "insights", one: "Insight", many: "Insights", icon: Lightbulb, group: "What is known" },
-  { source: "memory", one: "Memory", many: "Memories", icon: Sparkles, group: "What is known" },
-  { source: "resources", one: "Resource", many: "Resources", icon: FileText, group: "What is known" },
-  { source: "catalog", one: "Table", many: "Tables in the catalog", icon: Database, group: "What is known" },
-  { source: "governance", one: "Word", many: "Words in the catalog", icon: BookA, group: "What is known" },
-  { source: "endpoints", one: "API call", many: "API calls", icon: Waypoints, group: "How it is connected" },
-  { source: "connections", one: "Connection", many: "Connections", icon: Cable, group: "How it is connected" },
-  { source: "tools", one: "Tool", many: "Tools", icon: SquareFunction, group: "How it is connected" },
+  { source: "assets", one: "Asset", many: "Assets", icon: LayoutGrid, group: "Content" },
+  { source: "prompts", one: "Prompt", many: "Prompts", icon: MessageSquareText, group: "Content" },
+  { source: "scripts", one: "Automation", many: "Automations", icon: Zap, group: "Content" },
+  { source: "knowledge_pages", one: "Knowledge page", many: "Knowledge pages", icon: BookOpen, group: "Knowledge" },
+  { source: "insights", one: "Insight", many: "Insights", icon: Lightbulb, group: "Knowledge" },
+  { source: "memory", one: "Memory", many: "Memories", icon: Sparkles, group: "Knowledge" },
+  { source: "resources", one: "Resource", many: "Resources", icon: FileText, group: "Knowledge" },
+  { source: "catalog", one: "Table", many: "Tables in the catalog", icon: Database, group: "Knowledge" },
+  { source: "governance", one: "Term", many: "Glossary terms", icon: BookA, group: "Knowledge" },
+  { source: "endpoints", one: "API call", many: "API calls", icon: Waypoints, group: "Connections" },
+  { source: "connections", one: "Connection", many: "Connections", icon: Cable, group: "Connections" },
+  { source: "tools", one: "Tool", many: "Tools", icon: SquareFunction, group: "Connections" },
   { source: "feedback", one: "Feedback", many: "Feedback", icon: MessageSquare, group: "Activity" },
   { source: "calls", one: "Call", many: "Calls", icon: PhoneCall, group: "Activity" },
   { source: "sessions", one: "Session", many: "Sessions", icon: History, group: "Activity" },
@@ -40,7 +40,7 @@ function unnamed(source: string): SearchKind {
   return { source, one: name, many: name, icon: Search, group: "Other" };
 }
 
-const OTHERS: SearchKind[] = [{ source: "attributes", one: "Item", many: "Items with the attribute", icon: Search, group: "What people make" }];
+const OTHERS: SearchKind[] = [{ source: "attributes", one: "Item", many: "Items with the attribute", icon: Search, group: "Content" }];
 
 export const kindOf = (source: string): SearchKind => [...SEARCH_KINDS, ...OTHERS].find((k) => k.source === source) ?? unnamed(source);
 

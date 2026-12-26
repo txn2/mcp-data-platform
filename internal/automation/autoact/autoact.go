@@ -43,7 +43,7 @@ type Switched struct {
 	// Version is the automation's version now, for If-Match of the next save.
 	Version int `json:"version" example:"9"`
 	// Message says what that means.
-	Message string `json:"message" example:"Turned off. Nothing starts it, and its endpoints and forms do not answer, until it is turned on again."`
+	Message string `json:"message" example:"The automation is turned off. It does not start, and its endpoints and forms do not respond, until it is turned on again."`
 }
 
 // enable turns an automation on.
@@ -61,7 +61,7 @@ type Switched struct {
 // @Security     BearerAuth
 // @Router       /portal/scripts/{id}/enable [post]
 func (a *api) enable(w http.ResponseWriter, r *http.Request) {
-	a.set(w, r, true, "Turned on. What starts it starts it again.")
+	a.set(w, r, true, "The automation is turned on.")
 }
 
 // disable turns an automation off.
@@ -79,7 +79,7 @@ func (a *api) enable(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/scripts/{id}/disable [post]
 func (a *api) disable(w http.ResponseWriter, r *http.Request) {
-	a.set(w, r, false, "Turned off. Nothing starts it, and its endpoints and forms do not answer, until it is turned on again.")
+	a.set(w, r, false, "The automation is turned off. It does not start, and its endpoints and forms do not respond, until it is turned on again.")
 }
 
 func (a *api) set(w http.ResponseWriter, r *http.Request, on bool, said string) {

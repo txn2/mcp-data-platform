@@ -147,7 +147,7 @@ func (c *Config) key(w http.ResponseWriter, r *http.Request) string {
 	case instructed:
 		return c.InstructionsKey
 	}
-	httpjson.WriteError(w, http.StatusNotFound, "There is no such text.")
+	httpjson.WriteError(w, http.StatusNotFound, "This text was not found.")
 	return ""
 }
 
@@ -343,7 +343,7 @@ func (c *Config) check(w http.ResponseWriter, r *http.Request) {
 	}
 	var req CheckText
 	if err := httpjson.DecodeBody(w, r, &req, maxBody); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The text is not readable, or longer than 1 MB.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The text is not valid or is larger than 1 MB.")
 		return
 	}
 	out := Checked{Bytes: len(req.Value), UnknownTools: unknown(req.Value, c.Tools())}

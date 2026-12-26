@@ -86,7 +86,8 @@ export function DetailPage(props: DetailPageProps) {
         title={name}
         marks={!wait && marks}
         subtitle={<Under wait={wait} status={status} line={line} />}
-        actions={actions}
+        // The menu of the page is there once the thing is: until then its place is kept.
+        actions={actions ?? (wait ? <span aria-hidden className="size-control" /> : undefined)}
       />
       {!wait && <NeedsYou needs={needs} />}
       {wait ? <Skeleton className="h-3 w-3/5" /> : about}
@@ -129,7 +130,7 @@ function Parts({ tabs = [], tab, onTab, word, load, children }: Omit<DetailPageP
   if (tabs.length === 0) return <div className={wrap}>{inside(children)}</div>;
   return (
     <Tabs value={tab ?? tabs[0]!.id} onValueChange={onTab} className="min-w-0 gap-3.5">
-      <TabsList aria-label={`Parts of this ${word}`}>
+      <TabsList aria-label={`Sections of this ${word}`}>
         {tabs.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}{Boolean(t.count) && load !== "loading" && <span className="font-normal text-muted-foreground">{sayCount(t.count!)}</span>}</TabsTrigger>)}
       </TabsList>
       {tabs.map((t) => <TabsContent key={t.id} value={t.id} className={wrap}>{inside(t.content)}</TabsContent>)}
@@ -151,8 +152,8 @@ function NotHere({ crumbs, name, word, gone, within }: DetailPageProps & { gone:
   const back = up && <Button type="button" onClick={up.onOpen}>Go to {up.label}</Button>;
   if (gone.kind === "closed") {
     return (
-      <NoPage crumbs={crumbs} within={within} title="You cannot open this">
-        <Say icon={Lock} title={`This ${word} is not shared with you, or it does not exist`} actions={back}>Check the address, or ask the person who sent it to share it with you.</Say>
+      <NoPage crumbs={crumbs} within={within} title="You do not have access">
+        <Say icon={Lock} title={`This ${word} is not shared with you or does not exist`} actions={back}>Check the address or ask the owner for access.</Say>
       </NoPage>
     );
   }

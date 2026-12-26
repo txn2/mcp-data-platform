@@ -44,9 +44,9 @@ const (
 )
 
 const (
-	noAdministrator      = "Nobody would be an administrator. Keep a role that someone has, or add a person by hand first."
-	noAdministratorOther = "Nobody would be an administrator: this persona comes first, and its roles are theirs too. Take one out, or change the order."
-	noAdministratorOrder = "Nobody would be an administrator. Choose another place, or add an administrator by hand first."
+	noAdministrator      = "At least one administrator is required. Keep a role that someone has, or add a person manually first."
+	noAdministratorOther = "At least one administrator is required. This persona has a higher priority and shares the roles of the administrators. Remove a role or change the order."
+	noAdministratorOrder = "At least one administrator is required. Choose another position, or add an administrator manually first."
 )
 
 // Parts are the parts of a persona to change. What is left out stays.
@@ -82,7 +82,7 @@ func (in Parts) about(p *persona.Persona, adminPersona string) error {
 	}
 	switch {
 	case forLabels[in.About.For] == "":
-		return invalid("Choose whom it is for.")
+		return invalid("Choose who the persona is for.")
 	case p.Name == adminPersona && in.About.For != ForInternal:
 		return invalid("The administrator persona is always for internal people.")
 	}
@@ -99,7 +99,7 @@ func (in Parts) about(p *persona.Persona, adminPersona string) error {
 func checkAbout(p *persona.Persona, name, text string) error {
 	switch {
 	case name == "":
-		return invalid("Type a name.")
+		return invalid("Enter a name.")
 	case name != p.DisplayName && utf8.RuneCountInString(name) > maxDisplayName:
 		return invalid(fmt.Sprintf("The name has more than %d characters.", maxDisplayName))
 	case text != p.Description && utf8.RuneCountInString(text) > maxDescription:
@@ -118,7 +118,7 @@ func (in Parts) roles(p *persona.Persona, _ string) error {
 	for _, role := range *in.Roles {
 		role = strings.TrimSpace(role)
 		if !slices.Contains(p.Roles, role) && (!roleShape.MatchString(role) || persona.IsAssignedRole(role)) {
-			return invalid("A role has only letters, numbers and . _ - :, and up to 128 of them.")
+			return invalid("Roles can contain up to 128 letters, numbers and the characters . _ - :")
 		}
 		if !slices.Contains(out, role) {
 			out = append(out, role)
@@ -148,7 +148,7 @@ func (t *OwnText) on(field string, add, replace *string) error {
 	case t.Mode != ModeAdd && t.Mode != ModeReplace:
 		return invalid("Choose how the text is used.")
 	case text != *add && text != *replace && len(text) > maxTextBytes:
-		return invalid(fmt.Sprintf("%s is larger than %d KB. Put long rules on a Knowledge page and link to it here.", field, maxTextBytes>>10))
+		return invalid(fmt.Sprintf("%s is larger than %d KB. Move long texts to a Knowledge page and add a link here.", field, maxTextBytes>>10))
 	}
 	*add, *replace = text, ""
 	if t.Mode == ModeReplace {
@@ -194,7 +194,7 @@ func checkPatterns(now, old []string) ([]string, error) {
 		out = append(out, pattern)
 	}
 	if len(out) > max(maxRules, len(old)) {
-		return nil, invalid(fmt.Sprintf("A persona can have %d rules at most. Use a pattern in place of single names.", maxRules))
+		return nil, invalid(fmt.Sprintf("A persona can have up to %d rules. Use a pattern instead of single names.", maxRules))
 	}
 	return out, nil
 }
@@ -202,13 +202,13 @@ func checkPatterns(now, old []string) ([]string, error) {
 func checkPattern(pattern string) error {
 	switch {
 	case pattern == "":
-		return invalid("Type a pattern.")
+		return invalid("Enter a pattern.")
 	case utf8.RuneCountInString(pattern) > maxPattern:
-		return invalid(fmt.Sprintf("A pattern has %d characters at most.", maxPattern))
+		return invalid(fmt.Sprintf("A pattern can have up to %d characters.", maxPattern))
 	case strings.ContainsAny(pattern, " \t\r\n,"):
-		return invalid("A pattern has no spaces and no commas. Add one pattern for each.")
+		return invalid("Patterns cannot contain spaces or commas. Add each pattern separately.")
 	case !persona.ValidPattern(pattern):
-		return invalid(fmt.Sprintf("%q is not a pattern: a [ is not closed.", pattern))
+		return invalid(fmt.Sprintf("%q is not a valid pattern: a closing ] is missing.", pattern))
 	}
 	return nil
 }
@@ -219,11 +219,11 @@ func (in Parts) apiRoutes(p *persona.Persona, _ string) error {
 	}
 	rules := personarules.Normalize(*in.APIRoutes)
 	if len(rules) > max(maxRules, len(p.APIRoutes)) {
-		return invalid(fmt.Sprintf("A persona can have %d rules at most.", maxRules))
+		return invalid(fmt.Sprintf("A persona can have up to %d rules.", maxRules))
 	}
 	for _, rule := range rules {
 		if len(rule.Paths) > maxPaths && !slices.ContainsFunc(p.APIRoutes, func(old persona.APIRouteRule) bool { return slices.Equal(old.Paths, rule.Paths) }) {
-			return invalid(fmt.Sprintf("A rule can name %d paths at most.", maxPaths))
+			return invalid(fmt.Sprintf("A rule can have up to %d paths.", maxPaths))
 		}
 	}
 	p.APIRoutes = rules
@@ -317,7 +317,7 @@ func placed(order []*persona.Persona, p *persona.Persona, after string) (raised 
 		return nil, below + (rest[i-1].Priority-below)/2, nil
 	}
 	if below > math.MaxInt32-step*(i+1) {
-		return nil, 0, invalid("The personas after this place are numbered too high. Lower the priority of the first of them.")
+		return nil, 0, invalid("The priority numbers of the following personas are too high. Lower the priority of the next persona first.")
 	}
 	return raise(rest[:i], below+step), below + step, nil
 }
@@ -604,18 +604,18 @@ var nameShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 // ownPaths are the names of pages beside those of the personas.
 var ownPaths = []string{"list", "roles", "compare", "new", "name-available", "effective-access"}
 
-const nameTaken = "Another persona has this name."
+const nameTaken = "A persona with this name already exists."
 
 func checkName(v *view, name string) error {
 	switch _, taken := v.find(name); {
 	case name == "":
-		return invalid("Type a short name.")
+		return invalid("Enter an ID.")
 	case utf8.RuneCountInString(name) > maxName:
-		return invalid(fmt.Sprintf("The short name has more than %d characters.", maxName))
+		return invalid(fmt.Sprintf("The ID has more than %d characters.", maxName))
 	case !nameShape.MatchString(name):
-		return invalid("Only small letters, numbers and dashes, and it starts with a letter or a number.")
+		return invalid("Use only lowercase letters, numbers and hyphens. The ID must start with a letter or a number.")
 	case slices.Contains(ownPaths, name):
-		return invalid("The portal uses this short name itself. Type another one.")
+		return invalid("This ID is reserved. Enter another ID.")
 	case taken:
 		return &refusal{status: http.StatusConflict, msg: nameTaken}
 	}
@@ -652,7 +652,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		err = h.cfg.Saver.Apply(ctx, h.cfg.Author(r), noAdministratorOther, personasave.Item{Persona: p, Version: v.version(p.Name)})
 	}
 	if _, stale := errors.AsType[*basedon.StaleError](err); stale {
-		err = &refusal{status: http.StatusConflict, msg: "Someone added a persona with this name a moment ago. Type another name."}
+		err = &refusal{status: http.StatusConflict, msg: "A persona with this name was just added. Enter another name."}
 	}
 	if err != nil {
 		h.fail(w, r, err)
@@ -671,9 +671,9 @@ func (h *handler) newPersona(v *view, in New) (*persona.Persona, error) {
 		from, ok := v.find(in.From)
 		switch {
 		case !ok:
-			return nil, invalid("The persona to start from does not exist any more.")
+			return nil, invalid("The persona to copy from no longer exists.")
 		case from.External || in.For == ForExternal:
-			return nil, invalid("Rules cannot be taken from or given to a persona for external people.")
+			return nil, invalid("Rules cannot be copied to or from a persona for external people.")
 		}
 		draft := personaaccess.DraftOf(from, v.inv)
 		base = draft.Persona()

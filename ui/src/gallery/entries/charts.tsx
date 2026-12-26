@@ -36,13 +36,13 @@ const requests = (moments: ChartMoment[]) => [
   { name: "Answered", tone: 1, values: counts(moments, 4100, 1) },
   { name: "Sent on", tone: "other", values: counts(moments, 260, 2) },
   { name: "Not found", tone: "warn", values: counts(moments, 190, 3) },
-  { name: "Went wrong", tone: "error", values: counts(moments, 14, 4) },
+  { name: "Failed", tone: "error", values: counts(moments, 14, 4) },
 ] as const;
 
 const waits = (moments: ChartMoment[], ran = true) => [
-  { name: "Half waited less than", tone: 1, values: ran ? counts(moments, 42, 5) : moments.map(() => null), overall: ran ? 44 : null },
-  { name: "19 of 20 waited less than", tone: 2, values: ran ? counts(moments, 210, 6) : moments.map(() => null), overall: ran ? 216 : null },
-  { name: "99 of 100 waited less than", tone: 3, values: ran ? counts(moments, 840, 7) : moments.map(() => null), overall: ran ? 870 : null },
+  { name: "Median", tone: 1, values: ran ? counts(moments, 42, 5) : moments.map(() => null), overall: ran ? 44 : null },
+  { name: "95th percentile", tone: 2, values: ran ? counts(moments, 210, 6) : moments.map(() => null), overall: ran ? 216 : null },
+  { name: "99th percentile", tone: 3, values: ran ? counts(moments, 840, 7) : moments.map(() => null), overall: ran ? 870 : null },
 ] as const;
 
 const PAGES = [["/", 11_900], ["/stores", 6_890], ["/stores/harbor-street", 4_070], ["/map", 2_820], ["/holidays", 1_880], ["/contact", 940], ["/img/logo.png", 630]] as const;
@@ -89,7 +89,7 @@ function Page() {
       <Figures>
         <Figure label="Requests" value={total(all)} before={Math.round(total(all) * 1.01)} loading={loading} onOpen={() => setOpened("the requests")} />
         <Figure label="Usual waiting time" value={44} before={47} format={formatTook} good="down" words={["slower", "faster"]} loading={loading} />
-        <Figure label="Went wrong here" value={wrong} before={Math.round(wrong * 0.8)} good="down" of={`${formatShare(wrong, total(all))} of all`} loading={loading} />
+        <Figure label="Failed here" value={wrong} before={Math.round(wrong * 0.8)} good="down" of={`${formatShare(wrong, total(all))} of all`} loading={loading} />
         <Figure label="From memory" value={71} before={71} format={(n) => `${n}%`} loading={loading} />
       </Figures>
       <Pair>
@@ -158,7 +158,7 @@ export const charts: GalleryEntry = {
           <Figure label="Not compared" value={39} before={41} incomplete />
           <Figure label="Newest" value={1} format={() => "1 minute ago"} of="It usually comes every minute" />
           <Figure label="None at all" value={0} before={0} />
-          <Figure label="Usual time" value={null} none="Nothing to time" why="Nobody asked for a page." />
+          <Figure label="Usual time" value={null} none="No data" why="Nobody asked for a page." />
           <Figure label="People" value={null} why="It is counted from today on." />
           <Figure label="Very many" value={1_240_000_000} before={100} />
           <Figure label={LONG_NAME} value={9_999_999} before={9_100_000} good="up" />
@@ -174,7 +174,7 @@ export const charts: GalleryEntry = {
           <Chart title="Not measured for two days" sub="For each day, by answer" kind="bars" moments={gapDays} series={requests(gapDays)} period="Last 14 days" missingWhy="This portal was being updated." />
           <Chart title="Few, and a day of none" sub="For each day" kind="bars" moments={quiet.map((q) => q.m)} series={[{ name: "Calls", tone: 1, values: quiet.map((q) => q.v) }]} period="Last 7 days" />
           <Chart title="90 days" sub="For each day, by answer" kind="bars" moments={dayMoments(90)} series={requests(dayMoments(90))} period="Last 90 days" />
-          <Chart title={LONG_NAME} sub="Huge numbers, one day" kind="bars" moments={dayMoments(1)} series={[{ name: LONG_WORD, tone: 1, values: [1_480_000_000] }, { name: "Went wrong", tone: "error", values: [310_000_000] }]} period="Today" />
+          <Chart title={LONG_NAME} sub="Huge numbers, one day" kind="bars" moments={dayMoments(1)} series={[{ name: LONG_WORD, tone: 1, values: [1_480_000_000] }, { name: "Failed", tone: "error", values: [310_000_000] }]} period="Today" />
         </Pair>
       ),
     },
@@ -183,7 +183,7 @@ export const charts: GalleryEntry = {
       show: () => (
         <Pair>
           <Chart title="How long it took" sub="A gap is a gap, not a zero" kind="lines" moments={gapDays} series={waits(gapDays)} period="Last 14 days" format={formatTook} missingWhy="This portal was being updated." />
-          <Chart title="Nothing to time" sub="For each day" kind="lines" moments={dayMoments(7)} series={waits(dayMoments(7), false)} period="Last 7 days" format={formatTook} nothing={{ word: "nothing to time", all: "Nobody asked for a page in this time." }} />
+          <Chart title="No data" sub="For each day" kind="lines" moments={dayMoments(7)} series={waits(dayMoments(7), false)} period="Last 7 days" format={formatTook} nothing={{ word: "no data", all: "Nobody asked for a page in this time." }} />
           <Chart
             title="How storage grew" sub="At the end of each day" kind="lines" moments={grown} period="Now" format={formatBytes} axis={formatBytesAxis} scale={byteTicks} limit={{ value: 430 * GB, label: "Limit: 430 GB" }} height={210}
             series={[{ name: "All together", tone: 1, values: size(371, 1), overall: 371 * GB }, { name: "Assets", tone: 2, values: size(212, 2), overall: 212 * GB }, { name: "Resources", tone: 3, values: size(118, 3), overall: 118 * GB }]}

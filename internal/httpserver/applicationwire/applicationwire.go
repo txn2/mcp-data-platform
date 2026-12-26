@@ -91,7 +91,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 	d.Audit = p.Audit().Logger()
 	register(mux, wrap, d, routes{
 		isAdmin: isAdmin, audit: p.Audit().Logger(), databases: src.choices,
-		viewAsset: assetViewer(p.PortalShareStore()), endpoints: endpointsOf(p), secrets: secretsOf(p.Endpoints()),
+		viewAsset: assetViewer(p.PortalShareStore(), isAdmin), endpoints: endpointsOf(p), secrets: secretsOf(p.Endpoints()),
 		reaches:   reaches(lister, func(roles []string) string { return personaOf(p, roles) }),
 		origins:   originsOf(p.Endpoints()),
 		personaOf: func(roles []string) string { return personaOf(p, roles) },
@@ -166,17 +166,18 @@ type routes struct {
 }
 
 // assetViewer reports whether the portal caller on ctx opens an asset, by
-// the portal's own view rule (#2527): its owner, or a person a share or a
-// shared collection reaches. With no share store, only the owner.
-func assetViewer(shares portaldomain.ShareStore) appsvc.AssetViewer {
-	c := access.New(access.Config{Shares: shares})
+// the portal's own view rule (#2527): its owner, an administrator, or a person
+// a share or a shared collection reaches. With no share store, only the first
+// two.
+func assetViewer(shares portaldomain.ShareStore, isAdmin func([]string) bool) appsvc.AssetViewer {
+	c := access.New(access.Config{Shares: shares, AdminRule: isAdmin})
 	return func(ctx context.Context, asset *portaldomain.Asset) bool {
 		user := portal.GetUser(ctx)
 		if user == nil || asset == nil {
 			return false
 		}
 		if shares == nil {
-			return access.OwnsAsset(asset, user)
+			return c.CanManageAsset(asset, user)
 		}
 		return c.CanViewAsset(ctx, asset.ID, asset, user)
 	}

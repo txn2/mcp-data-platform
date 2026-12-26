@@ -14,9 +14,9 @@ test("a text is written and saved by keyboard, and undone", async ({ page }) => 
   await field.focus();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("Sales of all stores since 2021.");
-  await expect(page.getByText("Not saved yet")).toBeVisible();
+  await expect(page.getByText("Not saved", { exact: true })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.getByText("Saved. Assistants read it in their next conversation.")).toBeVisible();
+  await expect(page.getByText("Text saved. Assistants use it from their next conversation.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(field).toContainText("ACME Corp Retail Data Platform");
 });
@@ -37,5 +37,5 @@ test("Save stays in view under a long text on a phone", async ({ page }) => {
   await open(page, "agent-instructions");
   await page.getByRole("textbox", { name: "Instructions" }).fill("Use trino_explain first. ".repeat(80));
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeInViewport();
-  await expect(page.getByText("A tool in this text does not exist")).toBeAttached();
+  await expect(page.getByText("This text contains a tool that does not exist")).toBeAttached();
 });

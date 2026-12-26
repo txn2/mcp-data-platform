@@ -14,8 +14,8 @@ export function PartlyDone<T extends { id: string; name: string }>({ left, nouns
         {left.reasons.map(({ why, items: of }) => <li key={why}>{of.length === 1 ? quoted(of[0]!.name) : `${nameOrCount(of, one, many)}, such as ${quoted(of[0]!.name)}`}: {why}</li>)}
       </ul>
       <div className="flex flex-wrap gap-3">
-        <Button type="button" variant="link" className="px-0" onClick={() => onShow(items)}>{items.length === 1 ? "Show it" : `Show those ${sayCount(items.length)}`}</Button>
-        <Button type="button" variant="link" className="px-0" onClick={onHide}>Hide this</Button>
+        <Button type="button" variant="link" className="px-0" onClick={() => onShow(items)}>{items.length === 1 ? "Show item" : `Show ${sayCount(items.length)} items`}</Button>
+        <Button type="button" variant="link" className="px-0" onClick={onHide}>Close</Button>
       </div>
     </Note>
   );

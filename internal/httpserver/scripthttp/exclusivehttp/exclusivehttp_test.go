@@ -35,12 +35,12 @@ func applying(_ http.ResponseWriter, _ *http.Request, mutate func(*script.Script
 // sentence each answers with.
 func TestSetExclusive_SavesAndStatesTheMeaning(t *testing.T) {
 	for _, tc := range []struct{ body, mode, msg string }{
-		{`{"exclusive":"refuse"}`, "refuse", "A run cannot start while another run of this script is pending or running."},
-		{`{"exclusive":"queue"}`, "queue", "A run started while another run of this script is running waits its turn."},
-		{`{"exclusive":"off"}`, "off", "Runs of this script may overlap."},
+		{`{"exclusive":"refuse"}`, "refuse", "A run cannot start while another run is pending or running."},
+		{`{"exclusive":"queue"}`, "queue", "New runs wait until the current run is finished."},
+		{`{"exclusive":"off"}`, "off", "Runs of this automation can overlap."},
 		// Every form the body admits: the setting was a boolean (#2209).
 		{`{"exclusive":true}`, "refuse", "A run cannot start"},
-		{`{"exclusive":false}`, "off", "Runs of this script may overlap."},
+		{`{"exclusive":false}`, "off", "Runs of this automation can overlap."},
 	} {
 		rec := serve(t, tc.body, applying)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

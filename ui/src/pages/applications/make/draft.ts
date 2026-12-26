@@ -40,7 +40,7 @@ export const schemaOf = ({ schemaName, name }: Pick<Draft, "schemaName" | "name"
 export function schemaProblem(name: string, database: DatabaseChoice | undefined): string {
   const there = (database?.schemas ?? []).find((s) => s.name === name);
   if (!there) return "";
-  return there.held_by ? `The application ${there.held_by} uses the schema ${name}. Type another name.` : `A schema called ${name} exists already. Type another name, or choose the existing one.`;
+  return there.held_by ? `The application ${there.held_by} uses the schema ${name}. Enter another name.` : `A schema called ${name} already exists. Enter another name, or select the existing one.`;
 }
 
 export const inputOf = (d: Draft): NewApplication => ({

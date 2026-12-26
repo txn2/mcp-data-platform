@@ -99,7 +99,7 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, errNotAllowed), errors.Is(err, knowledgepage.ErrProjectReadOnly):
 		httpjson.WriteError(w, http.StatusForbidden, errNotAllowed.Error())
 	case errors.Is(err, knowledgepage.ErrBuiltinReadOnly):
-		httpjson.WriteError(w, http.StatusForbidden, "a page that comes with the portal or a vendor cannot be changed here")
+		httpjson.WriteError(w, http.StatusForbidden, "built-in and vendor pages cannot be edited")
 	case errors.Is(err, errReplaced), errors.Is(err, errTooManyRefs):
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, knowledgepage.ErrRefTargetNotFound):

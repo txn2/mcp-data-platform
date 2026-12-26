@@ -26,13 +26,13 @@ export function ReconcilePage(props: Props) {
     return (
       <div className="grid gap-3">
         <PageHeader title="Scratch tables" />
-        <Say icon={Lock} title="Only administrators can open this page" actions={<Button type="button" onClick={() => onNavigate(LIST)}>Go to the tables</Button>}>You find the tables you can use in the list.</Say>
+        <Say icon={Lock} title="This page is for administrators" actions={<Button type="button" onClick={() => onNavigate(LIST)}>Go to Scratch tables</Button>}>The tables you can use are listed under Scratch tables.</Say>
       </div>
     );
   }
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
-      <PageHeader title="Scratch tables" subtitle="Compare the list of tables with the tables that exist, and remove what is left over." />
+      <PageHeader title="Scratch tables" subtitle="Compare the list with the tables in the database, and remove leftovers." />
       <Parts at={RECONCILE} onNavigate={onNavigate} />
       <Places {...props} />
     </div>
@@ -42,8 +42,8 @@ export function ReconcilePage(props: Props) {
 const connectionIn = (path: string) => new URLSearchParams(path.split("?")[1] ?? "").get("connection") ?? "";
 
 function sayFindings({ findings, failed }: PlaceFindings): string {
-  if (failed) return "Could not be compared";
-  return findings > 0 ? plural(findings, "finding") : "In order";
+  if (failed) return "Check failed";
+  return findings > 0 ? plural(findings, "finding") : "OK";
 }
 
 function Places({ currentPath, onNavigate }: Props) {
@@ -53,8 +53,8 @@ function Places({ currentPath, onNavigate }: Props) {
   const [first] = places.data;
   if (!first) {
     return (
-      <Say icon={PlugZap} title="No connection can hold tables yet" actions={<Button type="button" onClick={() => onNavigate("/admin/connections")}>Open Connections</Button>}>
-        Choose a catalog and a schema for tables in the settings of a connection.
+      <Say icon={PlugZap} title="No connection is set up for scratch tables" actions={<Button type="button" onClick={() => onNavigate("/admin/connections")}>Open Connections</Button>}>
+        Choose a catalog and schema for scratch tables in the settings of a connection.
       </Say>
     );
   }
@@ -88,11 +88,11 @@ function One({ onAgain, onNavigate, ...at }: OneProps) {
     <>
       <div className="flex flex-wrap items-end gap-2">
         <Which {...at} />
-        <Button type="button" variant="outline" busy={compared.isRefetching && "Comparing…"} onClick={again}><RefreshCw aria-hidden />Check again</Button>
-        {data && sizeOf(data) > 0 && <Button type="button" variant="link" aria-pressed={addresses} onClick={() => setAddresses(!addresses)}>{addresses ? "Hide the storage addresses" : "Show the storage addresses"}</Button>}
+        <Button type="button" variant="outline" busy={compared.isRefetching && "Checking…"} onClick={again}><RefreshCw aria-hidden />Check again</Button>
+        {data && sizeOf(data) > 0 && <Button type="button" variant="link" aria-pressed={addresses} onClick={() => setAddresses(!addresses)}>{addresses ? "Hide storage paths" : "Show storage paths"}</Button>}
       </div>
       {removing.result}
-      {!data && (isError ? <NotLoaded what="The comparison" onRetry={again} /> : <LoadingRows rows={6} />)}
+      {!data && (isError ? <NotLoaded what="The results" onRetry={again} /> : <LoadingRows rows={6} />)}
       {data && <What compared={data}><Found compared={data} removing={removing} addresses={addresses} onNavigate={onNavigate} /></What>}
       {removing.question}
     </>
@@ -107,7 +107,7 @@ const Which = ({ connection, places, onChoose }: Pick<OneProps, "connection" | "
 /** What was found, or that there is nothing to do. */
 const What = ({ compared, children }: { compared: Compared; children: ReactNode }) => (
   <>
-    {compared.truncated && <Note tone="warn" title="There are more tables than can be compared at once.">This is the first part. Entries without a table cannot be found while the list is not complete.</Note>}
+    {compared.truncated && <Note tone="warn" title="Too many tables to check at once">Only the first tables were checked. Missing tables cannot be detected.</Note>}
     {sizeOf(compared) > 0 ? children : <InOrder compared={compared} />}
   </>
 );
@@ -116,5 +116,5 @@ const sizeOf = ({ orphans, missing, drifted }: Compared) => orphans.length + mis
 
 const InOrder = ({ compared: { truncated, connection } }: { compared: Compared }) =>
   truncated
-    ? <Say icon={CircleCheck} title="Nothing was found in this part">The other tables were not compared.</Say>
-    : <Say icon={CircleCheck} title="Everything is in order">Every table in “{connection}” has an entry in the list, and every entry has a table.</Say>;
+    ? <Say icon={CircleCheck} title="No problems found so far">The remaining tables were not checked.</Say>
+    : <Say icon={CircleCheck} title="No problems found">All tables in “{connection}” match the list.</Say>;

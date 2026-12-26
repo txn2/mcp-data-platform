@@ -55,7 +55,7 @@ export interface Asset extends AssetPublication {
   provenance?: Provenance;
   /** Carried by a listing row in the captures' place (#1623). */
   provenance_summary?: ProvenanceSummary;
-  session_id: string;
+  session_id?: string;
   current_version: number;
   // How many versions this asset keeps. Absent means the asset has no opinion
   // and inherits the deployment's portal.max_versions; 0 keeps every version;
@@ -111,7 +111,7 @@ export type ShareAccessMode = "restricted" | "authenticated" | "public";
 
 export interface Share {
   id: string;
-  asset_id: string;
+  asset_id?: string;
   /** The managed resource a share is for (#2258). */
   resource_id?: string;
   token: string;
@@ -146,7 +146,7 @@ export interface AssetSharing {
   role: "owner" | "editor" | "none";
   /** The owner lets editors add people. */
   editors_share: boolean;
-  owner_email: string;
+  owner_email?: string;
 }
 
 /** What removing a share answers; still_opens is what still lets them open the asset (#2947) or collection (#3187). */
@@ -247,7 +247,7 @@ export interface Collection {
   owner_id: string;
   owner_email: string;
   name: string;
-  description: string;
+  description?: string;
   thumbnail_s3_key?: string;
   config: CollectionConfig;
   sections: CollectionSection[];

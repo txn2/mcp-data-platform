@@ -41,7 +41,7 @@ function Mark({ mark, name, canChange, onRemove }: { mark: ReadMark; name?: stri
       <span className="min-w-0 flex-1 wrap-anywhere">
         {name && <b className="block font-medium">{name}</b>}
         <code className="block font-mono text-code">{keyOf(mark)}</code>
-        {mark.gone && <span className="block"><Status tone="warn" word="Not in the API description any more" /></span>}
+        {mark.gone && <span className="block"><Status tone="warn" word="Not in the API description" /></span>}
         <span className="block text-xs text-muted-foreground">Added by <Person email={mark.added_by} />, <When at={mark.added_at} />{mark.calls > 0 && `. ${plural(mark.calls, "call")} in 30 days`}</span>
       </span>
       {canChange && <Button type="button" variant="outline" aria-label={`Remove ${name || keyOf(mark)}`} onClick={onRemove}>Remove</Button>}
@@ -50,16 +50,16 @@ function Mark({ mark, name, canChange, onRemove }: { mark: ReadMark; name?: stri
 }
 
 const WARNINGS: Record<APIUpstreamWarning["kind"], [Tone, string]> = {
-  removed: ["bad", "No longer answers"],
-  sunset: ["warn", "Will be closed"],
-  deprecation: ["warn", "Outdated"],
+  removed: ["bad", "No longer available"],
+  sunset: ["warn", "Scheduled for shutdown"],
+  deprecation: ["warn", "Deprecated"],
 };
 
 function Warnings({ connection }: { connection: ListedConnection }) {
   const asked = useConnectionWarnings(connection.name);
   return (
-    <SectionCard title="Warnings of the vendor">
-      <Loaded from={asked} what="The warnings">{({ warnings }) => (warnings.length === 0 ? <p>None. The portal notices them when it calls the API.</p> : <ul>{warnings.map((w) => <Warning key={`${w.kind} ${w.operation}`} warning={w} />)}</ul>)}</Loaded>
+    <SectionCard title="Deprecation notices">
+      <Loaded from={asked} what="The deprecation notices">{({ warnings }) => (warnings.length === 0 ? <p>None. Notices appear here when the API returns them in a response.</p> : <ul>{warnings.map((w) => <Warning key={`${w.kind} ${w.operation}`} warning={w} />)}</ul>)}</Loaded>
     </SectionCard>
   );
 }
@@ -92,15 +92,15 @@ export function OperationsTab({ connection, go }: { connection: ListedConnection
   const { operations, nameOf, loading } = useKnown(connection.name);
   const change = useMarks(connection);
   const [adding, setAdding] = useState(false);
-  const back = (op: Op, on: boolean) => () => change.mutate({ op, on }, { onError: (e) => toast({ text: `It could not be put back: ${e.message}` }) });
+  const back = (op: Op, on: boolean) => () => change.mutate({ op, on }, { onError: (e) => toast({ text: `The operation could not be restored: ${e.message}` }) });
   const remove = (mark: ReadMark) => change.mutate({ op: mark, on: false }, {
-    onSuccess: () => toast({ text: "The operation is removed. Draft runs need permission to change data for it again.", undo: back(mark, true) }),
-    onError: (e) => toast({ text: `It was not removed: ${e.message}` }),
+    onSuccess: () => toast({ text: "The operation was removed. In draft runs, it now requires permission to change data", undo: back(mark, true) }),
+    onError: (e) => toast({ text: `The operation could not be removed: ${e.message}` }),
   });
   const add = (op: Op) => change.mutate({ op, on: true }, {
     onSuccess: () => {
       setAdding(false);
-      toast({ text: "The operation is added", undo: back(op, false) });
+      toast({ text: "The operation was added", undo: back(op, false) });
     },
   });
   const close = () => {
@@ -112,20 +112,20 @@ export function OperationsTab({ connection, go }: { connection: ListedConnection
     <>
       <Warnings connection={connection} />
       <SectionCard title="All operations">
-        {operations.length > 0 ? <InnerLink to={`/apis?connection=${encodeURIComponent(connection.name)}`} go={go}>See them in APIs</InnerLink> : <p>They are not known without an API description.</p>}
+        {operations.length > 0 ? <InnerLink to={`/apis?connection=${encodeURIComponent(connection.name)}`} go={go}>View in APIs</InnerLink> : <p>Not available without an API description.</p>}
       </SectionCard>
     </>
   );
   return (
     <>
       <Beside side={side}>
-        <SectionCard title="Operations that only read" action={canAdd && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden />Add an operation</Button>}>
+        <SectionCard title="Read-only operations" action={canAdd && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden />Add operation</Button>}>
           <div className="grid gap-2">
-            <p>Draft runs of automations may call these without permission to change data. Without this list, only calls such as GET count as reading.</p>
+            <p>Draft runs of automations can call these operations without permission to change data. By default, only methods such as GET are treated as read-only.</p>
             <Loaded from={paths} what="The operations">
               {({ marks }) => (marks.length === 0
-                ? <p><b>None yet.</b> A draft run without permission to change data refuses every POST, PUT, PATCH and DELETE.</p>
-                : <Few items={marks} few={FEW} label="Operations that only read" idOf={keyOf}>{(m) => <Mark mark={m} name={nameOf(m)} canChange={connection.can_change} onRemove={() => remove(m)} />}</Few>)}
+                ? <p><b>None yet.</b> Draft runs without permission to change data cannot call POST, PUT, PATCH or DELETE operations.</p>
+                : <Few items={marks} few={FEW} label="Read-only operations" idOf={keyOf}>{(m) => <Mark mark={m} name={nameOf(m)} canChange={connection.can_change} onRemove={() => remove(m)} />}</Few>)}
             </Loaded>
           </div>
         </SectionCard>

@@ -73,7 +73,7 @@ func (c *Checker) now() time.Time {
 func (c *Checker) Usable(ctx context.Context, name string) error {
 	chk, err := c.Checks.Get(ctx, name)
 	if errors.Is(err, ErrNotFound) {
-		return fmt.Errorf("no bot check is named %q: an administrator configures them under Admin > Settings > Bot checks", name)
+		return fmt.Errorf("no bot check is named %q: an administrator configures them under Admin > Settings > Bot protection", name)
 	}
 	if err != nil {
 		return fmt.Errorf("reading bot check %q: %w", name, err)

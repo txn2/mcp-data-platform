@@ -80,7 +80,7 @@ type changer struct {
 func (s *Service) Change(ctx context.Context, a Actor, action string, ids []string, args Args) (*Changed, error) {
 	ids = distinct(ids)
 	if len(ids) == 0 || len(ids) > bulkroute.MaxItems {
-		return nil, refuse(http.StatusBadRequest, "ids", "Name from 1 to %d prompts.", bulkroute.MaxItems)
+		return nil, refuse(http.StatusBadRequest, "ids", "Select between 1 and %d prompts.", bulkroute.MaxItems)
 	}
 	c, err := s.changer(ctx, a, action, args, len(ids) == 1)
 	if err != nil {
@@ -154,7 +154,7 @@ func (s *Service) one(ctx context.Context, a Actor, action, id string, c *change
 		return nil, msg, nil
 	}
 	slog.ErrorContext(ctx, "changing a prompt failed", "action", logsan.SanitizeForLog(action), "prompt", logsan.SanitizeForLog(id), "error", logsan.SanitizeForLog(err.Error()))
-	return nil, "It could not be saved. Try again.", err
+	return nil, "The change could not be saved. Try again.", err
 }
 
 // notAsRead is the reason of a prompt that was changed since it was read, or
@@ -162,12 +162,12 @@ func (s *Service) one(ctx context.Context, a Actor, action, id string, c *change
 func notAsRead(err error) string {
 	if stale, ok := errors.AsType[*basedon.StaleError](err); ok {
 		if stale.By == "" {
-			return "It was changed since you read it. Read it again first."
+			return "The prompt has been changed since you opened it. Reload and review it first."
 		}
-		return stale.By + " changed it since you read it. Read it again first."
+		return stale.By + " has changed the prompt since you opened it. Reload and review it first."
 	}
 	if _, ok := errors.AsType[*basedon.NewerError](err); ok {
-		return "Read it first."
+		return "Review it first."
 	}
 	return ""
 }
@@ -277,14 +277,14 @@ func (s *Service) action(ctx context.Context, a Actor, action string, args Args,
 		c.change = s.toPeople(a, args, alone)
 	case ActionReplace:
 		if args.By == "" {
-			err = refuse(http.StatusBadRequest, "by", "Choose a prompt.")
+			err = refuse(http.StatusBadRequest, "by", "Select a prompt.")
 		}
 		c.change = s.replacedBy(args.By)
 	case ActionDelete:
 		c.member = true
 	default:
 		if c.change = s.simple(a, action); c.change == nil {
-			err = refuse(http.StatusBadRequest, "action", "There is no action “%s”.", action)
+			err = refuse(http.StatusBadRequest, "action", "The action “%s” does not exist.", action)
 		}
 	}
 	return c, err
@@ -297,7 +297,7 @@ func (*Service) simple(a Actor, action string) func(context.Context, *prompt.Pro
 		on := action == ActionOn
 		return func(_ context.Context, before, after *prompt.Prompt) error {
 			if after.Enabled = on; before.Enabled == on {
-				return refuse(http.StatusConflict, "", "It is %s already.", action)
+				return refuse(http.StatusConflict, "", "It is already %s.", action)
 			}
 			return nil
 		}
@@ -309,7 +309,7 @@ func (*Service) simple(a Actor, action string) func(context.Context, *prompt.Pro
 		approve := a.to(prompt.StatusApproved, prompt.StatusDraft)
 		return func(ctx context.Context, before, after *prompt.Prompt) error {
 			if before.ReviewRequested {
-				return refuse(http.StatusConflict, "", "A request waits for it. Read it first.")
+				return refuse(http.StatusConflict, "", "It has a pending request. Review the request first.")
 			}
 			return approve(ctx, before, after)
 		}
@@ -337,7 +337,7 @@ func failedTransition(err error) error {
 func statusWord(status string) string {
 	switch status {
 	case prompt.StatusApproved:
-		return "approved already"
+		return "already approved"
 	case prompt.StatusDeprecated:
 		return "outdated"
 	case prompt.StatusSuperseded:
@@ -350,9 +350,9 @@ func toCollection(id string) func(context.Context, *prompt.Prompt, *prompt.Promp
 	return func(_ context.Context, before, after *prompt.Prompt) error {
 		if after.CollectionID = id; before.CollectionID == id {
 			if id == "" {
-				return refuse(http.StatusConflict, "", "It is in no collection.")
+				return refuse(http.StatusConflict, "", "It is not in a collection.")
 			}
-			return refuse(http.StatusConflict, "", "It is in this collection now.")
+			return refuse(http.StatusConflict, "", "It is already in this collection.")
 		}
 		return nil
 	}
@@ -361,14 +361,14 @@ func toCollection(id string) func(context.Context, *prompt.Prompt, *prompt.Promp
 func (s *Service) toOwner(a Actor, owner string) func(context.Context, *prompt.Prompt, *prompt.Prompt) error {
 	return func(ctx context.Context, before, after *prompt.Prompt) error {
 		if strings.EqualFold(before.OwnerEmail, owner) {
-			return refuse(http.StatusConflict, "", "It already has this owner.")
+			return refuse(http.StatusConflict, "", "This person is already the owner.")
 		}
 		if after.OwnerEmail = owner; after.Scope != prompt.ScopePersonal {
 			return nil
 		}
 		reason, err := s.Available(ctx, a, after)
 		if err == nil && reason != "" {
-			err = refuse(http.StatusConflict, "owner", "This person has a prompt with the same name. Change one of the names first.")
+			err = refuse(http.StatusConflict, "owner", "This person already has a prompt with the same name. Rename one of them first.")
 		}
 		return err
 	}
@@ -376,7 +376,7 @@ func (s *Service) toOwner(a Actor, owner string) func(context.Context, *prompt.P
 
 func (s *Service) checkPeople(args Args) error {
 	if prompt.ValidateScope(args.Scope) != nil {
-		return refuse(http.StatusBadRequest, "scope", "Choose who can use them.")
+		return refuse(http.StatusBadRequest, "scope", "Select who can use the prompts.")
 	}
 	if args.Scope == prompt.ScopePersona {
 		return s.checkPersonas("personas", args.Personas)
@@ -391,13 +391,13 @@ func (s *Service) toPeople(a Actor, args Args, alone bool) func(context.Context,
 			after.Personas = args.Personas
 		}
 		if before.Scope == after.Scope && sameSet(before.Personas, after.Personas) {
-			return refuse(http.StatusConflict, "", "It is for these people already.")
+			return refuse(http.StatusConflict, "", "It is already available to these people.")
 		}
 		if after.Scope != prompt.ScopePersonal && before.Status == prompt.StatusDraft && !alone {
-			return refuse(http.StatusConflict, "", "It is a draft. Read it first.")
+			return refuse(http.StatusConflict, "", "It is a draft. Review it first.")
 		}
 		if after.Scope != prompt.ScopePersonal && before.Scope == prompt.ScopePersonal && !alone {
-			return refuse(http.StatusConflict, "", "Only its owner has it. Read it first.")
+			return refuse(http.StatusConflict, "", "Only the owner has access. Review it first.")
 		}
 		return s.placed(ctx, a, before, after)
 	}
@@ -409,7 +409,7 @@ func (s *Service) replacedBy(by string) func(context.Context, *prompt.Prompt, *p
 			return failedTransition(err)
 		}
 		if before.Status == prompt.StatusSuperseded {
-			return refuse(http.StatusConflict, "", "It is replaced.")
+			return refuse(http.StatusConflict, "", "It has been replaced.")
 		}
 		err := prompt.LinkSuccessor(ctx, s.Store, before, after)
 		if errors.Is(err, prompt.ErrNoSuccessor) {

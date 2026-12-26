@@ -82,7 +82,7 @@ export function sayAccess(list: Access[], roles: AccessRole[], what: string, any
   const changes = who ? `${who} can change it.` : "";
   if (anyone) return { opens: `${anyone} can open ${what}.`, changes: onlyYou ? "Only you can change it." : changes };
   if (onlyYou) return { opens: `Only you can open ${what}.`, changes: "" };
-  if (all.length === 0) return { opens: `Nobody can open ${what} yet.`, changes: "" };
+  if (all.length === 0) return { opens: `No one can open ${what} yet.`, changes: "" };
   return { opens: `${both(people.length ? plural(people.length, "person", "people") : "", everyone(personas))} can open ${what}.`, changes };
 }
 

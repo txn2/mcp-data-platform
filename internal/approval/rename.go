@@ -75,7 +75,7 @@ func (s *Service) SubmitRename(ctx context.Context, actor Actor, in SubmitRename
 		if prior.SourceSHA256 == in.Stamp {
 			return prior, nil
 		}
-		s.withdraw(ctx, actor.Email, prior, fmt.Sprintf("Asked again, to rename it to %s instead", in.To))
+		s.withdraw(ctx, actor.Email, prior, fmt.Sprintf("Replaced by a request to rename it to %s", in.To))
 	}
 	return s.file(ctx, actor, r, func() (*Request, error) { return s.pendingRename(ctx, in) })
 }

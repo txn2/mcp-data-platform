@@ -73,7 +73,7 @@ function useColumnText({ table, column, writing, onDone }: Props) {
     setBusy(true);
     setFailure("");
     try {
-      await writing.write(reference, "description", text.trim() || null, theirs?.version ?? version, `${column.name} is described`);
+      await writing.write(reference, "description", text.trim() || null, theirs?.version ?? version, `Description of ${column.name} saved`);
       close(next);
     } catch (error) {
       await clash(error).catch((again: unknown) => setFailure(messageOf(again)));
@@ -94,17 +94,17 @@ function useColumnText({ table, column, writing, onDone }: Props) {
 }
 
 function Problem({ theirs, failure, refused }: Pick<ReturnType<typeof useColumnText>, "theirs" | "failure" | "refused">) {
-  const name = useName(theirs?.by) ?? theirs?.by ?? "Somebody";
-  if (theirs) return <p role="alert" className="text-destructive wrap-anywhere"><bdi>{name}</bdi> wrote here while you were writing: “{theirs.text}”</p>;
-  if (refused) return <p role="alert" className="text-destructive">You no longer have permission to edit the catalog. Copy your text, and ask an administrator to let you write.</p>;
-  return failure ? <p role="alert" className="text-destructive">It was not saved. {failure} Your text is still here.</p> : null;
+  const name = useName(theirs?.by) ?? theirs?.by ?? "Someone";
+  if (theirs) return <p role="alert" className="text-destructive wrap-anywhere"><bdi>{name}</bdi> changed this in the meantime: “{theirs.text}”</p>;
+  if (refused) return <p role="alert" className="text-destructive">You no longer have permission to edit the catalog. Copy your text and contact an administrator for access.</p>;
+  return failure ? <p role="alert" className="text-destructive">The description could not be saved. {failure} Your text is kept.</p> : null;
 }
 
 function Length({ text }: { text: string }) {
   const n = [...text].length;
   if (n < ROW_MAX * COUNTED_FROM) return null;
   const over = n > ROW_MAX;
-  return <p role={over ? "alert" : undefined} className={over ? "text-destructive" : "text-muted-foreground"}>{showNumber(n)} of {showNumber(ROW_MAX)} characters.{over && " Shorten it, or choose “Tags, terms, longer text”."}</p>;
+  return <p role={over ? "alert" : undefined} className={over ? "text-destructive" : "text-muted-foreground"}>{showNumber(n)} of {showNumber(ROW_MAX)} characters.{over && " Shorten it, or open the full editor."}</p>;
 }
 
 /** Describes a column in its own row. Ctrl+Enter saves it and goes on to the next one without a description. */
@@ -127,18 +127,18 @@ export function ColumnEditor(props: Props) {
       cancel();
     }
   };
-  const label = theirs ? "Keep mine" : failure ? "Try again" : "Save";
+  const label = theirs ? "Overwrite" : failure ? "Try again" : "Save";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      <Textarea ref={field} aria-label={`What ${column.name} means`} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} className="max-h-115" />
+      <Textarea ref={field} aria-label={`Description of ${column.name}`} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} className="max-h-115" />
       <Length text={text} />
       <Problem theirs={theirs} failure={failure} refused={refused} />
       <div className="flex flex-wrap items-center gap-2">
         {!refused && <Button type="button" busy={busy && "Saving…"} onClick={() => void save(false)}>{label}</Button>}
-        {theirs && <Button type="button" variant="outline" onClick={take}>Take theirs</Button>}
-        {!theirs && !refused && hasNext && <Button type="button" variant="outline" disabled={busy} onClick={() => void save(true)}>Save, and next one without</Button>}
+        {theirs && <Button type="button" variant="outline" onClick={take}>Use their version</Button>}
+        {!theirs && !refused && hasNext && <Button type="button" variant="outline" disabled={busy} onClick={() => void save(true)}>Save and go to next column without</Button>}
         <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
-        <Button type="button" variant="link" className="px-1 md:ml-auto" disabled={busy} onClick={onFull}>Tags, terms, longer text</Button>
+        <Button type="button" variant="link" className="px-1 md:ml-auto" disabled={busy} onClick={onFull}>Open full editor</Button>
       </div>
     </div>
   );

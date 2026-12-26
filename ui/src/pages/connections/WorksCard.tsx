@@ -15,32 +15,32 @@ import { pageOf, sayReason, toneOf } from "./words";
 // to do about it (#3462).
 
 const HOW: Record<ConnectionKind, string> = {
-  api: "The portal sends one request and changes nothing.",
-  graphql: "The portal sends one request and changes nothing.",
-  mcp: "The portal reads the list of tools.",
-  trino: "The portal runs a small query and changes nothing.",
-  s3: "The portal asks for the buckets.",
-  appdb: "The portal opens the database and asks for its version.",
+  api: "Sends one request. No data is changed.",
+  graphql: "Sends one request. No data is changed.",
+  mcp: "Loads the list of tools.",
+  trino: "Runs a small query. No data is changed.",
+  s3: "Lists the buckets.",
+  appdb: "Opens the database and reads its version.",
 };
 
 type Says = [title: string, text: string];
 
 const PLAIN: Partial<Record<ConnectionState, Says>> = {
-  works: ["It works", ""],
-  unknown: ["The portal does not know if it works", "No call and no test was answered in the last 24 hours."],
-  refused: ["It refuses the key or password", "The service answers, but does not accept what the portal sends. Calls fail."],
-  not_renewed: ["The sign-in was not renewed", "The portal tries again by itself every few minutes. Calls work until the current sign-in ends."],
-  no_schema: ["The portal has no schema of this API", "Calls are refused until it has one."],
-  trouble: ["It answers, but needs attention", "Health shows what was found."],
-  sign_in_unknown: ["The state of the sign-in is not known", "It could not be loaded. Calls may still work."],
+  works: ["Working", ""],
+  unknown: ["Status unknown", "No successful call or test in the last 24 hours."],
+  refused: ["Key or password rejected", "The service responds but rejects the credentials. Calls fail."],
+  not_renewed: ["Sign-in not renewed", "The portal tries again every few minutes. Calls work until the current sign-in expires."],
+  no_schema: ["API schema missing", "Calls are rejected until a schema is available."],
+  trouble: ["Working, needs attention", "Open Health for details."],
+  sign_in_unknown: ["Sign-in status unknown", "The status could not be loaded. Calls may still work."],
 };
 
 /** The states whose sentence depends on the connection. */
 const OWN: Partial<Record<ConnectionState, (c: ListedConnection) => Says>> = {
-  down: (c) => ["It does not answer", `Calls fail. ${c.last_answer_at ? `The last answer was ${sayWhen(new Date(c.last_answer_at))}.` : "It never answered."}`],
-  waiting: ({ waiting_for: secrets = [] }) => (secrets.length > 1 ? [`${secrets.length} values are missing`, "Calls are refused until someone enters them."] : ["A value is missing", "Calls are refused until someone enters it."]),
-  sign_in: (c) => (c.sign_in?.state === "never" ? ["Nobody has signed in yet", "Calls fail until someone signs in."] : ["The sign-in ended", "Calls fail until someone signs in again."]),
-  no_description: (c) => ["It works, but nobody can see what it offers", `Calls that name a path work. Without an API description, people and assistants find none of its operations.${c.can_change ? "" : " Add one, then name it in the configuration file."}`],
+  down: (c) => ["Not responding", `Calls fail. ${c.last_answer_at ? `Last response: ${sayWhen(new Date(c.last_answer_at))}.` : "No response has been received yet."}`],
+  waiting: ({ waiting_for: secrets = [] }) => (secrets.length > 1 ? [`${secrets.length} values are missing`, "Calls are rejected until the values are entered."] : ["A value is missing", "Calls are rejected until the value is entered."]),
+  sign_in: (c) => (c.sign_in?.state === "never" ? ["Not signed in yet", "Calls fail until someone signs in."] : ["The sign-in expired", "Calls fail until someone signs in again."]),
+  no_description: (c) => ["Working, but without an API description", `Calls to a known path work. Without an API description, people and assistants cannot find its operations.${c.can_change ? "" : " Add a description and set it in the configuration file."}`],
 };
 
 function saysOf(c: ListedConnection, lost: Lost): Says {
@@ -60,21 +60,21 @@ type MendProps = Pick<Props, "connection" | "signIn" | "go">;
 
 /** The button that puts a state right, where there is one. */
 const MENDS: Partial<Record<ConnectionState, (props: MendProps) => React.ReactNode>> = {
-  not_renewed: ({ connection: c, go }) => <Button type="button" variant="outline" onClick={() => go(pageOf(c, "sign-in"))}>See the sign-in</Button>,
+  not_renewed: ({ connection: c, go }) => <Button type="button" variant="outline" onClick={() => go(pageOf(c, "sign-in"))}>View sign-in</Button>,
   sign_in: ({ connection: c, signIn }) => <Button type="button" busy={signIn.going && "Opening…"} onClick={signIn.start}><LogIn aria-hidden />{c.sign_in?.state === "never" ? "Sign in" : "Sign in again"}</Button>,
-  refused: ({ connection: c, go }) => c.can_change && <Button type="button" onClick={() => go(`${pageOf(c, "edit")}#sign-in`)}><Pencil aria-hidden />Correct it</Button>,
+  refused: ({ connection: c, go }) => c.can_change && <Button type="button" onClick={() => go(`${pageOf(c, "edit")}#sign-in`)}><Pencil aria-hidden />Edit key or password</Button>,
   no_schema: ({ connection: c, go }) => <Button type="button" onClick={() => go(pageOf(c, "schema"))}>Open Schema</Button>,
   trouble: ({ connection: c, go }) => <Button type="button" onClick={() => go(pageOf(c, "health"))}>Open Health</Button>,
   no_description: ({ connection: c, go }) => (
     <>
-      {c.can_change && <Button type="button" onClick={() => go(`${pageOf(c, "edit")}#description`)}>Choose an API description</Button>}
-      <Button type="button" variant="outline" onClick={() => go("/admin/api-catalogs")}>Add an API description</Button>
+      {c.can_change && <Button type="button" onClick={() => go(`${pageOf(c, "edit")}#description`)}>Choose API description</Button>}
+      <Button type="button" variant="outline" onClick={() => go("/admin/api-catalogs")}>Add API description</Button>
     </>
   ),
 };
 
 function Mend({ lost, ...props }: MendProps & { lost: Lost }) {
-  if (lost) return <Button type="button" onClick={() => props.go(pageOf(props.connection, "sign-in"))}>See the sign-in</Button>;
+  if (lost) return <Button type="button" onClick={() => props.go(pageOf(props.connection, "sign-in"))}>View sign-in</Button>;
   return MENDS[props.connection.state]?.(props);
 }
 
@@ -83,8 +83,8 @@ function Missing({ secrets, go }: { secrets: string[]; go: Props["go"] }) {
     <ul>
       {secrets.map((name) => (
         <li key={name} className="flex items-center gap-3 border-b py-2 last:border-b-0">
-          <span className="min-w-0 flex-1 wrap-anywhere">{name}<span className="block text-xs text-muted-foreground">A secret without a value</span></span>
-          <Button type="button" variant={secrets.length === 1 ? "default" : "outline"} aria-label={`Enter the value of ${name}`} onClick={() => go(`/admin/secrets/${encodeURIComponent(name)}`)}>Enter the value</Button>
+          <span className="min-w-0 flex-1 wrap-anywhere">{name}<span className="block text-xs text-muted-foreground">Secret without a value</span></span>
+          <Button type="button" variant={secrets.length === 1 ? "default" : "outline"} aria-label={`Enter value of ${name}`} onClick={() => go(`/admin/secrets/${encodeURIComponent(name)}`)}>Enter value</Button>
         </li>
       ))}
     </ul>
@@ -96,13 +96,13 @@ const said = "text-code max-h-40 overflow-auto rounded-md bg-muted p-2.5 font-mo
 /** What the other system said when it did not work. */
 function Refusal({ connection: c }: Pick<Props, "connection">) {
   const tested = c.last_test?.ok === false ? c.last_test.error : "";
-  return <pre tabIndex={0} aria-label="What it said" className={said}>{tested || sayReason(c.problems.find((p) => p.state === c.state)?.reason)}</pre>;
+  return <pre tabIndex={0} aria-label="Error message" className={said}>{tested || sayReason(c.problems.find((p) => p.state === c.state)?.reason)}</pre>;
 }
 
 function LastAnswer({ connection: c }: Pick<Props, "connection">) {
   return (
     <>
-      {c.last_answer_at && <p>The last answer was <When at={c.last_answer_at} />.</p>}
+      {c.last_answer_at && <p>Last response: <When at={c.last_answer_at} />.</p>}
       {c.last_test?.ok && <p className="text-muted-foreground">{c.last_test.detail}</p>}
     </>
   );
@@ -124,10 +124,10 @@ function Heard({ connection, text, go }: Pick<Props, "connection" | "go"> & { te
 function EndsSoon({ connection: c, go }: Pick<Props, "connection" | "go">) {
   const at = c.sign_in?.ends_at;
   if (!c.sign_in?.ends_soon || !at || c.state === "sign_in") return null;
-  return <Note tone="warn" title={<>Someone has to sign in again. The sign-in ends <When at={at} />.</>}>Then calls fail. <Button type="button" variant="link" className="px-1" onClick={() => go(pageOf(c, "sign-in"))}>See the sign-in</Button></Note>;
+  return <Note tone="warn" title={<>You need to sign in again. The sign-in expires <When at={at} />.</>}>After that, calls fail. <Button type="button" variant="link" className="px-1" onClick={() => go(pageOf(c, "sign-in"))}>View sign-in</Button></Note>;
 }
 
-const UNTESTED: Partial<Record<ConnectionState, string>> = { waiting: "It can be tested when the value is there.", sign_in: "It can be tested after the sign-in." };
+const UNTESTED: Partial<Record<ConnectionState, string>> = { waiting: "Enter the missing value to test the connection.", sign_in: "Sign in to test the connection." };
 
 /** Whether the service still knows the portal, asked only where that may be why nobody is signed in. */
 function useLost(c: ListedConnection): Lost {
@@ -150,7 +150,7 @@ export function WorksCard({ connection: c, testing, onTest, signIn, go }: Props)
         {signIn.error && <Note tone="error" title="The sign-in page could not be opened.">{signIn.error}</Note>}
         <div className="flex flex-wrap gap-2">
           <Mend connection={c} lost={lost} signIn={signIn} go={go} />
-          {!untested && <Button type="button" variant={c.state === "unknown" ? "default" : "outline"} busy={testing && "Testing…"} onClick={onTest}><Plug aria-hidden />Test it</Button>}
+          {!untested && <Button type="button" variant={c.state === "unknown" ? "default" : "outline"} busy={testing && "Testing…"} onClick={onTest}><Plug aria-hidden />Test</Button>}
         </div>
         <p className="text-xs text-muted-foreground">{untested ?? HOW[c.kind]}</p>
       </div>

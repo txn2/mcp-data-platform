@@ -261,29 +261,29 @@ func (r *Renderer) why(ns []notification.Notification, stranger bool) string {
 	n := ns[0]
 	switch {
 	case deliveryList(ns):
-		tell := "To be taken off, tell the organization that sends it."
+		tell := "To be removed from the list, contact the organization that sends it."
 		if r.branding.SupportContact != "" {
-			tell = "To be taken off, write to " + r.branding.SupportContact + "."
+			tell = "To be removed from the list, write to " + r.branding.SupportContact + "."
 		}
-		return "You get this because this address is on the list of this report. " + tell
+		return "You are receiving this email because your address is on the distribution list of this report. " + tell
 	case n.Category == notification.CategoryAccount:
-		return "Emails about how you sign in are always sent."
+		return "Emails about your account security cannot be turned off."
 	case oneChannel(ns) != "":
-		return "You get this because an administrator put this address on the channel " + n.Channel + "."
+		return "You are receiving this email because an administrator added your address to the channel " + n.Channel + "."
 	case len(ns) > 1 || n.Digest:
-		why := "You get this once a day, at about " + r.dailyHour() + ", because you chose one email a day"
+		why := "You are receiving this daily summary at about " + r.dailyHour() + " because you selected daily emails"
 		if stranger {
 			return why + "."
 		}
-		return why + " for some kinds of emails."
+		return why + " in your notification settings."
 	case stranger:
-		return "You get this because someone shared something with this address."
+		return "You are receiving this email because someone shared an item with this address."
 	}
 	name := settingNames[n.Category]
 	if name == "" {
-		return "You get this because of your notification settings."
+		return "You are receiving this email because of your notification settings."
 	}
-	return "You get this because " + quoted(name) + " is on in your notification settings."
+	return "You are receiving this email because " + quoted(name) + " is turned on in your notification settings."
 }
 
 // dailyHour is the hour daily emails are sent, on the clock of the emails.
@@ -405,11 +405,11 @@ func sender(person, brand string) string {
 // RenderTest renders the email an administrator checks the mail settings
 // with.
 func (r *Renderer) RenderTest(to string) (*Email, error) {
-	const works = "The mail settings work"
+	const works = "Your email settings are working"
 	return r.execute(letter{
 		Subject: "Test email from " + cut(r.branding.Name, shorterName), Pre: works + ".", Heading: works,
-		Paras: []para{say("An administrator sent this test. There is nothing to do.")},
-	}, closing{To: to, Why: "You get this because an administrator sent a test to this address."})
+		Paras: []para{say("This is a test email sent by an administrator. No action is needed.")},
+	}, closing{To: to, Why: "You are receiving this email because an administrator sent a test to this address."})
 }
 
 // writers are the words of each kind.
@@ -444,9 +444,9 @@ func compose(n notification.Notification, f facts) letter {
 // reaches it.
 func neutralLetter(n notification.Notification, _ facts) letter {
 	p := n.Payload
-	subject := "News about " + titled(p.ItemTitle, subjectName)
+	subject := "Update: " + titled(p.ItemTitle, subjectName)
 	if p.ItemTitle == "" {
-		subject = "News from the portal"
+		subject = "Portal update"
 	}
 	l := letter{Subject: subject, Heading: subject, Button: openIt}
 	if p.Message != "" {

@@ -30,7 +30,7 @@ func TestIssue3343_TwoPeopleAddTagsAndNeitherTakesTheOthersOff(t *testing.T) {
 	}
 	item(c, http.StatusOK, "custom_properties", "add", map[string]any{"name": "Loaded at", "value": "5 AM"})
 	item(peer, http.StatusConflict, "custom_properties", "add", map[string]any{"name": "Loaded at", "value": "6 AM"})
-	says(t, item(c, http.StatusBadRequest, "owners", "add", map[string]any{"owner": "nobody-here@example.com", "type": "technical_owner"}), "Nobody here has this address.")
+	says(t, item(c, http.StatusBadRequest, "owners", "add", map[string]any{"owner": "nobody-here@example.com", "type": "technical_owner"}), "There is no account with this address.")
 }
 
 // TestIssue3343_AColumnIsDescribedAndTheSecondSaverIsTold.

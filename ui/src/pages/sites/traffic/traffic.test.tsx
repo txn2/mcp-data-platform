@@ -11,7 +11,7 @@ const PAGE = "/sites/marketing/traffic";
 describe("the traffic of a site", () => {
   it("says what is measured, and that visitors are not", async () => {
     open(PAGE);
-    expect(await screen.findByText(/^Each page, picture and file that a browser loads is one request\. Visitors are not counted, and neither are the pages they open\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Each page, image and file loaded by a browser counts as one request\.$/)).toBeInTheDocument();
     await reads(/Requests\s*[\d,]+/);
     expect(document.body).not.toHaveTextContent(/\d+ visitors|\d+ page views/i);
   });
@@ -38,23 +38,23 @@ describe("the traffic of a site", () => {
   it("leads an administrator to the setting when nothing is recorded, and tells others who turned it off", async () => {
     localStorage.setItem("mock-traffic", "off");
     open(PAGE);
-    await press("Open the settings for sites");
+    await press("Open site settings");
     await waitFor(() => expect(at()).toBe("/admin/settings/sites"));
     end();
     begin(false);
     open(PAGE);
-    expect(await screen.findByText("An administrator turned off the recording of traffic for all sites.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open the settings for sites" })).toBeNull();
+    expect(await screen.findByText("An administrator turned off traffic recording for all sites.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open site settings" })).toBeNull();
   });
 
   it("explains a site that was never online", async () => {
     open("/sites/careers/traffic");
-    expect(await screen.findByText("There is no traffic yet")).toBeInTheDocument();
+    expect(await screen.findByText("No traffic yet")).toBeInTheDocument();
   });
 
   it("does not show old numbers as new when they cannot be read", async () => {
-    open(PAGE, http.get("*/sites/marketing/traffic/figures", () => HttpResponse.json({ detail: "The numbers are not available now." }, { status: 503 })));
-    expect(await screen.findByText("The numbers could not be loaded")).toBeInTheDocument();
+    open(PAGE, http.get("*/sites/marketing/traffic/figures", () => HttpResponse.json({ detail: "The traffic data are not available now." }, { status: 503 })));
+    expect(await screen.findByText("The traffic data could not be loaded")).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
   });
 });

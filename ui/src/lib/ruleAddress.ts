@@ -74,11 +74,11 @@ function inside(address: Bytes, range: string): boolean {
 export const ALWAYS_REFUSED: { name: string; ranges: string[] }[] = [
   { name: "This computer", ranges: ["127.0.0.0/8", "::1/128"] },
   { name: "Private networks", ranges: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"] },
-  { name: "Networks shared by an internet provider", ranges: ["100.64.0.0/10"] },
-  { name: "The local network link, and the address where a cloud keeps its keys", ranges: ["169.254.0.0/16", "fe80::/10"] },
-  { name: "Many receivers at once", ranges: ["224.0.0.0/4", "ff00::/8"] },
-  { name: "No address at all", ranges: ["0.0.0.0/32", "::/128"] },
-  { name: "An old address hidden inside a new one", ranges: ["64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "::/96"] },
+  { name: "Carrier-grade NAT networks", ranges: ["100.64.0.0/10"] },
+  { name: "Link-local addresses, including cloud metadata services", ranges: ["169.254.0.0/16", "fe80::/10"] },
+  { name: "Multicast addresses", ranges: ["224.0.0.0/4", "ff00::/8"] },
+  { name: "Unspecified address", ranges: ["0.0.0.0/32", "::/128"] },
+  { name: "IPv4 addresses embedded in IPv6", ranges: ["64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "::/96"] },
 ];
 const LOCAL_TRANSLATION = "64:ff9b:1::/48";
 const TUNNEL = "2002::/16";

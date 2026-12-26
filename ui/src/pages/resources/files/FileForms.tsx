@@ -68,8 +68,8 @@ function FolderNameField({ value, onChange }: { value: string; onChange: (value:
   const tidy = folderName(value);
   return (
     <div className="grid gap-1">
-      <TextField label="Name" required example="contracts" help="Small letters, digits and hyphens, up to 31." value={value} onChange={onChange} check={(v) => (folderName(v) ? "" : "Use at least one letter or digit from A to Z or 0 to 9.")} />
-      {tidy && tidy !== value && <p role="status" className="text-xs text-muted-foreground">It is called <b>{tidy}</b> in the list.</p>}
+      <TextField label="Name" required example="contracts" help="Lowercase letters, digits and hyphens. Up to 31 characters." value={value} onChange={onChange} check={(v) => (folderName(v) ? "" : "Use at least one letter or digit from A to Z or 0 to 9.")} />
+      {tidy && tidy !== value && <p role="status" className="text-xs text-muted-foreground">Shown as <b>{tidy}</b> in the list.</p>}
     </div>
   );
 }
@@ -79,7 +79,7 @@ export function NewFolderSheet({ library, path, inside, scope, onClose, onMade }
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
-  const state = useSending("The folder was not created");
+  const state = useSending("The folder could not be created");
   const at = joinPath(path, folderName(name));
   const send = async () => {
     await makeFolder(scope(library), at);
@@ -93,7 +93,7 @@ export function NewFolderSheet({ library, path, inside, scope, onClose, onMade }
   return (
     <FormSheet title="New folder" about={`In “${inside}”`} act="Create folder" doing="Creating…" state={state} dirty={name !== "" || purpose !== ""} onClose={onClose} onSubmit={() => state.run(send, { onDone: done })}>
       <FolderNameField value={name} onChange={setName} />
-      <TextAreaField label="Purpose" help="Shown at the top of the folder. Assistants use it to choose the right folder for a file." max={2000} rows={2} value={purpose} onChange={setPurpose} />
+      <TextAreaField label="Description" help="Shown at the top of the folder. Assistants use it to choose a folder for a file." max={2000} rows={2} value={purpose} onChange={setPurpose} />
     </FormSheet>
   );
 }
@@ -103,7 +103,7 @@ export function EditFolderSheet({ item: { row }, scope, onClose, onRenamed }: { 
   const qc = useQueryClient();
   const [name, setName] = useState(row.name);
   const [purpose, setPurpose] = useState(row.description ?? "");
-  const state = useSending("It was not saved");
+  const state = useSending("Your changes could not be saved");
   const at = scope(row.library);
   const to = joinPath(parentOf(row.path), folderName(name));
   const rename = { ...at, from: row.path, to };
@@ -124,7 +124,7 @@ export function EditFolderSheet({ item: { row }, scope, onClose, onRenamed }: { 
   return (
     <FormSheet title="Name and description" about={`The folder “${row.name}”`} act="Save" doing="Saving…" state={state} dirty={name !== row.name || purpose !== (row.description ?? "")} onClose={onClose} onSubmit={() => state.run(send, { onDone: done })}>
       <FolderNameField value={name} onChange={setName} />
-      <TextAreaField label="Description" help="Describe the purpose of the folder. The description appears at the top of the folder." max={2000} rows={4} value={purpose} onChange={setPurpose} />
+      <TextAreaField label="Description" help="Shown at the top of the folder." max={2000} rows={4} value={purpose} onChange={setPurpose} />
     </FormSheet>
   );
 }
@@ -132,7 +132,7 @@ export function EditFolderSheet({ item: { row }, scope, onClose, onRenamed }: { 
 export const SEARCH_CHOICES = [
   { value: "full" as const, label: "File contents, name, description and tags" },
   { value: "metadata" as const, label: "Name, description and tags only" },
-  { value: "none" as const, label: "Folder only", help: "Search does not find the file. People can still open it from its folder." },
+  { value: "none" as const, label: "Folder only", help: "The file does not appear in search results. It can still be opened from its folder." },
 ];
 export const IncludeField = <V extends IndexPolicy | "">({ value, onChange, options }: { value: V; onChange: (value: V) => void; options: { value: V; label: string; help?: string }[] }) =>
   <RadioField label="Include in search" value={value} onChange={onChange} options={options} />;
@@ -147,8 +147,8 @@ export function AddTagsSheet({ items, mine, scope, onClose, onDone }: FormProps)
   const inside = foldersIn(items).length;
   return (
     <FormSheet title={`Add tags to ${sayItems(items)}`} act="Add tags" doing="Adding…" state={state} dirty={tags.length > 0} onClose={onClose} onSubmit={() => state.run({ does: "files", bulk: { action: "add_tags", tags } }, { done: (what) => `${tagsSaid(tags)} added to ${what}`, did: "changed" })}>
-      <PickManyField label="Tags" required missing="Choose at least one tag." help="Choose an existing tag or type a new one. A file can have 20." max={20} source={source} value={tags} onChange={setTags} />
-      <p className="text-muted-foreground">{inside ? `To every file in the ${inside === 1 ? "folder" : "folders"} too: ${plural(reached(items), "file")} in all. ` : ""}Existing tags are kept.</p>
+      <PickManyField label="Tags" required missing="Select at least one tag." help="Select existing tags or enter new ones. A file can have up to 20." max={20} source={source} value={tags} onChange={setTags} />
+      <p className="text-muted-foreground">{inside ? `Also applies to all files in the ${inside === 1 ? "folder" : "folders"}: ${plural(reached(items), "file")} in total.  ` : ""}Existing tags are kept.</p>
     </FormSheet>
   );
 }
@@ -161,10 +161,10 @@ export function RemoveTagsSheet({ items, mine, scope, onClose, onDone }: FormPro
   const all = [...new Set(files.flatMap((f) => f.tags))].sort((a, b) => count(b) - count(a) || compareNames(a, b));
   const on = items.filter((i) => i.kind === "file" && i.row.tags.some((t) => tags.includes(t)));
   const state = useApplyFiles(on, { mine, scope, onDone });
-  const source: PickSource = { word: ["tag", "tags"], placeholder: "Search their tags", items: all.map((t) => ({ id: t, name: t, icon: Tag, detail: items.length === 1 ? undefined : `On ${plural(count(t), "file")}` })) };
+  const source: PickSource = { word: ["tag", "tags"], placeholder: "Search tags", items: all.map((t) => ({ id: t, name: t, icon: Tag, detail: items.length === 1 ? undefined : `On ${plural(count(t), "file")}` })) };
   return (
     <FormSheet title={`Remove tags from ${sayItems(items)}`} act="Remove" doing="Removing…" state={state} dirty={tags.length > 0} onClose={onClose} onSubmit={() => state.run({ does: "files", bulk: { action: "remove_tags", tags } }, { done: (what) => `${tagsSaid(tags)} removed from ${what}`, did: "changed" })}>
-      <PickManyField label="Tags" required missing="Choose at least one tag." source={source} value={tags} onChange={setTags} />
+      <PickManyField label="Tags" required missing="Select at least one tag." source={source} value={tags} onChange={setTags} />
     </FormSheet>
   );
 }

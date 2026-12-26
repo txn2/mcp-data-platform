@@ -4,7 +4,7 @@ A project gathers everything made for one piece of work: a brief, knowledge
 pages, a Resources folder, a team, and links to the sites, applications,
 automations, assets and other items that serve it. Attributes are the facts
 recorded about that work, such as a billing code, a client contact or a launch
-date. An administrator defines them in groups; nobody types a new one in.
+date. An administrator defines them in groups; new names cannot be entered elsewhere.
 
 ```mermaid
 flowchart LR
@@ -25,7 +25,7 @@ flowchart LR
    anything. `secrets` names the stored secrets the work uses that you may see,
    with why each is there, and counts the rest. It never holds a value.
 3. Link what you make: `command=link` with its `kind` and `item`. A link opens
-   the item to nobody; each reader sees the linked items their own access
+   the item to no one; each reader sees the linked items their own access
    allows.
 
 File the project's work in its Resources folder, so the team finds it in one

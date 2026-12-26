@@ -47,7 +47,7 @@ export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen
         <BarButton icon={Star} label="Favorites" bare={bare} on={open === "favorites"} aria-expanded={open === "favorites"} aria-haspopup="dialog" onClick={() => onOpen("favorites")} />
         <BarButton icon={Menu} label="More" bare={bare} on={open === "all"} aria-expanded={open === "all"} aria-haspopup="dialog" onClick={() => onOpen("all")} />
         {isAdmin && <BarButton icon={Shield} label="Admin" bare={bare} on={inAdmin} aria-current={inAdmin ? "page" : undefined} {...lists} onClick={() => (lists ? onOpen("admin") : onGo("/admin"))} />}
-        <IconButton label={bare ? "Show the names" : "Only icons"} className="w-full text-muted-foreground" onClick={() => onBare(!bare)}>
+        <IconButton label={bare ? "Expand sidebar" : "Collapse sidebar"} className="w-full text-muted-foreground" onClick={() => onBare(!bare)}>
           {bare ? <ChevronsRight /> : <ChevronsLeft />}
         </IconButton>
       </div>

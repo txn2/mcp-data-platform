@@ -18,15 +18,15 @@ async function open(page: Page, name: string) {
 
 test("nothing changes until the button is pressed, and then it can be undone", async ({ page }) => {
   await open(page, "Already in two");
-  await expect(dialog(page).getByRole("searchbox", { name: "Find a project" })).toBeFocused();
+  await expect(dialog(page).getByRole("searchbox", { name: "Search projects" })).toBeFocused();
   await tick(page, "Mobile app").uncheck();
   await tick(page, "Platform").check();
   await expect(page.getByRole("status").filter({ hasText: "Saving" })).toHaveCount(0);
-  await dialog(page).getByRole("button", { name: "Add to 1, take out of 1" }).click();
+  await dialog(page).getByRole("button", { name: "Add to 1, remove from 1" }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(said(page)).toContainText("Added to Platform, taken out of Mobile app");
+  await expect(said(page)).toContainText("Added to Platform, removed from Mobile app");
   await said(page).getByRole("button", { name: "Undo" }).click();
-  await expect(said(page)).toContainText("Undone. The projects are as they were.");
+  await expect(said(page)).toContainText("Changes undone");
 });
 
 test("one that is refused keeps its tick and its reason, and trying again does only that", async ({ page }) => {
@@ -34,7 +34,7 @@ test("one that is refused keeps its tick and its reason, and trying again does o
   await tick(page, "Storefront").check();
   await tick(page, "Archived a moment ago").check();
   await dialog(page).getByRole("button", { name: "Add to 2 projects" }).click();
-  await expect(dialog(page)).toContainText("1 change was saved. One did not work. The reason is under its name.");
+  await expect(dialog(page)).toContainText("1 change was saved. One change failed. See the reason below its name.");
   await expect(all(page).getByRole("alert")).toHaveText("It could not be added. This project was archived; its lead can bring it back.");
   await expect(tick(page, "Archived a moment ago")).toBeChecked();
   const posts: string[] = [];
@@ -51,7 +51,7 @@ test("saving can be stopped, and what was not reached stays asked for", async ({
   await expect(dialog(page)).toContainText("Saving 1 of 4");
   await expect(tick(page, "Mobile app")).toBeDisabled();
   await dialog(page).getByRole("button", { name: "Stop" }).click();
-  await expect(dialog(page)).toContainText(/Stopped\. \d changes? (was|were) saved before that\. The rest were not changed\./);
+  await expect(dialog(page)).toContainText(/Stopped\. \d changes? (was|were) saved before that\. The remaining projects were not changed\./);
   await expect(tick(page, "Loyalty program")).toBeChecked();
 });
 
@@ -59,7 +59,7 @@ test("some of several items in a project is a dash, and ticking adds the others"
   await open(page, "12 assets, some in it");
   const portal = tick(page, "Customer Portal");
   await expect(portal).toHaveJSProperty("indeterminate", true);
-  await expect(portal).toHaveAccessibleDescription("5 of 12 already in it");
+  await expect(portal).toHaveAccessibleDescription("5 of 12 already added");
   const posts: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST") posts.push(r.url()); });
   await portal.check();
@@ -71,7 +71,7 @@ test("some of several items in a project is a dash, and ticking adds the others"
 test("a project you only view is shown and cannot be cleared", async ({ page }) => {
   await open(page, "In one you only view");
   await expect(tick(page, "Finance reporting")).toBeDisabled();
-  await expect(tick(page, "Finance reporting")).toHaveAccessibleDescription(/Only the project’s team can take it out/);
+  await expect(tick(page, "Finance reporting")).toHaveAccessibleDescription(/Only the project team can remove it/);
 });
 
 test("a search shows where a match stands, and Escape empties it before it closes", async ({ page }) => {
@@ -93,23 +93,23 @@ test("no match offers a new project, which is then ticked", async ({ page }) => 
   const making = page.getByRole("dialog", { name: "New project" });
   await expect(making.getByRole("textbox", { name: "Name" })).toHaveValue("Storefront 2");
   await making.getByRole("textbox", { name: "Name" }).fill("storefront");
-  await making.getByRole("button", { name: "Create and choose" }).click();
-  await expect(making.getByRole("alert")).toContainText("There is already a project called storefront here.");
+  await making.getByRole("button", { name: "Create and select" }).click();
+  await expect(making.getByRole("alert")).toContainText("A project named storefront already exists here. Choose another name or another parent project.");
   await making.getByRole("radio", { name: "Platform" }).check();
-  await making.getByRole("button", { name: "Create and choose" }).click();
+  await making.getByRole("button", { name: "Create and select" }).click();
   await expect(tick(page, "storefront")).toBeChecked();
   await expect(tick(page, "storefront")).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("alertdialog", { name: "Leave without saving?" })).toContainText("The new project storefront is kept, with nothing in it.");
+  await expect(page.getByRole("alertdialog", { name: "Close without saving?" })).toContainText("The new project storefront is kept.");
 });
 
 test("a list that is not loaded says nothing changed, and no project offers one", async ({ page }) => {
   await open(page, "Not loaded");
-  await expect(dialog(page)).toContainText("Nothing was changed.");
+  await expect(dialog(page)).toContainText("Your projects could not be loaded");
   await expect(dialog(page).getByRole("button", { name: "Try again" })).toBeVisible();
   await page.keyboard.press("Escape");
   await open(page, "No project at all");
-  await expect(dialog(page)).toContainText("You are not in any project yet");
+  await expect(dialog(page)).toContainText("No projects yet");
   await expect(dialog(page).getByRole("button", { name: "Create a project" })).toBeVisible();
 });
 

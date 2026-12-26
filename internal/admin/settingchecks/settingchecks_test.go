@@ -123,13 +123,13 @@ func served(t *testing.T) (func(method, path, body string) *httptest.ResponseRec
 func TestADomainIsComparedWithThePortal(t *testing.T) {
 	ask, log, _ := served(t)
 	for domain, want := range map[string]string{
-		"Pages.example.net.":      `{"domain":"pages.example.net","state":"here","addresses":["2001:db8::10","203.0.113.10"],"portal":["192.0.2.7","203.0.113.10"],"says":"Addresses under it lead to this portal."}`,
-		"edge.example.net":        `{"domain":"edge.example.net","state":"another","addresses":["192.0.2.7"],"portal":["192.0.2.7","203.0.113.10"],"says":"Something else answers at addresses under it, although they lead to the address of this portal. It is another portal, or a server in front of this one that does not pass on this domain yet."}`,
-		"balanced.example.net":    `{"domain":"balanced.example.net","state":"here","addresses":["198.51.100.8"],"portal":["192.0.2.7","203.0.113.10"],"says":"Addresses under it lead to this portal."}`,
-		"uncertified.example.net": `{"domain":"uncertified.example.net","state":"unconfirmed","addresses":["203.0.113.10"],"portal":["192.0.2.7","203.0.113.10"],"says":"Addresses under it lead to the address of this portal. Whether it is this portal that answers could not be checked, because there is no valid certificate for *.uncertified.example.net yet."}`,
-		"quiet.example.net":       `{"domain":"quiet.example.net","state":"unconfirmed","addresses":["203.0.113.10"],"portal":["192.0.2.7","203.0.113.10"],"says":"Addresses under it lead to the address of this portal. Whether it is this portal that answers could not be checked, because nothing answered. Open an address under it to see."}`,
-		"other.example.net":       `{"domain":"other.example.net","state":"elsewhere","addresses":["198.51.100.4"],"portal":["192.0.2.7","203.0.113.10"],"says":"Addresses under it lead somewhere else, to 198.51.100.4."}`,
-		"new.example.net":         `{"domain":"new.example.net","state":"nowhere","addresses":[],"portal":["192.0.2.7","203.0.113.10"],"says":"Addresses under it lead nowhere yet. Add a record for *.new.example.net where the domain is managed."}`,
+		"Pages.example.net.":      `{"domain":"pages.example.net","state":"here","addresses":["2001:db8::10","203.0.113.10"],"portal":["192.0.2.7","203.0.113.10"],"says":"Subdomains point to this portal."}`,
+		"edge.example.net":        `{"domain":"edge.example.net","state":"another","addresses":["192.0.2.7"],"portal":["192.0.2.7","203.0.113.10"],"says":"Subdomains point to the address of this portal, but another server responds. Check whether a proxy in front of the portal forwards this domain."}`,
+		"balanced.example.net":    `{"domain":"balanced.example.net","state":"here","addresses":["198.51.100.8"],"portal":["192.0.2.7","203.0.113.10"],"says":"Subdomains point to this portal."}`,
+		"uncertified.example.net": `{"domain":"uncertified.example.net","state":"unconfirmed","addresses":["203.0.113.10"],"portal":["192.0.2.7","203.0.113.10"],"says":"Subdomains point to the address of this portal. The connection could not be checked because there is no valid certificate for *.uncertified.example.net yet."}`,
+		"quiet.example.net":       `{"domain":"quiet.example.net","state":"unconfirmed","addresses":["203.0.113.10"],"portal":["192.0.2.7","203.0.113.10"],"says":"Subdomains point to the address of this portal, but it did not respond to the check. Open a subdomain in your browser to test it."}`,
+		"other.example.net":       `{"domain":"other.example.net","state":"elsewhere","addresses":["198.51.100.4"],"portal":["192.0.2.7","203.0.113.10"],"says":"Subdomains point to a different address: 198.51.100.4."}`,
+		"new.example.net":         `{"domain":"new.example.net","state":"nowhere","addresses":[],"portal":["192.0.2.7","203.0.113.10"],"says":"No DNS record found for subdomains. Add a DNS record for *.new.example.net at your DNS provider."}`,
 	} {
 		w := ask(http.MethodPost, "sites/check-domain", `{"domain":"`+domain+`"}`)
 		require.Equal(t, http.StatusOK, w.Code, domain)
@@ -140,7 +140,7 @@ func TestADomainIsComparedWithThePortal(t *testing.T) {
 
 	w := ask(http.MethodPost, "sites/check-domain", `{"domain":"example.com"}`)
 	assert.Contains(t, w.Body.String(), `"state":"holds_portal"`)
-	assert.Contains(t, w.Body.String(), "Pages there could read its sign-in.")
+	assert.Contains(t, w.Body.String(), "The portal uses this domain, so sites could access its sign-in data.")
 	for _, bad := range []string{`{"domain":"203.0.113.10"}`, `{"domain":""}`, `{"domain":"a b"}`, `{`, `{"other":1}`} {
 		assert.Equal(t, http.StatusBadRequest, ask(http.MethodPost, "sites/check-domain", bad).Code, bad)
 	}

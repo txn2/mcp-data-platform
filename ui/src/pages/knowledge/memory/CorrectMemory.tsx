@@ -15,7 +15,7 @@ import { KIND } from "./words";
 const TEXT_MIN = 10;
 const TEXT_MAX = 4000;
 
-const checkText = (text: string) => ([...text.trim()].length < TEXT_MIN ? `Write at least ${TEXT_MIN} characters, so that your assistant understands it later.` : "");
+const checkText = (text: string) => ([...text.trim()].length < TEXT_MIN ? `Write at least ${TEXT_MIN} characters, so that your assistant can use it.` : "");
 
 function Fields({ memory, onClose }: { memory: MemoryDetail; onClose: () => void }) {
   const correct = useCorrectMemory();
@@ -30,9 +30,9 @@ function Fields({ memory, onClose }: { memory: MemoryDetail; onClose: () => void
     correct.mutateAsync({ memory, text: text.trim(), kind }).then(
       (saved) => {
         onClose();
-        toastWithUndo("Saved. Your assistant uses it as it is now", undoOf(saved.undo), refresh);
+        toastWithUndo("Saved", undoOf(saved.undo), refresh);
       },
-      (error: Error) => setFailure(<><b>It was not saved.</b> {changedSince(error) ? "Your assistant changed this memory while you were writing. Copy your text, close this, and look at it again." : messageOf(error)}</>),
+      (error: Error) => setFailure(<><b>Your changes could not be saved.</b> {changedSince(error) ? "Your assistant changed this memory in the meantime. Copy your text, then close this window to see the latest version." : messageOf(error)}</>),
     );
   };
   const kinds = memory.kinds ?? [memory.kind];
@@ -40,15 +40,15 @@ function Fields({ memory, onClose }: { memory: MemoryDetail; onClose: () => void
     <Sheet
       open
       onClose={onClose}
-      title="Correct this memory"
+      title="Edit memory"
       dirty={dirty}
       busy={correct.isPending}
       failure={failure}
       onSubmit={save}
       footer={<><Button type="button" variant="outline" disabled={correct.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={correct.isPending && "Saving…"}>{failure ? "Try again" : "Save"}</Button></>}
     >
-      <TextAreaField label="What to remember" required missing="Write what your assistant should remember." rows={6} value={text} onChange={setText} max={TEXT_MAX} check={checkText} help="Write it the way you would explain it to a new colleague." />
-      <RadioField label="Kind" value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: KIND[k].word, help: KIND[k].help }))} />
+      <TextAreaField label="Memory" required missing="Enter what your assistant should remember." rows={6} value={text} onChange={setText} max={TEXT_MAX} check={checkText} help="Write a short, clear statement." />
+      <RadioField label="Type" value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: KIND[k].word, help: KIND[k].help }))} />
     </Sheet>
   );
 }
@@ -58,7 +58,7 @@ export function CorrectMemory({ id, onClose }: { id: string; onClose: () => void
   const { data, isError, refetch } = useMemoryRecord(id);
   if (data) return <Fields memory={data} onClose={onClose} />;
   return (
-    <Sheet open onClose={onClose} dirty={false} title="Correct this memory" footer={<Button type="button" variant="outline" onClick={onClose}>Cancel</Button>}>
+    <Sheet open onClose={onClose} dirty={false} title="Edit memory" footer={<Button type="button" variant="outline" onClick={onClose}>Cancel</Button>}>
       {isError ? <NotLoaded small what="This memory" onRetry={() => void refetch()} /> : <Loading />}
     </Sheet>
   );

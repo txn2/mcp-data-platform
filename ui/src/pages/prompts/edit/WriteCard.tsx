@@ -15,15 +15,15 @@ import { InsertSheet } from "./ValueSheets";
 
 const MarkdownEditor = lazy(() => import("@/components/MarkdownEditor").then((m) => ({ default: m.MarkdownEditor })));
 
-const LABEL = "What the assistant is told";
+const LABEL = "Prompt text";
 const LONGEST = 100_000;
 
 /** The text has to be there and not too long, as every field of the form. */
 function useText({ value, based, refused }: PromptWriting) {
   const over = value.text === based.value.text ? 0 : [...value.text].length - LONGEST;
   return useField({
-    label: LABEL, required: true, blank: value.text.trim() === "", missing: "Write what the assistant should do.", error: refused("content"),
-    check: () => (over > 0 ? `The text is ${showNumber(over)} characters too long. Take some out, then save it.` : ""),
+    label: LABEL, required: true, blank: value.text.trim() === "", missing: "Enter the prompt text.", error: refused("content"),
+    check: () => (over > 0 ? `The text is ${showNumber(over)} characters too long. Shorten it to save.` : ""),
   });
 }
 
@@ -34,9 +34,9 @@ export function WriteCard({ writing, editor, onSave }: { writing: PromptWriting;
   const [inserting, setInserting] = useState(false);
   const names = namesOf(value);
   return (
-    <SectionCard title={LABEL} action={<Button type="button" variant="outline" onClick={() => setInserting(true)}><Braces aria-hidden />Insert a value…</Button>}>
+    <SectionCard title={LABEL} action={<Button type="button" variant="outline" onClick={() => setInserting(true)}><Braces aria-hidden />Insert value…</Button>}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
-        <p className="text-muted-foreground">Write it as you would tell a colleague. For something that is different each time, such as a district, insert a value.</p>
+        <p className="text-muted-foreground">Describe the task for the assistant. Insert a value for text that changes with each run, such as a district.</p>
         <div id={field.id} tabIndex={-1} className="outline-none" onFocus={(e) => { if (e.target === e.currentTarget) editor.current?.insert(""); }}>
           <Suspense fallback={<Loading label="Loading the editor" />}>
             <MarkdownEditor label={LABEL} value={value.text} onChange={(text) => change({ text })} max={LONGEST} busy={busy} onSave={onSave} minHeight="260px" values={names} hold={editor} />
@@ -44,7 +44,7 @@ export function WriteCard({ writing, editor, onSave }: { writing: PromptWriting;
         </div>
         {field.message && <p role="alert" className="text-destructive">{field.message}</p>}
         <Odd text={value.text} names={names} onText={(text) => change({ text })} />
-        <Button type="button" variant="link" className="justify-self-start px-0" reason={value.text.trim() ? undefined : "Write the text first."} onClick={() => copyText(value.text, "The text", "The text is copied. Paste it into the chat with your assistant, and put your values in for {{ }}.")}><Copy aria-hidden />Copy the text to try it in a chat</Button>
+        <Button type="button" variant="link" className="justify-self-start px-0" reason={value.text.trim() ? undefined : "Enter the text first."} onClick={() => copyText(value.text, "The text", "Text copied. Paste it into a chat and replace {{ }} with your values.")}><Copy aria-hidden />Copy text to test it in a chat</Button>
       </div>
       {inserting && <InsertSheet known={names} onClose={() => setInserting(false)} onInsert={(name, help) => {
         if (help) change({ helps: { ...value.helps, [name]: help } });
@@ -66,15 +66,15 @@ function Odd({ text, names, onText }: { text: string; names: string[]; onText: (
     <div role="status" className="grid gap-2 empty:hidden">
       {wrong && (
         <Note tone="warn">
-          <Word>{placeOf(wrong)}</Word> is not a value yet. A name can have letters, numbers and _ only.{" "}
-          <Button type="button" variant="link" className="px-0" onClick={() => onText(swapValue(text, wrong, keyOf(wrong)))}>Make it <Word>{placeOf(keyOf(wrong))}</Word></Button>
+          <Word>{placeOf(wrong)}</Word> is not a valid value. Names can contain only letters, numbers and _.{" "}
+          <Button type="button" variant="link" className="px-0" onClick={() => onText(swapValue(text, wrong, keyOf(wrong)))}>Change to <Word>{placeOf(keyOf(wrong))}</Word></Button>
         </Note>
       )}
       {first && (
         <Note>
-          {words.length === 1 ? <><Word>{`{${first}}`}</Word> stays in the text as it is.</> : <>{words.length} words in {"{ }"} stay in the text as they are: {words.slice(0, FEW).map((w, i) => <span key={w}>{i > 0 && ", "}<Word>{`{${w}}`}</Word></span>)}{words.length > FEW && " …"}</>}{" "}
+          {words.length === 1 ? <><Word>{`{${first}}`}</Word> is treated as plain text.</> : <>{words.length} words in {"{ }"} are treated as plain text: {words.slice(0, FEW).map((w, i) => <span key={w}>{i > 0 && ", "}<Word>{`{${w}}`}</Word></span>)}{words.length > FEW && " …"}</>}{" "}
           Assistants ask only for values in {"{{ }}"}.{" "}
-          <Button type="button" variant="link" className="px-0" onClick={() => onText(askFor(text, first))}>{words.length === 1 ? "Ask for it" : <>Ask for <Word>{`{${first}}`}</Word></>}</Button>
+          <Button type="button" variant="link" className="px-0" onClick={() => onText(askFor(text, first))}>{words.length === 1 ? "Make it a value" : <>Convert <Word>{`{${first}}`}</Word></>}</Button>
         </Note>
       )}
     </div>

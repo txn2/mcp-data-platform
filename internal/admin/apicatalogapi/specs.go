@@ -166,7 +166,7 @@ func (h *handler) replace(w http.ResponseWriter, r *http.Request) {
 func (h *handler) usedBy(w http.ResponseWriter, r *http.Request) {
 	out, err := h.cfg.Service.UsedBy(r.Context(), r.PathValue(pathID), r.PathValue(pathSpec))
 	if err != nil {
-		failed(w, r, "what uses the description", err)
+		failed(w, r, "where the description is used", err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)

@@ -27,10 +27,10 @@ describe("SlideOver", () => {
     render(<SlideOver onClose={onClose}><Draft dirty /></SlideOver>);
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Keep writing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: "Throw away" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

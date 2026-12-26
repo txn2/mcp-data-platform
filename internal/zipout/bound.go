@@ -11,6 +11,6 @@ const MaxFolderFiles = 100_000
 
 // FolderTooLarge refuses a folder holding n files, more than a zip holds.
 func FolderTooLarge(folder string, n int) string {
-	return fmt.Sprintf("A download holds up to 100,000 files beneath its folders. The folder %s holds %d. "+
+	return fmt.Sprintf("A download can include up to 100,000 files in folders. The folder %s contains %d. "+
 		"Download its folders one at a time.", folder, n)
 }

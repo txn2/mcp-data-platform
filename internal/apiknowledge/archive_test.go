@@ -190,7 +190,7 @@ func TestCheck(t *testing.T) {
 	assert.Contains(t, byName["page:migrate"], "trino_vector_search")
 	assert.Contains(t, byName["page:secret"], "a bearer token")
 	assert.Contains(t, byName["page:secret"], "in the text of the page")
-	assert.Equal(t, "It holds what looks like a secret this deployment stores, in the text of the page. The vendor has to take it out.", byName["page:known"])
+	assert.Equal(t, "It appears to contain a secret this deployment stores in the text of the page. The provider must remove it.", byName["page:known"])
 	assert.NotContains(t, byName["page:known"], "deploy-secret-value-123", "never the value")
 	assert.Contains(t, byName["automation:bad"], "trino_nope")
 	assert.Equal(t, KindAutomation, held[0].Kind, "automations sort first")

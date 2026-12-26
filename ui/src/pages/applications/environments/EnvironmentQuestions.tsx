@@ -37,11 +37,11 @@ export function RemoveEnvironment({ detail, id, environment, go, onClose }: Prop
       description={
         <div className="grid gap-2">
           <p><b>Its variables are deleted permanently.</b> Its endpoints stop answering, and its automations stop running there.</p>
-          {schema && <p>{shared ? "It shares its tables with another environment, so they stay as they are." : `The tables in the schema “${schema}” are kept until an administrator deletes them.`}</p>}
+          {schema && <p>{shared ? "Its tables are kept because another environment uses them." : `The tables in the schema “${schema}” are kept until an administrator deletes them.`}</p>}
         </div>
       }
       confirmLabel="Remove environment"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={async () => { await remove.mutateAsync(environment); onClose(); toast({ text: `${environment} was removed` }); }}
     />
@@ -58,16 +58,16 @@ export function OwnTables({ detail, id, environment, onClose }: Props) {
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`Give “${environment}” its own tables?`}
+      title={`Create separate tables for “${environment}”?`}
       description={
         <div className="grid gap-2">
           <p>The new tables have the same structure as those of {from} and are empty. Data in {from} is not changed.</p>
-          <p><b>From then on, {environment} no longer sees the data of {from}.</b> This cannot be taken back here.</p>
+          <p><b>From then on, {environment} no longer sees the data of {from}.</b> You cannot undo this here.</p>
         </div>
       }
       confirmLabel="Create the tables"
       busyLabel="Creating…"
-      onConfirm={async () => { await own.mutateAsync({ env: environment, version }); onClose(); toast({ text: `${environment} has its own tables` }); }}
+      onConfirm={async () => { await own.mutateAsync({ env: environment, version }); onClose(); toast({ text: `Separate tables were created for ${environment}` }); }}
     />
   );
 }

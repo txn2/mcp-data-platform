@@ -4142,68 +4142,16 @@ func TestAPIKeyStoreAccessor(t *testing.T) {
 	}
 }
 
-func TestRegisterManagedResource(t *testing.T) {
-	t.Run("nil server does not panic", func(_ *testing.T) {
-		p := &Platform{}
-		p.RegisterManagedResource(&resource.Resource{URI: "mcp://test", DisplayName: "Test"})
-	})
-
-	t.Run("nil resource does not panic", func(_ *testing.T) {
-		p := newTestPlatform(t)
+// TestManagedResourceCallbacks: the callbacks are no-ops without a server and
+// without a resource, and an address the SDK would refuse (#3119) reaches it no
+// more, so none of them panics.
+func TestManagedResourceCallbacks(t *testing.T) {
+	for _, p := range []*Platform{{}, newTestPlatform(t)} {
 		p.RegisterManagedResource(nil)
-	})
-
-	t.Run("registers with MCP server", func(t *testing.T) {
-		p := newTestPlatform(t)
-		p.RegisterManagedResource(&resource.Resource{
-			URI:         "mcp://global/test/file.txt",
-			DisplayName: "Test File",
-			Description: "A test resource",
-			MIMEType:    "text/plain",
-		})
-		// No panic — resource registered successfully.
-		_ = t // resource is registered; SDK will include it in resources/list.
-	})
-
-	// #3119: an address url.Parse refuses (a mailbox attachment named
-	// "Top 10% on FB.png" filed before its name was made safe) panicked in the
-	// SDK and exited the replica; it now returns.
-	t.Run("an unparseable address does not panic", func(t *testing.T) {
-		p := newTestPlatform(t)
-		defer func() {
-			if r := recover(); r != nil {
-				t.Fatalf("RegisterManagedResource panicked: %v", r)
-			}
-		}()
-		p.RegisterManagedResource(&resource.Resource{
-			URI:         "mcp://persona/p/webhooks/mail/attachments/2019-07-04/h/Top 10% on FB.png",
-			DisplayName: "Top 10% on FB.png",
-			MIMEType:    "image/png",
-		})
-	})
-}
-
-func TestUnregisterManagedResource(t *testing.T) {
-	t.Run("nil server does not panic", func(_ *testing.T) {
-		p := &Platform{}
-		p.UnregisterManagedResource("mcp://test")
-	})
-
-	t.Run("removes from MCP server", func(_ *testing.T) {
-		p := newTestPlatform(t)
-		p.RegisterManagedResource(&resource.Resource{
-			URI:         "mcp://global/test/file.txt",
-			DisplayName: "Test File",
-		})
-		p.UnregisterManagedResource("mcp://global/test/file.txt")
-	})
-}
-
-func TestLoadManagedResources(t *testing.T) {
-	t.Run("nil handle does not panic", func(_ *testing.T) {
-		p := newTestPlatform(t)
-		p.LoadManagedResources() // no resources handle, should be no-op
-	})
+		p.RegisterManagedResource(&resource.Resource{URI: "mcp://persona/p/mail/Top 10% on FB.png"})
+		p.UnregisterManagedResource("mcp://persona/p/mail/Top 10% on FB.png")
+		p.LoadManagedResources()
+	}
 }
 
 // TestBroadcaster_NonNilAfterNew proves Broadcaster() honors its

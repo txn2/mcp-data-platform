@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import type { FilterChoice } from "@/components/ui/list-filters";
@@ -29,6 +29,8 @@ export interface ServerList<R> {
   filters: Record<string, FilterValue[]>;
   page: number;
   per_page: number;
+  /** More match than `total` says: the count stopped there. */
+  capped?: boolean;
 }
 
 /** What the server is asked. The parts of the address only the page reads are left out. */
@@ -59,12 +61,18 @@ interface Options<R, X = object> {
   people?: string[];
   /** Rows arrive while the page is open. They are counted, and wait until the reader asks for them. */
   grows?: boolean;
+  /**
+   * The list is long enough that counting it takes a while. The rows are asked
+   * for by themselves and shown at once; the counts follow, and stay as they
+   * are from page to page. The server has to know `only`.
+   */
+  countsApart?: boolean;
 }
 
 const joined = (path: string, query: string) => (query ? `${path}${path.includes("?") ? "&" : "?"}${query}` : path);
 
 const TIMES: Record<string, string> = { "1h": "Last hour", "6h": "Last 6 hours", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days" };
-const NOBODY = "Not known";
+const NOBODY = "Unknown";
 const LOOKS_AGAIN = 60_000;
 
 /** The rows of every list are its `items`, each with the `id` that opens it. */
@@ -105,7 +113,7 @@ function useArrived<R>(on: boolean, { queryKey, path, state, ask, data }: Asked<
 /** The choices of each filter, and the names of the people in them. */
 function useChoices(filters: ServerList<unknown>["filters"] = {}, people: string[], chosen: ListState["filters"]) {
   const names = useNames(people.flatMap((f) => (filters[f] ?? []).map((v) => v.value)));
-  const nameOf = (email: string) => names[email.toLowerCase()] ?? (email || NOBODY);
+  const nameOf = (email?: string) => (email ? (names[email.toLowerCase()] ?? email) : NOBODY);
   const labelOf = (filter: string, { value, label }: FilterValue) => {
     if (people.includes(filter)) return nameOf(value);
     return label ?? TIMES[value] ?? (value === "" ? "None" : undefined);
@@ -118,16 +126,39 @@ function useChoices(filters: ServerList<unknown>["filters"] = {}, people: string
       const linked = (chosen[filter] ?? []).filter((v) => TIMES[v] && !offered.some((o) => o.value === v)).map((v) => ({ value: v, label: TIMES[v]! }));
       return [...offered.map((v) => ({ value: v.value, label: name?.(v.value) ?? labelOf(filter, v), count: v.count })), ...linked];
     },
-    /** The name of a person in one of the `people` filters, or the address. */
+    /** The name of a person in one of the `people` filters, or the address. The server leaves out who is not known. */
     nameOf,
   };
+}
+
+interface Counting<A> {
+  apart?: boolean;
+  queryKey: readonly unknown[];
+  query: string;
+  ask: (query: string) => Promise<A>;
+  enabled: boolean;
+  grows: boolean;
+}
+
+/** The counts of a list, where they are asked for by themselves. Else they are in its answer. */
+function useCounts<A extends ServerList<unknown>>(answer: A | undefined, { apart = false, queryKey, query, ask, enabled, grows }: Counting<A>) {
+  const counts = useQuery({
+    queryKey: [...queryKey, "counts", query],
+    queryFn: () => ask(`${query}&only=counts`),
+    placeholderData: keepPreviousData,
+    enabled: enabled && apart,
+    refetchOnWindowFocus: !grows,
+  });
+  if (!apart) return { said: answer, filters: answer?.filters, again: () => undefined };
+  // The counts of another question are not those of the rows on the page.
+  return { said: counts.isPlaceholderData ? undefined : counts.data, filters: counts.data?.filters, again: () => void counts.refetch() };
 }
 
 /**
  * The rows of a list page and what `ListPage` needs to know about them: give
  * it the whole answer, `<ListPage {...list} />`.
  */
-export function useServerList<R, X = object>({ queryKey, path, rows, state, admin, base, perPage, enabled = true, refetchInterval, people = [], grows = false }: Options<R, X>) {
+export function useServerList<R, X = object>({ queryKey, path, rows, state, admin, base, perPage, enabled = true, refetchInterval, people = [], grows = false, countsApart }: Options<R, X>) {
   const typed = useDebounced(state.q, 250);
   const asked = { ...state, q: typed };
   const query = listQuery(asked, perPage);
@@ -137,29 +168,40 @@ export function useServerList<R, X = object>({ queryKey, path, rows, state, admi
   };
   const read = useQuery({
     queryKey: [...queryKey, path, query],
-    queryFn: () => ask(query),
+    queryFn: () => ask(countsApart ? `${query}&only=rows` : query),
     placeholderData: keepPreviousData,
     enabled,
     refetchInterval: typeof refetchInterval === "function" ? (q) => refetchInterval(q.state.data) : refetchInterval,
     // Rows that arrived must not move the ones being read.
     refetchOnWindowFocus: !grows,
   });
+  // The same on every page and in every order.
+  const counted = listQuery({ ...asked, page: 1, sort: null }, perPage);
   const { data } = read;
+  const counts = useCounts(data, { apart: countsApart, queryKey: [...queryKey, path], query: counted, ask, enabled, grows });
   const waiting = read.isPlaceholderData || typed !== state.q;
   const arrived = useArrived<R>(grows && !waiting && data !== undefined, { queryKey, path, state: asked, ask, data });
   return {
-    ...rowsOf(data),
+    ...rowsOf(data, counts.said),
     load: howItLoads(data !== undefined, read.error, waiting),
     tooMuch: tooMuchOf(read.error),
     pageFailed: read.isError && data !== undefined,
-    onAgain: () => void read.refetch(),
+    onAgain: () => {
+      void read.refetch();
+      counts.again();
+    },
     fresh: { count: arrived, onShow: () => void read.refetch() },
-    ...useChoices(data?.filters, people, state.filters),
+    ...useChoices(counts.filters, people, state.filters),
     query: read,
   };
 }
 
-const rowsOf = <R,>(data?: ServerList<R>) => (data ? { rows: data.items, total: data.total, all: data.all, perPage: data.per_page } : { rows: [] as R[], total: 0 });
+/** Until there are counts, a list has as many as its rows say, and how many there are in all is not known. */
+function rowsOf<R>(data?: ServerList<R>, said?: Pick<ServerList<R>, "total" | "all" | "capped">) {
+  if (!data) return { rows: [] as R[], total: 0 };
+  const { total, capped: atLeast } = said ?? data;
+  return { rows: data.items, total, atLeast, all: said?.all, perPage: data.per_page };
+}
 
 function howItLoads(there: boolean, error: unknown, waiting: boolean): "loading" | "failed" | "refused" | "searching" | undefined {
   if (statusOf(error) === 400) return "refused";
@@ -206,18 +248,26 @@ export function useSteps<R extends { id: string | number }>({ open, list, state 
   const { id } = open;
   // Where a step led, until the list or the server says it.
   const led = useRef<ListPlace & { id: string }>(undefined);
+  // A step past the last row of a page, asked for before the server has said what comes next.
+  const asked = useRef<{ id: string | null; by: 1 | -1 }>(undefined);
   const guess = !told && led.current?.id === id ? led.current : undefined;
   const here = placeHere(id, list, state.page) ?? guess;
   const { position, total } = here ?? told ?? { position: 0, total: 0 };
-  if (position === 0) return undefined;
   const step = (by: 1 | -1) => {
     const way = by === 1 ? "next" : "previous";
     const to = here?.[way] ?? told?.[way];
+    asked.current = to || told ? undefined : { id, by };
     if (!to) return;
     led.current = { id: to, position: position + by, total };
     open.onStep(to, { page: pageOf(position + by, list.perPage) });
   };
-  return { at: position - 1, total, onStep: step };
+  useEffect(() => {
+    const wish = asked.current;
+    if (!told || !wish) return;
+    asked.current = undefined;
+    if (wish.id === id) step(wish.by);
+  });
+  return position === 0 ? undefined : { at: position - 1, total, onStep: step };
 }
 
 /**

@@ -39,7 +39,7 @@ it("offers Undo only where there is one, and says what became of it", async () =
   expect(shown()).toMatchObject({ text: "Saved", undo: undefined });
   toastWithUndo("Saved", () => Promise.reject(new Error("somebody else saved")), after);
   shown()!.undo!();
-  await vi.waitFor(() => expect(shown()?.text).toBe("It could not be undone: somebody else saved"));
+  await vi.waitFor(() => expect(shown()?.text).toBe("The change could not be undone: somebody else saved"));
   await vi.waitFor(() => expect(after).toHaveBeenCalledTimes(1));
   expect(shown()?.undo).toBeUndefined();
 });
@@ -53,10 +53,10 @@ it("says how many Undo left as they are, and keeps Undo for those and for somebo
   ];
   toastWithUndo("Saved", () => answers.shift()!(), vi.fn());
   shown()!.undo!();
-  await vi.waitFor(() => expect(shown()?.text).toBe("It could not be undone: Only an administrator can do this."));
+  await vi.waitFor(() => expect(shown()?.text).toBe("The change could not be undone: Only an administrator can do this."));
   shown()!.undo!();
-  await vi.waitFor(() => expect(shown()?.text).toBe("Undone, but 2 were not put back"));
+  await vi.waitFor(() => expect(shown()?.text).toBe("Undone, but 2 were not restored"));
   shown()!.undo!();
-  await vi.waitFor(() => expect(shown()?.text).toBe("Undone, but 1 was not put back"));
+  await vi.waitFor(() => expect(shown()?.text).toBe("Undone, but 1 was not restored"));
   expect(shown()?.undo).toBeUndefined();
 });

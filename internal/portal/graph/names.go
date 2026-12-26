@@ -2,7 +2,6 @@ package graph
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,27 +15,42 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
+// byStore is a set of references by what they are stored as.
+type byStore struct{ pages, assets, collections, resources []string }
+
+func split(refs []string) byStore {
+	out := byStore{}
+	for prefix, into := range map[string]*[]string{
+		refscheme.KnowledgePage: &out.pages, refscheme.Asset: &out.assets,
+		refscheme.Collection: &out.collections, refscheme.Resource: &out.resources,
+	} {
+		for _, ref := range refs {
+			if id, ok := strings.CutPrefix(ref, prefix); ok {
+				*into = append(*into, id)
+			}
+		}
+	}
+	return out
+}
+
 // resolve names the references the caller may open. gone are the ones that
 // were deleted and that the caller is told nothing about, not even that there
 // is something hidden.
-func (w *walk) resolve(refs []string) (known map[string]Node, gone map[string]bool, err error) {
+func (rd *reading) resolve(refs []string) (known map[string]Node, gone map[string]bool, err error) {
 	f := split(refs)
 	known, gone = map[string]Node{}, map[string]bool{}
-	if err := w.pages(f.pages, known); err != nil {
+	if err := rd.pages(f.pages, known); err != nil {
 		return nil, nil, err
 	}
-	others := slices.DeleteFunc(slices.Clone(refs), func(ref string) bool {
-		id, page := strings.CutPrefix(ref, refscheme.KnowledgePage)
-		return page && slices.Contains(f.pages, id)
-	})
+	others := slices.DeleteFunc(slices.Clone(refs), func(ref string) bool { return strings.HasPrefix(ref, refscheme.KnowledgePage) })
 	if len(others) == 0 {
 		return known, gone, nil
 	}
-	named, err := w.Named(w.r, others)
+	named, err := rd.Named(rd.r, others)
 	if err != nil {
 		return nil, nil, err
 	}
-	stored, gone, err := w.stored(w.r.Context(), others)
+	stored, gone, err := rd.stored(rd.r.Context(), others)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -57,6 +71,9 @@ func standing(ref string, n Node, stored map[string]row) Node {
 		return n
 	}
 	n.Kind = string(parsed.Kind)
+	if parsed.Kind == catalog.KindDataset {
+		n.Name = strings.Join(parsed.Path[max(0, len(parsed.Path)-2):], ".")
+	}
 	at, listed := stored[ref]
 	switch {
 	case listed && at.removed, !listed && parsed.Connection == "":
@@ -68,30 +85,26 @@ func standing(ref string, n Node, stored map[string]row) Node {
 }
 
 // pages adds the pages the caller may read, deleted ones too.
-func (w *walk) pages(ids []string, known map[string]Node) error {
+func (rd *reading) pages(ids []string, known map[string]Node) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	q := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select("p.id", "p.title", "p.tags", "p.deleted_at IS NOT NULL").
+	q := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select("p.id", "p.title", "p.deleted_at IS NOT NULL").
 		From("portal_knowledge_pages p").Where("p.id = ANY(?) AND p."+knowledgepage.OrdinaryPages, pq.Array(ids))
-	if rule := knowledgepage.ReadableJoined(w.r.Context(), "p.id"); rule != nil {
+	if rule := knowledgepage.ReadableJoined(rd.r.Context(), "p.id"); rule != nil {
 		q = q.Where(rule)
 	}
-	rows, err := q.RunWith(w.DB).QueryContext(w.r.Context())
+	rows, err := q.RunWith(rd.DB).QueryContext(rd.r.Context())
 	if err != nil {
 		return fmt.Errorf("reading the pages of the graph: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id string
-		var tags []byte
 		var deleted bool
 		n := Node{Kind: knowledgepage.RefTargetKnowledgePage}
-		if err := rows.Scan(&id, &n.Name, &tags, &deleted); err != nil {
+		if err := rows.Scan(&id, &n.Name, &deleted); err != nil {
 			return fmt.Errorf("reading the pages of the graph: %w", err)
-		}
-		if err := json.Unmarshal(tags, &n.Tags); err != nil {
-			return fmt.Errorf("reading the tags of a page: %w", err)
 		}
 		if deleted {
 			n.State = Deleted
@@ -130,10 +143,10 @@ UNION ALL
 SELECT 'mcp:resource:' || i.id, 'resource', '', true, false FROM unnest($7::text[]) AS i (id)
 WHERE NOT EXISTS (SELECT 1 FROM resources r WHERE r.id = i.id AND r.deleted_at IS NULL)`
 
-func (w *walk) stored(ctx context.Context, refs []string) (found map[string]row, gone map[string]bool, err error) {
+func (rd *reading) stored(ctx context.Context, refs []string) (found map[string]row, gone map[string]bool, err error) {
 	f := split(refs)
 	found, gone = map[string]row{}, map[string]bool{}
-	rows, err := w.DB.QueryContext(ctx, selectStored, pq.Array(refs), w.who.UserID, w.who.Email, w.who.Admin,
+	rows, err := rd.DB.QueryContext(ctx, selectStored, pq.Array(refs), rd.who.UserID, rd.who.Email, rd.who.Admin,
 		pq.Array(f.assets), pq.Array(f.collections), pq.Array(f.resources))
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading the items of the graph: %w", err)

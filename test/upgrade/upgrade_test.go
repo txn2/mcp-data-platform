@@ -236,6 +236,7 @@ func TestUpgrade(t *testing.T) {
 	}
 	w.awaitScheduledRun(c, restarted)
 	s.searchForSecret()
+	s.restoresFromADump()
 }
 
 // TestRollingUpgrade starts this tree's build beside the last release, on one

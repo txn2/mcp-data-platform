@@ -26,10 +26,10 @@ const EVERY = "every";
 export function NotificationsTab({ state, onState, onConversation, onNavigate }: TabProps & { onNavigate: (path: string) => void }) {
   const list = useNotices(state);
   const { first } = list;
-  if (first && list.all === 0) return <Say icon={Bell} title="No notifications yet">When someone shares something with you, answers you or mentions you, it appears here, also when you get no email.</Say>;
+  if (first && list.all === 0) return <Say icon={Bell} title="No notifications">Shares, replies, mentions and alerts appear here, even if you turned off email for them.</Say>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5" aria-busy={list.searching || undefined}>
-      <StreamSearch label="Find a notification" value={state.q} onChange={(q) => onState({ ...state, q, page: 1 })} />
+      <StreamSearch label="Search notifications" value={state.q} onChange={(q) => onState({ ...state, q, page: 1 })} />
       <Narrow state={state} list={first} onState={onState} />
       <StreamBody what="Your notifications" read={list.read} shown={list.rows.length} total={list.total} step={NOTICES_AT_ONCE} empty={<NoneOfThese state={state} onAll={() => onState({ ...EMPTY_LIST })} />}>
         <Groups rows={list.rows} find={state.q} onConversation={onConversation} onNavigate={onNavigate} />
@@ -37,7 +37,7 @@ export function NotificationsTab({ state, onState, onConversation, onNavigate }:
       {first && (
         <p className="text-xs text-muted-foreground">
           {first.retention_days > 0 && `Kept for ${plural(first.retention_days, "day")}. `}
-          <a href={inBase(SETTINGS)} onClick={openHere(() => onNavigate(SETTINGS))} className="inline-flex items-center text-link underline underline-offset-2 max-md:min-h-11">Choose what also comes by email</a>
+          <a href={inBase(SETTINGS)} onClick={openHere(() => onNavigate(SETTINGS))} className="inline-flex items-center text-link underline underline-offset-2 max-md:min-h-11">Email settings</a>
         </p>
       )}
     </div>
@@ -55,7 +55,7 @@ function Narrow({ state, list, onState }: { state: ListState; list: Listed; onSt
   const set = (filter: string, value: string) => onState({ ...state, page: 1, filters: { ...state.filters, [filter]: value ? [value] : [] } });
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Chips label="Show" value={chosen(state, "unread")} onChange={(v) => set("unread", v)} chips={[{ value: "", label: "All", count: list?.all }, { value: "yes", label: "Not read", count: unread }]} />
+      <Chips label="Show" value={chosen(state, "unread")} onChange={(v) => set("unread", v)} chips={[{ value: "", label: "All", count: list?.all }, { value: "yes", label: "Unread", count: unread }]} />
       <Kinds value={kind} list={list} onChange={(v) => set("category", v)} />
       {/* Not while the list is narrowed: it would mark what is not on the screen. */}
       {Boolean(unread) && state.q.trim() === "" && kind === "" && <ReadAll unread={unread ?? 0} />}
@@ -69,9 +69,9 @@ function Kinds({ value, list, onChange }: { value: string; list: Listed; onChang
   const count = (kind: string) => held.find((h) => h.value === kind)?.count;
   return (
     <Select value={value || EVERY} onValueChange={(v) => onChange(v === EVERY ? "" : v)}>
-      <SelectTrigger aria-label="Kind" className="w-auto min-w-40"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label="Type" className="w-auto min-w-40"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value={EVERY}>Every kind</SelectItem>
+        <SelectItem value={EVERY}>All types</SelectItem>
         {offered.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}{count(c.value) !== undefined && ` (${sayCount(count(c.value)!)})`}</SelectItem>)}
       </SelectContent>
     </Select>
@@ -83,7 +83,7 @@ function ReadAll({ unread }: { unread: number }) {
   return (
     <>
       <Button type="button" variant="ghost" busy={all.isPending && "Saving…"} onClick={() => all.mutate()}>Mark all {sayCount(unread)} as read</Button>
-      {all.isError && <span role="alert" className="text-destructive">They were not marked. Try again.</span>}
+      {all.isError && <span role="alert" className="text-destructive">The notifications could not be marked as read. Try again.</span>}
     </>
   );
 }
@@ -92,9 +92,9 @@ function NoneOfThese({ state, onAll }: { state: ListState; onAll: () => void }) 
   const kind = chosen(state, "category");
   const show = <Button type="button" variant="outline" onClick={onAll}>Show all</Button>;
   const words = state.q.trim();
-  if (words) return <Say icon={SearchX} title={`Nothing has “${words}” in it.`} actions={show} />;
-  if (kind) return <Say icon={SearchX} title={`Nothing in “${categoryLabel(kind)}”.`} actions={show} />;
-  return <Say icon={MailOpen} title="You have read everything." actions={isNarrowed(state) && show} />;
+  if (words) return <Say icon={SearchX} title={`No notifications match “${words}”.`} actions={show} />;
+  if (kind) return <Say icon={SearchX} title={`No notifications of the type “${categoryLabel(kind)}”.`} actions={show} />;
+  return <Say icon={MailOpen} title="No unread notifications." actions={isNarrowed(state) && show} />;
 }
 
 const DAY = 86_400_000;
@@ -105,7 +105,7 @@ export function groupOf(at: string, now = new Date()): string {
   const then = new Date(at).getTime();
   if (then >= midnight) return "Today";
   if (then >= midnight - DAY) return "Yesterday";
-  return then >= midnight - 6 * DAY ? "The last seven days" : "Earlier";
+  return then >= midnight - 6 * DAY ? "Last 7 days" : "Earlier";
 }
 
 type Opens = Pick<TabProps, "onConversation"> & { onNavigate: (path: string) => void };
@@ -151,16 +151,14 @@ export function wayOf(link: string | undefined): Way {
   }
 }
 
-const an = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
-
 function factsOf(n: NotificationItem, { href, host }: Way): string {
   return [
     categoryLabel(n.category),
     n.automation && `from the automation ${n.automation}`,
-    n.channel && `to everyone in ${n.channel}`,
-    n.persona && `you get it because you are ${an(n.persona)} ${n.persona}`,
+    n.channel && `sent to ${n.channel}`,
+    n.persona && `sent to everyone with the persona ${n.persona}`,
     host && `opens ${host} in a new tab`,
-    !href && !n.thread_id && "nothing to open",
+    !href && !n.thread_id && "no link",
   ].filter(Boolean).join(" · ");
 }
 
@@ -179,15 +177,15 @@ function Notice({ n, name, find, onConversation, onNavigate }: { n: Notification
     <StreamRow
       icon={ICONS[n.category] ?? Bell}
       fresh={n.unread}
-      freshWord="Not read"
+      freshWord="Unread"
       title={<MessageText text={title} find={find} />}
       at={n.received_at}
       text={n.excerpt && <MessageText text={n.excerpt} find={find} />}
-      facts={mark.isError ? <span role="alert" className="text-destructive">It was not marked. Try again.</span> : <span>{factsOf(n, way)}</span>}
+      facts={mark.isError ? <span role="alert" className="text-destructive">The notification could not be updated. Try again.</span> : <span>{factsOf(n, way)}</span>}
       href={way.href}
       away={Boolean(way.host)}
       onOpen={open}
-      aside={<IconButton label={n.unread ? "Mark as read" : "Mark as not read"} disabled={mark.isPending} onClick={() => mark.mutate({ id: n.id, unread: !n.unread })}><Turn aria-hidden /></IconButton>}
+      aside={<IconButton label={n.unread ? "Mark as read" : "Mark as unread"} disabled={mark.isPending} onClick={() => mark.mutate({ id: n.id, unread: !n.unread })}><Turn aria-hidden /></IconButton>}
     />
   );
 }

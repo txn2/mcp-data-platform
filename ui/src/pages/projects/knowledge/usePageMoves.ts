@@ -17,6 +17,6 @@ export function useArrange(project: string, list: PageList) {
   const was = arrangementOf(list);
   return {
     save: (to: Partial<PageArrangement>) => change.mutateAsync({ ...was, ...to }),
-    say: (text: string) => toastWithUndo(text, () => arrangePages(project, was), () => void refresh(), "It is as it was"),
+    say: (text: string) => toastWithUndo(text, () => arrangePages(project, was), () => void refresh(), "Change undone"),
   };
 }

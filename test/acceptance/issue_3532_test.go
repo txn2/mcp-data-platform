@@ -79,7 +79,7 @@ func TestIssue3532_AnApplicationAsksAndThePersonReadsWhatItMeans(t *testing.T) {
 
 	t.Run("an account without a persona is told that it could do nothing", func(t *testing.T) {
 		_, page := p.newFlow(t).signIn(t)
-		says3532(t, "the question", page, "Nothing yet. This account has no access to anything here.")
+		says3532(t, "the question", page, "None at the moment, because your account has no access yet.")
 	})
 
 	// The analyst's role at the identity provider is dp_analyst.
@@ -92,15 +92,15 @@ func TestIssue3532_AnApplicationAsksAndThePersonReadsWhatItMeans(t *testing.T) {
 		f := p.newFlow(t)
 		res, page := f.signIn(t)
 		oneCard(t, "the question", page)
-		says3532(t, "the question", page, "Let this application act for you?", "Use another account", "Nobody here has checked it.", "Read data in 1 connection",
-			"Names of the connections", "30 days after its last use, or when an administrator ends it.", "This question can be answered for 10 minutes.")
+		says3532(t, "the question", page, "Allow this application to access your account?", "Use another account", "The name was provided by the application and has not been verified.", "Read data in 1 connection",
+			"Names of the connections", "30 days after its last use, or when an administrator removes it.", "This request expires after 10 minutes.")
 		if !strings.HasPrefix(res.Header.Get("Refresh"), "48") {
 			t.Errorf("the page does not load itself again after 8 minutes: %q", res.Header.Get("Refresh"))
 		}
 	})
 
 	t.Run("the answer is shown on the way back", func(t *testing.T) {
-		for decision, want := range map[string]struct{ heading, query string }{"allow": {"<h1>Allowed</h1>", "code="}, "deny": {"<h1>Not allowed</h1>", "error=access_denied"}} {
+		for decision, want := range map[string]struct{ heading, query string }{"allow": {"<h1>Access allowed</h1>", "code="}, "deny": {"<h1>Access not allowed</h1>", "error=access_denied"}} {
 			f := p.newFlow(t)
 			_, page := f.signIn(t)
 			m := acc2745ConsentID.FindStringSubmatch(page)
@@ -108,7 +108,7 @@ func TestIssue3532_AnApplicationAsksAndThePersonReadsWhatItMeans(t *testing.T) {
 				t.Fatalf("no question: %.400s", page)
 			}
 			res, answer := open3532(t, f, http.MethodPost, p.base+"/oauth/consent", url.Values{"consent_id": {m[1]}, "decision": {decision}})
-			says3532(t, "the answer", answer, want.heading, "the program on this computer", "Go on")
+			says3532(t, "the answer", answer, want.heading, "the program on this computer", "Continue")
 			if on := res.Header.Get("Refresh"); !strings.Contains(on, f.redirect+"?") || !strings.Contains(on, want.query) || !strings.Contains(on, f.state) {
 				t.Errorf("%s goes on to %q", decision, on)
 			}
@@ -143,7 +143,7 @@ func TestIssue3532_AnApplicationAsksAndThePersonReadsWhatItMeans(t *testing.T) {
 			t.Errorf("a wrong address: %d, or repeated on the page", res.StatusCode)
 		}
 		oneCard(t, "the wrong request", page)
-		says3532(t, "the wrong request", page, "Nothing was connected", "invalid redirect address")
+		says3532(t, "the wrong request", page, "The application was not connected", "invalid redirect address")
 		program, err := http.Get(address) //nolint:noctx,gosec // a loopback call
 		if err != nil {
 			t.Fatal(err)

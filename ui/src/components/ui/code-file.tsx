@@ -76,7 +76,7 @@ export function CodeFile(props: CodeFileProps) {
   const { state } = props;
   if (state === undefined) return <OpenFile {...props} />;
   return (
-    <Frame {...props} name={titleOf(props)} status={{ loading: "Opening…", failed: "Not opened" }[String(state)] ?? "Not opened, because of its size"}>
+    <Frame {...props} name={titleOf(props)} status={{ loading: "Opening…", failed: "Not opened" }[String(state)] ?? "Too large to open"}>
       <div className="px-4">{state === "loading" ? <Loading label="Opening the file" /> : <NotOpened {...props} name={titleOf(props)} />}</div>
     </Frame>
   );
@@ -84,11 +84,11 @@ export function CodeFile(props: CodeFileProps) {
 
 function NotOpened({ name, state, onRetry, onDownload }: CodeFileProps) {
   if (typeof state !== "object") {
-    return <Say error icon={TriangleAlert} title="This file could not be opened" actions={onRetry && <Button type="button" onClick={onRetry}>Try again</Button>}>Your connection may have dropped. Nothing was changed.</Say>;
+    return <Say error icon={TriangleAlert} title="This file could not be opened" actions={onRetry && <Button type="button" onClick={onRetry}>Try again</Button>}>Check your connection and try again.</Say>;
   }
   return (
     <Say icon={FileCode} title="Too large to edit here" actions={onDownload && <Button type="button" onClick={onDownload}><Download aria-hidden />Download</Button>}>
-      {name} is {formatBytes(state.tooLarge)}. Files up to {formatBytes(TEXT_INLINE_LIMIT)} can be opened here. Download it, change it on your computer, then upload it as a new version.
+      {name} is {formatBytes(state.tooLarge)}. Files up to {formatBytes(TEXT_INLINE_LIMIT)} can be edited here. Download the file, edit it on your computer, then upload it as a new version.
     </Say>
   );
 }
@@ -113,7 +113,7 @@ function Frame({ name, status, onBack, actions, notes, className, children }: { 
 const startOf = ({ startEditing, onSave, text }: CodeFileProps) => (startEditing && onSave ? text : null);
 
 /** What stands in place of a file without text. */
-const EmptyFile = ({ canEdit }: { canEdit: boolean }) => <div className="px-4"><Say icon={FileCode} title="This file is empty">{canEdit && "Press Edit to write in it."}</Say></div>;
+const EmptyFile = ({ canEdit }: { canEdit: boolean }) => <div className="px-4"><Say icon={FileCode} title="This file is empty">{canEdit && "Select Edit to add content."}</Say></div>;
 
 /** What goes with a save, above the text while it is written. */
 const Extra = ({ children }: { children: React.ReactNode }) => <div className="grid flex-none gap-2 px-3.5 py-2.5 empty:hidden">{children}</div>;
@@ -192,7 +192,7 @@ function OpenFile(props: CodeFileProps) {
 function CommentButton({ onComment, dirty, onPick }: { onComment: CodeFileProps["onComment"]; dirty: boolean; onPick: () => void }) {
   if (!onComment) return null;
   return (
-    <BarButton reason={dirty && "Save your changes first, so that the lines keep their numbers."} aria-label="Comment on lines" onClick={onPick}>
+    <BarButton reason={dirty && "Save your changes first."} aria-label="Comment on lines" onClick={onPick}>
       <MessageSquare aria-hidden /><span>Comment<span className="max-md:hidden"> on lines</span></span>
     </BarButton>
   );
@@ -215,11 +215,11 @@ function linesOf(picked: Lines | "none" | null): number[] {
 const sayLines = ({ from, to }: Lines) => (to === undefined ? `line ${from}` : `lines ${from} to ${to}`);
 
 function sayStatus({ canEdit, editing, dirty, saving, newer }: { canEdit: boolean; editing: boolean; dirty: boolean; saving: Saving; newer: boolean }) {
-  if (!canEdit) return "You can read this file";
-  if (newer) return "Not saved. Choose one of the options below";
+  if (!canEdit) return "Read-only";
+  if (newer) return "Not saved. Select one of the options below";
   if (saving === "busy") return "Saving…";
   if (dirty) return "Unsaved changes";
-  return editing ? "All changes saved" : "Reading";
+  return editing ? "All changes saved" : "Read-only";
 }
 
 function useSaving(text: string) {
@@ -256,18 +256,18 @@ function Notes({ newer, text, saving, picked, onAgain, onKeep, onUse }: { newer?
   const notes = [
     newer && (
       <Note key="newer" tone="warn" title={newer.title}>
-        If you save now, your version becomes the current one. {newer.kept}
+        If you save now, your version replaces the current one. {newer.kept}
         <div className="mt-2 flex flex-wrap gap-2">
-          {newer.onCompare && <Button type="button" variant="outline" onClick={() => newer.onCompare?.(text)}>See what changed</Button>}
-          <Button type="button" variant="outline" busy={saving === "busy" && "Saving…"} onClick={() => onKeep(newer.onKeep)}>Save mine as the new version</Button>
-          <Button type="button" variant="outline" onClick={onUse}>Use the newer version</Button>
+          {newer.onCompare && <Button type="button" variant="outline" onClick={() => newer.onCompare?.(text)}>Show changes</Button>}
+          <Button type="button" variant="outline" busy={saving === "busy" && "Saving…"} onClick={() => onKeep(newer.onKeep)}>Save my version</Button>
+          <Button type="button" variant="outline" onClick={onUse}>Use newer version</Button>
         </div>
       </Note>
     ),
-    saving === "large" && <Note key="large" tone="error" title={`The file is now over ${formatBytes(TEXT_INLINE_LIMIT)}, the most that can be saved here.`} />,
+    saving === "large" && <Note key="large" tone="error" title={`The file is now larger than the limit of ${formatBytes(TEXT_INLINE_LIMIT)}.`} />,
     saving === "failed" && !newer && (
-      <Note key="failed" tone="error" title="It could not be saved: the connection dropped.">
-        Your changes are still here.
+      <Note key="failed" tone="error" title="The file could not be saved, because the connection was lost">
+        Your changes are kept.
         <div className="mt-2"><Button type="button" variant="outline" onClick={onAgain}>Try again</Button></div>
       </Note>
     ),
@@ -277,16 +277,16 @@ function Notes({ newer, text, saving, picked, onAgain, onKeep, onUse }: { newer?
 }
 
 function sayPicked(picked: Lines | "none") {
-  if (picked === "none") return "Press a line. Press a second one to include everything between them.";
-  if (picked.to === undefined) return "Press another line to include everything between them, or comment on this one.";
-  return `Lines ${picked.from} to ${picked.to} are chosen. Press a line to start again.`;
+  if (picked === "none") return "Select a line, or two lines to include everything between them.";
+  if (picked.to === undefined) return "Select another line to include everything between them, or comment on this one.";
+  return `Lines ${picked.from} to ${picked.to} are selected. Select a line to start again.`;
 }
 
 function Picking({ lines, onCancel, onComment }: { lines: Lines | "none"; onCancel: () => void; onComment: CodeFileProps["onComment"] }) {
   const [writing, setWriting] = React.useState(false);
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState<"" | "busy" | "failed">("");
-  if (lines === "none") return <><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button><Button type="button" disabled>Choose a line</Button></>;
+  if (lines === "none") return <><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button><Button type="button" disabled>Select a line</Button></>;
   const post = async () => {
     if (!onComment || !text.trim()) return;
     setSending("busy");
@@ -309,13 +309,13 @@ function Picking({ lines, onCancel, onComment }: { lines: Lines | "none"; onCanc
         title={`Comment on ${sayLines(lines)}`}
         dirty={text.trim() !== ""}
         busy={sending === "busy"}
-        question={{ title: "Throw away your comment?", text: "It has not been posted.", leave: "Throw away", stay: "Keep writing" }}
+        question={{ title: "Discard your comment?", text: "It has not been posted.", leave: "Discard", stay: "Keep editing" }}
         onClose={() => { setWriting(false); setText(""); }}
         onSubmit={() => void post()}
-        failure={sending === "failed" && "It was not posted. Your comment is still here."}
+        failure={sending === "failed" && "Your comment could not be posted. Your text is kept."}
         footer={<Button type="submit" busy={sending === "busy" && "Posting…"} disabled={!text.trim()}>Post comment</Button>}
       >
-        <TextAreaField label="Your comment" help="Everyone who can open this file sees it under Feedback." value={text} onChange={setText} rows={4} />
+        <TextAreaField label="Comment" help="Shown under Feedback to everyone with access to this file." value={text} onChange={setText} rows={4} />
       </Sheet>
     </>
   );
@@ -325,10 +325,10 @@ function Asking({ asking, mistakeNow, whenBroken, onStay, onGo }: { asking: Ques
   if (!asking) return null;
   const mistake = asking === "broken" ? mistakeNow() : null;
   const words = {
-    leave: { title: "Leave without saving?", description: "Your changes to this file will be lost.", go: "Leave", stay: "Keep editing" },
-    discard: { title: "Discard your changes?", description: "The file goes back to how it was last saved. This cannot be undone.", go: "Discard changes", stay: "Keep editing" },
-    broken: { title: "Save it with a mistake in it?", description: mistake && `Line ${mistake.line}: ${mistake.why} ${whenBroken}`, go: "Save anyway", stay: "Go back and fix it" },
-    newer: { title: "Use the newer version?", description: "Your unsaved changes will be lost.", go: "Use the newer version", stay: "Keep mine open" },
+    leave: { title: "Close without saving?", description: "Your changes to this file will be lost.", go: "Close", stay: "Keep editing" },
+    discard: { title: "Discard your changes?", description: "The file is reset to the last saved version. This cannot be undone.", go: "Discard changes", stay: "Keep editing" },
+    broken: { title: "Save with an error?", description: mistake && `Line ${mistake.line}: ${mistake.why} ${whenBroken}`, go: "Save anyway", stay: "Keep editing" },
+    newer: { title: "Use the newer version?", description: "Your unsaved changes will be lost.", go: "Use newer version", stay: "Keep editing" },
   }[asking];
   return <ConfirmDialog open onOpenChange={(open) => !open && onStay()} title={words.title} description={words.description} confirmLabel={words.go} cancelLabel={words.stay} onConfirm={() => onGo(asking)} />;
 }

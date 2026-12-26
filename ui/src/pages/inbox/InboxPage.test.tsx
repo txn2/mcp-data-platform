@@ -39,10 +39,10 @@ describe("Waiting for you (#3306)", () => {
   it("shows what an approval does before it can be approved, and says it is done in the row", async () => {
     const sent = open("/feedback");
     const row = await card(/Allow 5 more “addSubscribers” calls/);
-    await waitFor(() => expect(row).toHaveTextContent("Jennifer Martinez asks you to approve this."));
+    await waitFor(() => expect(row).toHaveTextContent("Jennifer Martinez requests your approval."));
     expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
-    press(row, "See what it does");
-    expect(await within(row).findByText(/cannot be undone/)).toBeInTheDocument();
+    press(row, "Preview");
+    expect(await within(row).findByText(/effect of a call cannot be undone/)).toBeInTheDocument();
     press(row, "Approve");
     await within(row).findByRole("status");
     expect(sent.find((r) => r.path.endsWith("/approvals/apr_call_subscribers/approve"))).toBeTruthy();
@@ -53,17 +53,17 @@ describe("Waiting for you (#3306)", () => {
   it("offers only to decline a call whose connection is gone", async () => {
     open("/feedback");
     const row = await card(/archiveOrders/);
-    press(row, "See what it does");
-    expect(await within(row).findByText("The connection was deleted since.")).toBeInTheDocument();
+    press(row, "Preview");
+    expect(await within(row).findByText("The connection has been deleted.")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(row).getByRole("button", { name: "Decline…" })).toBeInTheDocument();
   });
 
   it("names the page an insight would be added to, and says nothing where none fits", async () => {
     const sent = open("/feedback");
-    expect(await within(await card(/Store 14 closed/)).findByText(/It would be added to/)).toHaveTextContent("It would be added to “How we count a sale”.");
+    expect(await within(await card(/Store 14 closed/)).findByText(/If approved, it is added to “/)).toHaveTextContent("If approved, it is added to “How we count a sale”.");
     await waitFor(() => expect(sent.some((r) => r.path.endsWith("/insights/ins-wait-2/pages"))).toBe(true));
-    expect(within(await card(/A return is counted/)).queryByText(/It would be added to/)).toBeNull();
+    expect(within(await card(/A return is counted/)).queryByText(/If approved, it is added to “/)).toBeNull();
   });
 
   it("offers to say why not, keeps what was typed, and says who was first", async () => {
@@ -81,31 +81,31 @@ describe("Waiting for you (#3306)", () => {
   it("does not decline an approval without a reason", async () => {
     const sent = open("/feedback");
     const row = await card(/Put release 41/);
-    press(row, "See what it does");
+    press(row, "Preview");
     fireEvent.click(await within(row).findByRole("button", { name: "Decline…" }));
     await within(row).findByRole("textbox");
     press(row, "Decline");
-    expect(await within(row).findByText("Say why, so that it can be done better next time.")).toBeInTheDocument();
+    expect(await within(row).findByText("Enter a reason.")).toBeInTheDocument();
     expect(sent.some((r) => r.path.endsWith("/decline"))).toBe(false);
   });
 
   it("gives access at once, and takes it back", async () => {
     const sent = open("/feedback");
     const row = await card(/Q4 Revenue Dashboard/);
-    await waitFor(() => expect(row).toHaveTextContent(/wants to change your asset/));
-    press(row, "Let them change it");
+    await waitFor(() => expect(row).toHaveTextContent(/requests permission to edit your asset/));
+    press(row, "Allow editing");
     const said = await within(row).findByRole("status");
-    expect(said).toHaveTextContent(/can change it now/);
+    expect(said).toHaveTextContent(/can now edit it and was notified/);
     press(row, "Undo");
-    expect(await within(row).findByRole("button", { name: "Let them look" })).toBeInTheDocument();
+    expect(await within(row).findByRole("button", { name: "Allow viewing" })).toBeInTheDocument();
     expect(sent.filter((r) => r.method === "POST").length).toBeGreaterThan(1);
   });
 
   it("shows one kind at a time", async () => {
     open("/feedback");
-    fireEvent.click(await screen.findByRole("button", { name: /^To confirm/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Fixes to confirm/ }));
     const row = await card(/Q4 Performance Review/);
-    await waitFor(() => expect(row).toHaveTextContent(/says that this is fixed. Is it\?/));
+    await waitFor(() => expect(row).toHaveTextContent(/says this is fixed\. Please confirm\./));
     expect(screen.queryByRole("heading", { level: 2, name: /addSubscribers/ })).toBeNull();
   });
 
@@ -118,16 +118,16 @@ describe("Waiting for you (#3306)", () => {
   it("says what could not be looked at, and shows the rest", async () => {
     open("/feedback", http.get(`${API}/waiting`, () => HttpResponse.json({ data: [], total: 0, kinds: {}, unavailable: ["approval"] })));
     expect(await screen.findByText(/Approvals/i)).toBeInTheDocument();
-    expect(screen.queryByText("Nothing waits for you")).toBeNull();
+    expect(screen.queryByText("Nothing is waiting for you")).toBeNull();
   });
 
   it("says when nothing waits, and when it cannot tell", async () => {
     open("/feedback", http.get(`${API}/waiting`, () => HttpResponse.json({ data: [], total: 0, kinds: {}, unavailable: [] })));
-    expect(await screen.findByText("Nothing waits for you")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing is waiting for you")).toBeInTheDocument();
     cleanup();
     open("/feedback", down("/waiting"));
-    expect(await screen.findByText("What waits for you could not be loaded")).toBeInTheDocument();
-    expect(screen.getByText("Nothing was decided or lost.")).toBeInTheDocument();
+    expect(await screen.findByText("Requests could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText("Your requests are not affected. Try again in a moment.")).toBeInTheDocument();
   });
 });
 
@@ -136,7 +136,7 @@ describe("Recent and General (#3307, #3308)", () => {
     const sent = open("/feedback?q=Regional#recent");
     fireEvent.click((await screen.findAllByRole("link", { name: /Q3 Regional Review/ }))[0]!);
     const panel = await screen.findByRole("dialog");
-    expect(await within(panel).findByRole("link", { name: "Open the asset" })).toHaveAttribute("href", expect.stringMatching(/\/assets\/.*#thread-/));
+    expect(await within(panel).findByRole("link", { name: "Open asset" })).toHaveAttribute("href", expect.stringMatching(/\/assets\/.*#thread-/));
     expect(address()).toMatch(/\?thread=.*q=Regional#recent$/);
     await waitFor(() => expect(sent.some((r) => r.method === "POST" && r.path.endsWith("/read"))).toBe(true));
     press(panel, "Close");
@@ -146,15 +146,15 @@ describe("Recent and General (#3307, #3308)", () => {
 
   it("opens the conversation an email names, also when it is gone", async () => {
     open("/feedback#thread-thr-nothing");
-    expect(await screen.findByText("This conversation is not here")).toBeInTheDocument();
+    expect(await screen.findByText("Conversation not found")).toBeInTheDocument();
   });
 
   it("narrows to what is new, and says when words find nothing", async () => {
     open("/feedback#recent");
-    fireEvent.click(await screen.findByRole("button", { name: /^New to you/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Unread/ }));
     await waitFor(() => expect(address()).toContain("f.new=yes"));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
-    expect(await screen.findByText("No conversation has “zzz” in it.")).toBeInTheDocument();
+    expect(await screen.findByText("No conversations match “zzz”.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect((await screen.findAllByRole("link", { name: /Q3 Regional Review/ })).length).toBeGreaterThan(0);
   });
@@ -164,7 +164,7 @@ describe("Recent and General (#3307, #3308)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New post" }));
     const sheet = await screen.findByRole("dialog", { name: "New post" });
     press(sheet, "Post");
-    expect(await within(sheet).findByText("Write something first.")).toBeInTheDocument();
+    expect(await within(sheet).findByText("Enter a message.")).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole("radio", { name: /Suggestion/ }));
     fireEvent.change(within(sheet).getByRole("textbox", { name: "Your message" }), { target: { value: "Start with what changed." } });
     press(sheet, "Post");
@@ -182,7 +182,7 @@ describe("Recent and General (#3307, #3308)", () => {
     const box = within(sheet).getByRole("textbox", { name: "Your message" });
     fireEvent.change(box, { target: { value: "Keep me" } });
     press(sheet, "Post");
-    expect(await within(sheet).findByText(/Your sign-in has ended/)).toBeInTheDocument();
+    expect(await within(sheet).findByText(/Your session has expired\. Sign in again in another tab, then select Try again\. Your text is kept\./)).toBeInTheDocument();
     expect(box).toHaveValue("Keep me");
   });
 
@@ -205,10 +205,10 @@ describe("Notifications (#3309)", () => {
     const sent = open("/feedback?f.unread=yes#notifications");
     const row = (await screen.findByRole("link", { name: /David Park mentioned you/ })).closest("li")!;
     press(row, "Mark as read");
-    expect(await within(row).findByRole("button", { name: "Mark as not read" })).toBeInTheDocument();
+    expect(await within(row).findByRole("button", { name: "Mark as unread" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: /^Mark all \d+ as read$/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await screen.findByText("They are not read again");
+    await screen.findByText("Marked as unread");
     expect(sent.some((r) => r.path.includes("undo"))).toBe(true);
   });
 
@@ -216,7 +216,7 @@ describe("Notifications (#3309)", () => {
     open("/feedback#notifications", down("/notifications/read"));
     const row = (await screen.findByRole("link", { name: /Your request was approved/ })).closest("li")!;
     press(row, "Mark as read");
-    expect(await within(row).findByText("It was not marked. Try again.")).toBeInTheDocument();
+    expect(await within(row).findByText("The notification could not be updated. Try again.")).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Mark as read" })).toBeInTheDocument();
   });
 
@@ -231,7 +231,7 @@ describe("Notifications (#3309)", () => {
     const now = new Date(2026, 11, 24, 9);
     expect(groupOf(new Date(2026, 11, 24, 1).toISOString(), now)).toBe("Today");
     expect(groupOf(new Date(2026, 11, 23, 23).toISOString(), now)).toBe("Yesterday");
-    expect(groupOf(new Date(2026, 11, 19).toISOString(), now)).toBe("The last seven days");
+    expect(groupOf(new Date(2026, 11, 19).toISOString(), now)).toBe("Last 7 days");
     expect(groupOf(new Date(2026, 11, 2).toISOString(), now)).toBe("Earlier");
   });
 });

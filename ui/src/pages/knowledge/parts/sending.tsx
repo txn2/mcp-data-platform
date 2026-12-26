@@ -6,7 +6,7 @@ import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { capital } from "@/lib/scheduleWords";
 
 /** Why something failed, as a sentence. Reasons of the server often begin in lower case and have no full stop. */
-export const messageOf = (error: unknown) => capital(error instanceof Error && error.message ? error.message : "The connection dropped").replace(/[^.!?…]$/, "$&.");
+export const messageOf = (error: unknown) => capital(error instanceof Error && error.message ? error.message : "The connection was lost").replace(/[^.!?…]$/, "$&.");
 
 /** Runs what a question was answered with. The question stays open and says what was not done when it fails. */
 export const orSay = (failed: string, run: () => Promise<unknown>): Promise<void> =>

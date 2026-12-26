@@ -144,7 +144,7 @@ A session id says where it came from, and the prefix is the only classification 
 | `script` | `dpx_` | One managed-script run |
 | `transport` | none | A transport-derived session, or a call recorded before explicit handles existed |
 
-A session summary carries the caller and persona of its first event, its first and last call, its call and failure counts, the distinct tools and connections it touched, and how much it produced. Persona has one exception: while the live session record still exists, the persona the handle was minted under outranks the per-call persona, because that is what the session was authorized as.
+A session summary carries the caller and persona of its first event, its first and last call, its call and failure counts, the distinct tools and connections it touched, and how much it produced. An export that goes on in the background is recorded when it is handed over, and again when it ends: the row of the call, its record under Activity > Calls and the failed calls of the session then say how it ended, with the time that the whole export took (#3614). Persona has one exception: while the live session record still exists, the persona the handle was minted under outranks the per-call persona, because that is what the session was authorized as.
 
 What a session produced is read from the two places the platform records it:
 
@@ -268,7 +268,7 @@ With `audit.enabled: false` no rows are written and moves are performed exactly 
 
 ## What administrators try
 
-A tool an administrator runs on **Admin > Tools** with the rights of a persona is recorded with the administrator as the person and that persona, under the purpose `Tried out with the rights of the persona <name>`. Settings that are not saved are recorded when they are tried: `connection_check`, `connection_try_sign_in`, `enrichment_rule_try`, `webhook_try_request`, `webhook_try_mailbox` and `webhook_check_connection`, each with the address and no secret. `connection_secret_new_address` is a stored secret that a save sends to a new address. The other changes of webhook sources have the names `webhook_source_enabled`, `webhook_source_silence`, `webhook_password_reminder` and `webhook_reread_stop`, and a changed GraphQL schema is `graphql_schema_change`.
+A tool an administrator runs on **Admin > Tools** with the rights of a persona is recorded with the administrator as the person and that persona, under the purpose `Tested with the permissions of the persona <name>`. Settings that are not saved are recorded when they are tried: `connection_check`, `connection_try_sign_in`, `enrichment_rule_try`, `webhook_try_request`, `webhook_try_mailbox` and `webhook_check_connection`, each with the address and no secret. `connection_secret_new_address` is a stored secret that a save sends to a new address. The other changes of webhook sources have the names `webhook_source_enabled`, `webhook_source_silence`, `webhook_password_reminder` and `webhook_reread_stop`, and a changed GraphQL schema is `graphql_schema_change`.
 
 ## Changes taken back
 
@@ -388,6 +388,7 @@ CREATE TABLE audit_logs (
 | `idx_audit_logs_success` | `success` | Failure investigation |
 | `idx_audit_logs_created_date` | `created_date` | Partition pruning, retention cleanup |
 | `idx_audit_logs_connection` | `connection, timestamp` | One connection's events, newest first, and the connections present (migration 000312, #3069) |
+| `idx_audit_logs_api_key` | `timestamp, api_key` (where `api_key` is set) | The calls each API key made in a week, on the list of keys (migration 000418, #3613) |
 | `idx_audit_logs_toolkit_kind`, `idx_audit_logs_source`, `idx_audit_logs_event_kind` | `toolkit_kind`, `source`, `event_kind` | The events view's filter dropdowns (migration 000223, #2272) |
 
 ### The events view on a large table

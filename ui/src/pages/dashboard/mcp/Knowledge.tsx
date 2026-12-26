@@ -26,12 +26,12 @@ function Insights({ onNavigate }: { onNavigate: Go }) {
   return (
     <Breakdown
       title="Knowledge Insights"
-      sub={all > 0 ? `${plural(all, "insight")} since the beginning: ${formatCount(data!.total_pending)} waiting for review, ${formatCount(data!.by_status.applied ?? 0)} applied` : "Since the beginning"}
+      sub={all > 0 ? `${plural(all, "insight")} in total: ${formatCount(data!.total_pending)} waiting for review, ${formatCount(data!.by_status.applied ?? 0)} applied` : "All time"}
       loading={isPending}
       failed={isError}
       onRetry={() => void refetch()}
       rows={rows}
-      none="Nobody has noted an insight yet."
+      none="No insights yet."
       onOpen={(row) => onNavigate(insightsPath("everyone", { ...EMPTY_LIST, filters: { kind: [row.key!] } }))}
     />
   );
@@ -52,11 +52,11 @@ const Row = ({ insight: { id, name, kind, since }, onNavigate }: { insight: Insi
 function Review({ onNavigate }: { onNavigate: Go }) {
   const list = useInsights(NEWEST_FIRST, "review");
   return (
-    <Part title="Pending Review" sub={list.total > 0 && `${plural(list.total, "insight")} waiting, newest first`} loading={list.load === "loading"} failed={list.load === "failed"} onRetry={list.onAgain}>
-      {list.rows.length === 0 ? <p className="text-muted-foreground">No insight waits for review.</p> : (
+    <Part title="Pending Review" sub={list.total > 0 && `${plural(list.total, "insight")}, newest first`} loading={list.load === "loading"} failed={list.load === "failed"} onRetry={list.onAgain}>
+      {list.rows.length === 0 ? <p className="text-muted-foreground">No insights to review.</p> : (
         <>
           <ul>{list.rows.slice(0, NEWEST).map((i) => <Row key={i.id} insight={i} onNavigate={onNavigate} />)}</ul>
-          <Button type="button" variant="link" className="justify-self-start px-0" onClick={() => onNavigate(insightsPath("review"))}>{list.total > 1 ? `Review all ${formatCount(list.total)}` : "Review it"}</Button>
+          <Button type="button" variant="link" className="justify-self-start px-0" onClick={() => onNavigate(insightsPath("review"))}>{list.total > 1 ? `Review all ${formatCount(list.total)}` : "Review"}</Button>
         </>
       )}
     </Part>

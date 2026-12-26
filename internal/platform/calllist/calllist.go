@@ -18,6 +18,7 @@ import (
 	"net/http"
 
 	sq "github.com/Masterminds/squirrel"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
@@ -199,10 +200,10 @@ func (a *api) list(w http.ResponseWriter, r *http.Request, s scope) {
 	req, err := listquery.Read(r, l.Fields())
 	out := List{RetentionDays: a.RetentionDays}
 	if err == nil {
-		out.Counts, err = l.Count(r.Context(), a.DB, req)
-	}
-	if err == nil {
-		out.Items, err = a.items(r.Context(), l, req)
+		g, ctx := errgroup.WithContext(r.Context())
+		g.Go(func() (err error) { out.Counts, err = l.Count(ctx, a.DB, req); return err })
+		g.Go(func() (err error) { out.Items, err = a.items(ctx, l, req); return err })
+		err = g.Wait()
 	}
 	if err != nil {
 		a.failed(w, r, "the calls could not be read", err)

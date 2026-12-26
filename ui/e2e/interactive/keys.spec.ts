@@ -9,8 +9,8 @@ test("a new key says what it can do, is shown once, and asks before it is lost",
   await page.getByLabel(/^Name/).fill("loyalty-import");
   await pick(page, "Persona", "nightly", /Nightly imports/);
   await expect(page.getByText(/Persona: Nightly imports\. \d+ of \d+ tools/)).toBeVisible();
-  await page.getByRole("button", { name: "Make the key" }).click();
-  const once = page.getByRole("dialog", { name: "Your new key" });
+  await page.getByRole("button", { name: "Create key" }).click();
+  const once = page.getByRole("dialog", { name: "Key created" });
   await expect(once).toContainText("Copy the key now. It cannot be shown again.");
   const value = await once.getByRole("group", { name: "Key" }).locator("code").textContent();
   await page.keyboard.press("Escape");
@@ -29,8 +29,8 @@ test("a key that was not made says so and keeps the form", async ({ page }) => {
   await page.getByRole("button", { name: "New key" }).click();
   await page.getByLabel(/^Name/).fill("loyalty-import");
   await pick(page, "Persona", "nightly", /Nightly imports/);
-  await page.getByRole("button", { name: "Make the key" }).click();
-  await expect(page.getByText(/The key was not made: the database did not answer/)).toBeVisible();
+  await page.getByRole("button", { name: "Create key" }).click();
+  await expect(page.getByText(/The key could not be created: the database did not answer/)).toBeVisible();
   await expect(page.getByLabel(/^Name/)).toHaveValue("loyalty-import");
 });
 

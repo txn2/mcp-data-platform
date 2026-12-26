@@ -29,14 +29,14 @@ describe("changesData", () => {
 
 describe("sayLoss", () => {
   it.each([
-    ["delete from public.orders", "No WHERE: every row of orders is deleted."],
-    ["update only customers c set name = 'where'", "No WHERE: every row of customers is changed."],
-    ["with gone as (delete from a returning id) select * from b where id = 1", "No WHERE: every row of a is deleted."],
-    ["truncate table a, public.b cascade", "Every row of a and b is deleted."],
-    ["drop table if exists a, b, c", "The tables a, b and c are deleted with all their rows."],
-    ["drop table a", "The table a is deleted with all its rows."],
-    ["drop schema old cascade", "All tables in old are deleted."],
-    ["alter table a drop column if exists b", "The column b is deleted with its values."],
+    ["delete from public.orders", "No WHERE clause: deletes every row of orders."],
+    ["update only customers c set name = 'where'", "No WHERE clause: changes every row of customers."],
+    ["with gone as (delete from a returning id) select * from b where id = 1", "No WHERE clause: deletes every row of a."],
+    ["truncate table a, public.b cascade", "Deletes every row of a and b."],
+    ["drop table if exists a, b, c", "Deletes the tables a, b and c with all rows."],
+    ["drop table a", "Deletes the table a with all rows."],
+    ["drop schema old cascade", "Deletes all tables in old."],
+    ["alter table a drop column if exists b", "Deletes the column b with its values."],
   ])("%s", (query, says) => expect(sayLoss(query)).toBe(says));
 
   it.each(["delete from a where id = 1", "update a set b = 1 where c = 2", "insert into a values (1)", "select 1"])("%s takes nothing away at once", (query) => expect(sayLoss(query)).toBe(""));
@@ -44,15 +44,15 @@ describe("sayLoss", () => {
 
 describe("what is wrong with a text", () => {
   it("names what the portal does not run", () => {
-    expect(notHere("begin")).toContain("Leave out BEGIN and COMMIT");
-    expect(sqlProblem("select 1; copy a from stdin")).toContain("COPY cannot be used here");
+    expect(notHere("begin")).toContain("Remove BEGIN and COMMIT");
+    expect(sqlProblem("select 1; copy a from stdin")).toContain("COPY is not supported here");
     expect(sqlProblem("select 1")).toBe("");
   });
 
   it("limits the number of queries and the size", () => {
-    expect(sqlProblem("select 1;".repeat(51))).toBe("These are 51 queries. At most 50 can run together.");
-    expect(sqlProblem(`select '${"é".repeat(600_000)}'`)).toContain("more than 1 MB");
-    expect(sqlProblem("-- only a remark")).toBe("Write a query.");
+    expect(sqlProblem("select 1;".repeat(51))).toBe("The text contains 51 queries. The maximum is 50.");
+    expect(sqlProblem(`select '${"é".repeat(600_000)}'`)).toContain("larger than 1 MB");
+    expect(sqlProblem("-- only a remark")).toBe("Enter a query.");
   });
 });
 

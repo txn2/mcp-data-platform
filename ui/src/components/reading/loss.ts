@@ -19,8 +19,8 @@ export function sayLoss(used: UseList | undefined, noun: string): string {
   const away = counted(used, { collection: SHOWS.collection!, ...READS });
   const total = empty.reduce((n, e) => n + e.n, 0);
   return [
-    total > 0 && `${said(empty)} ${total === 1 ? "shows" : "show"} this ${noun} and will have an empty space there.`,
-    away.length > 0 && `It ${total > 0 ? "also " : ""}disappears from ${said(away)}.`,
-    used.hidden > 0 && `${plural(used.hidden, "more item", "more items")} that you cannot open also ${used.hidden === 1 ? "uses" : "use"} it.`,
+    total > 0 && `${said(empty)} ${total === 1 ? "shows" : "show"} this ${noun} and will have a gap in its place.`,
+    away.length > 0 && `It ${total > 0 ? "also " : ""}will be removed from ${said(away)}.`,
+    used.hidden > 0 && `${plural(used.hidden, "more item", "more items")} you do not have access to also ${used.hidden === 1 ? "uses" : "use"} it.`,
   ].filter(Boolean).join(" ");
 }

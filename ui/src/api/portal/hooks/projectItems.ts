@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { UndoTicket } from "@/api/changes";
 import type { FilterValue, ServerList } from "@/api/list";
@@ -54,13 +54,14 @@ function itemsQuery({ q, kinds, below }: ItemsAsked, page: number): string {
   return s.toString();
 }
 
-export const useProjectItems = (id: string, asked: ItemsAsked) =>
+export const useProjectItems = (id: string, asked: ItemsAsked, enabled = true) =>
   useInfiniteQuery({
     queryKey: [...itemsKey(id), asked],
     queryFn: ({ pageParam }) => apiFetch<ItemsPage>(`${projectPath(id)}/items/list?${itemsQuery(asked, pageParam)}`),
     initialPageParam: 1,
     getNextPageParam: (last, pages) => (asked.kinds.length && pages.length * PAGE < last.total ? pages.length + 1 : undefined),
     placeholderData: (was) => was,
+    enabled,
   });
 
 /** How many things of these kinds the reader cannot open. */
@@ -125,7 +126,9 @@ export interface ToAdd {
   here: { kind: ProjectKind; id: string }[];
 }
 
-export const useToAdd = (id: string) => useQuery({ queryKey: [...PROJECTS, id, "to-add"], queryFn: () => apiFetch<ToAdd>(`${projectPath(id)}/items/to-add`) });
+export const toAddQuery = (id: string) => queryOptions({ queryKey: [...PROJECTS, id, "to-add"], queryFn: () => apiFetch<ToAdd>(`${projectPath(id)}/items/to-add`) });
+
+export const useToAdd = (id: string) => useQuery(toAddQuery(id));
 
 /** One thing that could be added. */
 export interface Candidate {
@@ -137,6 +140,7 @@ export interface Candidate {
 
 interface Found {
   items: Candidate[];
+  /** How many there are, or one more than `items` where they are not counted. */
   all: number;
 }
 
@@ -144,11 +148,11 @@ type Find = (q: string, signal: AbortSignal | undefined, project: string) => Pro
 
 const EACH = 8;
 
-/** Searches a kind with the list its own page shows. */
+/** Searches a kind with the list its own page shows. `path` may hold a question of its own. */
 function fromList<R>(path: string, kind: ProjectKind, read: (r: R) => Omit<Candidate, "kind">, fetcher: typeof apiFetch = apiFetch, rows: "items" | "secrets" = "items"): Find {
   return async (q, signal) => {
     const s = new URLSearchParams({ per_page: String(EACH), ...(q && { q }) });
-    const page = await fetcher<Record<string, R[]> & Pick<ServerList<R>, "total">>(`${path}?${s}`, { signal });
+    const page = await fetcher<Record<string, R[]> & Pick<ServerList<R>, "total">>(`${path}${path.includes("?") ? "&" : "?"}${s}`, { signal });
     return { items: (page[rows] ?? []).map((r) => ({ kind, ...read(r) })), all: page.total };
   };
 }
@@ -175,7 +179,7 @@ const FIND: Record<ProjectKind, Find> = {
   asset: fromList<Named>("/assets/list", "asset", (r) => ({ id: r.id, name: r.name, detail: r.description || r.owner_email })),
   collection: fromList<Named>("/collections/list", "collection", (r) => ({ id: r.id, name: r.name, detail: r.description || r.owner_email })),
   knowledge_page: fromList<{ id: string; title: string; summary?: string }>("/knowledge-pages/list", "knowledge_page", (r) => ({ id: r.id, name: r.title, detail: r.summary })),
-  resource: fromList<Named & { filename: string; library_name?: string; path?: string }>("/resources/list", "resource", (r) => ({ id: r.id, name: r.name || r.filename, detail: [r.library_name, r.path].filter(Boolean).join(", ") })),
+  resource: fromList<Named & { filename: string; library_name?: string; path?: string }>("/resources/list?only=rows", "resource", (r) => ({ id: r.id, name: r.name || r.filename, detail: [r.library_name, r.path].filter(Boolean).join(", ") })),
   resource_folder: async (q, signal, project) => {
     const { items, total } = await apiFetch<{ items: ProjectItem[]; total: number }>(`${projectPath(project)}/items/folders?${new URLSearchParams({ q })}`, { signal });
     return { items: items.slice(0, EACH).map((f) => ({ kind: "resource_folder", id: f.id, name: f.name, detail: String(f.facts.path ?? "") })), all: total };
@@ -190,13 +194,56 @@ const FIND: Record<ProjectKind, Find> = {
 /** Only an administrator adds these. */
 const ADMIN_ONLY: ProjectKind[] = ["webhook_source", "secret"];
 
-/** Everything the reader could add that has these words. A kind that does not answer is named, and the others are still offered. */
-export async function findToAdd(project: string, q: string, { admin, only }: { admin: boolean; only?: ProjectKind[] }, signal?: AbortSignal): Promise<{ found: Map<ProjectKind, Found>; failed: ProjectKind[] }> {
+/** What was found so far. */
+export interface FoundToAdd {
+  /** The kinds in the order they are shown, which only grows at its end. */
+  found: Map<ProjectKind, Found>;
+  /** The kinds that have not answered yet, and those that could not. */
+  waiting: ProjectKind[];
+  failed: ProjectKind[];
+}
+
+/** Answers that come this close to each other are shown together, in the order of the kinds. */
+const TOGETHER = 80;
+
+interface ToFind {
+  admin: boolean;
+  only?: ProjectKind[];
+  signal?: AbortSignal;
+  /** Told what there is each time more kinds have answered. */
+  onFound?: (now: FoundToAdd) => void;
+}
+
+/**
+ * Everything the reader could add that has these words. Each kind is shown as
+ * it answers, after the ones that are there, so that nothing on the page moves.
+ * A kind that is slow or fails keeps no other waiting.
+ */
+export async function findToAdd(project: string, q: string, { admin, only, signal, onFound }: ToFind): Promise<FoundToAdd> {
   const kinds = (Object.keys(FIND) as ProjectKind[]).filter((k) => (only ? only.includes(k) : admin || !ADMIN_ONLY.includes(k)));
-  const answers = await Promise.allSettled(kinds.map((k) => FIND[k](q.trim(), signal, project)));
-  const found = new Map<ProjectKind, Found>();
-  const failed: ProjectKind[] = [];
-  answers.forEach((a, i) => (a.status === "fulfilled" ? found.set(kinds[i]!, a.value) : failed.push(kinds[i]!)));
-  if (found.size === 0) throw new Error("Nothing could be read");
-  return { found, failed };
+  const now: FoundToAdd = { found: new Map(), waiting: kinds, failed: [] };
+  const answered = new Map<ProjectKind, Found | null>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const take = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    for (const kind of kinds) {
+      const answer = answered.get(kind);
+      if (answer) now.found.set(kind, answer);
+      if (answer === null) now.failed.push(kind);
+    }
+    now.waiting = now.waiting.filter((k) => !answered.has(k));
+    answered.clear();
+  };
+  const show = () => {
+    take();
+    if (now.waiting.length && !signal?.aborted) onFound?.({ found: new Map(now.found), waiting: now.waiting, failed: [...now.failed] });
+  };
+  await Promise.all(kinds.map(async (kind) => {
+    answered.set(kind, await FIND[kind](q.trim(), signal, project).catch(() => null));
+    timer ??= setTimeout(show, TOGETHER);
+  }));
+  take();
+  if (now.found.size === 0) throw new Error("The items could not be loaded");
+  return now;
 }

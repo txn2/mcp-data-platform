@@ -583,7 +583,7 @@ func TestIssue2559_EveryRouteIsRefusedWithoutTheAreaAndForSomeoneNotGivenAccess(
 		res, text, err := connectAs(t, keyDirector2559).callRaw("manage_site", map[string]any{
 			"command": "promote", "site": s.name, "from": "dev", "to": "prod",
 		})
-		if err != nil || !res.IsError || !strings.Contains(text, "no such site") {
+		if err != nil || !res.IsError || !strings.Contains(text, "no such site, or it is not shared with you") {
 			t.Errorf("%s: manage_site promote: %v %s", what, err, text)
 		}
 	}
@@ -707,7 +707,7 @@ func TestIssue2559_AnEmailTheProviderHasNotVerifiedMatchesNoGrant(t *testing.T) 
 	cookie := viewer2559(t, s, emailUnverified, passUnverified)
 	r := onHost(t, s.host(), http.MethodGet, "/", withCookie2559(cookie), "")
 	refusedNoContent2559(t, r, http.StatusForbidden, "an unverified email")
-	if !strings.Contains(r.body, "has not confirmed") {
+	if !strings.Contains(r.body, "has not verified this address") {
 		t.Errorf("the page does not say why: %s", r.body)
 	}
 }

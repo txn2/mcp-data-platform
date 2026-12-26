@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -77,12 +79,14 @@ type ManagedResourceConfig struct {
 	// audit is disabled, which silences the events without affecting reads.
 	// Listing is not recorded: only content served counts as a read (#1014).
 	ReadRecorder resource.ReadRecorder
+	// HiddenURI is a registered resource no list shows: what the platform adds
+	// for a moment to have the SDK notify its sessions.
+	HiddenURI string
 }
 
 // MCPManagedResourceMiddleware intercepts resources/list and resources/read
-// to inject managed (database-backed) resources alongside the SDK's static
-// resources. It filters the list by the caller's visible scopes derived from
-// PlatformContext.
+// to add managed (database-backed) resources to the SDK's static ones, those in
+// the caller's visible scopes derived from PlatformContext.
 func MCPManagedResourceMiddleware(cfg ManagedResourceConfig) mcp.Middleware {
 	slog.Debug("MCPManagedResourceMiddleware: registered",
 		"store_nil", cfg.Store == nil,
@@ -104,45 +108,92 @@ func MCPManagedResourceMiddleware(cfg ManagedResourceConfig) mcp.Middleware {
 	}
 }
 
-// handleManagedList filters the SDK's resource list by the caller's visible
-// scopes. Managed resources are registered with the SDK via AddResource for
-// discoverability, but the SDK returns ALL resources to every client. This
-// middleware removes resources the caller shouldn't see based on their auth.
+// managedCursor begins the cursor of a page that continues within the managed
+// resources; the id of the last one given follows. The SDK's own cursors are
+// base64, which has no colon.
+const managedCursor = "managed:"
+
+// handleManagedList answers the SDK's own resources, page by page, and after
+// the last of them the managed resources in the caller's scopes, read from the
+// store. The store is the only place they are listed from: it is the same for
+// every replica, and a cursor names the last resource given rather than a place
+// in the memory of the replica that gave it, so any of them continues a list
+// (#3615).
 //
-// Logging philosophy: at DEBUG we emit one line per resources/list call when
-// filtering actually happens (with the user/persona that authorized the
-// filter and the in/out counts). Per-resource enumeration and no-op early
-// returns are intentionally silent: the resource list itself is the audit
-// surface for "what was visible", not infra logs.
+// What cannot be read is an error and not a shorter list, which a client would
+// keep as the whole one.
 func handleManagedList(ctx context.Context, next mcp.MethodHandler, method string, req mcp.Request, cfg ManagedResourceConfig) (mcp.Result, error) {
-	result, err := next(ctx, method, req)
-	if err != nil {
-		return result, err
+	after, within := strings.CutPrefix(listCursor(req), managedCursor)
+	result := &mcp.ListResourcesResult{Resources: []*mcp.Resource{}}
+	if !within {
+		static, err := next(ctx, method, req)
+		if err != nil {
+			return static, err
+		}
+		page, ok := static.(*mcp.ListResourcesResult)
+		if !ok {
+			return static, nil
+		}
+		page.Resources = slices.DeleteFunc(page.Resources, func(r *mcp.Resource) bool { return r.URI == cfg.HiddenURI })
+		if page.NextCursor != "" {
+			return page, nil
+		}
+		result, after = page, ""
 	}
-
-	listResult, ok := result.(*mcp.ListResourcesResult)
-	if !ok || cfg.Store == nil {
+	if cfg.Store == nil {
 		return result, nil
 	}
 
-	prefix := managedURIPrefix(cfg)
-	if !containsManagedResources(listResult.Resources, prefix) {
-		return result, nil
-	}
-
-	pc, visibleURIs, why := resolveVisibleManagedURIsWithPC(ctx, req, cfg)
+	pc, why := getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
 	if refused := unchecked(why); refused != nil {
 		return nil, refused
 	}
-	before := len(listResult.Resources)
-	listResult.Resources = filterResources(listResult.Resources, prefix, visibleURIs)
-	slog.DebugContext(ctx, "managed resources list: filtered",
-		"in", before,
-		"out", len(listResult.Resources),
-		logKeyUserID, userIDForLog(pc),
-		"persona", personaForLog(pc),
-	)
-	return listResult, nil
+	if pc == nil {
+		return result, nil
+	}
+	managed, left, err := cfg.Store.List(ctx, resource.Filter{
+		Scopes: scopesFromPlatformContext(pc, cfg), ByID: true, AfterID: after, Limit: resource.MaxListLimit,
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "managed resources list: reading the records failed",
+			logKeyError, logsan.SanitizeForLog(err.Error()), logKeyUserID, userIDForLog(pc), "persona", personaForLog(pc))
+		return nil, errors.New("the resources could not be listed; try again")
+	}
+	result.Resources = append(result.Resources, listedResources(ctx, managed)...)
+	if left > len(managed) && len(managed) > 0 {
+		result.NextCursor = managedCursor + managed[len(managed)-1].ID
+	}
+	return result, nil
+}
+
+// listCursor is where a resources/list request asks to continue, "" at its
+// start.
+func listCursor(req mcp.Request) string {
+	if req == nil {
+		return ""
+	}
+	params, ok := req.GetParams().(*mcp.ListResourcesParams)
+	if !ok || params == nil {
+		return ""
+	}
+	return params.Cursor
+}
+
+// listedResources is managed resources as the protocol lists them. An address
+// can carry a name an outside sender chose (a mailbox attachment), and clients
+// that parse addresses drop the whole list for one that is none, so such a
+// resource is left out (#3119). It is still read at its address.
+func listedResources(ctx context.Context, managed []resource.Resource) []*mcp.Resource {
+	out := make([]*mcp.Resource, 0, len(managed))
+	for i := range managed {
+		r := &managed[i]
+		if _, err := url.Parse(r.URI); err != nil {
+			slog.DebugContext(ctx, "managed resources list: leaving out an address that does not parse", "id", r.ID)
+			continue
+		}
+		out = append(out, &mcp.Resource{URI: r.URI, Name: r.DisplayName, Description: r.Description, MIMEType: r.MIMEType})
+	}
+	return out
 }
 
 // userIDForLog returns a stable user attribution for the filter log line.
@@ -172,56 +223,6 @@ func managedURIPrefix(cfg ManagedResourceConfig) string {
 		scheme = resource.DefaultURIScheme
 	}
 	return scheme + "://"
-}
-
-// containsManagedResources checks if any resource in the list has the managed prefix.
-func containsManagedResources(resources []*mcp.Resource, prefix string) bool {
-	for _, r := range resources {
-		if strings.HasPrefix(r.URI, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// resolveVisibleManagedURIsWithPC returns the set of managed resource URIs
-// visible to the authenticated caller, along with the PlatformContext that
-// authorized the filter so callers can include user/persona attribution in
-// their log lines. With no caller both are nil, and why says the reason.
-func resolveVisibleManagedURIsWithPC(ctx context.Context, req mcp.Request, cfg ManagedResourceConfig) (pc *PlatformContext, visible map[string]bool, why error) {
-	pc, why = getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
-	if pc == nil {
-		return nil, nil, why
-	}
-	scopes := scopesFromPlatformContext(pc, cfg)
-	managed, _, err := cfg.Store.List(ctx, resource.Filter{Scopes: scopes, Limit: 1000})
-	if err != nil {
-		slog.WarnContext(ctx, "managed resources: scope filter failed, removing all managed",
-			logKeyError, err,
-			logKeyUserID, pc.UserID,
-			"persona", pc.PersonaName,
-		)
-		return pc, nil, nil
-	}
-	visible = make(map[string]bool, len(managed))
-	for i := range managed {
-		visible[managed[i].URI] = true
-	}
-	return pc, visible, nil
-}
-
-// filterResources keeps static resources and only visible managed resources.
-// If visibleURIs is nil, all managed resources are removed.
-func filterResources(resources []*mcp.Resource, prefix string, visibleURIs map[string]bool) []*mcp.Resource {
-	filtered := make([]*mcp.Resource, 0, len(resources))
-	for _, r := range resources {
-		if !strings.HasPrefix(r.URI, prefix) {
-			filtered = append(filtered, r) // static — always keep
-		} else if visibleURIs != nil && visibleURIs[r.URI] {
-			filtered = append(filtered, r) // managed — keep if visible
-		}
-	}
-	return filtered
 }
 
 // handleManagedRead answers a read of a managed resource's address, and falls

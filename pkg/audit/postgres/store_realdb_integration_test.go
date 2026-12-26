@@ -77,6 +77,7 @@ func TestAuditStore_RealDB_KeepsHowABackgroundCallEnded(t *testing.T) {
 			handed := audit.NewEvent("api_export").WithResult(true, "", 23)
 			ended := *handed
 			ended.Success, ended.ErrorMessage, ended.DurationMS = false, "the upstream closed the connection", 90000
+			ended.WorkEnded = true
 			for _, i := range order {
 				require.NoError(t, store.Log(ctx, []audit.Event{*handed, ended}[i]))
 			}

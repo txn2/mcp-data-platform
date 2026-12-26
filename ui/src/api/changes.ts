@@ -54,7 +54,7 @@ export interface UndoTicket {
 
 export interface Undone {
   status: string;
-  /** How many were not put back. */
+  /** How many were not restored. */
   not_restored?: number;
   /** Those can be taken back by the same ticket until its time is over. */
   again?: boolean;
@@ -65,7 +65,7 @@ export const undoChange = (ticket: UndoTicket) => portalFetch<Undone>(`/undo/${e
 /** Says what was done, with Undo beside it where it can be taken back. `after` reads again what the change was about, `left` says how many Undo did not change. */
 export function toastWithUndo(text: string, undo: (() => Promise<unknown>) | undefined, after: () => void, done = "Undone", left = notPutBack): void {
   const run = undo && (() => {
-    undo().then((answer) => toast(sayUndone(answer as Partial<Undone> | undefined, done, left, run)), (e: Error) => toast({ text: `It could not be undone: ${e.message}`, undo: mayLater(e) ? run : undefined })).finally(after);
+    undo().then((answer) => toast(sayUndone(answer as Partial<Undone> | undefined, done, left, run)), (e: Error) => toast({ text: `The change could not be undone: ${e.message}`, undo: mayLater(e) ? run : undefined })).finally(after);
   });
   toast({ text, undo: run });
 }
@@ -73,7 +73,7 @@ export function toastWithUndo(text: string, undo: (() => Promise<unknown>) | und
 /** Whoever may not do it any more can still press Undo once they may again: the ticket stays good. */
 const mayLater = (e: Error) => (e as { status?: number }).status === 403;
 
-const notPutBack = (n: number) => `${sayCount(n)} ${n === 1 ? "was" : "were"} not put back`;
+const notPutBack = (n: number) => `${sayCount(n)} ${n === 1 ? "was" : "were"} not restored`;
 
 /** Whether everything was put back, and Undo once more where the rest may work now. */
 function sayUndone(answer: Partial<Undone> | undefined, done: string, left: (n: number) => string, again?: () => void): ToastMessage {

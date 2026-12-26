@@ -1256,7 +1256,7 @@ func message(err error) string {
 		return refused.Msg
 	}
 	if errors.Is(err, site.ErrNotFound) {
-		return "no such site, or one of which you can open nothing: manage_site get names the owner of a site, who can share it with you"
+		return "no such site, or it is not shared with you: manage_site get names the owner of a site, who can share it with you"
 	}
 	return err.Error()
 }

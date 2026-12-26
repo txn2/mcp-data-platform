@@ -15,21 +15,21 @@ describe("what Add to project changes", () => {
     expect(sayChanges([])).toBe("Add");
     expect(sayChanges([on("a")])).toBe("Add");
     expect(sayChanges([on("a"), on("b")])).toBe("Add to 2 projects");
-    expect(sayChanges([off("a")])).toBe("Take out of 1 project");
-    expect(sayChanges([on("a"), off("b"), off("c")])).toBe("Add to 1, take out of 2");
+    expect(sayChanges([off("a")])).toBe("Remove from 1 project");
+    expect(sayChanges([on("a"), off("b"), off("c")])).toBe("Add to 1, remove from 2");
   });
 
   it("names the one project it changed", () => {
     const name = (id: string) => id.toUpperCase();
     expect(sayChanged([on("a")], name)).toBe("Added to A");
-    expect(sayChanged([on("a"), on("b"), off("c")], name)).toBe("Added to 2 projects, taken out of C");
-    expect(sayChanged([off("a"), off("b")], name)).toBe("Taken out of 2 projects");
+    expect(sayChanged([on("a"), on("b"), off("c")], name)).toBe("Added to 2 projects, removed from C");
+    expect(sayChanged([off("a"), off("b")], name)).toBe("Removed from 2 projects");
   });
 
   it("adds to 20 at a time", () => {
     const some = (n: number) => Array.from({ length: n }, (_x, i) => on(`${i}`));
     expect(tooManyProjects([...some(20), off("x")])).toBe("");
-    expect(tooManyProjects(some(23))).toBe("You can add to 20 projects at a time. Clear 3 to go on.");
+    expect(tooManyProjects(some(23))).toBe("You can add to 20 projects at a time. Clear 3 to continue.");
   });
 });
 

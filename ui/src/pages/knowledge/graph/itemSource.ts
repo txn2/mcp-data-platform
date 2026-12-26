@@ -1,6 +1,7 @@
 import { apiFetch } from "@/api/portal/client";
 import type { PickItem, PickSource } from "@/lib/picker";
 import { KINDS, OTHER } from "../parts/refKinds";
+import type { Network } from "./network";
 
 export interface FoundItem {
   ref: string;
@@ -20,8 +21,21 @@ export function itemSource(reasonOf: (reference: string) => string | undefined =
   };
   return {
     word: ["item", "items"],
-    placeholder: "A page, a table, an asset…",
-    hint: "Type a part of its name.",
+    placeholder: "Page, table or asset",
+    hint: "Enter part of the name.",
     search: async (text, signal) => (text.trim() ? { items: (await apiFetch<{ items: FoundItem[] }>(path(text.trim(), kind), { signal })).items.map(itemOf) } : { items: [] }),
+  };
+}
+
+/** The items of the network that is loaded, the most linked first, so that an answer never waits. */
+export function networkSource({ items, byLinks }: Network, not = ""): PickSource {
+  return {
+    word: ["item", "items"],
+    placeholder: "Search by name",
+    items: byLinks.map((i): PickItem => {
+      const { ref, kind, name } = items[i]!;
+      const { one, icon } = KINDS[kind] ?? OTHER;
+      return { id: ref, name, detail: one, icon, reason: ref === not ? "Already selected" : undefined };
+    }),
   };
 }

@@ -47,7 +47,7 @@ export function MessageSheet({ item, id, answer, onAgain: retry, onSend, onNavig
           </div>
           <Happened item={item} answer={answer} onSend={() => onSend(item)} onNavigate={onNavigate} />
           <About item={item} mostTries={answer.most_tries} onNavigate={onNavigate} />
-          <p className="text-muted-foreground">{byEmail(item) ? "The text of a message is not shown here: it was written to one person." : "The text of a message is not shown here."}</p>
+          <p className="text-muted-foreground">{byEmail(item) ? "The message text is not shown because it is a direct message." : "The message text is not shown."}</p>
         </>
       )}
     </ListSheet>
@@ -61,8 +61,8 @@ function Happened(props: Part) {
   if (item.status === "failed") return <Failed {...props} />;
   if (item.status === "pending") return <Waiting item={item} mail={answer.mail_server} mostTries={answer.most_tries} />;
   if (item.status === "sending") return <p>{STATUS.sending.help}.</p>;
-  if (!byEmail(item)) return <p>The channel’s service took it.</p>;
-  return <p>The mail server took it. The platform does not see whether it reached the mailbox. If it did not, ask the person to look in the spam folder, then ask your email administrator.</p>;
+  if (!byEmail(item)) return <p>The channel accepted the message.</p>;
+  return <p>The mail server accepted the email. The platform cannot check whether it reached the mailbox. If it did not arrive, ask the person to check the spam folder, then contact your email administrator.</p>;
 }
 
 /** What the mail server or the service said, for whoever repairs it. */
@@ -71,10 +71,10 @@ function Said({ error }: { error: string }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide what was kept of the error" : "What was kept of the error"}</Button>
-        <Button type="button" variant="link" className="px-0" onClick={() => copyText(error, "The reason")}><ClipboardCopy aria-hidden />Copy the reason</Button>
+        <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide error details" : "Show error details"}</Button>
+        <Button type="button" variant="link" className="px-0" onClick={() => copyText(error, "The reason")}><ClipboardCopy aria-hidden />Copy reason</Button>
       </div>
-      {open && <TextBox label="What was kept of the error"><span className="font-mono text-code">{error}</span></TextBox>}
+      {open && <TextBox label="Show error details"><span className="font-mono text-code">{error}</span></TextBox>}
     </>
   );
 }
@@ -87,13 +87,13 @@ function Failed({ item, answer, onSend, onNavigate }: Part) {
   return (
     <div className="grid gap-3">
       <Note tone="error" title={`${item.reason_name || "The reason was not recorded"}.`}>{reason?.help}</Note>
-      {item.why_not && <p>It cannot be sent again: {item.why_not}</p>}
+      {item.why_not && <p>This message cannot be sent again: {item.why_not}</p>}
       <div className="flex flex-wrap gap-2">
         {item.can_resend && <Button type="button" onClick={onSend}><Send aria-hidden />Send again…</Button>}
         {help && <Button type="button" variant="outline" onClick={() => onNavigate(help.path)}>{help.label}</Button>}
       </div>
       {item.error && <Said error={item.error} />}
-      {byEmail(item) && <p className="text-muted-foreground">{item.has_account ? "The person has it in their Inbox, whatever happened to the email." : "This address has no account here, so the message is only in the email."}</p>}
+      {byEmail(item) && <p className="text-muted-foreground">{item.has_account ? "The message is also in the Inbox of the person." : "This address has no account, so the message was sent only by email."}</p>}
     </div>
   );
 }
@@ -102,10 +102,10 @@ function Waiting({ item, mail, mostTries }: { item: Delivery; mail: Mail; mostTr
   const left = mostTries - item.tries;
   return (
     <div className="grid gap-2">
-      {byEmail(item) && mail !== "ready" && <p>It waits because no mail server is in use. After 7 days it is not sent any more.</p>}
-      {item.reason_name && <p>The last try failed: {item.reason_name}. There {left === 1 ? "is 1 try" : `are ${formatCount(left)} tries`} left.</p>}
-      {item.digest && <p>This person gets this kind of email once a day.</p>}
-      {!item.reason_name && !item.digest && mail === "ready" && <p>It is sent at its time.</p>}
+      {byEmail(item) && mail !== "ready" && <p>The email is waiting because no mail server is configured. It is discarded after 7 days.</p>}
+      {item.reason_name && <p>The last attempt failed: {item.reason_name}. There {left === 1 ? "is 1 attempt" : `are ${formatCount(left)} attempts`} left.</p>}
+      {item.digest && <p>This person receives this type of email once a day.</p>}
+      {!item.reason_name && !item.digest && mail === "ready" && <p>The message is sent at the scheduled time.</p>}
       {item.error && <Said error={item.error} />}
     </div>
   );
@@ -114,9 +114,9 @@ function Waiting({ item, mail, mostTries }: { item: Delivery; mail: Mail; mostTr
 const MISSING = "deleted" as const;
 
 function Subject({ about, onNavigate }: { about: NonNullable<DeliveryPage["about"]>; onNavigate: Go }) {
-  if (about.gone) return about.name ? <ItemLink name={about.name} href="" state={MISSING} /> : <span className="text-muted-foreground">Something that was deleted since</span>;
+  if (about.gone) return about.name ? <ItemLink name={about.name} href="" state={MISSING} /> : <span className="text-muted-foreground">An item that was deleted</span>;
   const path = aboutPath(about);
-  const name = about.name || "Open it";
+  const name = about.name || "Open item";
   return path ? <ItemLink name={name} href={inBase(path)} onOpen={() => onNavigate(path)} /> : <bdi>{name}</bdi>;
 }
 
@@ -132,7 +132,7 @@ function Times({ item }: { item: Delivery }) {
   return (
     <>
       <Fact label="Created"><When at={item.created_at} /></Fact>
-      {item.next_at && <Fact label={item.digest ? "Goes out" : "Next try"}><When at={item.next_at} /></Fact>}
+      {item.next_at && <Fact label={item.digest ? "Scheduled for" : "Next attempt"}><When at={item.next_at} /></Fact>}
       {item.resent_at && <Fact label="Sent again"><When at={item.resent_at} /></Fact>}
       {item.sent_at && <Fact label="Sent"><When at={item.sent_at} /></Fact>}
     </>
@@ -146,15 +146,15 @@ function About({ item, mostTries, onNavigate }: { item: DeliveryPage; mostTries:
       {to && <Fact label="To"><Person email={to} linked={item.has_account} onNavigate={onNavigate} /></Fact>}
       {other && other !== to && <Fact label="Email address"><bdi>{other}</bdi></Fact>}
       {channel && <Fact label="Channel"><bdi>{channel}</bdi></Fact>}
-      <Fact label="Kind">{item.kind_name}</Fact>
+      <Fact label="Type">{item.kind_name}</Fact>
       {from && <Fact label="From"><Person email={from} linked={false} onNavigate={onNavigate} /></Fact>}
-      {about && <Fact label="About"><Subject about={about} onNavigate={onNavigate} /></Fact>}
+      {about && <Fact label="Related item"><Subject about={about} onNavigate={onNavigate} /></Fact>}
       <Times item={item} />
-      <Fact label="Tries">{formatCount(item.tries)} of {formatCount(mostTries)}</Fact>
+      <Fact label="Attempts">{formatCount(item.tries)} of {formatCount(mostTries)}</Fact>
       {repeats !== undefined && repeats > 0 && (
         <Fact label="Repeats">
-          {plural(repeats, "repeat was", "repeats were")} left out before this one
-          <p className="text-xs text-muted-foreground">A channel posts the same alert once in the time that it sets. After that the next one is posted and says how many were left out.</p>
+          {plural(repeats, "repeat was", "repeats were")} not sent before this one
+          <p className="text-xs text-muted-foreground">A channel does not post the same alert again within a set period. The next message includes the number of repeats that were not sent.</p>
         </Fact>
       )}
     </Facts>

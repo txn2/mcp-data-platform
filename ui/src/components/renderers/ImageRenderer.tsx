@@ -19,13 +19,13 @@ interface ImageRendererProps {
 export function ImageRenderer({ contentUrl, fileName, sizeBytes }: ImageRendererProps) {
   const [size, setSize] = useState<Size | null>(null);
   const [failed, setFailed] = useState(false);
-  const name = fileName || "Picture";
+  const name = fileName || "Image";
   const download = <DownloadLink url={contentUrl} name={fileName} short />;
 
   if (failed) {
     return (
       <ViewerFrame name={name} download={download}>
-        <ViewerSays error title="This picture could not be shown">The file may be damaged, no longer there, or not really a picture.</ViewerSays>
+        <ViewerSays error title="This image could not be displayed">The file may be damaged, deleted or not an image.</ViewerSays>
       </ViewerFrame>
     );
   }

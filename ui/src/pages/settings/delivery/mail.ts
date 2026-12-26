@@ -11,9 +11,9 @@ import { some } from "../section/say";
 export type Protection = "starttls" | "implicit" | "none";
 
 export const PROTECTION = [
-  { value: "starttls", label: "Protected after connecting", help: "STARTTLS. Usually port 587." },
-  { value: "implicit", label: "Protected from the start", help: "TLS. Usually port 465." },
-  { value: "none", label: "Not protected", help: "The password and every message can be read on the way. Usually port 25." },
+  { value: "starttls", label: "STARTTLS", help: "Most providers use STARTTLS. Usually port 587." },
+  { value: "implicit", label: "TLS", help: "Encrypted from the start of the connection. Usually port 465." },
+  { value: "none", label: "None", help: "Not encrypted. The password and all messages can be read in transit. Usually port 25." },
 ] as const satisfies readonly { value: Protection; label: string; help: string }[];
 
 export const PORTS: Record<Protection, number> = { starttls: 587, implicit: 465, none: 25 };
@@ -58,12 +58,12 @@ export interface MailFacts {
   password_changed_by?: string;
 }
 
-export const WAITS = "Emails wait for 7 days, and are dropped after that.";
+export const WAITS = "Waiting emails are deleted after 7 days.";
 
 function risksOf(was: MailForm, now: MailForm): Risk[] {
-  if (!now.enabled) return was.enabled ? [{ title: "Turn off email?", text: `Nobody gets invitations, alerts or reports by email until it is on again. ${WAITS}`, act: "Turn it off" }] : [];
+  if (!now.enabled) return was.enabled ? [{ title: "Turn off email?", text: `Invitations, alerts and reports are not sent by email until you turn this on again. ${WAITS}`, act: "Turn off" }] : [];
   if (now.tls_mode !== "none" || was.tls_mode === "none") return [];
-  return [{ title: "Send without protection?", text: "Anyone between this platform and the mail server can read the password and every message.", act: "Save it anyway" }];
+  return [{ title: "Send without encryption?", text: "Anyone between this platform and the mail server can read the password and every message.", act: "Save anyway" }];
 }
 
 const isProtection = (v: string | undefined): v is Protection => PROTECTION.some((p) => p.value === v);
@@ -74,9 +74,9 @@ export const MAIL_PLAN: SectionPlan<MailSettings, MailForm, MailFacts> = {
   fields: [
     { id: "enabled", label: "Send email", noUsual: true },
     { id: "host", label: "Server", noUsual: true },
-    { id: "tls_mode", label: "Connection", say: (v: Protection) => PROTECTION.find((p) => p.value === v)!.label },
+    { id: "tls_mode", label: "Encryption", say: (v: Protection) => PROTECTION.find((p) => p.value === v)!.label },
     { id: "port", label: "Port", say: (n: number | null) => (n === null ? "empty" : String(n)) },
-    { id: "username", label: "Sign-in name", noUsual: true },
+    { id: "username", label: "Username", noUsual: true },
     { id: "password", label: "Password", secret: true },
     { id: "from", label: "Sender address", noUsual: true },
     { id: "from_name", label: "Sender name", noUsual: true },
@@ -107,18 +107,18 @@ export function readHost(text: string): { host: string; port?: number } {
   return host ? { host, port: Number(port) } : { host: bare };
 }
 
-export const hostProblem = (v: string) => (/^[a-z0-9.-]+$/i.test(v.trim()) ? "" : "Server can have only letters, numbers, dots and dashes, such as mail.example.com.");
+export const hostProblem = (v: string) => (/^[a-z0-9.-]+$/i.test(v.trim()) ? "" : "Use only letters, numbers, dots and hyphens, such as mail.example.com.");
 
-export const portProblem = (port: number, mode: Protection) => (port === PORTS.implicit && mode !== "implicit" ? "Port 465 works only with “Protected from the start”. Choose that connection, or use port 587." : "");
+export const portProblem = (port: number, mode: Protection) => (port === PORTS.implicit && mode !== "implicit" ? "Port 465 requires TLS. Set Encryption to TLS, or use port 587." : "");
 
 const WHAT_TO_DO: Record<MailFailure, string> = {
-  unreachable: "Check the server and the port, and that this platform can reach them.",
-  sign_in: "Check the sign-in name, and type the password again.",
-  sender: "Use an address that belongs to this sign-in, or allow this one on the mail server.",
-  recipient: "Check the address, or try somebody else.",
-  encryption: "Choose the other protected connection, with its usual port.",
-  too_long: "Try again. If it takes too long again, ask whoever runs the mail server.",
-  other: "Ask whoever runs the mail server. What it answered is in the log of this platform.",
+  unreachable: "Check the server and port, and that this platform can reach them.",
+  sign_in: "Check the username, and enter the password again.",
+  sender: "Use an address that belongs to this account, or allow this address on the mail server.",
+  recipient: "Check the address, or try another recipient.",
+  encryption: "Choose the other type of encryption, with its usual port.",
+  too_long: "Try again. If it still takes too long, contact the administrator of the mail server.",
+  other: "Contact the administrator of the mail server. The server’s response is in the platform log.",
 };
 
 export const whatToDo = (kind: string | undefined): string => WHAT_TO_DO[kind as MailFailure] ?? WHAT_TO_DO.other;
@@ -129,4 +129,4 @@ export function sayMailFailure(err: Error): { why: string; act: string } {
   return { why: err.message, act: kind === undefined ? "" : whatToDo(kind) };
 }
 
-export const sayInARow = (n: number) => (n === 1 ? "The last email was not sent" : `The last ${plural(n, "email")} were not sent`);
+export const sayInARow = (n: number) => (n === 1 ? "The last email could not be sent" : `The last ${plural(n, "email")} could not be sent`);

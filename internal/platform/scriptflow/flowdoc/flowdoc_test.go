@@ -50,3 +50,24 @@ def empty(): pass
 	assert.Equal(t, "", got["empty"])
 	assert.Equal(t, "", Caption(&syntax.DefStmt{Name: &syntax.Ident{Name: "x"}}, 120))
 }
+
+func TestMessage(t *testing.T) {
+	for src, want := range map[string]string{
+		`"No rows"`:                       "No rows",
+		`"No rows in " + table`:           "No rows in …",
+		`("Got %d of %s" % (n, t))`:       "Got … of …",
+		`"Got {} of {name}".format(n, t)`: "Got … of …",
+		`"two\n  lines"`:                  "two lines",
+		`reason`:                          "",
+		`a + b`:                           "",
+		`1`:                               "",
+	} {
+		e, err := new(syntax.FileOptions).ParseExpr("t.star", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Message(e); got != want {
+			t.Errorf("%s reads %q, want %q", src, got, want)
+		}
+	}
+}

@@ -45,7 +45,7 @@ export function documentSeesDark(frame: Frame): Promise<boolean> {
 }
 
 /** Chooses how the portal looks, in the account menu. */
-export async function chooseLook(page: Page, look: "Light" | "Dark" | "As on this device"): Promise<void> {
+export async function chooseLook(page: Page, look: "Light" | "Dark" | "System"): Promise<void> {
   await page.getByRole("button", { name: /^Your account/ }).click();
   await page.getByRole("menuitemradio", { name: look }).click();
 }

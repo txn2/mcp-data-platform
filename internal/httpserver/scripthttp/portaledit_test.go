@@ -219,7 +219,7 @@ func TestPortalSetSource_RefusesSourceThatDoesNotParse(t *testing.T) {
 		`{"source":"def broken(:\n"}`)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "does not parse")
+	assert.Contains(t, rec.Body.String(), "syntax error and was not saved")
 	assert.Nil(t, store.updated)
 }
 

@@ -15,7 +15,7 @@ test("a bar shows a share only when something is counted", async ({ page }) => {
   await expect(specimen(page, "Running").getByText(/1 min 1\d s so far/)).toBeVisible();
   const not = specimen(page, "Longer than usual, not counted, and stopping is refused");
   await expect(not.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow", /.*/);
-  await expect(not).toContainText("This takes longer than usual.");
+  await expect(not).toContainText("This is taking longer than usual.");
 });
 
 test("stopping says first what is kept, and then what came of it", async ({ page }) => {
@@ -23,7 +23,7 @@ test("stopping says first what is kept, and then what came of it", async ({ page
   await live(page).getByRole("button", { name: "Stop" }).click();
   const question = page.getByRole("dialog", { name: "Stop releasing?" });
   await expect(question).toContainText("Visitors keep seeing version 14.");
-  await expect(question.getByRole("button", { name: "Let it go on" })).toBeFocused();
+  await expect(question.getByRole("button", { name: "Continue" })).toBeFocused();
   await question.getByRole("button", { name: "Stop releasing" }).click();
   await expect(live(page).getByRole("heading", { name: "You stopped it" })).toBeFocused();
 });
@@ -39,7 +39,7 @@ test("when it ends the cursor goes to the result, and the question goes away", a
 
 test("somebody busy elsewhere keeps the cursor when it ends", async ({ page }) => {
   await live(page).getByRole("button", { name: "Release to staging" }).click();
-  const other = specimen(page, "Failed").getByRole("button", { name: "Open the page" });
+  const other = specimen(page, "Failed").getByRole("button", { name: "Open page" });
   await other.focus();
   await expect(live(page).getByRole("heading", { name: "Version 15 is on staging" })).toBeVisible({ timeout: 12_000 });
   await expect(other).toBeFocused();
@@ -54,7 +54,7 @@ test("one that could not be stopped says it still runs", async ({ page }) => {
 });
 
 test("problems beyond four are one press away", async ({ page }) => {
-  const job = specimen(page, "Done, with problems");
+  const job = specimen(page, "Completed with problems");
   await expect(job.getByRole("listitem")).toHaveCount(4);
   await job.getByRole("button", { name: "Show all 46" }).click();
   await expect(job.getByRole("listitem")).toHaveCount(46);
@@ -84,7 +84,7 @@ test("over a sheet the message is inside it, and can be pressed", async ({ page 
   const sheet = page.getByRole("dialog", { name: "Edit details" });
   await sheet.getByRole("button", { name: "Copy link" }).click();
   await expect(sheet.locator("[data-slot=toast]")).toContainText("Link copied");
-  await sheet.getByRole("button", { name: "Close this message" }).click();
+  await sheet.getByRole("button", { name: "Close message" }).click();
   await expect(sheet.locator("[data-slot=toast]")).toHaveCount(0);
   await expect(sheet).toBeVisible();
 });

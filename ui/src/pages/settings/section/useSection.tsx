@@ -17,7 +17,7 @@ const NO_CHANGES: Change[] = [];
 export function useSaidName(email: string | undefined): string {
   const name = useName(email);
   const me = useAuthStore((s) => s.user?.email);
-  if (!email) return "somebody else";
+  if (!email) return "someone else";
   return me?.toLowerCase() === email.toLowerCase() ? "you" : (name ?? email);
 }
 
@@ -110,7 +110,7 @@ function useSave<S extends object, T extends object, F>(plan: SectionPlan<S, T, 
       const met = meet(fields, base, mine, read(now.settings));
       if (!met.agrees || !again) {
         put(now);
-        throw new ChangedMeanwhile(null, since.by ?? "somebody else");
+        throw new ChangedMeanwhile(null, since.by ?? "someone else");
       }
       // What they changed is not what the reader is changing.
       return send(now, goOn(fields, base, mine, met.theirs), met.theirs, false);
@@ -216,7 +216,7 @@ export function useSection<S extends object, T extends object, F = object>(plan:
     onDiscard: discardOf(plan.fields, typing),
     risks: typed && was ? plan.risks?.(was, typed.form, facts) : undefined,
     still: stillOf(view),
-    note: meeting.same ? <><b>{them} made the same change.</b> There is nothing left to save.</> : undefined,
+    note: meeting.same ? <><b>{them} made the same change.</b> There is nothing to save.</> : undefined,
     clash: clashOf(them, meeting, typed, was),
     load: loadOf(query.isError, view),
     onAgain,

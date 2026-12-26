@@ -103,7 +103,7 @@ function ItemMenu({ item, moves, sections, fullOf, onWhere, onTakeOut, whole }: 
           ? [{ id: "where", label: "Move to another section…", icon: ArrowRight, onSelect: () => onWhere(id) }]
           : columnActions(sections.map((s) => ({ ...s, lock: fullOf(s.id) })), item.in, move),
         stepActions(moves.items, id, move),
-        [{ id: "out", label: `Take out of ${whole}`, icon: X, onSelect: () => onTakeOut(id) }],
+        [{ id: "out", label: `Remove from ${whole}`, icon: X, onSelect: () => onTakeOut(id) }],
       ]}
     />
   );
@@ -171,13 +171,13 @@ function HeadActions({ section: { id, title }, order, onAdd, addWord = "Add", fu
     <div className="flex shrink-0 items-center gap-1">
       <Button type="button" variant="ghost" data-focus={`add-${id}`} aria-label={`${addWord} to ${title}`} reason={full} onClick={onAdd}><Plus aria-hidden />{addWord}</Button>
       <ActionMenu
-        label={`More for the section ${title}`}
+        label={`More actions for section ${title}`}
         groups={[
-          onEdit ? [{ id: "edit", label: "Change name or description…", icon: Pencil, onSelect: onEdit }] : [],
+          onEdit ? [{ id: "edit", label: "Edit name and description…", icon: Pencil, onSelect: onEdit }] : [],
           stepActions(order.items, id, (to) => void order.move(id, to, `fold-${id}`), ["up", "down"]),
-          onAddBelow ? [{ id: "below", label: "Add a section below", icon: Plus, reason: noMore, onSelect: onAddBelow }] : [],
+          onAddBelow ? [{ id: "below", label: "Add section below", icon: Plus, reason: noMore, onSelect: onAddBelow }] : [],
         ]}
-        destructive={[{ id: "remove", label: onEdit ? "Remove the section…" : "Remove the section", icon: Trash2, onSelect: onRemove }]}
+        destructive={[{ id: "remove", label: onEdit ? "Remove section…" : "Remove section", icon: Trash2, onSelect: onRemove }]}
       />
     </div>
   );
@@ -213,8 +213,8 @@ function Head(props: HeadProps) {
 }
 
 const whatGoes = (count: number, whole: string) => {
-  if (count === 0) return "It is empty.";
-  return count === 1 ? `Its 1 item leaves ${whole}. It still exists.` : `Its ${count} items leave ${whole}. They still exist.`;
+  if (count === 0) return "The section is empty.";
+  return count === 1 ? `Its item is also removed from ${whole}. The item itself is not deleted.` : `Its ${count} items are also removed from ${whole}. The items themselves are not deleted.`;
 };
 
 /** The order of the sections themselves: the same moves, in one column. */
@@ -223,7 +223,7 @@ function useSectionOrder(box: React.RefObject<HTMLElement | null>, sections: Sec
     box,
     items: sections.map((s) => ({ id: s.id, in: "" })),
     nameOf: (id) => sections.find((s) => s.id === id)?.title ?? "",
-    words: { at: (items, id) => `section ${countAt(items, id)}`, moved: "Now", is: "is", back: () => "It went back." },
+    words: { at: (items, id) => `section ${countAt(items, id)}`, moved: "Now", is: "is now", back: () => "The move was undone." },
     notify,
     onMove: changes?.onMoveSection,
   });
@@ -235,8 +235,8 @@ type Asked = { kind: "add" } | { kind: "edit" | "remove"; section: SectionInfo }
 function limitsOf(most: SectionChanges["most"], items: SectionItem[], sections: number) {
   if (!most) return { fullOf: () => undefined, noMore: undefined };
   return {
-    fullOf: (section: string) => (inside(items, section).length >= most.items ? `It is full: ${sayCount(most.items)} is the most.` : undefined),
-    noMore: sections >= most.sections ? `There can be ${sayCount(most.sections)} sections.` : undefined,
+    fullOf: (section: string) => (inside(items, section).length >= most.items ? `The limit of ${sayCount(most.items)} items is reached.` : undefined),
+    noMore: sections >= most.sections ? `The limit is ${sayCount(most.sections)} sections.` : undefined,
   };
 }
 
@@ -247,7 +247,7 @@ function Whole({ heading, sections, most, folded, onFolded }: { heading: string;
   return (
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-base font-semibold">{heading} {sections.length > 0 && <span className="font-normal text-muted-foreground">{count}</span>}</h2>
-      {sections.length > 1 && <Button type="button" variant="ghost" onClick={() => onFolded(all ? [] : sections.map((s) => s.id))}>{all ? "Open all" : "Close all"}</Button>}
+      {sections.length > 1 && <Button type="button" variant="ghost" onClick={() => onFolded(all ? [] : sections.map((s) => s.id))}>{all ? "Expand all" : "Collapse all"}</Button>}
     </div>
   );
 }
@@ -299,10 +299,10 @@ export function Sections({ sections: given, items, onOpen, notify = byToast, cha
     try {
       const undo = await changes!.onTakeOut(id);
       moves.focus(...(next ? [`open-${next.id}`] : []), `fold-${section}`);
-      moves.say(`${title} is no longer in ${whole}`);
-      notify(`${quoted(title)} is no longer in ${whole}. It still exists.`, undo ?? undefined);
+      moves.say(`${title} removed from ${whole}`);
+      notify(`${quoted(title)} removed from ${whole}. The item itself is not deleted.`, undo ?? undefined);
     } catch (e) {
-      moves.refuse(id, { text: `It stayed. ${e instanceof Error ? e.message : "It could not be taken out."}`, again: () => void takeOut(id) });
+      moves.refuse(id, { text: `The item could not be removed. ${e instanceof Error ? e.message : "Try again."}`, again: () => void takeOut(id) });
       moves.focus(`open-${id}`);
     } finally {
       setLeaving((all) => all.filter((x) => x !== id));
@@ -347,7 +347,7 @@ export function Sections({ sections: given, items, onOpen, notify = byToast, cha
           </Section>
         );
       })}
-      {changes && <div><Button type="button" variant="outline" data-focus="add-section" reason={noMore} onClick={() => add()}><Plus aria-hidden />Add a section</Button></div>}
+      {changes && <div><Button type="button" variant="outline" data-focus="add-section" reason={noMore} onClick={() => add()}><Plus aria-hidden />Add section</Button></div>}
       {asked?.kind === "where" && <MoveTo item={asked.item} sections={sections} fullOf={fullOf} countOf={countOf} onClose={() => setAsked(null)} onMove={(to) => { setAsked(null); void moves.move(asked.item.id, { in: to }, `open-${asked.item.id}`); }} />}
       {changes && <Questions asked={asked} onClose={() => setAsked(null)} changes={changes} whole={whole} countOf={countOf} onRemove={remove} notify={notify} />}
     </div>
@@ -372,9 +372,9 @@ function Questions({ asked, onClose, changes, whole, countOf, onRemove, notify }
         onOpenChange={(open) => !open && onClose()}
         destructive
         name={section.title}
-        title={`Remove the section ${nameInTitle(section.title, "section")}?`}
+        title={`Remove section ${nameInTitle(section.title, "section")}?`}
         description={whatGoes(countOf(section.id), whole)}
-        confirmLabel="Remove the section"
+        confirmLabel="Remove section"
         onConfirm={() => onRemove(section)}
       />
     );
@@ -387,7 +387,7 @@ function Questions({ asked, onClose, changes, whole, countOf, onRemove, notify }
       onClose={onClose}
       onSave={async (text) => {
         await changes.onSaveSection!(text, section?.id);
-        notify(section ? "Section changed" : "Section added");
+        notify(section ? "Section updated" : "Section added");
       }}
     />
   );
@@ -395,14 +395,14 @@ function Questions({ asked, onClose, changes, whole, countOf, onRemove, notify }
 
 function Items({ section, items, shown, addWord = "Add", ...shared }: Shared & { addWord?: string; section: SectionInfo; items: SectionItem[]; shown: ReturnType<typeof useShown> }) {
   const { limit, more } = shown(section.id, items, shared.moves.last);
-  const hint = shared.phone ? ` Press ${addWord}.` : ` Press ${addWord}, or drop something here.`;
+  const hint = shared.phone ? ` Select ${addWord}.` : ` Select ${addWord}, or drag an item here.`;
   return (
     <>
       {section.body}
       {!section.body && section.description && <p className="text-muted-foreground wrap-anywhere">{section.description}</p>}
       {items.length > 0
         ? <ul>{items.slice(0, limit).map((item) => <Item key={item.id} item={item} {...shared} />)}</ul>
-        : <p className="px-1 py-2.5 text-muted-foreground">Nothing here yet.{shared.canMove && hint}</p>}
+        : <p className="px-1 py-2.5 text-muted-foreground">No items yet.{shared.canMove && hint}</p>}
       {more}
     </>
   );
@@ -449,7 +449,7 @@ function MoveTo({ item, sections, fullOf, countOf, onMove, onClose }: {
   onClose: () => void;
 }) {
   const [to, setTo] = React.useState<string | null>(null);
-  const items = sections.map((s) => ({ id: s.id, name: s.title, detail: plural(countOf(s.id), "item"), reason: s.id === item.in ? "It is here" : fullOf(s.id) }));
+  const items = sections.map((s) => ({ id: s.id, name: s.title, detail: plural(countOf(s.id), "item"), reason: s.id === item.in ? "Current section" : fullOf(s.id) }));
   return (
     <Sheet
       open
@@ -461,7 +461,7 @@ function MoveTo({ item, sections, fullOf, countOf, onMove, onClose }: {
       onSubmit={() => to && onMove(to)}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Move</Button></>}
     >
-      <PickOneField label="Section" required missing="Choose a section." source={{ word: ["section", "sections"], placeholder: "Search sections", items }} value={to} onChange={setTo} />
+      <PickOneField label="Section" required missing="Select a section." source={{ word: ["section", "sections"], placeholder: "Search sections", items }} value={to} onChange={setTo} />
     </Sheet>
   );
 }

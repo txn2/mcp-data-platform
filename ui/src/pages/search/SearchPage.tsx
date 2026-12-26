@@ -64,20 +64,20 @@ function Results({ words, onNavigate }: { words: string; onNavigate: (path: stri
   const kinds = <Kinds found={all.data} chosen={kind} onChoose={choose} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
-      <aside aria-label="Kinds" className="max-lg:hidden">{kinds}</aside>
+      <aside aria-label="Types" className="max-lg:hidden">{kinds}</aside>
       <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3.5">
         <div>
-          <h1 className="line-clamp-3 text-xl font-semibold wrap-anywhere">{words ? `“${words}”` : terms.length > 1 ? "Everything with these attributes" : "Everything with this attribute"}</h1>
+          <h1 className="line-clamp-3 text-xl font-semibold wrap-anywhere">{words ? `“${words}”` : terms.length > 1 ? "All items with these attributes" : "All items with this attribute"}</h1>
           <p role="status" className="text-muted-foreground">{summary(shown.isPending, shown.data, kind)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="lg:hidden" aria-haspopup="dialog" onClick={() => setChoosing(true)}><Layers aria-hidden />{kind ? kindOf(kind).many : "Every kind"}<ChevronDown aria-hidden /></Button>
+          <Button type="button" variant="outline" className="lg:hidden" aria-haspopup="dialog" onClick={() => setChoosing(true)}><Layers aria-hidden />{kind ? kindOf(kind).many : "All types"}<ChevronDown aria-hidden /></Button>
           <AttributeFilter terms={terms} onChange={setTerms} />
           <AttributeChips terms={terms} onChange={setTerms} />
         </div>
         <Body found={shown.data} pending={shown.isPending} error={shown.error} words={words} filters={terms.length} kind={kind} onKind={setKind} onUnfilter={() => setTerms([])} onRetry={() => void shown.refetch()} onNavigate={onNavigate} />
       </div>
-      <Sheet kind="small" open={choosing} onClose={() => setChoosing(false)} title="Kinds" startAt="title">{kinds}</Sheet>
+      <Sheet kind="small" open={choosing} onClose={() => setChoosing(false)} title="Types" startAt="title">{kinds}</Sheet>
     </div>
   );
 }
@@ -88,7 +88,7 @@ function NoSearch() {
   return (
     <>
       <h1 className="sr-only">Search</h1>
-      <Say icon={Lock} title="You cannot search inside items">Your persona does not include it. Each section still has its own list, where you can find items by name.</Say>
+      <Say icon={Lock} title="Search is not available">Your permissions do not include search. You can still search by name in each section.</Say>
     </>
   );
 }
@@ -110,14 +110,14 @@ function NothingAsked({ filter }: { filter: React.ReactNode }) {
   return (
     <>
       <h1 className="sr-only">Search</h1>
-      <Say icon={Search} title="What are you looking for?" actions={filter}>
-        Type a name, or a few words about it, in the search box. Two letters are enough. Or look for everything with a certain attribute.
+      <Say icon={Search} title="Search the portal" actions={filter}>
+        Enter a name or a few words in the search box, or select an attribute.
       </Say>
     </>
   );
 }
 
-/** Every kind there is, with how many match. What has none is there, and off. */
+/** All types there is, with how many match. What has none is there, and off. */
 function Kinds({ found, chosen, onChoose }: { found?: SearchResponse; chosen: string; onChoose: (kind: string) => void }) {
   const count = (source: string) => found?.coverage.find((c) => c.source === source);
   const extra = (found?.coverage ?? []).filter((c) => !SEARCH_KINDS.some((k) => k.source === c.source)).map((c) => kindOf(c.source));
@@ -125,7 +125,7 @@ function Kinds({ found, chosen, onChoose }: { found?: SearchResponse; chosen: st
   const groups = [...new Set([...KIND_GROUPS, ...extra.map((k) => k.group)])];
   return (
     <div className="grid content-start gap-2.5">
-      <KindRow icon={Search} label="Everything" on={!chosen} figure={found && figure(matched(found).n, matched(found).more)} onClick={() => onChoose("")} />
+      <KindRow icon={Search} label="All" on={!chosen} figure={found && figure(matched(found).n, matched(found).more)} onClick={() => onChoose("")} />
       {groups.map((g) => (
         <div key={g} role="group" aria-label={g} className="grid gap-px">
           <h2 className="px-1.5 pt-1.5 pb-0.5 text-xs font-semibold text-muted-foreground">{g}</h2>
@@ -190,27 +190,27 @@ function Body(p: BodyProps) {
 
 function Down({ onRetry, onNavigate }: Pick<BodyProps, "onRetry" | "onNavigate">) {
   return (
-    <Say error icon={TriangleAlert} title="Search does not work just now" actions={<><Button onClick={onRetry}>Try again</Button><Button variant="outline" onClick={() => onNavigate("/assets")}>Go to Assets</Button></>}>
-      Nothing is lost. Every section still has its own list, where you can find items by name.
+    <Say error icon={TriangleAlert} title="Search is currently unavailable" actions={<><Button onClick={onRetry}>Try again</Button><Button variant="outline" onClick={() => onNavigate("/assets")}>Go to Assets</Button></>}>
+      You can still search by name in each section.
     </Say>
   );
 }
 
 function noneTitle(words: string, filters: number): string {
-  if (filters === 0) return `Nothing you can open matches “${words}”`;
+  if (filters === 0) return `No results for “${words}”`;
   const all = filters > 1 ? `all ${filters} attributes` : "this attribute";
-  return words ? `Nothing matches “${words}” with ${all}` : `Nothing has ${all}`;
+  return words ? `No results for “${words}” with ${all}` : `No items with ${all}`;
 }
 
 function None({ words, filters, kind, onKind, onUnfilter }: BodyProps) {
   const several = filters > 1;
   const ways = [
-    filters > 0 && <Button key="filter" variant="outline" onClick={onUnfilter}>{several ? "Take them all out" : "Take out the filter"}</Button>,
-    kind && <Button key="kind" variant="outline" onClick={() => onKind("")}>Look in everything</Button>,
+    filters > 0 && <Button key="filter" variant="outline" onClick={onUnfilter}>{several ? "Clear filters" : "Clear filter"}</Button>,
+    kind && <Button key="kind" variant="outline" onClick={() => onKind("")}>Search all types</Button>,
   ].filter(Boolean);
   return (
     <Say icon={Search} title={noneTitle(words, filters)} actions={ways.length > 0 && ways}>
-      {several ? "A result must have every one of them." : filters === 0 && "Try fewer words, or another word for it."}
+      {several ? "Results must have all selected attributes." : filters === 0 && "Try fewer or different words."}
     </Say>
   );
 }
@@ -220,7 +220,7 @@ function Hidden({ found }: { found?: SearchResponse }) {
   const n = hiddenCount(found);
   if (n === 0) return null;
   return (
-    <Note title={<span className="inline-flex items-center gap-1.5"><Lock aria-hidden className="size-4" />{n} more {n === 1 ? "matches, but you cannot open it" : "match, but you cannot open them"}</span>}>
+    <Note title={<span className="inline-flex items-center gap-1.5"><Lock aria-hidden className="size-4" />{n} more {n === 1 ? "matches, but you do not have access to it" : "match, but you do not have access to them"}</span>}>
       {found?.withheld_notice}
     </Note>
   );
@@ -268,7 +268,7 @@ function OneKind({ hits, found, kind, words, onNavigate }: BodyProps & { hits: S
   return (
     <>
       <Card label={kindOf(kind).many}>{hits.map((h) => <Hit key={hitKey(h)} hit={h} words={words} onNavigate={onNavigate} />)}</Card>
-      {more && <p className="text-muted-foreground">The best {hits.length} are shown. Add a word to find the rest.</p>}
+      {more && <p className="text-muted-foreground">The best {hits.length} are shown. Add more words to narrow the results.</p>}
     </>
   );
 }
@@ -283,7 +283,7 @@ function Hit({ hit, words, onNavigate }: { hit: SearchHit; words: string; onNavi
       <kind.icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-medium wrap-anywhere"><Marked text={name} find={words} /></span>
-        <span className="block text-xs text-muted-foreground">{kind.one}{!href && ", which has no page of its own"}</span>
+        <span className="block text-xs text-muted-foreground">{kind.one}{!href && ", which has no page"}</span>
         {more && <span className="line-clamp-2 text-soft-foreground wrap-anywhere"><Marked text={more} find={words} /></span>}
       </span>
     </>
@@ -304,7 +304,7 @@ function Hit({ hit, words, onNavigate }: { hit: SearchHit; words: string; onNavi
           {inside}
         </a>
       ) : <div className={row}>{inside}</div>}
-      <span className="pt-1.5"><ActionMenu label={`More about ${name}`} groups={[actions(hit, href)]} /></span>
+      <span className="pt-1.5"><ActionMenu label={`More actions for ${name}`} groups={[actions(hit, href)]} /></span>
     </li>
   );
 }
@@ -320,9 +320,9 @@ function actions(hit: SearchHit, href: string | undefined): Action[] {
     ...(href
       ? [
           { id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: () => void window.open(inBase(href), "_blank", "noopener") },
-          { id: "link", label: "Copy the link", icon: LinkIcon, onSelect: () => copy(new URL(inBase(href), window.location.origin).href) },
+          { id: "link", label: "Copy link", icon: LinkIcon, onSelect: () => copy(new URL(inBase(href), window.location.origin).href) },
         ]
       : []),
-    ...(reference ? [{ id: "ref", label: "Copy the reference", icon: AtSign, hint: "Paste it into a chat, so the assistant opens exactly this item", onSelect: () => copy(reference) }] : []),
+    ...(reference ? [{ id: "ref", label: "Copy reference", icon: AtSign, hint: "Paste it into a chat to point the assistant to this item", onSelect: () => copy(reference) }] : []),
   ];
 }

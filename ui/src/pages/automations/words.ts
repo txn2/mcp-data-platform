@@ -1,7 +1,7 @@
 import { ArrowRightLeft, CalendarClock, Database, Eye, Globe, Plug, ShieldCheck, TextCursorInput, Webhook, type LucideIcon } from "lucide-react";
 
 import type { WrittenFile } from "@/api/automations/one";
-import type { HandlerType, NamedAutomation, StartedBy } from "@/api/automations/types";
+import type { HandlerType, StartedBy } from "@/api/automations/types";
 import { readCron } from "@/lib/scheduleCron";
 import { homeZone } from "@/lib/fieldTime";
 import { clockOf, cronWords } from "@/lib/scheduleWords";
@@ -11,7 +11,7 @@ import { clockOf, cronWords } from "@/lib/scheduleWords";
 export type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
 /** What people call it. The name in code stands in for one that has no other. */
-export const titleOf = (a: Pick<NamedAutomation, "name" | "display_name">): string => a.display_name || a.name;
+export const titleOf = (a: { name: string; display_name?: string }): string => a.display_name || a.name;
 
 export const quoted = (text: string, most = 60): string => `“${text.length > most ? `${text.slice(0, most - 1)}…` : text}”`;
 
@@ -57,7 +57,7 @@ export const slugOf = (name: string): string =>
   name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 128);
 
 export const OWNERS_ONLY = "Only the owner or an administrator can do this";
-export const DROPPED = "The connection dropped. Try again.";
+export const DROPPED = "The connection was lost. Try again.";
 
 /** Why something did not work, for the end of a sentence that says what. */
 export const whyNot = (error: unknown): string => {

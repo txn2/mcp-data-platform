@@ -58,7 +58,7 @@ type TryAnswer struct {
 	Persona string `json:"persona,omitempty" example:"analyst"`
 	// Rights says with whose rights the call was made, and whether something
 	// it may have started works with those of somebody else.
-	Rights string `json:"rights" example:"The call had the rights of the persona “Analyst”. What belongs to you, your sign-in at a connection among it, was still yours."`
+	Rights string `json:"rights" example:"The call used the permissions of the persona “Analyst”, but your own content and sign-ins."`
 	// Content is what the tool itself answered, Structured the same as values.
 	Content    []Block `json:"content"`
 	Structured any     `json:"structured,omitempty"`
@@ -141,7 +141,7 @@ func (c *Config) who(r *http.Request, t *trial, name string) (ctx context.Contex
 	all := c.Personas()
 	i := slices.IndexFunc(all, func(p *persona.Persona) bool { return p.Name == name })
 	if i < 0 {
-		return nil, http.StatusBadRequest, "There is no persona with this name."
+		return nil, http.StatusBadRequest, "This persona was not found."
 	}
 	t.as = all[i]
 	if why := personarun.Refused(t.tool, t.args); why != "" {
@@ -149,7 +149,7 @@ func (c *Config) who(r *http.Request, t *trial, name string) (ctx context.Contex
 	}
 	ctx, err := c.Callers.As(r, t.as)
 	if err != nil {
-		return nil, http.StatusBadRequest, "It is not known who runs the tool. Sign in again."
+		return nil, http.StatusBadRequest, "Your sign-in could not be verified. Sign in again."
 	}
 	return ctx, 0, ""
 }
@@ -178,19 +178,19 @@ func (t *trial) run(ctx context.Context, session *mcp.ClientSession) TryAnswer {
 		t.refused(res, &out)
 	}
 	if out.Outcome == outcomeHeld && out.Approval == "" {
-		out.Approval = toolrun.AskApproval(ctx, session, t.tool, t.args, "Tried out by an administrator.")
+		out.Approval = toolrun.AskApproval(ctx, session, t.tool, t.args, "Test by an administrator.")
 	}
 	return out
 }
 
 // rights says with whose rights the call is made.
 func (t *trial) rights() string {
-	said := "The call had your own access."
+	said := "The call used your permissions."
 	if t.as != nil {
-		said = "The call had the rights of the persona “" + cmp.Or(t.as.DisplayName, t.as.Name) + "”. What belongs to you, your sign-in at a connection among it, was still yours."
+		said = "The call used the permissions of the persona “" + cmp.Or(t.as.DisplayName, t.as.Name) + "”, but your own content and sign-ins."
 	}
 	if personarun.StartsOthers(t.tool, t.args) {
-		said += " An automation it may have started runs with the rights of its owner."
+		said += " Automations started by this call run with the permissions of their owner."
 	}
 	return said
 }
@@ -270,9 +270,9 @@ func file(r *mcp.ResourceContents) Block {
 }
 
 var addedTitles = map[string]string{
-	"semantic_context": "About the table", "column_context": "What the columns mean", "additional_tables": "About the other tables",
-	"semantic_fallback": "Tables with a similar name", "memory_context": "What people noted",
-	"knowledge_pages": "Knowledge pages about it", "proven_queries": "Queries that worked before",
+	"semantic_context": "About the table", "column_context": "Column descriptions", "additional_tables": "About other tables",
+	"semantic_fallback": "Tables with a similar name", "memory_context": "Notes",
+	"knowledge_pages": "Related Knowledge pages", "proven_queries": "Previous successful queries",
 }
 
 // addedIn is what one block of the platform holds. Notes to an assistant and
@@ -328,7 +328,7 @@ func firstText(res *mcp.CallToolResult) string {
 			return text.Text
 		}
 	}
-	return "The tool reported an error and gave no reason."
+	return "The tool returned an error without details."
 }
 
 // mayNot names the rule of the persona that refused the call.

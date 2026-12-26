@@ -130,7 +130,7 @@ func releaseNote(written, branch string, number int) (string, error) {
 		note = written + "\n\n" + note
 	}
 	if n := utf8.RuneCountInString(note); n > site.MaxNote {
-		return "", refused("The note has %d characters with the name and release of the branch. It can have at most %d.", n, site.MaxNote)
+		return "", refused("The note has %d characters, including the name and release of the branch. The limit is %d.", n, site.MaxNote)
 	}
 	return note, nil
 }

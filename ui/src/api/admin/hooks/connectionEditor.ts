@@ -127,7 +127,7 @@ export interface SaveInput extends Settings {
 export async function readSaved({ kind, name }: Pick<Settings, "kind" | "name">): Promise<{ version: string; description: string; config: Config }> {
   const [one, all] = await Promise.all([
     apiFetch<{ version?: string }>(`${connectionPath(kind, name)}/state`),
-    apiFetch<(Settings & { description?: string })[]>(`${PATH}/effective`),
+    apiFetch<(Omit<Settings, "config"> & { description?: string; config?: Config })[]>(`${PATH}/effective`),
   ]);
   const saved = all.find((c) => c.kind === kind && c.name === name);
   return { version: one.version ?? "", description: saved?.description ?? "", config: saved?.config ?? {} };

@@ -23,16 +23,16 @@ export const STATUS: Record<PostStatus, { word: string; tone: Tone }> = {
 export const STATUSES = Object.keys(STATUS) as PostStatus[];
 
 export const BENEFIT: Record<BenefitKind, string> = {
-  possible: "Something new becomes possible", fewer_steps: "Fewer steps", fewer_calls: "Fewer calls", fewer_tokens: "Fewer tokens",
+  possible: "New capability", fewer_steps: "Fewer steps", fewer_calls: "Fewer calls", fewer_tokens: "Fewer tokens",
 };
-export const sayBenefit = ({ benefit_kind: kind }: Post): string => (kind ? BENEFIT[kind] : "Not said");
+export const sayBenefit = ({ benefit_kind: kind }: Post): string => (kind ? BENEFIT[kind] : "Not specified");
 
 /** "Shipped in v1.196.0" */
 export const sayStatus = ({ status, status_release: release }: Post): string => (status === "done" && release ? `Shipped in ${release}` : STATUS[status].word);
 
 const oneLine = (text = "") => text.replace(/\s+/g, " ").trim();
 /** What a post says first, on one line: what the agent was trying to do, or what it noticed. */
-export const titleOf = (p: Post): string => oneLine(p.kind === "blocked" ? p.trying_to : p.observed) || "Without a text";
+export const titleOf = (p: Post): string => oneLine(p.kind === "blocked" ? p.trying_to : p.observed) || "No text";
 export const secondOf = (p: Post): string => oneLine(p.kind === "blocked" ? p.blocked_by : p.proposal);
 
 /** "Blocked on trino_export", "Improvement to save_asset" */

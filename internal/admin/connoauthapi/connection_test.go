@@ -431,7 +431,7 @@ func TestConnectionOAuthCallback_MissingState(t *testing.T) {
 	h.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	body, _ := io.ReadAll(w.Body)
-	assert.Contains(t, string(body), "This sign-in is not open any more")
+	assert.Contains(t, string(body), "This sign-in is no longer valid")
 }
 
 func TestConnectionOAuthCallback_UpstreamError(t *testing.T) {
@@ -469,7 +469,7 @@ func TestConnectionOAuthCallback_LegacyAPIGatewayURLAliased(t *testing.T) {
 	// Should route into the unified handler (missing-state error
 	// proves the route is bound, not 404).
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "This sign-in is not open any more")
+	assert.Contains(t, w.Body.String(), "This sign-in is no longer valid")
 }
 
 // ────────────────────────────────────────────────────────────────────────

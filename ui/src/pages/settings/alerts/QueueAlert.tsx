@@ -59,7 +59,7 @@ export interface QueueWords {
   page: string;
   open: string;
   switch: string;
-  /** "Requests waiting" */
+  /** "Number of requests waiting" */
   many: string;
   /** The usual age, for the example. */
   days: number;
@@ -71,10 +71,10 @@ export interface QueueWords {
 const sayMany = (n: number | null) => (n === null ? "any number" : `${sayCount(n)} or more`);
 
 function risksOf(stop: string, was: Form, now: Form): Risk[] {
-  if (!now.enabled) return was.enabled ? [{ title: "Stop telling people?", text: stop, act: "Stop telling them" }] : [];
+  if (!now.enabled) return was.enabled ? [{ title: "Turn off reminders?", text: stop, act: "Turn off" }] : [];
   const noLimit = now.pending_threshold === null && now.oldest_pending_days === null;
   const hadLimit = was.pending_threshold !== null || was.oldest_pending_days !== null;
-  return [...nobodyRisk(was, now, stop), ...(noLimit && hadLimit ? [{ title: "Save with no limit?", text: "Both limits are empty, so nobody is ever told.", act: "Save it anyway" }] : [])];
+  return [...nobodyRisk(was, now, stop), ...(noLimit && hadLimit ? [{ title: "Save without a limit?", text: "Both limits are empty, so no reminders are sent.", act: "Save anyway" }] : [])];
 }
 
 export const queuePlan = (w: QueueWords): SectionPlan<Settings, Form, Queue> => ({
@@ -83,8 +83,8 @@ export const queuePlan = (w: QueueWords): SectionPlan<Settings, Form, Queue> => 
   fields: [
     { id: "enabled", label: w.switch },
     { id: "pending_threshold", label: w.many, say: sayMany },
-    { id: "oldest_pending_days", label: "The oldest has waited", say: (n: number | null) => sayTime(n, "any time") },
-    { id: "cooldown_hours", label: "Tell them again after", say: (n: number | null) => sayTime(n) },
+    { id: "oldest_pending_days", label: "Waiting longer than", say: (n: number | null) => sayTime(n, "any time") },
+    { id: "cooldown_hours", label: "Remind again after", say: (n: number | null) => sayTime(n) },
   ],
   read: (s) => ({
     ...toldOf(s),
@@ -100,8 +100,8 @@ export const queuePlan = (w: QueueWords): SectionPlan<Settings, Form, Queue> => 
 /** What is true of the section now that a person should know first. */
 function troubleOf(was: Form | undefined, form: Form | undefined, nobody: boolean, still: boolean): ReactNode {
   if (!was?.enabled || !form?.enabled) return undefined;
-  if (form.pending_threshold === null && form.oldest_pending_days === null) return <><b>It is on, but both limits are empty.</b> So nobody is ever told.</>;
-  return nobody && <><b>It is on, but nobody is told.</b>{!still && " Choose somebody under “Who is told”."}</>;
+  if (form.pending_threshold === null && form.oldest_pending_days === null) return <><b>Reminders are on, but both limits are empty.</b> No reminders are sent.</>;
+  return nobody && <><b>Reminders are on, but there are no recipients.</b>{!still && " Add recipients below."}</>;
 }
 
 export function QueueAlert({ words: w, plan }: { words: QueueWords; plan: SectionPlan<Settings, Form, Queue> }) {
@@ -113,7 +113,7 @@ export function QueueAlert({ words: w, plan }: { words: QueueWords; plan: Sectio
       title={w.title}
       about={w.about}
       actions={<GoTo to={w.page} variant="outline">{w.open}</GoTo>}
-      note={off && <><b>This is turned off.</b> {w.stop}</>}
+      note={off && <><b>Turned off.</b> {w.stop}</>}
       trouble={troubleOf(s.was, s.form, s.nobody, Boolean(s.section.still))}
       side={<><ToldNow {...s.toldNow} off={!s.form?.enabled} /><Waiting facts={s.facts} failed={s.factsFailed} toItem={w.toItem} /></>}
     >
@@ -121,19 +121,19 @@ export function QueueAlert({ words: w, plan }: { words: QueueWords; plan: Sectio
         <>
           <SettingsGroup>
             <Setting {...s.setting("enabled")} wide>
-              <SwitchField {...s.on("enabled")} help="The portal looks once an hour. It tells people when one of the two limits is reached." />
+              <SwitchField {...s.on("enabled")} help="Checked once an hour. A reminder is sent when either limit is reached." />
             </Setting>
           </SettingsGroup>
-          <SettingsGroup title="When to tell them">
+          <SettingsGroup title="When to send reminders">
             <Setting {...s.setting("pending_threshold")} now={sayWaiting(s.facts)}>
-              <NumberField {...s.on("pending_threshold")} min={1} max={1_000_000} unit="or more" empty="Any number" example="20" help="Leave it empty to ignore the number." />
+              <NumberField {...s.on("pending_threshold")} min={1} max={1_000_000} unit="or more" empty="Any number" example="20" help="Leave empty to ignore the number." />
             </Setting>
             <Setting {...s.setting("oldest_pending_days")}>
-              <DurationField {...s.on("oldest_pending_days")} min={DAY} max={3650 * DAY} units={["d"]} empty="Any time" example={`${w.days} days`} help="Leave it empty to ignore the age." />
-              {s.facts?.oldest_at && <span className="text-xs text-muted-foreground">The oldest is from <When at={s.facts.oldest_at} />.</span>}
+              <DurationField {...s.on("oldest_pending_days")} min={DAY} max={3650 * DAY} units={["d"]} empty="Any time" example={`${w.days} days`} help="Leave empty to ignore the waiting time." />
+              {s.facts?.oldest_at && <span className="text-xs text-muted-foreground">Oldest: <When at={s.facts.oldest_at} />.</span>}
             </Setting>
             <Setting {...s.setting("cooldown_hours")}>
-              <DurationField {...s.on("cooldown_hours")} required min={HOUR} max={30 * DAY} units={["h", "d"]} example="1 day" help="If it is still too much then. If it gets better and then worse again, they are told the next time the portal looks." />
+              <DurationField {...s.on("cooldown_hours")} required min={HOUR} max={30 * DAY} units={["h", "d"]} example="1 day" help="Sent again after this time if a limit is still reached. If the number drops and rises again, a reminder is sent at the next check." />
             </Setting>
           </SettingsGroup>
           <WhoIsTold {...s.who()} kind={w.title} />
@@ -145,8 +145,8 @@ export function QueueAlert({ words: w, plan }: { words: QueueWords; plan: Sectio
 
 const sayWaiting = (q: Queue | undefined) => {
   if (!q) return undefined;
-  if (q.waiting === 0) return "None waits now.";
-  return `${sayCount(q.waiting)} ${q.waiting === 1 ? "waits" : "wait"} now.`;
+  if (q.waiting === 0) return "None are waiting now.";
+  return `${sayCount(q.waiting)} waiting now.`;
 };
 
 const FIRST = 3;
@@ -154,7 +154,7 @@ const FIRST = 3;
 /** Who or what asked, and when. */
 function From({ item }: { item: WaitingItem }) {
   if (item.from) return <>From {item.from}, <When at={item.at} /></>;
-  if (item.by) return <>Asked by <Named email={item.by} />, <When at={item.at} /></>;
+  if (item.by) return <>Requested by <Named email={item.by} />, <When at={item.at} /></>;
   return <When at={item.at} />;
 }
 
@@ -163,8 +163,8 @@ function Waiting({ facts, failed, toItem }: { facts?: Queue; failed: boolean; to
   const first = (facts?.first ?? []).slice(0, FIRST);
   return (
     <Beside title="Waiting now" failed={failed}>
-      {waiting === 0 && <p>Nothing.</p>}
-      <Lines label="What waits longest" lines={first.map((i) => ({ id: i.id, title: <Opens to={toItem(i.id)}>{i.name}</Opens>, text: <From item={i} /> }))} />
+      {waiting === 0 && <p>None.</p>}
+      <Lines label="Waiting longest" lines={first.map((i) => ({ id: i.id, title: <Opens to={toItem(i.id)}>{i.name}</Opens>, text: <From item={i} /> }))} />
       {waiting > first.length && first.length > 0 && <p className="text-xs text-muted-foreground">{first.length === 1 ? "The oldest" : `The ${first.length} oldest`} of {sayCount(waiting)}.</p>}
     </Beside>
   );

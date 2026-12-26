@@ -13,13 +13,13 @@ export const TYPES: { value: AttributeType; label: string; help: string }[] = [
   { value: "number", label: "Number", help: "Such as 12.5." },
   { value: "money", label: "Money", help: "An amount with its currency." },
   { value: "yes_no", label: "Yes or no", help: "People choose Yes or No." },
-  { value: "date", label: "Date", help: "A day." },
-  { value: "choice", label: "Choice", help: "People choose from a list that you make." },
-  { value: "email", label: "Email", help: "An address, checked for its form." },
-  { value: "phone", label: "Phone", help: "With the country code." },
-  { value: "link", label: "Link", help: "The address of a page." },
-  { value: "person", label: "Person", help: "Somebody who has an account here." },
-  { value: "connection", label: "Connection", help: "One of the connections that the person can use." },
+  { value: "date", label: "Date", help: "A calendar date." },
+  { value: "choice", label: "Choice", help: "People choose from a list of options." },
+  { value: "email", label: "Email", help: "An email address." },
+  { value: "phone", label: "Phone", help: "A phone number with the country code." },
+  { value: "link", label: "Link", help: "A web address." },
+  { value: "person", label: "Person", help: "Someone with an account in this portal." },
+  { value: "connection", label: "Connection", help: "A connection the person can use." },
 ];
 
 export const typeOf = (type: AttributeType) => TYPES.find((t) => t.value === type)!;
@@ -27,8 +27,8 @@ export const typeOf = (type: AttributeType) => TYPES.find((t) => t.value === typ
 export const CURRENCIES = ["USD US dollar", "EUR Euro", "GBP British pound", "CAD Canadian dollar", "MXN Mexican peso", "AUD Australian dollar", "NZD New Zealand dollar", "CHF Swiss franc", "JPY Japanese yen", "CNY Chinese yuan", "SEK Swedish krona", "NOK Norwegian krone", "DKK Danish krone", "PLN Polish zloty", "CZK Czech koruna", "INR Indian rupee", "SGD Singapore dollar", "KRW South Korean won", "BRL Brazilian real", "ZAR South African rand"].map((c) => ({ id: c.slice(0, 3), name: c }));
 
 export const VISIBILITY = [
-  { value: "readers", label: "Everyone who can see the work" },
-  { value: "managers", label: "Only the people who manage it", help: "On a project: its Leads and administrators." },
+  { value: "readers", label: "Everyone who can see the item" },
+  { value: "managers", label: "Only people who manage it", help: "On a project: its Leads and administrators." },
 ] as const;
 
 /** Kinds whose plain noun says too little beside others. */
@@ -44,11 +44,11 @@ export function held(n: number, kinds: AttributeKind[]): string {
   return plural(n, only?.noun ?? "item", only?.nouns ?? "items");
 }
 
-/** What carries a group: "On every project, and on sites that add it". */
+/** What carries a group: "Every project, and on sites that add it". */
 export function sayWhere(g: Pick<CatalogGroup, "kinds" | "on_every_project">): string {
   const others = g.kinds.filter((k) => k !== "project").map(manyOf);
-  if (g.on_every_project) return `On every project${others.length ? `, and on ${listed(others)} that add it` : ""}`;
-  return `On ${listed(g.kinds.map(manyOf))} that add it`;
+  if (g.on_every_project) return `Every project${others.length ? `, and ${listed(others)} that add it` : ""}`;
+  return `Can be added to ${listed(g.kinds.map(manyOf))}`;
 }
 
 const FEW = 6;
@@ -86,11 +86,11 @@ export function sayDelete(g: CatalogGroup): { can: boolean; title: string; text:
   const names = (all: AttributeDefinition[], most: number) => (all.length > most ? `${all.slice(0, most).map((a) => `“${a.label}”`).join(", ")} and ${all.length - most} more` : listed(all.map((a) => `“${a.label}”`)));
   if (filled.length) {
     const most = Math.max(...filled.map((a) => a.uses!));
-    const text = `${names(filled, 3)} ${filled.length === 1 ? "is" : "are"} filled in on ${held(most, g.kinds)}${filled.length > 1 ? " or fewer" : ""}. A group can be deleted when it is on nothing, and nothing has its details. To stop its use, retire its attributes.`;
+    const text = `${names(filled, 3)} ${filled.length === 1 ? "is" : "are"} filled in on ${held(most, g.kinds)}${filled.length > 1 ? " or fewer" : ""}. Only an unused group can be deleted. To stop its use, retire its attributes.`;
     return { can: false, title: `${g.label} is in use`, text };
   }
-  if (usesOf(g)) return { can: false, title: `${g.label} is in use`, text: `It is on ${held(usesOf(g), g.kinds)}, although nothing is filled in. Remove it there first.` };
+  if (usesOf(g)) return { can: false, title: `${g.label} is in use`, text: `It was added to ${held(usesOf(g), g.kinds)}, although it has no values. Remove it there first.` };
   const one = g.attributes.length === 1;
-  const goes = g.attributes.length ? `Its ${one ? "attribute" : `${g.attributes.length} attributes`}, ${names(g.attributes, 4)}, ${one ? "is" : "are"} deleted too. Nothing has ${one ? "it" : "them"} filled in.` : "It has no attributes.";
+  const goes = g.attributes.length ? `Its ${one ? "attribute" : `${g.attributes.length} attributes`}, ${names(g.attributes, 4)}, ${one ? "is" : "are"} also deleted. ${one ? "It has" : "They have"} no values.` : "It has no attributes.";
   return { can: true, title: `Delete ${g.label}?`, text: `${goes} This cannot be undone.` };
 }

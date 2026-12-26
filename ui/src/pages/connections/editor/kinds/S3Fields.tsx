@@ -25,21 +25,21 @@ function Where() {
     set(where === "amazon" ? { endpoint: undefined, region: undefined, use_path_style: undefined } : { region: undefined, use_path_style: true });
   };
   return (
-    <Group title="Where it is">
+    <Group title="Storage service">
       <RadioField
-        label="The files are at" value={amazon ? "amazon" : "other"} onChange={choose}
-        options={[{ value: "amazon", label: "Amazon S3" }, { value: "other", label: "Another store that works like Amazon S3", help: "You need its address." }]}
+        label="Provider" value={amazon ? "amazon" : "other"} onChange={choose}
+        options={[{ value: "amazon", label: "Amazon S3" }, { value: "other", label: "Other S3-compatible service", help: "Requires the endpoint URL." }]}
       />
       {amazon ? (
         <PickOneField
-          label="Region" required={!("profile" in config)} missing="Choose the region of the buckets." help="It stands beside the name of a bucket at Amazon." value={region || null} onChange={(v) => set({ region: v })} known={region ? [REGIONS.find((r) => r.id === region) ?? { id: region, name: region }] : []}
-          source={{ word: ["region", "regions"], placeholder: "Search, for example Frankfurt", items: REGIONS, accept: typedRegion, hint: "Or type one, such as us-east-1" }}
+          label="Region" required={!("profile" in config)} missing="Choose the region of the buckets." help="Shown next to the bucket name in the AWS console." value={region || null} onChange={(v) => set({ region: v })} known={region ? [REGIONS.find((r) => r.id === region) ?? { id: region, name: region }] : []}
+          source={{ word: ["region", "regions"], placeholder: "Search, for example Frankfurt", items: REGIONS, accept: typedRegion, hint: "Or enter one, such as us-east-1" }}
         />
       ) : (
         <>
-          <TextOf k="endpoint" label="Address" required max={300} missing="Type the address of the store, such as https://files.example.com." help="Without the name of a bucket." check={wrongStore} />
-          {mayNameBucket(textOf(config, "endpoint")) && <Note>If the last part of this address is the name of a bucket, take it out. The buckets are found by themselves.</Note>}
-          <TextOf k="region" label="Region" max={60} help="Most of these stores take any value. If empty, us-east-1." />
+          <TextOf k="endpoint" label="URL" required max={300} missing="Enter the URL of the service, such as https://files.example.com." help="Without the bucket name." check={wrongStore} />
+          {mayNameBucket(textOf(config, "endpoint")) && <Note>If the last part of this URL is a bucket name, remove it. Buckets are found automatically.</Note>}
+          <TextOf k="region" label="Region" max={60} help="Most S3-compatible services accept any value. Default: us-east-1." />
         </>
       )}
     </Group>
@@ -56,14 +56,14 @@ function Keys() {
     const was = Object.fromEntries(KEYS.map((k) => [k, config[k]]));
     set(Object.fromEntries(KEYS.map((k) => [k, undefined])));
     setOut(out + 1);
-    toast({ text: "Both keys are taken out. They are gone after you save.", undo: () => set(was) });
+    toast({ text: "Both keys were removed. They are deleted when you save.", undo: () => set(was) });
   };
   return (
     <Group title="Sign-in">
-      <TextOf k="access_key_id" label="Access key ID" max={200} code required={key} missing="Enter the access key ID that belongs to the secret key, or take both keys out." help="Leave both keys empty if the server of the portal has access already." />
+      <TextOf k="access_key_id" label="Access key ID" max={200} code required={key} missing="Enter the access key ID for this secret key, or remove both keys." help="Leave both keys empty if the server of the portal already has access." />
       <SecretOf key={out} k="secret_access_key" label="Secret access key" required={id} missing="Enter both keys, or leave both empty." />
-      {"session_token" in config && <SecretOf k="session_token" label="Session token" help="It belongs to keys that work for a short time." out="Take the session token out" />}
-      {(id || key) && <Button type="button" variant="link" className="justify-self-start px-0" onClick={takeOut}>Take both keys out</Button>}
+      {"session_token" in config && <SecretOf k="session_token" label="Session token" help="Required only for temporary keys." out="Remove session token" />}
+      {(id || key) && <Button type="button" variant="link" className="justify-self-start px-0" onClick={takeOut}>Remove both keys</Button>}
     </Group>
   );
 }
@@ -73,20 +73,20 @@ const SHOWN = 8;
 /** Which buckets the start of the name leaves, from the last check. */
 function Buckets({ start }: { start: string }) {
   const { names } = useEditor();
-  if (names?.error) return <Note tone="warn">The buckets could not be read, so it is not known which ones start this way.</Note>;
-  if (!names) return <p className="text-xs text-muted-foreground">Press “Check”, and the buckets are listed here.</p>;
+  if (names?.error) return <Note tone="warn">The buckets could not be loaded, so matching buckets cannot be shown.</Note>;
+  if (!names) return <p className="text-xs text-muted-foreground">Select “Test connection” to list the buckets here.</p>;
   return <Fitting start={start} all={names.buckets ?? []} />;
 }
 
 function sayFitting(start: string, fit: number, all: number): string {
-  if (start) return `${plural(fit, "bucket")} of ${sayCount(all)} can be used`;
-  return all === 1 ? "1 bucket can be used" : `All ${sayCount(all)} buckets can be used`;
+  if (start) return `${plural(fit, "bucket")} of ${sayCount(all)} available`;
+  return all === 1 ? "1 bucket available" : `All ${sayCount(all)} buckets available`;
 }
 
 function Fitting({ start, all }: { start: string; all: string[] }) {
-  if (all.length === 0) return <p>There is no bucket yet that these keys can see.</p>;
+  if (all.length === 0) return <p>No buckets are available with these keys.</p>;
   const fit = all.filter((b) => b.startsWith(start));
-  if (fit.length === 0) return <Note tone="warn" title={`No bucket starts with “${start}”.`}>The connection could be saved, but it would show nothing.</Note>;
+  if (fit.length === 0) return <Note tone="warn" title={`No bucket starts with “${start}”.`}>You can save the connection, but it would show no files.</Note>;
   return (
     <div role="status">
       <p className="font-semibold">{sayFitting(start, fit.length, all.length)}</p>
@@ -106,15 +106,15 @@ export function S3Fields() {
     <>
       <Where />
       <Keys />
-      <Group title="What is allowed">
-        <TextOf k="bucket_prefix" label="Only buckets that start with" max={63} code help="Leave empty for all buckets. Others are not listed, and cannot be opened." check={wrongPrefix} />
+      <Group title="Permissions">
+        <TextOf k="bucket_prefix" label="Bucket prefix" max={63} code help="Only buckets whose names start with this text are available. Leave empty for all buckets." check={wrongPrefix} />
         {wrongPrefix(start) === "" && <Buckets start={start} />}
-        <YesOf k="read_only" label="Only reading" help="Files can be read. Adding, changing and deleting them is refused, for everybody." />
+        <YesOf k="read_only" label="Read-only" help="Files cannot be added, changed or deleted by anyone." />
         <FormFold label="More settings">
-          <YesOf k="use_path_style" label="The name of the bucket is part of the path" help="Most stores other than Amazon need it. Without it, they answer that a bucket does not exist." />
-          <SizeOf k="max_get_size" label="Largest file that is read" units={["MB", "GB"]} min={MB} max={1024 ** 4} example="10 MB" help="If empty, 10 MB. Larger files are refused." />
-          <SizeOf k="max_put_size" label="Largest file that is written" units={["MB", "GB"]} min={MB} max={1024 ** 4} example="100 MB" help="If empty, 100 MB." />
-          <LengthOf k="timeout" label="Longest wait for an answer" units={["s", "m"]} min={1} max={3600} example="30 seconds" help="If empty, 30 seconds." />
+          <YesOf k="use_path_style" label="Path-style URLs" help="Required by most services other than Amazon S3. Turn this on if the service reports that a bucket does not exist." />
+          <SizeOf k="max_get_size" label="Maximum download size" units={["MB", "GB"]} min={MB} max={1024 ** 4} example="10 MB" help="Default: 10 MB. Larger files are rejected." />
+          <SizeOf k="max_put_size" label="Maximum upload size" units={["MB", "GB"]} min={MB} max={1024 ** 4} example="100 MB" help="Default: 100 MB." />
+          <LengthOf k="timeout" label="Timeout" units={["s", "m"]} min={1} max={3600} example="30 seconds" help="Default: 30 seconds." />
         </FormFold>
       </Group>
     </>

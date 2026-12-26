@@ -34,7 +34,7 @@ export function NewEpicSheet({ project, ongoing = false, said = "", onClose, onM
     make.mutate({ title: title.trim(), text: text.trim() || undefined, ongoing: kind === "on", owner: owner ?? undefined, due: kind === "on" ? undefined : due || undefined }, {
       onSuccess: (made) => {
         onClose();
-        toastWithUndo(`Epic “${short(title.trim(), 40)}” created${said}`, made.undo && (() => undoChange(made.undo!)), () => void refresh(project), "The epic was taken back");
+        toastWithUndo(`Epic “${short(title.trim(), 40)}” created${said}`, made.undo && (() => undoChange(made.undo!)), () => void refresh(project), "Epic removed");
         onMade?.(made);
       },
     });
@@ -46,20 +46,20 @@ export function NewEpicSheet({ project, ongoing = false, said = "", onClose, onM
       dirty={Boolean(title || due || text || owner)}
       busy={make.isPending}
       onSubmit={send}
-      failure={make.isError && <Note tone="error" title="It was not created">{make.error.message} What you entered is still here.</Note>}
+      failure={make.isError && <Note tone="error" title="The epic could not be created">{make.error.message} Your entries are kept.</Note>}
       footer={<SheetButtons busy={make.isPending} doing="Creating…" onClose={onClose}>Create epic</SheetButtons>}
     >
       <p>An epic groups related work items and shows their progress.</p>
-      <TextField label="Name" required missing="Name what you want to reach, such as “Open the store”." max={TITLE_MAX} example="Open the store" value={title} onChange={setTitle} />
+      <TextField label="Name" required missing="Enter a title, such as “Open the store”." max={TITLE_MAX} example="Open the store" value={title} onChange={setTitle} />
       <RadioField
-        label="Does it end?"
+        label="Duration"
         help="This cannot be changed later."
         value={kind}
         onChange={setKind}
-        options={[{ value: "dated", label: "Has an end date", help: "For work with an end date, such as opening a store. Close the epic when the work is finished" }, { value: "on", label: "Ongoing", help: "For ongoing work, such as repairs. Archive the epic when it is no longer needed" }]}
-        under={{ dated: <DateField label="When should it be done" help="You can also set it later." value={due} onChange={setDue} /> }}
+        options={[{ value: "dated", label: "Fixed", help: "For work with an end, such as opening a store" }, { value: "on", label: "Ongoing", help: "For continuous work, such as repairs" }]}
+        under={{ dated: <DateField label="Due date" help="Optional." value={due} onChange={setDue} /> }}
       />
-      <PickOneField label="Who looks after it" empty="You, if you leave it empty" source={source} value={owner} onChange={setOwner} />
+      <PickOneField label="Owner" empty="You" source={source} value={owner} onChange={setOwner} />
       <TextAreaField label="Description" max={TEXT_MAX} value={text} onChange={setText} />
     </Sheet>
   );

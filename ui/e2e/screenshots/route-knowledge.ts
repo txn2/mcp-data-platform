@@ -16,9 +16,8 @@ const onTab = (name: string) => async (page: Page) => {
 const listing = (name: string) => async (page: Page) => {
   await page.getByRole("heading", { level: 2, name, exact: true }).waitFor({ state: "attached" });
 };
-/** A phone starts with the table. */
 const drawn = async (page: Page) => {
-  await page.getByRole("group", { name: /as a drawing/ }).or(page.getByRole("table")).first().waitFor();
+  await page.getByRole("application", { name: /^Graph of the items/ }).waitFor();
 };
 const press = (name: string | RegExp) => async (page: Page) => {
   await page.getByRole("button", { name }).first().click();
@@ -34,12 +33,14 @@ const fromMenu = (menu: string | RegExp, item: string | RegExp) => async (page: 
 };
 
 const describing = (column: string) => async (page: Page) => {
-  await press(`Describe ${column}`)(page);
+  await press(`Add description for ${column}`)(page);
   await page.locator(`[data-column="${column}"] textarea`).waitFor();
 };
 
 const RECEIPTS = `ref=${encodeURIComponent("mcp:dataset:(trino,acme-warehouse,iceberg.retail.receipts_daily)")}`;
 const definition = (reference: string) => `/portal/knowledge/catalog?ref=${encodeURIComponent(reference)}`;
+/** A page of the sample network with many links. */
+const START = encodeURIComponent("mcp:knowledge_page:sample-0");
 
 export const knowledgeRoutes: ScreenshotRoute[] = [
   { slug: "knowledge", path: "/portal/knowledge", category: "user" },
@@ -49,15 +50,14 @@ export const knowledgeRoutes: ScreenshotRoute[] = [
   { slug: "knowledge-page-edit", path: "/portal/knowledge/pages/kp-seed-1/edit", category: "user", beforeCapture: showing("Edit “Fiscal Calendar”") },
   { slug: "knowledge-new", path: "/portal/knowledge/new", category: "user", beforeCapture: showing("New page") },
   { slug: "knowledge-trash", path: "/portal/knowledge/trash", category: "user", beforeCapture: onTab("Pages") },
-  { slug: "knowledge-graph-start", path: "/portal/knowledge/graph", category: "user", beforeCapture: async (page) => { await page.getByText("Choose something to start with").waitFor(); } },
-  { slug: "knowledge-graph", path: `/portal/knowledge/graph?around=${encodeURIComponent("mcp:knowledge_page:kp-returns")}`, category: "user", beforeCapture: drawn },
-  { slug: "knowledge-graph-corpus", path: "/portal/knowledge/graph?show=all", category: "user", beforeCapture: drawn },
+  { slug: "knowledge-graph", path: `/portal/knowledge/graph?around=${START}&item=${START}`, category: "user", beforeCapture: drawn },
+  { slug: "knowledge-graph-corpus", path: "/portal/knowledge/graph", category: "user", beforeCapture: drawn },
   { slug: "knowledge-insights", path: "/portal/knowledge/insights", category: "user", beforeCapture: onTab("Insights") },
   { slug: "knowledge-review", path: "/portal/knowledge/insights?of=review", category: "user", beforeCapture: onTab("Insights") },
   { slug: "knowledge-changes", path: "/portal/knowledge/changes", category: "user", beforeCapture: onTab("Changesets") },
   { slug: "knowledge-change", path: "/portal/knowledge/changes/change-3", category: "user", beforeCapture: showing("Returns without a receipt: new page") },
   { slug: "knowledge-memory", path: "/portal/knowledge/memory", category: "user", beforeCapture: onTab("Memory") },
-  { slug: "knowledge-memory-open", path: "/portal/knowledge/memory/memory-3", category: "user", beforeCapture: showing("What your assistant remembers") },
+  { slug: "knowledge-memory-open", path: "/portal/knowledge/memory/memory-3", category: "user", beforeCapture: showing("Memory") },
   { slug: "knowledge-catalog", path: "/portal/knowledge/catalog", category: "user", beforeCapture: listing("Tables") },
   { slug: "knowledge-catalog-dataset", path: `/portal/knowledge/catalog?${RECEIPTS}`, category: "user", beforeCapture: showing("receipts_daily") },
   { slug: "knowledge-catalog-column-edit", path: `/portal/knowledge/catalog?${RECEIPTS}`, category: "user", beforeCapture: describing("amount") },
@@ -79,8 +79,8 @@ export const adminKnowledgeRoutes: ScreenshotRoute[] = [
   { slug: "admin-catalog", path: CATALOG, category: "admin" },
   { slug: "admin-catalog-scan", path: `${CATALOG}?open=trino/acme-warehouse`, category: "admin" },
   { slug: "admin-catalog-settings", path: `${CATALOG}/settings`, category: "admin" },
-  { slug: "admin-catalog-leave-out", path: `${CATALOG}/settings`, category: "admin", beforeCapture: inForm("Leave something out…") },
-  { slug: "admin-catalog-how-often", path: `${CATALOG}/settings`, category: "admin", beforeCapture: inForm("Change how often scans run") },
+  { slug: "admin-catalog-leave-out", path: `${CATALOG}/settings`, category: "admin", beforeCapture: inForm("Exclude…") },
+  { slug: "admin-catalog-how-often", path: `${CATALOG}/settings`, category: "admin", beforeCapture: inForm("Edit scan schedule") },
   { slug: "admin-catalog-documents", path: `${CATALOG}/descriptions`, category: "admin" },
   { slug: "admin-catalog-document", path: `${CATALOG}/descriptions?open=description-1`, category: "admin" },
   { slug: "admin-catalog-import", path: `${CATALOG}/import`, category: "admin" },

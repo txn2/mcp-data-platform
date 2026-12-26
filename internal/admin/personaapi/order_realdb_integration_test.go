@@ -53,8 +53,8 @@ func TestTheListIsSorted_RealDB(t *testing.T) {
 		}
 	}
 	for value, label := range map[string]string{
-		"for external": "External people", "for program": "A program", "set_in file": "The configuration file", "set_in portal": "The portal",
-		"people nobody": "Nobody has it", "people somebody": "Someone has it", "tool none": "No tool", "connection none": "No connection",
+		"for external": "External people", "for program": "Program", "set_in file": "Configuration file", "set_in portal": "Portal",
+		"people nobody": "Not assigned", "people somebody": "Assigned", "tool none": "No tool", "connection none": "No connection",
 	} {
 		assert.Equal(t, label, labels[value], value)
 	}
@@ -93,7 +93,7 @@ func TestAPlaceWithoutANumber_RealDB(t *testing.T) {
 	was := s.order()
 	var said problem
 	require.Equal(t, 400, s.call("PATCH", "/analyst", `{"order":{"after":""}}`, "", &said))
-	assert.Contains(t, said.Detail, "numbered too high")
+	assert.Contains(t, said.Detail, "are too high. Lower the priority")
 	assert.Equal(t, was, s.order())
 }
 

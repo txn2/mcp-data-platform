@@ -44,7 +44,7 @@ export function FilePage({ id, base = "/resources", currentPath, onNavigate }: P
   if (gone !== null) return <InTrash id={id} name={gone} onBack={() => setGone(null)} onList={() => onNavigate(base)} />;
   if (thing) return <><MarkReadAbout id={id} /><Shown key={id} thing={thing} currentPath={currentPath} onNavigate={onNavigate} onGone={() => setGone(thing.file.display_name)} /></>;
   if ([403, 404].includes(statusOf(read.error) ?? 0)) return <Closed id={id} onNavigate={onNavigate} />;
-  if (read.isError) return <div className="py-6"><NotLoaded what="The file" still="Nothing has happened to the file." onRetry={() => void read.refetch()} /></div>;
+  if (read.isError) return <div className="py-6"><NotLoaded what="The file" onRetry={() => void read.refetch()} /></div>;
   return <Loading label="Opening the file" />;
 }
 
@@ -52,10 +52,10 @@ function InTrash({ id, name, onBack, onList }: { id: string; name: string; onBac
   const change = useChangeTrash();
   const restore = () => change.mutate({ action: "restore", ids: [`resource:${id}`] }, {
     onSuccess: ({ applied, skipped }) => {
-      toast({ text: applied.length ? `“${name}” is restored` : `It was not restored: ${skipped[0]?.reason}` });
+      toast({ text: applied.length ? `“${name}” was restored` : `The file could not be restored: ${skipped[0]?.reason}` });
       if (applied.length) onBack();
     },
-    onError: (e) => toast({ text: `It was not restored: ${e.message}` }),
+    onError: (e) => toast({ text: `The file could not be restored: ${e.message}` }),
   });
   return (
     <Say icon={Trash2} title={`“${name}” is in Trash`} actions={<><Button type="button" busy={change.isPending && "Restoring…"} onClick={restore}>Restore</Button><Button type="button" variant="outline" onClick={onList}>Go to Resources</Button></>}>

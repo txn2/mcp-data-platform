@@ -80,18 +80,18 @@ func TestCannotBeRead_RealDB(t *testing.T) {
 		Register(broken, open, &Config{DB: db, Queue: q})
 		code, body := said(broken, "GET", "overview", "")
 		assert.Equal(t, http.StatusInternalServerError, code, name)
-		assert.Contains(t, body, "Could not load what is indexed. Try again.", name)
+		assert.Contains(t, body, "Could not load the indexing status. Try again.", name)
 		assert.NotContains(t, body, "secret-host", name)
 	}
 
 	_, err := db.ExecContext(t.Context(), `ALTER TABLE index_jobs RENAME TO away`)
 	require.NoError(t, err)
 	for _, c := range []struct{ method, path, body, want string }{
-		{"GET", "overview", "", "Could not load what is indexed. Try again."},
-		{"GET", "failed/list", "", "Could not load what could not be indexed. Try again."},
+		{"GET", "overview", "", "Could not load the indexing status. Try again."},
+		{"GET", "failed/list", "", "Could not load the failed items. Try again."},
 		{"GET", "runs/list", "", "Could not load the runs. Try again."},
-		{"GET", "ended", "", "Could not load how much was indexed. Try again."},
-		{"POST", "failed/bulk", `{"action":"remove","keys":["resources/r1"]}`, "The change could not be made. Try again."},
+		{"GET", "ended", "", "Could not load the indexing history. Try again."},
+		{"POST", "failed/bulk", `{"action":"remove","keys":["resources/r1"]}`, "The change could not be saved. Try again."},
 	} {
 		code, body := said(mux, c.method, c.path, c.body)
 		assert.Equal(t, http.StatusInternalServerError, code, c.path)
@@ -113,7 +113,7 @@ func TestListRefusals_RealDB(t *testing.T) {
 	many := strings.TrimSuffix(strings.Repeat(`"resources/x",`, 501), ",")
 	code, body := said(mux, "POST", "failed/bulk", `{"action":"retry","keys":[`+many+`]}`)
 	assert.Equal(t, http.StatusBadRequest, code)
-	assert.Contains(t, body, "At most 500 items can be named at once.")
+	assert.Contains(t, body, "You can choose up to 500 items at once.")
 	var none Failures
 	require.Equal(t, http.StatusOK, call(t, mux, "GET", "failed/list", "", &none))
 	assert.Equal(t, []Failure{}, none.Items)

@@ -27,8 +27,8 @@ export interface FormProps {
 }
 
 export const LEADS: Partial<Record<CallHandlerKind, { title: string; text: string }>> = {
-  transform: { title: "The code can read everything that you can read.", text: "What it adds to an answer is seen by the people below, also if they may not open that data themselves." },
-  watch: { title: "The run sees what the person sent and what came back.", text: "Only administrators can open these runs." },
+  transform: { title: "The code can read everything that you can read.", text: "Everyone selected below sees the data it adds to a response, even without access to the source." },
+  watch: { title: "The run receives the request and the response.", text: "Only administrators can open these runs." },
 };
 
 /** The version that runs now, and the newest one. */
@@ -51,8 +51,8 @@ function useSaving(kind: CallHandlerKind, h: ConnectionHandler | undefined, { on
     change.mutate(async () => { made = await send(); }, {
       onSuccess: () => {
         const waits = made && !made.running_version;
-        const done = h ? "Saved." : `The ${one} is added.`;
-        toast({ text: waits ? `${done} No version is approved. ${sayCannot(made!)} until then.` : `${done} It works on the next call.` });
+        const done = h ? "The changes were saved." : `The ${one} was added.`;
+        toast({ text: waits ? `${done} No version is approved yet. ${sayCannot(made!)} until then.` : `${done} It applies from the next call.` });
         onSaved(made?.handler ?? "");
       },
       onError: (e) => {
@@ -87,7 +87,7 @@ function Add(props: Props) {
   return (
     <Window
       {...props}
-      words={{ title: `New ${one}`, about: props.connection.name, save: `Add ${one}` }}
+      words={{ title: `Add ${one}`, about: props.connection.name, save: `Add ${one}` }}
       params={chosen?.parameters ?? []}
       automation={chosen?.id ?? ""}
       versions={versionsOf(undefined, chosen)}
@@ -104,7 +104,7 @@ function Change(props: Props & { handler: ConnectionHandler }) {
     <Window
       {...props}
       calls={h.connection}
-      words={{ title: `Change the ${HANDLER_KINDS[kind].one}`, about: automationName(h), save: "Save" }}
+      words={{ title: `Edit ${HANDLER_KINDS[kind].one}`, about: automationName(h), save: "Save" }}
       params={known.data?.scripts.find((s) => s.id === h.script_id)?.parameters ?? []}
       automation={h.script_id}
       versions={versionsOf(h)}
@@ -148,7 +148,7 @@ function useClash(handler: ConnectionHandler | undefined, calls: string, onTheir
     start: standOf(handler),
     read: async () => {
       const h = await readHandler(calls, handler!.handler);
-      if (!h) throw new Error("somebody deleted it while you were changing it.");
+      if (!h) throw new Error("another person deleted it while you were editing.");
       return standOf(h);
     },
     differ: (was, now) => whatChanged(was.h!, now.h!, (email) => names[email.toLowerCase()] ?? email),
@@ -158,7 +158,7 @@ function useClash(handler: ConnectionHandler | undefined, calls: string, onTheir
   return { version: based.version || undefined, note, gone, onClash };
 }
 
-const sayFailure = (kind: CallHandlerKind, why: string, newer: NewerVersion | null) => (why ? `The ${HANDLER_KINDS[kind].one} was not saved: ${why}` : newer && sayNewer(newer));
+const sayFailure = (kind: CallHandlerKind, why: string, newer: NewerVersion | null) => (why ? `The ${HANDLER_KINDS[kind].one} could not be saved: ${why}` : newer && sayNewer(newer));
 
 function Window({ kind, handler, connection, calls, go, onClose, onSaved, words, params, automation, versions, send, first }: WindowProps) {
   const [start] = useState(() => draftOf(kind, handler));
@@ -186,7 +186,7 @@ function Window({ kind, handler, connection, calls, go, onClose, onSaved, words,
       busy={busy}
       onSubmit={() => save(() => send(d, params, approvalOf(d, offered), clash.version))}
       failure={clash.note || sayFailure(kind, error?.message || clash.gone, d.approve ? null : newer)}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={clash.note ? "Choose first which values to keep." : undefined} busy={busy && "Saving…"}>{words.save}</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={clash.note ? "Choose which values to keep first." : undefined} busy={busy && "Saving…"}>{words.save}</Button></>}
     >
       {lead && <Note title={lead.title}>{lead.text}</Note>}
       {first?.(set)}

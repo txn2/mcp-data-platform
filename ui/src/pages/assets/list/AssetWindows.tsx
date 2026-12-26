@@ -51,7 +51,7 @@ function Share({ items, admin, onClose, onDone }: FormProps & { admin?: boolean 
       nouns={["asset", "assets"]}
       count={items.length}
       others={items.filter((a) => !mayGive(a, admin)).length}
-      mayEdit="Also edit the asset, its tags and its status."
+      mayEdit="Can also edit the asset, its tags and its status."
       state={state}
       onClose={onClose}
       onShare={(shares, whom) => state.run({ action: "share", shares }, { done: (what) => `${what} shared with ${whom}`, did: "shared" })}
@@ -65,7 +65,7 @@ const isShared = ({ shared }: AssetRow) => Boolean(shared && (shared.people || s
 function whose(items: AssetRow[]): string {
   const n = items.filter((a) => !a.mine).length;
   if (n === 0) return "";
-  if (items.length === 1) return `This asset belongs to ${items[0]!.owner_email || "nobody"}.`;
+  if (items.length === 1) return `This asset belongs to ${items[0]!.owner_email || "no one"}.`;
   return n === items.length ? "These assets belong to other people." : `${plural(n, "of these assets belongs", "of these assets belong")} to other people.`;
 }
 
@@ -108,7 +108,7 @@ export function ToTrash({ items, admin, away = 0, onClose, onDone }: FormProps &
       name={one?.name}
       description={<Lost items={items} gone={gone} away={away} />}
       confirmLabel="Move to Trash"
-      cancelLabel={one ? "Keep it" : "Keep them"}
+      cancelLabel="Cancel"
       loading={state.busy}
       error={state.failure || undefined}
       onConfirm={() => state.run({ action: "delete" }, { done: (what) => `${what} moved to Trash`, did: "moved" })}

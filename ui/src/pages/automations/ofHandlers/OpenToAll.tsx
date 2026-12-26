@@ -60,7 +60,7 @@ function LookAndApprove({ one }: { one: One }) {
     void changed();
     one.go(`/approvals/${encodeURIComponent(request.id)}`);
   }, { onError: (err) => toast({ text: `The request could not be opened. ${whyNot(err)}` }) });
-  return <Button type="button" variant="link" className="px-0" busy={work.isPending && "Opening…"} onClick={open}>Look at version {sayCount(version)} and approve it</Button>;
+  return <Button type="button" variant="link" className="px-0" busy={work.isPending && "Opening…"} onClick={open}>Review version {sayCount(version)} and approve it</Button>;
 }
 
 interface Props {

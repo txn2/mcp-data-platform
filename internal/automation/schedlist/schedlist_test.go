@@ -42,7 +42,7 @@ func TestPreview(t *testing.T) {
 		assert.NotEmpty(t, previewOf(nil, proposed{spec, "UTC", "", ""}, noon).Refusal, spec)
 	}
 	assert.NotEmpty(t, previewOf(nil, proposed{"0 7 * * *", "Europe/Atlantis", "", ""}, noon).Refusal)
-	assert.NotEmpty(t, previewOf(nil, proposed{"0 7 * * *", "UTC", "2026-12-20", ""}, noon).Refusal, "its last day is over")
+	assert.NotEmpty(t, previewOf(nil, proposed{"0 7 * * *", "UTC", "2026-12-20", ""}, noon).Refusal, "its end date has passed")
 }
 
 func TestLayABand(t *testing.T) {

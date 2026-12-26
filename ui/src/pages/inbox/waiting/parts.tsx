@@ -25,7 +25,7 @@ export function Words({ text }: { text: string }) {
   return (
     <div className="grid justify-items-start">
       <blockquote className={`w-full border-l-3 pl-3 whitespace-pre-wrap wrap-anywhere text-soft-foreground ${long && !all ? "line-clamp-3" : ""}`}><MessageText text={text} names={names} /></blockquote>
-      {long && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </div>
   );
 }
@@ -42,12 +42,12 @@ export const Actions = ({ children }: { children: ReactNode }) => <div className
 
 /** That an answer was not saved, or that somebody else did something first. */
 export function Trouble({ failure, first }: { failure: string; first: First | null }) {
-  if (failure) return <Note tone="error"><b>This was not done.</b> {failure}</Note>;
+  if (failure) return <Note tone="error"><b>This could not be saved.</b> {failure}</Note>;
   if (!first) return null;
   return (
     <Note tone="warn" title={first.text}>
       {first.said && <p className="whitespace-pre-wrap">“{first.said}”</p>}
-      Nothing of yours was saved. Read it, and choose again if you still want to.
+      Your change was not saved. Check the latest message, then try again if needed.
     </Note>
   );
 }
@@ -69,7 +69,7 @@ export function Outcome({ done, onBack, onRemove }: { done: Done; onBack: () => 
         {done.undo && <Button type="button" variant="link" busy={state === "busy" && "Undoing…"} onClick={undo}>Undo</Button>}
         {done.other && <Button type="button" variant="link" onClick={onRemove}>Remove from this list</Button>}
       </div>
-      {failed && <p role="alert" className="text-destructive">It could not be undone: {state}</p>}
+      {failed && <p role="alert" className="text-destructive">Could not be undone: {state}</p>}
     </div>
   );
 }

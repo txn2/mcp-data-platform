@@ -145,7 +145,7 @@ test.describe("Download progress (#2614)", () => {
     const card = page.getByTestId("download-status");
     await expect(card).toContainText("Downloading…");
     await next(page);
-    await expect(card).toContainText("1 MB so far. Full size unknown.");
+    await expect(card).toContainText("1 MB so far.");
     for (let i = 0; i < 3; i++) await next(page);
     await saved;
     await expect(control).toHaveAccessibleName("Download");
@@ -160,13 +160,13 @@ test.describe("Download progress (#2614)", () => {
     await control.click();
     const card = page.getByTestId("download-status");
     await expect(card).toContainText("Preparing the file…");
-    await expect(card).toContainText("Putting the pictures and other parts into one file.");
+    await expect(card).toContainText("Adding images and other content to the file.");
     await next(page);
     await expect(card).toContainText("Downloading, 0%");
     for (let i = 0; i < 4; i++) await next(page);
     expect((await saved).suggestedFilename()).toMatch(/\.html$/);
     await expect(control).toHaveAccessibleName("Download");
-    await expect(card).toContainText("It opens in any browser, without the internet.");
+    await expect(card).toContainText("Opens in any browser without an internet connection.");
   });
 
   test("a download is stopped with Cancel, and nothing is saved", async ({ page }) => {
@@ -196,8 +196,8 @@ test.describe("Download progress (#2614)", () => {
     await setMode(page, "fail");
     await control.click();
     const failed = page.getByTestId("download-failure");
-    await expect(failed).toContainText("The download did not finish");
-    await expect(failed).toContainText("Something went wrong on our side. Try again in a minute.");
+    await expect(failed).toContainText("The download failed");
+    await expect(failed).toContainText("Something went wrong. Try again in a minute.");
     // It used to go away after five seconds, with its Try again.
     await page.waitForTimeout(6000);
     await expect(failed).toBeVisible();
@@ -217,7 +217,7 @@ test.describe("Download progress (#2614)", () => {
     await downloadsWithProgress(page, control, () => control.click());
     await setMode(page, "fail");
     await control.click();
-    await expect(page.getByTestId("download-failure")).toContainText("Something went wrong on our side.");
+    await expect(page.getByTestId("download-failure")).toContainText("Something went wrong.");
     await expect(control).toBeEnabled();
   });
 

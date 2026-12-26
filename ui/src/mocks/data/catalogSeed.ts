@@ -127,9 +127,9 @@ export const seedDefinitions: SeedDefinition[] = [
   by("glossary_term", "t7", "Week", "Monday to Sunday."), by("glossary_term", "fiscal-year", "Fiscal year", "It starts on February 1.", "n1"),
   by("glossary_term", "t8", LONG_NAME, LONG_TEXT, "n2"),
   ...Array.from({ length: 14 }, (_, i) => by("glossary_term", `size-${i + 1}`, `Shoe size ${i + 34}`, i % 3 ? `Fits a foot of ${215 + i * 7} millimeters.` : "", "n5")),
-  by("tag", "certified", "certified", "Reviewed and approved by the data team."), by("tag", "checked", "checked", "Somebody has compared it with the source this year."), by("tag", "daily", "daily", "Loaded each night."),
-  by("tag", "finance", "finance"), by("tag", "key", "key", "Names one row, or belongs to the key of another table."), by("tag", "old", "old", "Nobody loads it any more."),
-  by("tag", "personal", "personal data", "Names a person, or says how to reach one."), by("tag", "pii", "pii", "Contains personally identifiable information."), by("tag", "returns", "returns", "Goods that came back."), by("tag", "weekly", "weekly"),
+  by("tag", "certified", "certified", "Reviewed and approved by the data team."), by("tag", "checked", "checked", "Compared with the source this year."), by("tag", "daily", "daily", "Loaded each night."),
+  by("tag", "finance", "finance"), by("tag", "key", "key", "Identifies a row, or refers to the key of another table."), by("tag", "old", "old", "No longer updated."),
+  by("tag", "personal", "personal data", "Identifies a person or contains their contact details."), by("tag", "pii", "pii", "Contains personally identifiable information."), by("tag", "returns", "returns", "Goods that came back."), by("tag", "weekly", "weekly"),
   by("domain", "d1", "Sales", "Orders, stores and the revenue they bring in."), by("domain", "d2", "Marketing"), by("domain", "d3", "Finance", "Costs, contracts and reports to the board."), by("domain", "d4", "Supply", "What comes into the stores, and from whom."),
   by("data_product", "p1", "Daily revenue", "The daily sales roll-up that finance reports from."), by("data_product", "p2", "Sales by store", "Checked every Monday by the finance team."),
 ];

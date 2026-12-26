@@ -58,15 +58,15 @@ export function CollectionFacts({ page, admin, onOwner, onNavigate }: { page: Co
         <h2 className="font-semibold">Details</h2>
         <SideFact label="Owner">
           {page.mine ? "You" : <Person email={page.owner_email} />}
-          {admin && <Button type="button" variant="link" className="block px-0 md:h-6" onClick={onOwner}>Change the owner…</Button>}
+          {admin && <Button type="button" variant="link" className="block px-0 md:h-6" onClick={onOwner}>Change owner…</Button>}
         </SideFact>
-        <SideFact label="Who can open it"><WhoHas who={page.who} mine={page.mine} noun="collection" /></SideFact>
+        <SideFact label="Visible to"><WhoHas who={page.who} mine={page.mine} noun="collection" /></SideFact>
         <SideFact label="Changed"><When at={page.updated_at} />{page.updated_by && <> by <Person email={page.updated_by} /></>}</SideFact>
         <SideFact label="Projects">
           <NamedLinks none="Not in a project" links={projects.map((p) => ({ id: p.id, name: p.name, path: `/projects/${encodeURIComponent(p.id)}` }))} onNavigate={onNavigate} />
           <Button type="button" variant="link" className="block px-0 md:h-6" onClick={() => setAdding(true)}>Add to a project…</Button>
         </SideFact>
-        <SideFact label="Knowledge pages that link to this collection">
+        <SideFact label="Linked knowledge pages">
           <NamedLinks none="None" links={linked.map((p) => ({ id: p.id, name: p.title, path: pageOf(p.id) }))} onNavigate={onNavigate} />
         </SideFact>
       </SideCard>

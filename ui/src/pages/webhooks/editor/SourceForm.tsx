@@ -44,19 +44,19 @@ function Refused({ refusal: { title, text, said } }: { refusal: Refusal }) {
 }
 
 const OFF: Record<string, string> = {
-  http: "While it is off, requests are answered with 404. An event sent then is lost, unless the sender sends it again.",
-  form: "While it is off, the form cannot be sent, because its answers cannot be kept.",
-  imap: "While it is off, the portal does not read the mailbox. The messages stay there.",
-  notify: "While it is off, notifications are lost.",
-  outbox: "While it is off, the rows wait in the table.",
+  http: "While the source is off, requests are answered with status 404. Events sent then are lost, unless the sender sends them again.",
+  form: "While the source is off, the form cannot be submitted.",
+  imap: "While the source is off, the portal does not check the mailbox. The messages stay there.",
+  notify: "While the source is off, notifications are lost.",
+  outbox: "While the source is off, rows stay in the table.",
 };
 
 function OnCard() {
   const { draft, start, kind, set } = useSourceEditor();
   const waits = waitsForPerson(start, draft);
   return (
-    <SectionCard title="Take events">
-      <SwitchField label="Take events from now on" help={OFF[kind === "postgres" ? (draft.config.postgres?.mode ?? "outbox") : kind]} reason={waits ? "It can be turned on when the password is entered." : undefined} value={draft.enabled && !waits} onChange={(enabled) => set({ enabled })} />
+    <SectionCard title="Status">
+      <SwitchField label="Receive events" help={OFF[kind === "postgres" ? (draft.config.postgres?.mode ?? "outbox") : kind]} reason={waits ? "You can turn on the source after the password is entered." : undefined} value={draft.enabled && !waits} onChange={(enabled) => set({ enabled })} />
     </SectionCard>
   );
 }
@@ -76,15 +76,15 @@ function useStartAt(page: React.RefObject<HTMLElement | null>, at?: string) {
 function Left({ open }: { open: OpenField[] }) {
   if (open.length === 0) return null;
   return (
-    <SectionCard title="What is left to do" className="max-lg:hidden">
-      <div className="grid gap-3"><OpenFields title="Still needed" fields={open.filter((f) => f.needed)} /><OpenFields title="Needs a change" fields={open.filter((f) => !f.needed)} /></div>
+    <SectionCard title="Next steps" className="max-lg:hidden">
+      <div className="grid gap-3"><OpenFields title="Missing information" fields={open.filter((f) => f.needed)} /><OpenFields title="Needs correction" fields={open.filter((f) => !f.needed)} /></div>
     </SectionCard>
   );
 }
 
 const nothing = () => {};
-const REFUSED = "Everything needed is here, but the example would be refused.";
-const MAKING = "Making the table, and checking that events can be stored.";
+const REFUSED = "All required fields are filled in, but the example request would be rejected.";
+const MAKING = "Creating the table and checking that events can be stored.";
 
 /** What is typed, the example that it is tried with, and the save. */
 function useSourceForm({ first, saved }: Pick<Props, "first" | "saved">) {
@@ -131,7 +131,7 @@ export function SourceForm({ first, saved, form, at, onKind, onNavigate, back }:
               </div>
             )}
           </CardsOf>
-          <SaveBar add="Add the source" isNew={isNew} dirty={changes.length > 0} busy={saving.busy} busyText={isNew ? MAKING : ""} changes={changes} open={open} fine={refused ? REFUSED : undefined} onCancel={() => onNavigate(back)} />
+          <SaveBar add="Add source" isNew={isNew} dirty={changes.length > 0} busy={saving.busy} busyText={isNew ? MAKING : ""} changes={changes} open={open} fine={refused ? REFUSED : undefined} onCancel={() => onNavigate(back)} />
         </Form>
       </div>
     </SourceEditorContext>

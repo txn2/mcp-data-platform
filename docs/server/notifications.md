@@ -33,9 +33,9 @@ their persona changed.
 
 Every email says what happened in a sentence of its own kind (#2876): a site
 share reads "Alice shared the site “marketing” with you", an
-approval request names what it is for ("Alice needs your approval: ..."), its
-answer "Approved: ..." or "Not approved: ...", and a notification of a kind this
-build has no sentence for reads "News about “<item>”", never another kind's
+approval request names what it is for ("Alice requests your approval: ..."), its
+answer "Approved: ..." or "Declined: ...", and a notification of a kind this
+build has no sentence for reads "Update: “<item>”", never another kind's
 words. An email has one button, loads no picture, and says the same in its plain
 text. A mail rule that looks for the words of an earlier release has to be
 changed.
@@ -217,11 +217,11 @@ so turning it on later does not mean naming it again. Every list reads back as
 address list, its `channels`, and General feedback's `personas`) was carried
 into this object when the platform upgraded.
 
-In the portal every alert's settings have the same field, **People, personas and
-channels**, and **Told now** beside it names the people and the channels the
-alert tells today. A persona or a channel that was deleted, a persona nobody
-holds yet, a channel that is turned off and an address with no account each say
-so. **Send a test** sends the alert to them. The list comes
+In the portal every alert's settings have the same field, **Recipients**,
+and **Current recipients** beside it lists the people and the channels that get
+the alert now. A persona or a channel that was deleted, a persona without
+people, a channel that is turned off and an address without an account are
+marked. **Send a test** sends the alert to them. The list comes
 from the server, which resolves a routing without storing or sending anything:
 
 ```
@@ -344,10 +344,10 @@ Open revocations are checked for escalation every minute;
 `MCP_PLATFORM_CONNECTION_ALERT_INTERVAL` (a duration such as `2s`) overrides
 that, for a local stack proved against in seconds.
 
-![Admin Settings: the Connection revocations section](../images/screenshots/light/admin-admin-settings-connection-alert-light.webp#only-light)![Admin Settings: the Connection revocations section](../images/screenshots/dark/admin-admin-settings-connection-alert-dark.webp#only-dark)
+![Admin Settings: the Connection sign-in section](../images/screenshots/light/admin-admin-settings-connection-alert-light.webp#only-light)![Admin Settings: the Connection sign-in section](../images/screenshots/dark/admin-admin-settings-connection-alert-dark.webp#only-dark)
 
 Admins configure it in the portal under **Admin > Settings > Connection
-revocations** (`/portal/admin/settings/connection-revocations`), or via the REST
+sign-in** (`/portal/admin/settings/connection-revocations`), or via the REST
 API:
 
 | Field | Description |
@@ -414,7 +414,7 @@ scheduled run that starts it is the one emailed; the scheduled runs that fail
 while it continues are counted and send nothing, so a script that fails every
 five minutes overnight sends one email, not dozens. The next run of the script
 that succeeds, scheduled or started by hand, ends the incident and sends one
-**recovered** email (subject "Works again: ..."): the run that succeeded, when the failing began and how long
+**recovered** email (subject "Resolved: ..."): the run that succeeded, when the failing began and how long
 it lasted, how many runs failed, and the cause, the error line naming the failure and the link of
 the run that began it. A single failed run followed by a success therefore
 sends exactly two emails. The failure says further failed runs are not
@@ -443,7 +443,7 @@ GET /api/v1/admin/settings/script-run-alert    read the recipients
 PUT /api/v1/admin/settings/script-run-alert    set them
 ```
 
-In the portal it is **Admin > Settings > Run failures**
+In the portal it is **Admin > Settings > Failed runs**
 (`/portal/admin/settings/run-failures`). The post is authorized as the platform, as the email is:
 naming the channel here is the authorization, and no persona is consulted.
 
@@ -856,11 +856,11 @@ owner their report reaches them. A name is looked up among at most 100 matches; 
 to the people who can open it. `access=share` first gives view access to each
 person without it, when the caller could share the asset with them (its owner
 or an administrator, whose persona allows sharing); `existing` gives none.
-Who already has access is decided as the asset's portal page decides it: its
-owner, a share to the person, their persona or a collection holding it. Being
-an administrator is not access, since the asset page refuses an administrator
-with no grant, so an administrator recipient is given a share like anyone else
-(#3100). A person who already has access keeps exactly the access they had. Anyone who
+The people who already have access are its owner and those it is shared with, by
+a share to the person, their persona or a collection holding it. An
+administrator opens every asset, but a publish does not count that as access: an
+administrator recipient is given a share like anyone else (#3100), and finds the
+asset in Shared with me. A person who already has access keeps exactly the access they had. Anyone who
 still cannot open the asset is told nothing of it, and the answer's `not_sent`
 names them with the reason. A publish that reaches nobody, because it was held
 back by its key, was over the cap or failed, takes back the access it gave. An
@@ -1005,7 +1005,7 @@ decide email alone: everything addressed to the person reaches their Inbox
 whatever they say (#2906).
 
 Each kind has its own choice: **At once** (one email per event, the default),
-**Once a day** (one email per day) or **No email**.
+**Daily summary** (one email per day) or **No email**.
 
 | Kind | `categories` key | What it covers |
 |------|------------------|----------------|
@@ -1064,10 +1064,8 @@ reach the Settings page, every notification email carries an unsubscribe
 footer link that works without signing in: it opens
 `GET /portal/notifications/unsubscribe?tok=...&c=<kind>`, which verifies an
 HMAC token bound to the recipient address and renders a confirmation page.
-For an email of one kind the page offers **Stop these emails**, **One email a day
-instead** and **Stop all emails**; for a daily email of several kinds, or a link
-sent before per-kind preferences, it offers **Stop all emails** and **One email a
-day instead**. Each can be taken back on the same page with **Turn them on again**.
+For an email of one kind the page offers **Stop these emails**, **Send one daily email instead** and **Stop all emails**; for a daily email of several kinds, or a link
+sent before per-kind preferences, it offers **Stop all emails** and **Send one daily email instead**. Each can be taken back on the same page with **Turn on again**.
 Either way the page says notifications keep reaching the Inbox. The GET itself records
 nothing: corporate mail security layers (Safe Links, Proofpoint, and similar)
 prefetch URLs in message bodies, and since the token is a bearer credential a

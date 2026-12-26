@@ -23,7 +23,7 @@ import { FileThumb } from "../parts/FileThumb";
 
 export type Versioned = Pick<FileRow, "id" | "name" | "filename" | "size_bytes" | "updated_at" | "content_type" | "has_thumbnail" | "has_dark_thumbnail"> & { version?: number };
 
-const DIFFERENT = "Choose a file of the same kind, or upload this one as a file of its own.";
+const DIFFERENT = "Choose a file of the same type, or upload this one as a separate file.";
 
 type Wrong = { title: string; text: string } | null;
 
@@ -32,7 +32,7 @@ function whyNot(file: Picked, now: Versioned, max: number, used: boolean): Wrong
   if (file.size > max) return { title: `This file is larger than ${formatBytes(max)}.`, text: "Choose a smaller file." };
   const [had, has] = [endingOf(now.filename), endingOf(file.name)];
   if (!had || same(had, has)) return null;
-  return { title: "This is another kind of file.", text: `“${now.name}” ends in .${had}, but you chose a file ${has ? `that ends in .${has}` : "without an ending"}.${used ? " Items that use this file could not display it." : ""} ${DIFFERENT}` };
+  return { title: "The file type is different.", text: `“${now.name}” ends in .${had}, but you chose a file ${has ? `that ends in .${has}` : "without an extension"}.${used ? " Items that use this file may not be able to display it." : ""} ${DIFFERENT}` };
 }
 const ALIKE = [["jpg", "jpeg"], ["htm", "html"], ["yml", "yaml"], ["md", "markdown"]];
 const same = (a: string, b: string) => a === b || ALIKE.some((l) => l.includes(a) && l.includes(b));
@@ -67,7 +67,7 @@ function useSend(file: Versioned, onDone: () => void) {
     const answer = await sendFile(form, (n) => setShare(n), undefined, cut.signal, file.id);
     setShare(null);
     if (cut.signal.aborted) return;
-    if (!answer.ok) return setFailed(answer.status === 0 ? "The connection dropped. The file you chose is still here." : answer.error!);
+    if (!answer.ok) return setFailed(answer.status === 0 ? "The connection was lost. Your selected file is kept." : answer.error!);
     againFiles(qc);
     toast({ text: `New version of “${file.name}” uploaded` });
     onDone();
@@ -90,7 +90,7 @@ function NewSide({ picked, max, busy, onTake }: { picked: Picked | null; max: nu
     );
   }
   const picture = <span className="grid size-9 place-items-center rounded-sm bg-muted text-muted-foreground"><FileText aria-hidden className="size-4.5" /></span>;
-  const off = busy ? null : <IconButton variant="ghost" size="icon-sm" label="Remove this file" onClick={() => onTake(null)}><X aria-hidden /></IconButton>;
+  const off = busy ? null : <IconButton variant="ghost" size="icon-sm" label="Remove file" onClick={() => onTake(null)}><X aria-hidden /></IconButton>;
   return <Side title="New" picture={picture} name={picked.name} action={off}>{picked.size ? formatBytes(picked.size) : "Empty"}</Side>;
 }
 
@@ -100,15 +100,15 @@ function Notes({ picked, wrong, used }: { picked: Picked | null; wrong: Wrong; u
     <>
       {picked?.size === 0 && <Note tone="warn" title="The new file is empty.">{used && "Items that use this file will show no content. "}Check the file before you upload it.</Note>}
       {wrong && <Note tone="error" title={wrong.title}>{wrong.text}</Note>}
-      <p className="text-muted-foreground">{used && "Items that use this file show the new version at once. "}The file keeps its name and its address, and the version there is now stays under Versions.</p>
+      <p className="text-muted-foreground">{used && "Items that use this file show the new version immediately. "}The name and address stay the same. The previous version is kept under Versions.</p>
     </>
   );
 }
 
-const Sending = ({ onStop }: { onStop: () => void }) => <><Button type="button" variant="outline" onClick={onStop}>Stop</Button><Button type="submit" busy="Uploading…">Make it the new version</Button></>;
-const Ready = ({ again, no, onClose }: { again: boolean; no?: string; onClose: () => void }) => <><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={no}>{again ? "Try again" : "Make it the new version"}</Button></>;
+const Sending = ({ onStop }: { onStop: () => void }) => <><Button type="button" variant="outline" onClick={onStop}>Stop</Button><Button type="submit" busy="Uploading…">Upload new version</Button></>;
+const Ready = ({ again, no, onClose }: { again: boolean; no?: string; onClose: () => void }) => <><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={no}>{again ? "Try again" : "Upload new version"}</Button></>;
 
-const whatStops = (picked: Picked | null, wrong: Wrong) => (picked ? wrong?.title : "Choose the new file first.");
+const whatStops = (picked: Picked | null, wrong: Wrong) => (picked ? wrong?.title : "Choose a file first.");
 
 const nowSaid = ({ version, size_bytes }: Versioned) => [version && `Version ${version}`, formatBytes(size_bytes)].filter(Boolean).join(", ");
 
@@ -130,17 +130,17 @@ export function NewVersionSheet({ file, onClose, onDone }: { file: Versioned; on
       title="New version"
       about={<span className="wrap-anywhere">{file.name}</span>}
       dirty={!busy && picked !== null}
-      question={{ title: "Close without uploading?", text: "The file you chose is not uploaded.", leave: "Close", stay: "Go back" }}
-      failure={failed && <Note tone="error" title="It was not uploaded.">{failed}</Note>}
+      question={{ title: "Close without uploading?", text: "The selected file has not been uploaded.", leave: "Close", stay: "Cancel" }}
+      failure={failed && <Note tone="error" title="The file could not be uploaded">{failed}</Note>}
       onSubmit={() => { if (picked && !no && !busy) void send(picked, why.trim()); }}
       footer={busy ? <Sending onStop={stop} /> : <Ready again={Boolean(failed)} no={no} onClose={onClose} />}
     >
       <div {...drop} className={cn("grid gap-3 rounded-md md:grid-cols-2", over && "outline-2 outline-dashed outline-offset-4 outline-ring")}>
-        <Side title="Now" picture={<FileThumb file={file} small />} name={file.name}>{nowSaid(file)}, <When at={file.updated_at} /></Side>
+        <Side title="Current" picture={<FileThumb file={file} small />} name={file.name}>{nowSaid(file)}, <When at={file.updated_at} /></Side>
         <NewSide picked={picked} max={max} busy={busy} onTake={setPicked} />
       </div>
       <Notes picked={picked} wrong={wrong} used={used} />
-      <TextField label="Describe the change" max={300} example="with the numbers of December" value={why} onChange={setWhy} />
+      <TextField label="What changed" max={300} example="Added the December figures" value={why} onChange={setWhy} />
       {busy && <ProgressBar label="Uploading" share={share * 100} />}
     </Sheet>
   );

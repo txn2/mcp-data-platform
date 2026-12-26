@@ -16,16 +16,16 @@ async function open(page: Page, path: string, heading: string) {
 
 test("an operation is found by keyboard, tried with one value, and Back leads to the search", async ({ page }) => {
   await open(page, "/apis?connection=shop", "APIs");
-  await page.getByRole("searchbox", { name: "Search the operations" }).fill("order");
+  await page.getByRole("searchbox", { name: "Search operations" }).fill("order");
   await expect(page).toHaveURL(/q=order/);
   await operations(page).getByRole("link", { name: /Reads one order/ }).press("Enter");
   await expect(page.getByRole("heading", { name: "Reads one order" })).toBeVisible();
   await page.getByRole("button", { name: "Try it…" }).press("Enter");
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("your own access rules apply")).toBeVisible();
+  await expect(sheet.getByText("Your own access rules apply")).toBeVisible();
   await sheet.getByRole("textbox", { name: "order_id" }).fill("10482");
   await page.keyboard.press("Enter");
-  await expect(main(page).getByText(/It worked, after 212 ms/)).toBeVisible();
+  await expect(main(page).getByText(/200 OK, after 212 ms/)).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/connection=shop&q=order$/);
 });
@@ -50,30 +50,30 @@ test("a copied command holds no key", async ({ page, context }) => {
 test("on a phone the list and the operation take each other's place", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await open(page, "/apis?connection=shop", "APIs");
-  await page.getByRole("searchbox", { name: "Search the operations" }).fill("customer");
+  await page.getByRole("searchbox", { name: "Search operations" }).fill("customer");
   await operations(page).getByRole("link", { name: /Deletes a customer/ }).click();
   await expect(operations(page)).toBeHidden();
   await page.getByRole("button", { name: "Try it…" }).click();
-  await expect(page.getByRole("dialog").getByText(/The portal cannot undo it/)).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(/It cannot be undone in the portal/)).toBeVisible();
 });
 
 test("a change of the vendor is read and used", async ({ page }) => {
   await open(page, "/admin/api-catalogs", "API catalogs");
   await main(page).getByRole("link", { name: "Shop", exact: true }).first().click();
-  await page.getByRole("button", { name: "See what changed" }).click();
+  await page.getByRole("button", { name: "View changes" }).click();
   await expect(page.getByText("3 operations that are removed or changed are used here.")).toBeVisible();
-  await page.getByRole("button", { name: "Use the new one…" }).click();
-  await page.getByRole("dialog", { name: "Use the new description?" }).getByRole("button", { name: "Use the new one" }).click();
-  await expect(page.getByText("The new description is in use")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Use the new one…" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Apply change…" }).click();
+  await page.getByRole("dialog", { name: "Apply this change?" }).getByRole("button", { name: "Apply change" }).click();
+  await expect(page.getByText("Change applied")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply change…" })).toHaveCount(0);
 });
 
 test("an address that does not answer is named in its field, and what was typed stays", async ({ page }) => {
   await open(page, "/admin/api-catalogs", "API catalogs");
-  await page.getByRole("button", { name: "Add an API" }).click();
+  await page.getByRole("button", { name: "Add API" }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("textbox", { name: /Web address/ }).fill("https://gone.example/openapi.yaml");
+  await sheet.getByRole("textbox", { name: /^URL/ }).fill("https://gone.example/openapi.yaml");
   await page.keyboard.press("Enter");
-  await expect(sheet.getByText("The address did not answer. Check it, or choose a file.")).toBeVisible();
-  await expect(sheet.getByRole("textbox", { name: /Web address/ })).toHaveValue("https://gone.example/openapi.yaml");
+  await expect(sheet.getByText("The URL did not respond. Check the URL, or upload a file.")).toBeVisible();
+  await expect(sheet.getByRole("textbox", { name: /^URL/ })).toHaveValue("https://gone.example/openapi.yaml");
 });

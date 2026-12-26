@@ -14,7 +14,7 @@ export const channelRoutes: ScreenshotRoute[] = [
       await page.getByRole("button", { name: "Post to a channel" }).click();
       await page.getByRole("combobox", { name: "Channel" }).click();
       await page.getByRole("option", { name: /#town-square/ }).click();
-      await page.getByLabel("Message above the link").fill("This week's numbers are in.");
+      await page.getByLabel("Message").fill("This week's numbers are in.");
       await page.waitForTimeout(300);
     },
   },

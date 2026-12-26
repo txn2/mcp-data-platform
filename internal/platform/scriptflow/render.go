@@ -290,16 +290,3 @@ func (a *analyzer) srcOf(e syntax.Expr) string {
 	}
 	return a.text(e)
 }
-
-// clip shortens s to n runes.
-func clip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
-}
-
-func cloneStrings(m map[string]string) map[string]string {
-	return maps.Clone(m)
-}

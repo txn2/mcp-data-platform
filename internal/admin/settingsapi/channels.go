@@ -247,11 +247,11 @@ func overLimit(ch notification.Channel, saved *notification.Channel) string {
 	}
 	switch {
 	case ch.Description != was.Description && utf8.RuneCountInString(ch.Description) > maxChannelText:
-		return "What it is for can be up to 300 characters."
+		return "The description can have up to 300 characters."
 	case ch.MaxPerHour != was.MaxPerHour && !between(ch.MaxPerHour, 0, maxChannelHourly):
-		return "Most messages in an hour can be from 1 to 10,000."
+		return "The maximum messages per hour must be between 1 and 10,000."
 	case ch.RepeatAfter != was.RepeatAfter && ch.RepeatAfter != 0 && !between(ch.RepeatAfter, minChannelRepeat, maxChannelRepeat):
-		return "Hold back the same alert for can be up to 30 days."
+		return "The time before the same alert is repeated can be up to 30 days."
 	}
 	return ""
 }

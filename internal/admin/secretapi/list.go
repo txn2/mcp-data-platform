@@ -53,9 +53,9 @@ const (
 )
 
 var stateWords = map[string]string{
-	StateNotStored: "Not stored", StateWaiting: "Waiting for its value", StateRefused: "The service refused it",
-	StateCannot: "Something cannot use it", StateEnded: "Its value has run out", StateEndsSoon: "Its value runs out within 30 days",
-	StateNotUsed: "Not used", StateWorks: "Works",
+	StateNotStored: "Not stored", StateWaiting: "Value missing", StateRefused: "Rejected by the service",
+	StateCannot: "Permission missing", StateEnded: "Expired", StateEndsSoon: "Expires within 30 days",
+	StateNotUsed: "Not used", StateWorks: "Working",
 }
 
 // The values of the filter by persona that are not a persona.
@@ -421,7 +421,7 @@ func (h *handler) personaName(name string) string {
 	case personaAll:
 		return "All"
 	case personaOwnRuns:
-		return "Only its own runs"
+		return "Only runs of its automation"
 	case personaNotSet:
 		return "Not set"
 	}

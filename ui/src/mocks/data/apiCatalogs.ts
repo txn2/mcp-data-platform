@@ -33,7 +33,8 @@ export function mockDescription(name: string, title: string, operations: number,
 const api = (name: string, file?: boolean): CatalogConnection => ({ kind: "api", name, ...(file && { file }) });
 
 function catalog(id: string, name: string, version: string, descriptions: ApiDescription[], more: Partial<MockCatalog> = {}): MockCatalog {
-  return { id, name, version, description: "", connections: [], added_by: MOCK_ME, added_at: ago(200), knowledge: false, version_no: 1, api_descriptions: descriptions, ...more };
+  // The server leaves out a version and a description that nobody gave.
+  return { id, name, ...(version && { version }), connections: [], added_by: MOCK_ME, added_at: ago(200), knowledge: false, version_no: 1, api_descriptions: descriptions, ...more };
 }
 
 const LONG = "Regional operations and store support reporting API for all districts, with orders, returns and deliveries";
@@ -65,8 +66,8 @@ export const mockCatalogSeed = (): MockCatalog[] => [
   catalog("github-rest-2025-01", "GitHub REST", "2025-01", [mockDescription("repos", "Repositories", 61, { url: "https://code.example/openapi.json", state: "search_preparing", search: { state: "preparing", done: 44 } })], { added_at: ago(345) }),
   catalog("weather-1", "Weather", "1", [], { description: "Weather at every store, for the deliveries.", added_at: ago(1) }),
   catalog("old-crm-7", "Old CRM", "7", [mockDescription("default", "Old CRM", 31, { format: "swagger", source: "file", url: undefined, looks: undefined })], { description: "Replaced by the customer system.", added_by: LISA, added_at: ago(900) }),
-  catalog("platform-admin", "Portal administration", "", [mockDescription("default", "Portal administration", 412, { source: "portal", url: undefined, looks: undefined })], { portal: true, description: "The administration of this portal.", connections: [api("platform-admin", true)], added_by: "", added_at: ago(12) }),
-  catalog("util", "Portal tools", "", [mockDescription("default", "Portal tools", 9, { source: "portal", url: undefined, looks: undefined })], { portal: true, description: "Small helpers such as fetching a file from an address.", connections: [api("util", true)], added_by: "", added_at: ago(12) }),
+  catalog("platform-admin", "Portal administration", "", [mockDescription("default", "Portal administration", 412, { source: "portal", url: undefined, looks: undefined })], { portal: true, description: "The administration of this portal.", connections: [api("platform-admin", true)], added_by: undefined, added_at: ago(12) }),
+  catalog("util", "Portal tools", "", [mockDescription("default", "Portal tools", 9, { source: "portal", url: undefined, looks: undefined })], { portal: true, description: "Small helpers such as fetching a file from an address.", connections: [api("util", true)], added_by: undefined, added_at: ago(12) }),
   catalog("regional-operations-and-store-support-reporting-api-2026-12-and-the-districts", LONG, "2026-12-preview.14+build.20261224", [
     mockDescription("orders-returns-and-deliveries-of-all-districts-and-regions-2026", LONG, 1240, { url: `https://${"regional-operations.".repeat(5)}example/${"a-very-long-path/".repeat(8)}openapi.yaml`, summary: LONG.repeat(3) }),
   ], { description: `${LONG}. `.repeat(8), connections: Array.from({ length: 23 }, (_, i) => api(`regional-operations-and-store-support-reporting-${i + 1}`)), added_by: LISA, added_at: ago(500) }),

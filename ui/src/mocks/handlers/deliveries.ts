@@ -26,19 +26,19 @@ const LIST: MockList<Row> = {
   labels: { st: (v) => STATUS[v] ?? v, kind: mockDeliveryKind, why: (v) => MOCK_DELIVERY_REASONS[v]?.name ?? v, to: (v) => (v.startsWith("channel:") ? v.slice("channel:".length) : "") },
 };
 
-const NOT_FAILED = "It did not fail.";
-const GONE = "It is not in the history any more.";
+const NOT_FAILED = "The message did not fail.";
+const GONE = "The message is no longer in the history.";
 
 export const deliveryHandlers = [
   http.get(`${ADMIN}/notifications/list`, ({ request }) => mockList(request, mockDeliveries(), LIST, mockDeliveryFacts(noDatabase() ? "none" : "ready"))),
   http.get(`${ADMIN}/notifications/:id/page`, ({ params, request }) => {
     const one = mockDeliveries().find((d) => d.id === params.id);
-    if (!one) return problem(404, "There is no message with this address. Messages are removed after some time.");
+    if (!one) return problem(404, "This message was not found. Old messages are deleted automatically.");
     return HttpResponse.json({ ...one, place: mockPlace(request, mockDeliveries(), LIST, one.id) });
   }),
   http.post(`${ADMIN}/notifications/resend`, async ({ request }) => {
     const { ids = [], reason } = (await request.json()) as { ids?: string[]; reason?: string };
-    if (Boolean(reason) === ids.length > 0) return problem(400, "Name the messages to send again, or one reason.");
+    if (Boolean(reason) === ids.length > 0) return problem(400, "Choose the messages to send again, or a reason.");
     const all = mockDeliveries();
     const chosen: Delivery[] = reason ? all.filter((d) => d.status === "failed" && d.reason === reason) : all.filter((d) => ids.includes(d.id));
     const ready = chosen.filter((d) => d.can_resend);
@@ -50,6 +50,6 @@ export const deliveryHandlers = [
   }),
   http.get(`${ADMIN}/notification-batches/:batch`, ({ params }) => {
     const state = mockBatch(String(params.batch));
-    return state ? HttpResponse.json(state) : problem(404, "There are no messages that were sent again together with this address.");
+    return state ? HttpResponse.json(state) : problem(404, "This group of messages was not found.");
   }),
 ];

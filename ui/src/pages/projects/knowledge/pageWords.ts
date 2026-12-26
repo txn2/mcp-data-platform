@@ -13,7 +13,7 @@ export const SUMMARY_MAX = 300;
 export const TAGS_MAX = 20;
 export const PAGE_TEXT_MAX = 1_048_576;
 export const WHO_READS = "Everyone who can open this project can read it.";
-export const BRIEF_FIRST = "The brief always stands first.";
+export const BRIEF_FIRST = "“About this project” is always the first page.";
 /** What a new brief starts with. */
 export const BRIEF_START = "**Goal.** What this project is for, and by when.\n\n**Who it is for.**\n\n**Where we are.**\n\n**Decisions.**\n";
 
@@ -22,7 +22,7 @@ export const short = (title: string) => (title.length > 48 ? `${title.slice(0, 4
 export const nodesOf = (pages: PageRow[]): TreeNode[] => pages.map((p) => ({ id: p.id, title: p.title, description: p.summary, in: p.parent_page_id ?? "" }));
 
 /** "Opening day › The tills", or that it stands under nothing. */
-export const placeWords = (nodes: TreeNode[], id: string) => pathOf(nodes, id).map((n) => short(n.title)).join(" › ") || "At the top";
+export const placeWords = (nodes: TreeNode[], id: string) => pathOf(nodes, id).map((n) => short(n.title)).join(" › ") || "Top level";
 
 /** The picker's word for no page above: a choice cannot be empty. */
 export const TOP = "top";
@@ -34,10 +34,10 @@ export function placeSource(nodes: TreeNode[], page = ""): PickSource {
   const below = new Set([page, ...(page ? under(nodes, page).map((n) => n.id) : [])]);
   return {
     word: ["page", "pages"],
-    placeholder: "Search the pages of this project",
+    placeholder: "Search pages",
     items: [
-      { id: TOP, name: "At the top", detail: "Under no other page", icon: CornerLeftUp },
-      ...nodes.map((n) => ({ id: n.id, name: n.title, detail: placeWords(nodes, n.id), icon: FileText, reason: page && below.has(n.id) ? "This page, or one under it" : undefined })),
+      { id: TOP, name: "Top level", detail: "No parent page", icon: CornerLeftUp },
+      ...nodes.map((n) => ({ id: n.id, name: n.title, detail: placeWords(nodes, n.id), icon: FileText, reason: page && below.has(n.id) ? "This page or one of its sub-pages" : undefined })),
     ],
   };
 }
@@ -59,7 +59,7 @@ export const knowledgeSource = (here: Set<string>): PickSource => ({
   search: async (q, signal) => {
     const s = new URLSearchParams({ per_page: "30", ...(q && { q }) });
     const list = await apiFetch<{ items: KnowledgeRow[]; total: number }>(`/knowledge-pages/list?${s}`, { signal });
-    return { items: list.items.map((p): PickItem => ({ id: p.id, name: p.title, detail: p.summary, icon: BookOpen, reason: here.has(p.id) ? "Here already" : undefined })), total: list.total };
+    return { items: list.items.map((p): PickItem => ({ id: p.id, name: p.title, detail: p.summary, icon: BookOpen, reason: here.has(p.id) ? "Already added" : undefined })), total: list.total };
   },
 });
 
@@ -69,7 +69,7 @@ export const OWN = "This project";
 /** Pictures of any library the reader opens. `detail` says which, because only its readers see the picture. */
 export const pictureSource = (project: string): PickSource => ({
   word: ["picture", "pictures"],
-  placeholder: "Search pictures",
+  placeholder: "Search images",
   search: async (q, signal) => {
     const s = new URLSearchParams({ per_page: "30", "f.group": "pictures", ...(q && { q }) });
     const list = await apiFetch<{ items: Pick<FileRow, "id" | "name" | "filename" | "library" | "library_name">[]; total: number }>(`/resources/list?${s}`, { signal });

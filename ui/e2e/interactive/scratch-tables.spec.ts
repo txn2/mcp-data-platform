@@ -19,8 +19,8 @@ test("a table is found by the name of its file, by keyboard, and its name is cop
   await expect(page).toHaveURL(/q=Customer/);
   await page.getByRole("main").getByRole("link", { name: "analyst_customer_survey" }).press("Enter");
   await expect(page.getByText("Quick at the till")).toBeVisible();
-  await page.getByRole("button", { name: "Copy the name" }).press("Enter");
-  await expect(page.getByText("“scratch.uploads.analyst_customer_survey” is copied")).toBeVisible();
+  await page.getByRole("button", { name: "Copy name" }).press("Enter");
+  await expect(page.getByText("“scratch.uploads.analyst_customer_survey” copied")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("scratch.uploads.analyst_customer_survey");
   await page.goBack();
   await expect(page).toHaveURL(/scratch-tables\?q=Customer/);
@@ -29,25 +29,25 @@ test("a table is found by the name of its file, by keyboard, and its name is cop
 test("a table is made from a file on a phone, with a type for a column", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await open(page, "", "Scratch tables");
-  await page.getByRole("button", { name: "Make a table" }).click();
+  await page.getByRole("button", { name: "New table" }).click();
   await page.getByRole("combobox", { name: "File" }).click();
   await page.getByRole("option", { name: /Weekly sales by store/ }).click();
   await page.getByRole("combobox", { name: "Connection" }).click();
   await page.getByRole("option", { name: /Warehouse/ }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("checkbox", { name: /Change names or types/ }).check();
+  await sheet.getByRole("checkbox", { name: /Edit column names and types/ }).check();
   await expect(sheet.getByRole("combobox", { name: "Column 3, type" })).toHaveText("Date");
-  await sheet.getByRole("button", { name: "Make the table" }).click();
+  await sheet.getByRole("button", { name: "Create table" }).click();
   await expect(page.getByRole("heading", { name: "analyst_weekly_sales_by_store", level: 1 })).toBeVisible();
 });
 
 test("an old table is brought up to date, and a table is removed after a question", async ({ page }) => {
   await open(page, "/reg_7b3d90", "analyst_glossary");
   await page.getByRole("button", { name: "Update to version 5" }).click();
-  await expect(page.getByText("Newest version").or(page.getByText("Kept at one version")).first()).toBeVisible();
-  await page.getByRole("button", { name: "More for this table" }).click();
-  await page.getByRole("menuitem", { name: "Remove the table…" }).click();
-  await page.getByRole("button", { name: "Remove the table" }).click();
+  await expect(page.getByText("Newest version").or(page.getByText("Fixed version")).first()).toBeVisible();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Remove table…" }).click();
+  await page.getByRole("button", { name: "Remove table" }).click();
   await expect(page.getByRole("heading", { name: "Scratch tables", level: 1 })).toBeVisible();
 });
 
@@ -65,5 +65,5 @@ test("an administrator removes what is left over on a connection", async ({ page
   await page.getByRole("button", { name: "Remove 4…" }).click();
   await page.getByRole("button", { name: "Remove 4", exact: true }).click();
   await expect(page.getByText("4 removed.")).toBeVisible();
-  await expect(page.getByText("Made outside this portal. It is not touched here.")).toBeVisible();
+  await expect(page.getByText("Created outside this portal. It cannot be removed here.")).toBeVisible();
 });

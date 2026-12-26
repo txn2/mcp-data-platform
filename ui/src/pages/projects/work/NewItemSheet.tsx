@@ -53,7 +53,7 @@ export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: 
     make.mutate(toMake({ ...item, epic }), {
       onSuccess: (made) => {
         onClose();
-        toastWithUndo(`${made.reference} created${hides?.(made) ? ". Your filters hide it" : ""}`, made.undo && (() => undoChange(made.undo!)), () => void refresh(project), "The work item was taken back");
+        toastWithUndo(`${made.reference} created${hides?.(made) ? ". It is hidden by your filters" : ""}`, made.undo && (() => undoChange(made.undo!)), () => void refresh(project), "Work item removed");
         onMade?.(made);
       },
     });
@@ -66,18 +66,18 @@ export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: 
       dirty={KEYS.some((k) => item[k] !== first[k])}
       busy={make.isPending}
       onSubmit={send}
-      failure={make.isError && <Note tone="error" title="It was not created">{make.error.message} What you entered is still here.</Note>}
+      failure={make.isError && <Note tone="error" title="The work item could not be created">{make.error.message} Your entries are kept.</Note>}
       footer={<SheetButtons busy={make.isPending} doing="Creating…" onClose={onClose}>Create work item</SheetButtons>}
     >
-      <TextField label="Title" required missing="Say what has to be done, such as “Order the tills”." max={TITLE_MAX} example="Order the tills" value={item.title} onChange={(title) => put({ title })} />
-      <PickOneField label="Who does it" empty="Nobody yet" source={source} value={item.who} onChange={(who) => put({ who })} />
+      <TextField label="Title" required missing="Enter a title, such as “Order the tills”." max={TITLE_MAX} example="Order the tills" value={item.title} onChange={(title) => put({ title })} />
+      <PickOneField label="Assignee" empty="Unassigned" source={source} value={item.who} onChange={(who) => put({ who })} />
       <div className="grid gap-2">
         <DateField label="Due" value={item.due} onChange={setDue} />
         <QuickDays onChoose={setDue} />
         {after && <p role="status" className="text-warn">{after}</p>}
       </div>
-      <PickOneField label="Epic" required missing="Choose an epic." help="An epic groups related work items. Use “Ongoing work” for items that fit no other epic." source={epicSource(epics, { adding: true })} known={epics.map((e) => epicItem(e))} value={epic} onChange={(id) => put({ epic: id })} />
-      <TextAreaField label="Description" help="Details for the person doing the work. You can add pictures and tables on the item’s own page." max={TEXT_MAX} value={item.text} onChange={(text) => put({ text })} />
+      <PickOneField label="Epic" required missing="Select an epic." help="An epic groups related work items. Use “Ongoing work” if no other epic applies." source={epicSource(epics, { adding: true })} known={epics.map((e) => epicItem(e))} value={epic} onChange={(id) => put({ epic: id })} />
+      <TextAreaField label="Description" help="You can add images and tables later on the page of the work item." max={TEXT_MAX} value={item.text} onChange={(text) => put({ text })} />
     </Sheet>
   );
 }

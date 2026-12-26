@@ -12,8 +12,8 @@ const window = () => screen.getByRole("dialog");
 
 describe("the sign-in service", () => {
   it("shows the addresses to register, checks the one that is typed, and saves the name of the secret only", async () => {
-    const sent = open("/applications/app-shop");
-    await menu("More for prod", /sign-in service…/i);
+    const sent = open("/applications/app-shop/overview");
+    await menu("More actions for prod", /sign-in service…/i);
     const addresses = await screen.findByRole("list", { name: "Addresses for the sign-in service" });
     expect(addresses).toHaveTextContent("/_auth/app/callback");
 
@@ -40,8 +40,8 @@ describe("the sign-in service", () => {
   });
 
   it("is tested with its stored secret once it is saved, and with a typed one when it is not any more", async () => {
-    const sent = open("/applications/app-shop");
-    await menu("More for dev", /sign-in service…/i);
+    const sent = open("/applications/app-shop/overview");
+    await menu("More actions for dev", /sign-in service…/i);
     await screen.findByLabelText(/^Client ID/);
     expect(screen.queryByLabelText(/^Secret for the test/)).toBeNull();
     const { client_secret } = appData.services["shop/dev"]!;
@@ -55,8 +55,8 @@ describe("the sign-in service", () => {
   });
 
   it("says what somebody else saved meanwhile, and keeps what was typed until the person decides", async () => {
-    open("/applications/app-shop");
-    await menu("More for dev", /sign-in service…/i);
+    open("/applications/app-shop/overview");
+    await menu("More actions for dev", /sign-in service…/i);
     await screen.findByLabelText(/^Client ID/);
     type(/^Client ID/, "shop-new");
     appData.services["shop/dev"] = { ...appData.services["shop/dev"]!, client_id: "shop-theirs", session_seconds: 7200, claim_name: "full_name" };
@@ -66,7 +66,7 @@ describe("the sign-in service", () => {
     expect(note).toHaveTextContent("Longest time now2 h");
     expect(note).toHaveTextContent("Other settings now");
     expect(screen.getByLabelText(/^Client ID/)).toHaveValue("shop-new");
-    await act("Keep mine");
+    await act("Use my values");
     await act("Save");
     await waitFor(() => expect(appData.services["shop/dev"]!.client_id).toBe("shop-new"));
   });
@@ -74,19 +74,19 @@ describe("the sign-in service", () => {
   it("goes to an administrator where only people may release, and says what stays as it is", async () => {
     begin("sarah.chen@example.com", false);
     findApp("app-shop")!.application.environments[0]!.who_may_release = "people";
-    open("/applications/app-shop");
-    await menu("More for dev", /sign-in service…/i);
+    open("/applications/app-shop/overview");
+    await menu("More actions for dev", /sign-in service…/i);
     await screen.findByLabelText(/^Client ID/);
     expect(screen.queryByRole("button", { name: "Test the connection" })).toBeNull();
     type(/^Client ID/, "shop-new");
-    await act("Ask for approval");
-    expect(await screen.findByRole("dialog", { name: "An administrator has to allow this change" })).toHaveTextContent("Until then, people sign in as before.");
+    await act("Request approval");
+    expect(await screen.findByRole("dialog", { name: "This change needs approval" })).toHaveTextContent("Until then, people sign in as before.");
     expect(appData.services["shop/dev"]!.client_id).toBe("shop-dev");
   });
 
   it("is taken out after saying who is signed out", async () => {
-    open("/applications/app-shop");
-    await menu("More for dev", /^Remove .*sign-in/i);
+    open("/applications/app-shop/overview");
+    await menu("More actions for dev", /^Remove .*sign-in/i);
     expect(await screen.findByText(/3 people are signed out at once\./)).toBeInTheDocument();
     await press("Remove sign-in service");
     await waitFor(() => expect(appData.services["shop/dev"]).toBeUndefined());
@@ -95,8 +95,8 @@ describe("the sign-in service", () => {
 
 describe("signed-in people", () => {
   it("are signed out one by one, after a question", async () => {
-    open("/applications/app-shop");
-    await menu("More for dev", /^Signed-in people/);
+    open("/applications/app-shop/overview");
+    await menu("More actions for dev", /^Signed-in people/);
     const list = await screen.findByRole("list", { name: "Signed-in people" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
     fireEvent.click(within(list).getByRole("button", { name: "Sign out Ana Ruiz" }));
@@ -107,19 +107,19 @@ describe("signed-in people", () => {
   });
 
   it("are all signed out at once", async () => {
-    open("/applications/app-stock");
-    await menu("More for prod", /^Signed-in people/);
+    open("/applications/app-stock/overview");
+    await menu("More actions for prod", /^Signed-in people/);
     await press(/Sign everyone out…/);
     expect(await screen.findByText("Sign out 64 people?")).toBeInTheDocument();
     await press("Sign everyone out");
-    expect(await screen.findByText("Nobody is signed in")).toBeInTheDocument();
+    expect(await screen.findByText("No one is signed in")).toBeInTheDocument();
   });
 });
 
 describe("preparing for a second environment", () => {
   it("is not saved from an old reading, and is read again", async () => {
     const app = findApp("app-warehouse")!;
-    open("/applications/app-warehouse");
+    open("/applications/app-warehouse/overview");
     await press(/Review the changes|Prepare/);
     fireEvent.click(await screen.findByRole("switch"));
     app.prepare = { ...app.prepare!, migrations: 0 };
@@ -131,7 +131,7 @@ describe("preparing for a second environment", () => {
   });
 
   it("shows each change, wants the texts checked, and says what is left to do", async () => {
-    const sent = open("/applications/app-warehouse");
+    const sent = open("/applications/app-warehouse/overview");
     await press(/Review the changes|Prepare/);
     const files = await screen.findByRole("list", { name: "Files that change" });
     expect(within(files).getByText("Load orders")).toBeInTheDocument();
@@ -141,7 +141,7 @@ describe("preparing for a second environment", () => {
     expect(save).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(within(window()).getByRole("switch", { name: "I checked the text above" }));
     fireEvent.click(save);
-    expect(await screen.findByRole("dialog", { name: "Two steps are left" })).toHaveTextContent("They do not run yet.");
+    expect(await screen.findByRole("dialog", { name: "Next steps" })).toHaveTextContent("They do not run yet.");
     expect(sent.find((s) => s.method === "POST" && s.path.endsWith("/prepare"))).toBeDefined();
   });
 });

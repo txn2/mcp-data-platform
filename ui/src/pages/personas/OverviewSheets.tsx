@@ -22,10 +22,10 @@ interface FormProps {
 
 /** Who gets and who loses it, by name, and what goes with it. */
 function WhoChanges({ p, effect }: { p: PersonaPage; effect: PersonaEffect }) {
-  if (effect.gain + effect.lose === 0) return <p>Everyone who has the persona keeps it, and nobody new gets it.</p>;
+  if (effect.gain + effect.lose === 0) return <p>Everyone who has the persona keeps it. No one is added.</p>;
   const use = `${plural(p.use.tools, "tool")} and ${plural(p.use.connections, "connection")}`;
-  if (effect.lose === 0) return <p className="wrap-anywhere">{sayWho(effect)} It gives {use}.</p>;
-  return <Note tone="warn" title={<span className="wrap-anywhere">{sayWho(effect)}</span>}>It gives {use}. Who loses it keeps only what another persona of theirs allows. It counts from their next request.</Note>;
+  if (effect.lose === 0) return <p className="wrap-anywhere">{sayWho(effect)} It includes {use}.</p>;
+  return <Note tone="warn" title={<span className="wrap-anywhere">{sayWho(effect)}</span>}>It includes {use}. People who lose it keep only the permissions of their other personas. The change applies from the next request.</Note>;
 }
 
 /* ---------- name, description and for whom ---------- */
@@ -40,30 +40,30 @@ export function ChangeAbout({ p, onClose }: FormProps) {
   return (
     <PartSheet
       p={p}
-      title="Change the persona"
+      title="Edit persona"
       parts={parts}
       asks={d.for === p.for ? null : parts}
-      failed="The persona was not saved"
-      said={() => "The persona is saved. It counts from each person’s next request."}
+      failed="The persona could not be saved"
+      said={() => "Persona saved. The changes apply from each person’s next request."}
       differ={(was, theirs) => [
         ...(was.display_name === theirs.display_name ? [] : [{ label: "Name", theirs: theirs.display_name }]),
         ...(was.description === theirs.description ? [] : [{ label: "Description", theirs: theirs.description || "None" }]),
-        ...(was.for === theirs.for ? [] : [{ label: "For", theirs: FOR[theirs.for].label }]),
+        ...(was.for === theirs.for ? [] : [{ label: "Type", theirs: FOR[theirs.for].label }]),
       ]}
       onTheirs={(theirs) => setD(aboutOf(theirs))}
       onClose={onClose}
       effect={(effect) => <NewKind p={p} to={d.for} effect={effect} />}
     >
-      <TextField label="Name" required max={MAX_NAME} missing="Type a name." help="People see it, for example when they share something." value={d.display_name} onChange={(display_name) => setD({ ...d, display_name })} />
-      <TextAreaField label="Description" max={MAX_DESCRIPTION} rows={3} help="What these people do here." value={d.description} onChange={(description) => setD({ ...d, description })} />
-      <RadioField<PersonaFor> label="For" help={p.administrator ? "The administrator persona is always for internal people." : undefined} value={d.for} onChange={(f) => setD({ ...d, for: f })} options={fors.map((f) => ({ value: f, ...FOR[f] }))} />
+      <TextField label="Name" required max={MAX_NAME} missing="Enter a name." help="Shown to people, for example when they share an item." value={d.display_name} onChange={(display_name) => setD({ ...d, display_name })} />
+      <TextAreaField label="Description" max={MAX_DESCRIPTION} rows={3} help="What people with this persona do." value={d.description} onChange={(description) => setD({ ...d, description })} />
+      <RadioField<PersonaFor> label="Type" help={p.administrator ? "The administrator persona is always for internal people." : undefined} value={d.for} onChange={(f) => setD({ ...d, for: f })} options={fors.map((f) => ({ value: f, ...FOR[f] }))} />
     </PartSheet>
   );
 }
 
 /** "Dana Reyes and Sam Ortiz become", or how many where the names are not known. */
 function theyDo(names: string[], n: number, [one, many]: [string, string]): string {
-  if (n === 0) return `Its people ${many}`;
+  if (n === 0) return `The people with this persona ${many}`;
   return `${names.length > 0 ? andMore(names, n) : plural(n, "person", "people")} ${n === 1 ? one : many}`;
 }
 
@@ -82,7 +82,7 @@ function NewKind({ p, to, effect }: { p: PersonaPage; to: PersonaFor; effect: Pe
     return (
       <>
         <Note tone="warn" title={`${theyDo(names, effect.people, ["becomes", "become"])} external.`}>
-          They lose every tool, connection and API, and most of the portal. They see only what is shared with them. {hand > 0 && `${plural(hand, "of them was", "of them were")} added by hand, and ${hand === 1 ? "stays" : "stay"}. `}After that, only a role can give it to someone.
+          They lose all tools, connections and APIs, and most of the portal. They see only items shared with them. {hand > 0 && `${plural(hand, "of them was", "of them were")} added individually and ${hand === 1 ? "keeps" : "keep"} the persona. `}After that, the persona can only be assigned by a role.
         </Note>
         {effect.gain + effect.lose > 0 && who}
       </>
@@ -90,10 +90,10 @@ function NewKind({ p, to, effect }: { p: PersonaPage; to: PersonaFor; effect: Pe
   }
   return (
     <>
-      {p.for === "external" && <Note tone="warn" title={`${theyDo(names, effect.people, ["gets", "get"])} the rules that are set for tools and the portal.`}>That is {plural(effect.use.tools, "tool")} and {plural(effect.use.connections, "connection")}. Check them before you save.</Note>}
+      {p.for === "external" && <Note tone="warn" title={`${theyDo(names, effect.people, ["gets", "get"])} the permissions set for tools and the portal.`}>They include {plural(effect.use.tools, "tool")} and {plural(effect.use.connections, "connection")}. Check them before you save.</Note>}
       {to === "program" && (
-        <Note tone="warn" title="This changes what is recorded, not who has it.">
-          Its calls are no longer listed in Calls. Those from before are deleted, except where something was made from them.{p.people > 0 && ` The ${plural(p.people, "person", "people")} keep the persona. Give the program a persona of its own.`}
+        <Note tone="warn" title="This changes how activity is recorded, not who has the persona.">
+          Its calls are no longer listed under Calls. Earlier calls are deleted, except calls that were used to create something.{p.people > 0 && ` The ${plural(p.people, "person", "people")} keep the persona. Create a separate persona for the program.`}
         </Note>
       )}
       {effect.gain + effect.lose > 0 && who}
@@ -110,13 +110,13 @@ function AlsoGives({ p, added }: { p: PersonaPage; added: string[] }) {
   const { data = [] } = useAccessRoles();
   const others = (r: AccessRole) => r.gives.filter((g) => g.name !== p.name);
   return added.flatMap((role) => data.find((r) => r.role === role) ?? []).filter((r) => others(r).length > 0).map((r) => (
-    <Note key={r.role} tone="warn" title={`${r.role} also gives ${listed(others(r).map((g) => quoted(g.display_name)))}.`}>{whichCounts(p)}</Note>
+    <Note key={r.role} tone="warn" title={`${r.role} also assigns ${listed(others(r).map((g) => quoted(g.display_name)))}.`}>{whichCounts(p)}</Note>
   ));
 }
 
 function whichCounts(p: PersonaPage) {
-  if (!p.combined) return "Its people get the one that comes first. They can read the folder and the prompts of both.";
-  return p.for === "external" ? "Its people then have only the external one." : "Its people will have both, unless one of them is for external people.";
+  if (!p.combined) return "People with this role get the persona with the higher priority. They can read the folder and the prompts of both.";
+  return p.for === "external" ? "People with this role then have only the external persona." : "People with this role get both, unless one of them is for external people.";
 }
 
 export function ChangeRoles({ p, onClose }: FormProps) {
@@ -126,22 +126,22 @@ export function ChangeRoles({ p, onClose }: FormProps) {
   return (
     <PartSheet
       p={p}
-      title="Roles that give it"
+      title="Edit roles"
       parts={sameRoles(roles, p.roles) ? null : { roles }}
-      failed="The roles were not saved"
-      said={() => "The roles are saved"}
+      failed="The roles could not be saved"
+      said={() => "Roles saved"}
       differ={(was, theirs) => (sameRoles(was.roles, theirs.roles) ? [] : [{ label: "Roles", theirs: theirs.roles.join(", ") || "None" }])}
       onTheirs={(theirs) => setRoles(theirs.roles)}
       onClose={onClose}
       effect={(effect) => (
         <>
-          {gone.length > 0 && <p className="wrap-anywhere">{firstOf(gone)} no longer {gone.length === 1 ? "gives" : "give"} it.</p>}
+          {gone.length > 0 && <p className="wrap-anywhere">{firstOf(gone)} no longer {gone.length === 1 ? "assigns" : "assign"} this persona.</p>}
           <WhoChanges p={p} effect={effect} />
           <AlsoGives p={p} added={roles.filter((r) => !p.roles.includes(r))} />
         </>
       )}
     >
-      <PickManyField label="Roles" source={source} help="Everyone who has one of these roles gets the persona, unless another one comes first." value={roles} onChange={(next) => setRoles(next)} />
+      <PickManyField label="Roles" source={source} help="Everyone with one of these roles gets this persona, unless another persona has priority." value={roles} onChange={(next) => setRoles(next)} />
     </PartSheet>
   );
 }
@@ -154,11 +154,11 @@ const nameIn = (p: PersonaPage, name: string) => p.order.find((o) => o.name === 
 function sayOrder(was: PersonaPage) {
   return (now: PersonaPage) => {
     const more = now.people - was.people;
-    if (more === 0) return "The order is saved.";
+    if (more === 0) return "Priority saved.";
     const n = sayCount(Math.abs(more));
     const one = Math.abs(more) === 1;
-    if (more > 0) return `The order is saved. ${n} more ${one ? "person has" : "people have"} the persona now.`;
-    return `The order is saved. ${n} ${one ? "person fewer has" : "people fewer have"} the persona now.`;
+    if (more > 0) return `Priority saved. ${n} more ${one ? "person has" : "people have"} the persona now.`;
+    return `Priority saved. ${n} ${one ? "person fewer has" : "people fewer have"} the persona now.`;
   };
 }
 
@@ -166,28 +166,28 @@ export function ChangeOrder({ p, onClose }: FormProps) {
   const start = beforeOf(p);
   const [where, setWhere] = React.useState<"first" | "after">(start ? "after" : "first");
   const [after, setAfter] = React.useState<string | null>(start || null);
-  const source = usePersonaSource((x) => (x.name === p.name ? "It is this one" : undefined));
+  const source = usePersonaSource((x) => (x.name === p.name ? "This is the persona you are editing" : undefined));
   const wish = where === "first" ? "" : after;
   return (
     <PartSheet
       p={p}
       small
-      title="Change the order"
+      title="Change priority"
       parts={wish === null || wish === start ? null : { order: { after: wish } }}
-      failed="The order was not saved"
+      failed="The priority could not be saved"
       said={sayOrder(p)}
-      differ={(was, theirs) => (beforeOf(was) === beforeOf(theirs) ? [] : [{ label: "Place", theirs: beforeOf(theirs) ? `After ${quoted(nameIn(theirs, beforeOf(theirs)))}` : "First of all" }])}
+      differ={(was, theirs) => (beforeOf(was) === beforeOf(theirs) ? [] : [{ label: "Position", theirs: beforeOf(theirs) ? `After ${quoted(nameIn(theirs, beforeOf(theirs)))}` : "First" }])}
       onTheirs={(theirs) => { setWhere(beforeOf(theirs) ? "after" : "first"); setAfter(beforeOf(theirs) || null); }}
       onClose={onClose}
       effect={(effect) => <><WhoChanges p={p} effect={effect} /><Administrators effect={effect} /><FromFile effect={effect} /></>}
     >
       <RadioField
-        label={`Where ${quoted(p.display_name)} stands`}
+        label={`Position of ${quoted(p.display_name)}`}
         value={where}
         onChange={setWhere}
         options={[
-          { value: "first", label: "First of all", help: "People with one of its roles get it, unless the configuration file maps a role of theirs to another persona." },
-          { value: "after", label: "After another persona", help: "People who have both get the other one." },
+          { value: "first", label: "First", help: "People with one of its roles get this persona, unless the configuration file assigns another persona to one of their roles." },
+          { value: "after", label: "After another persona", help: "People who match both get the other persona." },
         ]}
         under={{ after: <PickOneField label="After" required missing="Choose a persona." source={source} value={after} onChange={(id) => setAfter(id)} /> }}
       />
@@ -200,8 +200,8 @@ function Administrators({ effect: { before_administrator: before, administrators
   const one = before.length === 1;
   const lose = now - after;
   return (
-    <Note tone="warn" title={`${listed(before.map((b) => quoted(b.display_name)))} then ${one ? "comes" : "come"} before Administrator.`}>
-      An administrator who also has one of {one ? "its" : "their"} roles stops being an administrator, unless they were added by hand. {lose > 0 ? `Now that is ${sayCount(lose)} of ${sayCount(now)}.` : `Now that is none of the ${sayCount(now)}.`}
+    <Note tone="warn" title={`${listed(before.map((b) => quoted(b.display_name)))} then ${one ? "has" : "have"} a higher priority than Administrator.`}>
+      An administrator who also has one of {one ? "its" : "their"} roles is no longer an administrator, unless they were added individually. {lose > 0 ? `This affects ${sayCount(lose)} of ${sayCount(now)} now.` : `This affects none of the ${sayCount(now)} now.`}
     </Note>
   );
 }
@@ -209,5 +209,5 @@ function Administrators({ effect: { before_administrator: before, administrators
 /** A persona of the file whose place moves is from then on kept by the portal. */
 function FromFile({ effect: { from_file: moved } }: { effect: PersonaEffect }) {
   if (moved.length === 0) return null;
-  return <p className="text-muted-foreground">{listed(moved.map((m) => quoted(m.display_name)))} {moved.length === 1 ? "comes" : "come"} from the configuration file and {moved.length === 1 ? "moves" : "move"} too. From then on the version of the portal counts for {moved.length === 1 ? "it" : "them"}.</p>;
+  return <p className="text-muted-foreground">{listed(moved.map((m) => quoted(m.display_name)))} {moved.length === 1 ? "is" : "are"} set in the configuration file and {moved.length === 1 ? "moves" : "move"} too. After that, the portal’s version is used for {moved.length === 1 ? "it" : "them"}.</p>;
 }

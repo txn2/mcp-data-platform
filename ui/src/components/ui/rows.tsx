@@ -140,7 +140,7 @@ function useRows(props: RowsProps, box: React.RefObject<HTMLElement | null>) {
       if (after && (texts.length > 2 || !textOf(row, after.id))) return focus(cellName(after.id, row.id));
       const below = rows[i + 1];
       if (below && isBlank(columns, below)) return focus(cellName(key.id, below.id));
-      if (full) return notify(`The list is full: it holds up to ${max}`);
+      if (full) return notify(`The list is full. The limit is ${max}`);
       addAt(i + 1);
     },
     /** Backspace in an empty row takes it away, and goes back to the one before it. */
@@ -162,7 +162,7 @@ function useRows(props: RowsProps, box: React.RefObject<HTMLElement | null>) {
       if (after === rows) return;
       const at = after.findIndex((r) => r.id === row.id);
       onChange(after);
-      setSaid((s) => ({ text: `Moved to place ${at + 1} of ${after.length}`, n: s.n + 1 }));
+      setSaid((s) => ({ text: `Moved to position ${at + 1} of ${after.length}`, n: s.n + 1 }));
       const ends = at === 0 ? "down" : at === after.length - 1 ? "up" : null;
       focus(back ?? `${ends ?? (by < 0 ? "up" : "down")}-${row.id}`);
     },
@@ -192,7 +192,7 @@ function useRows(props: RowsProps, box: React.RefObject<HTMLElement | null>) {
       const before = row.cells;
       const swap = (all: Row[], values: Row["cells"]) => all.map((r) => (r.id === row.id ? { ...r, cells: values } : r));
       onChange(swap(rows, cells.cells));
-      const rest = cells.left ? `. ${plural(cells.left, "cell", "cells")} had no column and ${cells.left > 1 ? "were" : "was"} left out` : "";
+      const rest = cells.left ? `. ${plural(cells.left, "cell", "cells")} had no column and ${cells.left > 1 ? "were" : "was"} skipped` : "";
       notify(`Filled ${plural(cells.filled, "column", "columns")}${rest}`, () => onChange(swap(now.current, before)));
     },
   };
@@ -227,8 +227,8 @@ function Ends({ row, i, name, count, ordered, state, beside }: { row: Row; i: nu
     <div className="flex justify-end gap-0.5 max-md:flex-col max-md:justify-start">
       {ordered && (
         <>
-          <IconButton label={`Move up: ${name}`} data-focus={`up-${row.id}`} reason={i === 0 ? "It is the first." : stuck} onClick={() => state.move(row, -1)}><ArrowUp aria-hidden /></IconButton>
-          <IconButton label={`Move down: ${name}`} data-focus={`down-${row.id}`} reason={i === count - 1 ? "It is the last." : stuck} onClick={() => state.move(row, 1)}><ArrowDown aria-hidden /></IconButton>
+          <IconButton label={`Move up: ${name}`} data-focus={`up-${row.id}`} reason={i === 0 ? "Already first." : stuck} onClick={() => state.move(row, -1)}><ArrowUp aria-hidden /></IconButton>
+          <IconButton label={`Move down: ${name}`} data-focus={`down-${row.id}`} reason={i === count - 1 ? "Already last." : stuck} onClick={() => state.move(row, 1)}><ArrowDown aria-hidden /></IconButton>
         </>
       )}
       <IconButton label={`Remove ${name}`} data-focus={`remove-${row.id}`} onClick={() => state.remove(row, beside)}><X aria-hidden /></IconButton>
@@ -272,7 +272,7 @@ function Head({ columns }: { columns: RowColumn[] }) {
 }
 
 function List({ props, state, first }: { props: RowsProps; state: RowsState; first: { id: string; at: number; column: string } }) {
-  const { columns, rows, ordered = false, readOnly, one } = props;
+  const { columns, rows, ordered = false, readOnly, one, many = `${one}s` } = props;
   const { look } = state;
   const fits = rows.map((row, i) => ({ row, i })).filter(({ row }) => !look.find.trim() || row.id === look.keep || hasText(columns, row, look.find));
   const shown = fits.slice(0, look.limit);
@@ -309,11 +309,11 @@ function List({ props, state, first }: { props: RowsProps; state: RowsState; fir
           );
         })}
       </ol>
-      {fits.length === 0 && <p className="border-t px-3 py-4 text-muted-foreground wrap-anywhere">No {one} has “{look.find.slice(0, 60)}”. <Button type="button" variant="link" className="px-1" onClick={() => { state.see({ find: "" }); state.focus("find"); }}>Show all</Button></p>}
+      {fits.length === 0 && <p className="border-t px-3 py-4 text-muted-foreground wrap-anywhere">No {many} match “{look.find.slice(0, 60)}”. <Button type="button" variant="link" className="px-1" onClick={() => { state.see({ find: "" }); state.focus("find"); }}>Show all</Button></p>}
       {left > 0 && (
         <div className="border-t px-3 py-2">
           <Button type="button" variant="outline" onClick={() => { state.see({ limit: look.limit + STEP }); state.focus(cellName(columns[0]!.id, fits[look.limit]!.row.id)); }}>
-            Show {Math.min(STEP, left)} more of {left}
+            Show {Math.min(STEP, left)} more{left > STEP && ` (${left} remaining)`}
           </Button>
         </div>
       )}
@@ -335,8 +335,8 @@ function Finder({ props, state, many }: { props: RowsProps; state: RowsState; ma
           type="search"
           data-focus="find"
           className={cn(boxClass, "pl-8.5")}
-          placeholder={`Find ${an(one)}`}
-          aria-label={`Find ${an(one)}`}
+          placeholder={`Search ${many}`}
+          aria-label={`Search ${many}`}
           value={find}
           onChange={(e) => state.see({ find: e.target.value, limit: STEP, keep: "" })}
           onKeyDown={(e) => {
@@ -365,7 +365,7 @@ function Wrong({ state, first, tooMany }: { state: RowsState; first: { at: numbe
       <div className="min-w-0">
         {tooMany && <p>{tooMany}</p>}
         {state.look.tried && wrong > 0 && (
-          <p><b>{plural(wrong, "row needs", "rows need")} a change before you can save</b> <Button type="button" variant="link" className="px-1 md:h-auto" onClick={() => state.goTo(first.at, first.column)}>Go to the first</Button></p>
+          <p><b>{plural(wrong, "row needs", "rows need")} attention before you can save</b> <Button type="button" variant="link" className="px-1 md:h-auto" onClick={() => state.goTo(first.at, first.column)}>Go to the first</Button></p>
         )}
       </div>
     </div>
@@ -375,14 +375,14 @@ function Wrong({ state, first, tooMany }: { state: RowsState; first: { at: numbe
 function Foot({ props, state }: { props: RowsProps; state: RowsState }) {
   const { columns, rows, one, max } = props;
   const count = filled(columns, rows).length;
-  const reason = state.full ? `The list holds up to ${max}.` : undefined;
+  const reason = state.full ? `The list can have up to ${max}.` : undefined;
   const near = max !== undefined && count > max * 0.8;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" data-focus="add" reason={reason} onClick={state.add}><Plus aria-hidden />Add {an(one)}</Button>
       <Button type="button" variant="outline" data-focus="several" reason={reason} onClick={() => state.see({ pasting: "" })}>Add several</Button>
       {state.full
-        ? <span className="text-xs text-muted-foreground">The list is full: it holds up to {max}.</span>
+        ? <span className="text-xs text-muted-foreground">The list is full. The limit is {max}.</span>
         : near && <span className="text-xs text-muted-foreground">{count} of {max}</span>}
     </div>
   );
@@ -395,7 +395,7 @@ export function Rows(props: RowsProps) {
   const box = React.useRef<HTMLDivElement>(null);
   const state = useRows(props, box);
   const over = max === undefined ? 0 : filled(columns, rows).length - max;
-  const tooMany = over > 0 ? `The list holds up to ${max}, and this is ${max! + over}. Remove ${over} to save.` : "";
+  const tooMany = over > 0 ? `The list can have up to ${max}. Remove ${over} to save.` : "";
   const first = useInForm(label, state, tooMany);
   return (
     <div ref={box} role="group" aria-label={label} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
@@ -404,7 +404,7 @@ export function Rows(props: RowsProps) {
       <Finder props={props} state={state} many={many} />
       {rows.length > 0
         ? <List props={props} state={state} first={first} />
-        : <p className="rounded-lg border bg-card px-3.5 py-5 text-muted-foreground">No {many} yet.{!readOnly && " Add the first one, or paste a list."}</p>}
+        : <p className="rounded-lg border bg-card px-3.5 py-5 text-muted-foreground">No {many} yet.{!readOnly && " Add one or paste a list."}</p>}
       {readOnly ? <p className="text-xs text-muted-foreground">{readOnly}</p> : <Foot props={props} state={state} />}
       {state.look.pasting !== null && (
         <AddSeveral

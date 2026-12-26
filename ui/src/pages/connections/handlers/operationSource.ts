@@ -17,10 +17,10 @@ export const isPattern = (text: string): boolean => text.length < 200 && (PATTER
 
 const typed = (text: string): PickItem | null => {
   const id = text.trim();
-  return isPattern(id) ? { id, name: id, detail: id.includes("*") ? "Fits every name like this" : "Typed", icon: FileCode, fresh: "Typed" } : null;
+  return isPattern(id) ? { id, name: id, detail: id.includes("*") ? "Matches all names of this pattern" : "Entered", icon: FileCode, fresh: "Entered" } : null;
 };
 
-const itemOf = (o: Operation): PickItem => ({ id: o.id, name: o.id, detail: [o.summary, `${o.method} ${o.path}`].filter(Boolean).join(". "), group: o.reads ? "Read" : "Change data", icon: o.reads ? Eye : Pencil });
+const itemOf = (o: Operation): PickItem => ({ id: o.id, name: o.id, detail: [o.summary, `${o.method} ${o.path}`].filter(Boolean).join(". "), group: o.reads ? "Read-only" : "Change data", icon: o.reads ? Eye : Pencil });
 
 const isListed = (c: ListedConnection) => c.kind === "api";
 
@@ -40,7 +40,7 @@ export function useOperationSource(connection: ListedConnection): PickSource {
   const items = api ? ops.data?.items.map(itemOf) : tools.names?.map((name): PickItem => ({ id: name, name, icon: FileCode }));
   return {
     word: ["operation", "operations"],
-    placeholder: "Search operations, or type a pattern",
+    placeholder: "Search operations, or enter a pattern",
     items: items ?? [],
     total: api ? ops.data?.total : undefined,
     onSearch: api ? setQ : undefined,
@@ -48,8 +48,8 @@ export function useOperationSource(connection: ListedConnection): PickSource {
     failed: read.isError,
     onRetry: () => void read.refetch(),
     accept: typed,
-    hint: api ? "Or type a pattern: POST * stands for all calls with POST, and list* for all names that start with “list”." : "Or type a pattern: trino_* stands for all names that start with “trino_”.",
-    whenEmpty: "The portal has no list of the operations of this connection. Type a name or a pattern.",
+    hint: api ? "You can also enter a pattern: POST * matches all POST calls, and list* matches all names that start with “list”." : "You can also enter a pattern: trino_* matches all names that start with “trino_”.",
+    whenEmpty: "The operations of this connection are unknown. Enter a name or a pattern.",
   };
 }
 

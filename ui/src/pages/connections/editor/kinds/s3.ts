@@ -17,9 +17,9 @@ const PLACES: [string, string, string][] = [
 export const REGIONS: PickItem[] = PLACES.map(([id, detail, group]) => ({ id, name: id, detail, group, icon: Globe }));
 
 /** Amazon opens new regions, so one that is not in the list can be typed. */
-export const typedRegion = (text: string): PickItem | null => (/^[a-z]{2}(-[a-z]+)+-\d$/.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "Typed", icon: Globe } : null);
+export const typedRegion = (text: string): PickItem | null => (/^[a-z]{2}(-[a-z]+)+-\d$/.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "Entered", icon: Globe } : null);
 
-const HAS_BUCKET = "This address has the name of a bucket in it. Take it out. The buckets are found by themselves.";
+const HAS_BUCKET = "Remove the bucket name from the address. Buckets are found automatically.";
 
 /** The address of a store, without the name of a bucket. */
 export function wrongStore(address: string): string {
@@ -31,4 +31,4 @@ export function wrongStore(address: string): string {
 /** A path after the host may be a bucket: only the person can tell. */
 export const mayNameBucket = (address: string): boolean => wrongStore(address) === "" && /^https?:\/\/[^/]+\/[^/?#]/i.test(address.trim());
 
-export const wrongPrefix = (text: string): string => (/^[a-z0-9.-]*$/.test(text) ? "" : "Names of buckets have only small letters, numbers, dots and dashes.");
+export const wrongPrefix = (text: string): string => (/^[a-z0-9.-]*$/.test(text) ? "" : "Bucket names contain only lowercase letters, numbers, dots and hyphens.");

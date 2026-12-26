@@ -19,7 +19,7 @@ import { quoted, toSite, type Navigate } from "../words";
 
 /** So many can be read without a search. */
 const FEW = 8;
-const SEARCH = "Search names, descriptions, owners";
+const SEARCH = "Search branches";
 
 /** A branch starts from files that were published. */
 const canStart = (site: Site) => mayChange(site) && Boolean(environmentOf(site, DEV)?.release);
@@ -34,7 +34,7 @@ export function BranchesPage({ site, location, onNavigate }: SitePageProps) {
   if (!data) return list.query.isError ? <NotLoaded what="The branches" onRetry={() => void list.query.refetch()} /> : <Loading label="Loading the branches"><LoadingRows rows={6} /></Loading>;
   const add = canStart(site) ? <Button type="button" onClick={() => ask({ kind: "branch" })}><GitBranch aria-hidden />New branch…</Button> : undefined;
   if (data.all === 0) {
-    return <Say icon={GitBranch} title="There are no branches yet" actions={add ?? <Quiet>Publish files to the site first. Then you can make a branch of it.</Quiet>}>A branch is a separate copy of this site, for a change that takes weeks, such as a new design. The site stays as it is until you release the branch. For a small change, use dev.</Say>;
+    return <Say icon={GitBranch} title="No branches yet" actions={add ?? <Quiet>Publish files to the site first. Then you can create a branch.</Quiet>}>A branch is a separate copy of this site for larger changes, such as a new design. The site does not change until you release the branch. For small changes, use dev.</Say>;
   }
   const which = chosen === "open" ? "open" : "ended";
   return (
@@ -43,7 +43,7 @@ export function BranchesPage({ site, location, onNavigate }: SitePageProps) {
         <h2 id="branches" className="text-base font-semibold">Branches</h2>
         {add}
       </div>
-      <p className="text-muted-foreground">A branch is a separate copy of this site, for a change that takes weeks. The site stays as it is until you release the branch.</p>
+      <p className="text-muted-foreground">A branch is a separate copy of this site for larger changes. The site does not change until you release the branch.</p>
       <Narrow data={data} which={which} state={state} onState={onState} />
       <Found rows={list.rows} which={which} find={state.q.trim()} onNavigate={onNavigate} />
       {data.total > data.per_page && <Pager page={state.page} perPage={data.per_page} total={data.total} onPage={(page) => onState({ ...state, page })} />}
@@ -61,16 +61,16 @@ function Narrow({ data, which, state, onState }: { data: Answered; which: Which;
   const show = (value: Which) => onState({ ...state, q: "", page: 1, filters: { ...state.filters, state: value === "open" ? [] : [value] } });
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <SegmentedControl label="Which branches" value={which} onChange={show} options={[{ value: "open", label: "Open", text: words("Open", "open") }, { value: "ended", label: "Ended", text: words("Ended", "ended") }]} />
+      <SegmentedControl label="Branches to show" value={which} onChange={show} options={[{ value: "open", label: "Open", text: words("Open", "open") }, { value: "ended", label: "Ended", text: words("Ended", "ended") }]} />
       {(data.total > FEW || q) && <SearchInput type="search" className="min-w-55 flex-1 md:max-w-80" placeholder={SEARCH} aria-label={SEARCH} value={state.q} maxLength={200} onChange={(e) => onState({ ...state, q: e.target.value, page: 1 })} />}
     </div>
   );
 }
 
-const NONE: Record<Which, string> = { open: "No branch is open.", ended: "No branch has ended yet." };
+const NONE: Record<Which, string> = { open: "No open branches.", ended: "No ended branches." };
 
 function Found({ rows, which, find, onNavigate }: { rows: BranchRow[]; which: Which; find: string; onNavigate: Navigate }) {
-  if (rows.length === 0) return <p role="status">{find ? `No branch matches ${quoted(find)}.` : NONE[which]}</p>;
+  if (rows.length === 0) return <p role="status">{find ? `No branches match ${quoted(find)}.` : NONE[which]}</p>;
   return <ul aria-label={which === "open" ? "Open branches" : "Ended branches"} className="rounded-md border bg-card">{rows.map((b) => <Row key={b.name} branch={b} find={find} onNavigate={onNavigate} />)}</ul>;
 }
 
@@ -92,7 +92,7 @@ function Row({ branch: b, find, onNavigate }: { branch: BranchRow; find: string;
 
 /** What was done in the branch so far, or how it ended. */
 function State({ branch: b }: { branch: BranchRow }) {
-  if (b.status === "open") return <span>{b.releases === 0 || !b.last_release_at ? "No release yet" : <>{plural(b.releases, "release")}, the last one <When at={b.last_release_at} /></>}</span>;
+  if (b.status === "open") return <span>{b.releases === 0 || !b.last_release_at ? "No release yet" : <>{plural(b.releases, "release")}, latest <When at={b.last_release_at} /></>}</span>;
   const when = b.ended_at && <>, <When at={b.ended_at} /></>;
   return <span>{b.status === "released" ? <>Released as release {sayCount(b.released ?? 0)}{when}</> : <>Closed without a release{when}</>}</span>;
 }

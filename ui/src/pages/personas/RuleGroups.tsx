@@ -89,13 +89,13 @@ function Row({ item, what, rules, state, external, onOwn }: Omit<GroupsProps, "a
 const by = (rule: string, id: string) => (rule === id ? null : <> by <code className="font-mono">{rule}</code></>);
 
 function Result({ item, what, rules, state, external }: Pick<GroupsProps, "what" | "rules" | "state" | "external"> & { item: Item }) {
-  if (external) return <span className="text-muted-foreground">Not for external people</span>;
+  if (external) return <span className="text-muted-foreground">Not available to external people</span>;
   const { ok, by: rule } = state.decided(what, item.id);
   if (rule?.effect === "deny") {
     return (
       <>
         <Mark icon={X} className="text-destructive">Denied{by(rule.pattern, item.id)}</Mark>
-        {rules[what].some((r) => r.effect === "allow" && r.pattern === item.id) && <span className="block text-muted-foreground">It is allowed too, but a rule that denies wins.</span>}
+        {rules[what].some((r) => r.effect === "allow" && r.pattern === item.id) && <span className="block text-muted-foreground">Another rule allows it, but Deny overrides Allow.</span>}
       </>
     );
   }
@@ -109,7 +109,7 @@ function Result({ item, what, rules, state, external }: Pick<GroupsProps, "what"
   );
 }
 
-const shutText = (item: Item) => (item.through.length === 1 ? `Allowed, but the connection ${item.through[0]} is not` : "Allowed, but none of its connections is");
+const shutText = (item: Item) => (item.through.length === 1 ? `Allowed, but the connection ${item.through[0]} is not allowed` : "Allowed, but none of its connections is allowed");
 
 function Mark({ icon: Icon, className, children }: { icon: typeof Check; className: string; children: React.ReactNode }) {
   return <span className="flex items-start gap-1.5"><Icon aria-hidden className={cn("mt-0.5 size-3.5 shrink-0", className)} /><span className="min-w-0 font-medium">{children}</span></span>;

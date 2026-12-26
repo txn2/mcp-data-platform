@@ -19,6 +19,7 @@ import { inBase } from "@/lib/inApp";
 import { plural, sayCount } from "@/lib/values";
 import { useAuthStore } from "@/stores/auth";
 import { statusWord } from "../parts/words";
+import { editText } from "./Content";
 import type { AssetThing } from "./thing";
 
 export type AssetDoingHere = "about" | "status" | "verify" | "unverify" | "readers" | "keep" | "copy" | "share" | "collection" | "project" | "trash";
@@ -57,14 +58,14 @@ function Standing({ asset: { status, verification: check } }: Pick<AssetThing, "
 
 function sayWhose({ mine, admin, can, who }: AssetThing, owner: string): string {
   if (mine) return sayShared(who);
-  if (admin) return `Owner: ${owner || "nobody"}`;
+  if (admin) return `Owner: ${owner || "none"}`;
   return `${owner} shared this asset with you${can ? ". You can edit it" : ""}`;
 }
 
 function sayShared(who: AssetThing["who"]): string {
   if (!who) return "";
   if (who.link) return "Anyone with the public link can open it";
-  if (who.everyone) return "Everyone who signs in can open it";
+  if (who.everyone) return "Everyone signed in can open it";
   const people = who.people.filter((p) => !p.owner).length;
   const n = people + who.personas.length;
   if (n === 0) return "Only you can open it";
@@ -77,9 +78,9 @@ export function CollectionSteps({ name, steps }: { name: string; steps: Neighbor
   const phone = useIsMobile();
   return (
     <span className="flex items-center gap-0.5">
-      <IconButton label="Previous asset in the collection" reason={steps.at === 0 && "This is the first one."} onClick={() => steps.onStep(-1)}><ChevronLeft aria-hidden /></IconButton>
+      <IconButton label="Previous asset in the collection" reason={steps.at === 0 && "First asset"} onClick={() => steps.onStep(-1)}><ChevronLeft aria-hidden /></IconButton>
       <span role="status">{sayCount(steps.at + 1)} of {sayCount(steps.total)}{!phone && <> in “<bdi>{name}</bdi>”</>}</span>
-      <IconButton label="Next asset in the collection" reason={steps.at === steps.total - 1 && "This is the last one."} onClick={() => steps.onStep(1)}><ChevronRight aria-hidden /></IconButton>
+      <IconButton label="Next asset in the collection" reason={steps.at === steps.total - 1 && "Last asset"} onClick={() => steps.onStep(1)}><ChevronRight aria-hidden /></IconButton>
     </span>
   );
 }
@@ -112,7 +113,7 @@ export function Actions({ thing, old, busy, onDownload, onDo }: ActionsProps) {
 
 interface MenuProps {
   thing: AssetThing;
-  /** "the HTML", "the text", where its text can be changed here. */
+  /** "HTML" or "text", where its text can be changed here. */
   text?: string;
   onText: () => void;
   /** Its public page, where it has one. */
@@ -139,11 +140,11 @@ function changes({ thing, text, onText, onDo }: MenuProps): Action[] {
   const { can, mayVerify, mayUnverify, released, asset } = thing;
   return [
     ...(can ? [line("about", "Edit name, description, tags…", Pencil, () => onDo("about"))] : []),
-    ...(can && text ? [line("text", `Edit ${text}`, Pencil, onText)] : []),
+    ...(can && text ? [line("text", editText(text), Pencil, onText)] : []),
     ...(can ? [line("status", "Set status…", Tag, () => onDo("status"))] : []),
     ...(mayVerify ? [line("verify", asset.verification ? "Verify again…" : "Verify…", SearchCheck, () => onDo("verify"))] : []),
     ...(mayUnverify ? [line("unverify", "Remove verification", ShieldOff, () => onDo("unverify"))] : []),
-    ...(can ? [line("readers", "Version readers see…", Eye, () => onDo("readers"), released ? "The release of its application sets the version." : undefined)] : []),
+    ...(can ? [line("readers", "Version shown to readers…", Eye, () => onDo("readers"), released ? "The version is set by the application’s release." : undefined)] : []),
   ];
 }
 
@@ -152,15 +153,15 @@ function Drawn({ onFeedback, ...props }: MenuProps & { onFeedback?: () => void }
   const { assets } = usePortalAccess();
   const { admin, boss, mine, base, id } = thing;
   const organize = [
-    ...(admin ? [] : [line("collection", "Add to a collection…", FolderPlus, () => onDo("collection")), line("project", "Add to a project…", FolderKanban, () => onDo("project"))]),
+    ...(admin ? [] : [line("collection", "Add to collection…", FolderPlus, () => onDo("collection")), line("project", "Add to project…", FolderKanban, () => onDo("project"))]),
     ...(mine && assets === "own" ? [line("copy", "Save a copy…", Copy, () => onDo("copy"))] : []),
     line("link", "Copy link", Link, () => copyLink(inBase(`${base}/${encodeURIComponent(id)}`))),
-    ...(publicPage ? [line("public", "Open the public page", ExternalLink, () => window.open(publicPage, "_blank", "noopener"))] : []),
+    ...(publicPage ? [line("public", "Open public page", ExternalLink, () => window.open(publicPage, "_blank", "noopener"))] : []),
   ];
-  const document = docActions.map((a) => line(a.id, a.label, a.icon ?? SquareDashed, a.onSelect, a.disabled ? "It is being made." : undefined));
+  const document = docActions.map((a) => line(a.id, a.label, a.icon ?? SquareDashed, a.onSelect, a.disabled ? "The file is being prepared." : undefined));
   return (
     <ActionMenu
-      label="More for this asset"
+      label="More actions"
       groups={[onFeedback ? [line("feedback", "Feedback", MessageSquare, onFeedback)] : [], document, changes(props), organize].filter((g) => g.length > 0)}
       destructive={boss ? [{ id: "trash", label: "Move to Trash…", icon: Trash2, onSelect: () => onDo("trash") }] : []}
     />

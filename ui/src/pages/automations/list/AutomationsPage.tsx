@@ -9,7 +9,7 @@ import { ListPage } from "@/components/ui/list";
 import { Note } from "@/components/ui/say";
 import { toast } from "@/lib/toast";
 import { useListAddress } from "@/lib/useListAddress";
-import { SectionTabs } from "../parts/SectionTabs";
+import { AutomationsFrame } from "../parts/AutomationsFrame";
 import { useAttributes } from "../parts/useAttributes";
 import { useSwitchSchedules } from "../parts/useDoing";
 import { useMayWrite } from "../parts/useMayWrite";
@@ -73,14 +73,14 @@ export function AutomationsPage({ currentPath, onNavigate }: { currentPath: stri
   const onAll = () => onShow("all");
 
   return (
-    <>
+    <AutomationsFrame at="list" currentPath={currentPath} onNavigate={onNavigate}>
       <ListPage
         {...list}
         all={now === "all" ? all : count(now)}
         title="Automations"
+        within="bar"
         nouns={["automation", "automations"]}
         icon={Workflow}
-        intro="Automations are small programs that do a task for you: on a schedule, when someone sends a form, or when you start them."
         state={shown}
         onState={onShown}
         startSort={{ key: "name", dir: "asc" }}
@@ -99,7 +99,6 @@ export function AutomationsPage({ currentPath, onNavigate }: { currentPath: stri
         views={views}
         parts={
           <>
-            <SectionTabs at="list" currentPath={currentPath} onNavigate={onNavigate} />
             {library !== undefined && <OnlyBehind library={library} onAll={onAll} />}
             {library === undefined && all > 0 && <ShowSwitch now={now} all={all} count={count} onShow={onShow} />}
           </>
@@ -107,12 +106,12 @@ export function AutomationsPage({ currentPath, onNavigate }: { currentPath: stri
         filters={filtersOf(list)}
         tools={attributes.tools(list.total)}
         narrowedBy={attributes.narrowedBy}
-        notes={<>{attributes.chips}{list.query.data?.project_gone && <Note>The project in this link does not exist any more, or you cannot open it.</Note>}</>}
+        notes={<>{attributes.chips}{list.query.data?.project_gone && <Note>The project in this link no longer exists, or you cannot open it.</Note>}</>}
         action={writer && <Button type="button" onClick={() => setDoing({ kind: "new" })}><Plus aria-hidden />New automation</Button>}
         selection={selection}
         {...emptyOf(now, library, writer, onAll)}
       />
       <Over doing={doing} base={base} onClose={() => setDoing(null)} onNavigate={onNavigate} />
-    </>
+    </AutomationsFrame>
   );
 }

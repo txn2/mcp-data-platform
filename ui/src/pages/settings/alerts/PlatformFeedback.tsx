@@ -46,10 +46,10 @@ const PLAN: SectionPlan<Settings, Form, Reports> = {
   id: "platform-feedback",
   path: "/settings/platform-feedback",
   fields: [
-    { id: "enabled", label: "AI agents can report problems and ideas" },
-    { id: "personas", label: "Agents of people who have", say: (p: Whose) => (p === null ? "any persona" : p.join(", ") || "none") },
-    { id: "session_limit", label: "In one session", say: sayReports },
-    { id: "persona_daily_limit", label: "In a day, for each persona", say: sayReports },
+    { id: "enabled", label: "Allow AI agents to report problems and ideas" },
+    { id: "personas", label: "Allow reports from", say: (p: Whose) => (p === null ? "any persona" : p.join(", ") || "none") },
+    { id: "session_limit", label: "Reports per session", say: sayReports },
+    { id: "persona_daily_limit", label: "Reports per day, for each persona", say: sayReports },
   ],
   read: (s) => ({
     ...toldOf(s),
@@ -61,7 +61,7 @@ const PLAN: SectionPlan<Settings, Form, Reports> = {
   write: (f) => ({ ...f, personas: f.personas ?? [], session_limit: none(f.session_limit), persona_daily_limit: none(f.persona_daily_limit) }),
   risks: (was, now) =>
     was.enabled && !now.enabled
-      ? [{ title: "Turn off platform feedback?", text: "Agents are not asked any more, and cannot report anything. The reports of the past are kept.", act: "Turn it off" }]
+      ? [{ title: "Turn off platform feedback?", text: "Agents can no longer send reports. Existing reports are kept.", act: "Turn off" }]
       : [],
 };
 
@@ -75,20 +75,20 @@ export function PlatformFeedback() {
     <Section
       of={s}
       title="Platform feedback"
-      about="Whether AI agents can report what they could not do here, and what would help them."
+      about="Lets AI agents report problems and suggest improvements to the platform."
       actions={<GoTo to={PLACES.platformFeedback} variant="outline">Open Platform feedback</GoTo>}
-      trouble={on && wasOn && s.nobody && <><b>It is on, but nobody is told.</b> The reports are only on the page Platform feedback.</>}
+      trouble={on && wasOn && s.nobody && <><b>Reports are on, but there are no recipients.</b> Reports are listed only on the Platform feedback page.</>}
       side={<>{shown && <ToldNow {...s.toldNow} off={!on} />}<Reported facts={s.facts} failed={s.factsFailed} /></>}
     >
       {() => (
         <>
           <SettingsGroup>
             <Setting {...s.setting("enabled")} wide>
-              <SwitchField {...s.on("enabled")} help="The portal asks an agent for a report when a tool refuses something again, when something does not exist, when a check refuses an automation, or when its work goes in circles. At the start of a session it tells the agent that it can report." />
-              <p className="text-xs text-muted-foreground">A report says what the agent tried, what stopped it and what it suggests. It holds no data that a tool returned. A report that looks like it holds a password or a key is refused.</p>
+              <SwitchField {...s.on("enabled")} help="Agents learn about this at the start of a session. They are asked for a report when a tool repeatedly fails, when something does not exist, when an automation is rejected by a check, or when they repeat the same steps." />
+              <p className="text-xs text-muted-foreground">A report describes what the agent tried, what went wrong and what it suggests. It never includes data returned by a tool. Reports that seem to contain a password or a key are rejected.</p>
             </Setting>
           </SettingsGroup>
-          {shown && <WhoIsTold {...s.who()} kind="Alerts" more="Only the first report of a problem is sent. Agents who report it again are counted." />}
+          {shown && <WhoIsTold {...s.who()} kind="Alerts" more="Only the first report of a problem sends a message. Repeated reports are counted." />}
           {shown && <Limits s={s} />}
         </>
       )}
@@ -102,24 +102,24 @@ function Limits({ s }: { s: State }) {
   const most = [...(s.facts?.yesterday ?? [])].sort((a, b) => b.reports - a.reports)[0];
   return (
     <>
-      <SettingsGroup title="Which agents">
+      <SettingsGroup title="Agents">
         <Setting {...s.setting("personas")} says={personas === null ? "Any persona" : personas.map(nameOf).join(", ")} wide>
           <RadioField
             beside
-            label="Agents of people who have"
+            label="Allow reports from"
             value={personas === null ? "all" : "some"}
             onChange={(v) => s.set({ personas: v === "all" ? null : (s.was?.personas ?? []) })}
-            options={[{ value: "all", label: "Any persona", help: "Except personas for service accounts." }, { value: "some", label: "Only these personas" }]}
+            options={[{ value: "all", label: "Any persona", help: "Except personas for service accounts." }, { value: "some", label: "Selected personas" }]}
             under={{ some: <PickManyField label="Personas" required missing="Choose at least one persona." source={source} value={personas ?? []} onChange={(next) => s.set({ personas: next })} /> }}
           />
         </Setting>
       </SettingsGroup>
-      <SettingsGroup title="How many reports" about="A report over a limit is refused. The agent is told which limit it was.">
+      <SettingsGroup title="Report limits" about="Reports over a limit are rejected, and the agent receives the reason.">
         <Setting {...s.setting("session_limit")}>
-          <NumberField {...s.on("session_limit")} required min={1} max={100} example="5" unit="reports" help="A session is one connection of one agent, often one chat." />
+          <NumberField {...s.on("session_limit")} required min={1} max={100} example="5" unit="reports" help="A session is one connection of an agent, usually one chat." />
         </Setting>
-        <Setting {...s.setting("persona_daily_limit")} now={most && `Most yesterday: ${sayCount(most.reports)} by ${nameOf(most.persona)}.`}>
-          <NumberField {...s.on("persona_daily_limit")} required min={1} max={10_000} example="50" unit="reports" help="All agents of a persona together." />
+        <Setting {...s.setting("persona_daily_limit")} now={most && `Highest number yesterday: ${sayCount(most.reports)} by ${nameOf(most.persona)}.`}>
+          <NumberField {...s.on("persona_daily_limit")} required min={1} max={10_000} example="50" unit="reports" help="Total for all agents with the same persona." />
         </Setting>
       </SettingsGroup>
     </>
@@ -131,8 +131,8 @@ function Reported({ facts, failed }: { facts?: Reports; failed: boolean }) {
   const { reports, blocked, ideas, refused } = facts;
   return (
     <Beside title="Reports in the last 7 days">
-      <p><b>{sayCount(reports)}</b>. {sayCount(blocked)} about something that stopped an agent, {sayCount(ideas)} with an idea.</p>
-      {refused > 0 && <p className="text-xs text-muted-foreground">{refused === 1 ? "1 more was" : `${sayCount(refused)} more were`} refused.</p>}
+      <p><b>{sayCount(reports)}</b>: {sayCount(blocked)} about a problem, {sayCount(ideas)} with an idea.</p>
+      {refused > 0 && <p className="text-xs text-muted-foreground">{refused === 1 ? "1 more was" : `${sayCount(refused)} more were`} rejected.</p>}
     </Beside>
   );
 }

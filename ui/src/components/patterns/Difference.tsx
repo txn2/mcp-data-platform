@@ -48,7 +48,7 @@ function OneSide({ of, side, who }: { of: Changes; side: Side; who?: string }) {
   const named = [["Tools", of.tools[side]], ["Connections", of.connections[side]]].filter(([, l]) => l!.length > 0) as [string, string[]][];
   return (
     <Note tone={side === "loses" ? "warn" : undefined} title={text}>
-      {named.length > 0 && <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the names" : "Show which"}</Button>}
+      {named.length > 0 && <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide names" : "Show names"}</Button>}
       {open && named.map(([title, l]) => <p key={title} className="wrap-anywhere"><b>{title}:</b> {l.join(", ")}</p>)}
     </Note>
   );

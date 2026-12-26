@@ -14,7 +14,7 @@ const level = (warning: number, critical: number) => ({ warning, critical });
 
 // --- Delivery ---
 
-const MAIL_FAILED = "The mail server refused the sign-in name or the password.";
+const MAIL_FAILED = "The mail server rejected the sign-in name or the password.";
 const mailFails = () => mockSays("failing");
 
 export const mail = mockSection({
@@ -28,7 +28,7 @@ export const mail = mockSection({
     sent: 34, last_sent_at: hoursAgo(0.3), waiting: mockSays("off") ? 12 : 0, attempts: 5, kept_days: 7, password_changed_at: daysAgo(40), password_changed_by: LISA,
     ...(mailFails() ? { not_sent: 4, last_not_sent_at: hoursAgo(0.2), not_sent_in_a_row: 4, failure: "sign_in", reason: MAIL_FAILED } : { not_sent: 0, not_sent_in_a_row: 0 }),
   }),
-  attention: () => (mailFails() ? "The last 4 emails were not sent" : ""),
+  attention: () => (mailFails() ? "The last 4 emails could not be sent" : ""),
   refuse: (b) => (b.host !== valueNow("host") && !b.password ? "The server changed. Type the password again: the stored one is only sent to the server it was saved for." : undefined),
   keep: ({ password: _password, ...rest }) => rest,
   other: { port: 465 },
@@ -110,7 +110,7 @@ mockSection({
 
 mockSection({
   id: "connection-revocations",
-  name: "Connection revocations",
+  name: "Connection sign-in",
   path: "/settings/connection-alert",
   saved: { enabled: true, recipients: { people: ["platform-admin@example.com"], personas: [], channels: ["ops-alerts"] } },
   usual: { enabled: true, escalate_after_hours: 24, recipients: nobody },
@@ -134,7 +134,7 @@ mockSection({
 
 mockSection({
   id: "run-failures",
-  name: "Run failures",
+  name: "Failed runs",
   path: "/settings/script-run-alert",
   saved: { recipients: { people: [], personas: [], channels: ["ops-alerts"] } },
   usual: { recipients: nobody },
@@ -223,7 +223,7 @@ export const EMBED_HOSTS = ["https://www.youtube-nocookie.com", "https://player.
 
 mockSection({
   id: "embed-hosts",
-  name: "Embed hosts",
+  name: "Embedded content",
   path: "/settings/embed-hosts",
   saved: { hosts: [...EMBED_HOSTS, "https://dashboards.example.com"] },
   usual: { hosts: EMBED_HOSTS },
@@ -255,7 +255,7 @@ const answers = () => !mockSays("down");
 
 const scanner = mockSection({
   id: "file-scanner",
-  name: "File scanner",
+  name: "Virus scanner",
   path: "/settings/file-scan",
   saved: { enabled: true, address: "clamd:3310" },
   usual: { enabled: false, address: "", timeout_seconds: 15, max_bytes: 25 * MIB },
@@ -291,6 +291,6 @@ mockSection({
   saved: { personas: [{ persona: "data-engineer", seconds: 300 }, { persona: "old-team", seconds: 600 }] },
   usual: { personas: [] },
   more: () => ({ max_seconds: 900, default_seconds: 60, per_person: 2, per_replica: 8, unknown_personas: ["old-team"] }),
-  attention: () => "1 persona does not exist any more",
+  attention: () => "1 persona no longer exists",
   other: { personas: [{ persona: "data-engineer", seconds: 600 }] },
 });

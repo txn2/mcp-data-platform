@@ -24,7 +24,7 @@ function useFew<T>(items: T[]) {
 }
 
 const GONE = "Not found (404)";
-const why = (f: { status?: number; reason?: string }) => (f.status === 404 ? GONE : f.reason || (f.status ? `The server answered ${f.status}` : "The connection dropped"));
+const why = (f: { status?: number; reason?: string }) => (f.status === 404 ? GONE : f.reason || (f.status ? `Error ${f.status}` : "The connection was lost"));
 
 /** The problems of the page itself, the worst first. */
 export function Warnings({ capture, view, signIn }: { capture: Capture; view: CaptureView; signIn: boolean }) {
@@ -33,10 +33,10 @@ export function Warnings({ capture, view, signIn }: { capture: Capture; view: Ca
   const wide = view.wider_than_screen && view.page_width;
   return (
     <>
-      {f.not_found && <Note tone="warn" title={`There is no page ${capture.path.slice(0, 300)}.`}>The picture shows what visitors see instead.</Note>}
-      {f.status >= 500 && <Note tone="error" title={`The page answered with an error (${f.status}).`}>Visitors see the same error.</Note>}
-      {signIn && <Note tone="warn" title="This may be the sign-in page of the application.">Sign in, then take the picture again.</Note>}
-      {!f.settled && <Note tone="warn" title="The page was still loading after 45 seconds.">The picture shows the page at that moment.</Note>}
+      {f.not_found && <Note tone="warn" title={`The page ${capture.path.slice(0, 300)} does not exist.`}>The screenshot shows what visitors see instead.</Note>}
+      {f.status >= 500 && <Note tone="error" title={`The page returned an error (${f.status}).`}>Visitors see the same error.</Note>}
+      {signIn && <Note tone="warn" title="This may be the sign-in page of the application.">Sign in, then take the screenshot again.</Note>}
+      {!f.settled && <Note tone="warn" title="The page was still loading after 45 seconds.">The screenshot shows the page at that moment.</Note>}
       {wide && <Note tone="warn" title={`The page is too wide for this screen (${sizeWord(view.size ?? "").toLowerCase()}).`}>It is {sayCount(view.page_width!)} pixels wide. People have to scroll sideways.</Note>}
     </>
   );
@@ -77,12 +77,12 @@ function LoadedFiles({ files, total }: { files: { url: string }[]; total?: numbe
 export function Saved({ capture }: { capture: Capture }) {
   if (!capture.asked.allow_writes) return null;
   const writes = capture.found?.writes ?? [];
-  if (writes.length === 0) return <Part title="Data the page saved"><p className="text-muted-foreground">The page did not save anything.</p></Part>;
+  if (writes.length === 0) return <Part title="Saved data"><p className="text-muted-foreground">The page did not save anything.</p></Part>;
   const good = (status: number) => status < 400;
   return (
-    <Part title="Data the page saved">
-      <ul>{writes.map((w, i) => { const Sign = good(w.status) ? CircleCheck : CircleX; return <li key={i} className="flex items-center gap-2 border-b py-1.5 last:border-b-0"><Sign aria-hidden className={cn("size-3.75 shrink-0", good(w.status) ? "text-ok" : "text-destructive")} /><span className="min-w-0 flex-1 wrap-anywhere">{w.endpoint}</span><span className="text-muted-foreground">{good(w.status) ? "Saved" : `Refused (${w.status})`}</span></li>; })}</ul>
-      {writes.some((w) => good(w.status)) && <p className="text-muted-foreground">This data is in {capture.environment} now. Delete it if you do not need it.</p>}
+    <Part title="Saved data">
+      <ul>{writes.map((w, i) => { const Sign = good(w.status) ? CircleCheck : CircleX; return <li key={i} className="flex items-center gap-2 border-b py-1.5 last:border-b-0"><Sign aria-hidden className={cn("size-3.75 shrink-0", good(w.status) ? "text-ok" : "text-destructive")} /><span className="min-w-0 flex-1 wrap-anywhere">{w.endpoint}</span><span className="text-muted-foreground">{good(w.status) ? "Saved" : `Rejected (${w.status})`}</span></li>; })}</ul>
+      {writes.some((w) => good(w.status)) && <p className="text-muted-foreground">This data was saved in {capture.environment}. Delete it if you do not need it.</p>}
     </Part>
   );
 }
@@ -95,8 +95,8 @@ function counts({ by_impact, total, problems }: Accessibility): string {
 /** What makes the page hard to use for people with disabilities, each with where it is. */
 export function AccessibilityFound({ found, shown: marked, onShow, onAgain }: { found: Accessibility; shown: AccessibilityProblem | null; onShow: (problem: AccessibilityProblem | null) => void; onAgain: () => void }) {
   const { shown, more } = useFew(found.problems);
-  if (found.error) return <Part title="Accessibility"><p>The page could not be checked. The picture is complete. <Button type="button" variant="link" className="px-1" onClick={onAgain}>Check again</Button></p></Part>;
-  if (found.total === 0) return <Part title="Accessibility"><p className="flex items-center gap-1.5 text-ok"><CircleCheck aria-hidden className="size-3.5" />No problems found</p><p className="text-muted-foreground">Some problems can only be found by a person, for example a picture with the wrong description.</p></Part>;
+  if (found.error) return <Part title="Accessibility"><p>The accessibility check failed. The screenshot is complete. <Button type="button" variant="link" className="px-1" onClick={onAgain}>Check again</Button></p></Part>;
+  if (found.total === 0) return <Part title="Accessibility"><p className="flex items-center gap-1.5 text-ok"><CircleCheck aria-hidden className="size-3.5" />No problems found</p><p className="text-muted-foreground">Automated checks do not find all problems.</p></Part>;
   return (
     <Part title="Accessibility">
       <p className="text-muted-foreground">{counts(found)}</p>
@@ -106,7 +106,7 @@ export function AccessibilityFound({ found, shown: marked, onShow, onAgain }: { 
           return (
             <li key={`${p.rule}${p.selectors[0]}`} className="flex items-start gap-2 border-b py-1.5 last:border-b-0">
               <span className="min-w-0 flex-1 wrap-anywhere"><b className={cn("font-medium", LEVEL[p.impact]?.look)}>{LEVEL[p.impact]?.word ?? p.impact}</b> {p.help}<span className="block text-muted-foreground"><span className="font-mono text-code">{p.rule}</span>, {plural(p.elements, "element")}: {p.selectors.slice(0, 3).join(", ")}{p.elements > 3 && ` and ${p.elements - 3} more`}</span></span>
-              <Button type="button" variant="outline" aria-pressed={on} aria-label={`${on ? "Hide" : "Show"} in the picture: ${p.help}`} onClick={() => onShow(on ? null : p)}>{on ? "Hide" : "Show"}</Button>
+              <Button type="button" variant="outline" aria-pressed={on} aria-label={`${on ? "Hide" : "Show"} in the screenshot: ${p.help}`} onClick={() => onShow(on ? null : p)}>{on ? "Hide" : "Show"}</Button>
             </li>
           );
         })}

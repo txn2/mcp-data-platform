@@ -146,7 +146,7 @@ func (r *Renamer) describe(ctx context.Context, actor application.Actor, a *appl
 		p.AddressNow, p.AddressAfter = r.PageOrigin(a.Name), r.PageOrigin(to)
 	}
 	if p.AddressNow != "" {
-		p.Changes = append(p.Changes, fmt.Sprintf("The old address stops working at once. Anyone can then create an application or site named %s "+
+		p.Changes = append(p.Changes, fmt.Sprintf("The old address will stop working immediately. Anyone can then create an application or site named %s "+
 			"and take that address, so update links people have saved.", a.Name))
 		p.Changes = append(p.Changes, r.frontPage(ctx, a, to)...)
 	}

@@ -24,7 +24,7 @@ const meets = (address: string, wanted: string) => address === wanted || (wanted
 
 function stale(x: { version: number; updated_at: string }, base?: number) {
   if (base === undefined || base === x.version) return undefined;
-  return problem(409, "It changed since you opened the board: marcus.johnson@example.com edited it.", { type: "urn:mcp-data-platform:problem:changed-since", changed_by: "marcus.johnson@example.com", changed_at: x.updated_at });
+  return problem(409, "The item has changed since you opened the board: marcus.johnson@example.com edited it.", { type: "urn:mcp-data-platform:problem:changed-since", changed_by: "marcus.johnson@example.com", changed_at: x.updated_at });
 }
 
 const dueIn = (x: WorkItem): string[] => {

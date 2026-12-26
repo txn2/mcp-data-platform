@@ -15,7 +15,7 @@ const REASON_MAX = 2000;
 function sayDone(change: KnowledgeChangeDetail & { insights_back: string[] }): string {
   const back = change.insights_back.length;
   if (back === 0) return `Undone: ${nameOf(change)}`;
-  return `Undone: ${nameOf(change)}. ${back === 1 ? "The insight waits" : `${back} insights wait`} for a review again`;
+  return `Undone: ${nameOf(change)}. ${back === 1 ? "The insight was" : `${back} insights were`} returned to review`;
 }
 
 function Fields({ change, onDone, onClose }: { change: KnowledgeChangeDetail; onDone?: () => void; onClose: () => void }) {
@@ -34,7 +34,7 @@ function Fields({ change, onDone, onClose }: { change: KnowledgeChangeDetail; on
         onDone?.();
       },
       // The server says who changed it meanwhile, or why else it stays.
-      (error: Error) => setFailure(<><b>It was not undone. Nothing has changed.</b> {messageOf(error)}</>),
+      (error: Error) => setFailure(<><b>The change could not be undone.</b> {messageOf(error)}</>),
     );
   };
   return (
@@ -48,13 +48,13 @@ function Fields({ change, onDone, onClose }: { change: KnowledgeChangeDetail; on
       busy={undo.isPending}
       failure={failure}
       onSubmit={send}
-      footer={<><Button type="button" variant="outline" disabled={undo.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={undo.isPending && "Undoing…"}>{failure ? "Try again" : "Undo it"}</Button></>}
+      footer={<><Button type="button" variant="outline" disabled={undo.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={undo.isPending && "Undoing…"}>{failure ? "Try again" : "Undo change"}</Button></>}
     >
       <p>
         {sayWillUndo(change)}.
-        {n > 0 && <> {sayInsights(n, ["goes", "go"]).replace(/^t/, "T")} back to review. To have the change again, approve {n > 1 ? "them" : "it"} and ask an assistant to apply {n > 1 ? "them" : "it"}.</>}
+        {n > 0 && <> {sayInsights(n, ["is returned", "are returned"]).replace(/^t/, "T")} to review. To make the change again, approve {n > 1 ? "them" : "it"} and ask an assistant to apply {n > 1 ? "them" : "it"}.</>}
       </p>
-      <TextAreaField label="Why" rows={2} value={reason} onChange={setReason} max={REASON_MAX} help="Shown to the next reviewer." />
+      <TextAreaField label="Reason" rows={2} value={reason} onChange={setReason} max={REASON_MAX} help="Shown to the next reviewer." />
     </Sheet>
   );
 }

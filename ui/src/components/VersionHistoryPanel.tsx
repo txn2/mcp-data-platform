@@ -62,7 +62,7 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
   if (!isLoading && !failed) return versions.length > 0 ? <Loaded {...props} id={id} heading={heading} /> : null;
   return (
     <Frame id={id} heading={heading}>
-      {isLoading ? <LoadingRows rows={4} /> : <NotLoaded what="The versions" still={`The ${props.compare?.kind === "resource" ? "file" : "asset"} itself is fine.`} onRetry={onRetry} small />}
+      {isLoading ? <LoadingRows rows={4} /> : <NotLoaded what="The versions" still={`The ${props.compare?.kind === "resource" ? "file" : "asset"} itself is not affected.`} onRetry={onRetry} small />}
     </Frame>
   );
 }
@@ -116,6 +116,9 @@ function useFound(versions: Versioned[], whoOf: WhoMade, marks: VersionMarks) {
 const CompareButton = ({ pair, onOpen }: { pair?: ComparePair | null; onOpen: (pair: ComparePair) => void }) =>
   pair ? <Button type="button" variant="outline" onClick={() => onOpen(pair)}><Columns2 aria-hidden />Compare</Button> : null;
 
+/** "Show 50 more (240 remaining)", or only the last ones. */
+const sayMore = (left: number) => `Show ${Math.min(STEP, left)} more${left > STEP ? ` (${left} remaining)` : ""}`;
+
 function Loaded(props: VersionHistoryPanelProps & Pick<FrameProps, "id" | "heading">) {
   const { currentVersion, publishedVersion, compare, approvals, onNavigate, whoOf = byAddress, goBack, onView, action, id, heading } = props;
   const versions = newestFirst(props.versions);
@@ -130,7 +133,7 @@ function Loaded(props: VersionHistoryPanelProps & Pick<FrameProps, "id" | "headi
   return (
     <Frame id={id} heading={heading} count={versions.length} action={<><CompareButton pair={both} onOpen={(pair) => open({ pair })} />{action}</>}>
       {versions.length > FEW && <FindVersion by="person, date or words" value={find.typed} none={find.none} onChange={find.look} />}
-      {versions.length === 1 && <p className="text-muted-foreground">Nothing has been changed yet. Each time someone saves, the version before it is kept here.</p>}
+      {versions.length === 1 && <p className="text-muted-foreground">No earlier versions. Previous versions are kept here each time someone saves.</p>}
       <ul ref={find.list} className="grid grid-cols-[minmax(0,1fr)] divide-y empty:hidden">
         {find.rows.map((v) => (
           <Row key={v.id ?? v.version} version={v} marks={marks} whoOf={whoOf} menu={compare && v.version !== currentVersion && menuOf({ version: v, versions, current: currentVersion, open, onDownload: download.get, goBack })}>
@@ -139,7 +142,7 @@ function Loaded(props: VersionHistoryPanelProps & Pick<FrameProps, "id" | "headi
           </Row>
         ))}
       </ul>
-      {find.left > 0 && <div><Button type="button" variant="outline" onClick={find.more}>Show {Math.min(STEP, find.left)} more of {find.left}</Button></div>}
+      {find.left > 0 && <div><Button type="button" variant="outline" onClick={find.more}>{sayMore(find.left)}</Button></div>}
       {download.status}
       {compare && file && <OpenWindows {...props} compare={compare} file={file} whoOf={whoOf} windows={windows} open={open} />}
     </Frame>
@@ -158,14 +161,14 @@ interface MenuOf {
 function menuOf({ version: v, versions, current, open, onDownload, goBack }: MenuOf): Action[][] {
   const now = versions.find((x) => x.version === current);
   let reason: string | undefined;
-  if (!completeVersion(v)) reason = "It is incomplete";
+  if (!completeVersion(v)) reason = "This version is incomplete";
   else if (!now || !completeVersion(now)) reason = "The current version is incomplete";
   const groups: Action[][] = [[
     { id: "compare", label: "Compare with current", icon: Columns2, reason, onSelect: () => open({ pair: { from: v.version, to: current } }) },
     { id: "download", label: "Download", icon: Download, onSelect: () => onDownload(v.version) },
   ]];
   if (goBack) {
-    groups.push([{ id: "back", label: "Go back to this version", icon: Undo2, hint: completeVersion(v) ? "It becomes the current one. The others are kept." : "It is incomplete", onSelect: () => open({ asked: v.version }) }]);
+    groups.push([{ id: "back", label: "Restore this version", icon: Undo2, hint: completeVersion(v) ? "Other versions are kept" : "This version is incomplete", onSelect: () => open({ asked: v.version }) }]);
   }
   return groups;
 }
@@ -178,10 +181,10 @@ function Row({ version: v, marks, whoOf, menu, children }: { version: Versioned;
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1"><b className="font-semibold">Version {v.version}</b><VersionTags version={v} marks={marks} /></div>
         <Summary text={v.change_summary} version={v.version} />
         <VersionMade version={v} whoOf={whoOf}> · <span className="whitespace-nowrap">{formatBytes(v.size_bytes)}</span></VersionMade>
-        {!completeVersion(v) && <p data-testid={`version-incomplete-${v.version}`} className="text-muted-foreground">{whyIncomplete(v)}, so only part was kept. It can be opened but not compared.</p>}
+        {!completeVersion(v) && <p data-testid={`version-incomplete-${v.version}`} className="text-muted-foreground">{whyIncomplete(v)}. The version is incomplete. It can be opened but not compared.</p>}
         {children}
       </div>
-      {menu && <ActionMenu label={`More for version ${v.version}`} groups={menu} />}
+      {menu && <ActionMenu label={`More actions for version ${v.version}`} groups={menu} />}
     </li>
   );
 }
@@ -201,7 +204,7 @@ function Summary({ text, version }: { text?: string; version: number }) {
   return (
     <p ref={words} tabIndex={-1} className="wrap-anywhere outline-none">
       {cut ? `${text.slice(0, START).trimEnd()}… ` : text}
-      {cut && <Button type="button" variant="link" className="h-auto px-0 align-baseline max-md:h-11 max-md:px-1" aria-label={`Show all of what version ${version} says`} onClick={showAll}>Show all</Button>}
+      {cut && <Button type="button" variant="link" className="h-auto px-0 align-baseline max-md:h-11 max-md:px-1" aria-label={`Show all of the note of version ${version}`} onClick={showAll}>Show all</Button>}
     </p>
   );
 }
@@ -210,7 +213,7 @@ function RowActions({ version: v, before, open, onView }: { version: Versioned; 
   const n = v.version;
   return (
     <div className="mt-1 -ml-1 flex flex-wrap items-center gap-x-3">
-      {before && completeVersion(v) && <Button type="button" variant="link" className="px-1" aria-label={`What changed in version ${n}`} onClick={() => open({ pair: { from: before.version, to: n } })}>What changed</Button>}
+      {before && completeVersion(v) && <Button type="button" variant="link" className="px-1" aria-label={`Changes in version ${n}`} onClick={() => open({ pair: { from: before.version, to: n } })}>Changes</Button>}
       {n === 1 && <span className="px-1 text-muted-foreground">The first version</span>}
       <Button type="button" variant="link" className="px-1" data-open aria-label={`Open version ${n}`} onClick={() => (onView ? onView(n) : open({ viewed: n }))}>Open</Button>
     </div>
@@ -237,7 +240,7 @@ function OpenWindows({ versions, currentVersion, publishedVersion, compare, file
   };
   const done = () => {
     open(CLOSED);
-    toast({ text: `Version ${asked} is current again`, undo: () => void goBack?.run(currentVersion, "").then(() => toast({ text: "Undone" }), () => toast({ text: "It could not be undone. Go back from the list of versions." })) });
+    toast({ text: `Version ${asked} restored`, undo: () => void goBack?.run(currentVersion, "").then(() => toast({ text: "Undone" }), () => toast({ text: "The change could not be undone. Restore the version from the list." })) });
     // The windows give the cursor back to the row they were opened from. The
     // new version may have moved that row out of the list.
     setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 100);

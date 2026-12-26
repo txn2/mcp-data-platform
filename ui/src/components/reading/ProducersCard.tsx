@@ -34,7 +34,7 @@ export function ProducersCard(props: Props) {
   if (all?.length === 0 && !props.madeAt) return null;
   return (
     <FactCard title="Created by">
-      {read.isError && <NotLoaded small what="Who created it" onRetry={() => void read.refetch()} />}
+      {read.isError && <NotLoaded small what="The creator" onRetry={() => void read.refetch()} />}
       {read.isPending && <LoadingRows rows={2} />}
       {all && <Listed {...props} all={all} />}
     </FactCard>
@@ -55,7 +55,7 @@ function pathOf({ kind, id, exists }: Producer, { admin, mine }: Props): string 
 
 function nameOfProducer({ kind, first_write_at, label }: Producer): string {
   if (kind === "session") return `Session of ${sayDate(new Date(first_write_at))}`;
-  return label || "An automation without a name";
+  return label || "Unnamed automation";
 }
 
 function Did({ producer: p, noun, mine, owner }: Props & { producer: Producer }) {
@@ -65,7 +65,7 @@ function Did({ producer: p, noun, mine, owner }: Props & { producer: Producer })
     <>
       {p.kind === "script" && "Automation. "}
       {p.kind === "session" && <>{mine ? "You" : <Person email={owner} />} and an assistant. </>}
-      {p.created ? "Created it" : "Changed it"}{saved} <When at={p.last_write_at} />
+      {p.created ? "Created this item" : "Edited this item"}{saved} <When at={p.last_write_at} />
     </>
   );
 }

@@ -18,7 +18,7 @@ describe("the board of a project", () => {
     const sent = serveProjects();
     showProjects(WORK);
     expect(await within(await column("To Do")).findByText(PICK)).toBeInTheDocument();
-    await menu(`Move or open ${PICK}`, /^To Backlog/);
+    await menu(`Move or open ${PICK}`, /^Move to Backlog/);
     await waitFor(() => expect(one(PICK).state).toBe("backlog"));
     expect(changes(sent)).toContain(`PATCH /projects/prj_web/work/${one(PICK).id}`);
     await waitFor(() => expect(said()).toContain("Backlog"));
@@ -29,14 +29,14 @@ describe("the board of a project", () => {
   it("asks what a blocked item waits for before it moves, and leaves it where it was without an answer", async () => {
     serveProjects();
     showProjects(WORK);
-    await menu(`Move or open ${PICK}`, /^To Blocked/);
+    await menu(`Move or open ${PICK}`, /^Move to Blocked/);
     await act("Move to Blocked");
-    expect(await screen.findByText("Say what it waits for.")).toBeInTheDocument();
-    await act("Leave it where it was");
+    expect(await screen.findByText("Enter a reason.")).toBeInTheDocument();
+    await act("Cancel");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(one(PICK).state).toBe("todo");
 
-    await menu(`Move or open ${PICK}`, /^To Blocked/);
+    await menu(`Move or open ${PICK}`, /^Move to Blocked/);
     await type("Reason", "The managers have to answer first");
     await act("Move to Blocked");
     await waitFor(() => expect(one(PICK)).toMatchObject({ state: "blocked", blocked_reason: "The managers have to answer first" }));
@@ -45,7 +45,7 @@ describe("the board of a project", () => {
   it("asks how an item ended, and puts the note into its discussion", async () => {
     const sent = serveProjects();
     showProjects(WORK);
-    await menu(`Move or open ${PICK}`, /^To Closed/);
+    await menu(`Move or open ${PICK}`, /^Move to Closed/);
     fireEvent.click(await screen.findByRole("radio", { name: /Dropped/ }));
     await type("Note", "We start with one location");
     await act("Move to Closed");
@@ -67,15 +67,15 @@ describe("the board of a project", () => {
   it("puts an item back that somebody else has changed, and says who", async () => {
     serveProjects(http.patch("*/projects/:id/work/:ref", () => wasChanged()));
     showProjects(WORK);
-    await menu(`Move or open ${PICK}`, /^To Backlog/);
-    expect((await screen.findAllByText(/Marcus Johnson changed/)).length).toBeGreaterThan(0);
+    await menu(`Move or open ${PICK}`, /^Move to Backlog/);
+    expect((await screen.findAllByText(/Marcus Johnson just changed this item/)).length).toBeGreaterThan(0);
     expect(within(await column("To Do")).getByText(PICK)).toBeInTheDocument();
   });
 
   it("does not offer to try again what stays refused", async () => {
     serveProjects(http.patch("*/projects/:id/work/:ref", () => HttpResponse.json({ detail: "no" }, { status: 403 })));
     showProjects(WORK);
-    await menu(`Move or open ${PICK}`, /^To Backlog/);
+    await menu(`Move or open ${PICK}`, /^Move to Backlog/);
     expect((await screen.findAllByText(/You no longer have permission to edit this project/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByRole("button", { name: "OK" })).toBeInTheDocument();
@@ -86,7 +86,7 @@ describe("the board of a project", () => {
     serveProjects();
     showProjects(WORK);
     expect(await within(await column("To Do")).findByText(PICK)).toBeInTheDocument();
-    expect(screen.getByText(/You can read all of it and join the discussions/)).toBeInTheDocument();
+    expect(screen.getByText(/You can view work items and comment\. To make changes, ask a lead to make you a member\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New work item|^Move or|^Actions for/})).toBeNull();
     await press(PICK);
     await waitFor(() => expect(at()).toBe(`${WORK}/WEB-23`));
@@ -98,8 +98,8 @@ describe("the board of a project", () => {
     expect(await screen.findByText("Fix the footer links")).toBeInTheDocument();
     expect(screen.queryByText(PICK)).toBeNull();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nothing like it" } });
-    expect(await screen.findByText("No work item fits")).toBeInTheDocument();
-    await press("Show all work");
+    expect(await screen.findByText("No matching work items")).toBeInTheDocument();
+    await press("Show all work items");
     expect(await screen.findByText(PICK)).toBeInTheDocument();
     expect(at()).toBe(WORK);
   });
@@ -110,7 +110,7 @@ describe("the board of a project", () => {
     await column("To Do");
     await press(/^Filters/);
     expect(await screen.findByRole("radio", { name: "Any time" })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: "Late" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Overdue" }));
     await act("Show 2 work items");
     await waitFor(() => expect(at()).toBe(`${WORK}?due=late`));
   });
@@ -129,9 +129,9 @@ describe("a new work item", () => {
     serveProjects();
     showProjects(`${WORK}?new=item`);
     await act("Create work item");
-    expect(await screen.findByText("Say what has to be done, such as “Order the tills”.")).toBeInTheDocument();
+    expect(await screen.findByText("Enter a title, such as “Order the tills”.")).toBeInTheDocument();
     await type("Title", "Order the tills");
-    await pick("Who does it", /Marcus Johnson/);
+    await pick("Assignee", /Marcus Johnson/);
     await act("Create work item");
     await waitFor(() => expect(one("Order the tills")).toMatchObject({ state: "backlog", assignee: "marcus.johnson@example.com", epic: "kp_ep_ongoing" }));
     await waitFor(() => expect(said()).toMatch(/^WEB-\d+ created$/));
@@ -145,7 +145,7 @@ describe("a new work item", () => {
     showProjects(`${WORK}?new=item`);
     await type("Title", "Order the tills");
     await act("Create work item");
-    expect(await screen.findByText("It was not created")).toBeInTheDocument();
+    expect(await screen.findByText("The work item could not be created")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Order the tills");
   });
 });
@@ -158,21 +158,21 @@ describe("a work item", () => {
     showProjects(ITEM);
     expect(await screen.findByRole("heading", { name: PICK })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Description" })).toHaveTextContent("Three of the seven locations");
-    expect(await button("Change who does it")).toBeInTheDocument();
+    expect(await button("Change assignee")).toBeInTheDocument();
   });
 
   it("never writes over what somebody else saved meanwhile", async () => {
     serveProjects();
     showProjects(ITEM);
-    await menu("More for this work item", "Edit title and description");
+    await menu("More actions for this work item", "Edit title and description");
     await type("Title", "Pick the locations that take bookings");
     patchItem(findItem("prj_web", "WEB-23")!, { title: "Pick three locations" });
     findItem("prj_web", "WEB-23")!.version += 1;
     await press("Save");
-    expect(await screen.findByText(/changed this while you were writing/)).toBeInTheDocument();
+    expect(await screen.findByText(/changed this while you were editing/)).toBeInTheDocument();
     expect(findItem("prj_web", "WEB-23")!.title).toBe("Pick three locations");
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Pick the locations that take bookings");
-    await press("Save mine");
+    await press("Overwrite");
     await waitFor(() => expect(findItem("prj_web", "WEB-23")!.title).toBe("Pick the locations that take bookings"));
   });
 
@@ -180,8 +180,8 @@ describe("a work item", () => {
     serveProjects();
     showProjects(`${WORK}/WEB-23`);
     await press("Edit");
-    await press("Picture");
-    expect(await screen.findByRole("dialog", { name: "Add a picture" })).toBeInTheDocument();
+    await press("Image");
+    expect(await screen.findByRole("dialog", { name: "Add image" })).toBeInTheDocument();
     await press("Cancel");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(PICK);
@@ -207,7 +207,7 @@ describe("a work item", () => {
   it("says that an address names nothing", async () => {
     serveProjects();
     showProjects(`${WORK}/WEB-999`);
-    expect(await screen.findByText("There is no work item with this number")).toBeInTheDocument();
+    expect(await screen.findByText("Work item not found")).toBeInTheDocument();
   });
 });
 
@@ -218,10 +218,10 @@ describe("an epic", () => {
     const sent = serveProjects();
     showProjects(EPIC);
     await press("Close…");
-    expect(await screen.findByText(/An epic closes when nothing in it is open/)).toBeInTheDocument();
+    expect(await screen.findByText(/still open\. To close the epic, move/)).toBeInTheDocument();
     await act(/^Move \d+ items and close$/);
     await waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.body).toMatchObject({ status: "closed", move_open_to: "kp_ep_ongoing" }));
-    expect(await button("Open it again")).toBeInTheDocument();
+    expect(await button("Reopen")).toBeInTheDocument();
     expect(items.filter((x) => x.epic === "kp_ep_booking" && x.state !== "closed")).toEqual([]);
   });
 
@@ -229,7 +229,7 @@ describe("an epic", () => {
     serveProjects();
     showProjects(EPIC);
     const risk = await screen.findByRole("region", { name: "At risk" });
-    expect(within(risk).getByRole("heading")).toHaveTextContent("2 items are late, 1 item is due after the epic ends");
+    expect(within(risk).getByRole("heading")).toHaveTextContent("2 items are overdue, 1 item is due after the epic ends");
     expect(within(risk).getAllByRole("link").map((a) => a.textContent!.split(" ")[0])).toEqual(["WEB-26", "WEB-28", "WEB-22"]);
   });
 
@@ -246,7 +246,7 @@ describe("an epic", () => {
     serveProjects();
     showProjects(`${WORK}/WEB-1`);
     await press("Archive…");
-    expect(await screen.findByText("It is still active")).toBeInTheDocument();
+    expect(await screen.findByText("This epic cannot be archived yet")).toBeInTheDocument();
   });
 });
 
@@ -255,7 +255,7 @@ describe("the list of work", () => {
     serveProjects();
     showProjects(`${WORK}?view=list`);
     expect(await screen.findByRole("region", { name: "Booking launch" })).toBeInTheDocument();
-    await menu(`State of ${PICK}: To Do`, "Backlog");
+    await menu(`Status of ${PICK}: To Do`, "Backlog");
     await waitFor(() => expect(one(PICK).state).toBe("backlog"));
   });
 });
@@ -266,7 +266,7 @@ describe("the archive", () => {
     showProjects(`${WORK}?view=archive`);
     await menu("Actions for Old booking form", "Restore");
     await waitFor(() => expect(one("Old booking form").archived_at).toBeUndefined());
-    await waitFor(() => expect(said()).toContain("is on the board again"));
+    await waitFor(() => expect(said()).toContain("restored to the board"));
     undo();
     await waitFor(() => expect(one("Old booking form").archived_at).toBeDefined());
   });
@@ -296,9 +296,9 @@ describe("my work", () => {
   it("puts what is late first, and finishes an item where it is listed", async () => {
     serveProjects();
     showProjects("/my-work");
-    const late = await screen.findByRole("region", { name: "Late" });
+    const late = await screen.findByRole("region", { name: "Overdue" });
     expect(within(late).getByRole("link", { name: "Ask for the figures of November" })).toBeInTheDocument();
-    await menu("State of Fix the footer links: To Do", /^Closed/);
+    await menu("Status of Fix the footer links: To Do", /^Closed/);
     await act("Move to Closed");
     await waitFor(() => expect(one("Fix the footer links")).toMatchObject({ state: "closed", outcome: "done" }));
   });
@@ -306,8 +306,8 @@ describe("my work", () => {
   it("says by name who changed an item first, where the page has not read that name yet", async () => {
     serveProjects(http.patch("*/projects/:id/work/:ref", () => wasChanged("priya.patel@example.com")));
     showProjects("/my-work");
-    await menu("State of Fix the footer links: To Do", /^To Backlog|^Backlog/);
-    expect((await screen.findAllByText(/Priya Patel changed it a moment ago/)).length).toBeGreaterThan(0);
+    await menu("Status of Fix the footer links: To Do", /^Move to Backlog|^Backlog/);
+    expect((await screen.findAllByText(/Priya Patel just changed this item/)).length).toBeGreaterThan(0);
   });
 
   it("finds by word, and says so when nothing fits", async () => {

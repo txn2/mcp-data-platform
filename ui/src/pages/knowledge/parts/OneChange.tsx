@@ -11,15 +11,15 @@ export function Difference({ label, before, after, said = true }: { label?: stri
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
       {label && <span className="font-medium">{label}</span>}
-      {said && before === "" && <span className="text-muted-foreground">There was nothing before.</span>}
-      {said && after === "" && <span className="text-muted-foreground">It is empty now. Before:</span>}
-      <div className="max-h-80 overflow-auto whitespace-pre-line wrap-anywhere" tabIndex={0} role="group" aria-label="What is different"><ChangedWords words={words} /></div>
+      {said && before === "" && <span className="text-muted-foreground">No previous text.</span>}
+      {said && after === "" && <span className="text-muted-foreground">Now empty. Previous text:</span>}
+      <div className="max-h-80 overflow-auto whitespace-pre-line wrap-anywhere" tabIndex={0} role="group" aria-label="Changes"><ChangedWords words={words} /></div>
     </div>
   );
 }
 
 /** One entry of a history: what, who and when, and the difference once it is opened. */
-export function OneChange({ title, by, at, children, onPutBack, putBackLabel = "Put the old one back" }: {
+export function OneChange({ title, by, at, children, onPutBack, putBackLabel = "Restore previous version" }: {
   title: string;
   by: string;
   at: string;
@@ -46,7 +46,7 @@ export function OneChange({ title, by, at, children, onPutBack, putBackLabel = "
       {open && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2 py-1.5">
           {children}
-          {onPutBack && <div><Button type="button" variant="outline" busy={busy && "Putting it back…"} onClick={() => void back()}>{putBackLabel}</Button></div>}
+          {onPutBack && <div><Button type="button" variant="outline" busy={busy && "Restoring…"} onClick={() => void back()}>{putBackLabel}</Button></div>}
         </div>
       )}
     </li>

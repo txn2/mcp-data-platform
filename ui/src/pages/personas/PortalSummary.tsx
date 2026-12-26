@@ -22,11 +22,11 @@ interface SummaryProps {
 
 /** Everything the persona allows, and what is different in what is not saved yet. */
 export function PortalSummary({ p, was, now, report, grants, onTab }: SummaryProps) {
-  if (!report.data) return <SectionCard title="What the persona allows">{report.isError ? <NotLoaded small what="The summary" still="You can still change and save." onRetry={() => void report.refetch()} /> : <Loading label="Working it out" />}</SectionCard>;
+  if (!report.data) return <SectionCard title="Permissions">{report.isError ? <NotLoaded small what="The summary" still="You can still make changes and save." onRetry={() => void report.refetch()} /> : <Loading label="Loading" />}</SectionCard>;
   const before = summaryOf(p, was, report.data, grants);
   const lines = summaryOf(p, now, report.data, grants);
   return (
-    <SectionCard title="What the persona allows">
+    <SectionCard title="Permissions">
       <dl>
         {lines.map((l, i) => (
           <div key={l.label} className="grid gap-x-3 border-b py-1.5 last:border-b-0 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
@@ -36,7 +36,7 @@ export function PortalSummary({ p, was, now, report, grants, onTab }: SummaryPro
         ))}
       </dl>
       {p.for === "internal" && p.roles.length > 0 && <p className="mt-2 text-muted-foreground">{whoReads(now)}</p>}
-      {report.data.calls_excluded_by_config && <p className="mt-2 text-muted-foreground">What it calls is recorded, but not added to Calls. The configuration file says so.</p>}
+      {report.data.calls_excluded_by_config && <p className="mt-2 text-muted-foreground">Its calls are recorded but not listed under Calls. This is set in the configuration file.</p>}
     </SectionCard>
   );
 }
@@ -44,8 +44,8 @@ export function PortalSummary({ p, was, now, report, grants, onTab }: SummaryPro
 /** Its roles decide who reads the folder, also for people who get another persona first. */
 const whoReads = ({ portal }: PortalDraft) =>
   portal.resources === "none" || portal.resources === "own"
-    ? "People with one of its roles who get another persona first can still read the folder of this one, if that persona lets them."
-    : "Everyone with one of its roles reads the folder and the prompts of the persona, also when another persona comes first for them.";
+    ? "People with one of its roles who get another persona first can still read this persona’s folder, if their persona allows it."
+    : "Everyone with one of its roles can read the persona’s folder and prompts, even if another persona has priority for them.";
 
 function Line({ was, now }: { was: SummaryLine; now: SummaryLine }) {
   const diff = "block font-semibold text-link";
@@ -56,8 +56,8 @@ function Line({ was, now }: { was: SummaryLine; now: SummaryLine }) {
   const [a, b] = [was.value, now.value];
   const more = b.filter((x) => !a.includes(x));
   const less = a.filter((x) => !b.includes(x));
-  const said = [more.length > 0 && `New: ${more.join(", ")}`, less.length > 0 && `No longer: ${less.join(", ")}`].filter(Boolean).join(". ");
-  return <>{b.join(", ") || "Nothing"}{said && <span className={diff}>{said}</span>}</>;
+  const said = [more.length > 0 && `Added: ${more.join(", ")}`, less.length > 0 && `Removed: ${less.join(", ")}`].filter(Boolean).join(". ");
+  return <>{b.join(", ") || "None"}{said && <span className={diff}>{said}</span>}</>;
 }
 
 /* ---------- what is set somewhere else ---------- */
@@ -68,14 +68,14 @@ export function Elsewhere({ p, report, go }: { p: PersonaPage; report?: Effectiv
   const lines = referencesOf(p.references);
   const anyone = report?.unscoped.anyone_endpoints ?? 0;
   return (
-    <SectionCard title="Set in other places">
+    <SectionCard title="Used in other places">
       <div className="grid gap-2">
-        {lines.length === 0 && <p>Nothing else names this persona.</p>}
-        <Few items={lines} few={8} label="Set in other places" idOf={(l) => l.id}>
+        {lines.length === 0 && <p>This persona is not used in other places.</p>}
+        <Few items={lines} few={8} label="Used in other places" idOf={(l) => l.id}>
           {(l) => <li className={ROW}><span className="min-w-0 wrap-anywhere">{l.text}{l.names && <span className="block text-muted-foreground">{l.names}</span>}</span>{l.to && <InnerLink to={l.to} go={go} className="shrink-0"><span className="sr-only">{l.text}: </span>Open {l.place}</InnerLink>}</li>}
         </Few>
         {p.for !== "external" && <ForEvery secrets={p.references.secrets.unrestricted} endpoints={report?.unscoped.any_caller_endpoints ?? 0} go={go} />}
-        <p className="text-muted-foreground">{p.for !== "external" && anyone > 0 && `${plural(anyone, "endpoint is", "endpoints are")} open to anyone. `}Limits for the number of calls, and questions before a call, are not part of a persona.</p>
+        <p className="text-muted-foreground">{p.for !== "external" && anyone > 0 && `${plural(anyone, "endpoint is", "endpoints are")} public. `}Rate limits and confirmations before a call are not set in personas.</p>
       </div>
     </SectionCard>
   );
@@ -85,10 +85,10 @@ function ForEvery({ secrets, endpoints, go }: { secrets: number; endpoints: numb
   if (secrets + endpoints === 0) return null;
   return (
     <>
-      <h3 className="font-semibold">For every persona</h3>
+      <h3 className="font-semibold">Available to every persona</h3>
       <ul>
-        {secrets > 0 && <li className={ROW}><span className="min-w-0">{plural(secrets, "secret")} that {secrets === 1 ? "is" : "are"} not limited to a persona</span><InnerLink to="/admin/secrets" go={go} className="shrink-0">Open Secrets</InnerLink></li>}
-        {endpoints > 0 && <li className={ROW}><span className="min-w-0">{plural(endpoints, "endpoint")} that everyone who is signed in can call</span><InnerLink to="/admin/automations/endpoints" go={go} className="shrink-0">Open Endpoints</InnerLink></li>}
+        {secrets > 0 && <li className={ROW}><span className="min-w-0">{plural(secrets, "secret")} not limited to a persona</span><InnerLink to="/admin/secrets" go={go} className="shrink-0">Open Secrets</InnerLink></li>}
+        {endpoints > 0 && <li className={ROW}><span className="min-w-0">{plural(endpoints, "endpoint")} that all signed-in people can call</span><InnerLink to="/admin/automations/endpoints" go={go} className="shrink-0">Open Endpoints</InnerLink></li>}
       </ul>
     </>
   );

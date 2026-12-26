@@ -26,7 +26,7 @@ export function TablePage({ id, onNavigate }: { id: string; onNavigate: Navigate
   usePlaceName(data?.name);
   const frame = { crumbs: [{ label: "Scratch tables", onOpen: () => onNavigate(LIST) }], name: data?.name ?? "Scratch table", word: "table" };
   if (!data && (error as { status?: number } | null)?.status === NOT_FOUND) {
-    return <DetailPage {...frame} gone={{ kind: "unknown", why: <>It was removed, the link is wrong, or you do not have its connection.</> }} />;
+    return <DetailPage {...frame} gone={{ kind: "unknown", why: <>It was removed, the link is incorrect, or you do not have access to its connection.</> }} />;
   }
   if (!data) return <DetailPage {...frame} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
   return <Whole table={data} frame={frame} onNavigate={onNavigate} />;
@@ -48,8 +48,8 @@ function Whole({ table: t, frame, onNavigate }: { table: ScratchDetail; frame: P
         line={made && <span className="font-mono text-code wrap-anywhere">{t.full_name}</span>}
         actions={
           <>
-            {made && <Button type="button" onClick={() => copyName(t)}><Copy aria-hidden />Copy the name</Button>}
-            <ActionMenu label="More for this table" groups={[menuOf(t, keep, () => setDoing("columns"))]} destructive={[{ id: "remove", label: "Remove the table…", icon: Trash2, reason: whyNot(t), onSelect: () => keep.remove(t) }]} />
+            {made && <Button type="button" onClick={() => copyName(t)}><Copy aria-hidden />Copy name</Button>}
+            <ActionMenu label="More actions" groups={[menuOf(t, keep, () => setDoing("columns"))]} destructive={[{ id: "remove", label: "Remove table…", icon: Trash2, reason: whyNot(t), onSelect: () => keep.remove(t) }]} />
           </>
         }
         about={<Notices table={t} keep={keep} onNavigate={onNavigate} />}
@@ -69,17 +69,17 @@ function Whole({ table: t, frame, onNavigate }: { table: ScratchDetail; frame: P
 /** Why the table cannot be made again now, or undefined. */
 function whyNotAgain(t: ScratchDetail): string | undefined {
   if (t.state === "file_gone") return "The file was deleted";
-  return t.state === "ok" || t.state === "pinned" ? undefined : "Not while the table is not up to date";
+  return t.state === "ok" || t.state === "pinned" ? undefined : "Not available until the table is up to date";
 }
 
 function menuOf(t: ScratchDetail, keep: Keeping, onColumns: () => void): Action[] {
-  const query = { id: "query", label: "Copy the query", icon: Code, reason: t.sql ? undefined : "The table does not exist yet", onSelect: () => copyText(t.sql ?? "", "The query") };
+  const query = { id: "query", label: "Copy query", icon: Code, reason: t.sql ? undefined : "The table does not exist yet", onSelect: () => copyText(t.sql ?? "", "The query") };
   if (t.source.kind === "webhook") return [query];
   const closed = whyNot(t);
   const typed = t.format === "csv" || t.source.missing ? undefined : "The types come from the file";
   return [
-    { id: "columns", label: "Change the columns…", icon: TableProperties, reason: closed ?? typed ?? whyNotAgain(t), onSelect: onColumns },
-    { id: "again", label: "Make it again from the file", icon: RefreshCw, reason: closed ?? whyNotAgain(t), onSelect: () => keep.update(t) },
+    { id: "columns", label: "Edit columns…", icon: TableProperties, reason: closed ?? typed ?? whyNotAgain(t), onSelect: onColumns },
+    { id: "again", label: "Recreate from file", icon: RefreshCw, reason: closed ?? whyNotAgain(t), onSelect: () => keep.update(t) },
     query,
   ];
 }

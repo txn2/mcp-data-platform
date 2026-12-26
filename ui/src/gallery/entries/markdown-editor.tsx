@@ -76,13 +76,13 @@ function Place({ title, about, start, max, written = start, fails = false, high 
   return (
     <QueryClientProvider client={client}>
       <div className="grid w-full min-w-0 gap-2.5">
-        {failed && <Note tone="error" title="It could not be saved: the connection dropped. Your text is still here."><Button type="button" variant="outline" className="mt-2" onClick={save}>Try again</Button></Note>}
+        {failed && <Note tone="error" title="The file could not be saved, because the connection was lost Your text is kept."><Button type="button" variant="outline" className="mt-2" onClick={save}>Try again</Button></Note>}
         <div><div className="font-semibold">{title}</div><div className="text-muted-foreground">{about}</div></div>
         <MarkdownEditor label={title} value={text} onChange={setText} minHeight={high} max={max} saved={saved} busy={busy} onSave={save} recent={recent} onPicture={() => Promise.resolve({ name: "Store map", address: PIXEL })} />
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" busy={busy && "Saving…"} disabled={same || over > 0} onClick={save}>Save</Button>
           <Button type="button" variant="outline" disabled={same || busy} onClick={() => setText(saved)}>Discard changes</Button>
-          {over > 0 && <span className="text-destructive">Cut {plural(over, "character")} to save.</span>}
+          {over > 0 && <span className="text-destructive">Remove {plural(over, "character")} to save.</span>}
         </div>
       </div>
     </QueryClientProvider>
@@ -91,7 +91,7 @@ function Place({ title, about, start, max, written = start, fails = false, high 
 
 function Prompt() {
   const [text, setText] = React.useState("Compare the sales of {{store}} in {{month}} with the month before.");
-  return <MarkdownEditor label="Text of the prompt" value={text} onChange={setText} minHeight="120px" values={["store", "month"]} />;
+  return <MarkdownEditor label="Prompt text" value={text} onChange={setText} minHeight="120px" values={["store", "month"]} />;
 }
 
 const PAGE = { title: "Knowledge page", about: "People and assistants see this page when they search for the topic." };

@@ -216,14 +216,14 @@ func TestMove_AFolderAndBack(t *testing.T) {
 func TestMove_Refusals(t *testing.T) {
 	w := newWorld(t)
 	for want, r := range map[string]MoveRequest{
-		"already a file with the name":   {From: "index.html", To: "404.html"},
-		"already a folder with the name": {From: "news/", To: "img"},
-		`dev has no "none.html"`:         {From: "none.html", To: "a.html"},
-		"is the same as the old one":     {From: "/index.html", To: "index.html"},
-		"has a meaning for the site":     {From: "_redirects", To: "a"},
-		"cannot be moved into itself":    {From: "news/", To: "news/old/"},
-		"at most 1024":                   {From: "index.html", To: strings.Repeat("é", 1025)},
-		"..":                             {From: "index.html", To: "../a.html"},
+		"A file named \"404.html\" already exists": {From: "index.html", To: "404.html"},
+		"A folder named \"img\" already exists":    {From: "news/", To: "img"},
+		`dev has no "none.html"`:                   {From: "none.html", To: "a.html"},
+		"Enter a different name.":                  {From: "/index.html", To: "index.html"},
+		"is a reserved file name":                  {From: "_redirects", To: "a"},
+		"cannot be moved into itself":              {From: "news/", To: "news/old/"},
+		"The limit is 1024":                        {From: "index.html", To: strings.Repeat("é", 1025)},
+		"..":                                       {From: "index.html", To: "../a.html"},
 	} {
 		r.Base = 1
 		_, err := w.s.Move(t.Context(), sitetest.Jane, sitetest.Shop, r)
@@ -341,10 +341,10 @@ func TestReplaceForms(t *testing.T) {
 		_, err := w.s.ReplaceForms(t.Context(), sitetest.Jane, sitetest.Shop, "https://portal.example.com", FormsRequest{Base: base, Forms: forms})
 		return err
 	}
-	assert.ErrorContains(t, replace(nil, 2), "Choose a form")
+	assert.ErrorContains(t, replace(nil, 2), "Select a form")
 	assert.ErrorContains(t, replace(map[string]string{"/none": "contact"}, 2), "no page")
-	assert.ErrorContains(t, replace(map[string]string{"/contact": "a b\""}, 2), "no form")
-	assert.ErrorContains(t, replace(map[string]string{"/": "contact"}, 2), "has no form any more")
+	assert.ErrorContains(t, replace(map[string]string{"/contact": "a b\""}, 2), "does not exist")
+	assert.ErrorContains(t, replace(map[string]string{"/": "contact"}, 2), "no longer has a form")
 	assert.Error(t, replace(map[string]string{"/contact": "contact"}, 1))
 	require.NoError(t, replace(map[string]string{"/contact": "contact"}, 2))
 	assert.NotContains(t, w.text(t, "contact.html"), "example.com/send")

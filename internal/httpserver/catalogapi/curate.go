@@ -309,7 +309,7 @@ func (h *Handler) writeUses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n := len(in.Add) + len(in.Remove); n == 0 || n > catalogcuration.MaxPutOn {
-		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("choose 1 to %d tables or columns", catalogcuration.MaxPutOn))
+		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("select between 1 and %d tables or columns", catalogcuration.MaxPutOn))
 		return
 	}
 	ref, ok := h.definitionRef(w, r, c, in.Reference)
@@ -347,7 +347,7 @@ func (u *UsesResult) put(c *caller, kind catalog.Kind, refs []string, on bool, w
 	return got, nil
 }
 
-const reasonNotThere = "It is not in the catalog, or not for you."
+const reasonNotThere = "It is not in the catalog or you do not have access to it."
 
 func (u *UsesResult) skip(reference, reason string) {
 	u.Skipped = append(u.Skipped, SkippedUse{Reference: reference, Reason: reason})
@@ -363,7 +363,7 @@ func (u *UsesResult) reached(c *caller, kind catalog.Kind, refs []string) []stri
 		case err != nil || !c.reaches(ref.String()):
 			u.skip(reference, reasonNotThere)
 		case ref.Kind == catalog.KindColumn && (kind == catalog.KindDomain || kind == catalog.KindDataProduct):
-			u.skip(reference, "This is for whole tables.")
+			u.skip(reference, "This action applies to tables only.")
 		default:
 			out = append(out, ref.String())
 		}

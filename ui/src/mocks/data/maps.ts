@@ -29,7 +29,7 @@ export const mockMapRegions: MapRegion[] = [
     id: "seattle", name: "Seattle", origin: "fetch",
     bounds: { min_lon: -122.46, min_lat: 47.48, max_lon: -122.22, max_lat: 47.74 }, max_zoom: 14, state: "failed",
     progress_bytes: 0, total_bytes: 0,
-    error: "The map source answered with an error. Try again later.", error_kind: "source_refused",
+    error: "The map source returned an error. Try again later.", error_kind: "source_refused",
     archive: { size_bytes: 6_210_440, build: "2026-10-01", max_zoom: 14 },
   },
   {

@@ -136,7 +136,7 @@ describe("checkSession access denial (403)", () => {
   it("reports missing access, not a bad key, when loginApiKey gets 403", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(respond(403, {}));
 
-    await expect(useAuthStore.getState().loginApiKey("k")).rejects.toThrow(/^The key is right, but nobody has given it access yet/);
+    await expect(useAuthStore.getState().loginApiKey("k")).rejects.toThrow(/^This key does not have access yet/);
   });
 
   it("keeps a stored key that authenticates but maps to no persona", async () => {

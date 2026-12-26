@@ -16,7 +16,7 @@ import { ThreadHeader } from "./ThreadHeader";
 const thread = { id: "t1", kind: "correction", status: "open", visibility: "internal" } as Thread;
 type Over = Partial<Parameters<typeof ThreadHeader>[0]>;
 const show = (over: Over = {}) => render(<ThreadHeader thread={thread} mayModerate onBack={vi.fn()} onDelete={vi.fn<() => void>()} {...over} />);
-const openMore = () => fireEvent.pointerDown(screen.getByRole("button", { name: "More for this thread" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+const openMore = () => fireEvent.pointerDown(screen.getByRole("button", { name: "More actions for this thread" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
 const item = (name: RegExp) => screen.queryByRole("menuitem", { name });
 
 beforeEach(() => {
@@ -34,10 +34,10 @@ describe("ThreadHeader", () => {
   it("asks before visitors can read a thread, and does not ask to hide it again", () => {
     const { unmount } = show({ messages: 4 });
     openMore();
-    fireEvent.click(item(/Let visitors see it/)!);
-    expect(screen.getByRole("dialog")).toHaveTextContent("Anyone with a link to this item can read all 4 messages");
+    fireEvent.click(item(/Show to visitors/)!);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Anyone with a link to this item will be able to read all 4 messages");
     expect(mutate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Let visitors see it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show to visitors" }));
     expect(mutate).toHaveBeenCalledWith({ id: "t1", visibility: "shared" }, expect.anything());
     unmount();
     show({ thread: { ...thread, visibility: "shared" } });
@@ -50,7 +50,7 @@ describe("ThreadHeader", () => {
     const onDelete = vi.fn<() => void>();
     show({ onDelete });
     openMore();
-    fireEvent.click(item(/It must be closed/)!);
+    fireEvent.click(item(/Require resolution/)!);
     expect(mutate).toHaveBeenCalledWith({ id: "t1", requires_resolution: true }, expect.anything());
     openMore();
     fireEvent.click(item(/Delete/)!);
@@ -67,7 +67,7 @@ describe("ThreadHeader", () => {
 
   it("offers no menu to someone who only reads", () => {
     show({ mayModerate: false, onDelete: undefined });
-    expect(screen.queryByRole("button", { name: "More for this thread" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More actions for this thread" })).toBeNull();
   });
 
   // #2705: on a phone's sheet the row also closes the panel. The handle above

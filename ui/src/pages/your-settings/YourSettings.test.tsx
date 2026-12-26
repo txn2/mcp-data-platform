@@ -12,7 +12,7 @@ import { renderWithQuery, serve } from "@/test/serve";
 import { YourSettingsPage } from "./YourSettingsPage";
 
 const API = "/api/v1/portal";
-const broken = () => HttpResponse.json({ detail: "the connection dropped" }, { status: 500 });
+const broken = () => HttpResponse.json({ detail: "the connection was lost" }, { status: 500 });
 const writeText = vi.fn(async (_text: string) => {});
 
 beforeEach(() => {
@@ -53,14 +53,14 @@ describe("emails", () => {
 
   it("puts the saved choice back when it was not saved, and says what it is", async () => {
     open(http.put(`${API}/notification-prefs`, broken));
-    fireEvent.click(await radio("Mentions: Once a day"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Not saved. It is still “At once”.");
-    expect(await radio("Mentions: At once")).toBeChecked();
+    fireEvent.click(await radio("Mentions: Daily summary"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not saved. It is still “Immediately”.");
+    expect(await radio("Mentions: Immediately")).toBeChecked();
   });
 
   it("keeps the newer of two choices made in a row", async () => {
     const sent = open();
-    fireEvent.click(await radio("Mentions: Once a day"));
+    fireEvent.click(await radio("Mentions: Daily summary"));
     fireEvent.click(await radio("Mentions: No email"));
     await screen.findByText("Saved");
     expect(await radio("Mentions: No email")).toBeChecked();
@@ -71,39 +71,39 @@ describe("emails", () => {
   it("changes all of them in one request, and brings the choices before back", async () => {
     const sent = open();
     const before = { ...mockOwn.prefs.categories };
-    expect(await screen.findByText("Your choices below differ.")).toBeInTheDocument();
-    fireEvent.click(await radio("All of them: Once a day"));
-    await waitFor(() => expect(useToastState.getState().shown?.text).toBe("All of them: once a day"));
+    expect(await screen.findByText("The settings below differ.")).toBeInTheDocument();
+    fireEvent.click(await radio("All notifications: Daily summary"));
+    await waitFor(() => expect(useToastState.getState().shown?.text).toBe("All notifications: daily summary"));
     expect(writes(sent, "/notification-prefs")).toHaveLength(1);
     expect(new Set(Object.values(mockOwn.prefs.categories))).toEqual(new Set(["daily"]));
-    expect(screen.queryByText("Your choices below differ.")).not.toBeInTheDocument();
+    expect(screen.queryByText("The settings below differ.")).not.toBeInTheDocument();
 
     useToastState.getState().shown!.undo!();
     await waitFor(() => expect(mockOwn.prefs.categories).toEqual(before));
-    expect(await radio("Shares: Once a day")).toBeChecked();
+    expect(await radio("Shares: Daily summary")).toBeChecked();
   });
 
   it("says when the daily email comes, and that Account cannot be turned off", async () => {
     mockOwn.prefs.daily_at = new Date(2026, 11, 25, 8, 0).toISOString();
     open();
-    expect(await screen.findByRole("columnheader", { name: /Once a day/ })).toHaveTextContent("at 8:00 AM");
-    expect(screen.getByRole("row", { name: /^Account/ })).toHaveTextContent("Always at once");
+    expect(await screen.findByRole("columnheader", { name: /Daily summary/ })).toHaveTextContent("at 8:00 AM");
+    expect(screen.getByRole("row", { name: /^Account/ })).toHaveTextContent("Always immediately");
     expect(screen.queryByRole("radio", { name: /^Account/ })).not.toBeInTheDocument();
   });
 
   it("is a list with one choice for each kind on a phone", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     open();
-    expect(await screen.findByRole("combobox", { name: "All of them" })).toHaveTextContent("Mixed");
-    expect(screen.getByRole("combobox", { name: "Shares" })).toHaveTextContent("Once a day");
+    expect(await screen.findByRole("combobox", { name: "All notifications" })).toHaveTextContent("Mixed");
+    expect(screen.getByRole("combobox", { name: "Shares" })).toHaveTextContent("Daily summary");
     expect(screen.queryByRole("radio", { name: /^Shares/ })).not.toBeInTheDocument();
   });
 
   it("says that no email can be sent, and sends an administrator to where it is set up", async () => {
     mockOwn.prefs.delivery_available = false;
     open();
-    expect(await screen.findByText("This portal cannot send email yet.")).toBeInTheDocument();
-    expect(await radio("Shares: At once")).toBeDisabled();
+    expect(await screen.findByText("Email is not set up yet.")).toBeInTheDocument();
+    expect(await radio("Shares: Immediately")).toBeDisabled();
     await press("Set up email");
     expect(onNavigate).toHaveBeenCalledWith("/admin/settings/email");
   });
@@ -136,8 +136,8 @@ describe("addresses", () => {
   it("fails by itself and is loaded again", async () => {
     let fails = true;
     open(http.get(`${API}/me/account`, () => (fails ? broken() : undefined)));
-    expect(await screen.findByText("This part could not be loaded")).toBeInTheDocument();
-    expect(await radio("Shares: Once a day")).toBeChecked();
+    expect(await screen.findByText("These settings could not be loaded")).toBeInTheDocument();
+    expect(await radio("Shares: Daily summary")).toBeChecked();
     fails = false;
     await press("Try again");
     expect(await screen.findByRole("radio", { name: /^sarah\.chen@example\.com/ })).toBeChecked();
@@ -149,9 +149,9 @@ describe("API keys", () => {
 
   it("says how each key was made and used, and when it ends", async () => {
     open();
-    expect(await row("Spreadsheet on my laptop")).toHaveTextContent(/Made on .+\. Last used 2 hours ago\. No end/);
-    expect(await row("Nightly copy to the archive")).toHaveTextContent(/Made for you by an administrator on .+The administrator chose what it can do\. Role: archive/);
-    expect(await row("Old test")).toHaveTextContent(/Not used since .+\. Ended on/);
+    expect(await row("Spreadsheet on my laptop")).toHaveTextContent(/Created on .+\. Last used 2 hours ago\. No expiration/);
+    expect(await row("Nightly copy to the archive")).toHaveTextContent(/Created for you by an administrator on .+Permissions were set by an administrator\. Role: archive/);
+    expect(await row("Old test")).toHaveTextContent(/Not used since .+\. Expired on/);
     const file = await row("Backup of the project files");
     expect(file).toHaveTextContent("Set in the configuration file.");
     expect(within(file).queryByRole("button")).not.toBeInTheDocument();
@@ -162,14 +162,14 @@ describe("API keys", () => {
 
   it("makes a key for 90 days, and shows it once", async () => {
     const sent = open();
-    await press("Make a key…");
-    const sheet = await screen.findByRole("dialog", { name: "Make a key" });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Make the key" }));
-    expect(await within(sheet).findByText("Type a name.")).toBeInTheDocument();
+    await press("New API key…");
+    const sheet = await screen.findByRole("dialog", { name: "New API key" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Create key" }));
+    expect(await within(sheet).findByText("Enter a name.")).toBeInTheDocument();
     fireEvent.change(within(sheet).getByLabelText(/^Name/), { target: { value: "Planning sheet" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Make the key" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Create key" }));
 
-    const once = await screen.findByRole("dialog", { name: "Your new key" });
+    const once = await screen.findByRole("dialog", { name: "Your new API key" });
     expect(writes(sent, "/api-keys").map((r) => r.body)).toEqual([{ name: "Planning sheet", expires_in: "2160h" }]);
     fireEvent.click(within(once).getByRole("button", { name: "Copy Key" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^example0000/)));
@@ -181,14 +181,14 @@ describe("API keys", () => {
 
   it("says in the field that a name is taken, and what a name cannot have", async () => {
     open();
-    await press("Make a key…");
+    await press("New API key…");
     const name = await screen.findByLabelText(/^Name/);
     fireEvent.change(name, { target: { value: "a/b" } });
-    fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
     expect(await screen.findByText("A name cannot have : / or \\.")).toBeInTheDocument();
     fireEvent.change(name, { target: { value: "old test" } });
-    fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
-    expect(await screen.findByText("You have a key with this name. Choose another one.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    expect(await screen.findByText("You already have a key with this name. Choose another name.")).toBeInTheDocument();
     expect(name).toHaveValue("old test");
   });
 
@@ -196,8 +196,8 @@ describe("API keys", () => {
     const sent = open();
     await press("Revoke Nightly copy to the archive");
     const ask = await screen.findByRole("dialog", { name: "Revoke the key “Nightly copy to the archive”?" });
-    expect(ask).toHaveTextContent("The program that uses it stops working at once. It was last used yesterday. This cannot be undone.");
-    fireEvent.click(within(ask).getByRole("button", { name: "Revoke the key" }));
+    expect(ask).toHaveTextContent("Programs that use this key lose access immediately. It was last used yesterday. This cannot be undone.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Revoke key" }));
     await waitFor(() => expect(screen.queryByText("Nightly copy to the archive")).not.toBeInTheDocument());
     expect(writes(sent, "/api-keys/Nightly%20copy%20to%20the%20archive")).toHaveLength(1);
     expect(useToastState.getState().shown?.text).toBe("“Nightly copy to the archive” is revoked");
@@ -206,48 +206,48 @@ describe("API keys", () => {
   it("shows first a key that has to be confirmed, and makes it work once the person says it is theirs", async () => {
     const sent = open();
     const mine = await row("Old laptop");
-    expect(mine).toHaveTextContent("This key does not work until you confirm it.It was made while your address was not verified. Confirm it only if you made it, and delete it otherwise.");
+    expect(mine).toHaveTextContent("Confirm this key to activate it.It was created before your address was verified. Confirm it only if you created it. Otherwise, delete it.");
     expect(within(mine).getByRole("button", { name: "Delete Old laptop" })).toBeInTheDocument();
     fireEvent.click(within(mine).getByRole("button", { name: "Confirm Old laptop" }));
-    const ask = await screen.findByRole("dialog", { name: "Did you make the key “Old laptop”?" });
+    const ask = await screen.findByRole("dialog", { name: "Confirm the key “Old laptop”?" });
     expect(writes(sent, "/confirm")).toHaveLength(0);
-    fireEvent.click(within(ask).getByRole("button", { name: "I made it, confirm it" }));
-    await waitFor(() => expect(useToastState.getState().shown?.text).toBe("The key “Old laptop” works now"));
+    fireEvent.click(within(ask).getByRole("button", { name: "Confirm key" }));
+    await waitFor(() => expect(useToastState.getState().shown?.text).toBe("The key “Old laptop” is active"));
     expect(writes(sent, "/api-keys/Old%20laptop/confirm")).toHaveLength(1);
-    await waitFor(() => expect(screen.queryByText(/does not work until you confirm it/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Confirm this key to activate it\./)).toBeNull());
   });
 
   it("keeps the question open when it was not revoked", async () => {
     open(http.delete(`${API}/api-keys/:name`, broken));
     await press("Remove Old test");
     const ask = await screen.findByRole("dialog");
-    expect(ask).toHaveTextContent("It only goes away from this list.");
+    expect(ask).toHaveTextContent("This key no longer works. It is removed from this list.");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove" }));
-    expect(await within(ask).findByText(/the connection dropped/)).toBeInTheDocument();
+    expect(await within(ask).findByText(/the connection was lost/)).toBeInTheDocument();
   });
 
   it("makes no more than 25", async () => {
     mockOwn.keys = Array.from({ length: 25 }, (_, i) => ({ name: `Report ${i + 1}`, roles: [], set_in: "portal" as const }));
     open();
-    expect(await screen.findByText(/Revoke one to make another/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Make a key/ }));
-    expect(screen.queryByRole("dialog", { name: "Make a key" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/keys, which is the limit\. Revoke a key to create another\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /New API key/ }));
+    expect(screen.queryByRole("dialog", { name: "New API key" })).not.toBeInTheDocument();
   });
 
   it("says why there are none to someone signed in with a key, and where none can be stored", async () => {
     const answer = (status: number) => http.get(`${API}/api-keys`, () => HttpResponse.json({ error: "no" }, { status }));
     open(answer(403));
-    expect(await screen.findByText("You are signed in with an API key.")).toBeInTheDocument();
+    expect(await screen.findByText("You are signed in with an API key")).toBeInTheDocument();
     cleanup();
     open(answer(404));
-    expect(await screen.findByText(/This portal cannot store keys/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Make a key/ })).not.toBeInTheDocument();
+    expect(await screen.findByText(/API keys are not available in this portal\. Contact an administrator\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New API key/ })).not.toBeInTheDocument();
   });
 
   it("is not there for a person from outside", async () => {
     useAuthStore.setState((s) => ({ user: { ...s.user!, portal: { external: true } } }));
     const sent = open();
-    await radio("Shares: Once a day");
+    await radio("Shares: Daily summary");
     expect(screen.queryByText("API keys")).not.toBeInTheDocument();
     expect(sent.some((r) => r.path.endsWith("/api-keys"))).toBe(false);
   });

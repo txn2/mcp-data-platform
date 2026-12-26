@@ -31,7 +31,7 @@ const connectionOf = (t: ToolRow) => (t.connection_chosen ? OWN : t.connection);
 
 function groupsOf(by: GroupedBy, tools: ToolRow[], counts: FilterValue[]): Group[] {
   const all = new Map<string, Group>();
-  const [idOf, titleIn] = by === "kind" ? [(t: ToolRow) => t.kind, (t: ToolRow) => t.kind_name] : [connectionOf, (t: ToolRow) => connectionOf(t) || "No connection of its own"];
+  const [idOf, titleIn] = by === "kind" ? [(t: ToolRow) => t.kind, (t: ToolRow) => t.kind_name] : [connectionOf, (t: ToolRow) => connectionOf(t) || "Platform tools"];
   for (const tool of tools) {
     const id = idOf(tool);
     if (!all.has(id)) all.set(id, { id, title: titleIn(tool), tools: [], total: counts.find((c) => c.value === id)?.count ?? 0 });
@@ -52,7 +52,7 @@ function ToolLine({ tool, counted, go }: { tool: ToolRow; counted: boolean; go: 
       </a>
       <EffectMark effect={tool.effect} />
       <span className="tabular-nums md:text-right">{counted && (tool.calls ? plural(tool.calls, "call") : <span className="text-muted-foreground">No calls</span>)}</span>
-      <span>{standing(tool) !== "Shown" && <StandingMark tool={tool} />}</span>
+      <span>{standing(tool) !== "Visible" && <StandingMark tool={tool} />}</span>
     </li>
   );
 }
@@ -70,7 +70,7 @@ function OneGroup({ group, by, counted, go, onOnly }: { group: Group; by: Groupe
         <h3 id={id} className="flex flex-wrap items-center gap-x-2 text-base font-semibold wrap-anywhere">
           {Icon && <Icon aria-hidden className="size-4 shrink-0" />}{title} <span className="font-normal text-muted-foreground">{sayCount(total)}{hidden > 0 && `, ${sayCount(hidden)} hidden`}</span>
         </h3>
-        {by === "conn" && group.id === OWN && <p className="text-muted-foreground">These belong to the platform. Tools for databases, storage and APIs get the connection with each call.</p>}
+        {by === "conn" && group.id === OWN && <p className="text-muted-foreground">Tools of the platform itself. For databases, storage and APIs, the connection is chosen with each call.</p>}
         <ul>{(all ? tools : tools.slice(0, FIRST)).map((t) => <ToolLine key={t.name} tool={t} counted={counted} go={go} />)}</ul>
         {total > FIRST && <Button type="button" variant="link" className="justify-self-start px-0" onClick={more}>{all ? "Show fewer" : `Show all ${sayCount(total)}`}</Button>}
       </section>
@@ -83,7 +83,7 @@ export function Groups({ by, tools, counts, total, ...rest }: { by: GroupedBy; t
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {groupsOf(by, tools, counts).map((group) => <OneGroup key={group.id} group={group} by={by} {...rest} />)}
-      {total > tools.length && <p className="text-muted-foreground">These are the first {sayCount(tools.length)} of {sayCount(total)}. Search or choose a filter to see others.</p>}
+      {total > tools.length && <p className="text-muted-foreground">Showing the first {sayCount(tools.length)} of {sayCount(total)}. Search or use a filter to find others.</p>}
     </div>
   );
 }

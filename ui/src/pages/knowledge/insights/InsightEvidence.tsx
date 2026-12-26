@@ -14,25 +14,25 @@ import { Part } from "../parts/ThingPage";
 import { saySuggested } from "./words";
 
 function Later({ what, onAgain }: { what: string; onAgain: () => void }) {
-  return <Note tone="warn"><b>{what}</b> You can decide all the same. <Button type="button" variant="link" className="px-0" onClick={onAgain}>Try again</Button></Note>;
+  return <Note tone="warn"><b>{what}</b> You can still decide. <Button type="button" variant="link" className="px-0" onClick={onAgain}>Try again</Button></Note>;
 }
 
 function sayTable({ state, rows, deleted_at: gone }: TableNow): string {
   if (state === "deleted") return gone ? `It was deleted on ${sayDate(new Date(gone))}` : "It was deleted";
-  if (state === "unknown") return "It could not be looked at";
+  if (state === "unknown") return "Could not be checked";
   return rows === undefined ? "Exists" : `Exists, with about ${sayCount(rows)} rows`;
 }
 
-const Hidden = ({ count }: { count: number }) => (count > 0 ? <p className="text-muted-foreground">And {plural(count, "table")} you cannot open.</p> : null);
+const Hidden = ({ count }: { count: number }) => (count > 0 ? <p className="text-muted-foreground">And {plural(count, "table")} you do not have access to.</p> : null);
 
 function TablesNow({ insight, onNavigate }: { insight: InsightDetail; onNavigate: Navigate }) {
   const { data, isError, refetch } = useInsightTables(insight.id, true);
-  if (isError) return <Later what="The tables could not be looked at." onAgain={() => void refetch()} />;
-  if (!data) return <Loading label="Looking at the tables"><LoadingRows rows={2} /></Loading>;
+  if (isError) return <Later what="The tables could not be checked." onAgain={() => void refetch()} />;
+  if (!data) return <Loading label="Checking tables"><LoadingRows rows={2} /></Loading>;
   const { different } = data;
   return (
     <>
-      {different && <Note tone="warn"><b>One number is different now.</b> The insight says {sayCount(different.said)} rows. The table {different.table.name} has about {sayCount(different.now)}. You can still approve it.</Note>}
+      {different && <Note tone="warn"><b>The row count has changed.</b> The insight says {sayCount(different.said)} rows. The table {different.table.name} has about {sayCount(different.now)}. You can still approve it.</Note>}
       <Few items={data.items}>
         {(shown) => <Lines label="Tables">{shown.map((t) => <li key={t.reference} className="grid gap-0.5"><RefLink reference={t.reference} name={t.name} kind="table" onNavigate={onNavigate} /><span className="text-muted-foreground">{sayTable(t)}</span></li>)}</Lines>}
       </Few>
@@ -46,7 +46,7 @@ export function RelatedTables({ insight, looking, onNavigate }: { insight: Insig
   const { tables, hidden_tables: hidden, columns } = insight;
   if (tables.length + hidden === 0) return null;
   return (
-    <Part title={looking ? "Related tables, with current values" : "What it is about"}>
+    <Part title={looking ? "Related tables, with current values" : "Related tables"}>
       {looking
         ? <TablesNow insight={insight} onNavigate={onNavigate} />
         : <><Few items={tables}>{(shown) => <Lines label="Tables">{shown.map((t) => <li key={t.reference}><RefLink reference={t.reference} name={t.name} kind="table" onNavigate={onNavigate} /></li>)}</Lines>}</Few><Hidden count={hidden} /></>}
@@ -77,11 +77,11 @@ function PageLine({ page, by, onNavigate }: { page: RelatedPage; by: string; onN
 export function RelatedPages({ insight, onNavigate }: { insight: InsightDetail; onNavigate: Navigate }) {
   const { data, isError, refetch } = useInsightPages(insight.id, true);
   const names = useNames(data?.items.map((p) => p.changed_by) ?? []);
-  const nobody = <p className="text-muted-foreground">No Knowledge page covers this yet.{insight.status !== "declined" && " Consider creating one."}</p>;
+  const nobody = <p className="text-muted-foreground">No Knowledge page covers this topic yet.{insight.status !== "declined" && " Consider creating one."}</p>;
   return (
     <Part title="Related Knowledge pages">
-      {isError && <Later what="The pages could not be read." onAgain={() => void refetch()} />}
-      {!data && !isError && <Loading label="Looking for pages"><LoadingRows rows={3} /></Loading>}
+      {isError && <Later what="The pages could not be loaded." onAgain={() => void refetch()} />}
+      {!data && !isError && <Loading label="Loading pages"><LoadingRows rows={3} /></Loading>}
       {data && (data.items.length === 0 ? nobody : <Lines>{data.items.map((p) => <PageLine key={`${p.id} ${p.heading ?? ""}`} page={p} by={names[p.changed_by.toLowerCase()] ?? (p.changed_by || "The platform")} onNavigate={onNavigate} />)}</Lines>)}
     </Part>
   );
@@ -90,8 +90,8 @@ export function RelatedPages({ insight, onNavigate }: { insight: InsightDetail; 
 export function Suggested({ insight: { suggested } }: { insight: InsightDetail }) {
   if (suggested.length === 0) return null;
   return (
-    <Part title="What could be changed">
-      <p className="text-muted-foreground">Proposed together with the insight. Approving does not make these changes.</p>
+    <Part title="Suggested changes">
+      <p className="text-muted-foreground">Suggested with the insight. Approving does not make these changes.</p>
       <Lines>
         {suggested.map((s, i) => (
           <li key={i} className="grid gap-0.5">

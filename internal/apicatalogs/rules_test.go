@@ -105,13 +105,13 @@ func TestNotOpened(t *testing.T) {
 		says   string
 	}{
 		"too large":        {fmt.Errorf("reading: %w", apicatalog.ErrTooLarge), http.StatusRequestEntityTooLarge, "larger than 10 MB"},
-		"refused there":    {fmt.Errorf("status 404: %w", apicatalog.ErrUpstream), http.StatusServiceUnavailable, "The server answered 404 Not Found. Check the address"},
-		"not https":        {fmt.Errorf("opening the address: %w: scheme must be https", apicatalog.ErrSSRFBlocked), http.StatusBadRequest, "Type an address that starts with https://."},
-		"inside":           {fmt.Errorf("opening the address: %w: 10.0.0.7", apicatalog.ErrSSRFBlocked), http.StatusBadRequest, "may not open addresses inside the network"},
-		"no such name":     {errors.Join(apicatalog.ErrSSRFBlocked, &net.DNSError{Name: "db.internal"}), http.StatusServiceUnavailable, "The address did not answer."},
-		"something else":   {errors.New("dial tcp 10.0.0.7:443"), http.StatusServiceUnavailable, "The address did not answer."},
-		"an odd status":    {fmt.Errorf("status 599: %w", apicatalog.ErrUpstream), http.StatusServiceUnavailable, "The server answered 599. Check"},
-		"a look's failure": {fmt.Errorf("fetching the upstream of shop/default: status 503: %w", apicatalog.ErrUpstream), http.StatusServiceUnavailable, "The server answered 503 Service Unavailable. Check"},
+		"refused there":    {fmt.Errorf("status 404: %w", apicatalog.ErrUpstream), http.StatusServiceUnavailable, "The server responded with 404 Not Found. Check the URL"},
+		"not https":        {fmt.Errorf("opening the address: %w: scheme must be https", apicatalog.ErrSSRFBlocked), http.StatusBadRequest, "Enter a URL that starts with https://."},
+		"inside":           {fmt.Errorf("opening the address: %w: 10.0.0.7", apicatalog.ErrSSRFBlocked), http.StatusBadRequest, "not allowed to open URLs in the internal network"},
+		"no such name":     {errors.Join(apicatalog.ErrSSRFBlocked, &net.DNSError{Name: "db.internal"}), http.StatusServiceUnavailable, "The URL did not respond. Check the URL, or upload a file."},
+		"something else":   {errors.New("dial tcp 10.0.0.7:443"), http.StatusServiceUnavailable, "The URL did not respond. Check the URL, or upload a file."},
+		"an odd status":    {fmt.Errorf("status 599: %w", apicatalog.ErrUpstream), http.StatusServiceUnavailable, "The server responded with 599. Check the URL"},
+		"a look's failure": {fmt.Errorf("fetching the upstream of shop/default: status 503: %w", apicatalog.ErrUpstream), http.StatusServiceUnavailable, "The server responded with 503 Service Unavailable. Check the URL"},
 	} {
 		var no *RefusedError
 		require.ErrorAs(t, notOpened(c.err), &no, name)
@@ -135,7 +135,7 @@ func TestOpen_RefusesWhatIsTooLarge(t *testing.T) {
 	_, err := s.open(context.Background(), Source{Content: "x", File: true}, "")
 	var no *RefusedError
 	require.ErrorAs(t, err, &no)
-	assert.Equal(t, []string{"file", "The portal could not read it. Asked to read it."}, []string{no.Field, no.Text})
+	assert.Equal(t, []string{"file", "The API description could not be read. Asked to read it."}, []string{no.Field, no.Text})
 }
 
 // The texts have limits, and one that was over them before stays allowed.

@@ -65,9 +65,9 @@ function OnSites({ file, times, wrong, onChange }: { file: Resource; times: Time
   return (
     <fieldset className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <legend className="mb-1 font-semibold">On sites</legend>
-      <p className="text-muted-foreground">{file.on_sites ? sitesSentence(file.on_sites) : "No site makes a page from this file now."} Set times to show the page only between them. The site changes within a minute of each.</p>
-      <DateTimeField label="Show from" help="Leave it empty to show the page now." value={times.from} onChange={(from) => onChange({ ...times, from })} />
-      <DateTimeField label="Show until" help="Leave it empty to show it without an end." value={times.until} onChange={(until) => onChange({ ...times, until })} error={wrong ? "This is before “Show from”. Choose a later time." : undefined} />
+      <p className="text-muted-foreground">{file.on_sites ? sitesSentence(file.on_sites) : "No site currently uses this file as a page."} Set times to limit when the page is visible. Changes take effect within a minute.</p>
+      <DateTimeField label="Visible from" help="Leave empty to show the page immediately." value={times.from} onChange={(from) => onChange({ ...times, from })} />
+      <DateTimeField label="Visible until" help="Leave empty for no end date." value={times.until} onChange={(until) => onChange({ ...times, until })} error={wrong ? "This is before “Visible from”. Choose a later time." : undefined} />
     </fieldset>
   );
 }
@@ -75,7 +75,7 @@ function OnSites({ file, times, wrong, onChange }: { file: Resource; times: Time
 const ending = (name: string) => ENDING.exec(name)?.[0];
 const checkEnding = (name: string) => (v: string) => {
   const kept = ending(name);
-  return kept && !v.trim().toLowerCase().endsWith(kept.toLowerCase()) ? `Keep the ending “${kept}”. Programs use the ending to recognize the file.` : "";
+  return kept && !v.trim().toLowerCase().endsWith(kept.toLowerCase()) ? `Keep the extension “${kept}”. Programs use it to recognize the file type.` : "";
 };
 
 /** The name, description and tags of one file, how search finds it, and when sites show it. */
@@ -87,7 +87,7 @@ export function EditFileSheet({ item: { row }, onClose, onDone }: { item: { row:
   const [tags, setTags] = useState(row.tags);
   const more = useMore(whole);
   const source = useTagSource();
-  const state = useSending("It was not saved");
+  const state = useSending("Your changes could not be saved");
   const was = { display_name: row.name, description: row.description ?? "", tags: row.tags };
   const now = { display_name: name.trim(), description: text.trim(), tags };
   const done = () => {
@@ -103,7 +103,7 @@ export function EditFileSheet({ item: { row }, onClose, onDone }: { item: { row:
     <FormSheet title="Name, description and tags" about={<span className="wrap-anywhere">{row.name}</span>} act="Save" doing="Saving…" state={state} dirty={dirty} onClose={onClose} onSubmit={save}>
       <TextField label="Name" required max={200} value={name} onChange={setName} check={checkEnding(row.name)} />
       <TextAreaField label="Description" required help="Describe the contents of the file. The description appears in search results." max={2000} rows={4} value={text} onChange={setText} />
-      <PickManyField label="Tags" help="Choose an existing tag or type a new one. Up to 20." max={20} source={source} value={tags} onChange={setTags} />
+      <PickManyField label="Tags" help="Select existing tags or enter new ones. Up to 20." max={20} source={source} value={tags} onChange={setTags} />
       {whole && <IncludeField value={more.index} onChange={more.setIndex} options={SEARCH_CHOICES} />}
       {whole && hasSiteTimes(whole) && <OnSites file={whole} times={more.times} wrong={more.wrong} onChange={more.setTimes} />}
     </FormSheet>

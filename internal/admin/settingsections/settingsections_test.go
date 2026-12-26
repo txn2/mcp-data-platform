@@ -110,9 +110,9 @@ func setup(t *testing.T) *fixture {
 				Attention: func(context.Context) (string, error) { return "", errors.New("down") },
 			},
 			{ID: "channels", Name: "Channels", Key: "channel/", Attention: func(context.Context) (string, error) { return "store-ops did not deliver", nil }},
-			{ID: "references", Name: "References", Fixed: true, Facts: func(context.Context) (any, error) { return nil, errors.New("down") }},
+			{ID: "references", Name: "Link format", Fixed: true, Facts: func(context.Context) (any, error) { return nil, errors.New("down") }},
 			{ID: "broken", Name: "Broken", Key: "broken", Path: "/own/broken"},
-			{ID: "run-failures", Name: "Run failures", Key: "script_run_alert", Path: "/own/runs", Alert: true},
+			{ID: "run-failures", Name: "Failed runs", Key: "script_run_alert", Path: "/own/runs", Alert: true},
 		},
 	})
 	return f
@@ -179,7 +179,7 @@ func TestTheListSaysWhatNeedsAttention(t *testing.T) {
 func TestASectionSaysWhatNeedsAttention(t *testing.T) {
 	mux := http.NewServeMux()
 	Mount(mux, Deps{Routes: mux, Wrap: admin, Sections: []Section{
-		{ID: "email", Name: "Email", Attention: func(context.Context) (string, error) { return "The last 4 emails were not sent", nil }},
+		{ID: "email", Name: "Email", Attention: func(context.Context) (string, error) { return "The last 4 emails could not be sent", nil }},
 		{ID: "maps", Name: "Maps", Attention: func(context.Context) (string, error) { return "", errors.New("down") }},
 	}})
 	ask := func(section string) View {
@@ -192,7 +192,7 @@ func TestASectionSaysWhatNeedsAttention(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
 		return got
 	}
-	assert.Equal(t, "The last 4 emails were not sent", ask("email").Attention)
+	assert.Equal(t, "The last 4 emails could not be sent", ask("email").Attention)
 	assert.Empty(t, ask("maps").Attention, "the settings are answered without a state that could not be read")
 }
 
@@ -207,7 +207,7 @@ func TestWithoutADatabaseNothingCanBeSaved(t *testing.T) {
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "Nothing here can be changed. This platform has no database")
+	assert.Contains(t, w.Body.String(), "Settings cannot be changed because this platform has no database")
 	assert.Contains(t, w.Body.String(), `"can_save":false`)
 	r.URL.Path = path + "/maps"
 	w = httptest.NewRecorder()
@@ -271,7 +271,7 @@ func TestATestSaysWhoWasTold(t *testing.T) {
 	assert.Equal(t, 1, got.ChannelsSent)
 	assert.Equal(t, []ChannelTest{{Name: "store-ops", Reason: "channel_not_found"}, {Name: "alerts", Sent: true}}, got.Channels)
 	require.Len(t, f.sent.told, 1)
-	assert.Equal(t, "Test: Run failures", f.sent.told[0].Document.Title)
+	assert.Equal(t, "Test: Failed runs", f.sent.told[0].Document.Title)
 	assert.Equal(t, notification.DocumentTest, f.sent.told[0].Document.Type)
 	require.Len(t, f.log.events, 1)
 	assert.Equal(t, "dana@example.com", f.log.events[0].UserEmail)
@@ -289,8 +289,8 @@ func TestATestOfRecipientsNotSavedYet(t *testing.T) {
 	}{
 		`{`: {http.StatusBadRequest, "not valid JSON"}, `{"recipients":{"people":["nobody"]}}`: {http.StatusBadRequest, "nobody"},
 		`{"recipients":{"channels":["off"]}}`:    {http.StatusBadRequest, "The channel off is turned off"},
-		`{"recipients":{"channels":["broken"]}}`: {http.StatusInternalServerError, "Nothing was sent."},
-		`{}`:                                     {http.StatusBadRequest, "This alert tells nobody"},
+		`{"recipients":{"channels":["broken"]}}`: {http.StatusInternalServerError, "No test was sent."},
+		`{}`:                                     {http.StatusBadRequest, "This alert has no recipients"},
 	} {
 		w := f.do(http.MethodPost, path+"/run-failures/test", body)
 		assert.Equal(t, c.status, w.Code, body)

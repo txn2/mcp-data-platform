@@ -81,7 +81,7 @@ function Nothing({ page }: { page: SharedPage }) {
   return (
     <>
       <Folded text={page.description} most={600} />
-      <Say icon={FolderOpen} title="There is nothing in it yet">{page.sharedBy || "Whoever shared it"} has not put anything in this collection yet.</Say>
+      <Say icon={FolderOpen} title="This collection is empty">{page.sharedBy || "Whoever shared it"} has not added any items yet.</Say>
     </>
   );
 }
@@ -94,7 +94,7 @@ function Contents({ page, count, beside, query, onQuery, onGo }: { page: SharedP
     [query, sections],
   );
   const search = count > 8 && (
-    <SearchInput type="search" aria-label="Find an item" placeholder="Find an item" value={query} onChange={(e) => onQuery(e.target.value)} className="w-full max-w-105 print:hidden" />
+    <SearchInput type="search" aria-label="Search items" placeholder="Search items" value={query} onChange={(e) => onQuery(e.target.value)} className="w-full max-w-105 print:hidden" />
   );
   const most = (phone ? 240 : 600) / ((page.notice?.length ?? 0) > 200 ? 2 : 1);
   return (
@@ -116,7 +116,7 @@ function GoToSection({ sections, onGo }: { sections: SharedSection[]; onGo: (i: 
   return (
     <div className="sticky bottom-0 z-10 border-t bg-card px-3 py-2 print:hidden">
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button type="button" variant="outline" className="w-full justify-start"><List aria-hidden />Go to a section<ChevronDown aria-hidden className="ml-auto" /></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button type="button" variant="outline" className="w-full justify-start"><List aria-hidden />Go to section<ChevronDown aria-hidden className="ml-auto" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="max-h-[60vh] overflow-y-auto">
           {sections.map((s, i) => (
             <DropdownMenuItem key={i} onSelect={() => setTimeout(() => onGo(i))}>
@@ -168,7 +168,7 @@ function Folded({ text = "", most }: { text?: string; most: number }) {
   return (
     <div className="max-w-205 min-w-0 wrap-anywhere">
       <Words text={shown === text ? shown : shown.replace(/\n+#+ [^]*$/, "…")} />
-      {toggle("Show all of the text")}
+      {toggle("Show more")}
     </div>
   );
 }
@@ -184,7 +184,7 @@ function Section({ at, section, size }: { at: number; section: SharedSection; si
       {section.title
         ? <h2 id={id} tabIndex={-1} className="scroll-mt-3 text-lg font-bold wrap-anywhere outline-none">{shown} <span className="text-sm font-normal text-muted-foreground">{items.length}</span></h2>
         : <h2 id={id} tabIndex={-1} className="sr-only">Items</h2>}
-      {toggle("Show the whole title")}
+      {toggle("Show full title")}
       <Folded text={section.description} most={phone ? 160 : 320} />
       <Cards items={all ? items : items.slice(0, FIRST)} deleted={section.deleted} size={size} />
       {items.length > FIRST && <div><Button type="button" variant="outline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sayCount(items.length)}`}</Button></div>}
@@ -193,7 +193,7 @@ function Section({ at, section, size }: { at: number; section: SharedSection; si
 }
 
 function Cards({ items, deleted = 0, size }: { items: SharedCard[]; deleted?: number; size: Size }) {
-  if (items.length + deleted === 0) return <p className="text-muted-foreground">Nothing in this section yet.</p>;
+  if (items.length + deleted === 0) return <p className="text-muted-foreground">No items in this section.</p>;
   return (
     <ul className={cn("grid gap-3.5", GRID[size])}>
       {items.map((card) => <Card key={card.url} card={card} size={size} />)}
@@ -232,7 +232,7 @@ function Found({ found, query, size, onClear }: { found: { card: SharedCard; sec
   const [most, setMost] = useState(FOUND);
   const list = useRef<HTMLUListElement>(null);
   if (found.length === 0) {
-    return <div role="status"><Say icon={Search} title="Nothing found" actions={<Button type="button" variant="outline" onClick={onClear}>Clear the search</Button>}>No item matches “{query.trim().slice(0, 60)}”.</Say></div>;
+    return <div role="status"><Say icon={Search} title="No results" actions={<Button type="button" variant="outline" onClick={onClear}>Clear search</Button>}>No items match “{query.trim().slice(0, 60)}”.</Say></div>;
   }
   const more = () => {
     const next = most;
@@ -240,7 +240,7 @@ function Found({ found, query, size, onClear }: { found: { card: SharedCard; sec
     requestAnimationFrame(() => list.current?.querySelectorAll("a")[next]?.focus());
   };
   return (
-    <section aria-label="Found" className="grid gap-3">
+    <section aria-label="Results" className="grid gap-3">
       <h2 className="text-lg font-bold"><span role="status">{plural(found.length, "item")} found</span></h2>
       <ul ref={list} className={cn("grid gap-3.5", GRID[size])}>{found.slice(0, most).map(({ card, section }, i) => <Card key={i} card={card} section={section} size={size} />)}</ul>
       {found.length > most && <div><Button type="button" variant="outline" onClick={more}>Show {Math.min(FOUND, found.length - most)} more</Button></div>}

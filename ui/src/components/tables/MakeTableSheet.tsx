@@ -49,7 +49,7 @@ function Lines({ records, header }: { records: string[][]; header: boolean }) {
   const names = header ? first : first.map((_, i) => `Column ${i + 1}`);
   const rows = (header ? records.slice(1) : records).slice(0, 3);
   return (
-    <Scrolls label="The first lines" className="shrink-0 rounded-md border">
+    <Scrolls label="Preview" className="shrink-0 rounded-md border">
       <Table data-grid>
         <TableHeader><TableRow>{names.map((n, i) => <TableHead key={i} scope="col">{n}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{rows.map((row, r) => <TableRow key={r}>{first.map((_, i) => <TableCell key={i}>{row[i]}</TableCell>)}</TableRow>)}</TableBody>
@@ -63,7 +63,7 @@ function Columns({ columns, onChange }: { columns: NamedColumn[]; onChange: (col
   return columns.map((c, i) => (
     // The columns stay in the order of the file, so their place names them.
     <div key={i} className="grid items-start gap-3 sm:grid-cols-2">
-      <TextField required label={`Column ${i + 1}, name`} missing="Give the column a name." max={128} value={c.name} onChange={(name) => put(i, { name })} check={() => wrongColumn(columns, i)} />
+      <TextField required label={`Column ${i + 1}, name`} missing="Enter a column name." max={128} value={c.name} onChange={(name) => put(i, { name })} check={() => wrongColumn(columns, i)} />
       <ListField required label={`Column ${i + 1}, type`} value={c.type} onChange={(type) => put(i, { type })} options={COLUMN_TYPES} />
     </div>
   ));
@@ -76,8 +76,8 @@ function useName(draft: Named) {
   const ask = draft.connection && !wrongName(name) ? name : "";
   const { data } = useNameAvailable(draft.connection ?? "", ask);
   if (!data || ask !== draft.name.trim()) return { taken: "", says: undefined };
-  if (!data.available) return { taken: data.reason ?? "This name is taken.", says: undefined };
-  return { taken: "", says: <>Full table name: <span className="font-mono break-all">{data.full_name}</span>. {data.replaces ? "You have a table with this name. It will be replaced." : "This name is available."}</> };
+  if (!data.available) return { taken: data.reason ?? "This name is already used.", says: undefined };
+  return { taken: "", says: <>Full table name: <span className="font-mono break-all">{data.full_name}</span>. {data.replaces ? "You already have a table with this name. It will be replaced." : "This name is available."}</> };
 }
 
 /** With one connection that can hold a table there is nothing to choose. */
@@ -86,7 +86,7 @@ function onlyOne(places: { name: string; reason?: string }[] = []): string | nul
   return able.length === 1 ? able[0]!.name : null;
 }
 
-const sayMade = ({ table, state }: TableRegistration) => toast({ text: state === "converting" ? `“${table}” is being made` : `“${table}” is ready for questions` });
+const sayMade = ({ table, state }: TableRegistration) => toast({ text: state === "converting" ? `“${table}” is being created` : `“${table}” is ready` });
 
 const NO_FILE: From = { kind: "resource", id: "", name: "" };
 
@@ -126,8 +126,8 @@ export function MakeTableSheet({ kind, id, name, noun = "file", ...then }: Props
     set({ own: null, header: true });
   };
   const says = kind
-    ? { title: `Make a table from this ${noun}`, intro: "People and assistants can query the table with SQL." }
-    : { title: "Make a table from a file", intro: "People and assistants can then ask questions about the file, also together with other data." };
+    ? { title: `Create a table from this ${noun}`, intro: "People and assistants can query the table with SQL." }
+    : { title: "Create a table from a file", intro: "People and assistants can query the table with SQL and combine it with other data." };
   const look = <FirstLook first={first} noun={noun} draft={named} set={set} />;
   return (
     <Sheet
@@ -138,7 +138,7 @@ export function MakeTableSheet({ kind, id, name, noun = "file", ...then }: Props
       title={says.title}
       onSubmit={() => send()}
       failure={make.error && <Failure error={make.error} noun={noun} onRepair={() => send(true)} />}
-      footer={<><Button type="button" variant="outline" onClick={then.onClose}>Cancel</Button><Button type="submit" busy={make.isPending && "Reading the file…"} reason={first.isLoading && "The file is being read."}>Make the table</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={then.onClose}>Cancel</Button><Button type="submit" busy={make.isPending && "Loading the file…"} reason={first.isLoading && "The file is still loading."}>Create table</Button></>}
     >
       <p className="text-muted-foreground">{says.intro} The {noun} is not changed.</p>
       {!kind && <><FileField value={chosen} onChange={choose} />{look}</>}
@@ -147,17 +147,17 @@ export function MakeTableSheet({ kind, id, name, noun = "file", ...then }: Props
       {kind && look}
       <RadioField
         required
-        label={`When the ${noun} changes`}
+        label={`If the ${noun} changes`}
         value={named.follow}
         onChange={(follow) => set({ follow })}
-        options={[{ value: "newest", label: "The table always has the newest version" }, { value: "this", label: "The table keeps this version" }]}
+        options={[{ value: "newest", label: "Always use the latest version" }, { value: "this", label: "Keep this version" }]}
       />
     </Sheet>
   );
 }
 
 function FirstLook({ first, ...shape }: { first: ReturnType<typeof useFirstLines>; noun: string; draft: Named; set: (part: Partial<Draft>) => void }) {
-  if (first.isError) return <NotLoaded small what="The first lines of the file" onRetry={() => void first.refetch()} />;
+  if (first.isError) return <NotLoaded small what="The preview of the file" onRetry={() => void first.refetch()} />;
   if (first.isLoading) return <LoadingRows rows={3} />;
   return first.data ? <Shape first={first.data} {...shape} /> : null;
 }
@@ -190,7 +190,7 @@ function FileField({ value, onChange }: { value: From | null; onChange: (file: F
     <PickOneField
       required
       label="File"
-      help="A CSV, JSON lines or Parquet file from Resources or Assets."
+      help="A CSV, JSON Lines or Parquet file from Resources or Assets."
       value={value && `${value.kind}:${value.id}`}
       onChange={(_, item) => onChange(fromItem(item))}
       source={{
@@ -213,11 +213,11 @@ function Place({ value, onChange, places }: { value: string | null; onChange: (v
       source={{
         word: ["connection", "connections"],
         placeholder: "Search connections",
-        items: places.data?.map((p) => ({ id: p.name, name: p.name, detail: p.reason ? undefined : "Everyone with this connection can read the table", reason: p.reason })),
+        items: places.data?.map((p) => ({ id: p.name, name: p.name, detail: p.reason ? undefined : "Everyone with access to this connection can read the table", reason: p.reason })),
         loading: places.isPending,
         failed: places.isError,
         onRetry: () => void places.refetch(),
-        whenEmpty: "You have no connection that can hold tables.",
+        whenEmpty: "No connection for tables is available to you.",
       }}
     />
   );
@@ -225,24 +225,24 @@ function Place({ value, onChange, places }: { value: string | null; onChange: (v
 
 function NameField({ draft, onChange }: { draft: Named; onChange: (name: string) => void }) {
   const { taken, says } = useName(draft);
-  return <TextField required label="Name of the table" missing="Give the table a name." code max={96} value={draft.name} onChange={onChange} help={says} check={(v) => wrongName(v) || taken} />;
+  return <TextField required label="Table name" missing="Enter a table name." code max={96} value={draft.name} onChange={onChange} help={says} check={(v) => wrongName(v) || taken} />;
 }
 
 function Shape({ first, noun, draft, set }: { first: FirstLines; noun: string; draft: Named; set: (part: Partial<Draft>) => void }) {
   const records = first.records ?? [];
-  if (first.problem) return <Note tone="warn" title={`The ${noun} could not be read to its end.`}>{first.problem}</Note>;
+  if (first.problem) return <Note tone="warn" title={`The ${noun} could not be read completely.`}>{first.problem}</Note>;
   if (first.format !== "csv" || records.length === 0) return null;
   const [names = []] = records;
   const likeData = draft.header && names.some((n) => /^-?\d+([.,]\d+)?$/.test(n.trim()));
   const turn = (header: boolean) => set({ header, own: draft.own && columnsOf(records, header) });
   return (
     <>
-      <CheckField label="The first line has the names of the columns" value={draft.header} onChange={turn} />
+      <CheckField label="The first row contains the column names" value={draft.header} onChange={turn} />
       <Lines records={records} header={draft.header} />
-      {likeData && <p className="text-muted-foreground">The first line looks like data, not like names.</p>}
+      {likeData && <p className="text-muted-foreground">The first row looks like data, not column names.</p>}
       <CheckField
-        label="Change names or types of the columns"
-        help={draft.own ? "The types are the ones that the first values look like." : "Without this, every column is text."}
+        label="Edit column names and types"
+        help={draft.own ? "Types are suggested from the first values." : "Otherwise all columns are text."}
         value={draft.own !== null}
         onChange={(on) => set({ own: on ? columnsOf(records, draft.header) : null })}
       />
@@ -256,8 +256,8 @@ function Failure({ error, noun, onRepair }: { error: Error; noun: string; onRepa
   const canRepair = error instanceof TableApiError && error.type === CSV_NEEDS_REPAIR;
   return (
     <>
-      <b>The table was not made.</b> {error.message}
-      {canRepair && <div><Button type="button" variant="link" className="px-0" onClick={onRepair}>Save a corrected version and make the table</Button> <span className="text-muted-foreground">The {noun} as it is now stays in its versions.</span></div>}
+      <b>The table could not be created.</b> {error.message}
+      {canRepair && <div><Button type="button" variant="link" className="px-0" onClick={onRepair}>Save a corrected version and create the table</Button> <span className="text-muted-foreground">The {noun} is kept in the version history.</span></div>}
     </>
   );
 }

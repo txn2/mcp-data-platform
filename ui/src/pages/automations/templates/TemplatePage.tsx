@@ -39,7 +39,7 @@ function Connection({ template: { vendor, choices = [], connections } }: { templ
   return (
     <DocumentCard title="Connection">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-        <p>{list.length === 1 ? `Your copy uses your only connection to ${vendor}.` : `You choose one of your ${sayCount(list.length)} connections to ${vendor}.`}</p>
+        <p>{list.length === 1 ? `Your copy uses your only connection to ${vendor}.` : `You select one of your ${sayCount(list.length)} connections to ${vendor}.`}</p>
         <Few items={list}>{(shown) => <ul className="grid gap-1.5">{shown.map((c) => <li key={c.name} className="wrap-anywhere"><b className="font-semibold">{c.name}</b>{c.description && <span className="block text-xs text-muted-foreground">{c.description}</span>}</li>)}</ul>}</Few>
       </div>
     </DocumentCard>
@@ -68,7 +68,7 @@ function Asks({ template: { params } }: { template: Template }) {
 
 const Copy = () => (
   <DocumentCard title="Your copy">
-    <ul className="list-disc pl-5"><li>It belongs to you, and it runs with your access.</li><li>You can change its code.</li><li>A new version of the template does not change it.</li></ul>
+    <ul className="list-disc pl-5"><li>You are its owner, and it runs with your access.</li><li>You can change its code.</li><li>A new version of the template does not change it.</li></ul>
   </DocumentCard>
 );
 

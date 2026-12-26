@@ -580,8 +580,8 @@ form is not made into a file; the reader is offered its source as stored
 ## Video in a document or a deck
 
 A clip plays inside an HTML asset or a slide when its host is on the
-deployment's embed hosts list, which an administrator keeps under Admin >
-Settings > Embed hosts; the default lists the Wistia, YouTube and Vimeo
+deployment's list of allowed websites, which an administrator edits under Admin
+> Settings > Embedded content; the default lists the Wistia, YouTube and Vimeo
 players. The list holds in the portal and on share links alike, so a clip that
 plays for you plays for the people you share with, and one from a host off the
 list is blocked on both.

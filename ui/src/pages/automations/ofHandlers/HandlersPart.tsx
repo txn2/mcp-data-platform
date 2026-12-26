@@ -117,7 +117,7 @@ export function HandlersPart({ one: page }: { one: One }) {
     <>
       <DocumentCard title="What starts it" tools={one.writes && <AddMenu of={of} admin={one.admin} onAdd={(o) => setOver({ form: o.type })} />}>
         {none
-          ? <Say icon={Zap} title="Nothing starts it by itself">It runs only when a person or an assistant runs it. A handler starts it by itself, for example every Monday at 7:00 AM or when someone sends a form.</Say>
+          ? <Say icon={Zap} title="Nothing starts it automatically">It runs only when a person or an assistant runs it. A handler starts it by itself, for example every Monday at 7:00 AM or when someone sends a form.</Say>
           : <Contents one={one} of={of} onOver={setOver} />}
       </DocumentCard>
       {over && "form" in over && <HandlerForm one={one} of={of} type={over.form} now={over.now} onClose={close} />}

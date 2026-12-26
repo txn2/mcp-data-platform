@@ -16,11 +16,11 @@ export function usePageTagSource(): PickSource {
   const { data, isPending, isError, refetch } = usePageTags();
   return useMemo(() => ({
     word: ["tag", "tags"],
-    placeholder: "Search tags, or type a new one",
+    placeholder: "Search tags or enter a new one",
     items: (data ?? []).map((t) => ({ id: t.value, name: t.label ?? t.value, detail: plural(t.count, "page"), icon: Tag })),
     loading: isPending,
     failed: isError,
     onRetry: () => void refetch(),
-    create: { label: "Create the tag", make: fresh },
+    create: { label: "Create tag", make: fresh },
   }), [data, isPending, isError, refetch]);
 }

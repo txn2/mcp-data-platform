@@ -19,16 +19,16 @@ const RULES = { maxSize: 16 * MB, endings: ["graphql", "gql", "graphqls", "json"
 
 /** What is certainly not a GraphQL schema, said before it is sent. */
 function wrongKind(text: string): string {
-  if (!text.trim()) return "It is empty.";
-  return /^\s*(\{\s*")?(openapi|swagger)\b/i.test(text) ? "This is a description of another kind of API (OpenAPI), not a GraphQL schema." : "";
+  if (!text.trim()) return "The file is empty.";
+  return /^\s*(\{\s*")?(openapi|swagger)\b/i.test(text) ? "This is an OpenAPI description, not a GraphQL schema." : "";
 }
 
 function Checked({ checked: { operation_count, difference: d } }: { checked: CheckedSchema }) {
   const changes = sayChanges(d);
   return (
     <div className="grid gap-3">
-      <Result>The schema can be used: {plural(operation_count, "operation")}</Result>
-      {!d.first && <p className="text-muted-foreground">Compared with the one in use: {changes || "the same operations"}.</p>}
+      <Result>The schema is valid: {plural(operation_count, "operation")}</Result>
+      {!d.first && <p className="text-muted-foreground">Compared with the current schema: {changes || "the same operations"}.</p>}
       {!d.first && changes && <Difference d={d} todo="" />}
     </div>
   );
@@ -57,7 +57,7 @@ interface Props {
   onUsed: (state: SchemaState) => void;
 }
 
-const HOW = [{ value: "file", label: "In a file", help: "Up to 16 MB. Usually it ends in .graphql, .gql or .json." }, { value: "text", label: "I paste the text" }];
+const HOW = [{ value: "file", label: "Upload a file", help: ".graphql, .gql or .json, up to 16 MB." }, { value: "text", label: "Paste text" }];
 
 /** The text that is given, its check, and using it. */
 function useUploading({ name, fresh, onUsed }: Props) {
@@ -78,15 +78,15 @@ function Given({ how, setHow, file, setFile, text, setText, check }: ReturnType<
   const wrong = check.error?.message;
   return (
     <>
-      <RadioField label="Where is the schema?" required value={how} onChange={setHow} options={HOW} />
+      <RadioField label="Source" required value={how} onChange={setHow} options={HOW} />
       {how === "file"
         ? <UploadField label="File" required rules={RULES} value={file} onChange={setFile} error={wrong} />
-        : <TextAreaField label="Text of the schema" required missing="Paste the text." code rows={10} example="type Query { … }" help="The schema language of GraphQL, or the saved answer to an introspection query, as JSON." value={text} onChange={setText} error={wrong} />}
+        : <TextAreaField label="Schema" required missing="Paste the schema." code rows={10} example="type Query { … }" help="GraphQL schema language, or the result of an introspection query as JSON." value={text} onChange={setText} error={wrong} />}
     </>
   );
 }
 
-const sayFailure = (error: Error | null) => error && (isOvertaken(error) ? "Someone uploaded another schema a moment ago. Check yours again to compare it with that one." : `It was not saved: ${error.message}`);
+const sayFailure = (error: Error | null) => error && (isOvertaken(error) ? "Another person uploaded a schema a moment ago. Check your schema again to compare it with the new one." : `The schema could not be saved: ${error.message}`);
 
 /** Gives the portal a schema that the API does not give out. It is checked and compared first. */
 export function SchemaUpload(props: Props) {
@@ -97,7 +97,7 @@ export function SchemaUpload(props: Props) {
   return (
     <Sheet
       open
-      title="Upload a schema"
+      title="Upload schema"
       about={name}
       onClose={onClose}
       dirty={given.dirty}
@@ -106,9 +106,9 @@ export function SchemaUpload(props: Props) {
       failure={sayFailure(fresh.error)}
       footer={
         <>
-          <span className="mr-auto text-muted-foreground">{checked ? "Assistants use it at once." : "Nothing is changed by the check."}</span>
+          <span className="mr-auto text-muted-foreground">{checked ? "Assistants use the new schema immediately." : "The check does not change anything."}</span>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" busy={(busy && "Saving…") || (given.check.isPending && "Checking…")}>{checked ? "Use it" : "Check it"}</Button>
+          <Button type="submit" busy={(busy && "Saving…") || (given.check.isPending && "Checking…")}>{checked ? "Use schema" : "Check schema"}</Button>
         </>
       }
     >

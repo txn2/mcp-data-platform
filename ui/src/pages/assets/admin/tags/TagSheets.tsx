@@ -17,7 +17,7 @@ const LONGEST = 100;
 const onAssets = (n: number) => `on ${plural(n, "asset")}`;
 const name = (tags: Tag[]) => (tags.length === 1 ? quoted(tags[0]!.tag) : plural(tags.length, "tag"));
 /** What a set of tags is called once they were joined: "“retuns” is now part of “returns”". */
-const joined = (from: Tag[], into: string) => (n: number) => `${name(from)} ${from.length === 1 ? "is" : "are"} now part of ${quoted(into)}. ${plural(n, "asset")} changed`;
+const joined = (from: Tag[], into: string) => (n: number) => `${name(from)} ${from.length === 1 ? "is" : "are"} merged into ${quoted(into)}. ${plural(n, "asset")} changed`;
 
 interface Props {
   tags: Tag[];
@@ -47,8 +47,8 @@ const Failed = ({ title, children }: { title: string; children?: string }) => (c
 
 /** What a new name does, before it is given. */
 function Effect({ other, after, several }: { other?: Tag; after?: number; several: boolean }) {
-  if (other) return <Note title={`${quoted(other.tag)} is a tag already.`}>Both become {quoted(other.tag)}{after !== undefined && `, ${onAssets(after)}`}.</Note>;
-  return several ? <p className="text-muted-foreground">It is then written in this one way on every asset.</p> : null;
+  if (other) return <Note title={`${quoted(other.tag)} already exists.`}>Both tags are merged into {quoted(other.tag)}{after !== undefined && `, ${onAssets(after)}`}.</Note>;
+  return several ? <p className="text-muted-foreground">The spelling is changed on all assets.</p> : null;
 }
 
 /** A new name. Where that is a tag already, both become one, and the form says so before. */
@@ -62,21 +62,21 @@ export function RenameTag({ tags, onClose, onDone }: Props) {
   const together = useTagged(other ? [tag.tag, other.tag] : []).data;
   const send = () => (other
     ? change.run({ does: "merge", from: [tag.tag], into: other.tag }, joined([tag], other.tag))
-    : change.run({ does: "rename", from: tag.tag, to: wanted }, () => (wanted === tag.tag ? `${quoted(wanted)} is written in one way now` : `${quoted(tag.tag)} is now ${quoted(wanted)}`)));
+    : change.run({ does: "rename", from: tag.tag, to: wanted }, () => (wanted === tag.tag ? `${quoted(wanted)} now has one spelling` : `${quoted(tag.tag)} is now ${quoted(wanted)}`)));
   return (
     <Sheet
       open
       kind="small"
-      title="Rename the tag"
+      title="Rename tag"
       about={`${quoted(tag.tag)}, ${onAssets(tag.count)}`}
       dirty={wanted !== tag.tag}
       busy={change.busy}
       onClose={onClose}
       onSubmit={send}
-      failure={change.failure && <Failed title="The tag was not changed.">{change.failure}</Failed>}
-      footer={<><Button type="button" variant="outline" disabled={change.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={change.busy && "Renaming…"}>{other ? "Put them together" : "Rename"}</Button></>}
+      failure={change.failure && <Failed title="The tag could not be changed.">{change.failure}</Failed>}
+      footer={<><Button type="button" variant="outline" disabled={change.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={change.busy && "Renaming…"}>{other ? "Merge tags" : "Rename"}</Button></>}
     >
-      <TextField label="New name" required max={LONGEST} missing="Write a name." check={(v) => (v.trim() === tag.tag && !several ? "This is its name now." : "")} value={to} onChange={setTo} />
+      <TextField label="New name" required max={LONGEST} missing="Enter a name." check={(v) => (v.trim() === tag.tag && !several ? "This is the current name." : "")} value={to} onChange={setTo} />
       <Effect other={other} after={together} several={several} />
     </Sheet>
   );
@@ -95,7 +95,7 @@ const joinSource = (tags: Tag[]): PickSource => {
       const found = await findTags(text, signal);
       const mine = text || one ? [] : tags.map((t) => ({ ...itemOf(t), group: "Selected" }));
       const others = found.items.map(itemOf).filter((t) => text || one || !chosen.has(t.id));
-      return { items: [...mine, ...others].map((t) => (one && chosen.has(t.id) ? { ...t, reason: "This is the one" } : t)), total: found.total };
+      return { items: [...mine, ...others].map((t) => (one && chosen.has(t.id) ? { ...t, reason: "Current tag" } : t)), total: found.total };
     },
   };
 };
@@ -103,9 +103,9 @@ const joinSource = (tags: Tag[]): PickSource => {
 function StaysField({ tags, into, onInto }: { tags: Tag[]; into: PickItem | null; onInto: (item: PickItem | null) => void }) {
   return (
     <PickOneField
-      label="The tag that stays"
+      label="Tag to keep"
       required
-      missing="Choose the tag that stays."
+      missing="Choose the tag to keep."
       help={tags.length === 1 ? `It replaces ${quoted(tags[0]!.tag)}.` : "It replaces the tags you selected."}
       source={joinSource(tags)}
       known={into ? [into] : []}
@@ -130,14 +130,14 @@ export function JoinTags({ tags, stays, onClose, onDone }: Props & { /** Chosen 
     <Sheet
       open
       kind="small"
-      title="Put tags together"
+      title="Merge tags"
       about={tags.length === 1 ? `${quoted(names[0]!)}, ${onAssets(tags[0]!.count)}` : names.join(", ")}
       dirty={into !== null && into.name !== stays}
       busy={change.busy}
       onClose={onClose}
       onSubmit={send}
-      failure={change.failure && <Failed title="The tags were not changed.">{change.failure}</Failed>}
-      footer={<><Button type="button" variant="outline" disabled={change.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={change.busy && "Working…"}>Put them together</Button></>}
+      failure={change.failure && <Failed title="The tags could not be merged.">{change.failure}</Failed>}
+      footer={<><Button type="button" variant="outline" disabled={change.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={change.busy && "Merging…"}>Merge tags</Button></>}
     >
       <StaysField tags={tags} into={into} onInto={setInto} />
       {into && after !== undefined && <p role="status">{quoted(into.name)} is then {onAssets(after)}.</p>}
@@ -159,9 +159,9 @@ export function RemoveTags({ tags, onClose, onDone }: Props) {
       onOpenChange={onClose}
       title={`Remove ${name(tags)} from ${from}?`}
       name={one ? tags[0]!.tag : undefined}
-      description={`${one ? "The tag is" : "The tags are"} gone then. ${n === 1 ? "The asset stays as it is" : "The assets stay as they are"}.`}
+      description={`${one ? "The tag is" : "The tags are"} deleted. ${n === 1 ? "The asset is" : "The assets are"} not deleted.`}
       confirmLabel="Remove"
-      cancelLabel={one ? "Keep the tag" : "Keep the tags"}
+      cancelLabel="Cancel"
       loading={change.busy}
       error={change.failure}
       onConfirm={() => change.run({ does: "remove", tags: tags.map((t) => t.tag) }, (moved) => `${name(tags)} ${one ? "is" : "are"} removed from ${plural(moved, "asset")}`)}

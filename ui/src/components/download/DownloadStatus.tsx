@@ -22,12 +22,12 @@ interface Card {
 function cardOf(d: Download, seconds: number): Card | null {
   if (d.progress) return { state: "running", title: progressTitle(d.progress), text: progressDetail(d.progress, d.kind) };
   if (d.waitUntil !== null) return { state: "wait", title: "Too many downloads at once", text: seconds > 0 ? `Try again in ${plural(seconds, "second")}.` : "You can try again now." };
-  if (d.failure) return { state: "failed", title: "The download did not finish", text: d.failure };
+  if (d.failure) return { state: "failed", title: "The download failed", text: d.failure };
   if (!d.saved) return null;
   const n = d.saved.missing.length;
   if (!n) return { state: "saved", title: "Downloaded", text: savedDetail(d.saved.bytes, d.kind) };
   const parts = n >= NAMED ? `${n} parts or more` : plural(n, "part");
-  return { state: "partial", title: "Downloaded, with parts missing", text: `${parts} could not be put in the file. ${n === 1 ? "It shows" : "They show"} only when you are online.` };
+  return { state: "partial", title: "Downloaded with missing parts", text: `${parts} could not be included. ${n === 1 ? "It is" : "They are"} shown only when you are online.` };
 }
 
 const SIGNS: Record<Card["state"], [LucideIcon, string]> = {
@@ -59,7 +59,7 @@ function Missing({ parts }: { parts: MissingPart[] }) {
   useEffect(() => {
     if (all) list.current?.focus();
   }, [all]);
-  if (!all) return <Button type="button" variant="link" className="justify-self-start px-0 no-underline hover:underline" onClick={() => setAll(true)}>{parts.length === 1 ? "What is missing?" : "See what is missing"}</Button>;
+  if (!all) return <Button type="button" variant="link" className="justify-self-start px-0 no-underline hover:underline" onClick={() => setAll(true)}>Show missing parts</Button>;
   return (
     <ul ref={list} tabIndex={0} aria-label="Missing parts" className="max-h-45 overflow-y-auto rounded-sm border px-2.5 py-1 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">
       {parts.map((p, i) => (
@@ -86,7 +86,7 @@ function Actions({ download, state, seconds, onOriginal, onStop }: { download: D
   const original = state === "failed" && !download.lost && download.kind === "offline" && onOriginal;
   return (
     <>
-      {original && <Button type="button" variant="ghost" onClick={original}>Get the original file</Button>}
+      {original && <Button type="button" variant="ghost" onClick={original}>Download original file</Button>}
       <Button type="button" data-card="again" disabled={seconds > 0} onClick={download.retry}>Try again</Button>
     </>
   );

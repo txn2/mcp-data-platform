@@ -14,6 +14,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/platform/tablelist"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/fileread"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -63,15 +64,10 @@ type Picker struct {
 
 // Find is the newest files the words match, those that can be a table first.
 func (p Picker) Find(ctx context.Context, c tableregister.Caller, words string) (*Files, error) {
-	shared := map[string]string{}
-	if p.Shared != nil {
-		var err error
-		if shared, err = p.Shared(ctx, c); err != nil {
-			return nil, err
-		}
+	claims, shared, err := p.claims(ctx, c)
+	if err != nil {
+		return nil, err
 	}
-	claims := resource.BuildClaims(c.UserID, c.Email, c.Persona, c.Roles, c.IsAdmin).WithFolderGrants(ctx)
-	claims.Shared = func(id string) string { return shared[id] }
 	q, args, err := findStatement(c, claims, shared, words)
 	if err != nil {
 		return nil, err
@@ -96,6 +92,100 @@ func (p Picker) Find(ctx context.Context, c tableregister.Caller, words string) 
 		return nil, fmt.Errorf("looking for files: %w", err)
 	}
 	return firstOf(found), nil
+}
+
+// claims is what decides which resources the caller reaches, with what shares
+// let them do by id.
+func (p Picker) claims(ctx context.Context, c tableregister.Caller) (claims resource.Claims, shared map[string]string, err error) {
+	if p.Shared != nil {
+		if shared, err = p.Shared(ctx, c); err != nil {
+			return claims, nil, err
+		}
+	}
+	claims = resource.BuildClaims(c.UserID, c.Email, c.Persona, c.Roles, c.IsAdmin).WithFolderGrants(ctx)
+	claims.Shared = func(id string) string { return shared[id] }
+	return claims, shared, nil
+}
+
+// MarkOpen sets on each source whether the caller may open it: a file by the
+// rule its own page has, a webhook by an administrator (#3626).
+func (p Picker) MarkOpen(ctx context.Context, c tableregister.Caller, sources []*tablelist.Source) error {
+	ids := map[string][]string{}
+	for _, s := range sources {
+		s.MayOpen = c.IsAdmin && !s.Missing
+		if !s.MayOpen && !s.Missing {
+			ids[s.Kind] = append(ids[s.Kind], s.ID)
+		}
+	}
+	opens := map[string]map[string]bool{}
+	var err error
+	if opens[tableregister.KindResource], err = p.openResources(ctx, c, ids[tableregister.KindResource]); err != nil {
+		return err
+	}
+	if opens[tableregister.KindAsset], err = p.openAssets(ctx, c, ids[tableregister.KindAsset]); err != nil {
+		return err
+	}
+	for _, s := range sources {
+		s.MayOpen = s.MayOpen || opens[s.Kind][s.ID]
+	}
+	return nil
+}
+
+func (p Picker) openResources(ctx context.Context, c tableregister.Caller, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	claims, _, err := p.claims(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := p.DB.QueryContext(ctx, `SELECT id, scope, COALESCE(scope_id, ''), path, uploader_sub, uploader_email
+		FROM resources WHERE id = ANY($1) AND deleted_at IS NULL`, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("reading which files open: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var r resource.Resource
+		if err := rows.Scan(&r.ID, &r.Scope, &r.ScopeID, &r.Path, &r.UploaderSub, &r.UploaderEmail); err != nil {
+			return nil, fmt.Errorf("reading which files open: %w", err)
+		}
+		out[r.ID] = resource.CanAccessResource(claims, &r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading which files open: %w", err)
+	}
+	return out, nil
+}
+
+func (p Picker) openAssets(ctx context.Context, c tableregister.Caller, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	q, args, err := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select("portal_assets.id").From("portal_assets").
+		Where("portal_assets.deleted_at IS NULL").Where("portal_assets.id = ANY(?)", pq.Array(ids)).
+		Where(reachstore.AssetPredicate(portaldomain.NewReach(c.UserID, c.Email, c.Persona, portaldomain.ScopeAll))).ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("saying which assets open: %w", err)
+	}
+	rows, err := p.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading which assets open: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("reading which assets open: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading which assets open: %w", err)
+	}
+	return out, nil
 }
 
 // scanFile is a file, and what decides who may change it when it is a resource.

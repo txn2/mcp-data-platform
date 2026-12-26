@@ -34,14 +34,14 @@ func TestIssue3443_ARunHasTheRightsOfThePersonaAndTheNameOfTheAdministrator(t *t
 	c := connect(t)
 	who := persona3443(t, c, "list_connections", true)
 	status, out := c.based(http.MethodPost, try3443+"list_connections/try", "", map[string]any{"persona": who})
-	if status != http.StatusOK || out["outcome"] != "worked" || out["persona"] != who || !strings.HasPrefix(asString(out["rights"]), "The call had the rights of the persona ") {
+	if status != http.StatusOK || out["outcome"] != "worked" || out["persona"] != who || !strings.HasPrefix(asString(out["rights"]), "The call used the permissions of the persona ") {
 		t.Fatalf("running as %s: %d %v", who, status, out)
 	}
 	path := "/api/v1/admin/audit/events?per_page=5&tool_name=list_connections&start_time=" + url.QueryEscape(time.Now().Add(-time.Minute).UTC().Format(time.RFC3339))
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(250 * time.Millisecond) {
 		for _, row := range rows(t, c.got(path), "data") {
 			purpose, _ := row["purpose"].(string)
-			if row["persona"] == who && row["user_id"] != "" && strings.HasPrefix(purpose, "Tried out with the rights of the persona ") {
+			if row["persona"] == who && row["user_id"] != "" && strings.HasPrefix(purpose, "Tested with the permissions of the persona ") {
 				return
 			}
 		}

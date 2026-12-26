@@ -23,7 +23,7 @@ export function ColumnsCard({ table: t, keep }: { table: ScratchDetail; keep: Ke
       <div className="grid gap-2">
         {all.length > FEW && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search columns" aria-label="Search columns" />}
         <Few key={word} items={found} few={word ? FOUND : FEW} label="Columns" idOf={(c) => c.name}>{(c) => <Column column={c} />}</Few>
-        {all.length > 0 && found.length === 0 && <p role="status" className="text-muted-foreground">No column matches.</p>}
+        {all.length > 0 && found.length === 0 && <p role="status" className="text-muted-foreground">No matching columns.</p>}
       </div>
     </SectionCard>
   );
@@ -37,11 +37,11 @@ const Column = ({ column: { name, type } }: { column: ScratchColumn }) => (
 );
 
 function Unknown({ table: t, keep }: { table: ScratchDetail; keep: Keeping }) {
-  if (!t.may_change) return <p className="text-muted-foreground">The columns are not known. <PersonName email={t.made_by} /> or an administrator can make the table again to read them.</p>;
+  if (!t.may_change) return <p className="text-muted-foreground">Column information is missing. <PersonName email={t.made_by} /> or an administrator can recreate the table to read them.</p>;
   return (
     <div className="grid justify-items-start gap-2">
-      <p className="text-muted-foreground">The columns are not known. Make the table again to read them from the file.</p>
-      {(t.state === "ok" || t.state === "pinned") && <Button type="button" variant="outline" busy={keep.busy === t.id && "Making it again…"} onClick={() => keep.update(t)}>Make it again</Button>}
+      <p className="text-muted-foreground">Column information is missing. Recreate the table to read the columns from the file.</p>
+      {(t.state === "ok" || t.state === "pinned") && <Button type="button" variant="outline" busy={keep.busy === t.id && "Recreating…"} onClick={() => keep.update(t)}>Recreate table</Button>}
     </div>
   );
 }

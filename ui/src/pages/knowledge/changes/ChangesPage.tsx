@@ -25,11 +25,11 @@ export function ChangesPage({ currentPath, onNavigate }: KnowledgePageProps) {
   const [undoing, setUndoing] = useState<KnowledgeChange | null>(null);
 
   const columns: ListColumn<KnowledgeChange>[] = [
-    { id: "how", label: "How", text: (c) => c.how, width: 170, order: "text" },
-    { id: "at", label: "When", text: (c) => sayWhen(new Date(c.at)), width: 104, order: "time" },
+    { id: "how", label: "Action", text: (c) => c.how, width: 170, order: "text" },
+    { id: "at", label: "Date", text: (c) => sayWhen(new Date(c.at)), width: 104, order: "time" },
     { id: "changed_by", label: "Changed by", text: (c) => list.nameOf(c.changed_by), width: 124, order: "text" },
     { id: "approved_by", label: "Approved by", text: (c) => list.nameOf(c.approved_by), width: 140, order: "text", hidden: true },
-    { id: "kind", label: "Kind", text: kindOf, width: 150, order: "text", hidden: true },
+    { id: "kind", label: "Type", text: kindOf, width: 150, order: "text", hidden: true },
     { id: "status", label: "Status", text: (c) => STATUS[c.status].word, cell: (c) => <Status word={STATUS[c.status].word} />, width: 150, order: "text" },
   ];
 
@@ -58,30 +58,30 @@ export function ChangesPage({ currentPath, onNavigate }: KnowledgePageProps) {
       <ListPage
         {...list}
         within="tab"
-        title="Changesets"
+        title="Changes"
         holds="The changes"
         nouns={["change", "changes"]}
         icon={History}
         state={state}
         onState={onState}
         startSort={{ key: "at", dir: "desc" }}
-        nameLabel="What was changed"
+        nameLabel="Changed item"
         ranked={false}
         columns={columns}
         rowOf={rowOf}
         wraps
         filters={[
           { id: "on", label: "Page, table or term", options: list.choices("on") },
-          { id: "kind", label: "Kind", options: list.choices("kind", (v) => TARGETS[v as KnowledgeChange["kind"]]?.word) },
+          { id: "kind", label: "Type", options: list.choices("kind", (v) => TARGETS[v as KnowledgeChange["kind"]]?.word) },
           { id: "changed_by", label: "Changed by", options: list.choices("changed_by") },
           { id: "status", label: "Status", options: explained(STATUS, list.choices("status")) },
-          { id: "at", label: "When", kind: "days", options: list.choices("at") },
+          { id: "at", label: "Date", kind: "days", options: list.choices("at") },
           { id: "approved_by", label: "Approved by", options: list.choices("approved_by") },
         ]}
-        searchLabel="Search pages, tables and terms"
+        searchLabel="Search changes"
         views={views}
-        emptyTitle="Nothing was changed yet"
-        empty="When an assistant writes an approved insight into a page, a table or a term, the change is listed here. You can compare it, and undo it."
+        emptyTitle="No changes yet"
+        empty="Changes from approved insights are listed here."
       />
       {undoing && <UndoForm change={undoing} onClose={() => setUndoing(null)} />}
     </KnowledgeFrame>

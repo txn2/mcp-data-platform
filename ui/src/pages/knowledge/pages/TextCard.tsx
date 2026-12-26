@@ -22,7 +22,7 @@ function Summary({ text }: { text: string }) {
   return (
     <div>
       <p className="text-base text-muted-foreground wrap-anywhere">{long && !all ? `${text.slice(0, FOLDED).replace(/\s+\S*$/, "")}…` : text}</p>
-      {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show the whole summary"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show full summary"}</Button>}
     </div>
   );
 }
@@ -35,7 +35,7 @@ export function TextCard({ page, body, shown, writes, onNavigate }: { page: Know
       <Summary text={page.summary ?? ""} />
       {body.trim()
         ? <div ref={shown}><PageText body={body} vendor={Boolean(page.vendor_catalog)} onFollow={onNavigate} /></div>
-        : <><p className="text-muted-foreground">Nothing is written here yet.</p>{own && <Button type="button" className="justify-self-start" onClick={() => onNavigate(editPagePath(page.id))}><Pencil aria-hidden />Write it</Button>}</>}
+        : <><p className="text-muted-foreground">This page is empty.</p>{own && <Button type="button" className="justify-self-start" onClick={() => onNavigate(editPagePath(page.id))}><Pencil aria-hidden />Add text</Button>}</>}
     </Part>
   );
 }

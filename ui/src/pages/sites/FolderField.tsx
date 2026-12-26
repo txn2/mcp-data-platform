@@ -16,16 +16,16 @@ const FOLDERS: PickSource = {
     const { items, total } = await searchFolders(text);
     return { items: items.map((i) => ({ ...i, icon: Folder })), total };
   },
-  whenEmpty: "There is no folder in Resources yet. Make one there first.",
+  whenEmpty: "There are no folders in Resources yet. Create one there first.",
 };
 
 /** The library a folder is in, by its name. */
 export function LibraryName({ place }: { place: Pick<FolderPlace, "scope" | "scope_id"> }) {
-  const project = useProjectName(place.scope === "project" ? place.scope_id : "");
+  const project = useProjectName((place.scope === "project" && place.scope_id) || "");
   const me = useAuthStore((s) => s.user?.user_id);
   if (place.scope === "project") return <>{project ?? "a project"}</>;
-  if (place.scope === "user") return <>{place.scope_id === me ? "My files" : "the files of a person"}</>;
-  return <>{libraryName(place.scope === "persona" ? place.scope_id : place.scope)}</>;
+  if (place.scope === "user") return <>{place.scope_id === me ? "My files" : "a personal library"}</>;
+  return <>{libraryName((place.scope === "persona" && place.scope_id) || place.scope)}</>;
 }
 
 /** A folder of Resources, found by its name. */
@@ -35,7 +35,7 @@ export function FolderField({ value, onChange }: { value: Place | null; onChange
     <PickOneField
       label="Folder in Resources"
       required
-      missing="Choose a folder."
+      missing="Select a folder."
       source={FOLDERS}
       known={value ? [{ id: pickedId(value, me), name: value.folder, icon: Folder }] : []}
       value={value && pickedId(value, me)}

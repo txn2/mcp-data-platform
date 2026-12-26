@@ -3,7 +3,6 @@ package portal
 import (
 	"net/http"
 
-	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 )
 
@@ -54,17 +53,9 @@ func (h *Handler) listAssetProvenance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The page is part of the asset's record, so it is authorized exactly as
-	// the asset is: its owner, or whoever holds a share that reaches it.
-	if !access.OwnsAsset(asset, user) {
-		perm, permErr := h.access.ResolveAssetPermission(r.Context(), id, user)
-		if permErr != nil {
-			writeError(w, http.StatusInternalServerError, "failed to check share access")
-			return
-		}
-		if perm == "" {
-			writeError(w, http.StatusForbidden, errAccessDenied)
-			return
-		}
+	// the asset is.
+	if !h.canViewAsset(w, r, id, asset, user) {
+		return
 	}
 
 	offset, limit := portaldomain.ClampProvenancePage(

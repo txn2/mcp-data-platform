@@ -77,7 +77,7 @@ export function TextPage({ site, path, text, size, type, location, onNavigate }:
   );
 }
 
-const TooLarge = ({ on }: { on: boolean }) => on && <Note tone="error" title="The file is now larger than 2 MB.">Make it smaller, or upload it in Files.</Note>;
+const TooLarge = ({ on }: { on: boolean }) => on && <Note tone="error" title="The file is now larger than 2 MB.">Reduce its size, or upload it in Files.</Note>;
 
 /** Leaving is asked about while something is unsaved, and what was saved is said. */
 function useStored({ site, path, isNew, dirty, onNavigate }: { site: string; path: string; isNew: boolean; dirty: boolean; onNavigate: Navigate }) {
@@ -91,13 +91,13 @@ function useStored({ site, path, isNew, dirty, onNavigate }: { site: string; pat
     if (!isNew) return;
     // The address of a new file is that of a file from now on, and nothing is lost by going there.
     letGo();
-    toast({ text: `Release ${sayCount(release)} is saved. dev has the new file` });
+    toast({ text: `Release ${sayCount(release)} saved to dev` });
     onNavigate(toFile(site, path), { replace: true });
   };
   return { saved, setSaved, stored };
 }
 
-const whyRead = (site: Site) => (site.permissions.manage ? `This branch is ${site.branch?.status}, so its files cannot be changed.` : "You can read this file. Only people who manage the site can change it.");
+const whyRead = (site: Site) => (site.permissions.manage ? `This branch is ${site.branch?.status}, so its files cannot be changed.` : "You have read-only access. Only people who can manage the site can edit files.");
 
 function Actions({ file, can, menu, onSave, onDiscard }: { file: TextOfFile; can: boolean; menu: ReactNode; onSave: () => void; onDiscard: () => void }) {
   return (
@@ -130,13 +130,13 @@ function SavedNote({ site, path, release, onHide }: { site: Site; path: string; 
     <div role="status" className="flex items-start gap-2.5 rounded-md border bg-ok-surface px-3.5 py-2.5">
       <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />
       <div className="min-w-0 flex-1">
-        <p><b>Release {sayCount(release)} is saved. dev shows the change.</b>{isPublic && ` Visitors of ${next.name} see it after you promote dev.`}</p>
+        <p><b>Release {sayCount(release)} was saved to dev.</b>{isPublic && ` Promote it to ${next.name} to make it visible there.`}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {address && <Button asChild variant="outline"><a href={address} {...externalLinkProps(address)}><ExternalLink aria-hidden />Open the page</a></Button>}
+          {address && <Button asChild variant="outline"><a href={address} {...externalLinkProps(address)}><ExternalLink aria-hidden />Open page</a></Button>}
           {next && <Button type="button" variant="outline" onClick={() => dialog({ kind: "promote", environment: next.name })}>Promote to {next.name}…</Button>}
         </div>
       </div>
-      <IconButton type="button" variant="ghost" label="Hide this message" onClick={onHide}><X aria-hidden /></IconButton>
+      <IconButton type="button" variant="ghost" label="Close message" onClick={onHide}><X aria-hidden /></IconButton>
     </div>
   );
 }

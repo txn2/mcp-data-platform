@@ -38,7 +38,7 @@ export function AddMenu({ project, may, main, onNavigate }: MenuProps & { /** Th
             { id: "epic", label: "Epic…", icon: Layers, onSelect: go("/work", "epic") },
             { id: "page", label: "Knowledge page…", icon: BookOpen, onSelect: go("/knowledge", "page") },
             { id: "files", label: "Files to Resources…", icon: Upload, onSelect: go("/resources", "files") },
-            { id: "thing", label: "Something that exists…", hint: "A site, an asset, a table", icon: Link, onSelect: go("", "thing") },
+            { id: "thing", label: "Existing item…", hint: "A site, asset or table", icon: Link, onSelect: go("", "thing") },
           ],
           actions(
             may.lead && { id: "person", label: "Person…", icon: UserPlus, onSelect: go("/team", "person") },
@@ -51,7 +51,7 @@ export function AddMenu({ project, may, main, onNavigate }: MenuProps & { /** Th
   );
 }
 
-const ONLY_LEAD = "You are the only Lead. Name another one first";
+const ONLY_LEAD = "You are the only lead. Assign another lead first";
 
 export function MoreMenu({ project, may, onNavigate }: MenuProps) {
   const [asking, setAsking] = useState<"archive" | "leave" | null>(null);
@@ -60,18 +60,18 @@ export function MoreMenu({ project, may, onNavigate }: MenuProps) {
   return (
     <>
       <ActionMenu
-        label="More for this project"
+        label="More actions"
         groups={[
           [
             { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(window.location.href) },
-            { id: "key", label: `Copy its key, ${key}`, icon: Copy, onSelect: () => copyText(key, "The key", `${key} copied`) },
+            { id: "key", label: `Copy key ${key}`, icon: Copy, onSelect: () => copyText(key, "The key", `${key} copied`) },
             { id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: () => void window.open(inBase(toProject(id)), "_blank", "noopener") },
           ],
           actions(
-            may.lead && status === "active" && { id: "archive", label: "Archive it…", hint: "When the work is done", icon: Archive, onSelect: () => setAsking("archive") },
-            may.lead && status === "archived" && { id: "active", label: "Make it active again", icon: ArchiveRestore, onSelect: () => archive.mutate("active", { onError: (e) => toast({ text: `It was not changed: ${e.message}` }) }) },
+            may.lead && status === "active" && { id: "archive", label: "Archive…", hint: "Hide it from active projects", icon: Archive, onSelect: () => setAsking("archive") },
+            may.lead && status === "archived" && { id: "active", label: "Restore", icon: ArchiveRestore, onSelect: () => archive.mutate("active", { onError: (e) => toast({ text: `The project could not be restored: ${e.message}` }) }) },
           ),
-          actions(you.named && { id: "leave", label: "Leave the project…", icon: LogOut, reason: you.only_lead ? ONLY_LEAD : undefined, onSelect: () => setAsking("leave") }),
+          actions(you.named && { id: "leave", label: "Leave project…", icon: LogOut, reason: you.only_lead ? ONLY_LEAD : undefined, onSelect: () => setAsking("leave") }),
         ]}
       />
       {asking === "archive" && <ArchiveQuestion project={project} onClose={() => setAsking(null)} />}
@@ -83,10 +83,10 @@ export function MoreMenu({ project, may, onNavigate }: MenuProps) {
 export function ArchiveQuestion({ project: { id, open }, onClose }: { project: ProjectHeader; onClose: () => void }) {
   const archive = useArchiveProject(id);
   return (
-    <AskSheet title="Archive this project?" act="Archive it" busy={archive.isPending && "Archiving…"} failure={archive.error && `It was not archived: ${archive.error.message}`} onClose={onClose} onAct={() => archive.mutate("archived", { onSuccess: onClose })}>
-      <p>It leaves the list of active projects. Everything in it stays and still works, and the team keeps its access.</p>
+    <AskSheet title="Archive this project?" act="Archive project" busy={archive.isPending && "Archiving…"} failure={archive.error && `The project could not be archived: ${archive.error.message}`} onClose={onClose} onAct={() => archive.mutate("archived", { onSuccess: onClose })}>
+      <p>The project is removed from the list of active projects. Its content and the team’s access are kept.</p>
       {open > 0 && <p>{plural(open, "work item")} {open === 1 ? "is" : "are"} still open.</p>}
-      <p>A Lead can make it active again at any time.</p>
+      <p>A lead can restore it at any time.</p>
     </AskSheet>
   );
 }
@@ -103,8 +103,8 @@ export function LeaveQuestion({ project: { id, name }, onClose, onNavigate }: { 
     },
   });
   return (
-    <AskSheet title="Leave this project?" act="Leave it" no="Stay" busy={leave.isPending && "Leaving…"} failure={leave.error && `You are still on it: ${leave.error.message}`} onClose={onClose} onAct={go}>
-      <p>You no longer see it, unless a Lead adds you again. Work items that are assigned to you keep your name.</p>
+    <AskSheet title="Leave this project?" act="Leave project" no="Cancel" busy={leave.isPending && "Leaving…"} failure={leave.error && `You could not be removed from the team: ${leave.error.message}`} onClose={onClose} onAct={go}>
+      <p>You will lose access to this project until a lead adds you again. Work items assigned to you are not changed.</p>
     </AskSheet>
   );
 }

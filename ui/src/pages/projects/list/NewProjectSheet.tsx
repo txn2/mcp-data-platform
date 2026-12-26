@@ -18,7 +18,7 @@ import { NAME_MAX, PURPOSE_MAX, takesSubProject, TOO_DEEP, toProject, type Navig
 
 const reasonOf = (p: ProjectRow) => {
   if (!takesSubProject(p)) return TOO_DEEP;
-  return p.role === "viewer" ? "You only read this one" : undefined;
+  return p.role === "viewer" ? "You have view-only access" : undefined;
 };
 
 const EXAMPLE = "Store openings";
@@ -48,7 +48,7 @@ export function NewProjectSheet({ inside, onClose, onNavigate, onChanged }: {
         onSuccess: (made) => {
           onClose();
           onNavigate(toProject(made.id));
-          toastWithUndo(`“${name.trim().slice(0, 60)}” created`, () => dropProject(made.id).then(() => onNavigate("/projects")), onChanged, "The project was taken back");
+          toastWithUndo(`“${name.trim().slice(0, 60)}” created`, () => dropProject(made.id).then(() => onNavigate("/projects")), onChanged, "Project removed");
         },
       },
     );
@@ -63,12 +63,12 @@ export function NewProjectSheet({ inside, onClose, onNavigate, onChanged }: {
       dirty={[name, purpose, parent, hasText(draft)].some(Boolean)}
       busy={start.isPending}
       onSubmit={send}
-      failure={refused && !wrong && <Note tone="error" title="The project was not created">{refused}</Note>}
+      failure={refused && !wrong && <Note tone="error" title="The project could not be created">{refused}</Note>}
       footer={<SheetButtons busy={start.isPending} doing="Creating…" onClose={onClose}>Create project</SheetButtons>}
     >
-      <p>You lead it. You add the others on its Team page, after it is created.</p>
+      <p>You will be the lead. Add other people on the Team page after the project is created.</p>
       <TextField label="Name" required max={NAME_MAX} example={EXAMPLE} value={name} onChange={setName} />
-      <TextAreaField label="Purpose" help="One or two sentences. Shown in search results and at the top of the project." max={PURPOSE_MAX} value={purpose} onChange={setPurpose} />
+      <TextAreaField label="Description" help="One or two sentences. Shown in search results and at the top of the project." max={PURPOSE_MAX} value={purpose} onChange={setPurpose} />
       {!inside && <PartOf value={parent} onChange={setParent} />}
       {groups.map((g) => <GroupFields key={g.key} group={g} draft={draft} wrong={wrong} refused={refused} onChange={(ref, entries) => setDraft((d) => ({ ...d, [ref]: entries }))} />)}
     </Sheet>
@@ -77,7 +77,7 @@ export function NewProjectSheet({ inside, onClose, onNavigate, onChanged }: {
 
 function PartOf({ value, onChange }: { value: PickItem | null; onChange: (parent: PickItem | null) => void }) {
   const source = useProjectSource(reasonOf);
-  return <PickOneField label="Part of" help="The team of the project above can open this one too." empty="Nothing, it stands on its own" source={source} known={value ? [value] : []} value={value?.id ?? null} onChange={(_, item) => onChange(item)} />;
+  return <PickOneField label="Parent project" help="The team of the parent project can also open this project." empty="None" source={source} known={value ? [value] : []} value={value?.id ?? null} onChange={(_, item) => onChange(item)} />;
 }
 
 const hasText = (draft: Draft) => Object.values(draft).some((d) => d.some((e) => e.text));

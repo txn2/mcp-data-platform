@@ -17,23 +17,23 @@ const card = async (title: RegExp | string) => (await screen.findByRole("heading
 describe("whether a connection works", () => {
   it("says which part is wrong, what the other side said, and what to do", async () => {
     open("/api/maps");
-    expect(await screen.findByText(/does not accept what the portal sends/)).toBeInTheDocument();
-    await press("Test it");
-    await waitFor(() => expect(said()).toBe("“maps” answered, but refused the key or password"));
-    await press("Correct it");
+    expect(await screen.findByText(/responds but rejects the credentials/)).toBeInTheDocument();
+    await press("Test");
+    await waitFor(() => expect(said()).toBe("“maps” responded but rejected the key or password"));
+    await press("Edit key or password");
     expect(window.location.pathname).toMatch(/\/admin\/connections\/api\/maps\/edit$/);
     expect(window.location.hash).toBe("#sign-in");
   });
 
   it("leads to the value that is missing", async () => {
     open("/api/acme-shipping", http.get("/api/v1/admin/connection-instances/:kind/:name/state", () => HttpResponse.json({ ...listed("api", "shop"), state: "waiting", waiting_for: ["SHOP_KEY"], problems: [{ state: "waiting" }] })));
-    await press("Enter the value of SHOP_KEY");
+    await press("Enter value of SHOP_KEY");
     expect(window.location.pathname).toMatch(/\/admin\/secrets\/SHOP_KEY$/);
   });
 
   it("says when it is gone, and leads back", async () => {
     open("/api/no-such");
-    expect(await screen.findByText(/Someone deleted it, or the link is wrong/)).toBeInTheDocument();
+    expect(await screen.findByText(/It was deleted, or the link is incorrect/)).toBeInTheDocument();
   });
 
   it("is gone after it is deleted", async () => {
@@ -41,15 +41,15 @@ describe("whether a connection works", () => {
     await screen.findByRole("heading", { name: "courier" });
     await chooseIn(/^More/, "Delete…");
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText(/Its settings and secrets are gone/)).toBeInTheDocument();
+    expect(await screen.findByText(/Its settings and secrets were deleted/)).toBeInTheDocument();
   });
 
   it("lists what uses it, and finds one in a long list", async () => {
     open("/api/shop");
     const used = await card(/^Used by/);
     expect(await within(used).findByText("Weekly returns")).toBeInTheDocument();
-    expect(within(used).getByText(/2 prompts of other people, which you cannot see/)).toBeInTheDocument();
-    fireEvent.change(within(used).getByRole("textbox", { name: "Search what uses it" }), { target: { value: "refund a" } });
+    expect(within(used).getByText(/2 prompts of other people/)).toBeInTheDocument();
+    fireEvent.change(within(used).getByRole("textbox", { name: "Search uses" }), { target: { value: "refund a" } });
     expect(within(used).getByText("Refund a customer")).toBeInTheDocument();
     expect(within(used).queryByText("Weekly returns")).toBeNull();
   });
@@ -64,7 +64,7 @@ describe("what a real server leaves out", () => {
   it("shows the settings of a connection that has none", async () => {
     open("/api/maps/settings", http.get("/api/v1/admin/connection-instances/effective", () => HttpResponse.json([{ kind: "api", name: "maps", connection: "maps" }])));
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.queryByText("This page stopped working")).toBeNull();
+    expect(screen.queryByText("Something went wrong")).toBeNull();
   });
 
   it("does not ask to sign in again where nobody ever did", () => {
@@ -74,14 +74,14 @@ describe("what a real server leaves out", () => {
 
   it("names no service where none is known", async () => {
     open("/mcp/chat/sign-in", http.get("/api/v1/admin/connections/:kind/:name/oauth-status", () => HttpResponse.json({ state: "never" })), http.get("/api/v1/admin/connection-instances/:kind/:name/state", () => HttpResponse.json({ ...listed("mcp", "chat"), sign_in: { state: "never" }, state: "sign_in", problems: [{ state: "sign_in", reason: "never" }] })));
-    expect((await screen.findByText(/^A person signs in once at/)).textContent).toMatch(/^A person signs in once at the service\./);
+    expect((await screen.findByText(/^Sign in once at/)).textContent).toMatch(/^Sign in once at the service\./);
   });
 });
 
 describe("a database that needs attention", () => {
   it("says so, and leads to what was found", async () => {
     open("/appdb/acme-shop");
-    expect(await screen.findByRole("heading", { name: "It answers, but needs attention" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Working, needs attention" })).toBeInTheDocument();
     expect(screen.getByText("Needs attention")).toBeInTheDocument();
     await press("Open Health");
     expect(window.location.pathname).toMatch(/\/admin\/connections\/appdb\/acme-shop\/health$/);
@@ -106,7 +106,7 @@ describe("what is known about it", () => {
     const about = await card("About");
     expect(within(about).getByText(findMockConnection("api", "shop")!.description!)).toBeInTheDocument();
     expect(await within(about).findByText("API description")).toBeInTheDocument();
-    for (const [tab, title] of [["Sign-in", "How the portal is known there"], ["Settings", "Settings"], ["Handlers", "Policies"]] as const) {
+    for (const [tab, title] of [["Sign-in", "Client registration"], ["Settings", "Settings"], ["Handlers", "Policies"]] as const) {
       fireEvent.mouseDown(screen.getByRole("tab", { name: tab }));
       fireEvent.mouseUp(screen.getByRole("tab", { name: tab }));
       expect(await screen.findByRole("heading", { name: new RegExp(`^${title}`) })).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe("what is known about it", () => {
 describe("the sign-in", () => {
   it("goes to the page of the service, and nowhere else", async () => {
     const sent = open("/mcp/chat/sign-in", http.post("/api/v1/admin/connections/:kind/:name/oauth-start", () => HttpResponse.json({ authorization_url: "https://login.chat.example.com/authorize?x=1" })));
-    expect(await screen.findByText("Nobody has signed in yet")).toBeInTheDocument();
+    expect((await screen.findAllByText("Not signed in yet")).length).toBeGreaterThan(0);
     const assign = vi.fn();
     const { pathname, search, hash, origin, href } = window.location;
     const before = Object.getOwnPropertyDescriptor(window, "location")!;
@@ -133,12 +133,12 @@ describe("the sign-in", () => {
   it("does not follow an address that is not a web address", async () => {
     open("/api/shop-test/sign-in", http.post("/api/v1/admin/connections/:kind/:name/oauth-start", () => HttpResponse.json({ authorization_url: "javascript:alert(1)" })));
     await press("Sign in again");
-    expect(await screen.findByText("The sign-in address in the settings is not a web address.")).toBeInTheDocument();
+    expect(await screen.findByText("The sign-in URL in the settings is not valid.")).toBeInTheDocument();
   });
 
   it("says once that it worked, and takes that out of the address", async () => {
     open("/api/shop/sign-in?signed_in=1");
-    await waitFor(() => expect(said()).toBe("You signed in. “shop” can be used now."));
+    await waitFor(() => expect(said()).toBe("Signed in to “shop”."));
     expect(window.location.search).toBe("");
   });
 
@@ -150,15 +150,15 @@ describe("the sign-in", () => {
 
   it("says why it ended and what happened, in words", async () => {
     open("/api/shop-test/sign-in");
-    expect(await screen.findByText(/refused to renew it/)).toBeInTheDocument();
-    expect(await screen.findByText("The sign-in service ended the sign-in")).toBeInTheDocument();
+    expect(await screen.findByText(/rejected the renewal/)).toBeInTheDocument();
+    expect(await screen.findByText("Ended by the sign-in service")).toBeInTheDocument();
     expect(screen.queryByText(/refresh_failed_revoked/)).toBeNull();
   });
 
   it("keeps the last state when a renewal does not work", async () => {
     open("/api/invoices/sign-in");
     await press("Renew now");
-    expect(await screen.findByText("It was not renewed.")).toBeInTheDocument();
+    expect(await screen.findByText("The sign-in could not be renewed.")).toBeInTheDocument();
   });
 
   it("asks before the portal registers again, which ends the sign-in", async () => {
@@ -166,7 +166,7 @@ describe("the sign-in", () => {
     await press("Register again…");
     expect(await screen.findByText(/calls fail until someone signs in again/)).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Register again" }));
-    await waitFor(() => expect(said()).toBe("The portal is registered. Now sign in."));
+    await waitFor(() => expect(said()).toBe("The portal was registered. Sign in now."));
   });
 
   it("knows why the service does not know the portal", () => {
@@ -180,11 +180,11 @@ describe("the sign-in", () => {
 describe("the settings", () => {
   it("shows no secret, and takes out old settings with a way back", async () => {
     const sent = open("/api/shop/settings");
-    expect(await screen.findByText("Set, not shown")).toBeInTheDocument();
+    expect(await screen.findByText("Set, hidden")).toBeInTheDocument();
     expect(screen.queryByText("[REDACTED]")).toBeNull();
     await press("Remove them");
-    await waitFor(() => expect(said()).toBe("The old settings are removed"));
-    await waitFor(() => expect(screen.queryByText(/old settings are still stored/)).toBeNull());
+    await waitFor(() => expect(said()).toBe("The unused settings were removed"));
+    await waitFor(() => expect(screen.queryByText(/unused settings are still stored/)).toBeNull());
     undo();
     await waitFor(() => expect(sentTo(sent, "PUT", /api\/shop$/)).toHaveLength(1));
   });
@@ -198,9 +198,9 @@ describe("the settings", () => {
 describe("the operations of an API", () => {
   it("takes one back, and puts it back on Undo", async () => {
     const sent = open("/api/shop/operations");
-    const list = await screen.findByRole("list", { name: "Operations that only read" });
+    const list = await screen.findByRole("list", { name: "Read-only operations" });
     fireEvent.click(within(list).getAllByRole("button", { name: /^Remove/ })[0]!);
-    await waitFor(() => expect(said()).toMatch(/^The operation is removed/));
+    await waitFor(() => expect(said()).toMatch(/^The operation was removed/));
     expect(sentTo(sent, "DELETE", /read-operations/)).toHaveLength(1);
     undo();
     await waitFor(() => expect(sentTo(sent, "POST", /read-operations/)[0]?.body).toEqual({ method: "POST", path: "/orders/search" }));
@@ -209,13 +209,13 @@ describe("the operations of an API", () => {
   it("adds one by its path when there is no description, and says which calls fit", async () => {
     const paths = { items: [{ method: "POST", path: "/reports/7/search", calls: 12, described: false, marked: false }], more: false, marks: [] };
     open("/api/courier/operations", http.get("/api/v1/admin/connections/:kind/:name/calls/paths", () => HttpResponse.json(paths)));
-    await press("Add an operation");
+    await press("Add operation");
     await type(/^Path/, "reports");
-    expect(await screen.findByText(/Type a path that starts with/)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter a path that starts with/)).toBeInTheDocument();
     await type(/^Path/, "/reports/{id}/search");
-    expect(await screen.findByText("12 calls of the last 30 days fit.")).toBeInTheDocument();
+    expect(await screen.findByText("Matches 12 calls of the last 30 days.")).toBeInTheDocument();
     await press("Add");
-    await waitFor(() => expect(said()).toBe("The operation is added"));
+    await waitFor(() => expect(said()).toBe("The operation was added"));
   });
 
   it("knows a path and the calls that it stands for", () => {

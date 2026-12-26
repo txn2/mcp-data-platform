@@ -8,8 +8,8 @@ import type { PickItem, PickSource } from "@/lib/picker";
 function useSource(has: string[]): PickSource {
   const { data, isError, refetch } = usePersonas();
   const reason = (name: string, external?: boolean) => {
-    if (external) return "Only a role can give it";
-    return has.includes(name) ? "It was added already" : undefined;
+    if (external) return "Can only be assigned by a role";
+    return has.includes(name) ? "Already added" : undefined;
   };
   return {
     word: ["persona", "personas"],

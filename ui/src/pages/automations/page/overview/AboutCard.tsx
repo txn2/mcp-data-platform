@@ -39,7 +39,7 @@ function Headings({ text, body }: { text: string; body: React.RefObject<HTMLDivE
 /** What it does and for whom, in the words of its owner. */
 export function AboutCard({ one: { row, full, can }, onEdit }: { one: One; onEdit: () => void }) {
   const body = useRef<HTMLDivElement>(null);
-  const text = full.contract.description;
+  const text = full.contract.description ?? "";
   const size = bytesOf(text);
   return (
     <DocumentCard title="About" tools={can && <Button type="button" variant="ghost" aria-label={text ? "Edit name, description, category and tags" : undefined} onClick={onEdit}>{text ? "Edit" : "Write a description"}</Button>}>
@@ -47,7 +47,7 @@ export function AboutCard({ one: { row, full, can }, onEdit }: { one: One; onEdi
         <div ref={body} className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <Headings text={text} body={body} />
           <Reading text={text} />
-          {can && size >= LONG_TEXT && <Note title={`This description is long, ${formatBytes(size)}.`}>Background can go on a Knowledge page, with a link here.</Note>}
+          {can && size >= LONG_TEXT && <Note title={`This description is long, ${formatBytes(size)}.`}>Move background information to a Knowledge page and link to it here.</Note>}
         </div>
       ) : <p className="text-muted-foreground">{none(row.library, can)}</p>}
     </DocumentCard>

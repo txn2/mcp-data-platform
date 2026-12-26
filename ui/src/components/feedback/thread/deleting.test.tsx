@@ -36,18 +36,18 @@ const of = (method: string) => sent.filter((r) => r.method === method).map((r) =
 
 it("deletes the conversation at once, and brings it back", async () => {
   const onDeleted = show("thr-week");
-  await chooseDelete(/^More for this thread$/);
+  await chooseDelete(/^More actions for this thread$/);
   await waitFor(() => expect(onDeleted).toHaveBeenCalled());
   expect(of("DELETE")).toEqual(["/api/v1/portal/threads/thr-week"]);
-  expect(await screen.findByText("The conversation was deleted")).toBeInTheDocument();
+  expect(await screen.findByText("Conversation deleted")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-  expect(await screen.findByText("It is back")).toBeInTheDocument();
+  expect(await screen.findByText("Conversation restored")).toBeInTheDocument();
 });
 
 it("says so when the server refuses, and stays", async () => {
   serve(http.delete("/api/v1/portal/threads/:id", () => HttpResponse.json({ detail: "the database did not answer" }, { status: 500 })), ...threadHandlers);
   const onDeleted = show("thr-week");
-  await chooseDelete(/^More for this thread$/);
-  expect(await screen.findByText(/It was not deleted: the database did not answer/i)).toBeInTheDocument();
+  await chooseDelete(/^More actions for this thread$/);
+  expect(await screen.findByText(/The message could not be deleted: the database did not answer/i)).toBeInTheDocument();
   expect(onDeleted).not.toHaveBeenCalled();
 });

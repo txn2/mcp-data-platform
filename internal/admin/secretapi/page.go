@@ -236,7 +236,7 @@ func (h *handler) answer(w http.ResponseWriter, r *http.Request, name string, ti
 		return
 	case err != nil:
 		reqlog.Failed(r, "secrets", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The change was saved, but the secret could not be loaded. Load the page again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The change was saved, but the secret could not be loaded. Reload the page.")
 		return
 	}
 	out.Undo = ticket
@@ -336,7 +336,7 @@ func (h *handler) apply(r *http.Request, name string, in ChangeInput) (*undo.Tic
 // check refuses what a change cannot be, and settles what follows from it.
 func (h *handler) check(in *ChangeInput, now secretstore.Secret, endsOn string) error {
 	if len(in.params()) == 0 {
-		return invalid("Say what to change.")
+		return invalid("Choose what to change.")
 	}
 	if in.Description != nil {
 		*in.Description = strings.TrimSpace(*in.Description)
@@ -348,7 +348,7 @@ func (h *handler) check(in *ChangeInput, now secretstore.Secret, endsOn string) 
 		return nil
 	}
 	if now.Waiting {
-		return invalid("It has no value yet.")
+		return invalid("The secret has no value yet.")
 	}
 	return h.checkDay(*in.ValueEndsOn)
 }
@@ -360,7 +360,7 @@ func (h *handler) checkScope(in *ChangeInput, now secretstore.Secret) error {
 		conns = distinct(*in.AllowConnections)
 		in.AllowConnections = &conns
 		if len(conns) == 0 {
-			return invalid("Keep at least one. To stop every use, delete the secret.")
+			return invalid("Keep at least one use. To stop all uses, delete the secret.")
 		}
 	}
 	if in.AllowPersonas != nil {
@@ -374,7 +374,7 @@ func (h *handler) checkScope(in *ChangeInput, now secretstore.Secret) error {
 		return nil
 	}
 	if in.AllowPersonas != nil {
-		return invalid("It cannot be limited to some personas, because the portal needs it for every visitor.")
+		return invalid("This secret cannot be limited to personas because it is used for all visitors.")
 	}
 	in.AllowPersonas = &[]string{}
 	return nil
@@ -385,7 +385,7 @@ func (h *handler) checkScope(in *ChangeInput, now secretstore.Secret) error {
 func (h *handler) checkPersonas(personas, had []string) error {
 	for _, p := range personas {
 		if _, ok := h.cfg.Pages.Rules.Personas.Get(p); !ok && !slices.Contains(had, p) {
-			return invalid(fmt.Sprintf("There is no persona %q.", p))
+			return invalid(fmt.Sprintf("The persona %q was not found.", p))
 		}
 	}
 	return nil
@@ -406,10 +406,10 @@ func (h *handler) checkDay(day string) error {
 		return nil
 	}
 	if _, err := time.Parse(time.DateOnly, day); err != nil {
-		return invalid("Choose a day.")
+		return invalid("Choose a date.")
 	}
 	if day <= h.cfg.Pages.Now().UTC().Format(time.DateOnly) {
-		return invalid("Choose a day after today.")
+		return invalid("Choose a date in the future.")
 	}
 	return nil
 }
@@ -500,7 +500,7 @@ func (h *handler) enter(r *http.Request, name string, in ValueInput) error {
 	case kind == secretstore.KindValue && len([]rune(in.Value)) < secretref.MinValueLength:
 		return invalid(fmt.Sprintf("Value needs at least %d characters.", secretref.MinValueLength))
 	case len(in.Value) > secretstore.MaxValueBytes:
-		return invalid("It is larger than 64 KB.")
+		return invalid("The value is larger than 64 KB.")
 	}
 	if err := h.checkDay(in.ValueEndsOn); err != nil {
 		return err
@@ -527,8 +527,8 @@ func decode(w http.ResponseWriter, r *http.Request, into any) bool {
 }
 
 const (
-	nameTaken    = "There is a secret with this name already."
-	nameReserved = "The portal uses this name itself. Choose another one."
+	nameTaken    = "A secret with this name already exists."
+	nameReserved = "This name is reserved. Choose another name."
 	maxNameRunes = 63
 )
 
@@ -538,7 +538,7 @@ var reserved = map[string]bool{"list": true, "name-available": true, "bulk": tru
 // Available says whether a name can be used.
 type Available struct {
 	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty" example:"There is a secret with this name already."`
+	Reason    string `json:"reason,omitempty" example:"A secret with this name already exists."`
 }
 
 // nameAvailable handles GET /api/v1/admin/secrets/name-available.
@@ -575,15 +575,15 @@ func nameProblem(name string) string {
 	case secretref.ValidName(name):
 		return ""
 	case name == "":
-		return "Type a name."
+		return "Enter a name."
 	case len([]rune(name)) > maxNameRunes:
-		return fmt.Sprintf("A name has at most %d characters.", maxNameRunes)
+		return fmt.Sprintf("A name can have up to %d characters.", maxNameRunes)
 	case strings.ContainsFunc(name, func(c rune) bool { return c >= 'A' && c <= 'Z' }):
-		return "Use lower case letters only."
+		return "Use lowercase letters only."
 	case strings.ContainsAny(name, " \t"):
-		return "A name has no spaces. Use - instead."
+		return "Names cannot contain spaces. Use - instead."
 	}
-	return "Use only a to z, 0 to 9 and - . _ and begin with a letter or a number."
+	return "Use only a to z, 0 to 9 and - . _ and start with a letter or a number."
 }
 
 // bulk acts on several secrets, each through its own route.

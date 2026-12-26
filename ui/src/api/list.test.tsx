@@ -38,7 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function shown(search = "", options: { grows?: boolean; base?: string } = {}) {
+function shown(search = "", options: { grows?: boolean; base?: string; countsApart?: boolean } = {}) {
   window.history.replaceState(null, "", `/portal/sites${search}`);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
@@ -57,7 +57,7 @@ it("gives a list page its rows, its counts and its choices by name", async () =>
   expect(page.current.all.load).toBe("loading");
   await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
   expect(page.current.all).toMatchObject({ total: 5, all: 5, perPage: 2, load: undefined });
-  await waitFor(() => expect(page.current.all.choices("by").map((c) => c.label)).toEqual(["Sarah Chen", "Not known"]));
+  await waitFor(() => expect(page.current.all.choices("by").map((c) => c.label)).toEqual(["Sarah Chen", "Unknown"]));
   expect(page.current.all.nameOf("someone@example.com")).toBe("someone@example.com");
   expect(page.current.all.choices("at").map((c) => c.label)).toEqual(["Last hour", "Last 24 hours", "Last 7 days"]);
   expect(page.current.all.choices("open", (v) => (v === "yes" ? "Open" : undefined))[0]!.label).toBe("Open");
@@ -108,6 +108,18 @@ it("goes through the rows of every page, and knows the place before the server s
   act(() => page.current.one.steps!.onStep(-1));
   await waitFor(() => expect(page.current.one.item?.name).toBe("Site 2"));
   expect(page.current.state.page).toBe(1);
+});
+
+it("takes a step past the last row of a page that was asked for before the server said where it leads", async () => {
+  serve(...handlers);
+  const page = shown("?page=1");
+  await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
+  act(() => page.current.open.onOpen("2"));
+  expect(page.current.one.load).toBe("loading");
+  act(() => page.current.one.steps!.onStep(1));
+  expect(page.current.open.id).toBe("2");
+  await waitFor(() => expect(page.current.one.item?.name).toBe("Site 3"));
+  expect(page.current.state.page).toBe(2);
 });
 
 it("shows a row that the list does not hold, without a way through it", async () => {
@@ -193,4 +205,40 @@ it("reads a list that lies outside the portal's own routes", async () => {
   const page = shown("", { base: "/api/v1" });
   await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
   expect(sent[0]!.path).toMatch(/^\/api\/v1\/sites\/list/);
+});
+
+it("names a person by their address, and says when nobody is recorded", async () => {
+  serve(...handlers);
+  const { nameOf } = shown().current.all;
+  expect(nameOf(undefined)).toBe("Unknown");
+  expect(nameOf("")).toBe("Unknown");
+  expect(nameOf("nobody@example.com")).toBe("nobody@example.com");
+});
+
+it("shows the rows before they are counted, and keeps the counts from page to page", async () => {
+  let count = () => {};
+  const counted = new Promise<void>((done) => { count = done; });
+  const asked: string[] = [];
+  const handler = http.get("/api/v1/portal/sites/list", async ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    asked.push(`${q.get("only")} ${q.get("page") ?? 1}`);
+    if (q.get("only") === "counts") {
+      await counted;
+      return mockList(request, sites, list);
+    }
+    const page = Number(q.get("page") ?? 1);
+    return HttpResponse.json({ items: sites.slice(page * 2 - 2, page * 2), total: Math.min(5, page * 2 + 1), all: 0, filters: {}, capped: page < 3, page, per_page: 2 });
+  });
+  serve(handler, ...handlers);
+  const page = shown("", { countsApart: true });
+  await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
+  expect(page.current.all).toMatchObject({ total: 3, all: undefined, atLeast: true, load: undefined });
+  expect(page.current.all.choices("by")).toEqual([]);
+  await act(async () => count());
+  await waitFor(() => expect(page.current.all).toMatchObject({ total: 5, all: 5, atLeast: undefined }));
+  expect(page.current.all.choices("by")).toHaveLength(2);
+  act(() => page.current.onState({ ...page.current.state, page: 2 }));
+  await waitFor(() => expect(page.current.all.rows.map((s) => s.id)).toEqual(["3", "4"]));
+  expect(page.current.all.total).toBe(5);
+  expect(asked).toEqual(["rows 1", "counts 1", "rows 2"]);
 });

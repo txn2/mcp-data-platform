@@ -27,10 +27,11 @@ function isElsewhere(target: EventTarget | null, footer: HTMLElement | null) {
 /** Letters that do something on this page, unless a person is typing or a window is open over it. `home` is a part of the page they belong to. */
 export function useLetterKeys(keys: Partial<Record<string, () => void>>, home: React.RefObject<HTMLElement | null>) {
   const latest = React.useRef(keys);
-  React.useEffect(() => {
+  // The keys work from the moment that what they belong to is seen.
+  React.useLayoutEffect(() => {
     latest.current = keys;
   });
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       const act = latest.current[e.key];
       if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || isElsewhere(e.target, home.current)) return;
@@ -58,10 +59,10 @@ export function ListSteps({ steps, name, onClose }: { steps: Neighbors; /** What
   useKeys(steps, box);
   return (
     <div ref={box} className="flex items-center gap-2">
-      <Button type="button" variant="outline" reason={at === 0 && "This is the first one."} onClick={() => onStep(-1)}><ArrowUp />Previous</Button>
-      <Button type="button" variant="outline" reason={at === total - 1 && "This is the last one."} onClick={() => onStep(1)}><ArrowDown />Next</Button>
+      <Button type="button" variant="outline" reason={at === 0 && "This is the first item."} onClick={() => onStep(-1)}><ArrowUp />Previous</Button>
+      <Button type="button" variant="outline" reason={at === total - 1 && "This is the last item."} onClick={() => onStep(1)}><ArrowDown />Next</Button>
       <span role="status" className="text-xs text-muted-foreground">{sayCount(at + 1)} of {sayCount(total)}{name && <span className="sr-only">: {name}</span>}</span>
-      <span className="ml-auto text-xs text-muted-foreground max-md:hidden">J and K also move</span>
+      <span className="ml-auto text-xs text-muted-foreground max-md:hidden">Press J or K to move</span>
       <Button type="button" variant="outline" className="ml-auto md:hidden" onClick={onClose}>Close</Button>
     </div>
   );
@@ -76,8 +77,8 @@ export function StepButtons({ steps }: { steps: Neighbors }) {
   return (
     <div ref={box} className="flex items-center gap-1">
       <span role="status" className="px-1 text-muted-foreground">{sayCount(at + 1)} of {sayCount(total)}</span>
-      <IconButton label="The one before (K)" reason={at === 0 && "This is the first one."} onClick={() => onStep(-1)}><ChevronLeft aria-hidden /></IconButton>
-      <IconButton label="The next one (J)" reason={at === total - 1 && "This is the last one."} onClick={() => onStep(1)}><ChevronRight aria-hidden /></IconButton>
+      <IconButton label="Previous (K)" reason={at === 0 && "This is the first item."} onClick={() => onStep(-1)}><ChevronLeft aria-hidden /></IconButton>
+      <IconButton label="Next (J)" reason={at === total - 1 && "This is the last item."} onClick={() => onStep(1)}><ChevronRight aria-hidden /></IconButton>
     </div>
   );
 }
@@ -111,7 +112,7 @@ export function ListSheet({ id, icon, title, name, what, load, onAgain, steps, o
       <div ref={top} key={id} className="grid grid-cols-[minmax(0,1fr)] gap-5">
         {load === "loading" && <Loading />}
         {load === "failed" && <NotLoaded small what={what} onRetry={onAgain} />}
-        {load === "gone" && <Say small icon={SearchX} title={`${what} was not found`} actions={<Button type="button" variant="outline" onClick={onClose}>Show the list</Button>}>It may have been deleted, or the link is not complete.</Say>}
+        {load === "gone" && <Say small icon={SearchX} title={`${what} was not found`} actions={<Button type="button" variant="outline" onClick={onClose}>Go to list</Button>}>It may have been deleted, or the link is incomplete.</Say>}
         {!load && children}
       </div>
     </DrawerShell>

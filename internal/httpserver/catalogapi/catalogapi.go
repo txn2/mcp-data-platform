@@ -298,13 +298,13 @@ func writeStoreError(w http.ResponseWriter, err error, what string) {
 	case errors.As(err, &conflict):
 		httpjson.WriteError(w, http.StatusConflict, conflict.Error())
 	case errors.Is(err, catalog.ErrStale):
-		httpjson.WriteError(w, http.StatusConflict, "this was changed since you read it; reload to see the change, then edit again")
+		httpjson.WriteError(w, http.StatusConflict, "this entry has been changed since you opened it; reload the page and edit it again")
 	case errors.Is(err, catalog.ErrInvalidRef), errors.Is(err, catalog.ErrInvalidAspect),
 		errors.Is(err, catalog.ErrAspectNotAllowed), errors.Is(err, catalog.ErrInvalidDefinition):
 		httpjson.WriteError(w, http.StatusBadRequest, sentence(err))
 	default:
 		slog.Error("portal catalog: store error", "what", what, "error", logsan.SanitizeForLog(err.Error()))
-		httpjson.WriteError(w, http.StatusInternalServerError, "reading or writing the catalog failed")
+		httpjson.WriteError(w, http.StatusInternalServerError, "the catalog could not be read or updated")
 	}
 }
 

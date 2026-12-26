@@ -57,7 +57,7 @@ export interface TimelineLine {
   actor?: string;
   /** An assistant did it for the actor. */
   agent?: boolean;
-  said: TimelinePart[];
+  said?: TimelinePart[];
   note?: string;
   wrong?: boolean;
   /** It happened before the thing was added to the project. */

@@ -26,7 +26,7 @@ const (
 	maxBody      = 16 << 10
 	errNotFound  = "not found"
 	errAuth      = "authentication required"
-	errForbidden = "only someone who can change this file can share it"
+	errForbidden = "you need edit access to share this file"
 )
 
 // Caller is what the share routes need to know of the person asking, from the
@@ -235,7 +235,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.SharedWithPersona != "" && s.d.PersonaExists != nil && !s.d.PersonaExists(in.SharedWithPersona) {
-		httpjson.WriteError(w, http.StatusBadRequest, "no persona of that name")
+		httpjson.WriteError(w, http.StatusBadRequest, "this persona does not exist")
 		return
 	}
 	if status, msg := refusal(req, in); status != 0 {
@@ -347,7 +347,7 @@ func mayShare(req *request) (status int, msg string) {
 // Anyone who may share names any person or persona (#2290).
 func refusal(req *request, in ShareRequest) (status int, msg string) {
 	if in.SharedWithEmail == "" && in.SharedWithPersona == "" {
-		return http.StatusBadRequest, "name a person or a persona to share with"
+		return http.StatusBadRequest, "select a person or a persona"
 	}
 	return mayShare(req)
 }

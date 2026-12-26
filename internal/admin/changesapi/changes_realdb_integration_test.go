@@ -98,15 +98,15 @@ func TestTheChangeLogSaysWhatWasDone_RealDB(t *testing.T) {
 	assert.Equal(t, []string{
 		"receipts: deleted: Region",
 		"receipts: created: Region, Secret access key, Other fields",
-		"Email: changed: Nothing changed",
+		"Email: changed: No changes",
 		"Email: created: Password, Port, Server",
-		"Description of Run a query: original: The text written here was deleted",
+		"Description of Run a query: original: The custom text was deleted",
 		"Description of Run a query: changed: New text, 3 words",
 		"Hidden tools: changed: 2 more hidden, 1 shown again",
 		"Hidden tools: changed: 1 more hidden",
 		"Agent instructions: changed: 3 words more",
 		"Agent instructions: changed: New text, 4 words",
-		"smtp.settings: changed: A text of an earlier version of the platform",
+		"smtp.settings: changed: Text from an earlier version of the platform",
 	}, summaries(all))
 	assert.True(t, all.Recorded)
 	assert.Equal(t, 11, all.Total)
@@ -142,7 +142,7 @@ func TestTheChangeLogIsSearchedByTheShownWords_RealDB(t *testing.T) {
 	h := served(filled(t))
 	for query, want := range map[string]int{
 		"q=email": 2, "q=priya+shah": 2, "q=password": 1, "q=monday": 2, "q=run+a+query": 2, "q=deleted+receipts": 1,
-		"q=back+to+the+original": 1, "q=p4ssw0rd": 0, "q=hunter2": 0, "f.kind=connection": 2, "f.kind=hidden_tools&f.kind=description": 2,
+		"q=original+restored": 1, "q=p4ssw0rd": 0, "q=hunter2": 0, "f.kind=connection": 2, "f.kind=hidden_tools&f.kind=description": 2,
 		"f.act=original": 1, "f.by=": 1, "f.what=" + url.QueryEscape("setting/smtp"): 2, "f.at=24h": 10, "f.what=connection%2Fs3%2Fold-crm": 0,
 	} {
 		var got list

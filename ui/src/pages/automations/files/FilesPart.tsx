@@ -28,7 +28,7 @@ const MANY = 50;
 const times = (f: AutomationFile) => (f.times === 1 ? "Once" : `${sayCount(f.times)} times`);
 
 const COLUMNS: ListColumn<AutomationFile>[] = [
-  { id: "kind", label: "Kind", text: (f) => KIND[f.kind].name, width: 100 },
+  { id: "kind", label: "Type", text: (f) => KIND[f.kind].name, width: 100 },
   { id: "times", label: "Written", text: times, width: 110, order: "amount", number: true },
   { id: "written", label: "Last written", text: (f) => sayWhen(new Date(f.written_at)), cell: (f) => <When at={f.written_at} />, width: 130, order: "time" },
 ];
@@ -39,7 +39,7 @@ function Others({ one: { row, admin, nameOf }, count }: { one: One; count: numbe
   const [it, them] = count === 1 ? ["it", "it"] : ["them", "them"];
   const owner = nameOf(row.owner);
   const what = admin ? (owner === "You" || !row.owner ? "" : `${owner} can open ${it} only after ${them === "it" ? "it is" : "they are"} shared.`) : `To open ${it}, ask its owner to share ${them} with you.`;
-  return <Note tone="warn" title={`${count === 1 ? "One file belongs" : `${sayCount(count)} files belong`} to other people`}>Each run still writes new versions into {it}. {what}</Note>;
+  return <Note tone="warn" title={count === 1 ? "One file has another owner" : `${sayCount(count)} files have another owner`}>Each run still writes new versions into {it}. {what}</Note>;
 }
 
 const signOf = (f: AutomationFile): LucideIcon => (f.deleted ? Trash2 : f.content_type?.startsWith("text/") ? FileText : KIND[f.kind].icon);
@@ -49,7 +49,7 @@ function rowOf(f: AutomationFile, { admin, go }: One, owner: string): ListRow {
   const Sign = signOf(f);
   const to = fileAddress(f);
   const made = f.created ? "Created by this automation" : "Changed by this automation, not created by it";
-  const whose = f.others && `belongs to ${owner}`;
+  const whose = f.others && `owned by ${owner}`;
   return {
     id: `${f.kind}-${f.id}`,
     name: sayName(f),
@@ -81,7 +81,7 @@ function FilesList({ one }: { one: One }) {
       columns={COLUMNS}
       rowOf={(f) => rowOf(f, one, nameOf(f.owner))}
       searchLabel="Search files"
-      filters={[{ id: "kind", label: "Kind", kind: "one", options: kinds }]}
+      filters={[{ id: "kind", label: "Type", kind: "one", options: kinds }]}
       notes={<Others one={one} count={others} />}
       emptyTitle="It has not written a file yet"
       empty="Assets, collections and resources that its runs create or change appear here."

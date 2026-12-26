@@ -84,7 +84,7 @@ test("criterion 3: a refused sign-in shows the error and redirects only when ask
   });
 
   await page.goto("/portal/?error=access_denied");
-  await expect(page.getByText("Your organization’s sign-in stopped before the end.")).toBeVisible();
+  await expect(page.getByText("The sign-in was canceled, or this account does not have access. Try again.")).toBeVisible();
   const again = page.getByRole("button", { name: "Try again" });
   await expect(again).toBeVisible();
   await expect(page.getByLabel("Access key", { exact: true })).toHaveCount(0);
@@ -105,7 +105,7 @@ test("criterion 4: ?login=api_key offers the key form and a valid key signs in",
 
   await field.fill(env("LOGIN_REDIRECT_API_KEY"));
   const me = page.waitForResponse((r) => r.url().endsWith("/api/v1/portal/me") && r.request().headers()["x-api-key"] !== undefined);
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   expect((await me).status()).toBe(200);
   await expect(field).toHaveCount(0);
   expect(new URL(page.url()).pathname.startsWith("/portal")).toBe(true);
@@ -121,7 +121,7 @@ test("criterion 5: ?login=api_key goes to the identity provider when the key for
 test("criterion 6: with the setting off the login screen offers both ways in", async ({ page }) => {
   await page.goto(`/portal/assets/${env("LOGIN_REDIRECT_ASSET_ID")}`);
   await expect(page.getByRole("button", { name: "Sign in with your work account" }).first()).toBeVisible();
-  await page.getByText("I have an access key").click();
+  await page.getByText("Sign in with an access key").click();
   await expect(page.getByLabel("Access key", { exact: true })).toBeVisible();
   expect(IDP_LOGIN.test(page.url())).toBe(false);
 });

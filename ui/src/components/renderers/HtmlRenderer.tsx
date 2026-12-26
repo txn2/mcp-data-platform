@@ -134,7 +134,7 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
     setExporting(true);
     setExportError(null);
     downloadPdf(pdfUrl)
-      .catch((err: unknown) => setExportError(err instanceof Error ? err.message : "The PDF could not be made."))
+      .catch((err: unknown) => setExportError(err instanceof Error ? err.message : "The PDF could not be created."))
       .finally(() => setExporting(false));
   }, [pdfUrl]);
 
@@ -145,7 +145,7 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
     const out: DocAction[] = [];
     if (canPresent) out.push({ id: "present", label: "Present", icon: Presentation, onSelect: present });
     if (deck) out.push({ id: "slides", label: "All slides", icon: LayoutGrid, onSelect: overview });
-    if (pdfUrl) out.push({ id: "export-pdf", label: exporting ? "Making the PDF…" : "Export PDF", icon: FileDown, onSelect: exportPdf, disabled: exporting });
+    if (pdfUrl) out.push({ id: "export-pdf", label: exporting ? "Creating PDF…" : "Export PDF", icon: FileDown, onSelect: exportPdf, disabled: exporting });
     return out;
   }, [canPresent, deck, pdfUrl, exporting, present, overview, exportPdf]);
   useEffect(() => {
@@ -156,8 +156,8 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
 
   const controls = !register && (canPresent || pdfUrl) && (
     <>
-      {canPresent && <Button type="button" variant="outline" onClick={present} title="Show this document fullscreen, with the keyboard focused on it"><Presentation aria-hidden />Present</Button>}
-      {pdfUrl && <Button type="button" variant="outline" disabled={exporting} onClick={exportPdf} title={deck ? "Download a PDF with one page per slide, in the deck's own colors" : "Download this document as a PDF, as it looks on screen"}><FileDown aria-hidden />Export PDF</Button>}
+      {canPresent && <Button type="button" variant="outline" onClick={present} title="Show this document in full screen"><Presentation aria-hidden />Present</Button>}
+      {pdfUrl && <Button type="button" variant="outline" disabled={exporting} onClick={exportPdf} title={deck ? "Download as a PDF with one page per slide" : "Download this document as a PDF"}><FileDown aria-hidden />Export PDF</Button>}
     </>
   );
 
@@ -188,10 +188,10 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
 
 /** How the PDF is coming along, above the page it is made of. */
 function ExportSaid({ exporting, error, onRetry }: { exporting: boolean; error: string | null; onRetry: () => void }) {
-  if (exporting) return <div role="status"><Note>Making the PDF. This can take a minute.<ProgressBar share={null} label="Making the PDF" className="mt-2" /></Note></div>;
+  if (exporting) return <div role="status"><Note>Creating the PDF. This can take a minute.<ProgressBar share={null} label="Creating the PDF" className="mt-2" /></Note></div>;
   if (!error) return null;
   return (
-    <Note tone="error" title="The PDF could not be made.">
+    <Note tone="error" title="The PDF could not be created.">
       {error}
       <div className="mt-2"><Button type="button" variant="outline" onClick={onRetry}>Try again</Button></div>
     </Note>

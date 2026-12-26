@@ -37,7 +37,7 @@ function Contents({ rows, facts, encrypted }: { rows: number; facts: FormFacts; 
   const out = sealed > 0 && !encrypted ? ` The encrypted ${sealed === 1 ? "question is" : "questions are"} left out.` : "";
   return (
     <>
-      {rows > MOST && <Note tone="warn" title={`Only the newest ${sayCount(MOST)} of ${sayCount(rows)} fit in one file`}>For the others, choose the days in the list and export those.</Note>}
+      {rows > MOST && <Note tone="warn" title={`Only the newest ${sayCount(MOST)} of ${sayCount(rows)} fit in one file`}>For the others, select the days in the list and export those.</Note>}
       <p className="text-muted-foreground">{plural(Math.min(rows, MOST), "row")}, with {plural(columns, "question")} as columns.{out} Times are in UTC. Uploaded files are there with their name and address, not the files themselves.</p>
     </>
   );
@@ -71,7 +71,7 @@ export function ExportSheet({ one, facts, search, found, onClose }: Props) {
       failure={work.isError && <Note tone="error" title="The file was not made">{whyNot(work.error)}</Note>}
       footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Making the file…"}>Download</Button></>}
     >
-      <RadioField label="Kind of file" value={format} onChange={setFormat} options={KINDS} />
+      <RadioField label="File type" value={format} onChange={setFormat} options={KINDS} />
       {narrowed && <RadioField label="Which submissions" value={which} onChange={setWhich} options={[{ value: "list", label: `Only those in the list, ${sayCount(found)}` }, { value: "all", label: `All ${sayCount(facts.total)}` }]} />}
       {facts.questions.some((q) => q.encrypted) && <CheckField label="Include the encrypted answers" help="They are readable in the file, for everyone who gets it. The portal records that you exported them." value={encrypted} onChange={setEncrypted} />}
       <Contents rows={which === "list" ? found : facts.total} facts={facts} encrypted={encrypted} />

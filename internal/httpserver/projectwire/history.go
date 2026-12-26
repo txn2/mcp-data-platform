@@ -91,7 +91,7 @@ func (i *items) promptHistory(ctx context.Context, actor project.Actor, id strin
 		return timeline.Reach{}, false
 	}
 	personal := pr.Scope == prompt.ScopePersonal
-	whole := actor.Admin || (personal && pr.OwnerEmail != "" && strings.EqualFold(pr.OwnerEmail, actor.Email))
+	whole := actor.Admin || (personal && pr.OwnedBy(actor.Email))
 	return timeline.Reach{Key: pr.ID, Whole: whole}, whole || !personal
 }
 

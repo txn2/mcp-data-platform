@@ -523,7 +523,7 @@ func authorizePromptMutation(existing *prompt.Prompt, email, verb string, isAdmi
 	if existing.Scope != prompt.ScopePersonal {
 		return "non-admins can only manage personal prompts"
 	}
-	if existing.OwnerEmail != email {
+	if !existing.OwnedBy(email) {
 		return "you can only " + verb + " your own prompts"
 	}
 	return ""
@@ -862,7 +862,7 @@ func (h *Handle) handlePromptGet(ctx context.Context, input managePromptInput) (
 	// Non-admins can only see their own personal prompts or global/persona prompts
 	if !h.isAdminPersona(ctx) {
 		email := resolveEmail(ctx)
-		if pr.Scope == prompt.ScopePersonal && pr.OwnerEmail != email {
+		if pr.Scope == prompt.ScopePersonal && !pr.OwnedBy(email) {
 			return promptErrorResult("you can only view your own personal prompts"), nil, nil
 		}
 	}

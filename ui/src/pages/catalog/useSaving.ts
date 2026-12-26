@@ -15,7 +15,7 @@ export function useSaving() {
     try {
       const answer = await apiFetchRaw(path).catch(() => null);
       if (answer?.ok) saveBlob(await answer.blob(), name);
-      else toast({ text: `“${name}” was not downloaded. ${failureMessage(answer?.status ?? null)}` });
+      else toast({ text: `“${name}” could not be downloaded. ${failureMessage(answer?.status ?? null)}` });
     } finally {
       setSaving(false);
     }

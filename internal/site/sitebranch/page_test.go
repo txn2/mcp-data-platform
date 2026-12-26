@@ -51,7 +51,7 @@ func TestChoose_IsPublishedWithTheBranch(t *testing.T) {
 	}
 
 	_, err = f.svc.Release(ctx, owner, ReleaseRequest{Branch: b.Name, Release: 1})
-	require.ErrorContains(t, err, "Release 1 does not have the redirects that you chose")
+	require.ErrorContains(t, err, "Release 1 does not contain the redirects you selected")
 	done, err := f.svc.Release(ctx, owner, ReleaseRequest{Branch: b.Name})
 	require.NoError(t, err)
 	assert.Equal(t, 3, done.BranchRelease, "the choices are a release of the branch once, now")

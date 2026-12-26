@@ -33,7 +33,7 @@ function When({ item, className }: { item: WorkItem; className?: string }) {
 function useWho({ assignee }: WorkItem): string {
   const name = useName(assignee);
   const me = useMe();
-  if (!assignee) return "Nobody yet";
+  if (!assignee) return "Unassigned";
   return assignee.toLowerCase() === me ? "You" : name || assignee;
 }
 
@@ -61,7 +61,7 @@ export function ItemRow({ item: x, can, desk, find = "", tight = false, about, o
         </div>
         {!tight && <span className="w-38 shrink-0 truncate text-xs text-muted-foreground max-md:hidden">{middle}</span>}
         <When item={x} className="shrink-0 text-right text-xs max-md:hidden md:w-32" />
-        {can && <ActionMenu label={`More for ${short(x.title)}`} groups={[[...desk.menu(x)], desk.states(x)]} />}
+        {can && <ActionMenu label={`More actions for ${short(x.title)}`} groups={[[...desk.menu(x)], desk.states(x)]} />}
       </div>
       <Refused item={x.id} refusal={desk.refused[x.id]} onOk={() => { desk.dismiss(x.id); document.querySelector<HTMLElement>(`[data-focus="open-${CSS.escape(x.id)}"]`)?.focus(); }} />
     </li>

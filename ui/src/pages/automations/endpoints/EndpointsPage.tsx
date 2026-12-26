@@ -6,12 +6,11 @@ import { useListViews } from "@/api/portal/hooks/listViews";
 import { Button } from "@/components/ui/button";
 import { ListPage } from "@/components/ui/list";
 import type { ListView } from "@/components/ui/list-views";
-import { useIsMobile } from "@/hooks/useIsMobile";
 import { sayRange } from "@/lib/chartTime";
 import { EMPTY_LIST } from "@/lib/list";
 import { useListAddress } from "@/lib/useListAddress";
 import { sayCount } from "@/lib/values";
-import { SectionTabs } from "../parts/SectionTabs";
+import { AutomationsFrame } from "../parts/AutomationsFrame";
 import { Segments } from "../parts/Segments";
 import { useChosen } from "../parts/useChosen";
 import { useOnOff } from "../parts/useOnOff";
@@ -37,11 +36,8 @@ const emptyOf = (at: Lately): Record<Show, { title: string; text: string }> => (
   off: { title: "No endpoint is off", text: "" },
 });
 
-const INTRO = "An endpoint is an address where an automation answers websites and other systems.";
-
 /** The addresses where automations answer, and how they do, for administrators (#3403). */
 export function EndpointsPage({ currentPath, onNavigate }: { currentPath: string; onNavigate: Navigate }) {
-  const phone = useIsMobile();
   const [state, onState] = useListAddress(currentPath, onNavigate);
   const { get, set } = useParams(currentPath, onNavigate);
   const at: Lately = get("at") === "7d" ? "7d" : "24h";
@@ -57,15 +53,14 @@ export function EndpointsPage({ currentPath, onNavigate }: { currentPath: string
   const count = (v: Show) => (v === "all" ? data?.all : data?.filters.show?.find((s) => s.value === v)?.count) ?? 0;
   const empty = emptyOf(at)[segment.now];
   return (
-    <>
+    <AutomationsFrame at="endpoints" currentPath={currentPath} onNavigate={onNavigate}>
       <ListPage
         {...list}
         all={count(segment.now)}
-        title="Automations"
-        holds="Endpoints"
+        title="Endpoints"
+        within="bar"
         nouns={["endpoint", "endpoints"]}
         icon={Globe}
-        intro={phone ? INTRO : `${INTRO} Refused requests are turned away before the automation starts, for example because the caller has no permission or sends too many.`}
         state={segment.shown}
         onState={segment.onShown}
         startSort={{ key: "name", dir: "asc" }}
@@ -76,17 +71,10 @@ export function EndpointsPage({ currentPath, onNavigate }: { currentPath: string
         searchLabel="Search endpoints or automations"
         views={views}
         filters={filtersOf(list)}
-        parts={
-          <>
-            <SectionTabs at="endpoints" currentPath={currentPath} onNavigate={onNavigate} />
-            {data && data.all > 0 && (
-              <div className="flex flex-wrap items-center gap-2 max-md:flex-nowrap">
-                <Segments now={segment.now} onShow={segment.onShow} options={[["all", `All ${sayCount(count("all"))}`], ["public", `Open to everyone ${sayCount(count("public"))}`], ["failures", `With failures ${sayCount(count("failures"))}`], ["off", `Off ${sayCount(count("off"))}`]]} />
-                <LatelySwitch className="ml-auto" at={at} onChange={(next) => set({ at: next === "7d" ? "7d" : null })} />
-              </div>
-            )}
-          </>
-        }
+        parts={data && data.all > 0 && (
+          <Segments now={segment.now} onShow={segment.onShow} options={[["all", `All ${sayCount(count("all"))}`], ["public", `Open to everyone ${sayCount(count("public"))}`], ["failures", `With failures ${sayCount(count("failures"))}`], ["off", `Off ${sayCount(count("off"))}`]]} />
+        )}
+        layouts={data && data.all > 0 && <LatelySwitch at={at} onChange={(next) => set({ at: next === "7d" ? "7d" : null })} />}
         action={<Button type="button" onClick={() => setMaking(true)}><Plus aria-hidden />New endpoint</Button>}
         selection={{
           ...chose,
@@ -100,6 +88,6 @@ export function EndpointsPage({ currentPath, onNavigate }: { currentPath: string
       />
       {making && <NewEndpoint onClose={() => setMaking(false)} onMade={() => segment.onShow("all")} />}
       {question}
-    </>
+    </AutomationsFrame>
   );
 }

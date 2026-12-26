@@ -54,7 +54,7 @@ describe("Editing a collection", () => {
     fireEvent.change(await nameField(), { target: { value: "Another name" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("button", { name: "Save my version" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Drop my changes/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Discard my changes and show the version by/ })).toBeTruthy();
     expect((await nameField()).value).toBe("Another name");
   });
 
@@ -70,7 +70,7 @@ describe("Editing a collection", () => {
 
   it("asks before a collection goes to Trash", async () => {
     const sent = edit();
-    await choose("More for this collection", "Move to Trash…");
+    await choose("More actions", "Move to Trash…");
     expect(await screen.findByRole("dialog", { name: /to Trash\?$/ })).toBeTruthy();
     expect(sent.filter((r) => r.method !== "GET" && /bulk|trash/.test(r.path))).toEqual([]);
   });

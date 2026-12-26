@@ -41,7 +41,7 @@ export function ProjectSheet({ ids, about, onClose, onAdded }: { ids: string[]; 
       failure={work.isError && <Note tone="error" title="Nothing was added">{whyNot(work.error)}</Note>}
       footer={<><Button type="button" variant="outline" disabled={work.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={work.isPending && "Adding…"}>Add</Button></>}
     >
-      <PickOneField label="Project" required missing="Choose a project." source={source} known={project ? [project] : []} value={project?.id ?? null} onChange={(_, item) => setProject(item)} />
+      <PickOneField label="Project" required missing="Select a project." source={source} known={project ? [project] : []} value={project?.id ?? null} onChange={(_, item) => setProject(item)} />
     </Sheet>
   );
 }

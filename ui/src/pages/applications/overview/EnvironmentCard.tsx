@@ -31,7 +31,7 @@ interface Props extends AppPage {
 /** "Since 2 days ago, by Priya Shah" */
 function Moved({ facts, first }: { facts: EnvironmentFacts; first: boolean }) {
   const by = useName(facts.moved?.by) ?? facts.moved?.by;
-  if (!facts.moved) return <p className="text-xs text-muted-foreground">{first ? "Releases arrive here first." : `Promote a release from ${facts.before} to start.`}</p>;
+  if (!facts.moved) return <p className="text-xs text-muted-foreground">{first ? "New releases go here first." : `Promote a release from ${facts.before} to start.`}</p>;
   const { action, at, by_agent } = facts.moved;
   return <p className="text-xs text-muted-foreground">{action === "release" ? "Released" : "Since"} <When at={at} className={IN_LINE} />, by {by}{by_agent && `. ${byAssistant({ by_agent, decided_by: "" })}`}</p>;
 }
@@ -88,7 +88,7 @@ function Address({ environment: { name }, facts, detail, ask }: Props) {
 
 /** How far its tables are: "2 migrations waiting". */
 function sayTables({ problem, pending, migration_version }: EnvironmentSchema): string {
-  if (problem) return "It could not be read";
+  if (problem) return "Not available";
   if (pending?.length) return `${plural(pending.length, "migration")} waiting`;
   return migration_version ? "Up to date" : "Empty";
 }
@@ -98,7 +98,7 @@ const isCurrent = ({ problem, pending }: EnvironmentSchema) => !problem && !pend
 /** The tables of another environment are changed too, until it gets its own. */
 function Shares({ name, shares, mayMove, ask }: { name: string; shares: string[]; mayMove: boolean; ask: AppPage["ask"] }) {
   if (shares.length === 0) return null;
-  return <div>It shares its tables with {shares.join(" and ")}. {mayMove && <Button type="button" variant="link" size="text" onClick={() => ask({ is: "own-tables", environment: name })}>Give it its own tables…</Button>}</div>;
+  return <div>It shares its tables with {shares.join(" and ")}. {mayMove && <Button type="button" variant="link" size="text" onClick={() => ask({ is: "own-tables", environment: name })}>Create separate tables…</Button>}</div>;
 }
 
 function DatabaseFact({ environment: { name }, facts, detail, admin, ask }: Props) {
@@ -127,7 +127,7 @@ function Sites({ detail, environment, go }: Props) {
 
 const RULES = {
   who: { people: "People only", anyone: "People and assistants" },
-  runs: (only: boolean) => (only ? "Released versions only" : "Released versions, and automations that are in no release yet"),
+  runs: (only: boolean) => (only ? "Released versions only" : "Released versions, and automations without a release"),
 };
 
 function FactsOf(props: Props) {
@@ -154,7 +154,7 @@ function Promote({ environment: { name }, facts, admin, detail, ask }: Props) {
   if (!admin || !facts?.promote || !facts.before) return null;
   // After a failed migration the next step is to correct it, not to promote the same release again.
   const next = waitingOf(detail) === 0 && firstOf(detail).release > 0 && !facts.failed;
-  return <Button type="button" variant={next ? "default" : "outline"} wrap className="justify-self-start max-md:w-full" reason={facts.waiting ? "The same promotion waits for approval." : undefined} onClick={() => ask({ is: "promote", from: facts.before! })}>Promote release {facts.promote} to {name}…</Button>;
+  return <Button type="button" variant={next ? "default" : "outline"} wrap className="justify-self-start max-md:w-full" reason={facts.waiting ? "This promotion is waiting for approval." : undefined} onClick={() => ask({ is: "promote", from: facts.before! })}>Promote release {facts.promote} to {name}…</Button>;
 }
 
 /** One place the application runs in: its release, and how it is set up. */
@@ -169,7 +169,7 @@ export function EnvironmentCard(props: Props) {
         <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="min-w-0 text-base font-semibold wrap-anywhere">{environment.name}</h3>
-            <ActionMenu label={`More for ${environment.name}`} {...menuOf(props, environment, service !== undefined, signedIn, props.facts)} />
+            <ActionMenu label={`More actions for ${environment.name}`} {...menuOf(props, environment, service !== undefined, signedIn, props.facts)} />
           </div>
           <Standing {...props} />
           <Promote {...props} />

@@ -47,7 +47,7 @@ interface Props {
   onNavigate: Navigate;
 }
 
-const listOf = (admin: boolean) => (admin ? { label: "Collections of everyone", path: "/admin/collections" } : { label: "Collections", path: "/collections" });
+const listOf = (admin: boolean) => (admin ? { label: "All collections", path: "/admin/collections" } : { label: "Collections", path: "/collections" });
 
 /** A collection as its readers see it (#3361). */
 export function CollectionPage({ id, admin = false, onNavigate }: Props) {
@@ -85,10 +85,10 @@ function Actions({ page, admin, path, onDo, onNavigate }: { page: CollectionPage
       {page.can_manage && sharing && <Button type="button" variant="outline" onClick={() => onDo("share")}><Share2 aria-hidden />Share</Button>}
       <FeedbackButton target={{ type: "collection", id: page.id }} canModerate={page.can_edit} />
       <ActionMenu
-        label="More for this collection"
+        label="More actions"
         groups={[
           [{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(here)) }, { id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: () => onDo("project") }],
-          admin ? [{ id: "owner", label: "Change the owner…", icon: UserRound, onSelect: () => onDo("owner") }] : [],
+          admin ? [{ id: "owner", label: "Change owner…", icon: UserRound, onSelect: () => onDo("owner") }] : [],
         ]}
         destructive={page.can_manage ? [{ id: "trash", label: "Move to Trash…", icon: Trash2, onSelect: () => onDo("trash") }] : []}
       />
@@ -105,7 +105,7 @@ function useStarred(id: string, name: string) {
 function Star({ page }: { page: CollectionPageAnswer }) {
   const starred = useStarred(page.id, page.name);
   const star = useStarCollection();
-  return <StarButton noun="collection" starred={starred} onStar={(on, options) => star.mutate({ id: page.id, on }, options)} />;
+  return <StarButton starred={starred} onStar={(on, options) => star.mutate({ id: page.id, on }, options)} />;
 }
 
 function Shown({ page, admin, crumbs, path, onNavigate }: { page: CollectionPageAnswer; crumbs: { label: string; onOpen: () => void }[]; admin: boolean; path: string; onNavigate: Navigate }) {
@@ -123,7 +123,7 @@ function Shown({ page, admin, crumbs, path, onNavigate }: { page: CollectionPage
         marks={<Star page={page} />}
         line={<Line page={page} admin={admin} />}
         actions={<Actions {...{ page, admin, path, onNavigate }} onDo={setDoing} />}
-        about={page.description && <Written text={page.description} most={900} whole="Show the whole introduction" />}
+        about={page.description && <Written text={page.description} most={900} whole="Show full introduction" />}
         facts={<CollectionFacts page={page} admin={admin} onOwner={() => setDoing("owner")} onNavigate={onNavigate} />}
         mainFact={<Owner page={page} />}
       >
@@ -168,7 +168,7 @@ function Inside({ page, path, onNavigate }: { page: CollectionPageAnswer; path: 
         {page.assets > SEARCHED_FROM && <SearchInput type="search" maxLength={200} aria-label="Search in this collection" placeholder="Search in this collection" value={typed} onChange={(e) => setTyped(e.target.value)} className="min-w-55 flex-1 max-md:basis-full md:max-w-85" />}
         <span className="flex-1 max-md:hidden" />
         {!q && <JumpMenu page={page} />}
-        <ChoiceMenu label="size of the pictures" value={size} options={SIZES} onChange={setSize} />
+        <ChoiceMenu label="Preview size" value={size} options={SIZES} onChange={setSize} />
       </div>
       {q ? <Matches {...{ page, q, size, acts }} onClear={() => setTyped("")} /> : (
         <InSections page={page} loaded={loaded} whole={whole} failed={read.isError} onAgain={again} size={size} acts={acts} />
@@ -181,8 +181,8 @@ function Inside({ page, path, onNavigate }: { page: CollectionPageAnswer; path: 
 
 const Empty = ({ mayEdit, onEdit }: { mayEdit: boolean; onEdit: () => void }) => (
   <div className="rounded-lg border bg-card px-5">
-    <Say icon={FolderOpen} title="No assets yet" actions={mayEdit && <Button type="button" onClick={onEdit}>Edit the collection</Button>}>
-      {mayEdit ? "Add assets and arrange them in sections in the editor." : "The assets appear here when the owner adds them."}
+    <Say icon={FolderOpen} title="No assets yet" actions={mayEdit && <Button type="button" onClick={onEdit}>Edit collection</Button>}>
+      {mayEdit ? "Add assets and arrange them in sections in the editor." : "Assets added by the owner appear here."}
     </Say>
   </div>
 );
@@ -211,17 +211,17 @@ function InSections({ page, loaded, whole, failed, onAgain, size, acts }: InSect
 /** The way to a section, where the list of them does not stand beside the page. */
 function JumpMenu({ page: { sections } }: { page: CollectionPageAnswer }) {
   if (sections.length < 2) return null;
-  return <span className="lg:hidden"><ChoiceMenu label="Go to a section" value="" options={sections.map((s, i) => ({ value: String(i), label: `${titleOf(s, i)} · ${plural(s.assets, "asset")}` }))} onChange={(i) => setTimeout(() => goToSection(Number(i)))} /></span>;
+  return <span className="lg:hidden"><ChoiceMenu label="Go to section" value="" options={sections.map((s, i) => ({ value: String(i), label: `${titleOf(s, i)} · ${plural(s.assets, "asset")}` }))} onChange={(i) => setTimeout(() => goToSection(Number(i)))} /></span>;
 }
 
 /** The assets with the words that were typed, under the titles of their sections. */
 function Matches({ page, q, size, acts, onClear }: { page: CollectionPageAnswer; q: string; size: PictureSize; acts: (among: PlacedAsset[]) => CardActs; onClear: () => void }) {
   const read = usePlacedAssets(page.id, { q });
   const items = read.data?.pages.flatMap((p) => p.items);
-  if (read.isError && !items) return <NotLoaded what="The search" onRetry={() => void read.refetch()} />;
+  if (read.isError && !items) return <NotLoaded what="The search results" onRetry={() => void read.refetch()} />;
   if (!items) return <Waiting n={4} size={size} />;
   const total = read.data!.pages[0]!.total;
-  if (total === 0) return <div className="rounded-lg border bg-card px-5"><Say icon={Search} title="No asset matches" actions={<Button type="button" onClick={onClear}>Clear the search</Button>}>“{q}”</Say></div>;
+  if (total === 0) return <div className="rounded-lg border bg-card px-5"><Say icon={Search} title="No matching assets" actions={<Button type="button" onClick={onClear}>Clear the search</Button>}>“{q}”</Say></div>;
   return (
     <>
       <p role="status" className="text-muted-foreground">{plural(total, "asset matches", "assets match")}</p>

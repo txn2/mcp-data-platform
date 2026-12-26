@@ -52,9 +52,9 @@ export function Options({ options, onChange }: Props) {
     <div ref={box} role="group" aria-label="Options" className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <div className="grid gap-0.5">
         <span className="font-semibold">Options <span className="font-normal text-muted-foreground">{options.length} of {MOST_OPTIONS}</span></span>
-        <span className="text-xs text-muted-foreground">Other spellings mean the same option when somebody types or imports them.</span>
+        <span className="text-xs text-muted-foreground">Alternative spellings are recognized when someone enters or imports them.</span>
       </div>
-      {options.length > FIRST && <SearchInput type="search" aria-label="Search the options" placeholder="Search the options" value={text} onChange={(e) => { setText(e.target.value); setLimit(FIRST); }} />}
+      {options.length > FIRST && <SearchInput type="search" aria-label="Search options" placeholder="Search options" value={text} onChange={(e) => { setText(e.target.value); setLimit(FIRST); }} />}
       <ol className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {drawn.map((o) => {
           const at = options.indexOf(o);
@@ -72,14 +72,14 @@ export function Options({ options, onChange }: Props) {
                 spell: () => { setSpelled([...spelled, o.id]); focus(`also:${o.id}`); },
                 up: at === 0 ? undefined : () => move(o, -1),
                 down: at === last ? undefined : () => move(o, 1),
-                merge: options.some((x) => x.into === o.key && o.key) ? "Another one is merged into it" : () => setMerging(o),
+                merge: options.some((x) => x.into === o.key && o.key) ? "Another option is being merged into it" : () => setMerging(o),
                 remove: () => { focus("add"); onChange(options.filter((x) => x !== o)); },
               }}
             />
           );
         })}
       </ol>
-      {text.trim() && fits.length === 0 && <p role="status" className="text-muted-foreground">No option matches.</p>}
+      {text.trim() && fits.length === 0 && <p role="status" className="text-muted-foreground">No options match.</p>}
       {fits.length > limit && <div><Button type="button" variant="outline" onClick={() => setLimit(limit + MORE)}>Show {Math.min(MORE, fits.length - limit)} more</Button></div>}
       <Add none={noneOffered(options)} full={options.length >= MOST_OPTIONS} onAdd={add} />
       {merging && <Merge option={merging} options={options} onClose={() => { focus(`name:${merging.id}`); setMerging(null); }} onMerge={(into) => { change(merging.id, { into }); setMerging(null); }} />}
@@ -91,7 +91,7 @@ function Merged({ option: o, into, onUndo }: { option: OptionDraft; into: Option
   return (
     <li className="flex items-start justify-between gap-2 rounded-md border border-dashed p-2">
       <span className="grid min-w-0 wrap-anywhere"><b>{o.label}</b><span className="text-xs text-muted-foreground">Becomes “{into.label}” when you save{o.uses > 0 && `, on ${sayCount(o.uses)} ${o.uses === 1 ? "item" : "items"}`}</span></span>
-      <Button type="button" variant="link" aria-label={`Do not merge ${o.label}`} onClick={onUndo}>Undo</Button>
+      <Button type="button" variant="link" aria-label={`Undo merge of ${o.label}`} onClick={onUndo}>Undo</Button>
     </li>
   );
 }
@@ -114,10 +114,10 @@ function menuOf(o: OptionDraft, acts: RowProps["acts"], onChange: RowProps["onCh
   const merge: Action = { id: "merge", label: "Merge into another…", icon: CornerDownRight, ...(typeof acts.merge === "string" ? orWhy(undefined, acts.merge) : { onSelect: acts.merge }) };
   const retire: Action = o.retired ? { id: "back", label: "Use it again", icon: Undo2, onSelect: () => onChange({ retired: false }) } : { id: "retire", label: "Retire", icon: Archive, onSelect: () => onChange({ retired: true }) };
   return [
-    [{ id: "also", label: "Other spellings", icon: Pencil, onSelect: acts.spell }],
+    [{ id: "also", label: "Alternative spellings…", icon: Pencil, onSelect: acts.spell }],
     [
-      { id: "up", label: "Move up", icon: ArrowUp, ...orWhy(acts.up, "It is the first one") },
-      { id: "down", label: "Move down", icon: ArrowDown, ...orWhy(acts.down, "It is the last one") },
+      { id: "up", label: "Move up", icon: ArrowUp, ...orWhy(acts.up, "It is already first") },
+      { id: "down", label: "Move down", icon: ArrowDown, ...orWhy(acts.down, "It is already last") },
     ],
     o.key ? [merge, retire] : [{ id: "remove", label: "Remove", icon: X, onSelect: acts.remove }],
   ];
@@ -137,14 +137,14 @@ function OptionRow({ option: o, at, problem, spelled, onChange, acts }: RowProps
         {says && <span className="text-xs text-muted-foreground">{says}</span>}
         <span id={`${control.id}-error`} role="alert" className="text-xs text-destructive empty:hidden">{message}</span>
       </div>
-      <ActionMenu label={`More for ${name}`} groups={menuOf(o, acts, onChange)} />
+      <ActionMenu label={`More actions for ${name}`} groups={menuOf(o, acts, onChange)} />
     </li>
   );
 }
 
 function Spellings({ option: o, name, open, onChange }: { option: OptionDraft; name: string; open: boolean; onChange: (also: string) => void }) {
-  if (open) return <Input data-focus={`also:${o.id}`} aria-label={`Other spellings of ${name}, with commas between them`} placeholder="Other spellings, with commas" autoComplete="off" value={o.also} onChange={(e) => onChange(e.target.value)} />;
-  return o.also ? <span className="text-xs text-muted-foreground wrap-anywhere">Also {o.also}</span> : null;
+  if (open) return <Input data-focus={`also:${o.id}`} aria-label={`Alternative spellings of ${name}, separated by commas`} placeholder="Alternative spellings, separated by commas" autoComplete="off" value={o.also} onChange={(e) => onChange(e.target.value)} />;
+  return o.also ? <span className="text-xs text-muted-foreground wrap-anywhere">Also: {o.also}</span> : null;
 }
 
 function Add({ none, full, onAdd }: { none: boolean; full: boolean; onAdd: () => void }) {
@@ -152,7 +152,7 @@ function Add({ none, full, onAdd }: { none: boolean; full: boolean; onAdd: () =>
   return (
     <div className="grid justify-items-start gap-1">
       {message && <span id={`${control.id}-error`} role="alert" className="text-xs text-destructive">{message}</span>}
-      <Button type="button" variant="outline" id={control.id} data-focus="add" reason={full ? `A choice can have up to ${MOST_OPTIONS} options` : undefined} onClick={onAdd}><Plus aria-hidden />Add an option</Button>
+      <Button type="button" variant="outline" id={control.id} data-focus="add" reason={full ? `A choice can have up to ${MOST_OPTIONS} options` : undefined} onClick={onAdd}><Plus aria-hidden />Add option</Button>
     </div>
   );
 }
@@ -163,7 +163,7 @@ function Merge({ option, options, onClose, onMerge }: { option: OptionDraft; opt
   const others = options.filter((o) => o.key && o !== option && !o.retired && !o.into).map((o) => ({ id: o.key!, name: o.label, words: o.also }));
   return (
     <Sheet open kind="small" onClose={onClose} title={`Merge ${option.label} into another option`} dirty={false} onSubmit={() => into && onMerge(into)} footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Merge</Button></>}>
-      <PickOneField label="Merge into" required missing="Choose the option that stays." help="It happens when you save the attribute. Until then you can take it back." source={{ word: ["option", "options"], placeholder: "Search the options", items: others, whenEmpty: "Save another option first." }} value={into} onChange={setInto} />
+      <PickOneField label="Merge into" required missing="Choose an option." help="The options are merged when you save the attribute." source={{ word: ["option", "options"], placeholder: "Search options", items: others, whenEmpty: "Save another option first." }} value={into} onChange={setInto} />
     </Sheet>
   );
 }

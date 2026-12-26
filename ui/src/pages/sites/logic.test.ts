@@ -52,7 +52,7 @@ describe("a pasted list of addresses", () => {
 
 describe("files", () => {
   it("knows what a file is and where visitors find it", () => {
-    expect([kindOf("_redirects").word, kindOf("_layouts/page.html").word, kindOf("a/b.WEBP").word, kindOf("LICENSE").word]).toEqual(["Redirects", "Page template", "Picture", "File"]);
+    expect([kindOf("_redirects").word, kindOf("_layouts/page.html").word, kindOf("a/b.WEBP").word, kindOf("LICENSE").word]).toEqual(["Redirects", "Page template", "Image", "File"]);
     expect([addressPath("index.html"), addressPath("news/index.html"), addressPath("news/holidays.html"), addressPath("a.pdf")]).toEqual(["/", "/news/", "/news/holidays", "/a.pdf"]);
     expect([isTextFile("logo.svg"), isTextFile("photo.png"), isTextFile("css/site.css")]).toEqual([true, false, true]);
   });

@@ -179,7 +179,7 @@ func TestHide(t *testing.T) {
 		w.reads()
 		return w.s.Hide(t.Context(), w.Site(), "Jane@example.com", id, on)
 	}
-	assert.ErrorContains(t, hide("open", true), "Only a declined request can be hidden.")
+	assert.ErrorContains(t, hide("open", true), "Only declined requests can be hidden.")
 	w.mock.ExpectExec("INSERT INTO site_requests_hidden").WithArgs(sitetest.ShopID, "jane@example.com", "denied").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, hide("denied", true))
 	w.mock.ExpectExec("DELETE FROM site_requests_hidden").WillReturnError(errors.New("down"))

@@ -36,7 +36,7 @@ export interface WriteBoxProps {
 
 /** A text for somebody, written in the row it answers. Nothing typed is lost without asking. */
 export function WriteBox(props: WriteBoxProps) {
-  const { label, busy, optional, missing = "Write something first.", failure, first, over, onSend, onClose } = props;
+  const { label, busy, optional, missing = "Enter your answer.", failure, first, over, onSend, onClose } = props;
   const [text, setText] = useState("");
   const [wrong, setWrong] = useState("");
   const [asking, setAsking] = useState(false);
@@ -67,10 +67,10 @@ export function WriteBox(props: WriteBoxProps) {
       <Form onSubmit={send} className="gap-2.5" aria-label={label}>
         <Field {...props} text={text} wrong={wrong} onText={write} />
         {first && <Faster first={first} over={over} />}
-        {failure && <Note tone="error"><b>It was not saved.</b> {failure} Your text is still here.</Note>}
+        {failure && <Note tone="error"><b>Your answer could not be sent.</b> {failure} Your text is kept.</Note>}
         <Buttons {...props} text={text} onClose={close} />
       </Form>
-      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Leave what you typed?" description="Your answer is not sent yet." confirmLabel="Leave it" cancelLabel="Keep writing" onConfirm={() => { setAsking(false); onClose(); }} />
+      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Discard your answer?" description="Your answer has not been sent." confirmLabel="Discard" cancelLabel="Keep editing" onConfirm={() => { setAsking(false); onClose(); }} />
     </div>
   );
 }
@@ -92,12 +92,12 @@ function Faster({ first, over }: { first: First; over?: boolean }) {
   return (
     <Note tone="warn" title={first.text}>
       {first.said && <p className="my-1 whitespace-pre-wrap">“{first.said}”</p>}
-      {over ? "Nothing is left to answer. Your text is still here, so you can copy it." : "Your text is still here and was not sent."}
+      {over ? "This request no longer needs an answer. You can copy your text." : "Your text was not sent."}
     </Note>
   );
 }
 
-const sendWord = ({ send, failure, first }: WriteBoxProps) => (first ? "Send it too" : failure ? "Try again" : send);
+const sendWord = ({ send, failure, first }: WriteBoxProps) => (first ? "Send anyway" : failure ? "Try again" : send);
 
 function Buttons(props: WriteBoxProps & { text: string }) {
   const { busy, sending, destructive, first, over, text, onClose } = props;

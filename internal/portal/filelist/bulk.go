@@ -312,7 +312,7 @@ func (b *bulk) run(r *http.Request, in BulkRequest, act action) itembulk.Done {
 // worded is a refusal of the resources API in words for a person.
 func worded(reason string) string {
 	if reason == "insufficient permissions" {
-		return "You cannot change this file"
+		return "You do not have permission to edit this file"
 	}
 	return reason
 }

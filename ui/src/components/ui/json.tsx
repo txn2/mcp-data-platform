@@ -31,8 +31,8 @@ export interface JsonBlockProps {
  * What a program sent or answered: names and values that open. The text is one
  * press away, for copying a part of it.
  */
-export function JsonBlock({ title, value, raw, none = "It is empty." }: JsonBlockProps) {
-  if (raw !== undefined) return <CodeBlock title={title} text={raw} language="This is not valid JSON, so it is shown as it came" />;
+export function JsonBlock({ title, value, raw, none = "No content." }: JsonBlockProps) {
+  if (raw !== undefined) return <CodeBlock title={title} text={raw} language="Not valid JSON. Shown as plain text" />;
   if (value === undefined) return <DocumentCard title={title}><p className="text-muted-foreground">{none}</p></DocumentCard>;
   return isBox(value) ? <Values title={title} value={value} /> : <OneValue title={title} value={value} />;
 }
@@ -58,7 +58,7 @@ function Values({ title, value }: { title: string; value: Box }) {
     setSwitched(true);
     find.look(find.words);
   };
-  const lead = <ShowAs key={view} label={`${title}, shown as`} value={view} onChange={show} options={[...VIEWS]} focus={switched} />;
+  const lead = <ShowAs key={view} label={`${title}, view`} value={view} onChange={show} options={[...VIEWS]} focus={switched} />;
   if (view === "text") return <CodeBlock title={title} text={text} language="JSON" lead={lead} find={find} />;
   return <Tree title={title} value={value} text={text} lead={lead} find={find} />;
 }
@@ -101,14 +101,14 @@ function Tree({ title, value, text, lead, find }: { title: string; value: Box; t
       tools={<>
         {lead}
         <FindButton find={find} />
-        {groups && !words && <Button type="button" variant="ghost" onClick={toggleAll}>{all ? <FoldVertical aria-hidden /> : <UnfoldVertical aria-hidden />}{all ? "Close all" : "Open all"}</Button>}
+        {groups && !words && <Button type="button" variant="ghost" onClick={toggleAll}>{all ? <FoldVertical aria-hidden /> : <UnfoldVertical aria-hidden />}{all ? "Collapse all" : "Expand all"}</Button>}
         {copy.button}
       </>}
     >
       <FindBar find={find} count={count} title={title} what="a name or a value" />
       {copy.refused}
       <div className="grid grid-cols-[minmax(0,1fr)]">
-        {rows.length === 0 && <p className="text-muted-foreground">{words ? `Nothing here is called “${words}”, and no value has it.` : "No values"}</p>}
+        {rows.length === 0 && <p className="text-muted-foreground">{words ? `No results for “${words}”.` : "No values"}</p>}
         {rows.map((row) => {
           const indent = Math.min(row.depth, deepest);
           if (isMore(row)) return <More key={`${row.path}/…`} row={row} indent={indent} onMore={() => showMore(row.path)} />;
@@ -130,7 +130,7 @@ function More({ row, indent, onMore }: { row: TreeMore; indent: number; onMore: 
   return (
     <div style={indented(indent)}>
       <Button type="button" variant="link" className="px-0" onClick={onMore}>
-        Show {Math.min(GROUP_PART, row.more)} more{row.more > GROUP_PART && `. ${sayCount(row.more)} are left`}
+        Show {Math.min(GROUP_PART, row.more)} more{row.more > GROUP_PART && ` (${sayCount(row.more)} remaining)`}
       </Button>
     </div>
   );
@@ -182,7 +182,7 @@ function Value({ row, words, at }: RowProps) {
     <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 py-1 pl-5">
       <span className={cn("max-w-full min-w-0 shrink-0", row.item ? "min-w-7" : "min-w-22.5 md:min-w-27.5")}><Name row={row} words={words} at={at} /></span>
       {isGap(row.value) ? <Nothing hidden={isHidden(row.value)}>{text}</Nothing> : <span className="min-w-0 flex-[1_1_12.5rem] font-mono text-code whitespace-pre-wrap wrap-anywhere">{text}</span>}
-      {long && <Button type="button" variant="link" className="px-0" onClick={() => setWhole(!whole)}>{whole ? "Show less" : `Show all ${sayCount(said.length)} letters`}</Button>}
+      {long && <Button type="button" variant="link" className="px-0" onClick={() => setWhole(!whole)}>{whole ? "Show less" : `Show all ${sayCount(said.length)} characters`}</Button>}
     </div>
   );
 }

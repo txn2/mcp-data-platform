@@ -29,7 +29,7 @@ function useAnswer(kind: ConnectionKind, name: string) {
   const settled = useDebounced(name, 350);
   const { data } = useNameAvailable(kind, settled && wrongName(settled) === "" ? settled : "");
   if (settled !== name || !data) return { free: false, taken: undefined };
-  return { free: data.available, taken: data.available ? undefined : (data.reason ?? "This name is taken.") };
+  return { free: data.available, taken: data.available ? undefined : (data.reason ?? "This name is already in use.") };
 }
 
 /** The name, checked while it is typed. */
@@ -40,10 +40,10 @@ export function NameField({ kind, address, name, onChange }: { kind: ConnectionK
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1" onBlur={() => tidy !== name && onChange(tidy)}>
       <TextField
-        label="Name" required max={64} missing="Type a name, such as shop." help="Assistants, automations and personas use this name. It cannot be changed later." value={name} onChange={onChange}
+        label="Name" required max={64} missing="Enter a name, such as shop." help="Assistants, automations and personas refer to the connection by this name. It cannot be changed later." value={name} onChange={onChange}
         check={() => wrongName(tidy)} error={answer.taken}
       />
-      <div role="status" className="text-xs text-muted-foreground empty:hidden">{answer.free && "This name is free."}</div>
+      <div role="status" className="text-xs text-muted-foreground empty:hidden">{answer.free && "This name is available."}</div>
       {!name && idea && <Button type="button" variant="link" className="justify-self-start px-0" onClick={() => onChange(idea)}>Use “{idea}”</Button>}
     </div>
   );

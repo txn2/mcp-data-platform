@@ -8,10 +8,10 @@ export const sessionPath = (all: boolean, id: string) => `${sessionsRoute(all)}/
 
 /** Each kind as a choice, what it is, and as the page of one session says it. */
 export const KINDS: Record<SessionKind, { word: string; help: string; was: string }> = {
-  agent: { word: "With an assistant", help: "One conversation between a person and an assistant", was: "With an assistant" },
-  portal: { word: "From the portal", help: "One tool, run from a button in the portal", was: "One action in the portal" },
-  script: { word: "Automation", help: "One run of an automation", was: "An automation ran it" },
-  transport: { word: "Other", help: "A program that did not send a session number", was: "Without a session of its own" },
+  agent: { word: "Assistant", help: "A conversation between a person and an assistant", was: "Assistant" },
+  portal: { word: "Portal", help: "A tool that was run in the portal", was: "Portal action" },
+  script: { word: "Automation", help: "A run of an automation", was: "Automation run" },
+  transport: { word: "Other", help: "A program that did not send a session ID", was: "Program without a session ID" },
 };
 
 /** "1 asset, 2 insights", or "" when nothing was saved. */
@@ -20,7 +20,7 @@ export const saySaved = ({ assets, insights }: Pick<SessionRow, "assets" | "insi
 
 /** A person by name, a key or an automation by its own. */
 export const sayCaller = (caller: string, nameOf: (email: string) => string): string => {
-  if (!caller) return "Not known";
+  if (!caller) return "Unknown";
   return caller.includes("@") ? nameOf(caller) : formatUser(caller);
 };
 

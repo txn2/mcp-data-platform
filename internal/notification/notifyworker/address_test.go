@@ -32,7 +32,7 @@ func TestWorker_SendsToTheChosenMailbox(t *testing.T) {
 		}
 		if sent[0].Subject != "An address was added to your account" ||
 			!strings.Contains(sent[0].Text, "ana@example.com, an administrator, added dr@example.com.") ||
-			!strings.Contains(sent[0].Text, "Tell an administrator now") {
+			!strings.Contains(sent[0].Text, "Contact an administrator") {
 			t.Errorf("the email does not say what the board says: %q / %q", sent[0].Subject, sent[0].Text)
 		}
 	}

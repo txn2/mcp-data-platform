@@ -44,9 +44,9 @@ describe("NdjsonRenderer", () => {
 
   it("searches and sorts the table, and opens a nested value in the row dialog", () => {
     render(<NdjsonRenderer content={EXPORT} />);
-    fireEvent.change(screen.getByLabelText("Find in all rows"), { target: { value: "north" } });
+    fireEvent.change(screen.getByLabelText("Search all rows"), { target: { value: "north" } });
     expect(screen.getAllByRole("button", { name: /^Open row/ })).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("Find in all rows"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Search all rows"), { target: { value: "" } });
 
     fireEvent.click(screen.getByRole("button", { name: /^total/ }));
     const first = screen.getAllByRole("button", { name: /^Open row/ })[0]!;

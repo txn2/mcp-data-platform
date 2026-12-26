@@ -59,9 +59,9 @@ function Kept({ facts, go }: { facts: FormFacts; go: One["go"] }) {
 /** Nobody sent anything: how people get to the form. */
 function Nobody({ one }: { one: One }) {
   const url = useHandlersOf(one.id).data?.handlers.find((h) => h.type === "form")?.page_url;
-  if (!one.row.form || !url) return <Say icon={ClipboardList} title="Nobody has sent the form yet">What people send appears here.</Say>;
+  if (!one.row.form || !url) return <Say icon={ClipboardList} title="No one has sent the form yet">Submissions appear here.</Say>;
   return (
-    <Say icon={ClipboardList} title="Nobody has sent the form yet" actions={<><Button type="button" variant="outline" onClick={() => copyText(url, "The address")}>Copy the address</Button><Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer">Open the form</a></Button></>}>
+    <Say icon={ClipboardList} title="No one has sent the form yet" actions={<><Button type="button" variant="outline" onClick={() => copyText(url, "The address")}>Copy the address</Button><Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer">Open the form</a></Button></>}>
       Send people the address of the form, or show the form on a website.
     </Say>
   );
@@ -101,8 +101,8 @@ function List({ one, facts }: { one: One; facts: FormFacts }) {
         ranked={false}
         searchLabel="Search the answers"
         filters={[{ id: "received", label: "Received", kind: "days", options: list.choices("received") }]}
-        emptyTitle="Nobody has sent the form yet"
-        empty="What people send appears here."
+        emptyTitle="No one has sent the form yet"
+        empty="Submissions appear here."
         notes={
           <>
             {query.isRefetchError && <Note tone="error" title="The list could not be refreshed">{whyNot(query.error)} You see the submissions from {sayHour(new Date(query.dataUpdatedAt))}.</Note>}
@@ -126,15 +126,15 @@ function List({ one, facts }: { one: One; facts: FormFacts }) {
 export function SubmissionsPart({ one }: { one: One }) {
   const { data: facts, error, refetch, isFetching } = useFormFacts(one.id);
   if (!facts) {
-    if ((error as { status?: number } | null)?.status === NONE) return <Say icon={ClipboardList} title="It never had a form">What people send with a form appears here.</Say>;
+    if ((error as { status?: number } | null)?.status === NONE) return <Say icon={ClipboardList} title="It never had a form">Submissions of a form appear here.</Say>;
     if (error && !isFetching) return <NotLoaded what="The submissions" still={whyNot(error)} onRetry={() => void refetch()} />;
     return <Loading label="Loading the submissions" />;
   }
   return (
     <>
       {!one.row.form && (
-        <Note tone="warn" title="The form is not published, so nobody can send it">
-          {facts.total > 0 && "What people sent before stays here. "}
+        <Note tone="warn" title="The form is not published, so it cannot be sent">
+          {facts.total > 0 && "Earlier submissions are kept here. "}
           {one.writes && <Button type="button" variant="link" className="px-0" onClick={() => one.open("handlers")}>Publish it in Handlers</Button>}
         </Note>
       )}

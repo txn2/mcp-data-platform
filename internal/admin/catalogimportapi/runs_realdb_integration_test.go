@@ -202,10 +202,10 @@ func TestADataHubThatCannotBeUsedStartsNothing_RealDB(t *testing.T) {
 		err              error
 		body, kind, says string
 	}{
-		{fmt.Errorf("401: %w", catalogimport.ErrToken), other, problemRefused, "DataHub did not accept this token. Make a new one there and type it here."},
-		{fmt.Errorf("401: %w", catalogimport.ErrToken), "", problemRefused, "DataHub did not accept the token in the configuration of this portal."},
-		{errors.New("dial tcp: refused"), other, problemAddress, "The portal did not reach DataHub at this address. Check the address."},
-		{errors.New("dial tcp: refused"), "", problemAddress, "The portal did not reach the DataHub in its configuration."},
+		{fmt.Errorf("401: %w", catalogimport.ErrToken), other, problemRefused, "DataHub rejected this token. Create a new token in DataHub and enter it here."},
+		{fmt.Errorf("401: %w", catalogimport.ErrToken), "", problemRefused, "DataHub rejected the token in the configuration of this portal."},
+		{errors.New("dial tcp: refused"), other, problemAddress, "DataHub could not be reached at this address. Check the address."},
+		{errors.New("dial tcp: refused"), "", problemAddress, "The DataHub in the configuration of this portal could not be reached."},
 	} {
 		im.hub.check = c.err
 		var p struct{ Type, Detail string }

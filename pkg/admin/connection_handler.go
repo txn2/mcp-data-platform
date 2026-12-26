@@ -251,7 +251,7 @@ func (h *Handler) removeUnusedSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	inst, err := h.deps.ConnectionStore.Get(r.Context(), kind, name)
 	if errors.Is(err, platform.ErrConnectionNotFound) {
-		writeError(w, http.StatusNotFound, "There is no such connection.")
+		writeError(w, http.StatusNotFound, "This connection was not found.")
 		return
 	}
 	if err != nil {
@@ -260,7 +260,7 @@ func (h *Handler) removeUnusedSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	unused := connkeys.Unknown(kind, inst.Config)
 	if len(unused) == 0 {
-		writeError(w, http.StatusConflict, "Every setting of this connection is used.")
+		writeError(w, http.StatusConflict, "This connection has no unused settings.")
 		return
 	}
 	config := connredacted.Redact(inst.Config)
@@ -395,9 +395,9 @@ func (h *Handler) storeConnection(ctx context.Context, inst platform.ConnectionI
 	case !ended && !late:
 		return nil, nil
 	case ready.Fresh():
-		return []string{"An earlier sign-in under this name was ended. Sign in again."}, nil
+		return []string{"An earlier sign-in for a connection with this name was ended. Sign in again."}, nil
 	}
-	return []string{"The address changed, so the sign-in was ended. Sign in again."}, nil
+	return []string{"The address was changed, so the sign-in was ended. Sign in again."}, nil
 }
 
 // recordNewPlace keeps in the audit log that a stored secret is sent to

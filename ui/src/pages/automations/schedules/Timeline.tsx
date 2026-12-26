@@ -63,7 +63,7 @@ export function TimeBar({ shown, span, here }: { shown: Shown; span: TimelineSpa
         <h2 aria-live="polite" className="min-w-0 text-base font-semibold max-md:flex-1 max-md:text-center md:ml-1">{captionOf(span, here)}</h2>
         {phone && <Move dir={1} shown={shown} />}
       </div>
-      <SegmentedControl label="How much time" value={shown.by} onChange={(by) => shown.onShow({ by })} options={(Object.keys(SPANS) as Span[]).map((v) => ({ value: v, label: SPANS[v].label, text: SPANS[v].label }))} />
+      <SegmentedControl label="Time range" value={shown.by} onChange={(by) => shown.onShow({ by })} options={(Object.keys(SPANS) as Span[]).map((v) => ({ value: v, label: SPANS[v].label, text: SPANS[v].label }))} />
       {phone && !holdsNow && today}
       <GoTo day={shown.day} onShow={shown.onShow} />
     </div>
@@ -155,7 +155,7 @@ export function Timeline(props: Props) {
       {more.clocks.map((c) => <ClockNote key={c.day} {...c} here={here} />)}
       {rows.filter((r) => r.schedule.state === "unreadable").map((r) => <Unreadable key={r.schedule.id} row={r} doing={doing} />)}
       {busy && <BusyNote busy={busy} only={narrowed} onOnly={(on) => setOnly(on ? busy.at : "")} span={span} here={here} />}
-      {listedRows.length === 0 && <Say icon={CalendarX} title={`Nothing runs ${SPANS[shown.by].within}`}>Look at another day or a longer time.</Say>}
+      {listedRows.length === 0 && <Say icon={CalendarX} title={`Nothing runs ${SPANS[shown.by].within}`}>Select another day or a longer period.</Say>}
       {listedRows.length > 0 && (phone ? <ByDay {...inView} caption={captionOf(span, here)} /> : <Drawn {...inView} />)}
       <Without rows={rows} by={shown.by} />
       <p className="text-xs text-muted-foreground">All times are in your time zone, {zoneName(here.zone)} time.</p>

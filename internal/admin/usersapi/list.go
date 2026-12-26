@@ -186,7 +186,7 @@ func (h *handler) lastSignIn(at *time.Time) string {
 }
 
 var accessLabels = map[string]string{
-	AccessPersona: "Has a persona", AccessNoPersona: "No persona", AccessNone: "No access", AccessNotSignedIn: "Not signed in yet",
+	AccessPersona: "Persona assigned", AccessNoPersona: "No persona", AccessNone: "No access", AccessNotSignedIn: "Not signed in yet",
 	AccessNotConfirmed: "Email address not confirmed",
 }
 

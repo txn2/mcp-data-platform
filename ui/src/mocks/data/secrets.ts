@@ -82,7 +82,7 @@ export const mockSecretOf = (name: string) => mockStored().find((s) => s.name ==
 export const mockSecrets: Secret[] = start().slice(0, 4);
 export const mockWaitingSecret: Secret = start()[4]!;
 
-const USES: Record<string, string> = { application_identity: "Sign-in to applications", bot_check: "Bot checks of endpoints", script_token: "Tokens signed by automations" };
+const USES: Record<string, string> = { application_identity: "Sign-in to applications", bot_check: "Bot protection of endpoints", script_token: "Tokens signed by automations" };
 /** Connections that only the secrets know. */
 const NAMED = new Set(["selenium-grid", "google-sheets", "google-drive", "google-drive-exports", "bigquery-export", "search-console", "acme-maps", "acme-courier", "acme-returns", "acme-shipping", "acme-shipping-test"]);
 const kindOf = (name: string) => mockConnectionsOnce.find((c) => c.name === name)?.kind ?? (NAMED.has(name) || name.startsWith("supplier-") ? "api" : undefined);

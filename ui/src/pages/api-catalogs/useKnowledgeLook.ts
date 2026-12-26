@@ -5,11 +5,11 @@ import { toast } from "@/lib/toast";
 
 function sayFound({ result, error }: KnowledgeCheckResult): string {
   switch (result) {
-    case "applied": return "There was an update. It is in use now.";
-    case "held": return "There is an update. Decide whether to use it.";
-    case "failed": return `The look failed: ${error ?? "the address did not answer as expected."} Nothing was changed.`;
-    case "untrusted": return "Nothing was read. No connection of this catalog is trusted.";
-    default: return "There is nothing new";
+    case "applied": return "An update was found and applied.";
+    case "held": return "An update is available for review.";
+    case "failed": return `The check failed: ${error ?? "the URL did not return a valid file."} Nothing was changed.`;
+    case "untrusted": return "The file was not read, because no connection of this catalog is trusted.";
+    default: return "No updates";
   }
 }
 
@@ -21,7 +21,7 @@ export function useKnowledgeLook(catalog: string) {
     looking: running,
     start: () => look.mutate(undefined, {
       onSuccess: (found) => toast({ text: sayFound(found) }),
-      onError: (e) => toast({ text: `The look failed: ${e.message}. Nothing was changed.` }),
+      onError: (e) => toast({ text: `The check failed: ${e.message}. Nothing was changed.` }),
     }),
   };
 }

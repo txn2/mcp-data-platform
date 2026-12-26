@@ -10,6 +10,8 @@ import (
 	"os"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/txn2/mcp-data-platform/internal/admin/connlistapi"
 	"github.com/txn2/mcp-data-platform/internal/appdbwatch"
 	"github.com/txn2/mcp-data-platform/internal/connhealth"
@@ -65,19 +67,28 @@ func Mount(ctx context.Context, mux *http.ServeMux, p *platform.Platform, auth f
 // all is every connection with what it runs on and what it waits for.
 func all(ctx context.Context, p *platform.Platform) ([]connserved.Connection, error) {
 	var stored []platform.ConnectionInstance
+	var waits connsecretref.Waits
+	g, gctx := errgroup.WithContext(ctx)
 	if store := p.ConnectionStore(); store != nil {
-		var err error
-		if stored, err = store.List(ctx); err != nil {
-			return nil, fmt.Errorf("reading the stored connections: %w", err)
-		}
+		g.Go(func() (err error) {
+			if stored, err = store.List(gctx); err != nil {
+				return fmt.Errorf("reading the stored connections: %w", err)
+			}
+			return nil
+		})
 	}
 	var scopes connsecretref.Scopes
 	if p.DB() != nil {
 		scopes = secretstore.NewStore(p.DB(), p.RestEncryptor())
 	}
-	waits, err := connsecretref.ReadWaits(ctx, scopes)
-	if err != nil {
-		return nil, fmt.Errorf("reading which stored secrets have no value: %w", err)
+	g.Go(func() (err error) {
+		if waits, err = connsecretref.ReadWaits(gctx, scopes); err != nil {
+			return fmt.Errorf("reading which stored secrets have no value: %w", err)
+		}
+		return nil
+	})
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("reading the connections: %w", err)
 	}
 	conns := connserved.Merge(connserved.Serving(p.ToolkitRegistry().All(), p.Config().Toolkits), stored)
 	for i := range conns {

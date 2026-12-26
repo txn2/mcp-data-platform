@@ -19,6 +19,6 @@ export const KINDS: Record<string, { one: string; many: string; icon: LucideIcon
   schema_document: { one: "API description", many: "API descriptions", icon: ScrollText },
 };
 
-export const OTHER = { one: "Something else", many: "Other things", icon: Network };
+export const OTHER = { one: "Other", many: "Other items", icon: Network };
 
 export const kindOfRef = (reference: string): string => /^mcp:([a-z_]+):/.exec(reference)?.[1] ?? "";

@@ -7,11 +7,11 @@ const closed = { opened: {}, limits: {} };
 
 describe("wordsOf", () => {
   it.each([
-    [null, "Nothing"],
+    [null, "Empty"],
     ["", "Empty text"],
     [[], "No items"],
     [{}, "No values"],
-    ["[REDACTED]", "Hidden, because it may be a secret"],
+    ["[REDACTED]", "Hidden for security"],
     [false, "false"],
     [0, "0"],
   ])("says %j as %s", (value, words) => expect(wordsOf(value)).toBe(words));

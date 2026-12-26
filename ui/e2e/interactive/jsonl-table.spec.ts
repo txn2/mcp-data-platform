@@ -25,9 +25,9 @@ test.describe("A JSON-lines asset", () => {
     const heads = page.getByRole("columnheader");
     await expect(heads).toHaveText(["Row", "store", "region", "revenue", "orders", "manager"]);
 
-    await page.getByLabel("Find in all rows").fill("north");
+    await page.getByLabel("Search all rows").fill("north");
     await expect(page.getByRole("button", { name: /^Open row/ })).toHaveCount(1);
-    await page.getByLabel("Find in all rows").fill("");
+    await page.getByLabel("Search all rows").fill("");
 
     await page.getByRole("columnheader", { name: /revenue/ }).getByRole("button").click();
     await expect(firstRow(page)).toContainText("STR-042");

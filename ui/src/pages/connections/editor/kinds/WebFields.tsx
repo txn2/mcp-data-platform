@@ -21,27 +21,27 @@ const HOUR = 3600;
 const KB = 1024;
 const MB = KB ** 2;
 
-const Connect = () => <LengthOf k="connect_timeout" label="Longest wait for a connection" units={["s", "m"]} min={1} max={HOUR} example="10 seconds" help="If empty, 10 seconds." />;
-const Call = ({ label = "Longest call" }: { label?: string }) => <LengthOf k="call_timeout" label={label} units={["s", "m"]} min={1} max={HOUR} example="60 seconds" help="If empty, 60 seconds." />;
-const Answer = () => <SizeOf k="max_response_bytes" label="Largest answer" units={["KB", "MB", "GB"]} min={KB} max={2 * KB ** 3} example="10 MB" help="If empty, 10 MB. A larger answer is refused, not cut." />;
-const AtOnce = () => <NumberOf k="max_concurrent_calls" label="Calls at the same time" min={1} max={32} help="From 1 to 32. If empty, no limit. It counts for all servers of the portal together. A call above it waits, and the wait is part of its longest time." />;
+const Connect = () => <LengthOf k="connect_timeout" label="Connection timeout" units={["s", "m"]} min={1} max={HOUR} example="10 seconds" help="Default: 10 seconds." />;
+const Call = ({ label = "Call timeout" }: { label?: string }) => <LengthOf k="call_timeout" label={label} units={["s", "m"]} min={1} max={HOUR} example="60 seconds" help="Default: 60 seconds." />;
+const Answer = () => <SizeOf k="max_response_bytes" label="Maximum response size" units={["KB", "MB", "GB"]} min={KB} max={2 * KB ** 3} example="10 MB" help="Default: 10 MB. Larger responses are rejected." />;
+const AtOnce = () => <NumberOf k="max_concurrent_calls" label="Maximum concurrent calls" min={1} max={32} help="1 to 32, for all servers of the portal together. Leave empty for no limit. Additional calls wait, and the waiting time counts toward the call timeout." />;
 
 /** The sign-in belongs to the address. After a change, somebody has to sign in again. */
 function SignInAgain() {
   const { connection, way, moved } = useEditor();
   const signedIn = connection?.sign_in && connection.sign_in.state !== "never";
   if (way !== "person" || !moved || !signedIn) return null;
-  return <Note tone="warn" title="Someone has to sign in again after you save.">The sign-in belongs to the old address.</Note>;
+  return <Note tone="warn" title="Someone must sign in again after you save.">The current sign-in is for the old URL.</Note>;
 }
 
 /** The tools of another server (#3475). */
 export function McpFields() {
   return (
     <Group>
-      <TextOf k="endpoint" label="Address" required max={300} missing="Type the address of the server, such as https://tools.example.com/mcp." help="The page of the server for developers calls it the server URL or the MCP endpoint." check={wrongAddress} />
+      <TextOf k="endpoint" label="URL" required max={300} missing="Enter the URL of the server, such as https://tools.example.com/mcp." help="Also called server URL or MCP endpoint." check={wrongAddress} />
       <SignInAgain />
       <AuthFields />
-      <FormFold label="Time limits"><Connect /><Call label="Longest call of a tool" /></FormFold>
+      <FormFold label="Timeouts"><Connect /><Call label="Call timeout" /></FormFold>
     </Group>
   );
 }
@@ -50,20 +50,20 @@ function SchemaFields() {
   const { config, set } = useEditor();
   const [from, setFrom] = useState(textOf(config, "catalog_id") ? "catalog" : "api");
   return (
-    <Group title="The schema">
+    <Group title="Schema">
       <RadioField
-        label="It comes from" value={from} onChange={(v) => { setFrom(v); if (v === "api") set({ catalog_id: undefined }); }}
+        label="Source" value={from} onChange={(v) => { setFrom(v); if (v === "api") set({ catalog_id: undefined }); }}
         options={[
-          { value: "api", label: "The API itself", help: "The portal asks it for its schema." },
-          { value: "catalog", label: "An API catalog", help: "For an API that does not give its schema, or one schema for several connections." },
+          { value: "api", label: "API", help: "The portal loads the schema from the API (introspection)." },
+          { value: "catalog", label: "API catalog", help: "For APIs that do not publish their schema, or to share one schema between connections." },
         ]}
       />
       {from === "catalog" && <CatalogField label="Catalog" required />}
       <RadioField
-        label="When a query does not fit the schema" value={textOf(config, "schema_validation") === "warn" ? "warn" : "strict"} onChange={(v) => set({ schema_validation: v === "warn" ? v : undefined })}
+        label="Schema validation" value={textOf(config, "schema_validation") === "warn" ? "warn" : "strict"} onChange={(v) => set({ schema_validation: v === "warn" ? v : undefined })}
         options={[
-          { value: "strict", label: "Refuse it", help: "It is not sent, and the answer says what does not fit." },
-          { value: "warn", label: "Send it, and say what does not fit", help: "For an API that has changed since its schema was read." },
+          { value: "strict", label: "Reject the query", help: "The query is not sent. The error message explains the difference." },
+          { value: "warn", label: "Send the query with a warning", help: "Use this if the API may have changed since the schema was loaded." },
         ]}
       />
     </Group>
@@ -75,17 +75,17 @@ export function GraphqlFields() {
   return (
     <>
       <Group>
-        <TextOf k="endpoint_url" label="Address" required max={300} help="The address that queries are sent to." check={wrongAddress} />
+        <TextOf k="endpoint_url" label="URL" required max={300} help="The URL that queries are sent to." check={wrongAddress} />
         <SignInAgain />
         <AuthFields />
       </Group>
       <HeaderFields />
       <SchemaFields />
-      <Group title="What is allowed">
-        <YesOf k="read_only" label="Only reading" help="Queries that change something (mutations) are refused, for everybody." />
+      <Group title="Permissions">
+        <YesOf k="read_only" label="Read-only" help="Queries that change data (mutations) are rejected for everyone." />
         <FormFold label="Limits">
-          <NumberOf k="max_query_depth" label="Most levels in a query" min={1} max={1000} help="If empty, 15. A query that goes deeper is refused." />
-          <NumberOf k="namespace_depth" label="Most parts in the name of an operation" min={1} max={10} help="If empty, 3. It matters only when a schema sorts its operations into groups, such as store.order.create." />
+          <NumberOf k="max_query_depth" label="Maximum query depth" min={1} max={1000} help="Default: 15. Deeper queries are rejected." />
+          <NumberOf k="namespace_depth" label="Maximum namespace depth" min={1} max={10} help="Default: 3. Applies to schemas that group their operations, such as store.order.create." />
           <Connect /><Call /><Answer /><AtOnce />
         </FormFold>
       </Group>
@@ -107,9 +107,9 @@ function OtherHosts() {
   };
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-      <span className="font-semibold">Other hosts of the same company</span>
-      <p className="text-xs text-muted-foreground">Only if some operations are at another host. The key or sign-in below is sent there too. Up to {MOST_HOSTS}.</p>
-      <Rows label="Other hosts of the same company" one="host" columns={columns} rows={rows} onChange={change} max={MOST_HOSTS} />
+      <span className="font-semibold">Additional hosts</span>
+      <p className="text-xs text-muted-foreground">Required only if some operations use another host of the same provider. The credentials below are also sent there. Up to {MOST_HOSTS}.</p>
+      <Rows label="Additional hosts" one="host" columns={columns} rows={rows} onChange={change} max={MOST_HOSTS} />
     </div>
   );
 }
@@ -123,14 +123,14 @@ function OldDescription() {
   if (!(OLD in config)) return null;
   const catalog = textOf(config, "catalog_id");
   const text = config[OLD];
-  const turn = () => make.mutate(undefined, { onSuccess: ({ id }) => { set({ catalog_id: id, [OLD]: undefined }); toast({ text: "A catalog is made from it, and chosen here." }); } });
+  const turn = () => make.mutate(undefined, { onSuccess: ({ id }) => { set({ catalog_id: id, [OLD]: undefined }); toast({ text: "A catalog was created from the description and selected here." }); } });
   return (
-    <Note tone="warn" title="This connection has an old description of the API in its settings.">
-      It is not read any more. {catalog ? "The catalog below is used." : "Assistants cannot look up the operations until there is a catalog."}
-      {make.error && <p role="alert" className="text-destructive">No catalog was made: {make.error.message}</p>}
+    <Note tone="warn" title="This connection contains an old API description.">
+      It is no longer used. {catalog ? "The catalog below is used instead." : "Assistants cannot find the operations until a catalog is selected."}
+      {make.error && <p role="alert" className="text-destructive">The catalog could not be created: {make.error.message}</p>}
       <div className="mt-1.5 flex flex-wrap gap-2">
-        {!catalog && connection && <Button type="button" variant="outline" busy={make.isPending && "Making a catalog…"} onClick={turn}>Turn it into a catalog</Button>}
-        <Button type="button" variant="outline" onClick={() => { set({ [OLD]: undefined }); toast({ text: "The old description is removed. It is gone after you save.", undo: () => set({ [OLD]: text }) }); }}>Remove it</Button>
+        {!catalog && connection && <Button type="button" variant="outline" busy={make.isPending && "Creating catalog…"} onClick={turn}>Convert to catalog</Button>}
+        <Button type="button" variant="outline" onClick={() => { set({ [OLD]: undefined }); toast({ text: "The old description was removed. It is deleted when you save.", undo: () => set({ [OLD]: text }) }); }}>Remove</Button>
       </div>
     </Note>
   );
@@ -139,13 +139,13 @@ function OldDescription() {
 function Description() {
   const { config, set } = useEditor();
   return (
-    <Group title="What the API can do">
+    <Group title="API description">
       <OldDescription />
-      <CatalogField label="API catalog" help="It describes the operations. Without one, assistants cannot look them up: someone has to tell them the method and the path." />
+      <CatalogField label="API catalog" help="Describes the operations of the API. Without a catalog, assistants cannot find the operations and need the method and path from you." />
       {textOf(config, "catalog_id") && (
         <CheckField
-          label="Add the pages and automations of this company" value={config.trust_level === "trusted"} onChange={(on) => set({ trust_level: on ? "trusted" : undefined })}
-          help="Some catalogs name knowledge pages and automations of the company behind the API. They are added for people who can use this connection."
+          label="Add knowledge pages and automations of the provider" value={config.trust_level === "trusted"} onChange={(on) => set({ trust_level: on ? "trusted" : undefined })}
+          help="Some catalogs include knowledge pages and automations of the API provider. They become available to everyone who can use this connection."
         />
       )}
     </Group>
@@ -156,10 +156,10 @@ function Recorded() {
   const { start, config } = useEditor();
   const [kept, was] = [config.keep_call_arguments !== false, start.keep_call_arguments !== false];
   return (
-    <Group title="What is recorded">
-      <YesOf k="keep_call_arguments" usual label="Keep what is sent" help="The records of calls keep the path, query, headers and text that were sent. Turn it off when personal data is sent here." />
-      {!kept && was && <Note tone="warn">After you save, nobody can look up what was sent in new calls. Older records stay as they are. An automation that prints, saves or returns a value still stores it.</Note>}
-      {!kept && !was && <p className="text-xs text-muted-foreground">Records keep who called, when, the operation, the result and the sizes.</p>}
+    <Group title="Logging">
+      <YesOf k="keep_call_arguments" usual label="Log request data" help="The call log then contains the path, query, headers and body of each request. Turn this off if requests contain personal data." />
+      {!kept && was && <Note tone="warn">The request data of new calls is no longer logged. Existing entries are not changed. Automations that print, save or return a value still store it.</Note>}
+      {!kept && !was && <p className="text-xs text-muted-foreground">The log still contains the person, time, operation, result and sizes.</p>}
     </Group>
   );
 }
@@ -169,7 +169,7 @@ export function ApiFields() {
   return (
     <>
       <Group>
-        <TextOf k="base_url" label="Address" required max={300} help="The part that every operation starts with." check={wrongAddress} />
+        <TextOf k="base_url" label="URL" required max={300} help="The base URL of all operations." check={wrongAddress} />
         <OtherHosts />
         <SignInAgain />
         <AuthFields />
@@ -179,7 +179,7 @@ export function ApiFields() {
       <Recorded />
       <Group>
         <FormFold label="Limits">
-          <SizeOf k="max_file_mb" per={MB} label="Largest file that is sent" units={["MB", "GB"]} min={MB} max={2048 * MB} example="100 MB" help="Whole MB. If empty, 100 MB. At most 2,048 MB." also={(n) => (n % MB ? "Enter whole MB, such as 2." : "")} />
+          <SizeOf k="max_file_mb" per={MB} label="Maximum upload size" units={["MB", "GB"]} min={MB} max={2048 * MB} example="100 MB" help="Whole number in MB. Default: 100 MB. Maximum: 2,048 MB." also={(n) => (n % MB ? "Enter a whole number, such as 2." : "")} />
           <Connect /><Call /><Answer /><AtOnce />
         </FormFold>
       </Group>

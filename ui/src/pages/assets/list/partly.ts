@@ -64,7 +64,7 @@ export function useChangeMany<T extends Named, C>(items: T[], { nouns, send, aft
         const on = items.filter((a) => applied.includes(a.id));
         const n = skipped.length;
         if (on.length === 0 && items.length === 1) {
-          setFailure(`Nothing was ${did}: ${skipped[0]?.reason ?? `the ${one} is not there any more`}.`);
+          setFailure(`Nothing was ${did}: ${skipped[0]?.reason ?? `the ${one} no longer exists`}.`);
           return;
         }
         if (on.length) toastWithUndo(done(nameOrCount(on, one, many)), undo, after);

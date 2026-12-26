@@ -24,12 +24,12 @@ export function PictureCard({ subject, again }: Props) {
   useEffect(() => setBroken(false), [shown]);
   if (!isThumbnailSupported(subject.contentType)) return null;
   const start = () => again.mutate(subject.target.id, { onSuccess: ask });
-  const act = subject.skippedLimit === undefined && <CardAct onClick={start}>{subject.failure ? "Try again" : "Create a new picture"}</CardAct>;
+  const act = subject.skippedLimit === undefined && <CardAct onClick={start}>{subject.failure ? "Try again" : "Create new preview"}</CardAct>;
   const busy = subject.behind || again.isPending;
   return (
-    <FactCard title="Picture in lists" action={!busy && act}>
+    <FactCard title="Preview image" action={!busy && act}>
       {busy ? <p role="status" className="text-muted-foreground"><Making /></p> : <Made subject={subject} src={broken ? undefined : shown} onBroken={() => setBroken(true)} />}
-      {again.isError && <Note tone="error">A new picture was not asked for. The connection dropped. Try again.</Note>}
+      {again.isError && <Note tone="error">The preview could not be requested, because the connection was lost. Try again.</Note>}
     </FactCard>
   );
 }
@@ -44,12 +44,12 @@ function Made({ subject, src, onBroken }: { subject: ThumbnailSubject; src?: str
   );
 }
 
-const Tile = ({ src, onBroken }: { src: string; onBroken: () => void }) => <TileImg src={src} alt="How it looks in lists" className="aspect-4/3 w-full max-w-60 rounded-md border bg-muted object-cover object-top" loading="eager" onError={onBroken} onLoadFailed={onBroken} />;
-const Making = () => <span className="flex items-center gap-1.5"><LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />Creating the picture…</span>;
+const Tile = ({ src, onBroken }: { src: string; onBroken: () => void }) => <TileImg src={src} alt="Preview image" className="aspect-4/3 w-full max-w-60 rounded-md border bg-muted object-cover object-top" loading="eager" onError={onBroken} onLoadFailed={onBroken} />;
+const Making = () => <span className="flex items-center gap-1.5"><LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />Creating preview…</span>;
 
 function words({ failure, skippedLimit, sizeBytes, failedPart }: ThumbnailSubject, picture: boolean): string {
-  if (skippedLimit !== undefined) return `Pictures are created for files up to ${formatBytes(skippedLimit)}. This one is ${formatBytes(sizeBytes)}.`;
-  if (failure && picture) return failedPart === "dark" ? "The picture for the dark theme could not be created." : "This picture is of an earlier version. A new one could not be created.";
-  if (failure) return "The picture could not be created. Lists show an icon.";
-  return picture ? "" : "No picture yet. Lists show an icon.";
+  if (skippedLimit !== undefined) return `Previews are created for files up to ${formatBytes(skippedLimit)}. This one is ${formatBytes(sizeBytes)}.`;
+  if (failure && picture) return failedPart === "dark" ? "The preview for the dark theme could not be created." : "This preview shows an earlier version. A new one could not be created.";
+  if (failure) return "The preview could not be created. An icon is shown instead.";
+  return picture ? "" : "No preview yet. An icon is shown instead.";
 }

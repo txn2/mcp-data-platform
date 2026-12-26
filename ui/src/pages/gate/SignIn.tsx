@@ -11,15 +11,15 @@ import { whyNoAnswer, whyNotSignedIn, type SignInFault } from "@/lib/signInWords
 
 /** While the portal looks whether the browser is signed in already. */
 export function Checking() {
-  return <Waiting title="One moment" says="Looking whether you are signed in…" />;
+  return <Waiting title="Signing in" says="Checking your sign-in…" />;
 }
 
 /** On the way to the organization's sign-in, which opens by itself. */
 export function Leaving({ onGo }: { onGo: () => void }) {
   return (
-    <Waiting title="Going to your organization’s sign-in" says="It opens by itself.">
+    <Waiting title="Redirecting to your organization’s sign-in page" says="This takes a moment.">
       <p className="text-sm text-muted-foreground">
-        Nothing happens? <Button type="button" variant="link" className="px-1" onClick={onGo}>Open it</Button>
+        Not redirected? <Button type="button" variant="link" className="px-1" onClick={onGo}>Open the sign-in page</Button>
       </p>
     </Waiting>
   );
@@ -45,7 +45,7 @@ export function NoAnswer({ problem, name, help, onRetry }: {
       <GateTitle says={title}>{title}</GateTitle>
       {text.map((t) => <p key={t}>{t}</p>)}
       <Buttons><Button type="button" size="lg" busy={state === "busy" && "Trying…"} onClick={() => void retry()}>Try again</Button></Buttons>
-      <p role="status" className="text-sm text-soft-foreground empty:hidden">{state === "still" && "Still not. Try again in a few minutes."}</p>
+      <p role="status" className="text-sm text-soft-foreground empty:hidden">{state === "still" && "Still unavailable. Try again in a few minutes."}</p>
     </Card>
   );
 }
@@ -65,7 +65,7 @@ function KeyBehindALine({ open, onUse }: { open: boolean; onUse: (key: string) =
   return (
     <details ref={at} open={open} onToggle={toCursor} className="group">
       <summary className="inline-flex min-h-control cursor-pointer list-none items-center gap-1 rounded-sm text-link outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />I have an access key
+        <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />Sign in with an access key
       </summary>
       <div className="pt-2"><KeyForm main={false} onUse={onUse} /></div>
     </details>
@@ -91,8 +91,8 @@ export interface SignInProps {
 
 function WhyHere({ fault, signedOut, help }: Pick<SignInProps, "fault" | "signedOut" | "help">): ReactNode {
   const [at] = useState(() => new Date());
-  if (fault) return <div role="alert"><Note tone="warn" className="text-sm"><b>You were not signed in.</b> {whyNotSignedIn(fault, help, at)}</Note></div>;
-  return signedOut ? <div role="alert"><Note className="text-sm">You were signed out. A sign-in ends after some hours.</Note></div> : null;
+  if (fault) return <div role="alert"><Note tone="warn" className="text-sm"><b>Sign-in failed.</b> {whyNotSignedIn(fault, help, at)}</Note></div>;
+  return signedOut ? <div role="alert"><Note className="text-sm">Your session has expired. Sign in again.</Note></div> : null;
 }
 
 /** Everyone's way in. Most press one button; a few have a key. */

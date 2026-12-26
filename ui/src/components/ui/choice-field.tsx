@@ -56,7 +56,7 @@ export function ChecksField<V extends string>({ value, onChange, options, ...fie
   onChange: (value: V[]) => void;
   options: Option<V>[];
 }) {
-  const { id, message, control } = useField({ ...field, blank: value.length === 0, missing: "Choose at least one.", check: none });
+  const { id, message, control } = useField({ ...field, blank: value.length === 0, missing: "Select at least one option.", check: none });
   const { id: first, disabled, ...described } = control;
   // Kept in the order the choices are listed, not the order they were ticked.
   const flip = (v: V, on: boolean) => onChange(options.map((o) => o.value).filter((x) => (x === v ? on : value.includes(x))));
@@ -95,7 +95,7 @@ export function RadioField<V extends string>({ value, onChange, options, under, 
   beside?: boolean;
 }) {
   const wrong = value === null || !check ? "" : check(value);
-  const { id, message, control } = useField({ ...field, error: wrong || field.error, blank: value === null, missing: "Choose one.", check: () => wrong });
+  const { id, message, control } = useField({ ...field, error: wrong || field.error, blank: value === null, missing: "Select an option.", check: () => wrong });
   const name = React.useId();
   const at = options.findIndex((o) => o.value === value);
   return (
@@ -190,13 +190,13 @@ export function TilesField<V extends string>({ value, onChange, options, ...fiel
 
 /** One of a fixed list too long to lay out. What the platform holds many of, such
  * as people or connections, is a picker. */
-export function ListField<V extends string>({ value, onChange, options, placeholder = "Choose", ...field }: FieldProps & {
+export function ListField<V extends string>({ value, onChange, options, placeholder = "Select", ...field }: FieldProps & {
   value: V | null;
   onChange: (value: V) => void;
   options: Option<V>[];
   placeholder?: string;
 }) {
-  const { id, message, control } = useField({ ...field, blank: value === null, missing: "Choose one.", check: none });
+  const { id, message, control } = useField({ ...field, blank: value === null, missing: "Select an option.", check: none });
   return (
     <Field {...field} id={id} message={message}>
       <Select value={value ?? ""} onValueChange={(v) => onChange(v as V)} disabled={control.disabled}>

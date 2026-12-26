@@ -28,7 +28,7 @@ function DescribedBy({ connection: c, go }: { connection: OneConnection; go: Go 
 /** What it is for: assistants read it to choose the right connection. */
 function Description({ connection: c }: { connection: OneConnection }) {
   if (c.description) return <CollapsibleMarkdown content={c.description} fadeFrom="from-card" />;
-  return <p className="text-muted-foreground">No description.{c.can_change && " Assistants read it to choose the right connection."}</p>;
+  return <p className="text-muted-foreground">No description.{c.can_change && " Assistants use the description to choose the right connection."}</p>;
 }
 
 function InProjects({ projects = [], go }: { projects?: OneConnection["projects"]; go: Go }) {
@@ -47,7 +47,7 @@ export function AboutConnection({ connection: c, go }: { connection: OneConnecti
           {(c.kind === "api" || c.kind === "graphql") && <DescribedBy connection={c} go={go} />}
           <FactRow label="Projects"><InProjects projects={c.projects} go={go} /></FactRow>
           {c.added_by && c.set_in === "portal" && <FactRow label="Added by"><Person email={c.added_by} /></FactRow>}
-          {c.updated_at && <FactRow label="Changed"><When at={c.updated_at} /></FactRow>}
+          {c.updated_at && <FactRow label="Last changed"><When at={c.updated_at} /></FactRow>}
         </FactRows>
       </div>
     </SectionCard>
@@ -56,8 +56,8 @@ export function AboutConnection({ connection: c, go }: { connection: OneConnecti
 
 /** Says where to change one that cannot be changed here. */
 export function SetElsewhere({ connection: { set_in: where } }: { connection: OneConnection }) {
-  if (where === "file") return <Note title="This connection is set in the configuration file of the server.">Change it there. It cannot be changed or deleted here.</Note>;
-  if (where === "system") return <Note title="This connection belongs to the portal.">It cannot be changed or deleted here.</Note>;
+  if (where === "file") return <Note title="This connection is set in the configuration file of the server.">Edit or delete it there.</Note>;
+  if (where === "system") return <Note title="This is a built-in connection.">It cannot be changed or deleted.</Note>;
   return null;
 }
 
@@ -67,10 +67,10 @@ export function ConnectionActions({ connection: c, testing, onTest, onDelete, go
     <>
       {c.can_change && <Button type="button" variant="outline" onClick={() => go(pageOf(c, "edit"))}><Pencil aria-hidden />Edit</Button>}
       <ActionMenu
-        label="More for this connection"
+        label="More actions"
         groups={[[
-          { id: "test", label: "Test it", icon: Plug, reason: testing ? "It is being tested." : cannot, onSelect: onTest },
-          { id: "name", label: "Copy the name", icon: Copy, onSelect: () => copyText(c.name, "The name") },
+          { id: "test", label: "Test", icon: Plug, reason: testing ? "The connection is being tested." : cannot, onSelect: onTest },
+          { id: "name", label: "Copy name", icon: Copy, onSelect: () => copyText(c.name, "The name") },
           { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(pageOf(c))) },
         ]]}
         destructive={c.can_change ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: onDelete }] : undefined}

@@ -14,7 +14,7 @@ function losing({ chips, message }: Draft): string {
   const written = message.trim() !== "";
   if (chips.length < 2 && !written) return "";
   const one = chips[0]?.kind === "group" ? "persona" : "person";
-  const chosen = chips.length === 0 ? "" : `the ${chips.length === 1 ? one : `${chips.length} people and personas`} you chose`;
+  const chosen = chips.length === 0 ? "" : `the ${chips.length === 1 ? one : `${chips.length} people and personas`} you selected`;
   const all = [chosen, written && "your message"].filter(Boolean).join(" and ");
   return `${all.charAt(0).toUpperCase()}${all.slice(1)} will be lost.`;
 }
@@ -43,7 +43,7 @@ export function useAdding(data: ShareData, personas: SharePersona[], { viewersOn
     setBusy(false);
     const refused = results.filter((r) => r.error);
     const added = sharedWith(results.filter((r) => !r.error).map((r) => r.chip.name));
-    if (added) toast({ text: added + (draft.notify ? ". They were told." : "") });
+    if (added) toast({ text: added + (draft.notify ? ". They were notified." : "") });
     if (refused.length === 0) {
       setDraft(EMPTY_DRAFT);
       onDone();

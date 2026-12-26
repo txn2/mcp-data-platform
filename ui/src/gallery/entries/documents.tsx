@@ -211,6 +211,6 @@ export const documents: GalleryEntry = {
       ),
     },
     { name: "Saving fails", show: () => <Description start={BEFORE} fails /> },
-    { name: "Someone else saved first", show: () => <Clash /> },
+    { name: "This project was changed", show: () => <Clash /> },
   ],
 };

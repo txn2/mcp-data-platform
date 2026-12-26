@@ -238,7 +238,7 @@ func (s *Service) NameFree(ctx context.Context, name, connection string) (reason
 	}
 	_, err = s.deps.Sources.Get(ctx, name)
 	if err == nil {
-		return "Another source has this name.", nil
+		return "A source with this name already exists.", nil
 	}
 	if !errors.Is(err, whsource.ErrNotFound) {
 		return "", fmt.Errorf("reading webhook sources: %w", err)
@@ -256,7 +256,7 @@ func (s *Service) NameFree(ctx context.Context, name, connection string) (reason
 		return "", fmt.Errorf("checking the table name: %w", err)
 	}
 	if holder != nil {
-		return "The table " + holder.QualifiedName() + " exists already, so a source cannot have this name.", nil
+		return "The table " + holder.QualifiedName() + " already exists. Enter another name for the source.", nil
 	}
 	return "", nil
 }

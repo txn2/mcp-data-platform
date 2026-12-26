@@ -239,7 +239,7 @@ func TestWhoDecidesAVersion(t *testing.T) {
 	done, err := s.Decide(ctx, olga, r.ID, DecisionDeny, "wrong file")
 	require.NoError(t, err)
 	assert.Equal(t, []string{r.ID}, runs.settled, "the runs waiting are moved on at once")
-	assert.Equal(t, "olga@example.com declined it. The version was not read. wrong file", Decided(done))
+	assert.Equal(t, "olga@example.com declined it. The version was not used. wrong file", Decided(done))
 	assert.Len(t, told.decided, 1)
 
 	mine, err := s.SubmitFile(ctx, ask("admin@example.com", 7))
@@ -259,8 +259,8 @@ func TestAnExpiredVersionRequest(t *testing.T) {
 	require.NoError(t, err)
 	s.Now = func() time.Time { return at.Add(PlanLife + 1) }
 	_, err = s.Decide(context.Background(), Actor{Email: "dana@example.com"}, r.ID, DecisionApprove, "")
-	require.ErrorContains(t, err, "The version was not read.")
-	assert.Equal(t, "Nobody decided it in 7 days. The version was not read.", Decided(&Request{SubjectKind: SubjectFile, Status: StatusExpired}))
+	require.ErrorContains(t, err, "The version was not used.")
+	assert.Equal(t, "The request expired after 7 days. The version was not used.", Decided(&Request{SubjectKind: SubjectFile, Status: StatusExpired}))
 }
 
 // TestFileStates is where each version stands, with the request for whoever

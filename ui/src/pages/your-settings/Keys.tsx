@@ -26,22 +26,22 @@ const statusOf = (error: unknown) => (error instanceof ApiError ? error.status :
 export function Keys() {
   const keys = useMyAPIKeys();
   const refused = keys.data ? 0 : statusOf(keys.error);
-  if (refused === 403) return <Closed title="You are signed in with an API key.">A key cannot see, make or revoke keys. Sign in to the portal without a key to do that.</Closed>;
-  if (refused === 404) return <Closed>This portal cannot store keys. An administrator can tell you more.</Closed>;
+  if (refused === 403) return <Closed title="You are signed in with an API key">API keys cannot be managed while signed in with a key. Sign in with your account to manage them.</Closed>;
+  if (refused === 404) return <Closed>API keys are not available in this portal. Contact an administrator.</Closed>;
   return <Own query={keys} count={keys.data?.keys.length ?? 0} />;
 }
 
 function Closed({ title, children }: { title?: string; children: string }) {
   return (
     <Part id={PART} title="API keys" query={{ data: true, isPending: false, refetch: () => undefined }} rows={1}>
-      {() => <p>{title && <b>{title}</b>} {children}</p>}
+      {() => <>{title && <p><b>{title}</b></p>}<p>{children}</p></>}
     </Part>
   );
 }
 
 const about = (
   <>
-    For a program that cannot sign in by itself. <b>Whoever has a key that you made can do what you can do here,</b> except for making and revoking keys. Give each program its own key, and do not share keys.
+    API keys let programs use the platform as you. <b>Anyone who has one of your keys has the same access as you,</b> except for managing keys. Use a separate key for each program and keep keys secret.
   </>
 );
 
@@ -51,14 +51,14 @@ function Own({ query, count }: { query: ReturnType<typeof useMyAPIKeys>; count: 
   const [ending, setEnding] = useState<MyAPIKey>();
   const [mine, setMine] = useState<MyAPIKey>();
   const full = count >= MOST;
-  const make = <Button type="button" variant="outline" reason={full ? `You have ${MOST} keys, the most that one person can have.` : undefined} onClick={() => setMaking(true)}><Plus aria-hidden />Make a key…</Button>;
+  const make = <Button type="button" variant="outline" reason={full ? `You have reached the limit of ${MOST} keys.` : undefined} onClick={() => setMaking(true)}><Plus aria-hidden />New API key…</Button>;
   return (
     <>
       <Part id={PART} title={<>API keys{count > 0 && <span className="ml-1.5 text-sm font-normal text-muted-foreground">{sayNumber(count)}</span>}</>} about={about} action={query.data && make} query={query} rows={3}>
         {({ keys }) => (
           <>
-            {full && <p className="text-muted-foreground">You have {MOST} keys, the most that one person can have. Revoke one to make another.</p>}
-            {keys.length > 0 ? <List keys={keys} onEnd={setEnding} onConfirm={setMine} /> : <p className="text-muted-foreground">You have no keys.</p>}
+            {full && <p className="text-muted-foreground">You have {MOST} keys, which is the limit. Revoke a key to create another.</p>}
+            {keys.length > 0 ? <List keys={keys} onEnd={setEnding} onConfirm={setMine} /> : <p className="text-muted-foreground">No API keys yet. Create one for a program that needs access.</p>}
           </>
         )}
       </Part>
@@ -90,7 +90,7 @@ function List({ keys: given, ...asks }: Asks & { keys: MyAPIKey[] }) {
 }
 
 function madeText({ made_by_admin, made_at }: MyAPIKey) {
-  const how = made_by_admin ? "Made for you by an administrator" : "Made";
+  const how = made_by_admin ? "Created for you by an administrator" : "Created";
   if (made_at) return `${how} on ${sayDate(new Date(made_at))}.`;
   return made_by_admin ? `${how}.` : "";
 }
@@ -101,9 +101,9 @@ function usedText({ last_used_at, use_known_since }: MyAPIKey) {
 }
 
 function End({ of }: { of: MyAPIKey }) {
-  if (!of.expires_at) return <>No end</>;
+  if (!of.expires_at) return <>No expiration</>;
   const day = sayDate(new Date(of.expires_at));
-  return of.expired ? <Status tone="bad" word={`Ended on ${day}`} /> : <>Until {day}</>;
+  return of.expired ? <Status tone="bad" word={`Expired on ${day}`} /> : <>Until {day}</>;
 }
 
 /** What takes a key away is called. One that never worked is not revoked. */
@@ -123,12 +123,12 @@ function KeyLine({ of, onEnd, onConfirm }: Asks & { of: MyAPIKey }) {
         <span>{madeText(of)} {usedText(of)} <End of={of} /></span>
         {of.own_roles && <Roles roles={of.roles} />}
         {waits && (
-          <Note tone="warn" className="mt-1.5 text-sm text-foreground" title="This key does not work until you confirm it.">
-            It was made while your address was not verified. Confirm it only if you made it, and delete it otherwise.
+          <Note tone="warn" className="mt-1.5 text-sm text-foreground" title="Confirm this key to activate it.">
+            It was created before your address was verified. Confirm it only if you created it. Otherwise, delete it.
             <div className="mt-2"><Button type="button" variant="outline" aria-label={`Confirm ${of.name}`} onClick={() => onConfirm(of)}>Confirm…</Button></div>
           </Note>
         )}
-        {inFile && <span>Set in the configuration file. Only someone who installs this platform can change it.</span>}
+        {inFile && <span>Set in the configuration file. It cannot be changed here.</span>}
       </div>
       {!inFile && <Button type="button" variant="link" className="shrink-0 px-1" aria-label={`${act} ${of.name}`} onClick={() => onEnd(of)}>{act}…</Button>}
     </li>
@@ -139,7 +139,7 @@ function Roles({ roles }: { roles: string[] }) {
   const [all, setAll] = useState(false);
   return (
     <span>
-      The administrator chose what it can do. {roles.length === 1 ? "Role" : "Roles"}: {(all ? roles : roles.slice(0, FIRST_ROLES)).join(", ") || "none"}
+      Permissions were set by an administrator. {roles.length === 1 ? "Role" : "Roles"}: {(all ? roles : roles.slice(0, FIRST_ROLES)).join(", ") || "none"}
       {roles.length > FIRST_ROLES && <Button type="button" variant="link" size="xs" className="ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sayNumber(roles.length)}`}</Button>}
     </span>
   );
@@ -148,24 +148,24 @@ function Roles({ roles }: { roles: string[] }) {
 function NewKey({ made, onClose }: { made: MyAPIKeyCreated; onClose: () => void }) {
   return (
     <OnceSheet
-      title="Your new key"
+      title="Your new API key"
       about={`“${made.name}”`}
       what="the key"
       values={[{ label: "Key", value: made.key }]}
-      warning="It cannot be shown again. You would have to make a new one."
+      warning="Copy the key now. It will not be shown again."
       onClose={onClose}
     >
-      <p>Paste it into the program that needs it.</p>
-      <p className="text-muted-foreground">{made.expires_at ? `It works until ${sayDate(new Date(made.expires_at))}.` : "It works until you revoke it."}</p>
+      <p>Paste it into the program that will use it.</p>
+      <p className="text-muted-foreground">{made.expires_at ? `Valid until ${sayDate(new Date(made.expires_at))}.` : "Valid until you revoke it."}</p>
     </OnceSheet>
   );
 }
 
 function effectOf(k: MyAPIKey) {
-  if (k.expired) return "It does not work any more. It only goes away from this list.";
-  if (k.unconfirmed) return "It does not work now, so nothing stops working. This cannot be undone.";
+  if (k.expired) return "This key no longer works. It is removed from this list.";
+  if (k.unconfirmed) return "This key is not active, so no program is affected. This cannot be undone.";
   const used = k.last_used_at ? `It was last used ${sayWhen(new Date(k.last_used_at))}.` : usedText(k).replace(/^Never/, "It was never").replace(/^Not/, "It was not");
-  return `The program that uses it stops working at once. ${used} This cannot be undone.`;
+  return `Programs that use this key lose access immediately. ${used} This cannot be undone.`;
 }
 
 const DONE = { Remove: "removed", Delete: "deleted", Revoke: "revoked" };
@@ -176,20 +176,20 @@ function ConfirmKey({ of, onClose }: { of: MyAPIKey; onClose: () => void }) {
   const run = () => confirm.mutateAsync(of.name).then(
     () => {
       onClose();
-      toast({ text: `The key ${name} works now` });
+      toast({ text: `The key ${name} is active` });
       // The button it was asked from is gone.
       requestAnimationFrame(() => goToPart(PART));
     },
-    (e: Error) => { throw new Error(`The key was not confirmed: ${e.message}`); },
+    (e: Error) => { throw new Error(`The key could not be confirmed: ${e.message}`); },
   );
   return (
     <ConfirmDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
-      title={`Did you make the key ${name}?`}
+      title={`Confirm the key ${name}?`}
       name={of.name}
-      description="Whoever has the key can then do what you can do here. If you did not make it, close this and delete it."
-      confirmLabel="I made it, confirm it"
+      description="Anyone who has this key will have the same access as you. If you did not create it, cancel and delete it."
+      confirmLabel="Confirm key"
       busyLabel="Saving…"
       onConfirm={run}
     />
@@ -212,7 +212,7 @@ function EndKey({ of, onClose }: { of: MyAPIKey; onClose: () => void }) {
       title={`${act} ${hasOwnBox(of.name) ? "this key" : `the key ${nameInTitle(of.name, "key")}`}?`}
       name={of.name}
       description={effectOf(of)}
-      confirmLabel={act === "Revoke" ? "Revoke the key" : act}
+      confirmLabel={act === "Revoke" ? "Revoke key" : act}
       destructive
       onConfirm={end}
     />

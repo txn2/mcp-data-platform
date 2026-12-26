@@ -188,7 +188,7 @@ func libraryInView(files []*Resource, scope, scopeID string) ScopeFilter {
 // tooManyFiles refuses a selection of more files, picked one by one, than a
 // zip holds.
 func tooManyFiles(n int) string {
-	return fmt.Sprintf("A download holds up to 1,000 files picked one by one. This selection has %d. Select fewer, or download their folder.", n)
+	return fmt.Sprintf("You can download up to 1,000 selected files at once. You selected %d. Select fewer files or download the folder.", n)
 }
 
 // folderFiles is every file beneath a folder of the library in view the

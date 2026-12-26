@@ -65,7 +65,7 @@ function FilterSheet({ onClose, ...props }: AttributeFilterProps & { onClose: ()
       footer={
         <>
           {on.length > 0 && <Button type="button" variant="outline" onClick={clear}>Clear all</Button>}
-          <Button type="button" onClick={onClose}>{total === 0 ? "Nothing matches" : `Show ${sayTotal(total, nouns)}`}</Button>
+          <Button type="button" onClick={onClose}>{total === 0 ? "No matches" : `Show ${sayTotal(total, nouns)}`}</Button>
         </>
       }
     >
@@ -93,12 +93,12 @@ function Names({ attributes, filters, nouns, full, onChoose }: AttributeFilterPr
   const found = attributes.filter((a) => `${a.label} ${a.group}`.toLowerCase().includes(asked));
   const groups = [...new Set(found.map((a) => a.group))];
   const says = (a: ListedAttribute, off: boolean) => {
-    if (a.held === 0) return `No ${nouns[0]} has it yet`;
-    return off ? "Ten are on already. Remove one first" : `${plural(a.held, nouns[0], nouns[1])} ${a.held === 1 ? "has" : "have"} it`;
+    if (a.held === 0) return `Not used by any ${nouns[0]}`;
+    return off ? "The limit is ten filters. Remove one first" : `${plural(a.held, nouns[0], nouns[1])} ${a.held === 1 ? "has" : "have"} this attribute`;
   };
   return (
     <>
-      <SearchInput type="search" aria-label="Find an attribute" placeholder="Find an attribute" value={find} onChange={(e) => setFind(e.target.value)} />
+      <SearchInput type="search" aria-label="Search attributes" placeholder="Search attributes" value={find} onChange={(e) => setFind(e.target.value)} />
       {groups.map((g) => (
         <section key={g}>
           <h3 className="font-semibold">{g}</h3>
@@ -113,7 +113,7 @@ function Names({ attributes, filters, nouns, full, onChoose }: AttributeFilterPr
                       <b className="wrap-anywhere">{a.label}</b>
                       <span className="font-normal text-muted-foreground">{says(a, off)}</span>
                     </span>
-                    {on && <span className="inline-flex items-center gap-1 text-xs"><Check aria-hidden className="size-3.5" />On</span>}
+                    {on && <span className="inline-flex items-center gap-1 text-xs"><Check aria-hidden className="size-3.5" />Active</span>}
                     <ChevronRight aria-hidden />
                   </Button>
                 </li>
@@ -122,7 +122,7 @@ function Names({ attributes, filters, nouns, full, onChoose }: AttributeFilterPr
           </ul>
         </section>
       ))}
-      {groups.length === 0 && <Say title={`No attribute is called “${find.trim().slice(0, 40)}”`} small />}
+      {groups.length === 0 && <Say title={`No attributes match “${find.trim().slice(0, 40)}”`} small />}
     </>
   );
 }
@@ -133,7 +133,7 @@ function Values({ attribute: a, filters, choices, nouns, onChange }: AttributeFi
   const none = all.find((o) => o.value === "");
   const values = all.filter((o) => o.value !== "").map((o) => ({ ...o, label: sayChosen(a, o.value, all) }));
   if (a.range) return <Between attribute={a} chosen={chosen} none={none} onChange={onChange} />;
-  if (values.length === 0 && !none) return <p className="text-muted-foreground">None of the {nouns[1]} shown has one.</p>;
+  if (values.length === 0 && !none) return <p className="text-muted-foreground">None of the {nouns[1]} shown has attributes.</p>;
   return <FilterChoices filter={{ id: a.name, label: a.label, options: [...values, ...(none ? [{ ...none, label: NOT_FILLED_IN }] : [])] }} chosen={chosen} onChange={onChange} />;
 }
 
@@ -167,7 +167,7 @@ function Between({ attribute: a, chosen, none, onChange }: { attribute: ListedAt
           </Select>
         </div>
       )}
-      <p role="status" className="text-muted-foreground empty:hidden">{isTurned(a, ends) ? `The first is ${isDay ? "later" : "larger"} than the second. They are read the other way round.` : ""}</p>
+      <p role="status" className="text-muted-foreground empty:hidden">{isTurned(a, ends) ? `The first is ${isDay ? "later" : "larger"} than the second. The two values will be swapped.` : ""}</p>
       <p className="text-muted-foreground">Leave one of them empty for {isDay ? "“before” or “after”" : "“at most” or “at least”"}.</p>
       {none && <FilterChoices filter={{ id: a.name, label: a.label, options: [{ ...none, label: NOT_FILLED_IN }] }} chosen={blank ? [""] : []} onChange={(v) => tell(ends, v.length > 0)} />}
     </div>

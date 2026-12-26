@@ -44,11 +44,11 @@ func TestIssue3536_APersonLendsTheirAccountKnowingly(t *testing.T) {
 	in := signedIn2878(t, host, emailDana2878)
 	cookies, page := confirmPage3006(t, host, in.session)
 	oneCard(t, "the question", page.body)
-	says3532(t, "the question", page.body, "Use this account for pictures of pages?", emailDana2878, emailPerson3006)
+	says3532(t, "the question", page.body, "Use this account for screenshots?", emailDana2878, emailPerson3006)
 	if r := press3006(t, host, cookies, "cross-site", account3006(t, page)); r.status < http.StatusBadRequest {
 		t.Errorf("a press from another site: %d", r.status)
 	}
 	done := press3006(t, host, cookies, "same-origin", account3006(t, page))
 	oneCard(t, "the answer", done.body)
-	says3532(t, "the answer", done.body, "Pictures use this account now")
+	says3532(t, "the answer", done.body, "Screenshots now use this account")
 }

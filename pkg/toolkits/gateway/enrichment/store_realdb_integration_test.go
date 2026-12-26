@@ -70,6 +70,6 @@ func TestRefusedRulesAreTurnedOff_RealDB(t *testing.T) {
 	off, err := store.Get(ctx, changes.ID)
 	require.NoError(t, err)
 	assert.False(t, off.Enabled)
-	assert.Contains(t, off.OffReason, "only one query that reads")
+	assert.Contains(t, off.OffReason, "only a single read-only statement")
 	assert.Equal(t, "Rule of crm__list", off.Name)
 }

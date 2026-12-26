@@ -37,7 +37,7 @@ function answerOf(a: TryAnswer): string {
   }
 }
 
-const answerProblem = (text: string): string => (/^\s*[[{]/.test(text) ? objectProblem(text, "the answer").replace(/^Write.*/, "") : "This is plain text. A rule can only add to an answer that is JSON, so it does nothing with this one.");
+const answerProblem = (text: string): string => (/^\s*[[{]/.test(text) ? objectProblem(text, "the response").replace(/^Write.*/, "") : "This response is plain text. Rules can add data only to JSON responses.");
 
 /** The arguments of a call that somebody made. */
 function RecentCalls({ connection, tool, onTake }: { connection: string; tool: string; onTake: (args: string, from: string) => void }) {
@@ -55,14 +55,14 @@ function RecentCalls({ connection, tool, onTake }: { connection: string; tool: s
       const { connection: _connection, ...args } = (await readCall(call.id)) ?? {};
       onTake(JSON.stringify(args, null, 2), `${nameOf(call.person)}, ${sayWhen(new Date(call.at))}`);
     } catch (e) {
-      setFailed(`This call could not be read: ${(e as Error).message}`);
+      setFailed(`This call could not be loaded: ${(e as Error).message}`);
     }
   };
   return (
     <>
       <PickOneField
-        label="Start from a call that was made"
-        source={{ word: ["call", "calls"], placeholder: "Search the calls of the last 7 days", items: calls.map((c): PickItem => ({ id: c.id, name: c.line || "Without arguments", detail: `${nameOf(c.person)}, ${sayWhen(new Date(c.at))}`, icon: Activity })) }}
+        label="Copy from a recent call"
+        source={{ word: ["call", "calls"], placeholder: "Search calls of the last 7 days", items: calls.map((c): PickItem => ({ id: c.id, name: c.line || "Without arguments", detail: `${nameOf(c.person)}, ${sayWhen(new Date(c.at))}`, icon: Activity })) }}
         value={null}
         onChange={(id) => void take(id)}
       />
@@ -75,7 +75,7 @@ function useGetting({ tool, d, set }: Props) {
   return useMutation({
     mutationFn: async () => {
       const answer = await callTool(tool.name, readArguments(d.args));
-      if (answer.outcome !== "worked") throw new Error(answer.message || "The tool did not work.");
+      if (answer.outcome !== "worked") throw new Error(answer.message || "The tool returned an error.");
       return answerOf(answer);
     },
     onSuccess: (answer) => set({ answer }),
@@ -88,17 +88,17 @@ function GetAnswer(props: Props) {
   const get = useGetting(props);
   const [asking, setAsking] = useState(false);
   const name = bareTool(connection, tool.name);
-  if (tool.effect === "changes" || tool.effect === "adds") return <Note title={`${name} changes something, so the portal does not run it for a sample.`}>Paste an answer.</Note>;
+  if (tool.effect === "changes" || tool.effect === "adds") return <Note title={`${name} changes data, so the portal does not run it to get a sample.`}>Paste a response.</Note>;
   const unsure = tool.effect === "unstated";
   const run = () => { setAsking(false); get.mutate(); };
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button type="button" variant="outline" busy={get.isPending && "Getting it…"} onClick={() => (unsure ? setAsking(true) : run())}>{d.answer.trim() ? "Get it again" : `Get an answer${unsure ? "…" : ""}`}</Button>
-        <span className="text-muted-foreground wrap-anywhere">This runs {name} on {connection}.{unsure && " The server does not say if this tool changes something."}</span>
+        <Button type="button" variant="outline" busy={get.isPending && "Loading…"} onClick={() => (unsure ? setAsking(true) : run())}>{d.answer.trim() ? "Get a new response" : `Get response${unsure ? "…" : ""}`}</Button>
+        <span className="text-muted-foreground wrap-anywhere">This runs {name} on {connection}.{unsure && " This tool does not state whether it changes data."}</span>
       </div>
-      {get.error && <Note tone="error" title={`${connection} gave no answer.`}>It says: “{get.error.message}”. Check the arguments, or paste an answer.</Note>}
-      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Run this tool?" description={<>{name} runs on {connection} with the arguments that you see. <b>The server does not say if this tool changes something.</b> If it does, the change is real.</>} confirmLabel="Run it" destructive={false} onConfirm={run} />
+      {get.error && <Note tone="error" title={`${connection} did not return a response.`}>Error: {get.error.message}. Check the arguments, or paste a response.</Note>}
+      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Run this tool?" description={<>{name} runs on {connection} with these arguments. <b>This tool does not state whether it changes data.</b> If it does, the real data is changed.</>} confirmLabel="Run" destructive={false} onConfirm={run} />
     </>
   );
 }
@@ -111,15 +111,15 @@ export function SampleFields(props: Props) {
   const changes = tool.effect === "changes" || tool.effect === "adds";
   const shows = paste || changes || missing || d.answer.trim() !== "";
   return (
-    <section aria-label="A sample answer" className="grid gap-3 rounded-md border p-3">
-      <div><h3 className="font-semibold">A sample answer</h3><p className="text-muted-foreground">The fields that you choose below come from it, and the test uses it. It is not saved with the rule.</p></div>
+    <section aria-label="Sample response" className="grid gap-3 rounded-md border p-3">
+      <div><h3 className="font-semibold">Sample response</h3><p className="text-muted-foreground">The sample is used for the field list below and for the test. It is not saved with the rule.</p></div>
       <RecentCalls connection={connection} tool={tool.name} onTake={(args, who) => { set({ args, answer: "" }); setFrom(who); }} />
-      {from && <p role="status" className="text-muted-foreground">The arguments are from the call by {from}.</p>}
+      {from && <p role="status" className="text-muted-foreground">The arguments were copied from the call by {from}.</p>}
       <TextAreaField label="Arguments" code rows={3} max={50_000} value={d.args} onChange={(args) => set({ args })} check={(v) => objectProblem(v, "the arguments")} />
       <GetAnswer {...props} />
       {shows
-        ? <TextAreaField label="Answer" code rows={9} max={200_000} value={d.answer} onChange={(answer) => set({ answer })} check={answerProblem} error={missing && !d.answer.trim() ? (changes ? "Paste a sample answer for the test." : "Get a sample answer for the test, or paste one.") : undefined} />
-        : <div><Button type="button" variant="link" className="px-0" onClick={() => setPaste(true)}>Paste an answer instead</Button></div>}
+        ? <TextAreaField label="Response" code rows={9} max={200_000} value={d.answer} onChange={(answer) => set({ answer })} check={answerProblem} error={missing && !d.answer.trim() ? (changes ? "Paste a sample response for the test." : "Get a sample response for the test, or paste one.") : undefined} />
+        : <div><Button type="button" variant="link" className="px-0" onClick={() => setPaste(true)}>Paste a response instead</Button></div>}
     </section>
   );
 }

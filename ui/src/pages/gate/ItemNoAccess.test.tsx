@@ -37,25 +37,25 @@ afterEach(() => {
   useAuthStore.setState({ user: null, authMethod: null });
 });
 
-const write = async (text: string) => fireEvent.change(await screen.findByLabelText(/Why do you need access/), { target: { value: text } });
-const ask = () => fireEvent.click(screen.getByRole("button", { name: "Ask for access" }));
+const write = async (text: string) => fireEvent.change(await screen.findByLabelText(/Reason/), { target: { value: text } });
+const ask = () => fireEvent.click(screen.getByRole("button", { name: "Request access" }));
 
 describe("NoAccess", () => {
   it("does not say that the owner left when a person from outside is not told who it is", async () => {
     page.body = { ...CLOSED, owner_email: "", last: { ...PENDING, owner_email: "", status: "declined", decided_at: new Date().toISOString() } };
-    expect(await screen.findByText(/It belongs to somebody else\./)).toBeInTheDocument();
-    expect(await screen.findByText(/The owner reads it\./)).toBeInTheDocument();
-    expect(screen.getByText(/It was declined/)).toBeInTheDocument();
+    expect(await screen.findByText(/Owner: unknown\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Shown to the owner\. For example/)).toBeInTheDocument();
+    expect(screen.getByText(/The request was declined/)).toBeInTheDocument();
   });
 
   it("says whose it is, sends what was written, and then what happens next", async () => {
     await write("  For Monday.  ");
-    fireEvent.click(screen.getByRole("radio", { name: "To change it too" }));
-    expect(await screen.findByText(/It belongs to Priya Shah. You are signed in as sam@example.com./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "To edit" }));
+    expect(await screen.findByText(/Owner: Priya Shah. You are signed in as sam@example.com./)).toBeInTheDocument();
     expect(hasUnsavedChanges()).toBe(true);
     page.body = { ...CLOSED, pending: { ...PENDING, wanted: "editor" } };
     ask();
-    expect(await screen.findByText("You asked just now, to change it.")).toBeInTheDocument();
+    expect(await screen.findByText("Requested just now, to edit.")).toBeInTheDocument();
     expect(sent).toEqual([{ message: "For Monday.", wanted: "editor" }]);
     expect(screen.getByText("You wrote: “For Monday.”")).toBeInTheDocument();
     expect(hasUnsavedChanges()).toBe(false);
@@ -65,9 +65,9 @@ describe("NoAccess", () => {
     await write("For Monday.");
     page.body = { ...CLOSED, pending: PENDING };
     ask();
-    fireEvent.click(await screen.findByRole("button", { name: "Take it back" }));
-    await waitFor(() => expect(screen.getByLabelText(/Why do you need access/)).toHaveValue("For Monday."));
-    expect(screen.getByRole("button", { name: "Ask for access" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw request" }));
+    await waitFor(() => expect(screen.getByLabelText(/Reason/)).toHaveValue("For Monday."));
+    expect(screen.getByRole("button", { name: "Request access" })).toBeInTheDocument();
   });
 
   it("says why the last request was declined, and lets the person ask again", async () => {
@@ -76,15 +76,15 @@ describe("NoAccess", () => {
     render(<QueryClientProvider client={new QueryClient()}><NoAccess type="asset" id="a5" onNavigate={vi.fn()} /></QueryClientProvider>);
     expect(await screen.findByText("Priya Shah declined just now.")).toBeInTheDocument();
     expect(screen.getByText(/“Only for finance.” You can ask again./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ask for access" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Request access" })).toBeInTheDocument();
   });
 
   it("keeps the text when it was not sent", async () => {
     post = { status: 500, body: { detail: "boom" } };
     await write("For Monday.");
     ask();
-    expect(await screen.findByRole("alert")).toHaveTextContent("It was not sent. Your text is still here.");
-    expect(screen.getByLabelText(/Why do you need access/)).toHaveValue("For Monday.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The request could not be sent. Your text is kept.");
+    expect(screen.getByLabelText(/Reason/)).toHaveValue("For Monday.");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
@@ -92,20 +92,20 @@ describe("NoAccess", () => {
     post = { status: 429, body: { detail: "too many" } };
     await write("Please");
     ask();
-    expect(await screen.findByText("You asked for this three times today.")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Why do you need access/)).not.toBeInTheDocument();
+    expect(await screen.findByText("You have reached the limit of three requests per day.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Reason/)).not.toBeInTheDocument();
   });
 
   it("offers to open it once the owner agreed", async () => {
     cleanup();
     page.body = { ...CLOSED, pending: PENDING };
     render(<QueryClientProvider client={new QueryClient()}><NoAccess type="asset" id="a4" onNavigate={vi.fn()} /></QueryClientProvider>);
-    const look = async () => fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
+    const look = async () => fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
     await look();
-    expect(await screen.findByText("Looked just now: no change.")).toBeInTheDocument();
+    expect(await screen.findByText("You still do not have access.")).toBeInTheDocument();
     page.body = { ...CLOSED, has_access: true };
     await look();
-    expect(await screen.findByRole("button", { name: "Open it" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Open" })).toBeInTheDocument();
   });
 });
 
@@ -114,9 +114,9 @@ describe("an item that is not refused", () => {
     cleanup();
     page = { status: 404, body: { detail: "not found" } };
     render(<QueryClientProvider client={new QueryClient()}><NoAccess type="asset" id="a2" onNavigate={vi.fn()} /></QueryClientProvider>);
-    expect(await screen.findByRole("heading", { name: "This asset is not here" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "This asset was not found" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assets" })).toHaveAttribute("href", expect.stringMatching(/\/assets$/));
-    expect(screen.getByRole("link", { name: "Look in Trash" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Trash" })).toBeInTheDocument();
   });
 
   it("is not called missing when the check failed", async () => {
@@ -124,7 +124,7 @@ describe("an item that is not refused", () => {
     page = { status: 500, body: {} };
     render(<QueryClientProvider client={new QueryClient()}><NoAccess type="asset" id="a3" onNavigate={vi.fn()} /></QueryClientProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "This could not be checked" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Your access could not be checked" })).toBeInTheDocument());
     expect(screen.queryByRole("heading", { name: /is not here/ })).not.toBeInTheDocument();
   });
 });

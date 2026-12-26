@@ -46,7 +46,7 @@ func TestIssue3516_TheBucketsOfAConnection(t *testing.T) {
 	}
 	settings["source_url"] = "ftp://files.example.com/planet"
 	status, out := c.rest(http.MethodPut, path, jsonBody(t, settings))
-	if status != http.StatusBadRequest || !strings.Contains(asString(out["detail"]), "whole address") {
+	if status != http.StatusBadRequest || !strings.Contains(asString(out["detail"]), "full URL") {
 		t.Errorf("an address nothing can be fetched from: %d %v", status, out)
 	}
 }

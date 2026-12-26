@@ -201,9 +201,9 @@ func TestWhatASaveIsRefusedFor(t *testing.T) {
 		"a setting the kind does not take":    {"api", "shop", map[string]any{"base_url": "https://api.example.com", "auth_mode": "sk-live-99"}, 400, "GET /api/v1/admin/connection-kinds/api"},
 		"a name Trino has":                    {"appdb", "lake", map[string]any{"host": "db.example.com", "database": "app", "user": "u", "password": "p", "sslmode": "require"}, 409, "cannot share a name"},
 		"a variable nobody fills":             {"api", "shop", map[string]any{"base_url": "https://api.example.com", "auth_mode": "bearer", "credential": "${SHOP_KEY}"}, 400, "credential"},
-		"a secret kept that was not saved":    {"api", "shop", map[string]any{"base_url": "https://api.example.com", "auth_mode": "bearer", "credential": kept}, 400, "Nothing is saved for credential."},
+		"a secret kept that was not saved":    {"api", "shop", map[string]any{"base_url": "https://api.example.com", "auth_mode": "bearer", "credential": kept}, 400, "No value is saved for credential."},
 		"a stored secret there is not":        {"api", "shop", map[string]any{"base_url": "https://api.example.com", "auth_mode": "bearer", "credential": "{{secret:gone}}"}, 400, "gone"},
-		"a file store that is nowhere at all": {"s3", "files", map[string]any{}, 400, "Say where the files are"},
+		"a file store that is nowhere at all": {"s3", "files", map[string]any{}, 400, "Enter a region for Amazon S3"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := s.Prepare(context.Background(), tc.kind, tc.conn, tc.config)
@@ -276,7 +276,7 @@ func TestWhichStoredSecretsGoToANewPlace(t *testing.T) {
 	}
 	assert.Empty(t, told("shop", "https://api.example.com/v2", "9"))
 	assert.Equal(t, []string{"The stored secret account is now sent to the address of this connection."}, told("shop", "https://api.example.com", "{{secret:account}}"))
-	assert.Equal(t, []string{"The stored secret shop-key is now sent to another address than before (changed: base_url)."}, told("shop", "https://api.other.example", "9"))
+	assert.Equal(t, []string{"The stored secret shop-key is now sent to a different address (changed: base_url)."}, told("shop", "https://api.other.example", "9"))
 	s.Stored = saved{}
 	assert.Equal(t, []string{"The stored secret shop-key is now sent to the address of this connection."}, told("shop", "https://api.example.com", "9"))
 }

@@ -51,25 +51,25 @@ describe("values written as JSON", () => {
   });
 
   it.each([
-    ["{", "This is not valid JSON. Look for a missing comma or quotation mark."],
-    ["[]", "Write the values as one object, in { }."],
-    [{}, "“order” is needed."],
+    ["{", "This is not valid JSON. Check for a missing comma or quotation mark."],
+    ["[]", "Enter the values as one object in { }."],
+    [{}, "“order” is required."],
     [{ ...ALL, colour: 1 }, "“colour” is not an argument of this tool."],
   ])("refuses %j", (value, says) => {
     expect(wrong(value)).toBe(says);
   });
 
   it("names the place and what belongs there", () => {
-    expect(with_({ order: 1 })).toBe("“order” has to be text, in quotation marks.");
-    expect(with_({ lines: [] })).toBe("“lines” needs at least one entry.");
-    expect(with_({ lines: {} })).toBe("“lines” has to be a list, in [ ].");
-    expect(with_({ lines: [{ item: "x", count: 10 }] })).toBe("“lines[0].count” has to be a whole number from 1 to 9.");
-    expect(with_({ lines: [{ count: 1 }] })).toBe("“lines[0].item” is needed.");
-    expect(with_({ size: "L" })).toBe("“size” can be S, M.");
-    expect(with_({ price: -1 })).toBe("“price” has to be a number, at least 0.");
-    expect(with_({ price: "1" })).toBe("“price” has to be a number, without quotation marks.");
-    expect(with_({ gift: "yes" })).toBe("“gift” has to be true or false.");
-    expect(with_({ to: "Oslo" })).toBe("“to” has to be an object, in { }.");
+    expect(with_({ order: 1 })).toBe("“order” must be text in quotation marks.");
+    expect(with_({ lines: [] })).toBe("“lines” must have at least one entry.");
+    expect(with_({ lines: {} })).toBe("“lines” must be a list in [ ].");
+    expect(with_({ lines: [{ item: "x", count: 10 }] })).toBe("“lines[0].count” must be a whole number from 1 to 9.");
+    expect(with_({ lines: [{ count: 1 }] })).toBe("“lines[0].item” is required.");
+    expect(with_({ size: "L" })).toBe("“size” must be one of: S, M.");
+    expect(with_({ price: -1 })).toBe("“price” must be a number, at least 0.");
+    expect(with_({ price: "1" })).toBe("“price” must be a number without quotation marks.");
+    expect(with_({ gift: "yes" })).toBe("“gift” must be true or false.");
+    expect(with_({ to: "Oslo" })).toBe("“to” must be an object in { }.");
   });
 });
 

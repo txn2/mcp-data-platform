@@ -230,7 +230,7 @@ func (s *Service) scheduleNote(ctx context.Context, sc *script.Script, sched *sc
 		return "The schedule is saved, but nothing will execute this script: " + refused.Error() + "."
 	}
 	if sched.Ended(s.Now()) {
-		return "The schedule is saved, but its last day is over, so it starts nothing any more. Give it a later last day, or none."
+		return "The schedule was saved, but its end date has passed. Set a later end date or remove it."
 	}
 	if !sched.Enabled {
 		return "The schedule is saved and disabled; enable it with command=handler_enable."

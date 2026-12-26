@@ -23,21 +23,21 @@ const next = (text: string, zone = HOME, n = 2, from = NOW) => nextRuns(cron(tex
 
 describe("reading an expression", () => {
   it.each([
-    ["", "Type an expression, such as 0 8 * * 1-5."],
-    ["0 8 * *", "It has 4 parts and needs 5"],
+    ["", "Enter an expression, such as 0 8 * * 1-5."],
+    ["0 8 * *", "The expression has 4 parts, but needs 5"],
     ["0 25 * * *", "The hour is 25. It goes from 0 to 23."],
     ["0 8 * * 7", "Sunday is 0."],
-    ["0 8 * * FOO", "“FOO” is not a day of the week. Write 0 to 6"],
+    ["0 8 * * FOO", "“FOO” is not a valid day of the week. Use 0 to 6"],
     ["0 17-9 * * *", "The hour goes from 17 back to 9."],
     ["*/0 * * * *", "The step of the minute is 0."],
-    ["TZ=UTC 0 8 * * *", "It has its own field."],
-    ["@often", "@often is not known."],
-    ["@every 10s", "It can run once a minute at most."],
-    ["0 8 1,,2 * *", "is not a day of the month"],
+    ["TZ=UTC 0 8 * * *", "Use the time zone field instead."],
+    ["@often", "@often is not supported."],
+    ["@every 10s", "The minimum interval is one minute."],
+    ["0 8 1,,2 * *", "is not a valid day of the month"],
   ])("says what is wrong with %s", (text, message) => expect(wrong(text)).toContain(message));
 
   it("takes L for the last day only where the server does", () => {
-    expect(wrong("0 8 L * *")).toContain("“L” is not a day of the month");
+    expect(wrong("0 8 L * *")).toContain("“L” is not a valid day of the month");
     expect(wrong("0 8 L * *", true)).toBe("");
   });
 
@@ -115,8 +115,8 @@ describe("the sentence", () => {
     ["0 9 1-7 * MON", "On the 1st, 2nd, 3rd, 4th, 5th, 6th and 7th of each month, and also on every Monday at 9:00 AM, Chicago time"],
     ["0 8 * 6 1-5", "Weekdays in June at 8:00 AM, Chicago time"],
     ["0 0-6 * * *", "7 times a day, first at 12:00 AM, last at 6:00 AM"],
-    ["@every 90m", "Every 90 minutes, counted from when it was saved"],
-    ["@every 2h", "Every 2 hours, counted from when it was saved"],
+    ["@every 90m", "Every 90 minutes, starting when it was saved"],
+    ["@every 2h", "Every 2 hours, starting when it was saved"],
   ])("%s", (text, sentence) => expect(cronSentence(cron(text), HOME)).toContain(sentence));
 
   it("names the day, and the reader's own time when it differs", () => {
@@ -129,8 +129,8 @@ describe("the sentence", () => {
   });
 
   it("says before it happens what the clocks do", () => {
-    expect(clockNotes(cron("30 2 * * *"), HOME, HERE)).toEqual(["On Sunday, Mar 14, 2027, the clocks go forward past 2:30 AM. It does not run at that time."]);
-    expect(clockNotes(cron("30 1 * * *"), HOME, HERE)).toEqual(["On Sunday, Nov 7, 2027, the clocks go back and show 1:30 AM twice. It runs both times."]);
+    expect(clockNotes(cron("30 2 * * *"), HOME, HERE)).toEqual(["On Sunday, Mar 14, 2027, the clocks go forward and skip 2:30 AM. The automation does not run at that time."]);
+    expect(clockNotes(cron("30 1 * * *"), HOME, HERE)).toEqual(["On Sunday, Nov 7, 2027, the clocks go back and 1:30 AM occurs twice. The automation runs both times."]);
     expect(clockNotes(cron("0 8 * * *"), HOME, HERE)).toEqual([]);
     expect(clockNotes(cron("*/5 * * * *"), HOME, HERE)).toEqual([]);
   });
@@ -155,10 +155,10 @@ describe("the choice", () => {
 
   it("says what is missing and where", () => {
     expect(cronOf({ ...newChoice(), days: [] })).toMatchObject({ part: "days" });
-    expect(cronOf({ ...newChoice(), times: ["8:00 AM", "12:30 PM"] })).toMatchObject({ part: "times", index: 1, error: expect.stringContaining("here :00. For 12:30 PM, add another schedule.") });
-    expect(cronOf({ ...newChoice(), times: ["later"] })).toMatchObject({ part: "times", index: 0, error: expect.stringContaining("“later” is not a time.") });
+    expect(cronOf({ ...newChoice(), times: ["8:00 AM", "12:30 PM"] })).toMatchObject({ part: "times", index: 1, error: expect.stringContaining("here :00. Add another schedule for 12:30 PM.") });
+    expect(cronOf({ ...newChoice(), times: ["later"] })).toMatchObject({ part: "times", index: 0, error: expect.stringContaining("“later” is not a valid time.") });
     expect(cronOf({ ...newChoice(), kind: "hours", minute: "75" })).toMatchObject({ part: "minute" });
-    expect(cronOf({ ...newChoice(), kind: "cron", cron: "0 9 30 2 *" })).toMatchObject({ part: "cron", error: "It would never run: no year has this day." });
+    expect(cronOf({ ...newChoice(), kind: "cron", cron: "0 9 30 2 *" })).toMatchObject({ part: "cron", error: "The schedule would never run, because this date does not exist." });
   });
 
   it("keeps a typed expression while the person looks at the other ways", () => {

@@ -17,7 +17,7 @@ interface Kept {
 }
 
 const KIND_NAMES: Record<ChangeKind, string> = {
-  setting: "Setting", connection: "Connection", persona: "Persona", tool_description: "Description of a tool",
+  setting: "Setting", connection: "Connection", persona: "Persona", tool_description: "Tool description",
   hidden_tools: "Hidden tools", agent_instructions: "Agent instructions", description: "Description", other: "Other text",
 };
 
@@ -65,18 +65,18 @@ const TEXTS: { kind: ChangeKind; key: string; name: string; versions: Version[] 
 
 const THINGS: { kind: ChangeKind; key: string; name: string; fields: string[] }[] = [
   { kind: "setting", key: "smtp", name: "Email", fields: ["Server", "Port", "Password"] },
-  { kind: "connection", key: "s3/receipts-archive", name: "receipts-archive", fields: ["Secret key"] },
+  { kind: "connection", key: "s3/receipts-archive", name: "receipts-archive", fields: ["Secret access key"] },
   { kind: "persona", key: "store-manager", name: "Store manager", fields: ["Tools"] },
-  { kind: "setting", key: "channel/ops-alerts", name: "Channel ops-alerts", fields: ["Turned on"] },
-  { kind: "connection", key: "trino/sales-warehouse", name: "sales-warehouse", fields: ["Time limit", "Description"] },
+  { kind: "setting", key: "channel/ops-alerts", name: "Channel ops-alerts", fields: ["On or off"] },
+  { kind: "connection", key: "trino/sales-warehouse", name: "sales-warehouse", fields: ["Query timeout", "Description"] },
   { kind: "setting", key: "bot_check/forms", name: "Bot check forms", fields: ["Difficulty"] },
   { kind: "persona", key: "finance", name: "Finance", fields: ["Tools", "Connections"] },
-  { kind: "connection", key: "api/shop", name: "shop", fields: ["Address", "other fields"] },
+  { kind: "connection", key: "api/shop", name: "shop", fields: ["URL", "other fields"] },
   { kind: "setting", key: "maps", name: "Maps", fields: ["Bucket"] },
-  { kind: "setting", key: "attribute_group/customer", name: "Attribute group customer", fields: ["Attributes", "Where it can be used"] },
-  { kind: "setting", key: "attribute_group/*", name: "Attribute groups", fields: ["The order of the groups"] },
+  { kind: "setting", key: "attribute_group/customer", name: "Attribute group customer", fields: ["Attributes", "Available for"] },
+  { kind: "setting", key: "attribute_group/*", name: "Attribute groups", fields: ["Order of the groups"] },
   { kind: "connection", key: "api/weather", name: "weather", fields: [] },
-  { kind: "connection", key: `api/${LONG_NAME}`, name: LONG_NAME, fields: ["Address", "Sign-in", "Password", "Time limit", "Description", "Tables", "Folder", "Region", "Page to sign in on", "Client ID", "Most rows in an answer"] },
+  { kind: "connection", key: `api/${LONG_NAME}`, name: LONG_NAME, fields: ["URL", "Authentication", "Password", "Call timeout", "Description", "Tables", "Folder", "Region", "Authorization URL", "Client ID", "Maximum response size"] },
 ];
 
 const DAY = 24 * 60;
@@ -90,7 +90,7 @@ function ofThings(n: number): Omit<Kept, "id">[] {
     const last = i + THINGS.length >= n;
     const deleted = i === 7;
     const at = minutesAgo(day * DAY + 25 + (i % 3) * 130 + ((i * 37) % 50));
-    return { ...thing, at, by: i % 13 === 6 ? "" : PEOPLE[(i * 7 + day) % 4]!, action: deleted ? "deleted" : last && thing.kind !== "setting" ? "created" : "changed", fields: (last || deleted) && !thing.fields.length ? ["Address", "Description"] : thing.fields };
+    return { ...thing, at, by: i % 13 === 6 ? "" : PEOPLE[(i * 7 + day) % 4]!, action: deleted ? "deleted" : last && thing.kind !== "setting" ? "created" : "changed", fields: (last || deleted) && !thing.fields.length ? ["URL", "Description"] : thing.fields };
   });
 }
 
@@ -130,17 +130,17 @@ function pageOf({ kind, key }: Kept): string {
 }
 
 function summary(c: Kept): string {
-  if (c.fields) return c.fields.join(", ") || "Nothing changed";
-  if (c.text === undefined) return "The text written here was deleted";
+  if (c.fields) return c.fields.join(", ") || "No changes";
+  if (c.text === undefined) return "The custom text was deleted";
   const was = before(c);
   if (c.kind === "hidden_tools") {
     const [hidden, shown] = [without(tools(c), tools(was)).length, without(tools(was), tools(c)).length];
-    return [hidden && `${hidden} more hidden`, shown && `${shown} shown again`].filter(Boolean).join(", ") || "No difference";
+    return [hidden && `${hidden} more hidden`, shown && `${shown} shown again`].filter(Boolean).join(", ") || "No changes";
   }
   if (was?.text === undefined) return `New text, ${words(count(c.text))}`;
-  if (was.text === c.text) return "No difference";
+  if (was.text === c.text) return "No changes";
   const more = count(c.text) - count(was.text);
-  return more === 0 ? "Other words, same length" : `${words(Math.abs(more))} ${more > 0 ? "more" : "fewer"}`;
+  return more === 0 ? "Text changed, same length" : `${words(Math.abs(more))} ${more > 0 ? "more" : "fewer"}`;
 }
 
 function row(c: Kept): Change {

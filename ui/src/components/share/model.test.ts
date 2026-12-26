@@ -66,10 +66,10 @@ describe("reading an item's shares (#2291)", () => {
 describe("the dialog's words (#2291)", () => {
   it("says how long access lasts only when it ends", () => {
     expect(accessEnds(undefined, NOW)).toBe("");
-    expect(accessEnds("2026-10-28T13:00:00Z", NOW)).toBe("Access ends in 3 days");
-    expect(accessEnds("2026-10-26T11:00:00Z", NOW)).toBe("Access ends in 23 hours");
-    expect(accessEnds("2026-10-25T12:30:00Z", NOW)).toBe("Access ends within the hour");
-    expect(accessEnds("2026-10-25T11:00:00Z", NOW)).toBe("Access has ended");
+    expect(accessEnds("2026-10-28T13:00:00Z", NOW)).toBe("Access expires in 3 days");
+    expect(accessEnds("2026-10-26T11:00:00Z", NOW)).toBe("Access expires in 23 hours");
+    expect(accessEnds("2026-10-25T12:30:00Z", NOW)).toBe("Access expires within the hour");
+    expect(accessEnds("2026-10-25T11:00:00Z", NOW)).toBe("Access expired");
   });
 
   it("counts opens and recipients the way a person says them", () => {
@@ -82,13 +82,13 @@ describe("the dialog's words (#2291)", () => {
   });
 
   it("tells a guest's sharer what the guest gets, a file's differently", () => {
-    expect(guestNote(["d@x.org"], false)).toBe("d@x.org has no account here. They get an email with a link, and can only view.");
-    expect(guestNote(["d@x.org", "e@x.org"], true)).toBe("2 of these addresses have no account here. They get an email, and can open this once they have an account.");
+    expect(guestNote(["d@x.org"], false)).toBe("d@x.org does not have an account yet. They will get an email with a link and can only view.");
+    expect(guestNote(["d@x.org", "e@x.org"], true)).toBe("2 of these addresses do not have an account yet. They will get an email and can open this after they have an account.");
     expect(guestNote(["d@x.org"], false, true)).toContain("Everyone else on the list can edit.");
   });
 
   it("never says that fewer people can open the link than can", () => {
-    expect(whoOpens("public", { alone: true, general: true })).toBe("Anyone who gets this link can open it, without signing in.");
+    expect(whoOpens("public", { alone: true, general: true })).toBe("Anyone with this link can open it without signing in.");
     expect(whoOpens("authenticated", { alone: true, general: true })).toBe("Anyone with an account here can open this link.");
     expect(whoOpens("none", { alone: false, general: true })).toBe("Only the people and personas above can open this link.");
     expect(whoOpens("none", { alone: true, general: false })).toBe("Only you can open this link. Add someone first.");
@@ -174,25 +174,25 @@ describe("Tell them (#2906)", () => {
   });
 
   it("says who a share tells and how", () => {
-    expect(tellThem({ people: 1, guests: 0 }, true)).toBe("They will be notified in their Inbox, and by email if they have email turned on.");
-    expect(tellThem({ people: 260, guests: 0 }, true)).toBe("Up to 260 people get it in their Inbox. Email goes to the first 200, if they have email turned on.");
-    expect(tellThem({ people: 1, guests: 1 }, true)).toBe("They get an email. Guests have no Inbox here.");
-    expect(tellThem({ people: 1, guests: 0 }, false)).toBe("They are not told. They find it under Shared with me.");
-    expect(tellThem({ people: 2, guests: 1 }, false)).toContain("A guest needs the email");
+    expect(tellThem({ people: 1, guests: 0 }, true)).toBe("They will be notified in their Inbox and by email.");
+    expect(tellThem({ people: 260, guests: 0 }, true)).toBe("Up to 260 people will be notified in their Inbox. Emails are sent to the first 200.");
+    expect(tellThem({ people: 1, guests: 1 }, true)).toBe("They will get an email.");
+    expect(tellThem({ people: 1, guests: 0 }, false)).toBe("They will not be notified. They can find it under Shared with me.");
+    expect(tellThem({ people: 2, guests: 1 }, false)).toContain("No one will be notified. Guests need the email, because it contains their link.");
   });
 
   it("adds 50 at a time", () => {
     expect(tooMany(50)).toBe("");
-    expect(tooMany(52)).toBe("You can add 50 at a time. Take 2 off the list, or add a persona.");
+    expect(tooMany(52)).toBe("You can add up to 50 at a time. Remove 2, or add a persona.");
   });
 });
 
 describe("what a change of access says (#2947)", () => {
   it("names what still lets someone in", () => {
     expect(removedText("Lee", undefined)).toBe("Removed Lee");
-    expect(removedText("Lee", { status: "revoked", still_opens: ["through a collection"] })).toBe("Removed Lee. They can still open this through a collection.");
-    expect(removedText("Lee", { status: "revoked", still_opens: ["they own it", "anyone with its link can"] })).toBe(
-      "Removed Lee. They can still open this: they own it; anyone with its link can.",
+    expect(removedText("Lee", { status: "revoked", still_opens: ["it is in a collection shared with them"] })).toBe("Removed Lee. They still have access: it is in a collection shared with them.");
+    expect(removedText("Lee", { status: "revoked", still_opens: ["they are the owner", "it is available to anyone with the link"] })).toBe(
+      "Removed Lee. They still have access: they are the owner; it is available to anyone with the link.",
     );
     expect(removedText("Lee", { status: "revoked", unchecked: true })).toContain("could not be checked");
   });

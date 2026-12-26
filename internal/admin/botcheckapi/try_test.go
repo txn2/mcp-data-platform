@@ -64,12 +64,12 @@ func TestTryAProvider(t *testing.T) {
 	require.NotNil(t, got.SecretWorks)
 	assert.False(t, *got.SecretWorks)
 	assert.Equal(t, []string{"invalid-input-secret"}, got.Answered)
-	assert.Equal(t, saysNoSecret, got.Says)
+	assert.Equal(t, saysRefused, got.Says)
 
 	_, got, body := tryOne(t, log, `{"provider":"turnstile","secret_name":"stored-key"}`)
 	assert.True(t, *got.SecretWorks)
 	assert.Nil(t, got.SiteKeyWorks)
-	assert.Equal(t, saysSecretOnly, got.Says, "the try says that the site key was not part of it")
+	assert.Equal(t, saysHalf, got.Says, "the try says that the site key was not part of it")
 	assert.Empty(t, got.Answered, "what the provider says of a made-up token is not shown")
 	assert.NotContains(t, body, "good-key")
 
@@ -78,7 +78,7 @@ func TestTryAProvider(t *testing.T) {
 	assert.Equal(t, saysBoth, got.Says)
 	_, got, _ = tryOne(t, log, `{"provider":"hcaptcha","secret_name":"stored-key","token":"of-another-site-key"}`)
 	assert.False(t, *got.SiteKeyWorks)
-	assert.Equal(t, saysNoToken, got.Says)
+	assert.Equal(t, saysNotTogether, got.Says)
 
 	require.Len(t, log.events, 4)
 	raw, err := json.Marshal(map[string]any{"events": log.events})

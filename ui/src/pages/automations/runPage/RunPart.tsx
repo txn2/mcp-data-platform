@@ -76,7 +76,7 @@ function Top({ one, listed, onAgain }: { one: One; listed: ListedRun; onAgain: (
       {done && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={onAgain}><Play aria-hidden />Run again…</Button>
-          <Button type="button" variant="outline" onClick={() => one.go(`${toAutomation(one.id, "flow", one.base)}?run=${encodeURIComponent(listed.id)}`)}><Workflow aria-hidden />Show it in the flow</Button>
+          <Button type="button" variant="outline" onClick={() => one.go(`${toAutomation(one.id, undefined, one.base)}?run=${encodeURIComponent(listed.id)}`)}><Workflow aria-hidden />Show it on the steps</Button>
         </div>
       )}
     </div>
@@ -86,19 +86,19 @@ function Top({ one, listed, onAgain }: { one: One; listed: ListedRun; onAgain: (
 const goesOn = (run: RunDetail) => run.status === "running" || run.status === "pending";
 const pretty = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
 
-const Returned = ({ run: { result } }: { run: RunDetail }) => (result === undefined || result === null ? null : <CodeBlock title="Result" language="What the code handed back at its end" text={pretty(result)} />);
+const Returned = ({ run: { result } }: { run: RunDetail }) => (result === undefined || result === null ? null : <CodeBlock title="Result" language="Value returned by the code" text={pretty(result)} />);
 
 function Printed({ run }: { run: RunDetail }) {
   if (!run.log && (goesOn(run) || !run.started_at)) return null;
-  return <CodeBlock title="Printed text" language={run.log_truncated ? "It printed more than is kept: this is the first part" : undefined} text={run.log ?? ""} none="It printed nothing." />;
+  return <CodeBlock title="Printed text" language={run.log_truncated ? "Only the first part of the printed text is kept" : undefined} text={run.log ?? ""} none="It printed nothing." />;
 }
 
 function Kept({ more }: { more?: RunMore }) {
-  return more?.kept_until ? <p className="text-xs text-muted-foreground">This run is deleted on {sayDate(new Date(more.kept_until))}. The files that it wrote stay.</p> : null;
+  return more?.kept_until ? <p className="text-xs text-muted-foreground">This run is deleted on {sayDate(new Date(more.kept_until))}. The files that it wrote are kept.</p> : null;
 }
 
 const Withheld = ({ one: { row, nameOf } }: { one: One }) => (
-  <Note title="You see how it went, but not what it was given, printed and wrote">That is for {row.owner ? `the owner, ${inText(nameOf(row.owner))}, for ` : ""}administrators and for the person who started it.</Note>
+  <Note title="You can see the result of this run, but not its values, printed text and files">These are visible to {row.owner ? `the owner, ${inText(nameOf(row.owner))}, ` : ""}administrators and the person who started it.</Note>
 );
 
 /** What it wrote, sent, handed back and printed. */
@@ -151,7 +151,7 @@ export function RunPart({ one, run: id }: Props) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <Way one={one} run={id} near={near} />
       {run && !missing ? <Whole key={id} run={run} one={one} near={near} /> : missing ? (
-        <Say icon={SearchX} title="This run does not exist any more" actions={<Button type="button" onClick={() => one.open("runs")}>All runs</Button>}>Runs are deleted after some time. The files that they wrote stay.</Say>
+        <Say icon={SearchX} title="This run no longer exists" actions={<Button type="button" onClick={() => one.open("runs")}>All runs</Button>}>Runs are deleted after some time. The files that they wrote are kept.</Say>
       ) : error ? <NotLoaded what="The run" still="The run itself is not affected." onRetry={() => void refetch()} /> : <Loading label="Loading the run" />}
     </div>
   );

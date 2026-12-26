@@ -60,7 +60,7 @@ describe("releasing a branch", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Use suggestion ?\/prices/ }));
     await waitFor(() => expect(changes(sent)).toHaveLength(1));
     fireEvent.click(await screen.findByRole("button", { name: /^Choose… ?\/jobs/ }));
-    fireEvent.click(await screen.findByRole("radio", { name: /^See “Not found”/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^Show “Not found”/ }));
     await act("Save");
     await waitFor(() => expect(screen.queryByText(/pages? (is|are) missing in this branch/)).toBeNull());
   });
@@ -69,9 +69,9 @@ describe("releasing a branch", () => {
     open(RELEASE);
     await press("Release into marketing…");
     const window = await screen.findByRole("dialog", { name: "Release into marketing" });
-    expect(window).toHaveTextContent("Still open: 4 files from step 1 and 2 pages from step 2.");
+    expect(window).toHaveTextContent("Unresolved: 4 files from step 1 and 2 pages from step 2.");
     await act("Release");
-    expect(await screen.findByRole("dialog", { name: "Release 43 is in dev of marketing" })).toHaveTextContent("The branch can no longer be changed.");
+    expect(await screen.findByRole("dialog", { name: "Release 43 is now in dev of marketing" })).toHaveTextContent("The branch can no longer be changed.");
     const s = findSite("marketing")!;
     expect(s.environments.map((e) => e.release)).toEqual([43, 41, 39]);
     expect(findSite("marketing-new-look")!.branch).toMatchObject({ status: "released", released: 43 });
@@ -81,7 +81,7 @@ describe("releasing a branch", () => {
     open(RELEASE, http.post("*/sites/marketing-new-look/branch/release", () => HttpResponse.json({ detail: "marketing has another release by now." }, { status: 409 })));
     await press("Release into marketing…");
     await act("Release");
-    await reads(/The branch was not released.*marketing has another release by now\./i);
+    await reads(/The branch could not be released.*marketing has another release by now\./i);
   });
 
   it("only reads one that was closed", async () => {
@@ -101,8 +101,8 @@ describe("releasing a branch", () => {
 
   it("closes one after a question, from the note on every page", async () => {
     open("/sites/marketing-new-look");
-    await press("Close the branch…");
-    const asked = await screen.findByRole("dialog", { name: "Close the branch “marketing-new-look”?" });
+    await press("Close branch…");
+    const asked = await screen.findByRole("dialog", { name: "Close branch “marketing-new-look”?" });
     fireEvent.click(within(asked).getByRole("button", { name: "Close branch" }));
     await waitFor(() => expect(findSite("marketing-new-look")!.branch!.status).toBe("closed"));
   });

@@ -44,9 +44,9 @@ export function Steps({ steps }: { steps: Neighbors }) {
   };
   return (
     <>
-      {step(-1, "Previous", steps.at === 0 && "This is the first one.")}
+      {step(-1, "Previous", steps.at === 0 && "First asset")}
       <span role="status" className="flex-none! self-center text-muted-foreground">{sayCount(steps.at + 1)} of {sayCount(steps.total)}</span>
-      {step(1, "Next", steps.at === steps.total - 1 && "This is the last one.")}
+      {step(1, "Next", steps.at === steps.total - 1 && "Last asset")}
     </>
   );
 }

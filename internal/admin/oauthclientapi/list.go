@@ -30,9 +30,9 @@ const (
 )
 
 var words = map[string]string{
-	stateWorks: "Works", stateRevoked: "Revoked",
-	oauthclient.SourcePortal: "An administrator", oauthclient.SourceSelf: "Itself",
-	oauthclient.SourceConfiguration: "The configuration file", oauthclient.SourceRemoved: "Removed from the configuration file",
+	stateWorks: "Working", stateRevoked: "Revoked",
+	oauthclient.SourcePortal: "Administrator", oauthclient.SourceSelf: "Itself",
+	oauthclient.SourceConfiguration: "Configuration file", oauthclient.SourceRemoved: "Removed from the configuration file",
 }
 
 // Row is a client with how much it is used.

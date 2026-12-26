@@ -48,22 +48,22 @@ export function DomainRow(props: Props) {
 
 function sayAfter(site: Site, d: OwnDomain) {
   if (d.mode === "redirect") return "Visitors are redirected to the main domain.";
-  if (d.public) return "Anyone can open it without signing in.";
-  return `People must sign in.${site.permissions.own && !d.request ? " To open it to everyone, choose “Make public” in the menu of this domain." : ""}`;
+  if (d.public) return "Anyone can open this domain without signing in.";
+  return `Sign-in is required.${site.permissions.own && !d.request ? " To open it to everyone, choose “Make public” from the menu." : ""}`;
 }
 
 /** The wish to make it public, while it waits and once it is approved. */
 function Wish({ site, domain: d }: { site: Site; domain: OwnDomain }) {
   const done = useSiteDone(site.name);
-  const act = useMutation({ mutationFn: () => carryOut(site.name, d.request!.id), onSuccess: () => done(`${d.hostname} is public`) });
+  const act = useMutation({ mutationFn: () => carryOut(site.name, d.request!.id), onSuccess: () => done(`${d.hostname} is now public`) });
   if (!d.request || d.public) return null;
-  if (d.request.status === "pending") return <Note tone="info" title="Making this domain public waits for approval.">{d.environment} needs an approval for this change. Until then, people must sign in.</Note>;
+  if (d.request.status === "pending") return <Note tone="info" title="Waiting for approval to make this domain public">{d.environment} requires approval for this change. Until then, sign-in is required.</Note>;
   if (d.request.status !== "approved") return null;
   return (
     <Note tone="info" title={<>{d.request.decided_by ? <PersonName email={d.request.decided_by} start /> : "An administrator"} approved making this domain public.</>}>
       {site.permissions.own
-        ? <span className="grid justify-items-start gap-1.5">Do it now, or leave the domain as it is.<Button type="button" busy={act.isPending && "Opening…"} onClick={() => act.mutate()}>Make public now</Button>{act.error && <span role="alert" className="text-destructive">The domain is not public. {wordsOf(act.error)}</span>}</span>
-        : <>Only <PersonName email={site.owner_email} />, or an administrator, can make it public now.</>}
+        ? <span className="grid justify-items-start gap-1.5">You can now make the domain public.<Button type="button" busy={act.isPending && "Opening…"} onClick={() => act.mutate()}>Make public now</Button>{act.error && <span role="alert" className="text-destructive">The domain could not be made public. {wordsOf(act.error)}</span>}</span>
+        : <>Only <PersonName email={site.owner_email} /> or an administrator can now make it public.</>}
     </Note>
   );
 }

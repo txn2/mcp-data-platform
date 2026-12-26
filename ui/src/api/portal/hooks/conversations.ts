@@ -47,7 +47,7 @@ export interface WaitingConversation extends Conversation {
   said?: string;
   /** The newest event, which an answer says it has seen. */
   newest?: string;
-  reply?: { by: string; at: string; said: string };
+  reply?: { by: string; at: string; said?: string };
   /** Who says it is fixed. */
   asked?: { by: string; at: string };
   sign_off?: { approved: number; people: number; missing: string[] };
@@ -111,7 +111,7 @@ export interface Overtaken {
   by: string;
   at: string;
   /** What they wrote, empty when they did something else. */
-  said: string;
+  said?: string;
   newest: string;
 }
 

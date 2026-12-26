@@ -19,3 +19,9 @@ export const narrowTo = (state: ListState, filter: string): ListState => ({ ...s
 
 /** How many rows a filter would show. */
 export const countOf = (list: ServerList<unknown> | undefined, filter: string): number => list?.filters?.[filter]?.find((v) => v.value === "yes")?.count ?? 0;
+
+/** The number on a choice: of all rows, or of those a filter would show. Left out until the list is here. */
+export const countIn = ({ first, all }: { first?: ServerList<unknown>; all: number }, filter: string): number | undefined => {
+  if (!first) return undefined;
+  return filter ? countOf(first, filter) : all;
+};

@@ -14,8 +14,8 @@ export function UsedByCard({ catalog, op, onNavigate }: { catalog: string; op: O
   const { data, isPending, isError, refetch } = useOperationUsedBy(catalog, op.spec, op.id);
   return (
     <Part title="Used by">
-      {isPending && <Loading label="Loading what uses it"><LoadingRows rows={3} /></Loading>}
-      {isError && <NotLoaded small what="What uses it" onRetry={() => void refetch()} />}
+      {isPending && <Loading label="Loading uses"><LoadingRows rows={3} /></Loading>}
+      {isError && <NotLoaded small what="The list of uses" onRetry={() => void refetch()} />}
       {data && <Some callers={data.used_by ?? []} onNavigate={onNavigate} />}
     </Part>
   );
@@ -23,7 +23,7 @@ export function UsedByCard({ catalog, op, onNavigate }: { catalog: string; op: O
 
 function Some({ callers, onNavigate }: { callers: APICaller[]; onNavigate: (path: string) => void }) {
   const [all, setAll] = React.useState(false);
-  if (callers.length === 0) return <p><b>Nothing uses this yet.</b> Calls by people and assistants are not counted here.</p>;
+  if (callers.length === 0) return <p><b>Not used yet.</b> Calls of people and assistants are not listed here.</p>;
   return (
     <>
       <Callers callers={all ? callers : callers.slice(0, FIRST)} onNavigate={onNavigate} />

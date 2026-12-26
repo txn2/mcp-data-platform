@@ -94,7 +94,7 @@ func TestClosedBeforeRoutes(t *testing.T) {
 func TestReasonOf(t *testing.T) {
 	assert.Equal(t, "no", reasonOf(&workitem.RefusedError{Msg: "no"}))
 	assert.Contains(t, reasonOf(fmt.Errorf("archiving needs Lead: %w", workitem.ErrNotAllowed)), "needs Lead")
-	assert.Equal(t, "it could not be changed; try again", reasonOf(errors.New("dial 10.0.0.1: refused")))
+	assert.Equal(t, "the change could not be saved; try again", reasonOf(errors.New("dial 10.0.0.1: refused")))
 	got := resultOf([]string{"WEB-1"}, []workitem.Changed{{Item: &workitem.Item{Reference: "WEB-1"}}})
 	assert.Len(t, got.Items, 1)
 	assert.NotNil(t, got.Refused)

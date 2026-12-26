@@ -75,7 +75,7 @@ func TestShare_EachHasTheirOwnResult(t *testing.T) {
 
 	got, err = s.Share(t.Context(), sitetest.Mo, w.Site(), Request{Emails: []string{"x@example.com"}, Level: site.LevelManage, Notify: true})
 	require.NoError(t, err)
-	assert.Equal(t, "Only the owner and administrators change people who manage the site.", got[0].Error)
+	assert.Equal(t, "Only the owner and administrators can change who manages the site.", got[0].Error)
 }
 
 func TestShare_WithATeam(t *testing.T) {
@@ -88,7 +88,7 @@ func TestShare_WithATeam(t *testing.T) {
 	tm.err = errors.New("pq: password")
 	got, err = s.Share(t.Context(), sitetest.Jane, w.Site(), r)
 	require.NoError(t, err)
-	assert.Equal(t, "This could not be saved. Try again.", got[0].Error)
+	assert.Equal(t, "Your changes could not be saved. Try again.", got[0].Error)
 	w.Store.Err = errors.New("down")
 	_, err = s.Share(t.Context(), sitetest.Jane, w.Site(), r)
 	assert.Error(t, err)
@@ -98,12 +98,12 @@ func TestShare_Refusals(t *testing.T) {
 	w, _, s := newShare()
 	one := []string{"a@example.com"}
 	for want, r := range map[string]Request{
-		"Select who to share with.":      {Level: site.LevelManage},
-		"not both at once":               {Emails: one, Project: "p"},
-		"at most 50":                     {Emails: slices.Repeat(one, 51)},
-		"It can have at most 500":        {Emails: one, Message: strings.Repeat("é", 501)},
-		"Select an environment.":         {Emails: one, Level: site.LevelView},
-		"A persona cannot manage a site": {Personas: one, Level: site.LevelManage},
+		"Select who to share with.":                                    {Level: site.LevelManage},
+		"Share either with people and personas or with a project team": {Emails: one, Project: "p"},
+		"The limit is 50.":                                             {Emails: slices.Repeat(one, 51)},
+		"The limit is 500.":                                            {Emails: one, Message: strings.Repeat("é", 501)},
+		"Select an environment.":                                       {Emails: one, Level: site.LevelView},
+		"Personas can only have view access":                           {Personas: one, Level: site.LevelManage},
 	} {
 		_, err := s.Share(t.Context(), sitetest.Jane, w.Site(), r)
 		assert.ErrorContains(t, err, want)
@@ -122,7 +122,7 @@ func TestSetAndRemove(t *testing.T) {
 	require.NoError(t, set(Change{Persona: "supplier", Level: view, Environments: []string{"dev"}}))
 	require.NoError(t, set(Change{Project: "prj_a", Level: view, Environments: []string{"dev"}}))
 	require.NoError(t, set(Change{Email: sitetest.Mo.Email, Level: view, Environments: []string{"dev"}}))
-	assert.ErrorContains(t, set(Change{Organization: true, Environments: []string{"gone"}}), "no environment")
+	assert.ErrorContains(t, set(Change{Organization: true, Environments: []string{"gone"}}), "does not exist")
 	assert.ErrorContains(t, set(Change{Email: "a@example.com"}), "Select an environment")
 	assert.ErrorContains(t, set(Change{Email: "a@example.com", Persona: "b"}), "Name one")
 

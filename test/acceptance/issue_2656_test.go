@@ -58,7 +58,7 @@ func TestIssue2656_APromoteOverPlatformAdminWaits(t *testing.T) {
 	for form, body := range map[string]any{"object": payload, "string of JSON": string(raw)} {
 		t.Run(form, func(t *testing.T) {
 			text, waits := invoke2656(t, agent, http.MethodPost, s.path("/promote"), body)
-			if !waits || !strings.Contains(text, "Only a person carries this out") {
+			if !waits || !strings.Contains(text, "Only a person can do this in the portal") {
 				t.Errorf("the agent's promote over platform-admin was not stopped: %s", text)
 			}
 		})

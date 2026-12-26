@@ -8,8 +8,8 @@ import { Note } from "@/components/ui/say";
 export function ArgumentsNotKept({ connection }: { connection?: string }) {
   return (
     <div data-testid="arguments-not-kept">
-      <Note title="The request was not recorded.">
-        {connection ? `The ${connection} connection` : "Its connection"} is set not to record it.
+      <Note title="The request was not recorded">
+        {connection ? `The ${connection} connection` : "Its connection"} is set up not to record requests.
       </Note>
     </div>
   );
@@ -26,10 +26,9 @@ export function RecordingLeavesOutArguments({ connections }: { connections?: str
   if (!connections || connections.length === 0) return null;
   return (
     <Alert role="note" data-testid="recording-leaves-out-arguments">
-      <AlertTitle className="line-clamp-none">This run&apos;s recording leaves out some arguments</AlertTitle>
+      <AlertTitle className="line-clamp-none">Some arguments of this run were not recorded</AlertTitle>
       <AlertDescription>
-        Calls on {listNames(connections)} are recorded without what was sent. A test that replays this run matches those calls by
-        their order.
+        Calls on {listNames(connections)} are recorded without their arguments. Tests that replay this run match these calls by their order.
       </AlertDescription>
     </Alert>
   );

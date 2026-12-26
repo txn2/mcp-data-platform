@@ -36,14 +36,14 @@ const dayOf = (date: string) => Date.parse(`${date}T00:00Z`) / 86_400_000;
 
 function EndNote({ ends, any }: { ends: string; any: boolean }) {
   const day = new Date(`${ends}T12:00Z`).toLocaleString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
-  return <p className="text-xs text-muted-foreground">{any ? `It stops after ${day}.` : "It never runs, because the last day comes first."}</p>;
+  return <p className="text-xs text-muted-foreground">{any ? `It stops after ${day}.` : "It never runs, because the end date is before the start date."}</p>;
 }
 
 /** Said when today is one of its days and the time is already past. */
 function startNote(cron: Cron, zone: string, here: Here, first?: Run): string {
   const today = dayNumber(here.now, zone);
   if (isEvery(cron) || !first || !runsOnDay(cron, today) || dayNumber(first.at, zone) === today) return "";
-  return `Today’s time has passed, so it starts ${nearDay(first.at, zone, here) || `on ${dayText(dayNumber(first.at, zone), here)}`}.`;
+  return `It starts ${nearDay(first.at, zone, here) || `on ${dayText(dayNumber(first.at, zone), here)}`}.`;
 }
 
 const eitherDay = (cron: Cron) => !isEvery(cron) && !cron.day.star && !cron.weekday.star;
@@ -61,7 +61,7 @@ function Runs({ cron, zone, here, ends }: { cron: Cron; zone: string; here: Here
       {runs.length > 0 && <ol>{runs.map((r) => <NextRun key={r.at} run={r} zone={zone} here={here} />)}</ol>}
       {ends && <EndNote ends={ends} any={runs.length > 0} />}
       {start && <p className="text-xs text-muted-foreground">{start}</p>}
-      {eitherDay(cron) && <Warning icon={TriangleAlert}>A day of the month and a day of the week: it runs when either one fits.</Warning>}
+      {eitherDay(cron) && <Warning icon={TriangleAlert}>It runs when either the day of the month or the day of the week matches.</Warning>}
       {notes.map((n) => <Warning key={n} icon={Clock}>{n}</Warning>)}
     </>
   );
@@ -85,10 +85,10 @@ export interface ScheduleAnswerProps extends CronOptions {
  * unusual about them. */
 export function ScheduleAnswer({ cron, zone, here, ends, off, problem, showCron, lastDay }: ScheduleAnswerProps) {
   const read = React.useMemo(() => readCron(cron, { lastDay }), [cron, lastDay]);
-  const wrong = problem || ("error" in read ? read.error : "") || (zone ? "" : "Choose a time zone first.");
+  const wrong = problem || ("error" in read ? read.error : "") || (zone ? "" : "Select a time zone first.");
   return (
-    <div role="group" aria-label="When it will run" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-background p-3 break-words">
-      <h4 className="text-xs font-semibold text-soft-foreground">When it will run{!wrong && off && " when the automation is on again"}</h4>
+    <div role="group" aria-label="Next runs" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-background p-3 break-words">
+      <h4 className="text-xs font-semibold text-soft-foreground">Next runs{!wrong && off && " when the automation is turned on"}</h4>
       {wrong || "error" in read ? (
         <p className="text-muted-foreground">{wrong}</p>
       ) : (

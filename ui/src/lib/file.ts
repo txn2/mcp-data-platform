@@ -12,7 +12,7 @@ const KINDS: Record<string, [FilePictureKind, string]> = {
   zip: ["archive", "Archive"], gz: ["archive", "Archive"], tar: ["archive", "Archive"],
   pem: ["key", "Certificate"], crt: ["key", "Certificate"], cer: ["key", "Certificate"],
   mp4: ["video", "Video"], webm: ["video", "Video"], mov: ["video", "Video"],
-  mp3: ["sound", "Sound"], wav: ["sound", "Sound"], ogg: ["sound", "Sound"],
+  mp3: ["sound", "Audio"], wav: ["sound", "Audio"], ogg: ["sound", "Audio"],
 };
 
 /** The ending of a name, in small letters: "jpg". */
@@ -25,7 +25,7 @@ export const canDraw = (name: string): boolean => isPicture(name) && !/^hei[cf]$
 
 /** What a file is, in a word a person uses. */
 export function fileKind(name: string): { picture: FilePictureKind; word: string } {
-  if (isPicture(name)) return { picture: "picture", word: "Picture" };
+  if (isPicture(name)) return { picture: "picture", word: "Image" };
   const [picture, word] = KINDS[endingOf(name)] ?? ["file", "File"];
   return { picture, word };
 }

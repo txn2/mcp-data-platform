@@ -40,8 +40,8 @@ interface ToldProps {
 const sayBoth = (people: number, channels: number) => [people && plural(people, "person", "people"), channels && plural(channels, "channel")].filter(Boolean).join(" and ");
 
 const titleOf = ({ off, changed }: ToldProps) => {
-  if (off) return "Told when it is on";
-  return changed ? "Told after you save" : "Told now";
+  if (off) return "Recipients when turned on";
+  return changed ? "Recipients after saving" : "Current recipients";
 };
 
 /** Who the alert reaches, counted and named, and a way to try it (#3503). */
@@ -50,11 +50,11 @@ export function ToldNow(props: ToldProps) {
   return (
     <Beside title={titleOf(props)}>
       {data && <Told {...props} view={data} />}
-      {!data && !isError && <p role="status">Counting the people…</p>}
+      {!data && !isError && <p role="status">Loading recipients…</p>}
       {!data && isError && (
         <>
-          <p>The people could not be counted. The alert works all the same.</p>
-          <div><Button type="button" variant="outline" onClick={() => void refetch()}>Count again</Button></div>
+          <p>The recipients could not be loaded. The alert is not affected.</p>
+          <div><Button type="button" variant="outline" onClick={() => void refetch()}>Try again</Button></div>
         </>
       )}
     </Beside>
@@ -63,7 +63,7 @@ export function ToldNow(props: ToldProps) {
 
 function Nobody({ owner, still }: ToldProps) {
   if (owner) return <>Only {owner}.</>;
-  return <><b>Nobody.</b>{!still && " Choose a persona, a person or a channel."}</>;
+  return <><b>None.</b>{!still && " Add a person, persona or channel."}</>;
 }
 
 function Told({ view, ...props }: ToldProps & { view: RecipientsView }) {
@@ -71,11 +71,11 @@ function Told({ view, ...props }: ToldProps & { view: RecipientsView }) {
   const both = sayBoth(view.told.length, view.channels);
   return (
     <>
-      {off && <p>Nobody is told now, because this is turned off.</p>}
+      {off && <p>Turned off. No alerts are sent.</p>}
       <p role="status">
         {both ? <><b>{both}</b>{owner && `, and ${owner}`}{when && `. ${when}`}</> : <Nobody {...props} />}
       </p>
-      {view.told.length > MOST_EMAILS && <p className="text-xs text-muted-foreground">Emails go to {MOST_EMAILS} people at most. The others see it in their Inbox only.</p>}
+      {view.told.length > MOST_EMAILS && <p className="text-xs text-muted-foreground">Up to {MOST_EMAILS} people get an email. The others get a notification in their Inbox.</p>}
       <People view={view} />
       <ChannelsTold names={(to ?? NOBODY).channels.filter((c) => !view.unknown_channels.includes(c) && !view.disabled_channels.includes(c) && !view.disconnected_channels.includes(c))} />
       {both && !still && !off && <Test {...props} />}
@@ -84,9 +84,9 @@ function Told({ view, ...props }: ToldProps & { view: RecipientsView }) {
 }
 
 const sayWhy = (p: ToldPerson, view: RecipientsView): string => {
-  if (view.no_account.includes(p.email)) return "No account here. Gets the email, and cannot open the page";
+  if (view.no_account.includes(p.email)) return "No account. Receives the email but cannot open the page";
   const through = p.personas.slice(0, 2).map((name) => view.persona_options.find((o) => o.name === name)?.display_name || name);
-  return through.length ? through.join(", ") : "Chosen by name";
+  return through.length ? through.join(", ") : "Added individually";
 };
 
 function People({ view }: { view: RecipientsView }) {
@@ -113,8 +113,8 @@ function EveryPerson({ view }: { view: RecipientsView }) {
   const found = text.trim() ? told.filter((p) => finds({ id: p.email, name: names[p.email.toLowerCase()] ?? p.email, email: p.email }, text)) : told;
   return (
     <>
-      {searched && <SearchInput type="search" aria-label="Search the people" placeholder="Search the people" value={text} onChange={(e) => setText(e.target.value)} />}
-      {found.length === 0 && <p role="status" className="text-muted-foreground">Nobody here is called “{text.trim().slice(0, 40)}”.</p>}
+      {searched && <SearchInput type="search" aria-label="Search recipients" placeholder="Search recipients" value={text} onChange={(e) => setText(e.target.value)} />}
+      {found.length === 0 && <p role="status" className="text-muted-foreground">No recipients match “{text.trim().slice(0, 40)}”.</p>}
       <PeopleList view={view} people={found.slice(0, limit)} />
       {found.length > limit && <div><Button type="button" variant="link" className="-ml-1 px-1" onClick={() => setLimit(limit + PAGE)}>Show {PAGE} more</Button></div>}
     </>
@@ -125,7 +125,7 @@ function PeopleList({ view, people }: { view: RecipientsView; people: ToldPerson
   const names = useNames(people.map((p) => p.email));
   if (people.length === 0) return null;
   return (
-    <ul aria-label="People who are told">
+    <ul aria-label="Current recipients">
       {people.map((p) => (
         <li key={p.email} className="grid border-t py-1.5 wrap-anywhere">
           <span>{names[p.email.toLowerCase()] ?? p.email}</span>
@@ -163,7 +163,7 @@ function Test({ id, dirty }: ToldProps) {
   return (
     <>
       <div>
-        <Button type="button" variant="outline" busy={test.isPending && "Sending…"} reason={dirty ? "Save first. The test uses what is saved." : undefined} onClick={() => test.mutate()}>Send a test</Button>
+        <Button type="button" variant="outline" busy={test.isPending && "Sending…"} reason={dirty ? "Save your changes before you send a test." : undefined} onClick={() => test.mutate()}>Send a test</Button>
       </div>
       <div role="status">{said}</div>
     </>
@@ -171,16 +171,16 @@ function Test({ id, dirty }: ToldProps) {
 }
 
 function TestResult({ result, failed }: { result?: AlertTest; failed: Error | null }) {
-  if (failed) return <Said>It was not sent: {failed.message.replace(/\.$/, "")}.</Said>;
+  if (failed) return <Said>The test could not be sent: {failed.message.replace(/\.$/, "")}.</Said>;
   if (!result) return null;
   const refused = result.channels.filter((c) => !c.sent);
   const first = refused[0];
-  if (!first) return <Said ok>Sent to {sayBoth(result.people.length, result.channels_sent) || "nobody"}, marked as a test.</Said>;
+  if (!first) return <Said ok>Sent to {sayBoth(result.people.length, result.channels_sent) || "no recipients"}, marked as a test.</Said>;
   return (
     <>
       <Said>
-        {first.name} did not take it{refused.length > 1 && `, nor did ${plural(refused.length - 1, "other channel")}`}. {first.reason && `The service answered: ${first.reason}. `}
-        {result.people.length > 0 && "The people were told."}
+        {first.name}{refused.length > 1 && ` and ${plural(refused.length - 1, "other channel")}`} rejected the test. {first.reason && `Response: ${first.reason}. `}
+        {result.people.length > 0 && "The people were notified."}
       </Said>{" "}
       <GoTo to="/admin/settings/channels" className="px-1">Open Channels</GoTo>
     </>

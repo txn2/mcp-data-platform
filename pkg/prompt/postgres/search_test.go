@@ -68,9 +68,9 @@ func TestPromptVisibilityClause(t *testing.T) {
 	t.Run("non-admin without persona", func(t *testing.T) {
 		clause, args, next := promptVisibilityClause(
 			prompt.SearchQuery{OwnerEmail: "u@x.com"}, 3)
-		assert.Contains(t, clause, "(status = 'approved' OR owner_email = $3)")
+		assert.Contains(t, clause, "(status = 'approved' OR LOWER(owner_email) = LOWER($3))")
 		assert.Contains(t, clause, "scope = 'global'")
-		assert.Contains(t, clause, "owner_email = $4")
+		assert.Contains(t, clause, "LOWER(owner_email) = LOWER($4)")
 		assert.NotContains(t, clause, "ANY(personas)")
 		assert.Equal(t, []any{"u@x.com", "u@x.com"}, args)
 		assert.Equal(t, 5, next)
@@ -79,7 +79,7 @@ func TestPromptVisibilityClause(t *testing.T) {
 	t.Run("non-admin with persona", func(t *testing.T) {
 		clause, args, next := promptVisibilityClause(
 			prompt.SearchQuery{OwnerEmail: "u@x.com", Persona: "analyst"}, 3)
-		assert.Contains(t, clause, "owner_email = $4")
+		assert.Contains(t, clause, "LOWER(owner_email) = LOWER($4)")
 		assert.Contains(t, clause, "personas && string_to_array($5, '+')")
 		assert.Equal(t, []any{"u@x.com", "u@x.com", "analyst"}, args)
 		assert.Equal(t, 6, next)
@@ -91,8 +91,8 @@ func TestPromptVisibilityClause(t *testing.T) {
 		// The scope filter binds $3, the publication gate $4, then the
 		// non-admin visibility binds $5 (owner) and $6 (persona).
 		assert.Contains(t, clause, "scope = $3")
-		assert.Contains(t, clause, "(status = 'approved' OR owner_email = $4)")
-		assert.Contains(t, clause, "owner_email = $5")
+		assert.Contains(t, clause, "(status = 'approved' OR LOWER(owner_email) = LOWER($4))")
+		assert.Contains(t, clause, "LOWER(owner_email) = LOWER($5)")
 		assert.Contains(t, clause, "personas && string_to_array($6, '+')")
 		assert.Equal(t, []any{"persona", "u@x.com", "u@x.com", "analyst"}, args)
 	})

@@ -24,7 +24,7 @@ func TestAPersonLeavesAProjectThemselves(t *testing.T) {
 	require.ErrorContains(t, svc.RemoveMember(ctx, victor, p.ID, victor.Email, ""), "is not on Harbor Street's own team")
 	require.NoError(t, svc.RemoveMember(ctx, sam, p.ID, "Sam@Example.com", ""))
 	require.ErrorIs(t, svc.RemoveMember(ctx, sam, p.ID, sam.Email, ""), ErrNotFound, "they are not on it any more")
-	require.ErrorContains(t, svc.RemoveMember(ctx, priya, p.ID, priya.Email, ""), "make someone else Lead first")
+	require.ErrorContains(t, svc.RemoveMember(ctx, priya, p.ID, priya.Email, ""), "assign another Lead first")
 }
 
 // TestLinesOfATeamAreCheckedTogether (#3327): one refused refuses them all, and
@@ -58,7 +58,7 @@ func TestThePurposeOfAProjectHasALimit(t *testing.T) {
 	ctx := context.Background()
 	svc, repo, _ := fixture()
 	_, err := svc.Create(ctx, priya, CreateInput{Name: "Harbor", Description: strings.Repeat("ä", 1001)})
-	require.ErrorContains(t, err, "at most 1000 characters; this one has 1001")
+	require.ErrorContains(t, err, "up to 1000 characters; this one has 1001")
 	p, err := svc.Create(ctx, priya, CreateInput{Name: strings.Repeat("ä", 120), Description: strings.Repeat("ä", 1000)})
 	require.NoError(t, err)
 
@@ -70,7 +70,7 @@ func TestThePurposeOfAProjectHasALimit(t *testing.T) {
 	longer := old + "x"
 	_, err = svc.Update(ctx, priya, p.ID, Patch{Description: &longer})
 	require.Error(t, err)
-	require.ErrorContains(t, svc.Relate(ctx, priya, Relation{A: p.ID, B: "prj_x", LabelOther: strings.Repeat("w", 101)}), "at most 100 characters")
+	require.ErrorContains(t, svc.Relate(ctx, priya, Relation{A: p.ID, B: "prj_x", LabelOther: strings.Repeat("w", 101)}), "up to 100 characters")
 }
 
 // TestAMoveIsCheckedWithoutBeingMade (#3328).
@@ -82,7 +82,7 @@ func TestAMoveIsCheckedWithoutBeingMade(t *testing.T) {
 	b, err := svc.Create(ctx, priya, CreateInput{Name: "B"})
 	require.NoError(t, err)
 	require.NoError(t, svc.CheckMove(ctx, priya, b.ID, a.ID))
-	require.ErrorContains(t, svc.CheckMove(ctx, priya, a.ID, a.ID), "cannot sit under itself")
+	require.ErrorContains(t, svc.CheckMove(ctx, priya, a.ID, a.ID), "cannot be moved under itself")
 	require.ErrorIs(t, svc.CheckMove(ctx, sam, b.ID, a.ID), ErrNotFound)
 	got, err := svc.Open(ctx, priya, b.ID, RoleLead, "")
 	require.NoError(t, err)

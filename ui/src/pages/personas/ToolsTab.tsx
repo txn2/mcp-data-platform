@@ -49,7 +49,7 @@ const differ = (was: PersonaPage, theirs: PersonaPage) => {
 
 function Rulebook({ p, report, tools }: { p: PersonaPage; report: EffectiveAccess; tools: ToolRow[] }) {
   const [what, setWhat] = React.useState<What>("tools");
-  const draft = usePartDraft<Rules>({ p, read: (x) => readRules(x.persona), same, parts: (rules) => ({ rules: writeRules(rules) }), said: "The rules are saved. They count from the next request.", differ });
+  const draft = usePartDraft<Rules>({ p, read: (x) => readRules(x.persona), same, parts: (rules) => ({ rules: writeRules(rules) }), said: "Rules saved. They apply from the next request.", differ });
   const items = React.useMemo(() => itemsOf(report, tools), [report, tools]);
   const rules = draft.value;
   const state = stateOf(rules, items);
@@ -64,12 +64,12 @@ function Rulebook({ p, report, tools }: { p: PersonaPage; report: EffectiveAcces
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-3.5", CLEAR_OF_BAR)}>
       {external
-        ? <Note title="External people cannot use any tool or connection.">The rules below do nothing. They are kept in case the persona is made internal again.</Note>
-        : <p>What assistants of these people can use. A tool that reads or changes data needs a connection too.</p>}
+        ? <Note title="External people cannot use tools or connections.">These rules have no effect. They are kept in case you change the persona back to internal.</Note>
+        : <p>The tools and connections that assistants with this persona can use. Tools that read or change data also need a connection.</p>}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_20rem]" inert={draft.saving}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <SegmentedControl<What>
-            label="Tools or connections"
+            label="Show"
             value={what}
             onChange={setWhat}
             options={(["tools", "connections"] as const).map((of) => ({ value: of, label: of === "tools" ? "Tools" : "Connections", text: `${of === "tools" ? "Tools" : "Connections"} ${sayCount(count(of))} of ${sayCount(items[of].length)}` }))}
@@ -82,7 +82,7 @@ function Rulebook({ p, report, tools }: { p: PersonaPage; report: EffectiveAcces
           <Patterns key={what} what={what} items={items} rules={rules} state={state} onRules={fixed ? undefined : (next) => set(next)} />
         </div>
       </div>
-      <SaveBar draft={draft} p={p} changes={changesOf(stateOf(draft.base, items), state, items)} none="The rules change, but nobody can use more or less today." failed="The rules were not saved" />
+      <SaveBar draft={draft} p={p} changes={changesOf(stateOf(draft.base, items), state, items)} none="The rules change, but no one gains or loses access." failed="The rules could not be saved" />
     </div>
   );
 }
@@ -112,16 +112,16 @@ function Listed({ what, items, tools, ...props }: ListedProps) {
   const text = find.trim().toLowerCase();
   const shown = all.filter((i) => (which === "all" || can(i) === (which === "yes")) && (!text || holdsText(i, text)));
   const n = all.filter(can).length;
-  if (all.length === 0) return <Say title={`There are no ${many}`}>{what === "tools" ? "No tool is registered on this server." : "Add them in Connections."}</Say>;
+  if (all.length === 0) return <Say title={`No ${many} yet`}>{what === "tools" ? "No tools are registered on this server." : "Add them under Admin > Connections."}</Say>;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Search ${many}`} aria-label={`Search ${many}`} className="min-w-48 flex-1" />
-        <SegmentedControl<Which> label="Which ones" value={which} onChange={setWhich} options={[{ value: "all", label: "All", text: "All" }, { value: "yes", label: "Can use", text: `Can use ${sayCount(n)}` }, { value: "no", label: "Cannot use", text: `Cannot use ${sayCount(all.length - n)}` }]} />
+        <SegmentedControl<Which> label="Filter" value={which} onChange={setWhich} options={[{ value: "all", label: "All", text: "All" }, { value: "yes", label: "Can use", text: `Can use ${sayCount(n)}` }, { value: "no", label: "Cannot use", text: `Cannot use ${sayCount(all.length - n)}` }]} />
         {tools}
       </div>
       {shown.length === 0
-        ? <Say title={`No ${one} matches`}><Button type="button" variant="outline" onClick={() => { setFind(""); setWhich("all"); }}>Show all</Button></Say>
+        ? <Say title={`No ${one} found`}><Button type="button" variant="outline" onClick={() => { setFind(""); setWhich("all"); }}>Show all</Button></Say>
         : <RuleGroups what={what} all={all} shown={shown} narrowed={text !== "" || which !== "all"} {...props} />}
     </>
   );
@@ -130,7 +130,7 @@ function Listed({ what, items, tools, ...props }: ListedProps) {
 function WorthALook({ state, items }: { state: State; items: Items }) {
   const hints = hintsOf(state, items);
   if (hints.length === 0) return null;
-  return <SectionCard title="Worth a look"><div className="grid gap-2">{hints.map((h) => <Note key={h.title} tone="warn" title={h.title}>{h.text}</Note>)}</div></SectionCard>;
+  return <SectionCard title="Suggestions"><div className="grid gap-2">{hints.map((h) => <Note key={h.title} tone="warn" title={h.title}>{h.text}</Note>)}</div></SectionCard>;
 }
 
 /* ---------- where to start ---------- */
@@ -141,12 +141,12 @@ function StartFrom({ rules, items, state, onStart }: { rules: Rules; items: Item
     const was = rules.tools;
     onStart(start.rules(items.tools));
     setAsked(null);
-    toast({ text: `The rules are replaced: ${start.label}. Nothing is saved yet.`, undo: () => onStart(was) });
+    toast({ text: `Rules replaced with the template “${start.label}”. Not saved yet.`, undo: () => onStart(was) });
   };
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button type="button" variant="outline">Start from…<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button type="button" variant="outline">Use a template…<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
           {STARTS.map((s) => (
             <DropdownMenuItem key={s.id} className="max-md:min-h-11" onSelect={() => (rules.tools.length === 0 ? use(s) : setAsked(s))}>
@@ -162,7 +162,7 @@ function StartFrom({ rules, items, state, onStart }: { rules: Rules; items: Item
           title="Replace the rules for tools?"
           description={<Replacing start={asked} rules={rules} items={items} state={state} />}
           confirmLabel="Replace"
-          cancelLabel="Keep the rules"
+          cancelLabel="Cancel"
           onConfirm={() => use(asked)}
         />
       )}
@@ -175,8 +175,8 @@ function Replacing({ start, rules, items, state }: { start: Start; rules: Rules;
   const changes = changesOf(state, next, items);
   return (
     <>
-      <p>{plural(rules.tools.length, "rule is", "rules are")} removed. The persona then has: {start.label.toLowerCase()}. {start.hint}.</p>
-      <p className="mt-2">{changes.length > 0 ? `${changes.map((c) => c.text).join(", ")}.` : "Nothing changes for the tools that there are today."} It counts after you save.</p>
+      <p>{plural(rules.tools.length, "rule is", "rules are")} removed and replaced with “{start.label}”: {start.hint}.</p>
+      <p className="mt-2">{changes.length > 0 ? `${changes.map((c) => c.text).join(", ")}.` : "This does not change any existing tool."} The change applies after you save.</p>
     </>
   );
 }

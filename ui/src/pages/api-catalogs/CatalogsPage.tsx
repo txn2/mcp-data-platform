@@ -35,10 +35,10 @@ function StateCell({ catalog }: { catalog: Catalog }) {
 
 const COLUMNS: ListColumn<Catalog>[] = [
   { id: "version", label: "Version", text: (c) => c.version || "None", width: 100, order: "text" },
-  { id: "state", label: "State", text: (c) => STATES[c.state].word, cell: (c) => <StateCell catalog={c} />, width: 300, order: "text" },
+  { id: "state", label: "Status", text: (c) => STATES[c.state].word, cell: (c) => <StateCell catalog={c} />, width: 300, order: "text" },
   { id: "operations", label: "Operations", text: (c) => (c.operations ? String(c.operations) : "None"), cell: (c) => (c.operations ? <Count n={c.operations} /> : "None"), width: 110, order: "amount", number: true },
   { id: "connections", label: "Connections", text: sayConnections, width: 200, order: "amount" },
-  { id: "by", label: "Added by", text: (c) => (c.portal ? "The portal" : c.added_by), cell: (c) => (c.portal ? "The portal" : <Person email={c.added_by} />), width: 140, hidden: true },
+  { id: "by", label: "Added by", text: (c) => (c.portal ? "Built in" : (c.added_by ?? "Unknown")), cell: (c) => (c.portal ? "Built in" : <Person email={c.added_by} />), width: 140, hidden: true },
   { id: "added", label: "Added", text: (c) => sayWhen(new Date(c.added_at)), cell: (c) => <When at={c.added_at} />, width: 120, order: "time", hidden: true },
 ];
 
@@ -59,7 +59,7 @@ const rowOf = (go: Navigate, onDelete: (c: Catalog) => void) => (c: Catalog): Li
 });
 
 const filtersOf = (list: ReturnType<typeof useCatalogs>): ListFilter[] => [
-  { id: "state", label: "State", options: list.choices("state", (v) => STATES[v as Catalog["state"]]?.word).map((o) => ({ ...o, help: STATES[o.value as Catalog["state"]]?.says })).sort((a, b) => STATE_ORDER.indexOf(a.value) - STATE_ORDER.indexOf(b.value)) },
+  { id: "state", label: "Status", options: list.choices("state", (v) => STATES[v as Catalog["state"]]?.word).map((o) => ({ ...o, help: STATES[o.value as Catalog["state"]]?.says })).sort((a, b) => STATE_ORDER.indexOf(a.value) - STATE_ORDER.indexOf(b.value)) },
   { id: "format", label: "Format", options: list.choices("format", (v) => FORMATS[v as keyof typeof FORMATS]) },
   { id: "used", label: "Not used", kind: "only", options: list.choices("used").filter((o) => o.value === "no") },
 ];
@@ -84,7 +84,7 @@ export function CatalogsPage({ currentPath, onNavigate }: { currentPath: string;
         title="API catalogs"
         nouns={["catalog", "catalogs"]}
         icon={BookOpen}
-        intro="A catalog holds the descriptions of an API. Connections use it to offer the operations of the API. Several connections can share one."
+        intro="A catalog contains the descriptions of an API. Connections use it to offer the operations of the API. Several connections can share a catalog."
         state={state}
         onState={onState}
         startSort={{ key: "state", dir: "asc" }}
@@ -95,11 +95,11 @@ export function CatalogsPage({ currentPath, onNavigate }: { currentPath: string;
         wraps
         filters={filtersOf(list)}
         searchLabel="Search APIs and connections"
-        action={<Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />Add an API</Button>}
-        more={[[{ id: "told", label: "Who is told about changes", hint: "In the settings", icon: Bell, onSelect: () => onNavigate("/admin/settings/api-changes") }]]}
-        notes={list.query.data?.by_meaning === false && <Note tone="warn" title="Search finds operations only by exact words.">Search by meaning is not set up on this server. The setting is <code className="font-mono text-code">memory.embedding.provider</code> in its configuration.</Note>}
+        action={<Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />Add API</Button>}
+        more={[[{ id: "told", label: "Alert recipients for API changes", hint: "Opens Settings", icon: Bell, onSelect: () => onNavigate("/admin/settings/api-changes") }]]}
+        notes={list.query.data?.by_meaning === false && <Note tone="warn" title="Search finds operations only by exact words.">To turn on search by meaning, set <code className="font-mono text-code">memory.embedding.provider</code> in the configuration file.</Note>}
         emptyTitle="No API catalogs yet"
-        empty="Add the description of an API, then choose it in a connection. People and assistants can then find its operations."
+        empty="Add an API, then choose its catalog in a connection. People and assistants can then find its operations."
       />
       {adding && <AddCatalog onClose={() => setAdding(false)} onAdded={added} />}
       {deleting && (
@@ -107,7 +107,7 @@ export function CatalogsPage({ currentPath, onNavigate }: { currentPath: string;
           catalog={deleting}
           onClose={() => setDeleting(null)}
           onDeleted={() => setDeleting(null)}
-          first={{ say: ["Move it to another catalog", "Move them to another catalog"], label: "Open the catalog", onPress: () => onNavigate(pageOf(deleting.id)) }}
+          first={{ say: ["Choose another catalog in the connection first", "Choose another catalog in the connections first"], label: "Open catalog", onPress: () => onNavigate(pageOf(deleting.id)) }}
         />
       )}
     </>
@@ -118,7 +118,7 @@ function NoDatabase() {
   return (
     <>
       <PageHeader title="API catalogs" />
-      <Say icon={Database} title="API catalogs need a database">This server runs without one. The person who runs it can set one up.</Say>
+      <Say icon={Database} title="API catalogs need a database">This server has no database. Ask the server administrator to set one up.</Say>
     </>
   );
 }

@@ -7,13 +7,13 @@ import { sayWhen } from "@/lib/values";
 
 /** The seven kinds a person can open a thread with, and what each is for. */
 export const THREAD_KINDS: { value: ThreadKind; label: string; about: string; icon: LucideIcon }[] = [
-  { value: "comment", label: "Comment", about: "Something to say", icon: MessageSquare },
-  { value: "question", label: "Question", about: "You want an answer", icon: CircleHelp },
-  { value: "correction", label: "Correction", about: "Something is wrong", icon: Pencil },
-  { value: "suggestion", label: "Suggestion", about: "An idea to make it better", icon: MessageSquarePlus },
-  { value: "rating", label: "Rating", about: "One to five stars", icon: Star },
-  { value: "approval", label: "Approval", about: "You agree with it as it is", icon: BadgeCheck },
-  { value: "rejection", label: "Decline", about: "It should not be used yet", icon: ThumbsDown },
+  { value: "comment", label: "Comment", about: "Share a remark", icon: MessageSquare },
+  { value: "question", label: "Question", about: "Ask for information", icon: CircleHelp },
+  { value: "correction", label: "Correction", about: "Report a mistake", icon: Pencil },
+  { value: "suggestion", label: "Suggestion", about: "Suggest an improvement", icon: MessageSquarePlus },
+  { value: "rating", label: "Rating", about: "Rate with 1 to 5 stars", icon: Star },
+  { value: "approval", label: "Approval", about: "Approve this version", icon: BadgeCheck },
+  { value: "rejection", label: "Decline", about: "Not ready to use", icon: ThumbsDown },
 ];
 
 export const KIND_LABEL: Record<ThreadKind, string> = Object.fromEntries(
@@ -24,17 +24,17 @@ export const STATUS_LABEL: Record<ThreadStatus, string> = {
   open: "Open",
   answered: "Answered",
   resolved: "Resolved",
-  wont_fix: "Will not change",
-  acknowledged: "Seen",
+  wont_fix: "Won’t fix",
+  acknowledged: "Acknowledged",
 };
 
 /** What each status says to the person choosing it. */
 export const STATUS_ABOUT: Record<ThreadStatus, string> = {
-  open: "Waiting for someone to act",
-  answered: "Someone replied, and it can be closed",
-  acknowledged: "The owner knows, and will act on it",
+  open: "Waiting for a response",
+  answered: "Someone replied. It can be closed",
+  acknowledged: "The owner will work on it",
   resolved: "Done. No more reminders",
-  wont_fix: "Decided against. No more reminders",
+  wont_fix: "No change planned. No more reminders",
 };
 
 /** Open is not a warning by itself: only a thread that someone must close is, and that is said beside it. */

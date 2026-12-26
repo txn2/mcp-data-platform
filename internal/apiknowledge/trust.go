@@ -97,7 +97,7 @@ func vendorOr(src Source) string {
 
 func untrustedBody(src Source, owners Owners) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "No connection of the %s catalog is trusted now, so its vendor pages and templates are no longer "+
+	fmt.Fprintf(&b, "No connection of the %s catalog is trusted, so its provider pages and templates are no longer "+
 		"served and nothing new is imported.", src.Catalog)
 	n := 0
 	for _, scripts := range owners {
@@ -105,9 +105,9 @@ func untrustedBody(src Source, owners Owners) string {
 	}
 	switch {
 	case n == 1:
-		_, _ = b.WriteString(" 1 automation loads its libraries; it keeps running the versions it loads, and its owner was told.")
+		_, _ = b.WriteString(" 1 automation loads its libraries; it keeps running the versions it loads, and its owner was notified.")
 	case n > 1:
-		fmt.Fprintf(&b, " %d automations load its libraries; they keep running the versions they load, and their owners were told.", n)
+		fmt.Fprintf(&b, " %d automations load its libraries; they keep running the versions they load, and their owners were notified.", n)
 	}
 	return b.String()
 }

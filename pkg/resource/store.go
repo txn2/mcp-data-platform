@@ -296,10 +296,10 @@ func buildList(filter Filter) (countQuery, selectQuery string, args []any) {
 	where, args := buildScopeWhere(filter)
 	countQuery = "SELECT COUNT(*) FROM resources WHERE " + where
 	// #nosec G202 -- dynamic scope filter requires concatenation; the ORDER BY
-	// comes from Sort.orderByClause, a closed set of constant strings.
+	// comes from Filter.orderBy, a closed set of constant strings.
 	selectQuery = selectResource + `
 		FROM resources WHERE ` + where + `
-		ORDER BY ` + filter.Sort.orderByClause() + `
+		ORDER BY ` + filter.orderBy() + `
 		LIMIT $` + fmt.Sprintf("%d", len(args)+1) + ` OFFSET $` + fmt.Sprintf("%d", len(args)+2)
 	return countQuery, selectQuery, args
 }
@@ -995,6 +995,11 @@ func buildScopeWhere(filter Filter) (where string, args []any) {
 	if filter.IDs != nil {
 		where += fmt.Sprintf(" AND id = ANY($%d)", idx)
 		args = append(args, pq.Array(filter.IDs))
+		idx++
+	}
+	if filter.AfterID != "" {
+		where += fmt.Sprintf(" AND id > $%d", idx)
+		args = append(args, filter.AfterID)
 	}
 
 	return where, args

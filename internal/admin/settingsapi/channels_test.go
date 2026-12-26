@@ -186,8 +186,8 @@ func TestPutChannel_RefusesTheWrongShape(t *testing.T) {
 		{"a Reply-To with a name and a list", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "reply_to": "Web <web@example.com>, s@example.com"}, "enter one address with no name"},
 		{"a Reply-To with a line break", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "reply_to": "web@example.com\r\nBcc: x@example.com"}, "reply_to held a line break"},
 		{"a Reply-To on a webhook", "ops", map[string]any{"kind": "webhook", "connection": "c", "reply_to": "web@example.com"}, "reply_to is for an email channel"},
-		{"a description past its limit", "ops", map[string]any{"kind": "webhook", "connection": "c", "description": strings.Repeat("ü", 301)}, "What it is for can be up to 300 characters."},
-		{"too many an hour", "ops", map[string]any{"kind": "webhook", "connection": "c", "max_per_hour": 10_001}, "from 1 to 10,000"},
+		{"a description past its limit", "ops", map[string]any{"kind": "webhook", "connection": "c", "description": strings.Repeat("ü", 301)}, "The description can have up to 300 characters."},
+		{"too many an hour", "ops", map[string]any{"kind": "webhook", "connection": "c", "max_per_hour": 10_001}, "between 1 and 10,000"},
 		{"held back for too short", "ops", map[string]any{"kind": "webhook", "connection": "c", "repeat_after": "30ms"}, "up to 30 days"},
 		{"an unknown field", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "replyto": "web@example.com"}, "invalid request body"},
 	}

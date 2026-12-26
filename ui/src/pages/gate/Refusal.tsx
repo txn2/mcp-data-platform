@@ -53,8 +53,8 @@ export function GoHome({ variant }: { variant?: "outline" }) {
  */
 export function AdministratorsOnly({ onSwitch }: { onSwitch: () => void }) {
   return (
-    <Refusal title="Only administrators can open this page">
-      <Line>If you followed a link, it was probably meant for someone else. The navigation shows the sections you can open.</Line>
+    <Refusal title="This page is for administrators">
+      <Line>Your account does not have administrator access. Use the navigation to open another section.</Line>
       <Ways>
         <GoHome />
         <Button type="button" variant="ghost" onClick={onSwitch}>Use another account</Button>
@@ -67,14 +67,14 @@ export function AdministratorsOnly({ onSwitch }: { onSwitch: () => void }) {
 export function SectionNotYours({ section, email, looking, children }: { section: string; email?: string; looking: Looking; /** Asking for it, with the ways on beside its button. */ children: ReactNode }) {
   if (looking.state === "open") {
     return (
-      <Refusal icon={CircleCheck} title={`${section} is open to you now`} says="open">
-        <Ways><Button type="button" onClick={looking.enter}>Go on</Button></Ways>
+      <Refusal icon={CircleCheck} title={`You now have access to ${section}`} says="open">
+        <Ways><Button type="button" onClick={looking.enter}>Continue</Button></Ways>
       </Refusal>
     );
   }
   return (
-    <Refusal title={`You do not have ${section}`} says="closed" left>
-      <Line>Your access does not include this section.{email && <> You are signed in as {email}.</>}</Line>
+    <Refusal title={`You do not have access to ${section}`} says="closed" left>
+      <Line>This section is not included in your permissions.{email && <> You are signed in as {email}.</>}</Line>
       <Looked looking={looking} />
       {children}
     </Refusal>

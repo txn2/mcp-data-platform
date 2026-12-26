@@ -70,7 +70,7 @@ function Plan({ plan }: { plan: PreparePlan }) {
 /** What is left to do once the new versions are saved. */
 function Saved({ files, environment, onClose, ask }: Pick<AppPage, "ask"> & { files: number; environment: string; onClose: () => void }) {
   return (
-    <Sheet open title="Two steps are left" onClose={onClose} dirty={false} footer={<><Button type="button" variant="outline" onClick={onClose}>Later</Button><Button type="button" onClick={() => ask({ is: "release" })}>Release…</Button></>}>
+    <Sheet open title="Next steps" onClose={onClose} dirty={false} footer={<><Button type="button" variant="outline" onClick={onClose}>Later</Button><Button type="button" onClick={() => ask({ is: "release" })}>Release…</Button></>}>
       <p className="flex items-start gap-2"><CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />{plural(files, "new version is", "new versions are")} saved. They do not run yet.</p>
       <ol className="grid list-decimal gap-2 pl-5">
         <li><b>Make a release.</b> The new versions run in {environment} after it.</li>
@@ -103,13 +103,13 @@ function NoChanges({ name, ask, onClose }: { name: string; ask: AppPage["ask"]; 
 
 const countOf = (list: unknown[] | null | undefined) => list?.length ?? 0;
 
-const failedOf = (job: Job) => ({ title: "The changes were not saved", text: job.status === "stopped" ? STOPPED : sentence(refusalIn(job).detail ?? "The server gave no reason."), still: "The application runs as before." });
+const failedOf = (job: Job) => ({ title: "The changes were not saved", text: job.status === "stopped" ? STOPPED : sentence(refusalIn(job).detail ?? "The server did not give a reason."), still: "The application runs as before." });
 
 /** Why it cannot be saved yet. */
 function whyNot({ files, values }: PreparePlan, checked: boolean): string | undefined {
-  if (files?.some((f) => f.refusal)) return "Correct the files first that cannot be saved.";
-  if (!files?.length) return "There is no file to save. Change the texts yourself.";
-  return values?.length && !checked ? "Say first that you checked the texts." : undefined;
+  if (files?.some((f) => f.refusal)) return "Fix the files that cannot be saved first.";
+  if (!files?.length) return "There is nothing to save. Change the texts in the automations.";
+  return values?.length && !checked ? "Confirm that you checked the texts." : undefined;
 }
 
 function Review({ id, name, plan, work, onRead, onClose }: { id: string; name: string; plan: PreparePlan; work: Work; onRead: () => void; onClose: () => void }) {

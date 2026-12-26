@@ -40,7 +40,7 @@ function SubProjectsCard({ project, onNavigate, can }: PartProps & { can: boolea
   return (
     <PartCard title="Sub-projects" count={active || undefined} side={add}>
       {read.isLoadingError && <NotLoaded small what="The sub-projects" onRetry={() => void read.refetch()} />}
-      {none && <p className="text-muted-foreground">None. Large work can be split into projects with their own team and work.</p>}
+      {none && <p className="text-muted-foreground">No sub-projects. Use them to split a large project, each with its own team and work items.</p>}
       <Rows rows={rows} onNavigate={onNavigate} />
       {adding && <NewProjectSheet inside={project} onClose={() => setAdding(false)} onNavigate={onNavigate} onChanged={() => void qc.invalidateQueries({ queryKey: PROJECTS })} />}
     </PartCard>
@@ -63,43 +63,43 @@ function Rows({ rows, onNavigate }: { rows: ProjectRow[]; onNavigate: Navigate }
               <LinkTo to={toProject(p.id)} onNavigate={onNavigate} className="font-medium"><span className="wrap-anywhere">{p.name}</span></LinkTo>
               <p className="text-xs text-muted-foreground">{p.status === "archived" && "Archived · "}{sayLeads(p.leads)}, <When at={p.updated_at} /></p>
             </div>
-            {p.late > 0 && <span className="shrink-0 text-xs font-medium text-destructive">{sayCount(p.late)} late</span>}
+            {p.late > 0 && <span className="shrink-0 text-xs font-medium text-destructive">{sayCount(p.late)} overdue</span>}
           </li>
         ))}
       </ul>
       {shown.length > FEW && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${shown.length}`}</Button>}
-      {archived > 0 && <CheckField label={`Also archived ones (${archived})`} value={old} onChange={setOld} />}
+      {archived > 0 && <CheckField label={`Show archived (${archived})`} value={old} onChange={setOld} />}
     </>
   );
 }
 
 const sayUse = (d: ProjectDependency): string => {
   const named = d.used_by.find((u) => u.name);
-  if (!named) return "Used by something you cannot open";
+  if (!named) return "Used by an item you do not have access to";
   const more = d.used_by.length - 1;
-  return `The ${KINDS[named.kind].one.toLowerCase()} “${named.name}”${more > 0 ? ` and ${more} more` : ""} ${more > 0 ? "use" : "uses"} it`;
+  return `The ${KINDS[named.kind].one.toLowerCase()} “${named.name}”${more > 0 ? ` and ${more} more` : ""} ${more > 0 ? "use" : "uses"} this`;
 };
 
-/** What the project's work uses that nobody added to it. */
+/** What the automations and assets of the project use that nobody added to it. */
 export function UsedHere({ project, may }: PartProps) {
   const read = useUsedHere(project.id);
   const add = useAddItems(project.id);
   const refresh = useItemsRefresh(project.id);
   const admin = useAuthStore((s) => s.isAdmin());
-  if (read.isPending) return <PartCard title="Used here but not added"><p role="status" className="text-muted-foreground">Checking which items the automations and assets use…</p></PartCard>;
-  if (read.isError) return <PartCard title="Used here but not added"><NotLoaded small what="What its work uses" onRetry={() => void read.refetch()} /></PartCard>;
+  if (read.isPending) return <PartCard title="Suggested items"><p role="status" className="text-muted-foreground">Checking…</p></PartCard>;
+  if (read.isError) return <PartCard title="Suggested items"><NotLoaded small what="These items" onRetry={() => void read.refetch()} /></PartCard>;
   const { unlinked, hidden } = read.data;
   if (unlinked.length + hidden === 0) return null;
   const take = (d: ProjectDependency) => add.mutate([{ kind: d.kind, item: d.id }], {
     onSuccess: ({ applied, skipped }) => (applied.length
       ? toastWithUndo(`“${d.name || d.id}” added`, () => takeBackItems(project.id, applied), () => void refresh())
-      : toast({ text: `It was not added: ${skipped[0]?.reason ?? "it is here already"}` })),
-    onError: (e) => toast({ text: `It was not added: ${e.message}` }),
+      : toast({ text: `Could not be added: ${skipped[0]?.reason ?? "it is already in the project"}` })),
+    onError: (e) => toast({ text: `Could not be added: ${e.message}` }),
   });
   const canAdd = (d: ProjectDependency) => may.write && (d.kind !== "webhook_source" || admin);
   return (
-    <PartCard title="Used here but not added">
-      <p className="text-muted-foreground">{may.write ? "Automations and assets in this project use these items. Add them so the team can see them. It does not give anyone access." : "This project also uses these items."}</p>
+    <PartCard title="Suggested items">
+      <p className="text-muted-foreground">{may.write ? "Automations and assets in this project use these items. Adding them lists them here. It does not give anyone access." : "Automations and assets in this project use these items."}</p>
       <ul className="grid grid-cols-[minmax(0,1fr)]">
         {unlinked.map((d) => {
           const Icon = KINDS[d.kind].icon;
@@ -115,7 +115,7 @@ export function UsedHere({ project, may }: PartProps) {
           );
         })}
       </ul>
-      {hidden > 0 && <p className="flex items-center gap-1.5 text-muted-foreground"><Lock aria-hidden className="size-3.25 shrink-0" />{sayCount(hidden)} {unlinked.length ? "more " : ""}that you cannot open.</p>}
+      {hidden > 0 && <p className="flex items-center gap-1.5 text-muted-foreground"><Lock aria-hidden className="size-3.25 shrink-0" />{plural(hidden, "item")} not shown because you do not have access.</p>}
     </PartCard>
   );
 }
@@ -125,13 +125,13 @@ export function SecretsHere({ project, onNavigate }: PartProps) {
   const read = useSecretsHere(project.id);
   const admin = useAuthStore((s) => s.isAdmin());
   if (read.isPending) return null;
-  if (read.isError) return <PartCard title="Secrets its work uses"><NotLoaded small what="The secrets" onRetry={() => void read.refetch()} /></PartCard>;
+  if (read.isError) return <PartCard title="Secrets used"><NotLoaded small what="The secrets" onRetry={() => void read.refetch()} /></PartCard>;
   const { named, hidden } = read.data;
   if (named.length + hidden === 0) return null;
   return (
-    <PartCard title="Secrets its work uses" side={admin && <Button type="button" variant="link" className="px-1" onClick={() => onNavigate("/admin/secrets")}>Open Secrets</Button>}>
+    <PartCard title="Secrets used" side={admin && <Button type="button" variant="link" className="px-1" onClick={() => onNavigate("/admin/secrets")}>Open Secrets</Button>}>
       <ul className="grid grid-cols-[minmax(0,1fr)] empty:hidden">{named.map((s) => <SecretRow key={s.name} project={project.id} secret={s} admin={admin} onNavigate={onNavigate} />)}</ul>
-      {hidden > 0 && <p className="text-muted-foreground">{named.length ? `${sayCount(hidden)} more this project’s work uses.` : `${plural(hidden, "secret")} this project’s work uses.`}{!admin && " An administrator can see which."}</p>}
+      {hidden > 0 && <p className="text-muted-foreground">{plural(hidden, "secret")} not shown.{!admin && " Administrators can see which."}</p>}
     </PartCard>
   );
 }
@@ -153,17 +153,17 @@ function SecretRow({ project, secret: s, admin, onNavigate }: { project: string;
   const refresh = useItemsRefresh(project);
   const name = shortName(s);
   const drop = () => out.mutate({ kind: "secret", item: s.name }, {
-    onSuccess: ({ undo }) => toastWithUndo(`“${name}” taken out of the project`, undo && (() => undoChange(undo)), () => void refresh()),
-    onError: (e) => toast({ text: `It was not taken out: ${e.message}` }),
+    onSuccess: ({ undo }) => toastWithUndo(`“${name}” removed from the project`, undo && (() => undoChange(undo)), () => void refresh()),
+    onError: (e) => toast({ text: `Could not be removed: ${e.message}` }),
   });
   return (
     <li className={ROW}>
       <div className="min-w-0 flex-1">
         {s.path ? <LinkTo to={inApp(s.path)} onNavigate={onNavigate} className="font-medium"><span className="wrap-anywhere">{name}</span></LinkTo> : <span className="font-medium wrap-anywhere">{name}</span>}
         <p className="text-xs wrap-anywhere text-muted-foreground"><AboutSecret secret={s} /></p>
-        {s.not_stored && <p className="flex items-start gap-1 text-xs text-destructive"><TriangleAlert aria-hidden className="mt-0.5 size-3.25 shrink-0" />Nobody has saved it. What uses it does not work until someone does.</p>}
+        {s.not_stored && <p className="flex items-start gap-1 text-xs text-destructive"><TriangleAlert aria-hidden className="mt-0.5 size-3.25 shrink-0" />No value saved. Automations that use it will fail.</p>}
       </div>
-      {admin && s.linked && <Button type="button" variant="ghost" aria-label={`Take out ${name}`} busy={out.isPending && "Taking it out…"} onClick={drop}>Take out</Button>}
+      {admin && s.linked && <Button type="button" variant="ghost" aria-label={`Remove ${name}`} busy={out.isPending && "Removing…"} onClick={drop}>Remove</Button>}
     </li>
   );
 }

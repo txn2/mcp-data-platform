@@ -21,7 +21,7 @@ export function RemoveSignIn({ id, detail, environment, onClose }: AppPage & { e
         </div>
       }
       confirmLabel="Remove sign-in service"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={async () => { await remove.mutateAsync(); onClose(); }}
     />

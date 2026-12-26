@@ -45,8 +45,8 @@ export function Grip({ name, item, held, onPick, onArrow, onPutBack }: {
       type="button"
       data-focus={focus}
       aria-pressed={held}
-      aria-label={`Move ${name}. ${held ? "Arrow keys move it, Space puts it down, Escape puts it back" : "Space picks it up"}`}
-      title="Drag, or press Space and use the arrow keys"
+      aria-label={`Move ${name}. ${held ? "Use the arrow keys to move, Space to drop, Escape to cancel" : "Press Space to pick up"}`}
+      title="Drag to move, or press Space and use the arrow keys"
       className="grid h-control w-6 shrink-0 cursor-grab place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
       onClick={() => onPick(focus)}
       onKeyDown={keys}
@@ -74,10 +74,10 @@ export function Refused({ item, refusal, onOk }: { item: string; refusal?: Refus
 }
 
 const STEPS = [
-  { step: "top", label: "To the top", icon: ChevronsUp, reason: "It is the first." },
-  { step: "up", label: "One up", icon: ChevronUp, reason: "It is the first." },
-  { step: "down", label: "One down", icon: ChevronDown, reason: "It is the last." },
-  { step: "end", label: "To the end", icon: ChevronsDown, reason: "It is the last." },
+  { step: "top", label: "Move to top", icon: ChevronsUp, reason: "Already first." },
+  { step: "up", label: "Move up", icon: ChevronUp, reason: "Already first." },
+  { step: "down", label: "Move down", icon: ChevronDown, reason: "Already last." },
+  { step: "end", label: "Move to bottom", icon: ChevronsDown, reason: "Already last." },
 ] as const;
 
 /** The same moves in a menu. */
@@ -92,7 +92,7 @@ export function stepActions(items: Placed[], id: string, onMove: (to: Place) => 
 
 export function columnActions(columns: { id: string; title: string; lock?: string }[], now: string, onMove: (to: Place) => void): Action[] {
   return columns.filter((c) => c.id !== now).map((c) => ({
-    id: `to:${c.id}`, label: `To ${c.title}`, icon: ArrowRight, reason: c.lock, onSelect: () => onMove({ in: c.id }),
+    id: `to:${c.id}`, label: `Move to ${c.title}`, icon: ArrowRight, reason: c.lock, onSelect: () => onMove({ in: c.id }),
   }));
 }
 
@@ -112,7 +112,7 @@ export function useShown(focus: (name: string) => void) {
         setLimits({ ...limits, [where]: limit + MORE });
         focus(`open-${items[limit]!.id}`);
       }}>
-        Show {Math.min(MORE, left)} more{left > MORE && `. ${left.toLocaleString("en-US")} are left`}
+        Show {Math.min(MORE, left)} more{left > MORE && ` (${left.toLocaleString("en-US")} remaining)`}
       </Button>
     );
     return { limit, more };

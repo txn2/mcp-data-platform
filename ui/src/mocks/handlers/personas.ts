@@ -24,9 +24,9 @@ function roles() {
   });
 }
 
-const FOR: Record<string, string> = { internal: "Internal people", external: "External people", program: "A program" };
-const SET_IN: Record<string, string> = { portal: "The portal", file: "The configuration file", both: "The portal, in place of the file" };
-const PEOPLE: Record<string, string> = { somebody: "Someone has it", nobody: "Nobody has it", program: "A program" };
+const FOR: Record<string, string> = { internal: "Internal people", external: "External people", program: "Program" };
+const SET_IN: Record<string, string> = { portal: "Portal", file: "Configuration file", both: "Portal (overrides the file)" };
+const PEOPLE: Record<string, string> = { somebody: "Assigned", nobody: "Not assigned", program: "Program" };
 const orNone = (names: string[]) => (names.length ? names : ["none"]);
 const usable = (names: (p: MockPersona[]) => string[]) => (r: Row) => orNone(names([mockPersonaOf(r.name)!]));
 const named = (none: string) => (v: string) => (v === "none" ? none : v);
@@ -44,7 +44,7 @@ const list: MockList<Row> = {
   order: (a, b) => b.people - a.people,
 };
 
-const VIEWS: Record<string, string> = { everyone: "Everyone", by_role: "By a role", by_hand: "Added by hand", also: "Also has another", not_counted: "Not counted yet" };
+const VIEWS: Record<string, string> = { everyone: "Everyone", by_role: "By role", by_hand: "Added by hand", also: "Has other personas", not_counted: "Not signed in yet" };
 const viewsOf = (m: Member) => [m.counted && "everyone", m.roles.length > 0 && "by_role", m.by_hand && m.counted && "by_hand", m.also.length > 0 && m.counted && "also", !m.counted && "not_counted"].filter(Boolean) as string[];
 
 const members: MockList<Member> = {
@@ -57,7 +57,7 @@ const members: MockList<Member> = {
   order: (a, b) => mockMemberName(a).localeCompare(mockMemberName(b)),
 };
 
-const gone = () => problem(404, "This persona was not found. It was deleted, or the link is wrong.");
+const gone = () => problem(404, "This persona was not found. It was deleted, or the link is incorrect.");
 const editable = () => !noDatabase();
 const one = (params: { name?: string | readonly string[] }) => mockPersonaOf(decodeURIComponent(String(params.name)));
 
@@ -66,9 +66,9 @@ const page = (request: Request, p: MockPersona) => ({ ...mockPersonaPage(p), not
 const touched = (p: MockPersona): MockPersona => ({ ...p, set_in: p.set_in === "file" ? "both" : p.set_in, version: p.version + 1, changed_at: new Date().toISOString(), changed_by: MOCK_ME });
 
 function wrongName(name: string) {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return "Only small letters, numbers and dashes, and it starts with a letter or a number.";
-  if (["list", "roles", "compare", "new", "name-available", "effective-access"].includes(name)) return "The portal uses this short name itself. Type another one.";
-  return mockPersonaOf(name) ? "Another persona has this name." : undefined;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return "Use only lowercase letters, numbers and hyphens. The ID must start with a letter or a number.";
+  if (["list", "roles", "compare", "new", "name-available", "effective-access"].includes(name)) return "This ID is reserved. Enter another ID.";
+  return mockPersonaOf(name) ? "A persona with this name already exists." : undefined;
 }
 
 /** Puts the personas and the people back as they are now. */
@@ -108,7 +108,7 @@ export const personaHandlers = [
   http.post(`${PERSONAS}/new`, async ({ request }) => {
     const body = (await request.json()) as Parameters<typeof mockNewPersona>[0];
     const wrong = wrongName(body.name);
-    if (wrong) return problem(mockPersonaOf(body.name) ? 409 : 400, mockPersonaOf(body.name) ? "Someone added a persona with this name a moment ago. Type another name." : wrong);
+    if (wrong) return problem(mockPersonaOf(body.name) ? 409 : 400, mockPersonaOf(body.name) ? "A persona with this name was just added. Enter another name." : wrong);
     const made = mockNewPersona(body, MOCK_ME);
     mockAccess.personas = [...mockAccess.personas, made];
     return HttpResponse.json(page(request, made), { status: 201 });

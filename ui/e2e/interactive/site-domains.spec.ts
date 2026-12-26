@@ -20,7 +20,7 @@ test("a domain is added, and its record is there to copy", async ({ page, contex
   await window.getByLabel(/^Domain/).first().fill("https://Shop.example.com/start");
   await expect(window.getByText("The domain is shop.example.com.")).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("shop.example.com is added. Create its DNS record next.")).toBeVisible();
+  await expect(page.getByText("shop.example.com added. Create its DNS record next.")).toBeVisible();
   const added = page.getByRole("listitem", { name: "shop.example.com" });
   await added.getByRole("button", { name: "Copy the value" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("edge.example.net");
@@ -55,7 +55,7 @@ test("anyone can open a domain only after its name is typed", async ({ page }) =
   await expect(asked).toBeVisible();
   await asked.getByLabel(/^Type the domain/).fill("preview.example.com");
   await asked.getByRole("button", { name: "Make public" }).click();
-  await expect(page.getByText("preview.example.com is public")).toBeVisible();
+  await expect(page.getByText("preview.example.com is now public")).toBeVisible();
 });
 
 test("an administrator finds what does not work, and opens it beside the list", async ({ page }) => {

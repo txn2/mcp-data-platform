@@ -63,5 +63,5 @@ export const levelFields = <T>(specs: readonly LevelSpec[]): SectionField<T>[] =
 /** The question before levels are emptied that were set. */
 export function turnedOff(specs: readonly LevelSpec[], was: (id: string) => Level, now: (id: string) => Level): Risk[] {
   const off = specs.filter((l) => !isOff(was(l.id)) && isOff(now(l.id))).map((l) => l.label);
-  return off.length ? [{ title: "Turn off these alerts?", text: `Nobody is told any more about: ${off.join(", ")}.`, act: "Turn them off" }] : [];
+  return off.length ? [{ title: "Turn off these alerts?", text: `No alerts are sent for: ${off.join(", ")}.`, act: "Turn off" }] : [];
 }

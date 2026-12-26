@@ -33,16 +33,16 @@ interface Typed {
   own: OwnLevels["own"];
 }
 
-const NOTHING = "Nothing is different from the other sources. Change at least one thing.";
+const NOTHING = "Change at least one threshold, or close this without saving.";
 const EMPTY: Level = { warn: null, critical: null };
 
 const startOf = (thing: OwnLevels | undefined): Typed => (thing ? { source: thing.source, tells: thing.quiet !== null, quiet: thing.quiet ?? HOUR, own: thing.own } : { source: null, tells: true, quiet: HOUR, own: {} });
 
 const sourcesOf = (sources: SourceState[] | undefined, others: OwnLevels[]): PickSource => ({
   word: ["source", "sources"],
-  placeholder: "Search the sources",
+  placeholder: "Search sources",
   loading: !sources,
-  items: sources?.map((s) => ({ id: s.name, name: s.name, icon: Webhook, detail: s.received ? undefined : "Has not received anything yet", reason: others.some((o) => o.source === s.name) ? "Has its own levels already" : undefined })),
+  items: sources?.map((s) => ({ id: s.name, name: s.name, icon: Webhook, detail: s.received ? undefined : "No events received yet", reason: others.some((o) => o.source === s.name) ? "Already has custom thresholds" : undefined })),
 });
 
 /** When people hear about one source, where that differs from all the others. */
@@ -63,22 +63,22 @@ export function OwnLevelsForm({ thing, others, sources, all, onClose, onDone }: 
     <Sheet
       open
       onClose={onClose}
-      title={thing ? "Change the levels of a source" : "Own levels for one source"}
-      about="It works once you save the section."
+      title={thing ? "Edit source thresholds" : "Custom thresholds for a source"}
+      about="Applies after you save this section."
       dirty={!sameValue(typed, start)}
       failure={failure}
       onSubmit={done}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">{thing ? "Change" : "Add"}</Button></>}
     >
       <div className="@container grid gap-5">
-        {thing ? <Fixed name={thing.source} /> : <PickOneField label="Source" required missing="Choose the source." source={sourcesOf(sources, others)} value={source} onChange={(next) => set({ source: next })} />}
-        {sources?.find((s) => s.name === source)?.received === false && <p className="text-xs text-muted-foreground">This source has not received anything yet. Nobody is told that it is quiet before its first event.</p>}
+        {thing ? <Fixed name={thing.source} /> : <PickOneField label="Source" required missing="Choose a source." source={sourcesOf(sources, others)} value={source} onChange={(next) => set({ source: next })} />}
+        {sources?.find((s) => s.name === source)?.received === false && <p className="text-xs text-muted-foreground">This source has not received any events yet. The inactivity alert starts after its first event.</p>}
         <RadioField
-          label="Tell people when no event arrives"
+          label="Alert when no events arrive"
           value={tells ? "yes" : "no"}
           onChange={(v) => set({ tells: v === "yes" })}
-          options={[{ value: "no", label: "No" }, { value: "yes", label: "Yes, after" }]}
-          under={{ yes: <DurationField label="Without an event for" required min={MINUTE} max={90 * DAY} units={["m", "h", "d"]} example="1 hour" help="Choose longer than the longest normal pause, such as a night." value={quiet} onChange={(next) => set({ quiet: next })} /> }}
+          options={[{ value: "no", label: "No" }, { value: "yes", label: "Yes" }]}
+          under={{ yes: <DurationField label="Alert after" required min={MINUTE} max={90 * DAY} units={["m", "h", "d"]} example="1 hour" help="Use a time longer than the longest normal pause, such as a night." value={quiet} onChange={(next) => set({ quiet: next })} /> }}
         />
         {SOURCE_LEVELS.map((l) => (
           <RadioField
@@ -86,7 +86,7 @@ export function OwnLevelsForm({ thing, others, sources, all, onClose, onDone }: 
             label={l.label}
             value={own[l.id] ? "own" : "same"}
             onChange={(v) => set({ own: v === "own" ? { ...own, [l.id]: EMPTY } : Object.fromEntries(Object.entries(own).filter(([id]) => id !== l.id)) })}
-            options={[{ value: "same", label: "As for all sources", help: `Now: ${sayLevel(all[l.id], l.unit)}.` }, { value: "own", label: "Its own levels" }]}
+            options={[{ value: "same", label: "Default", help: `${sayLevel(all[l.id], l.unit)}.` }, { value: "own", label: "Custom" }]}
             under={{ own: <LevelBoxes spec={l} value={own[l.id] ?? EMPTY} onChange={(level) => set({ own: { ...own, [l.id]: level } })} /> }}
           />
         ))}

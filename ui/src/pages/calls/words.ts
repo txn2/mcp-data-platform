@@ -8,19 +8,19 @@ export const callPath = (all: boolean, id: string) => `${callsRoute(all)}/${enco
 
 /** What became of a call. */
 export const RESULTS: Record<CallOutcome, { word: string; tone: Tone; help: string }> = {
-  satisfied: { word: "Used", tone: "ok", help: "Something was saved from it, or the assistant noted that it answered a question" },
-  ran: { word: "Ran", tone: "wait", help: "It worked. No result saved yet" },
-  superseded: { word: "Replaced", tone: "off", help: "It worked, but a later call in the same session asked the same data again" },
+  satisfied: { word: "Used", tone: "ok", help: "A result was saved, or the assistant reported that the call answered a question" },
+  ran: { word: "Successful", tone: "wait", help: "The call was successful. No result was saved yet" },
+  superseded: { word: "Replaced", tone: "off", help: "The call was successful, but a later call in the same session requested the same data" },
   failed: { word: "Failed", tone: "bad", help: "It returned an error" },
 };
 
 export const KINDS: Record<CallKind, { word: string; help: string }> = {
-  sql: { word: "Query", help: "A question to a database" },
-  api: { word: "API request", help: "A request to another system" },
-  graphql: { word: "GraphQL query", help: "A question to another system, in GraphQL. It cannot be published" },
+  sql: { word: "Query", help: "A database query" },
+  api: { word: "API request", help: "A request to a connected system" },
+  graphql: { word: "GraphQL query", help: "A GraphQL request to a connected system. It cannot be published" },
 };
 
-const REVIEWS = { waiting: "Waiting for review", published: "Published", declined: "Declined", never: "Cannot be" };
+const REVIEWS = { waiting: "Waiting for review", published: "Published", declined: "Declined", never: "Not possible" };
 export const sayReview = ({ review }: Pick<CallRow, "review">): string => (review ? REVIEWS[review] : "Not yet");
 
 /** What ran, as one text: the query, or the line of the request. */
@@ -45,9 +45,9 @@ export const listedOn = ({ kind }: Pick<CallRecord, "kind">): string => (kind ==
 
 /** Why a call cannot be published at all. */
 export const BLOCKED: Record<NonNullable<CallPage["blocked"]>, string> = {
-  no_catalog: "This call cannot be published because there is no catalog to list it in.",
+  no_catalog: "This call cannot be published because there is no catalog.",
   not_described: "This call cannot be published because the request is not described in the API catalog.",
-  reads_nothing: "This call cannot be published because it reads no table, so there is no place to list it.",
+  reads_nothing: "This call cannot be published because it does not read a table.",
   not_in_catalog: "This call cannot be published because none of its tables is in the catalog. Add one of the tables to the catalog first.",
-  not_kept: "This call cannot be published because the query was not kept.",
+  not_kept: "This call cannot be published because the query was not saved.",
 };

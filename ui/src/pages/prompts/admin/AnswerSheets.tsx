@@ -27,21 +27,21 @@ export function RefuseSheet({ prompt, reason, onReason, deciding, onClose }: { p
     <Sheet
       open
       kind="small"
-      title="Refuse the request"
+      title="Decline request"
       about={subject([prompt])}
       onClose={onClose}
       dirty={reason.trim() !== ""}
       busy={deciding.busy}
       onSubmit={send}
-      failure={failed && `It was not refused: ${failed}`}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={deciding.busy && "Sending…"}>Refuse it</Button></>}
+      failure={failed && `The request could not be declined: ${failed}`}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={deciding.busy && "Sending…"}>Decline</Button></>}
     >
-      <TextAreaField label="Reason" required missing="Write a reason." rows={4} max={500} help={gone ? "It stands on the page of the prompt." : `${name} reads this in the Inbox. It also stands on the page of the prompt.`} value={reason} onChange={onReason} />
+      <TextAreaField label="Reason" required missing="Enter a reason." rows={4} max={500} help={gone ? "The reason is shown on the page of the prompt." : `The reason is sent to ${name} and shown on the page of the prompt.`} value={reason} onChange={onReason} />
     </Sheet>
   );
 }
 
-const TAKEN = "There is a prompt of the library with this name.";
+const TAKEN = "A prompt with this name is already in the library.";
 
 /** Gives a prompt another name, where the library has one with this name. */
 export function ChangeNameSheet({ prompt, onClose }: { prompt: PromptDetail; onClose: () => void }) {
@@ -57,7 +57,7 @@ export function ChangeNameSheet({ prompt, onClose }: { prompt: PromptDetail; onC
   };
   const submit = () => save.mutate(undefined, {
     onSuccess: (now) => {
-      toastWithUndo("The name is changed", () => changePrompt(prompt.id, { display_name: prompt.display_name, name: prompt.name }, now.base_version, true), () => void againPrompts(qc));
+      toastWithUndo("Name changed", () => changePrompt(prompt.id, { display_name: prompt.display_name, name: prompt.name }, now.base_version, true), () => void againPrompts(qc));
       onClose();
     },
   });
@@ -65,16 +65,16 @@ export function ChangeNameSheet({ prompt, onClose }: { prompt: PromptDetail; onC
     <Sheet
       open
       kind="small"
-      title="Change the name"
+      title="Rename prompt"
       about={subject([prompt])}
       onClose={onClose}
       dirty={title !== titleOf(prompt)}
       busy={save.isPending}
       onSubmit={submit}
-      failure={save.error && !refused && `The name was not changed: ${save.error.message}`}
+      failure={save.error && !refused && `The prompt could not be renamed: ${save.error.message}`}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={save.isPending && "Saving…"}>Save</Button></>}
     >
-      <TextField label="Name" required missing="Type a name." max={200} help="The name for assistants is made from it. Chats and notes that use the old name no longer find the prompt." value={title} onChange={(text) => { setTitle(text); save.reset(); }} check={check} error={refused} />
+      <TextField label="Name" required missing="Enter a name." max={200} help="The name for assistants is derived from it. Chats and notes that use the old name will no longer find the prompt." value={title} onChange={(text) => { setTitle(text); save.reset(); }} check={check} error={refused} />
     </Sheet>
   );
 }

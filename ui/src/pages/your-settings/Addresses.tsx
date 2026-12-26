@@ -11,21 +11,21 @@ const mainOf = (a: Account) => a.primary_email || a.email;
 /** Every address of the account, the main one first. */
 function addressesOf(a: Account) {
   const others = a.addresses.filter((x) => x.address !== mainOf(a));
-  const main = { address: mainOf(a), note: "Your main address" };
+  const main = { address: mainOf(a), note: "Primary address" };
   return [main, ...others.map((x) => ({ address: x.address, note: x.added_at ? `Added by an administrator on ${sayDate(new Date(x.added_at))}` : "Added by an administrator" }))].filter((x) => x.address);
 }
 
-const aboutOf = (many: boolean) => `You can sign in with ${many ? "each of them" : "it"}. To add or remove one, ask an administrator.`;
+const aboutOf = (many: boolean) => `You can sign in with ${many ? "any of these addresses" : "this address"}. To add or remove an address, contact an administrator.`;
 
 /** The person's addresses, and the one that emails go to (#2883). */
 export function Addresses() {
   const account = useAccount();
   const all = account.data ? addressesOf(account.data) : [];
   return (
-    <Part id="addresses" title="Your email addresses" about={all.length > 0 && aboutOf(all.length > 1)} query={account} rows={2}>
+    <Part id="addresses" title="Email addresses" about={all.length > 0 && aboutOf(all.length > 1)} query={account} rows={2}>
       {(data) => {
         if (all.length > 1) return <Choice account={data} all={all} />;
-        return <p className="font-semibold wrap-anywhere">{all[0]?.address ?? "This account has no email address, so no emails are sent to you."}</p>;
+        return <p className="font-semibold wrap-anywhere">{all[0]?.address ?? "This account has no email address, so you do not receive email."}</p>;
       }}
     </Part>
   );

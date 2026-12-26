@@ -19,10 +19,10 @@ const STATES: Record<IntegrationItem["status"], { word: string; tone: Tone }> = 
 const SEARCHED_FROM = 6;
 
 /** Every address of a site or an application, and whether the network knows it. Those with a problem come first. */
-export function Addresses({ items, failed }: { items: IntegrationItem[]; /** The last run failed, so every address counts as failed. */ failed: boolean }) {
+export function Addresses({ items, failed }: { items: IntegrationItem[]; /** The last run failed, so every address counts marked as failed. */ failed: boolean }) {
   const [text, setText] = useState("");
   const [only, setOnly] = useState(false);
-  if (items.length === 0) return <Card role="region" aria-label="Addresses" className="grid gap-2 p-3 md:p-4"><h2 className="text-base font-semibold">Addresses</h2><p>There are no sites or applications with an address yet.</p></Card>;
+  if (items.length === 0) return <Card role="region" aria-label="Addresses" className="grid gap-2 p-3 md:p-4"><h2 className="text-base font-semibold">Addresses</h2><p>No sites or applications have an address yet.</p></Card>;
   const bad = items.filter((i) => i.status === "failed").length;
   const fits = addressesFound(items, text, only);
   return (
@@ -30,11 +30,11 @@ export function Addresses({ items, failed }: { items: IntegrationItem[]; /** The
       <div><h2 className="text-base font-semibold">{plural(items.length, "address", "addresses")}</h2><p className="text-xs text-muted-foreground">{sayStates(items)}</p></div>
       {items.length >= SEARCHED_FROM && (
         <div className="flex flex-wrap gap-2">
-          <SearchInput type="search" className="max-w-100 flex-[1_1_14rem]" aria-label="Search the addresses" placeholder="Search by address or site" value={text} onChange={(e) => setText(e.target.value)} />
-          {bad > 0 && bad < items.length && <Button type="button" variant="outline" aria-pressed={only} onClick={() => setOnly(!only)}>Only failed</Button>}
+          <SearchInput type="search" className="max-w-100 flex-[1_1_14rem]" aria-label="Search addresses" placeholder="Search by address or site" value={text} onChange={(e) => setText(e.target.value)} />
+          {bad > 0 && bad < items.length && <Button type="button" variant="outline" aria-pressed={only} onClick={() => setOnly(!only)}>Failed only</Button>}
         </div>
       )}
-      {fits.length === 0 && <p role="status">No address matches {text.trim() ? `“${text.trim().slice(0, 60)}”` : "this"}.</p>}
+      {fits.length === 0 && <p role="status">No addresses match{text.trim() ? ` “${text.trim().slice(0, 60)}”` : ""}.</p>}
       <Shortened key={`${text} ${only}`} items={fits} first={10} step={25}>
         {(shown) => (
           <ul>
@@ -61,7 +61,7 @@ function Message({ text }: { text?: string }) {
   return (
     <p className="text-xs text-muted-foreground">
       {long && !all ? `${text.slice(0, LONG)}…` : text}
-      {long && <Button type="button" variant="link" size="sm" className="px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" size="sm" className="px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </p>
   );
 }

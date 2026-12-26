@@ -55,7 +55,7 @@ function Choices({ picker, id }: { picker: PickerState; id: string }) {
 function Looking() {
   return (
     <div role="status" className={cn(quiet, "grid gap-2")}>
-      <span>Looking…</span>
+      <span>Loading…</span>
       {["w-3/4", "w-1/2", "w-3/5"].map((w) => <Skeleton key={w} className={cn("h-3", w)} />)}
     </div>
   );
@@ -65,7 +65,7 @@ function Failed({ picker }: { picker: PickerState }) {
   return (
     <div role="alert" className={cn(quiet, "grid justify-items-start gap-1")}>
       <b className="text-foreground">The list could not be loaded.</b>
-      <span>What you already chose is kept.{picker.source.accept && " You can still type a whole value."}</span>
+      <span>Your selection is kept.{picker.source.accept && " You can still enter a full value."}</span>
       <Button type="button" variant="outline" className="mt-1" onClick={picker.retry}>Try again</Button>
     </div>
   );
@@ -83,14 +83,14 @@ function Nothing({ picker }: { picker: PickerState }) {
   return (
     <div role="status" className={cn(quiet, "grid")}>
       <b className="wrap-anywhere text-foreground">No {source.word[0]} matches “{typed.slice(0, 80)}”.</b>
-      {sections.length === 0 && <span>{source.accept && typed.includes("@") ? "That is not a whole email address yet. It needs a part after the @, such as example.com." : "Check the spelling."}</span>}
+      {sections.length === 0 && <span>{source.accept && typed.includes("@") ? "Enter a full email address, such as name@example.com." : "Check the spelling."}</span>}
     </div>
   );
 }
 
 function Lines({ picker, id }: { picker: PickerState; id: string }) {
   const box = React.useRef<HTMLDivElement>(null);
-  const { sections, at, source, many, text } = picker;
+  const { sections, at, source, many, text, offers } = picker;
   React.useLayoutEffect(() => {
     const line = box.current?.querySelector<HTMLElement>("[data-at]");
     if (!line || !box.current) return;
@@ -104,6 +104,7 @@ function Lines({ picker, id }: { picker: PickerState; id: string }) {
   return (
     <div ref={box} id={id} role="listbox" aria-label={source.word[1]} aria-multiselectable={many || undefined} tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 outline-none">
       {sections.map((section, i) => <Group key={`${section.title}-${i}`} section={section} from={starts[i]!} picker={picker} id={id} typed={tidy(text)} />)}
+      {source.grouped && tidy(text) && !offers.loading && offers.server && offers.server.total > offers.items.length && <div role="presentation" className="px-2 py-2 text-xs text-muted-foreground">These are the first results. Keep typing to narrow them down.</div>}
     </div>
   );
 }
@@ -122,7 +123,7 @@ function Group({ section, from, picker, id, typed }: { section: Section; from: n
   return (
     <>
       {lines}
-      {typed && total > offers.length && <div role="presentation" className="px-2 py-2 text-xs text-muted-foreground">Showing {offers.length} of {total.toLocaleString("en-US")}. Keep typing to narrow it down.</div>}
+      {typed && total > offers.length && <div role="presentation" className="px-2 py-2 text-xs text-muted-foreground">Showing {offers.length} of {total.toLocaleString("en-US")}. Keep typing to narrow the results.</div>}
     </>
   );
 }
@@ -171,10 +172,10 @@ export function Said({ picker, className }: { picker: PickerState; className?: s
 const MANY = 12;
 
 /** The words on the way to the whole list, or "" where the open list is all of it. */
-function sayBrowse({ offers, items, text }: PickerState): string {
+function sayBrowse({ offers, items, text, source }: PickerState): string {
   if (offers.failed) return "";
   // A server that was asked for a word says how many match it, not how many there are.
-  if (tidy(text) && offers.server) return "Browse all";
+  if (source.grouped || (tidy(text) && offers.server)) return "Browse all";
   const total = Math.max(offers.server?.total ?? 0, items.length);
   return total > MANY ? `Browse all ${total.toLocaleString("en-US")}` : "";
 }

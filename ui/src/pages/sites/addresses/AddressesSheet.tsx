@@ -59,27 +59,27 @@ function ListForm({ site, environment: e, list, onList, last: before, onStarted,
     }
   };
   return (
-    <FormSheet title="Check a list of addresses" about={`${quoted(site.name)}, ${e.name}, release ${sayCount(e.release)}`} act="Check addresses" acting="Starting…" fault="The list was not checked" dirty={list.text !== "" || list.file !== null} busy={reading || check.isPending} error={unread ?? check.error} onSubmit={() => void send()} onClose={onClose}>
-      <p>See which addresses of an old website lead to a page here, and which are not found.</p>
+    <FormSheet title="Check a list of addresses" about={`${quoted(site.name)}, ${e.name}, release ${sayCount(e.release)}`} act="Check addresses" acting="Starting…" fault="The list could not be checked" dirty={list.text !== "" || list.file !== null} busy={reading || check.isPending} error={unread ?? check.error} onSubmit={() => void send()} onClose={onClose}>
+      <p>Check which addresses of a previous website work on this site.</p>
       <NotShown environment={e} />
-      {before && <p>You checked a list here already. <Button type="button" variant="link" className="px-1" onClick={() => onStarted(before)}>Show the result</Button></p>}
-      <SegmentField label="List" value={list.from} onChange={(from) => onList({ ...list, from })} options={[{ value: "text", label: "Paste a list" }, { value: "file", label: "File in Resources" }]} />
+      {before && <p>You have already checked a list here. <Button type="button" variant="link" className="px-1" onClick={() => onStarted(before)}>Show result</Button></p>}
+      <SegmentField label="List" value={list.from} onChange={(from) => onList({ ...list, from })} options={[{ value: "text", label: "Paste list" }, { value: "file", label: "File in Resources" }]} />
       {list.from === "text"
-        ? <div className="grid gap-1.5"><TextAreaField label="Addresses, one on each line" required missing="Paste at least one address." rows={9} help="For example /about-us or https://www.example.org/about-us. You can also paste a sitemap." check={problemOf} value={list.text} onChange={(text) => onList({ ...list, text })} /><Seen text={list.text} /></div>
+        ? <div className="grid gap-1.5"><TextAreaField label="Addresses, one per line" required missing="Paste at least one address." rows={9} help="For example /about-us or https://www.example.org/about-us. You can also paste a sitemap." check={problemOf} value={list.text} onChange={(text) => onList({ ...list, text })} /><Seen text={list.text} /></div>
         : <FromFile file={list.file} onFile={(file) => onList({ ...list, file })} />}
     </FormSheet>
   );
 }
 
 const FromFile = ({ file, onFile }: { file: PickItem | null; onFile: (file: PickItem | null) => void }) => (
-  <PickOneField label="File" required missing="Choose a file." help="A text file or a CSV file with one address on each line, or a sitemap." source={{ word: ["file", "files"], placeholder: "Search text files in Resources", search: searchTexts, whenEmpty: "Resources has no text file that you can open. Paste the list instead." }} value={file?.id ?? null} known={file ? [file] : []} onChange={(_, item) => onFile(item)} />
+  <PickOneField label="File" required missing="Select a file." help="A text or CSV file with one address per line, or a sitemap." source={{ word: ["file", "files"], placeholder: "Search text files in Resources", search: searchTexts, whenEmpty: "There are no text files in Resources. Paste the list instead." }} value={file?.id ?? null} known={file ? [file] : []} onChange={(_, item) => onFile(item)} />
 );
 
 /** Visitors get something else now than what the check finds. */
 function NotShown({ environment: e }: { environment: SiteEnvironment }) {
   const status = statusOf(e);
-  if (status === "offline") return <Note tone="info" title={`${e.name} is offline.`}>The result shows what visitors get when it is online again.</Note>;
-  return status === "redirect" ? <Note tone="info" title={`${e.name} redirects all visitors to another website.`}>The result shows what they get without this redirect.</Note> : null;
+  if (status === "offline") return <Note tone="info" title={`${e.name} is offline.`}>The result shows what visitors will see when it is online again.</Note>;
+  return status === "redirect" ? <Note tone="info" title={`${e.name} redirects all visitors to another website.`}>The result shows what visitors would see without this redirect.</Note> : null;
 }
 
 function problemOf(text: string): string {
@@ -96,7 +96,7 @@ function Seen({ text }: { text: string }) {
   return (
     <p role="status" className="text-muted-foreground">
       {sitemap ? `This is a sitemap with ${n}.` : `${n}.`}
-      {twice > 0 && ` ${plural(twice, "line is", "lines are")} in the list twice and ${twice === 1 ? "is" : "are"} checked once.`}
+      {twice > 0 && ` ${plural(twice, "line is", "lines are")} a duplicate and will be checked once.`}
       {wrong > 0 && ` ${plural(wrong, "line is not an address", "lines are not addresses")}.`}
       {full && " For full addresses, the part after the domain is checked."}
     </p>
@@ -105,9 +105,9 @@ function Seen({ text }: { text: string }) {
 
 /** How a check ended that has no result to show. */
 function endOf(job: SiteJob<AddressCheck> | undefined, error: Error | null): { state: "running" | "stopped" | "failed"; result?: JobResult } {
-  const still = "Your list is still here.";
-  if (job?.status === "stopped") return { state: "stopped", result: { title: "You stopped the check", text: job.error, still } };
-  if (job?.status !== "running") return { state: "failed", result: { title: "The list was not checked", text: job?.error ?? wordsOf(error), still } };
+  const still = "Your list is kept.";
+  if (job?.status === "stopped") return { state: "stopped", result: { title: "Check stopped", text: job.error, still } };
+  if (job?.status !== "running") return { state: "failed", result: { title: "The list could not be checked", text: job?.error ?? wordsOf(error), still } };
   return { state: "running" };
 }
 
@@ -130,12 +130,12 @@ function Progress({ site, id, job, end, onStopped, onAgain }: { site: Site; id: 
       className="border-0 p-0"
       {...end}
       name="Checking the addresses"
-      steps={[{ name: "Looking up each address", total: job?.total || undefined, unit: "address" }]}
+      steps={[{ name: "Checking addresses", total: job?.total || undefined, unit: "address" }]}
       at={0}
       done={job?.done}
       startedAt={job?.created_at}
-      stop={{ title: "Stop the check?", text: "The results until now are not kept. Your list is still here.", act: "Stop the check", run: () => stopJob(site.name, id).then(onStopped) }}
-      actions={end.state !== "running" && <Button type="button" onClick={onAgain}>Back to the list</Button>}
+      stop={{ title: "Stop the check?", text: "The results so far are discarded. Your list is kept.", act: "Stop the check", run: () => stopJob(site.name, id).then(onStopped) }}
+      actions={end.state !== "running" && <Button type="button" onClick={onAgain}>Back to list</Button>}
     />
   );
 }

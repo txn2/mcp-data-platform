@@ -21,7 +21,7 @@ import { titleOf } from "./words";
 const only = (filters: Record<string, string[]>) => ({ ...EMPTY_LIST, filters });
 const READY: ListView[] = [
   { id: "hidden", name: "Hidden from assistants", look: only({ st: ["hidden"] }) },
-  { id: "writes", name: "Can or might change data", look: only({ effect: ["changes", "unstated"] }) },
+  { id: "writes", name: "Can change data", look: only({ effect: ["changes", "unstated"] }) },
   { id: "failing", name: "Fails often", look: only({ st: ["failing"] }) },
   { id: "unused", name: "Not called", look: only({ use: ["not_called"] }) },
 ];
@@ -60,8 +60,8 @@ function askedOf(state: ListState, by: GroupedBy | ""): ListState {
 function Notes({ counted, readOnly }: { counted: boolean; readOnly: boolean }) {
   return (
     <>
-      {!counted && <Note tone="warn" title="The numbers of calls are not known.">The record of events is turned off on this server.</Note>}
-      {readOnly && <Note>Hiding a tool is set in the server’s configuration file. It cannot be changed here.</Note>}
+      {!counted && <Note tone="warn" title="Call counts are not available.">Event recording is turned off on this server.</Note>}
+      {readOnly && <Note>Hidden tools are set in the configuration file of the server and cannot be changed here.</Note>}
     </>
   );
 }
@@ -71,16 +71,16 @@ function Listed({ by, onChange }: { by: GroupedBy | ""; onChange: (by: GroupedBy
   const short = useIsMobile();
   return (
     <SegmentedControl
-      label="How the tools are listed"
+      label="Group tools"
       value={by}
       onChange={onChange}
-      options={[{ value: "", label: "All in one list", text: "List" }, { value: "kind", label: "Grouped by what they are for", text: short ? "Kind" : "By kind" }, { value: "conn", label: "Grouped by connection", text: short ? "Connection" : "By connection" }]}
+      options={[{ value: "", label: "No grouping", text: "List" }, { value: "kind", label: "Group by type", text: short ? "Type" : "By type" }, { value: "conn", label: "Group by connection", text: short ? "Connection" : "By connection" }]}
     />
   );
 }
 
 const NOT_READ = { counted: true, read_only: false, personas_total: 0 };
-const INTRO = ["Assistants use these tools to do their work.", "Assistants use these tools to do their work. The numbers of calls are for the last 24 hours."];
+const INTRO = ["Tools that assistants can use.", "Tools that assistants can use. Call counts cover the last 24 hours."];
 
 /** Groups are of everything, not of one page. */
 const perPageOf = (by: GroupedBy | "") => (by ? MOST : undefined);
@@ -98,7 +98,7 @@ export function ToolsPage({ currentPath, onNavigate }: { currentPath: string; on
   const chosen = useSelection(list.rows, (t) => t.name);
   const showing = useShowing();
   const [hiding, setHiding] = useState<ToolRow[]>([]);
-  const show = (tools: ToolRow[]) => showing.mutate({ action: "show", tools: tools.map((t) => ({ ...t, title: titleOf(t) })) }, { onSuccess: chosen.clear, onError: (e) => toast({ text: `Not shown: ${e.message}` }) });
+  const show = (tools: ToolRow[]) => showing.mutate({ action: "show", tools: tools.map((t) => ({ ...t, title: titleOf(t) })) }, { onSuccess: chosen.clear, onError: (e) => toast({ text: `The tools could not be shown: ${e.message}` }) });
 
   const selection: ListSelection | undefined = readOnly ? undefined : {
     ids: chosen.ids, onChange: chosen.onChange, running: showing.isPending ? "Showing…" : undefined, max: 500,
@@ -113,7 +113,7 @@ export function ToolsPage({ currentPath, onNavigate }: { currentPath: string; on
         title="Tools"
         nouns={["tool", "tools"]}
         icon={Wrench}
-        intro={ready && INTRO[Number(counted)]}
+        intro={INTRO[Number(counted || !ready)]}
         state={state}
         onState={onState}
         startSort={START}
@@ -128,9 +128,9 @@ export function ToolsPage({ currentPath, onNavigate }: { currentPath: string; on
         layouts={<Listed by={by} onChange={address.setBy} />}
         selection={selection}
         drawing={drawing || undefined}
-        more={[[{ id: "rules", label: "Rules that hide tools…", icon: ListChecks, onSelect: () => address.setRules(true) }]]}
+        more={[[{ id: "rules", label: "Hidden tool rules…", icon: ListChecks, onSelect: () => address.setRules(true) }]]}
         notes={ready && <Notes counted={counted} readOnly={readOnly} />}
-        empty="The tools of the platform are listed here when it has started. Connect a database, an API or an MCP server to add more."
+        empty="Connect a database, an API or an MCP server to add tools."
       />
       {address.rules && <HidingRulesSheet onClose={() => address.setRules(false)} />}
       {hiding.length > 0 && <HideQuestion tools={hiding} counted={counted} onClose={() => setHiding([])} onDone={chosen.clear} />}

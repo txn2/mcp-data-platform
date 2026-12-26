@@ -47,7 +47,7 @@ interface Props extends PageProps {
 
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
-const homeOf = (admin: boolean) => (admin ? { name: "Assets of everyone", path: "/admin/assets" } : { name: "Assets", path: "/assets" });
+const homeOf = (admin: boolean) => (admin ? { name: "All assets", path: "/admin/assets" } : { name: "Assets", path: "/assets" });
 
 /** One asset: itself, and beside it what is known of it (#3363 to #3365). */
 export function AssetPage({ id, admin = false, within, currentPath, onNavigate }: Props) {
@@ -74,10 +74,10 @@ function InTrash({ id, name, onBack, onList }: { id: string; name: string; onBac
   const change = useChangeTrash();
   const restore = () => change.mutate({ action: "restore", ids: [`asset:${id}`] }, {
     onSuccess: ({ applied, skipped }) => {
-      toast({ text: applied.length ? `${quoted(name)} is restored` : `It was not restored: ${skipped[0]?.reason}` });
+      toast({ text: applied.length ? `${quoted(name)} was restored` : `The asset could not be restored: ${skipped[0]?.reason}` });
       if (applied.length) onBack();
     },
-    onError: (e) => toast({ text: `It was not restored: ${e.message}` }),
+    onError: (e) => toast({ text: `The asset could not be restored: ${e.message}` }),
   });
   return (
     <Say icon={Trash2} title={`${quoted(name)} is in Trash`} actions={<><Button type="button" busy={change.isPending && "Restoring…"} onClick={restore}>Restore</Button><Button type="button" variant="outline" onClick={onList}>Go to Assets</Button></>}>
@@ -114,7 +114,7 @@ function useTabs({ thing, publicPage, onDo, onView, onNavigate }: { thing: Asset
 
 function Star({ id, on }: { id: string; on: boolean }) {
   const star = useStarAsset();
-  return <StarButton noun="asset" starred={on} onStar={(next, then) => star.mutate({ id, on: next }, then)} />;
+  return <StarButton starred={on} onStar={(next, then) => star.mutate({ id, on: next }, then)} />;
 }
 
 /** The earlier version that the address asks for, for whoever may see one. */

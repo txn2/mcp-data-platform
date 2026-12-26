@@ -344,7 +344,7 @@ func (s *Store) vendors(ctx context.Context, catalogs []string, names map[string
 
 // label names the values of the filters that are not their own name.
 func (s *Store) label(ctx context.Context, filters map[string][]listquery.Value) error {
-	names, catalogs := map[string]string{FromHere: "Written here", FromProject: "A project", FromBuiltin: "Built-in"}, []string{}
+	names, catalogs := map[string]string{FromHere: "Created here", FromProject: "A project", FromBuiltin: "Built-in"}, []string{}
 	for _, v := range filters[filterFrom] {
 		if c, ok := strings.CutPrefix(v.Value, VendorFrom); ok {
 			catalogs = append(catalogs, c)
@@ -359,7 +359,7 @@ func (s *Store) label(ctx context.Context, filters map[string][]listquery.Value)
 	}
 	for i, v := range filters[filterChangedBy] {
 		if v.Value == byPortal {
-			filters[filterChangedBy][i].Label = "The portal"
+			filters[filterChangedBy][i].Label = "Built-in"
 		}
 	}
 	for i := range filters[filterFeedback] {

@@ -21,8 +21,8 @@ it("sends a database only with tables, and names a new schema after the applicat
 
 it("says why a schema cannot be used", () => {
   const database = { connection: "acme-shop", schemas: [{ name: "shop", held_by: "shop" }, { name: "old" }] } as unknown as DatabaseChoice;
-  expect(schemaProblem("shop", database)).toBe("The application shop uses the schema shop. Type another name.");
-  expect(schemaProblem("old", database)).toContain("choose the existing one");
+  expect(schemaProblem("shop", database)).toBe("The application shop uses the schema shop. Enter another name.");
+  expect(schemaProblem("old", database)).toContain("select the existing one");
   expect(schemaProblem("new", database)).toBe("");
 });
 

@@ -9,7 +9,7 @@ import { SecretOf } from "../SecretOf";
 const LIFE = 300;
 const EARLIER = 30;
 
-const ALGORITHMS = [["HS256", "A shared secret (HS256)"], ["RS256", "An RSA key (RS256)"], ["ES256", "An elliptic curve key (ES256)"]] as const;
+const ALGORITHMS = [["HS256", "Shared secret (HS256)"], ["RS256", "RSA key (RS256)"], ["ES256", "Elliptic curve key (ES256)"]] as const;
 
 /** The key a token is signed with, and what the token says. */
 export function ClaimFields({ address }: { /** What the audience is when it is left empty. */ address: string }) {
@@ -23,13 +23,13 @@ export function ClaimFields({ address }: { /** What the audience is when it is l
   };
   return (
     <>
-      <ListOf k="jwt_algorithm" label="Signed with" options={ALGORITHMS} onChange={change} />
+      <ListOf k="jwt_algorithm" label="Algorithm" options={ALGORITHMS} onChange={change} />
       {shared
         ? <SecretOf key="shared" k="jwt_client_secret" label="Shared secret" required typedOnly />
-        : <SecretOf key="key" k="jwt_private_key_pem" label="Private key" required typedOnly lines help="In PEM form. It starts with -----BEGIN PRIVATE KEY-----." check={wrongKey} />}
-      <TextOf k="jwt_issuer" label="Issuer (iss)" max={300} help="Often the client ID. The issuer or the subject is needed." required={!named} missing="Enter an issuer or a subject." />
+        : <SecretOf key="key" k="jwt_private_key_pem" label="Private key" required typedOnly lines help="PEM format. Starts with -----BEGIN PRIVATE KEY-----." check={wrongKey} />}
+      <TextOf k="jwt_issuer" label="Issuer (iss)" max={300} help="Often the client ID. Enter an issuer or a subject." required={!named} missing="Enter an issuer or a subject." />
       <TextOf k="jwt_subject" label="Subject (sub)" max={300} help="The user or service that the token is for." />
-      <TextOf k="jwt_audience" label="Audience (aud)" max={300} help={`Leave empty to use the ${address}. It has to be exactly what the other system expects, also the slash at the end.`} />
+      <TextOf k="jwt_audience" label="Audience (aud)" max={300} help={`Leave empty to use the ${address}. The value must match exactly, including a slash at the end.`} />
     </>
   );
 }
@@ -40,11 +40,11 @@ export function MoreClaims() {
   const life = secondsOf(config.jwt_token_lifetime) ?? LIFE;
   return (
     <>
-      <TextOf k="jwt_key_id" label="Key ID (kid)" max={200} help="Only when the other system knows several of your keys." />
-      <LengthOf k="jwt_token_lifetime" label="A token works for" units={["s", "m"]} min={31} max={86_400} example="5 minutes" help="If empty, 5 minutes. Not longer than the other system allows." />
+      <TextOf k="jwt_key_id" label="Key ID (kid)" max={200} help="Required only if the other system has several of your keys." />
+      <LengthOf k="jwt_token_lifetime" label="Token lifetime" units={["s", "m"]} min={31} max={86_400} example="5 minutes" help="Default: 5 minutes. Do not exceed the limit of the other system." />
       <LengthOf
-        k="jwt_issued_at_skew" label="Start it earlier by" units={["s", "m"]} min={0} max={86_400} example="30 seconds" help="If empty, 30 seconds. It helps when two clocks differ."
-        also={(v) => (v >= life ? "It has to be shorter than the time that a token works." : "")}
+        k="jwt_issued_at_skew" label="Clock skew" units={["s", "m"]} min={0} max={86_400} example="30 seconds" help="Default: 30 seconds. The start time of the token is set this much earlier to allow for clock differences."
+        also={(v) => (v >= life ? "The clock skew must be shorter than the token lifetime." : "")}
       />
     </>
   );
@@ -55,16 +55,16 @@ function claimsOf(config: ReturnType<typeof useEditor>["config"], address: strin
   const text = (key: string) => textOf(config, key).trim();
   const life = secondsOf(config.jwt_token_lifetime) ?? LIFE;
   const start = Math.floor(Date.now() / 60_000) * 60 - (secondsOf(config.jwt_issued_at_skew) ?? EARLIER);
-  return withValues({}, { iss: text("jwt_issuer"), sub: text("jwt_subject"), aud: text("jwt_audience") || address || "(the address of this connection)", iat: start, exp: start + life });
+  return withValues({}, { iss: text("jwt_issuer"), sub: text("jwt_subject"), aud: text("jwt_audience") || address || "(the URL of this connection)", iat: start, exp: start + life });
 }
 
 export function JwtFields() {
   const { config } = useEditor();
   return (
     <>
-      <ClaimFields address="address of this connection" />
+      <ClaimFields address="URL of this connection" />
       <FormFold label="More settings"><MoreClaims /></FormFold>
-      <FormFold label="What a token says"><JsonBlock title="What a token says" value={claimsOf(config, textOf(config, "base_url") || textOf(config, "endpoint_url"))} /></FormFold>
+      <FormFold label="Token contents"><JsonBlock title="Token contents" value={claimsOf(config, textOf(config, "base_url") || textOf(config, "endpoint_url"))} /></FormFold>
     </>
   );
 }

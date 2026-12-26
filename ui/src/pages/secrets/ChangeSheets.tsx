@@ -30,7 +30,7 @@ function Changing<D>({ s, onClose, title, small, said, part, children }: ChangeP
   const first = useSavedFirst<SecretDetails & { version: string }>({
     start: { ...s, version: s.version ?? "" },
     read: async () => { const now = await readSecret(s.name); return { ...now, version: now.version ?? "" }; },
-    differ: (was, now) => (part.say(part.read(was)) === part.say(part.read(now)) ? [] : [{ label: part.label, theirs: part.say(part.read(now)) || "Nothing" }]),
+    differ: (was, now) => (part.say(part.read(was)) === part.say(part.read(now)) ? [] : [{ label: part.label, theirs: part.say(part.read(now)) || "None" }]),
     onTheirs: (theirs) => setD(part.read(theirs)),
   });
   const { based } = first;
@@ -50,25 +50,25 @@ function Changing<D>({ s, onClose, title, small, said, part, children }: ChangeP
       busy={save.isPending}
       onSubmit={submit}
       failure={first.note ?? (save.error && `Nothing was changed: ${save.error.message}`)}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={first.note ? "Choose first which values to keep." : undefined} busy={save.isPending && "Saving…"}>Save</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={first.note ? "Choose which values to keep first." : undefined} busy={save.isPending && "Saving…"}>Save</Button></>}
     >
       {children(d, setD, based)}
     </Sheet>
   );
 }
 
-const description = { label: "What it is", read: (s: SecretDetails) => s.description, say: (v: string) => v, change: (v: string) => ({ description: v.trim() }) };
+const description = { label: "Description", read: (s: SecretDetails) => s.description, say: (v: string) => v, change: (v: string) => ({ description: v.trim() }) };
 
 export function ChangeDescription(props: ChangeProps) {
   return (
-    <Changing {...props} small title="Change the description" said={() => "The description is changed"} part={description}>
-      {(d, onDraft) => <TextAreaField label="What it is" max={1000} help="Also where the value comes from, so that someone else can replace it." value={d} onChange={onDraft} />}
+    <Changing {...props} small title="Edit description" said={() => "Description saved"} part={description}>
+      {(d, onDraft) => <TextAreaField label="Description" max={1000} help="What the secret is for and where the value comes from, so that someone else can replace it." value={d} onChange={onDraft} />}
     </Changing>
   );
 }
 
 const connections = {
-  label: "Where it may be sent",
+  label: "Allowed destinations",
   read: (s: SecretDetails) => s.allow_connections,
   say: (v: string[]) => v.map(sentTo).join(", "),
   change: (v: string[]) => ({ allow_connections: v }),
@@ -76,10 +76,10 @@ const connections = {
 
 export function ChangeDestinations(props: ChangeProps) {
   return (
-    <Changing {...props} title="Where it may be sent" said={(now) => afterwards(now, "Where it may be sent is changed.")} part={connections}>
+    <Changing {...props} title="Allowed destinations" said={(now) => afterwards(now, "Allowed destinations saved")} part={connections}>
       {(d, onDraft, based) => (
         <>
-          <PickManyField label="Connections and uses of the portal" required missing="Keep at least one. To stop every use, delete the secret." source={DESTINATIONS} known={knownDestinations(based.allow_connections)} help="A request through any other connection is refused." value={d} onChange={onDraft} />
+          <PickManyField label="Connections and portal features" required missing="Choose at least one. To stop all use, delete the secret." source={DESTINATIONS} known={knownDestinations(based.allow_connections)} help="Requests to any other destination are rejected." value={d} onChange={onDraft} />
           <WhatChanges s={based} to={d} />
         </>
       )}
@@ -96,16 +96,16 @@ function WhatChanges({ s, to }: { s: SecretDetails; to: string[] }) {
   const bots = to.includes("bot_check");
   return (
     <>
-      {own.map((x) => <Note key={x.name} tone="warn" title={`${x.label} use it now.`}>{x.name === "bot_check" ? "Without this permission, visitors cannot be checked." : "Without this permission, they cannot be signed."}</Note>)}
-      {signIn.length > 0 && <Note tone="warn" title={`${firstOf(signIn)} ${signIn.length === 1 ? "uses" : "use"} it now.`}>Without this permission, the calls are refused.</Note>}
-      {through.length > 0 && <Note tone="warn" title={`Automations send it through ${firstOf(through)}.`}>Without this permission, the requests are refused.</Note>}
-      {bots && s.allow_personas.length > 0 && <Note tone="warn" title="The limit to some personas goes away.">The portal needs a bot check for every visitor.</Note>}
+      {own.map((x) => <Note key={x.name} tone="warn" title={`${x.label} use this secret now.`}>{x.name === "bot_check" ? "If you remove this destination, visitors can no longer be checked." : "If you remove this destination, tokens can no longer be signed."}</Note>)}
+      {signIn.length > 0 && <Note tone="warn" title={`${firstOf(signIn)} ${signIn.length === 1 ? "uses" : "use"} this secret now.`}>If you remove this destination, their calls are rejected.</Note>}
+      {through.length > 0 && <Note tone="warn" title={`Automations send it to ${firstOf(through)}.`}>If you remove this destination, their requests are rejected.</Note>}
+      {bots && s.allow_personas.length > 0 && <Note tone="warn" title="The limit to selected personas is removed.">Bot checks run for every visitor, so they cannot be limited to personas.</Note>}
     </>
   );
 }
 
 const limit = {
-  label: "Who can use it",
+  label: "Access",
   read: (s: SecretDetails) => limitOf(s.allow_personas),
   say: (v: ReturnType<typeof limitOf>) => (v.who === "all" ? "Everyone who can use one of the connections" : v.personas.join(", ")),
   change: (v: ReturnType<typeof limitOf>, s: SecretDetails) => ({ allow_personas: personasOf(v, s.allow_connections) }),
@@ -113,7 +113,7 @@ const limit = {
 
 export function ChangeWho(props: ChangeProps) {
   return (
-    <Changing {...props} title="Who can use it" said={(now) => afterwards(now, "Who can use it is changed.")} part={limit}>
+    <Changing {...props} title="Access" said={(now) => afterwards(now, "Access saved")} part={limit}>
       {(d, onDraft, based) => <LimitFields value={d} onChange={onDraft} connections={based.allow_connections} s={based} />}
     </Changing>
   );

@@ -39,7 +39,7 @@ function Automations({ detail, environment, go }: Pick<Props, "detail" | "enviro
         const to = `/automations/${encodeURIComponent(s.id)}`;
         return (
           <li key={s.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
-            <span className="min-w-0"><ItemLink name={s.name} href={inBase(to)} onOpen={() => go(to)} /></span>
+            <span className="min-w-0"><ItemLink name={s.name || "An automation"} href={inBase(to)} onOpen={() => go(to)} /></span>
             <span className="text-xs text-muted-foreground">Version {s.pinned[environment]}{s.reason ? `. ${s.reason}` : ""}</span>
           </li>
         );

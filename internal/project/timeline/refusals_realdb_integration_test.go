@@ -18,9 +18,9 @@ import (
 func TestWrongQuestionsRealDB(t *testing.T) {
 	s, ctx, who := opening(t), context.Background(), project.Actor{Email: dana}
 	for says, a := range map[string]Ask{
-		"The last day is before the first. Swap them, or choose a later one.": {From: at(9, 0, 0), To: at(8, 0, 0)},
-		`kinds holds "secrets"`: {Kinds: []string{"secrets"}},
-		"cursor":                {Cursor: "???"},
+		"The end date is before the start date.": {From: at(9, 0, 0), To: at(8, 0, 0)},
+		`kinds holds "secrets"`:                  {Kinds: []string{"secrets"}},
+		"cursor":                                 {Cursor: "???"},
 	} {
 		_, err := s.Lines(ctx, who, a.of("prj_a"))
 		var refused *project.RefusedError
@@ -29,9 +29,9 @@ func TestWrongQuestionsRealDB(t *testing.T) {
 	}
 	turned := Ask{From: at(9, 0, 0), To: at(8, 0, 0)}.of("prj_a")
 	_, err := s.Table(ctx, who, turned)
-	require.ErrorContains(t, err, "The last day is before the first")
+	require.ErrorContains(t, err, "The end date is before the start date")
 	_, err = s.Offer(ctx, who, turned)
-	require.ErrorContains(t, err, "The last day is before the first")
+	require.ErrorContains(t, err, "The end date is before the start date")
 	_, err = s.Lines(ctx, project.Actor{Email: nobody}, Ask{}.of("prj_a"))
 	require.ErrorIs(t, err, project.ErrNotFound)
 }

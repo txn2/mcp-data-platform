@@ -15,7 +15,7 @@ test("the card says how far it is and what came of it, and stays until it is clo
   await expect(card(page)).toContainText("Preparing the file…");
   await expect(live(page).getByRole("button", { name: "Downloading…" })).toBeDisabled();
   await expect(card(page).getByRole("progressbar")).toHaveAttribute("aria-valuenow", /[2-8]0/);
-  await expect(card(page)).toContainText("4.2 MB. It opens in any browser, without the internet.");
+  await expect(card(page)).toContainText("4.2 MB. Opens in any browser without an internet connection.");
   // Nobody was on the card, so the cursor is left where it was.
   await expect(button).toBeFocused();
   await page.waitForTimeout(6500);
@@ -33,28 +33,28 @@ test("Cancel stops it and gives the cursor back", async ({ page }) => {
 });
 
 test("the arrow offers the original file", async ({ page }) => {
-  await live(page).getByRole("button", { name: "Choose what to download" }).click();
+  await live(page).getByRole("button", { name: "Download options" }).click();
   await page.getByRole("menuitem", { name: /^Original file/ }).click();
-  await expect(card(page)).toContainText("This is the original file. Its pictures and data may need the internet.");
+  await expect(card(page)).toContainText("This is the original file. Its images and data may require an internet connection.");
 });
 
 test("a failure keeps its Try again, and offers the original unless there is no connection", async ({ page }) => {
   await live(page).getByRole("button", { name: "Server error" }).click();
-  await expect(card(page)).toContainText("The download did not finish");
-  await expect(card(page).getByRole("button", { name: "Get the original file" })).toBeVisible();
+  await expect(card(page)).toContainText("The download failed");
+  await expect(card(page).getByRole("button", { name: "Download original file" })).toBeVisible();
   await card(page).getByRole("button", { name: "Close" }).click();
   await live(page).getByRole("button", { name: "No connection" }).click();
   await expect(card(page).getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(card(page).getByRole("button", { name: "Get the original file" })).toHaveCount(0);
+  await expect(card(page).getByRole("button", { name: "Download original file" })).toHaveCount(0);
 });
 
 test("the cursor stays on the card while it changes, and missing parts are listed when asked for", async ({ page }) => {
   await live(page).getByRole("button", { name: "Parts missing" }).click();
   await card(page).getByRole("button", { name: "Cancel" }).focus();
-  await expect(card(page)).toContainText("50 parts or more could not be put in the file.");
+  await expect(card(page)).toContainText("50 parts or more could not be included.");
   await expect(card(page).getByRole("button", { name: "Close" })).toBeFocused();
   await expect(card(page).getByRole("listitem")).toHaveCount(0);
-  await card(page).getByRole("button", { name: "See what is missing" }).click();
+  await card(page).getByRole("button", { name: "Show missing parts" }).click();
   await expect(card(page).getByRole("list", { name: "Missing parts" })).toBeFocused();
 });
 

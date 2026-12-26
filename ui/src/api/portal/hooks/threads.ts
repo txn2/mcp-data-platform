@@ -324,9 +324,9 @@ export interface DeleteThreadEventResult {
 }
 
 /** What was deleted can be brought back for ten minutes, so it is not asked about first. */
-function deleted(qc: QueryClient, said: string, undo: UndoTicket | undefined) {
+function deleted(qc: QueryClient, what: "Conversation" | "Message", undo: UndoTicket | undefined) {
   refreshThreads(qc);
-  toastWithUndo(said, undo && (() => undoChange(undo)), () => refreshThreads(qc), "It is back");
+  toastWithUndo(`${what} deleted`, undo && (() => undoChange(undo)), () => refreshThreads(qc), `${what} restored`);
 }
 
 // useDeleteThreadEvent deletes a message (#2514): its author's, or any on a
@@ -338,7 +338,7 @@ export function useDeleteThreadEvent() {
       apiFetch<DeleteThreadEventResult>(`/threads/${threadId}/events/${eventId}`, {
         method: "DELETE",
       }),
-    onSuccess: (res) => deleted(qc, res.thread_deleted ? "The conversation was deleted" : "The message was deleted", res.undo),
+    onSuccess: (res) => deleted(qc, res.thread_deleted ? "Conversation" : "Message", res.undo),
   });
 }
 
@@ -347,6 +347,6 @@ export function useDeleteThread() {
   return useMutation({
     mutationFn: (id: string) =>
       apiFetch<{ status: string; undo?: UndoTicket }>(`/threads/${id}`, { method: "DELETE" }),
-    onSuccess: ({ undo }) => deleted(qc, "The conversation was deleted", undo),
+    onSuccess: ({ undo }) => deleted(qc, "Conversation", undo),
   });
 }

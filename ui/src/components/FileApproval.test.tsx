@@ -44,7 +44,7 @@ describe("the versions of a file", () => {
     renderAt("/", () => <Panel onNavigate={go} />);
     const waiting = await screen.findByTestId("version-approval-5");
     expect(waiting).toHaveTextContent("Waiting for approval");
-    fireEvent.click(within(waiting).getByRole("button", { name: "Open the request" }));
+    fireEvent.click(within(waiting).getByRole("button", { name: "Open request" }));
     expect(go).toHaveBeenCalledWith("/approvals/apr_5");
     expect(screen.getByTestId("version-approval-4")).toHaveTextContent(/^Approved.*by dana/i);
     expect(screen.queryByTestId("version-approval-2")).not.toBeInTheDocument();

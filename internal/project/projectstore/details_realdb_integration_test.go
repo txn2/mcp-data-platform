@@ -130,10 +130,10 @@ func TestTwoLeadsLeavingAtOnceRealDB(t *testing.T) {
 	}
 	const team = `SELECT 1 FROM projects WHERE id = 'prj_a' FOR UPDATE`
 	require.NoError(t, lead(sam, project.RoleLead))
-	assert.Contains(t, refusedOnce(t, testdb.AtOnce(t, db, team, leave(priya), leave(sam))), "is the last named Lead of Harbor Street")
+	assert.Contains(t, refusedOnce(t, testdb.AtOnce(t, db, team, leave(priya), leave(sam))), "is the only Lead of Harbor Street")
 	require.NoError(t, lead(priya, project.RoleLead))
 	require.NoError(t, lead(sam, project.RoleLead))
-	assert.Contains(t, refusedOnce(t, testdb.AtOnce(t, db, team, leave(priya), func() error { return lead(sam, project.RoleMember) })), "is the last named Lead")
+	assert.Contains(t, refusedOnce(t, testdb.AtOnce(t, db, team, leave(priya), func() error { return lead(sam, project.RoleMember) })), "is the only Lead")
 	var n int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM project_members WHERE role = 'lead'`).Scan(&n))
 	assert.Equal(t, 1, n)

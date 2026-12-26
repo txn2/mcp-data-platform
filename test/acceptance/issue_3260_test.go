@@ -202,7 +202,7 @@ func TestIssue3260_AStaleTextEditIsRefused(t *testing.T) {
 		t.Fatalf("the first edit: %d %v", status, out)
 	}
 	status, out := w.peer.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"text": "The Member's text.", "base_version": shown}))
-	if status != http.StatusConflict || !strings.Contains(asString(out["detail"]), "It changed since you opened the board: "+devOwnerEmail+" edited it.") {
+	if status != http.StatusConflict || !strings.Contains(asString(out["detail"]), "The item has changed since you opened the board: "+devOwnerEmail+" edited it.") {
 		t.Errorf("an edit on a stale version: %d %v", status, out)
 	}
 	if got := w.get(t, w.lead, id); got["text"] != "The Lead's text." {
@@ -282,7 +282,7 @@ func TestIssue3260_AStaleMoveIsRefused(t *testing.T) {
 	if status, out := w.lead.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"state": "backlog", "base_version": shown})); status != http.StatusOK {
 		t.Fatalf("the Lead's move: %d %v", status, out)
 	}
-	want := "It changed since you opened the board: " + devOwnerEmail + " moved it to Backlog."
+	want := "The item has changed since you opened the board: " + devOwnerEmail + " moved it to Backlog."
 	for what, change := range map[string]map[string]any{
 		"a move":            {"state": "todo", "base_version": shown},
 		"a property change": {"due": "2027-04-01", "base_version": shown},

@@ -30,7 +30,7 @@ function EditButton({ page, writes, onNavigate }: { page: KnowledgePage; writes:
   if (!writes || page.builtin || page.vendor_catalog) return null;
   if (page.project_id) {
     const { project_id: project, id } = page;
-    return <Button type="button" onClick={() => onNavigate(toPage(project, id, true))}><Pencil aria-hidden />Edit in the project</Button>;
+    return <Button type="button" onClick={() => onNavigate(toPage(project, id, true))}><Pencil aria-hidden />Edit in project</Button>;
   }
   // An empty page asks for its text where the text will be.
   return <Button type="button" variant={bodyOf(page).trim() ? "default" : "outline"} onClick={() => onNavigate(editPagePath(page.id))}><Pencil aria-hidden />Edit</Button>;
@@ -67,19 +67,19 @@ function Shown({ page, facts, up, onNavigate }: ShownProps) {
         name={page.title}
         onAgain={() => undefined}
         gone={{ text: "", go: "" }}
-        split={["Text", "About and connections"]}
+        split={["Text", "Details"]}
         line={<ChangedLine page={page} facts={facts} onVersions={() => setAsked("versions")} />}
         actions={<>
           <EditButton page={page} writes={can.edits} onNavigate={onNavigate} />
           <span ref={talk} className="contents"><FeedbackButton target={{ type: "knowledge_page", id: page.id }} canModerate={can.edits} /></span>
           <ActionMenu
-            label="More for this page"
+            label="More actions"
             groups={[[
               { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(pagePath(page.id))) },
               { id: "versions", label: "Versions", icon: History, onSelect: () => setAsked("versions") },
-              { id: "graph", label: "See how it is connected", icon: Waypoints, onSelect: () => onNavigate(graphPath(reference)) },
+              { id: "graph", label: "View in graph", icon: Waypoints, onSelect: () => onNavigate(graphPath(reference)) },
             ]]}
-            destructive={can.deletes ? [can.ours ? { id: "delete", label: "Delete…", icon: Trash2, onSelect: () => setAsked("remove") } : { id: "hide", label: "Hide it for everyone…", icon: EyeOff, onSelect: () => setAsked("remove") }] : []}
+            destructive={can.deletes ? [can.ours ? { id: "delete", label: "Delete…", icon: Trash2, onSelect: () => setAsked("remove") } : { id: "hide", label: "Hide for everyone…", icon: EyeOff, onSelect: () => setAsked("remove") }] : []}
           />
         </>}
         first={(narrow) => <>
@@ -91,7 +91,7 @@ function Shown({ page, facts, up, onNavigate }: ShownProps) {
         side={<>
           <AboutPage page={page} onNavigate={onNavigate} />
           <RefsCard page={page} writes={can.edits && can.ours} onNavigate={onNavigate} />
-          <MentionedIn reference={reference} onNavigate={onNavigate} act={<Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => onNavigate(graphPath(reference))}><Waypoints aria-hidden />See how it is connected</Button>} />
+          <MentionedIn reference={reference} onNavigate={onNavigate} act={<Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => onNavigate(graphPath(reference))}><Waypoints aria-hidden />View in graph</Button>} />
           {can.writes && <BasedOn page={page.id} onNavigate={onNavigate} />}
         </>}
       />

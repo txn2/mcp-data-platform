@@ -11,6 +11,7 @@ import { sayDateAndHour } from "@/lib/values";
 import { Button } from "./button";
 import { Form } from "./form";
 import { Loading, NotLoaded, Note } from "./say";
+import { Skeleton } from "./skeleton";
 import { When } from "./values";
 
 /** What the list of sections needs to know of the one that is open. */
@@ -120,7 +121,7 @@ function useSaving({ title, changes = NONE, onSave, onDiscard, risks = [] }: Set
   const ask = (name: string, go: () => void) => {
     if (saving) {
       next.current = go;
-      toast({ text: `Saving first. ${name} opens after that.` });
+      toast({ text: `Saving. ${name} opens next.` });
     } else if (dirty) setAsked({ kind: "leave", name, go });
     else go();
   };
@@ -139,10 +140,17 @@ export function SettingsSection(props: SettingsSectionProps) {
   return (
     <div data-slot="settings-section" className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Top {...props} />
-      {props.load === "failed" ? <NotLoaded what="These settings" still="Nothing was changed." onRetry={props.onAgain} /> : <Loading />}
+      {props.load === "failed" ? <NotLoaded what="These settings" still="No settings were changed." onRetry={props.onAgain} /> : <Loading label={`Loading ${props.title}`}><Waiting /></Loading>}
     </div>
   );
 }
+
+/** The shape of a form: a card with fields under their names. */
+const Waiting = () => (
+  <div className="grid gap-5 rounded-lg border bg-card p-3 md:p-4">
+    {["w-28", "w-20", "w-36", "w-24"].map((w) => <div key={w} className="grid gap-2"><Skeleton className={cn("h-3", w)} /><div className="h-8 max-w-120 rounded-md border" /></div>)}
+  </div>
+);
 
 function Loaded(props: SettingsSectionProps) {
   const { changes = NONE, clash, still, side, children } = props;
@@ -220,19 +228,20 @@ function Still({ why }: { why: string }) {
 }
 
 function LastSaved({ saved }: { saved: SettingsSectionProps["saved"] }) {
-  if (saved === null) return <>Nobody has changed this yet. These are the usual values. </>;
+  if (saved === null) return <>Default settings. </>;
   const { at, by } = saved ?? {};
   if (!at && !by) return null;
   return <>Last saved{at && ` ${sayDateAndHour(new Date(at))}`}{by && ` by ${by}`}. </>;
 }
 
-function Top({ title, about, saved, works = "Changes work as soon as they are saved", onSave, still, load, within, actions }: SettingsSectionProps) {
+function Top({ title, about, saved, works, onSave, still, load, within, actions }: SettingsSectionProps) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
       <div className="min-w-0 max-w-225 flex-[1_1_18rem] wrap-anywhere">
         {within ? <h2 data-settings-title tabIndex={-1} className="text-lg font-semibold outline-none">{title}</h2> : <PageTitle>{title}</PageTitle>}
         {about && <p className="text-muted-foreground">{about}</p>}
-        {!load && !still && onSave && <p className="text-muted-foreground"><LastSaved saved={saved} />{works}</p>}
+        {/* Its line is kept while it loads, so that the settings do not move. */}
+        {!still && onSave && <p className="min-h-[1.45em] text-muted-foreground">{!load && <><LastSaved saved={saved} />{works}</>}</p>}
       </div>
       {actions && !load && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -241,8 +250,8 @@ function Top({ title, about, saved, works = "Changes work as soon as they are sa
 
 function whyNot(saving: Saving, clash: boolean) {
   if (saving.saving) return undefined;
-  if (clash) return "Choose first which values to keep, at the top.";
-  return saving.dirty ? undefined : "You have not changed anything.";
+  if (clash) return "Select which values to keep first.";
+  return saving.dirty ? undefined : "There are no changes to save.";
 }
 
 function SaveBar({ saving, changes, clash, form }: { saving: Saving; changes: Change[]; clash: boolean; form: string }) {
@@ -331,7 +340,7 @@ function RiskQuestion({ risks, saving, then }: QuestionProps & { then?: () => vo
       {...asking(saving)}
       title="Save all of these changes?"
       description={risks.map((r) => <p key={r.title} className="mb-2 last:mb-0"><b className="block text-foreground">{r.title.replace(/\?$/, "")}</b>{r.text}</p>)}
-      confirmLabel="Save them all"
+      confirmLabel="Save all"
       onConfirm={go}
     />
   );
@@ -349,7 +358,7 @@ function LeaveSection({ title, changes, saving, onSaveAndGo, go }: QuestionProps
       {...asking(saving)}
       title={`Save your changes to ${title}?`}
       description={<Changes changes={changes} />}
-      confirmLabel="Save and go on"
+      confirmLabel="Save and continue"
       other={{ label: "Leave without saving", onPress: leave }}
       onConfirm={() => onSaveAndGo(go)}
     />

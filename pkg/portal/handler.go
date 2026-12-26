@@ -983,7 +983,7 @@ type assetResponse struct {
 // getAsset handles GET /api/v1/portal/assets/{id}.
 //
 // @Summary      Get asset
-// @Description  Returns a single asset by ID. Non-owners need share access.
+// @Description  Returns a single asset by ID. Its owner, the people it is shared with, directly or through a collection, and administrators open it. share_permission is what a share gives the caller; it is left out for the owner and for an administrator without a share.
 // @Tags         Assets
 // @Produce      json
 // @Param        id  path  string  true  "Asset ID"
@@ -1026,7 +1026,8 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "failed to check share access")
 			return
 		}
-		if perm == "" {
+		// An administrator opens an asset nobody shared with them (#3626).
+		if perm == "" && !h.access.IsAdmin(user) {
 			writeError(w, http.StatusForbidden, errAccessDenied)
 			return
 		}
@@ -2875,7 +2876,7 @@ func GenerateShareToken() (string, error) {
 	return portaldomain.GenerateShareToken()
 }
 
-// canViewAsset checks owner or any share access, writing an HTTP error on failure.
+// canViewAsset checks owner, admin or any share access, writing an HTTP error on failure.
 func (h *Handler) canViewAsset(w http.ResponseWriter, r *http.Request, assetID string, asset *Asset, user *User) bool {
 	granted, err := h.access.AssetViewGrant(r.Context(), assetID, asset, user)
 	if err != nil {

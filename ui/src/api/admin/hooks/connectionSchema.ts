@@ -47,7 +47,7 @@ export interface CheckedSchema {
   schema_hash: string;
   operation_count: number;
   /** The schema it was compared with. */
-  held: string;
+  held?: string;
   difference: SchemaDifference;
 }
 

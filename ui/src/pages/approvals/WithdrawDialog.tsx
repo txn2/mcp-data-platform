@@ -10,15 +10,15 @@ export function WithdrawDialog({ request, onClose }: { request: Pick<RequestRow,
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
       title="Withdraw this request?"
-      description={<><p><b className="text-foreground">{request.asks}</b></p><p>The request is cancelled and nothing changes. You can make a new request later.</p></>}
-      confirmLabel="Withdraw it"
+      description={<><p><b className="text-foreground">{request.asks}</b></p><p>The request is canceled and nothing changes. You can make a new request later.</p></>}
+      confirmLabel="Withdraw"
       busyLabel="Withdrawing…"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={async () => {
         await answer.mutateAsync({ id: request.id, answer: "withdraw" });
         onClose();
-        toast({ text: "The request is withdrawn" });
+        toast({ text: "Request withdrawn" });
       }}
     />
   );

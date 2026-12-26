@@ -9091,14 +9091,14 @@ definitions:
         description: Blocked is why the request can only be declined.
         type: string
       decline:
-        example: The run stops, and nothing is sent.
+        example: The run stops and no calls are made.
         type: string
       outcome:
         description: Outcome is what became of a request that no longer waits.
-        example: It is not done yet. Sam Ortiz can do it now.
+        example: Not completed yet. Sam Ortiz can do this now.
         type: string
       warning:
-        example: Calls that were sent cannot be undone.
+        example: Calls cannot be undone after they are made.
         type: string
     type: object
   approval.Changes:
@@ -12430,8 +12430,8 @@ definitions:
         type: boolean
       message:
         description: Message says what that means.
-        example: Turned off. Nothing starts it, and its endpoints and forms do not
-          answer, until it is turned on again.
+        example: The automation is turned off. It does not start, and its endpoints
+          and forms do not respond, until it is turned on again.
         type: string
       version:
         description: Version is the automation's version now, for If-Match of the
@@ -13058,8 +13058,8 @@ definitions:
         type: string
       says:
         description: Says is what the try shows, and what it does not.
-        example: 'The provider knows the secret key. The site key was not tried: a
-          provider checks it only when a visitor''s browser shows its box.'
+        example: The secret key is valid. The site key was not tested because the
+          provider checks it only when the check is shown in a browser.
         type: string
       secret_works:
         description: |-
@@ -18482,7 +18482,7 @@ definitions:
         type: string
       label:
         description: Label is what the editor calls the setting.
-        example: Most levels in a query
+        example: Maximum query depth
         type: string
       most:
         description: Most is the highest value a save takes, in words.
@@ -18601,7 +18601,7 @@ definitions:
         example: false
         type: boolean
       reason:
-        example: There is already a connection of this kind with this name.
+        example: A connection of this type with this name already exists.
         type: string
     type: object
   conneditapi.Settings:
@@ -19936,7 +19936,7 @@ definitions:
         example: no_answer
         type: string
       reason_name:
-        example: The mail server does not answer
+        example: The mail server did not respond
         type: string
       tab:
         description: Tab is the tab of the Dashboard that shows it.
@@ -20321,7 +20321,7 @@ definitions:
         example: no_answer
         type: string
       reason_name:
-        example: The mail server does not answer
+        example: The mail server did not respond
         type: string
       repeats:
         description: Repeats is how many of the same alert were left out before this
@@ -20471,7 +20471,7 @@ definitions:
         example: no_answer
         type: string
       reason_name:
-        example: The mail server does not answer
+        example: The mail server did not respond
         type: string
       repeats:
         description: Repeats is how many of the same alert were left out before this
@@ -20521,10 +20521,10 @@ definitions:
         type: string
       help:
         description: Help is what to do about it.
-        example: Check the server in the settings, and whether it is running.
+        example: Check the server address in the settings and that the server is running.
         type: string
       name:
-        example: The mail server does not answer
+        example: The mail server did not respond
         type: string
       newest_at:
         type: string
@@ -22103,8 +22103,7 @@ definitions:
         example: queue
         type: string
       message:
-        example: Saved. A run started while another run of this script is running
-          waits its turn.
+        example: Saved. New runs wait until the current run is finished.
         type: string
     type: object
   exporthttp.Body:
@@ -24240,20 +24239,6 @@ definitions:
         example: api_key
         type: string
     type: object
-  graph.Drawing:
-    properties:
-      cut:
-        description: Cut is true when there is more than a drawing holds.
-        type: boolean
-      edges:
-        items:
-          $ref: '#/definitions/graph.Edge'
-        type: array
-      nodes:
-        items:
-          $ref: '#/definitions/graph.Node'
-        type: array
-    type: object
   graph.Edge:
     properties:
       from:
@@ -24261,8 +24246,8 @@ definitions:
         type: string
       how:
         description: |-
-          How is text, hand, insight, reads, made_from, makes or uses: every way
-          the two are linked.
+          How is text, hand, insight, reads, made_from, makes, uses or contains:
+          every way the two are linked.
         example:
         - text
         items:
@@ -24289,12 +24274,25 @@ definitions:
         example: warehouse, hive.sales.orders
         type: string
     type: object
+  graph.Network:
+    properties:
+      cut:
+        description: Cut is true when there are more items or links than are answered.
+        type: boolean
+      edges:
+        items:
+          $ref: '#/definitions/graph.Edge'
+        type: array
+      nodes:
+        items:
+          $ref: '#/definitions/graph.Node'
+        type: array
+    type: object
   graph.Node:
     properties:
       hidden:
-        description: |-
-          Hidden is how many items are linked with it that the caller cannot open.
-          It is counted for the items whose links were followed.
+        description: Hidden is how many items are linked with it that the caller cannot
+          open.
         example: 4
         type: integer
       kind:
@@ -24305,6 +24303,7 @@ definitions:
         example: knowledge_page
         type: string
       name:
+        description: Name of a table has its schema, as in sales.orders.
         example: How we count a sale
         type: string
       ref:
@@ -24315,79 +24314,6 @@ definitions:
           listed.
         example: deleted
         type: string
-      step:
-        description: |-
-          Step is how many steps it is away from the item in the middle, and in
-          everything 0 for a page the drawing starts from.
-        example: 1
-        type: integer
-      tags:
-        example:
-        - sales
-        items:
-          type: string
-        type: array
-    type: object
-  graph.Reach:
-    properties:
-      after:
-        example: 1
-        type: integer
-      before:
-        example: 5
-        type: integer
-      more:
-        description: More is true when the counting stopped before the end.
-        type: boolean
-    type: object
-  graph.Way:
-    properties:
-      cut:
-        type: boolean
-      edges:
-        description: |-
-          Edges go along the way: each links the item at its place to the next one,
-          in the direction the link has.
-        items:
-          $ref: '#/definitions/graph.Edge'
-        type: array
-      found:
-        description: |-
-          Found is false when nothing links them, or, with Cut, when nothing was
-          found within the 10 steps and 1,500 items that are looked through.
-        type: boolean
-      nodes:
-        items:
-          $ref: '#/definitions/graph.Node'
-        type: array
-    type: object
-  graph.Whole:
-    properties:
-      alone:
-        description: |-
-          Alone is how many pages are linked with nothing, and Deleted how many
-          items are gone while something still refers to them.
-        example: 2
-        type: integer
-      cut:
-        description: Cut is true when there is more than a drawing holds.
-        type: boolean
-      deleted:
-        example: 1
-        type: integer
-      edges:
-        items:
-          $ref: '#/definitions/graph.Edge'
-        type: array
-      nodes:
-        items:
-          $ref: '#/definitions/graph.Node'
-        type: array
-      pages:
-        description: Pages is how many knowledge pages it starts from, of all the
-          caller reads.
-        example: 10
-        type: integer
     type: object
   graph.found:
     properties:
@@ -25358,7 +25284,7 @@ definitions:
         example: too_slow
         type: string
       reason_name:
-        example: The embedding service did not answer in time
+        example: The embedding service timed out
         type: string
       result:
         description: Result is succeeded, running, pending or failed.
@@ -25381,7 +25307,7 @@ definitions:
         example: write
         type: string
       trigger_name:
-        example: It was saved or changed
+        example: Saved or changed
         type: string
     type: object
   indexapi.Runs:
@@ -26460,7 +26386,7 @@ definitions:
       available:
         type: boolean
       reason:
-        example: There is a key with this name already.
+        example: A key with this name already exists.
         type: string
     type: object
   keysapi.ChangeInput:
@@ -27897,7 +27823,7 @@ definitions:
         description: |-
           Error is why the last fetch failed, in a sentence, and ErrorKind which
           of the reasons it is.
-        example: The map source did not answer. Try again later.
+        example: The map source did not respond. Try again later.
         type: string
       error_kind:
         allOf:
@@ -31179,7 +31105,7 @@ definitions:
       available:
         type: boolean
       reason:
-        example: Another persona has this name.
+        example: A persona with this name already exists.
         type: string
       references:
         allOf:
@@ -31238,7 +31164,7 @@ definitions:
         type: string
       not_deletable:
         description: NotDeletable says why it cannot be deleted, empty when it can.
-        example: Every portal needs it
+        example: This persona is required
         type: string
       only:
         example: 21
@@ -31335,7 +31261,7 @@ definitions:
         type: string
       not_deletable:
         description: NotDeletable says why it cannot be deleted, empty when it can.
-        example: Every portal needs it
+        example: This persona is required
         type: string
       only:
         example: 21
@@ -31714,7 +31640,7 @@ definitions:
         type: string
       not_deletable:
         description: NotDeletable says why it cannot be deleted, empty when it can.
-        example: Every portal needs it
+        example: This persona is required
         type: string
       only:
         example: 21
@@ -31966,7 +31892,7 @@ definitions:
         type: string
       not_deletable:
         description: NotDeletable says why it cannot be deleted, empty when it can.
-        example: Every portal needs it
+        example: This persona is required
         type: string
       only:
         example: 21
@@ -32066,7 +31992,7 @@ definitions:
         type: array
       why:
         description: Why is the reason, as a sentence.
-        example: Automations run with the rights of the person who owns them.
+        example: Automations run with the permissions of the person who owns them.
         type: string
     type: object
   pgmigration.Failure:
@@ -32858,7 +32784,7 @@ definitions:
         example: 2
         type: integer
       name:
-        example: The same thing is already shipped or declined
+        example: Already shipped or declined
         type: string
       reason:
         enum:
@@ -37219,7 +37145,7 @@ definitions:
         example: Acme booking app
         type: string
       text:
-        example: Named by MAIL_TOKEN in booking/prod
+        example: Used as MAIL_TOKEN in booking/prod
         type: string
       variable:
         example: MAIL_TOKEN
@@ -37656,7 +37582,7 @@ definitions:
       available:
         type: boolean
       reason:
-        example: You have a prompt with this name. Choose another one.
+        example: You already have a prompt with this name. Enter another name.
         type: string
     type: object
   promptapi.Saved:
@@ -38538,7 +38464,7 @@ definitions:
           yet.
         type: boolean
       refusal:
-        example: The table does not exist any more.
+        example: The table no longer exists.
         type: string
       refused_at:
         type: string
@@ -38585,7 +38511,7 @@ definitions:
           yet.
         type: boolean
       refusal:
-        example: The table does not exist any more.
+        example: The table no longer exists.
         type: string
       refused_at:
         type: string
@@ -40186,12 +40112,12 @@ definitions:
         type: integer
       message:
         description: Message is the last line of the error, which names the failure.
-        example: 'platform.query: the connection "warehouse" did not answer within
+        example: 'platform.query: the connection "warehouse" did not respond within
           30 seconds'
         type: string
       reason:
         description: Reason says what happened and Advice what to do.
-        example: A service did not answer.
+        example: A service did not respond.
         type: string
       withheld:
         description: |-
@@ -42112,8 +42038,9 @@ definitions:
         type: string
       label:
         description: |-
-          Label is a loop's header or a function's signature; Caption the
-          function's first comment sentence.
+          Label is a loop's header or a function's signature; Caption the first
+          sentence of the function's comment, or of the comment above the call or
+          the loop.
         type: string
       line:
         example: 12
@@ -42143,6 +42070,13 @@ definitions:
         items:
           type: string
         type: array
+      caption:
+        description: |-
+          Caption is what the author wrote about the place (#3630): the comment
+          above its statement, the docstring of the helper that makes a step's call
+          and nothing else, or a fail()'s message with "…" for each computed part.
+        example: Loads yesterday's orders.
+        type: string
       id:
         example: s:3
         type: string
@@ -43290,7 +43224,7 @@ definitions:
           tool-call handlers; left out for a script holding none.
       message:
         description: Message states the outcome in the owner's terms.
-        example: Saved, and this version is what runs now.
+        example: Saved. This version is now in use.
         type: string
       shared_code:
         description: |-
@@ -43839,7 +43773,7 @@ definitions:
       available:
         type: boolean
       reason:
-        example: There is a secret with this name already.
+        example: A secret with this name already exists.
         type: string
     type: object
   secretapi.ChangeInput:
@@ -45063,7 +44997,7 @@ definitions:
           type: string
         type: array
       says:
-        example: Addresses under it lead to this portal.
+        example: Subdomains point to this portal.
         type: string
       state:
         description: |-
@@ -45422,7 +45356,7 @@ definitions:
       attention:
         description: Attention is why the section needs a look, empty when it does
           not.
-        example: The last 4 emails were not sent
+        example: The last 4 emails could not be sent
         type: string
       can_save:
         type: boolean
@@ -45435,7 +45369,7 @@ definitions:
         example: run-failures
         type: string
       name:
-        example: Run failures
+        example: Failed runs
         type: string
       version:
         description: |-
@@ -45495,7 +45429,7 @@ definitions:
         description: |-
           Attention is why the section needs a look, as in the list; empty when it
           does not, or when that could not be read.
-        example: The last 4 emails were not sent
+        example: The last 4 emails could not be sent
         type: string
       can_save:
         type: boolean
@@ -45515,7 +45449,7 @@ definitions:
         example: run-failures
         type: string
       name:
-        example: Run failures
+        example: Failed runs
         type: string
       settings:
         description: Settings is what the section's own route answers.
@@ -52000,7 +51934,7 @@ definitions:
       holds:
         description: Holds says what a table is for, and of an index what its table
           is for.
-        example: The record of events
+        example: Audit events
         type: string
       index:
         type: boolean
@@ -52752,6 +52686,10 @@ definitions:
         - webhook
         example: resource
         type: string
+      may_open:
+        description: MayOpen is whether the caller may open the file or the webhook
+          itself.
+        type: boolean
       missing:
         description: Missing is a file that was deleted.
         type: boolean
@@ -52845,7 +52783,7 @@ definitions:
         type: string
       reason:
         description: Reason is why it cannot hold tables, empty when it can.
-        example: It cannot hold tables
+        example: Scratch tables are not supported
         type: string
       schema:
         example: uploads
@@ -54221,7 +54159,7 @@ definitions:
         type: string
       why:
         description: Why is why a failed run failed, in a sentence (#3322).
-        example: A service did not answer.
+        example: A service did not respond.
         type: string
     type: object
   timeline.RunDay:
@@ -54783,8 +54721,8 @@ definitions:
         description: |-
           Rights says with whose rights the call was made, and whether something
           it may have started works with those of somebody else.
-        example: The call had the rights of the persona “Analyst”. What belongs to
-          you, your sign-in at a connection among it, was still yours.
+        example: The call used the permissions of the persona “Analyst”, but your
+          own content and sign-ins.
         type: string
       rows:
         description: |-
@@ -55925,7 +55863,7 @@ definitions:
       available:
         type: boolean
       reason:
-        example: There is a collection with this name. Choose another one.
+        example: A collection with this name already exists. Enter another name.
         type: string
     type: object
   versionhttp.versionListResponse:
@@ -56440,7 +56378,7 @@ definitions:
         type: string
       title:
         description: Title is what it is, in a line.
-        example: Lee Chen asks to open Q3 forecast
+        example: Lee Chen requests access to Q3 forecast
         type: string
     type: object
   waiting.Result:
@@ -57632,7 +57570,7 @@ definitions:
         example: warehouse
         type: string
       why:
-        example: It only allows reading.
+        example: The connection is read-only.
         type: string
     type: object
   webhooktryapi.ConnectionCheck:
@@ -57641,7 +57579,7 @@ definitions:
         type: string
       why:
         description: Why is what is missing, and Details the connection's own words.
-        example: The connection could not make and read the tables of a source.
+        example: The connection could not create and read the tables of a source.
         type: string
       works:
         type: boolean
@@ -57679,7 +57617,7 @@ definitions:
         type: array
       message:
         description: Message says so in a sentence.
-        example: The mailbox did not accept the username or the password.
+        example: The mail server rejected the username or password.
         type: string
       more_folders:
         description: More is set when the mailbox has more folders than are listed.
@@ -58154,7 +58092,7 @@ definitions:
   whpassword.Tried:
     properties:
       message:
-        example: The password works.
+        example: The password is correct.
         type: string
       outcome:
         description: |-
@@ -84956,7 +84894,10 @@ paths:
       tags:
       - Assets
     get:
-      description: Returns a single asset by ID. Non-owners need share access.
+      description: Returns a single asset by ID. Its owner, the people it is shared
+        with, directly or through a collection, and administrators open it. share_permission
+        is what a share gives the caller; it is left out for the owner and for an
+        administrator without a share.
       parameters:
       - description: Asset ID
         in: path
@@ -92816,31 +92757,28 @@ paths:
       summary: The knowledge corpus as a graph
       tags:
       - Knowledge
-  /portal/knowledge-pages/graph/around:
+  /portal/knowledge-pages/graph/everything:
     get:
-      description: 'The items up to three steps away from one, both ways, with every
-        link between them (#3335). A link goes from what refers, reads or makes to
-        what it refers to, reads or makes, and how says which: text, hand, insight,
-        reads, made_from, makes, uses. An item the caller cannot open is not there:
-        hidden counts those next to an item whose links were followed. At most 1,500
-        items; cut says that there are more.'
+      description: 'The knowledge pages the caller reads, and all pages, tables, terms,
+        files, assets, collections, automations and prompts that are linked with something
+        (#3335, #3618). A link goes from what refers, reads or makes to what it refers
+        to, reads or makes, and how says which: text, hand, insight, reads, made_from,
+        makes, uses, contains. An item the caller cannot open is not in the answer:
+        hidden counts those next to an item. At most 1,500 items, the ones nearest
+        to a page first; cut says that there are more. With ref, that item and its
+        links come first, also when nothing is linked with it.'
       parameters:
-      - description: The item in the middle, such as mcp:knowledge_page:kp_1
+      - description: An item that has to be in the answer, such as mcp:knowledge_page:kp_1
         in: query
         name: ref
-        required: true
         type: string
-      - description: 1, 2 or 3 (default 1)
-        in: query
-        name: steps
-        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/graph.Drawing'
+            $ref: '#/definitions/graph.Network'
         "400":
           description: Bad Request
           schema:
@@ -92856,36 +92794,7 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: What is connected with one item
-      tags:
-      - Knowledge
-  /portal/knowledge-pages/graph/everything:
-    get:
-      description: The knowledge pages the caller reads and what they are linked with,
-        two steps from a page, or with a tag the pages that have it and one step (#3335).
-        alone counts the pages linked with nothing, deleted the items that are gone
-        while something refers to them. Items and links are those of the route around
-        one item, at most 1,500 items.
-      parameters:
-      - description: Only what belongs to the pages with this tag
-        in: query
-        name: tag
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/graph.Whole'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-      security:
-      - ApiKeyAuth: []
-      - BearerAuth: []
-      summary: Everything knowledge is connected with
+      summary: The network of linked items
       tags:
       - Knowledge
   /portal/knowledge-pages/graph/find:
@@ -92927,85 +92836,6 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Find an item by its name
-      tags:
-      - Knowledge
-  /portal/knowledge-pages/graph/reach:
-    get:
-      description: How many items the caller can open lead to one, and how many it
-        leads to, through any number of steps up to 10 (#3335). more is true when
-        the counting stopped at 1,500 items or at the last step.
-      parameters:
-      - description: The item
-        in: query
-        name: ref
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/graph.Reach'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-      security:
-      - ApiKeyAuth: []
-      - BearerAuth: []
-      summary: How much depends on one item
-      tags:
-      - Knowledge
-  /portal/knowledge-pages/graph/way:
-    get:
-      description: A shortest way from one item to another through items the caller
-        can open, looked for among everything and not only what is drawn (#3335).
-        nodes are in order; the link at a place joins its item with the next one,
-        in the direction it has. found is false when there is none; cut then says
-        that the search ended after 10 steps or 1,500 items.
-      parameters:
-      - description: The first item
-        in: query
-        name: from
-        required: true
-        type: string
-      - description: The other item
-        in: query
-        name: to
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/graph.Way'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-      security:
-      - ApiKeyAuth: []
-      - BearerAuth: []
-      summary: How two items are connected
       tags:
       - Knowledge
   /portal/knowledge-pages/list:
@@ -100456,8 +100286,15 @@ paths:
         they are only there. shared says who shared the file with the caller. A file
         the caller has through a share alone does not say its folder. A project the
         caller cannot open is left out and named in removed_filters. A library the
-        caller cannot open answers 404.'
+        caller cannot open answers 404. The numbers beside the filters are counted
+        over every file: only=rows answers without them, with total as far as this
+        page and capped when more files follow, and only=counts answers without the
+        files (#3613).'
       parameters:
+      - description: 'rows or counts: that part of the answer alone'
+        in: query
+        name: only
+        type: string
       - description: mine, shared, global, projects, outside, colleagues, persona:<name>,
           project:<id> or user:<address or id>
         in: query
@@ -101240,8 +101077,8 @@ paths:
         run.event (#3412), for those who can choose the source. encrypted names the
         answers of a form that are encrypted; they are left out. too_large is an event
         over 64 KB, whose contents are left out. 404 when the source is not there
-        or not the caller''s, and with the detail "No event has arrived yet." when
-        it stored none. What it holds was sent from outside: show it as text.'
+        or not the caller''s, and with the detail "No events received yet." when it
+        stored none. What it holds was sent from outside: show it as text.'
       parameters:
       - description: Automation id
         in: path
@@ -115819,8 +115656,9 @@ paths:
       description: 'The tables on the connections the caller has, a page at a time
         (#3430). Each says what it shows: ok (the newest version of its file), live
         (a webhook''s), pinned, older, stuck (could not be updated), making, updating,
-        failed (could not be made) or file_gone. The search looks at the name of the
-        table, its file and who made it.'
+        failed (could not be made) or file_gone. source.may_open is whether the caller
+        may open the file or the webhook it was made from. The search looks at the
+        name of the table, its file and who made it.'
       parameters:
       - description: Words to find
         in: query

@@ -8,8 +8,8 @@ import { useGateBrand } from "@/pages/gate/useGateBrand";
 import { useAuthStore } from "@/stores/auth";
 
 const DEFAULT_ACCOUNT_LABEL = "Sign in with your work account";
-const TO_THE_APPROVAL = "After that the approval request opens.";
-const BACK_HERE = "After that you are back where you were.";
+const TO_THE_APPROVAL = "The approval request opens after you sign in.";
+const BACK_HERE = "You return to the same page after you sign in.";
 
 // The query parameter that keeps the API key form reachable on a deployment
 // that sends sign-in straight to the identity provider (#2242).

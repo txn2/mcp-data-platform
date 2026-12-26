@@ -21,7 +21,7 @@ function open(id: string, { base = "/resources", query = "", first = [] }: { bas
 }
 
 const signIn = (admin: boolean) => useAuthStore.setState({ user: { user_id: ME, email: ME, roles: admin ? ["admin"] : ["analyst"], is_admin: admin, persona: admin ? "admin" : "analyst" } as never });
-const menu = async () => fireEvent.pointerDown(await screen.findByRole("button", { name: "More for this file" }), { button: 0, ctrlKey: false });
+const menu = async () => fireEvent.pointerDown(await screen.findByRole("button", { name: "More actions" }), { button: 0, ctrlKey: false });
 const choose = async (name: RegExp) => { await menu(); fireEvent.click(await screen.findByRole("menuitem", { name })); };
 const items = async () => { await menu(); return (await screen.findAllByRole("menuitem")).map((i) => i.textContent); };
 
@@ -58,7 +58,7 @@ describe("A file", () => {
 
   it("tells who opens it, how it is found and how often it is read", async () => {
     open(TEXT, { query: "?tab=details" });
-    expect(await screen.findByText("Everyone who signs in")).toBeTruthy();
+    expect(await screen.findByText("Everyone signed in")).toBeTruthy();
     expect(screen.getByText("File contents, name, description and tags")).toBeTruthy();
     expect(screen.getByText(/in the last 30 days/)).toBeTruthy();
   });
@@ -75,7 +75,7 @@ describe("A file", () => {
     const file = allFiles.find((f) => f.display_name.startsWith("Returns without a receipt"))!;
     open(file.id);
     await screen.findByRole("heading", { level: 1, name: file.display_name });
-    expect(await items()).toEqual(["Add to project…", "Copy link", "Copy the address for assistants"]);
+    expect(await items()).toEqual(["Add to project…", "Copy link", "Copy reference"]);
     expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
   });
 });
@@ -85,16 +85,16 @@ describe("Its versions", () => {
     open(TEXT, { query: "?version=1" });
     expect(await screen.findByText("You are viewing version 1,")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download version 1" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back to the current version" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to current version" }));
     await waitFor(() => expect(screen.queryByText("You are viewing version 1,")).toBeNull());
     expect(window.location.search).toBe("");
   });
 
   it("makes an earlier one the current one, and takes that back", async () => {
     open(TEXT, { query: "?version=1" });
-    fireEvent.click(await screen.findByRole("button", { name: "Go back to version 1…" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Go back" }));
-    expect(await screen.findByText("Version 1 is current again")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore version 1…" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("Version 1 was restored")).toBeTruthy();
     expect(versionsOfFile(fileNamed(TEXT)!)[0]).toMatchObject({ version: 4, restored_from: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(versionsOfFile(fileNamed(TEXT)!)[0]).toMatchObject({ version: 5, restored_from: 3 }));
@@ -103,13 +103,13 @@ describe("Its versions", () => {
   it("says that they could not be read, and keeps the file", async () => {
     open(TEXT, { query: "?tab=versions", first: [http.get(`${AT}/:id/versions`, () => new HttpResponse(null, { status: 400 }))] });
     expect(await screen.findByText("The versions could not be loaded")).toBeTruthy();
-    expect(screen.getByText(/The file itself is fine\./)).toBeTruthy();
+    expect(screen.getByText(/Try again in a moment\./)).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1, name: "SQL Style Guide" })).not.toHaveLength(0);
   });
 
   it("says when an export stopped before the end", async () => {
     open("res-008");
-    expect(await screen.findByText("This file is not complete.")).toBeTruthy();
+    expect(await screen.findByText("This file is incomplete.")).toBeTruthy();
     expect(screen.getByText(/the limit of 100,000 rows/)).toBeTruthy();
   });
 });
@@ -128,16 +128,16 @@ describe("Changing it", () => {
     open("file-1");
     await choose(/Name, description/);
     const name = await screen.findByRole("textbox", { name: "Name" });
-    fireEvent.change(name, { target: { value: "Something else" } });
+    fireEvent.change(name, { target: { value: "Other" } });
     fireEvent.blur(name);
-    expect(await screen.findByText(/^Keep the ending “\./)).toBeTruthy();
+    expect(await screen.findByText(/^Keep the extension “\./)).toBeTruthy();
   });
 
   it("does not take a time on sites that ends before it starts", async () => {
     const { sent } = open("res-004");
     await choose(/Name, description/);
-    fireEvent.change(await screen.findByLabelText("Show until"), { target: { value: "2026-01-01T09:00" } });
-    expect(await screen.findByText(/This is before “Show from”/)).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("Visible until"), { target: { value: "2026-01-01T09:00" } });
+    expect(await screen.findByText(/This is before “Visible from”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(sent.some((r) => r.method === "PATCH")).toBe(false);
   });
@@ -165,7 +165,7 @@ describe("A file that does not open", () => {
   it("says who stopped sharing it, and lets the reader ask again", async () => {
     open("ended");
     expect(await screen.findByText("“Budget for the opening.xlsx” is no longer shared with you")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /Ask/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Request access" })).toBeTruthy();
   });
 
   it("is not there", async () => {

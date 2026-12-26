@@ -28,28 +28,28 @@ export const collectionColumns = (nameOf: NameOf): ListColumn<CollectionRow>[] =
   { id: "assets", label: "Assets", text: (c) => String(c.assets), width: 76, order: "amount", number: true },
   { id: "owner", label: "Owner", text: (c) => nameOf(c.owner_email), width: 140, order: "text" },
   { id: "updated", label: "Updated", text: (c) => sayWhen(new Date(c.updated_at)), cell: (c) => <When at={c.updated_at} />, width: 104, order: "time" },
-  { id: "access", label: "Who can open it", text: (c) => whoOpens(c, nameOf), width: 150 },
-  { id: "tag", label: "Tags inside", text: (c) => c.tags.join(", ") || "None", cell: (c) => <TagChips tags={c.tags} />, width: 170 },
-  { id: "purpose", label: "Purpose", text: (c) => markdownToPlainText(c.description).slice(0, 200) || "None", width: 220, hidden: true },
+  { id: "access", label: "Visible to", text: (c) => whoOpens(c, nameOf), width: 150 },
+  { id: "tag", label: "Asset tags", text: (c) => c.tags.join(", ") || "None", cell: (c) => <TagChips tags={c.tags} />, width: 170 },
+  { id: "purpose", label: "Description", text: (c) => markdownToPlainText(c.description).slice(0, 200) || "None", width: 220, hidden: true },
   { id: "project", label: "Project", text: (c) => c.projects.map((p) => p.name).join(", ") || "None", width: 150, hidden: true },
   { id: "created", label: "Created", text: (c) => (c.created_at ? sayWhen(new Date(c.created_at)) : "None"), cell: (c) => (c.created_at ? <When at={c.created_at} /> : null), width: 104, order: "time", hidden: true },
 ];
 
 type Choices = (filter: string, name?: (value: string) => string | undefined) => FilterChoice[];
 
-const OWNER_STATE: Record<string, string> = { left: "The owner has left", key: "Made with a key", person: "A person" };
+const OWNER_STATE: Record<string, string> = { left: "Owner has left", key: "Created with an API key", person: "A person" };
 
 export function collectionFilters(choices: Choices, admin = false): ListFilter[] {
   const projects = choices("project");
   return [
-    { id: "tag", label: "Tag inside", options: choices("tag") },
+    { id: "tag", label: "Asset tag", options: choices("tag") },
     { id: "owner", label: "Owner", options: choices("owner") },
     ...(projects.some((c) => c.value !== "none") ? [{ id: "project", label: "Project", options: projects }] : []),
-    { id: "assets", label: "Without assets", kind: "only", options: choices("assets") },
-    { id: "starred", label: "Starred", kind: "only", options: choices("starred") },
+    { id: "assets", label: "Empty", kind: "only", options: choices("assets") },
+    { id: "starred", label: "Favorites", kind: "only", options: choices("starred") },
     { id: "updated", label: "Updated", kind: "days", options: choices("updated") },
     { id: "created", label: "Created", kind: "days", options: choices("created") },
-    ...(admin ? [{ id: "owner_state", label: "Kind of owner", options: choices("owner_state", (v) => OWNER_STATE[v]) }] : []),
+    ...(admin ? [{ id: "owner_state", label: "Owner type", options: choices("owner_state", (v) => OWNER_STATE[v]) }] : []),
   ];
 }
 
@@ -85,7 +85,7 @@ export function useCollectionRows({ list, toCollection, admin, more, onNavigate 
 
   const starOf = (c: CollectionRow): Partial<ListRow> => ({
     starred: c.starred,
-    onStar: () => star.mutate({ id: c.id, on: !c.starred }, { onError: (e) => toast({ text: `The star was not changed. ${e.message}` }) }),
+    onStar: () => star.mutate({ id: c.id, on: !c.starred }, { onError: (e) => toast({ text: `Your favorites could not be updated. ${e.message}` }) }),
   });
   const rowOf = (c: CollectionRow): ListRow => {
     const give = mayGiveCollection(c, admin);
@@ -108,7 +108,7 @@ export function useCollectionRows({ list, toCollection, admin, more, onNavigate 
     };
   };
 
-  const owners = chosen.items.some((c) => mayGiveCollection(c, admin)) ? undefined : "Only their owners can";
+  const owners = chosen.items.some((c) => mayGiveCollection(c, admin)) ? undefined : "Only the owner can do this";
   const selection: ListSelection = {
     ids: chosen.ids,
     onChange: (ids) => { chosen.onChange(ids); if (ids.size === 0) setOnly(false); },

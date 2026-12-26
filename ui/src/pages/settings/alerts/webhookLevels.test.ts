@@ -13,11 +13,11 @@ describe("the own levels of one webhook source", () => {
 
   it("keep a level that is turned off for this source alone", () => {
     const own = readOwn("orders", { ack_p99_ms: { warning: 0, critical: 0 } });
-    expect(sayOwn(own)).toBe("Slow answers: off");
+    expect(sayOwn(own)).toBe("Slow responses: off");
     expect(writeOwn(own)).toEqual({ ack_p99_ms: { warning: 0, critical: 0 } });
   });
 
   it("read as sentences", () => {
-    expect(sayOwn(readOwn("orders", { unauthorized_percent: { warning: 20, critical: 40 }, silent_after_minutes: 120 }))).toBe("Told after 2 hours without an event. Refused as not signed in: warn at 20%, critical at 40%");
+    expect(sayOwn(readOwn("orders", { unauthorized_percent: { warning: 20, critical: 40 }, silent_after_minutes: 120 }))).toBe("Alert after 2 hours without events. Rejected signatures: warn at 20%, critical at 40%");
   });
 });

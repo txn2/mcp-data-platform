@@ -38,8 +38,8 @@ export function FilesStep({ site, check, kept, may, onNavigate }: { site: Site; 
   const take = (paths: string[] | "all") => copy.mutate(paths, {
     onSuccess: (r) => {
       const n = r.copied.length + r.removed.length;
-      const said = n === 1 ? `${baseOf(r.copied[0] ?? r.removed[0]!)} is ${r.copied.length ? "copied" : "deleted here too"}` : `${plural(n, "file")} copied`;
-      done(`${said}. dev of the branch has release ${sayCount(r.release)}`, () => rollBack(site.name, DEV, check.branch_release));
+      const said = n === 1 ? `${baseOf(r.copied[0] ?? r.removed[0]!)} ${r.copied.length ? "copied" : "deleted in this branch"}` : `${plural(n, "file")} copied`;
+      done(`${said}. dev of the branch now has release ${sayCount(r.release)}`, () => rollBack(site.name, DEV, check.branch_release));
       goToStep(STEP);
     },
   });
@@ -48,14 +48,14 @@ export function FilesStep({ site, check, kept, may, onNavigate }: { site: Site; 
   return (
     <Step number={1} id={STEP} title={titleOf(check, open.length)} finished={open.length === 0} action={copyAll}>
       <FilesIntro check={check} open={open.length} may={may} />
-      {copy.error && <Note tone="error" title="Nothing was copied">{wordsOf(copy.error)}</Note>}
+      {copy.error && <Note tone="error" title="The files could not be copied">{wordsOf(copy.error)}</Note>}
       {rows.length > 0 && (
         <ul aria-label={`Files that changed in ${original}`} className="divide-y border-y">
           {rows.slice(0, shown).map((c) => <Row key={c.path} change={c} original={original} kept={kept} may={may} waiting={copy.isPending} copying={copying?.[0] === c.path} onCopy={() => take([c.path])} onCompare={() => setComparing(c)} />)}
         </ul>
       )}
       <ShowMore total={rows.length} shown={shown} onShown={setShown} />
-      {check.changes_total > check.changes.length && <p className="text-muted-foreground">The first {sayCount(check.changes.length)} of {sayCount(check.changes_total)} files are listed. The others follow when these are copied.</p>}
+      {check.changes_total > check.changes.length && <p className="text-muted-foreground">The first {sayCount(check.changes.length)} of {sayCount(check.changes_total)} files are listed. The rest appear after these are copied.</p>}
       <ShowFinished n={check.changes.length - open.length} word="file" shown={all} onShown={setAll} />
       {comparing && <CompareBothSheet site={site} check={check} path={comparing.path} onClose={() => setComparing(null)} onKeep={() => { kept.keep(comparing.path); setComparing(null); goToStep(STEP); }} onNavigate={onNavigate} />}
     </Step>
@@ -63,13 +63,13 @@ export function FilesStep({ site, check, kept, may, onNavigate }: { site: Site; 
 }
 
 function FilesIntro({ check: { changes_total, original }, open, may }: { check: BranchCheck; open: number; may: boolean }) {
-  if (changes_total === 0) return <p>Nothing changed in {original} since the branch started.</p>;
-  return open > 0 && <p className="text-muted-foreground">If you do not copy these files, the release brings back the old versions in {original}.{!may && ` Only people who can manage ${original} can copy the files.`}</p>;
+  if (changes_total === 0) return <p>No changes in {original} since the branch started.</p>;
+  return open > 0 && <p className="text-muted-foreground">If you do not copy these files, the release restores the old versions in {original}.{!may && ` Only people who can manage ${original} can copy the files.`}</p>;
 }
 
 function sayState(c: OriginalChange, original: string, kept: string[]): string {
-  if (c.here === "same") return `The version of ${original} is in the branch now`;
-  if (kept.includes(c.path)) return "The version of the branch stays";
+  if (c.here === "same") return `The version from ${original} was copied to the branch`;
+  if (kept.includes(c.path)) return "Branch version kept";
   return inBoth(c) ? `Changed in ${original} and in this branch` : `${THERE[c.there]} in ${original}`;
 }
 
@@ -105,6 +105,6 @@ function Next({ change: c, kept, waiting, copying, onCopy, onCompare }: RowProps
   const of = <Of path={c.path} />;
   if (!isOpen(c, kept.paths)) return c.here !== "same" && <Button type="button" variant="outline" onClick={() => kept.ask(c.path)}>Decide again{of}</Button>;
   if (inBoth(c)) return <Button type="button" variant="outline" disabled={waiting} onClick={onCompare}>Compare…{of}</Button>;
-  const [act, acting] = c.there === "removed" ? ["Delete here too", "Deleting…"] : ["Copy here", "Copying…"];
+  const [act, acting] = c.there === "removed" ? ["Also delete here", "Deleting…"] : ["Copy here", "Copying…"];
   return <Button type="button" variant="outline" busy={copying && acting} disabled={waiting} onClick={onCopy}>{act}{of}</Button>;
 }

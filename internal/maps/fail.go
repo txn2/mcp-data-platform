@@ -33,17 +33,17 @@ const (
 )
 
 var failSentences = map[FailKind]string{
-	FailSourceSilent:  "The map source did not answer. Try again later.",
-	FailSourceRefused: "The map source answered with an error. Try again later.",
-	FailSourceMissing: "The map source has no map file at this address.",
-	FailSourceChanged: "The map source was replaced while it was read. Try again to get the new map.",
-	FailSourceWhole:   "The map source cannot send a part of its file, which is needed to take one region from it.",
-	FailNotAMap:       "What the map source sent is not a map file (PMTiles version 3).",
-	FailOutside:       "The map source has nothing in this region at this level of detail.",
-	FailStorage:       "The map could not be written to the file storage. Check the connection and the bucket.",
-	FailFileUnread:    "The file could not be read from the file storage.",
+	FailSourceSilent:  "The map source did not respond. Try again later.",
+	FailSourceRefused: "The map source returned an error. Try again later.",
+	FailSourceMissing: "There is no map file at this URL.",
+	FailSourceChanged: "The map file changed during the download. Try again.",
+	FailSourceWhole:   "The map source does not support downloading part of a file, which is required for a region.",
+	FailNotAMap:       "The file from the map source is not a map file (PMTiles version 3).",
+	FailOutside:       "The map source has no data for this region at this level of detail.",
+	FailStorage:       "The map could not be saved to the file storage. Check the connection and the bucket.",
+	FailFileUnread:    "The file could not be loaded from the file storage.",
 	FailFileNotAMap:   "The file is not a map file (PMTiles version 3).",
-	FailOther:         "The map could not be made.",
+	FailOther:         "The map could not be created.",
 }
 
 // Sentence is the kind in words for a person.

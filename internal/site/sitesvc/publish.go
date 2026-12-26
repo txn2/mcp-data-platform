@@ -255,7 +255,7 @@ func (s *Service) publishTarget(st *site.Site, req PublishRequest) (*site.Enviro
 		return nil, noEnvironment(name)
 	}
 	if n := utf8.RuneCountInString(req.Note); n > site.MaxNote {
-		return nil, refused("The note has %d characters. It can have at most %d.", n, site.MaxNote)
+		return nil, refused("The note has %d characters. The limit is %d.", n, site.MaxNote)
 	}
 	if req.Base != 0 || req.First {
 		if err := checkBase(env, req.Base); err != nil {

@@ -47,7 +47,7 @@ func (f Fate) Says(restore, again string) string {
 	if f.Permanent {
 		return "Deleted for good: the content and every version are removed from storage, and nothing brings them back."
 	}
-	until := "until somebody deletes it for good"
+	until := "until it is deleted permanently"
 	if f.PurgeAt != nil {
 		until = "until " + f.PurgeAt.Format("2 January 2006")
 	}

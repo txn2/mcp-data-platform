@@ -1,9 +1,11 @@
 // Package flowdoc reads what a script's author wrote about a function: the
 // first sentence of the comment above it, at the top of its body, or of its
-// docstring, which a flow diagram's boxes are captioned with.
+// docstring, which a flow diagram's boxes are captioned with, and the message
+// of a fail().
 package flowdoc
 
 import (
+	"regexp"
 	"strings"
 
 	"go.starlark.net/syntax"
@@ -28,6 +30,16 @@ func Caption(d *syntax.DefStmt, maxRunes int) string {
 		}
 	}
 	return DocSentence(d.Body[0], maxRunes)
+}
+
+// Above is the first sentence of the comment the author wrote above a
+// statement, or "" when there is none.
+func Above(s syntax.Stmt, maxRunes int) string {
+	cm := s.Comments()
+	if cm == nil {
+		return ""
+	}
+	return firstSentence(cm.Before, maxRunes)
 }
 
 // DocSentence is the first sentence of a docstring statement, or "" when the
@@ -74,14 +86,53 @@ func firstSentence(comments []syntax.Comment, maxRunes int) string {
 	if i := strings.Index(s, ". "); i > 0 {
 		s = s[:i+1]
 	}
-	return clip(s, maxRunes)
+	return Clip(s, maxRunes)
 }
 
-// clip shortens s to n runes.
-func clip(s string, n int) string {
+// Clip shortens s to n runes.
+func Clip(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// unknown stands in a message for a part the source computes.
+const unknown = "…"
+
+// placeholder is where a format string takes a value: %s, %d, {} or {name}.
+var placeholder = regexp.MustCompile(`%[-+ #0-9.]*[a-zA-Z]|\{[^{}]*\}`)
+
+// Message is the text of a message with unknown for each computed part, or
+// "" when none of it is written in the source.
+func Message(e syntax.Expr) string {
+	text := messageParts(e)
+	if strings.Trim(text, unknown+" ") == "" {
+		return ""
+	}
+	return strings.Join(strings.Fields(text), " ")
+}
+
+func messageParts(e syntax.Expr) string {
+	switch e := e.(type) {
+	case *syntax.Literal:
+		if s, ok := e.Value.(string); ok {
+			return s
+		}
+	case *syntax.ParenExpr:
+		return messageParts(e.X)
+	case *syntax.BinaryExpr:
+		switch e.Op {
+		case syntax.PLUS:
+			return messageParts(e.X) + messageParts(e.Y)
+		case syntax.PERCENT:
+			return placeholder.ReplaceAllString(messageParts(e.X), unknown)
+		}
+	case *syntax.CallExpr:
+		if dot, ok := e.Fn.(*syntax.DotExpr); ok && dot.Name.Name == "format" {
+			return placeholder.ReplaceAllString(messageParts(dot.X), unknown)
+		}
+	}
+	return unknown
 }

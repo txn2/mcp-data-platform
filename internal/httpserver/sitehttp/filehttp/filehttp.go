@@ -426,11 +426,11 @@ func (d Deps) put(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, d.Sites.Limits().MaxFileBytes))
 	if _, large := errors.AsType[*http.MaxBytesError](err); large {
-		httpjson.WriteError(w, http.StatusRequestEntityTooLarge, "The file is larger than a file of a site can be.")
+		httpjson.WriteError(w, http.StatusRequestEntityTooLarge, "The file exceeds the size limit for site files.")
 		return
 	}
 	if err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The file did not arrive whole. Send it again.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The upload was incomplete. Upload the file again.")
 		return
 	}
 	if err := d.Uploads.Put(r.Context(), s.Actor, r.PathValue(paramSite), r.PathValue("sha256"), body); err != nil {
@@ -611,7 +611,7 @@ func (d Deps) known(ctx context.Context, forms map[string]string) error {
 	}
 	for _, name := range forms {
 		if !have[name] {
-			return &sitesvc.RefusedError{Msg: "There is no form " + strconv.Quote(name) + " that can be shown on a page."}
+			return &sitesvc.RefusedError{Msg: "The form " + strconv.Quote(name) + " does not exist or cannot be shown on a page."}
 		}
 	}
 	return nil

@@ -11,7 +11,7 @@ import type { Scanning } from "./useScanning";
 
 /** "The last scan started today at 1:55 PM and took 2 min. The next one starts today at 7:55 PM." */
 function sayLast({ started_at: from, finished_at: to, next_at: next }: ScanStanding["state"]): string {
-  if (!from) return "No scan has run yet. The first one starts within a minute.";
+  if (!from) return "No scans have run yet. The first scan starts within a minute.";
   const took = to ? new Date(to).getTime() - new Date(from).getTime() : -1;
   return `The last scan started ${sayMoment(new Date(from))}${took >= 0 ? ` and took ${sayDuration(took)}` : ""}. ${sayNext(next)}`;
 }
@@ -23,11 +23,11 @@ function Running({ running }: { running: NonNullable<ScanStanding["running"]> })
       <b>{everything ? "All connections are being scanned" : total === 1 ? "One connection is being scanned" : `${sayCount(total)} connections are being scanned`}</b>
       {everything && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <ProgressBar share={(finished / total) * 100} label="Connections scanned" className="max-w-80" />
-          <span>{sayCount(finished)} of {sayCount(total)} are finished</span>
+          <ProgressBar share={(finished / total) * 100} label="Scan progress" className="max-w-80" />
+          <span>{sayCount(finished)} of {sayCount(total)} completed</span>
         </div>
       )}
-      <span className="text-muted-foreground">You can leave this page. The scan goes on.</span>
+      <span className="text-muted-foreground">You can leave this page. The scan continues.</span>
     </div>
   );
 }
@@ -38,8 +38,8 @@ export function ScanNotes({ answer, scanning, onNavigate }: { answer: ScanStandi
   const settings = tabPath("settings");
   return (
     <div className="grid gap-2">
-      {scanning.failed && <Note tone="error"><b>The scan was not started.</b> {scanning.failed.why}</Note>}
-      <p className="text-muted-foreground">{sayLast(answer.state)} <ItemLink name="Change how often" href={inBase(settings)} onOpen={() => onNavigate(settings)} /></p>
+      {scanning.failed && <Note tone="error"><b>The scan could not be started.</b> {scanning.failed.why}</Note>}
+      <p className="text-muted-foreground">{sayLast(answer.state)} <ItemLink name="Edit schedule" href={inBase(settings)} onOpen={() => onNavigate(settings)} /></p>
     </div>
   );
 }

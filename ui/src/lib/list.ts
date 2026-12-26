@@ -122,9 +122,9 @@ export function sayFound({ total, all, atLeast, allAtLeast, narrowed, best }: {
   const found = `${atLeast ? "more than " : ""}${total.toLocaleString("en-US")}`;
   if (!narrowed || all === undefined) {
     const said = sayTotal(total, nouns, atLeast);
-    return `${said[0]!.toUpperCase()}${said.slice(1)}${narrowed && best && total > 0 ? ", best matches first" : ""}`;
+    return `${said[0]!.toUpperCase()}${said.slice(1)}${narrowed && best && total > 0 ? ", sorted by relevance" : ""}`;
   }
-  const said = `${found} of ${sayTotal(all, [nouns[1], nouns[1]], allAtLeast)}${best && total > 0 ? ", best matches first" : ""}`;
+  const said = `${found} of ${sayTotal(all, [nouns[1], nouns[1]], allAtLeast)}${best && total > 0 ? ", sorted by relevance" : ""}`;
   return `${said[0]!.toUpperCase()}${said.slice(1)}`;
 }
 
@@ -164,38 +164,22 @@ export function fitColumns<C extends FitColumn>(columns: C[], room: number, firs
   return { shown: columns.filter((c) => kept.has(c.id)), left: columns.filter((c) => !kept.has(c.id)) };
 }
 
-/** The columns that say the same thing on every row, which is said once above the list instead. */
-export function alike<C, R>(columns: C[], rows: R[], textOf: (column: C, row: R) => string): C[] {
-  if (rows.length < 2) return [];
-  return columns.filter((c) => rows.every((r) => textOf(c, r) === textOf(c, rows[0]!)));
-}
-
-const LETTER = 7.4;
 const WIDEST = 560;
+/** The name's part of the room that is left, against a column of the same width. */
+const NAME_SHARE = 1.6;
 
 /**
- * How wide each column is on a screen with room to spare. The names take what
- * they need, up to two fifths. Then columns whose text would be cut get more,
- * and the rest is shared.
+ * How wide each column is on a screen with room to spare: what is left goes to
+ * the name and the columns of text by their own widths. The rows play no part,
+ * so a heading stands where it stood while they were read, on every page.
  */
-export function spreadColumns<C extends FitColumn & { number?: boolean }>(columns: C[], room: number, { nameLetters, nameMin, letters }: {
-  nameLetters: number;
-  nameMin: number;
-  letters: (column: C) => number;
-}): Record<string, number> {
+export function spreadColumns<C extends FitColumn & { number?: boolean }>(columns: C[], room: number, nameMin: number): Record<string, number> {
   const widths: Record<string, number> = Object.fromEntries(columns.map((c) => [c.id, c.width]));
-  const name = Math.min(room * 0.4, Math.max(nameMin, nameLetters * LETTER + 34));
-  let spare = Math.floor(room - columns.reduce((sum, c) => sum + c.width, 0) - name);
+  const spare = Math.floor(room - columns.reduce((sum, c) => sum + c.width, 0) - nameMin);
   if (spare < 16) return widths;
-  const short = columns.map((c) => ({ id: c.id, by: Math.min(WIDEST, letters(c) * LETTER + 40) - c.width })).filter((c) => c.by > 0);
-  const share = Math.min(1, spare / (short.reduce((sum, c) => sum + c.by, 0) || 1));
-  for (const { id, by } of short) {
-    widths[id]! += Math.floor(by * share);
-    spare -= Math.floor(by * share);
-  }
   const wordy = columns.filter((c) => !c.number);
-  const each = Math.floor(spare / (wordy.length + 1));
-  for (const c of wordy) widths[c.id]! += each;
+  const parts = wordy.reduce((sum, c) => sum + c.width, nameMin * NAME_SHARE);
+  for (const c of wordy) widths[c.id] = Math.min(Math.max(WIDEST, c.width), c.width + Math.floor((spare * c.width) / parts));
   return widths;
 }
 

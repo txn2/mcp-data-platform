@@ -203,15 +203,15 @@ func (res result) action(s step, primary bool) pageframe.Action {
 	case again:
 		return pageframe.Action{Label: "Try again", Primary: primary, Href: pagePath(res.started, url.Values{"sign_in_again": {res.state}}.Encode())}
 	case openSettings:
-		return pageframe.Action{Label: "Open the settings", Primary: primary, Href: pagePath(res.started, "tab=settings")}
+		return pageframe.Action{Label: "Open settings", Primary: primary, Href: pagePath(res.started, "tab=settings")}
 	case openConnection:
-		return pageframe.Action{Label: "Open the connection", Primary: primary, Href: pagePath(res.started, "")}
+		return pageframe.Action{Label: "Open connection", Primary: primary, Href: pagePath(res.started, "")}
 	}
 	return pageframe.Action{Label: "Open Connections", Primary: primary, Href: connectionsPath}
 }
 
 // asItWas closes each page of a sign-in that did not work.
-const asItWas = "Nothing was changed. If the connection was signed in before, that sign-in is as it was."
+const asItWas = "The connection has not been changed."
 
 // words are what the page of an outcome says, and what it offers.
 type words struct {
@@ -224,46 +224,46 @@ type words struct {
 func (res result) wordsOf(name, service pageframe.Span) words {
 	say := pageframe.Say
 	known := map[outcome]words{
-		refusedThere: {"The sign-in was not finished", []step{again, openConnection}, []pageframe.Line{
-			say(service, " says that it was refused. This also happens when someone presses Cancel there."),
-			say("Try again and agree to what is asked. If your account there does not have the rights, use another one. " + asItWas),
+		refusedThere: {"Sign-in was not completed", []step{again, openConnection}, []pageframe.Line{
+			say(service, " reported that the request was denied or canceled."),
+			say("Try again and accept the requested permissions. If your account does not have the required permissions, use another account. " + asItWas),
 		}},
-		otherIssuer: {"The answer came from another service", []step{again, openSettings}, []pageframe.Line{
-			say(name, " signs in at ", service, ", but the answer names another service. So the portal did not accept it, and nothing was stored."),
-			say("Try again. If it happens again, check the sign-in address in the settings."),
+		otherIssuer: {"The response came from another service", []step{again, openSettings}, []pageframe.Line{
+			say(name, " uses ", service, " to sign in, but the response came from a different service. The sign-in was rejected and nothing was saved."),
+			say("Try again. If the problem continues, check the sign-in address in the settings."),
 		}},
-		tooSlow: {"It took too long", []step{again, openConnection}, []pageframe.Line{say("The sign-in for ", name, " has to be finished within 10 minutes. After that the portal does not accept it."), say(asItWas)}},
-		clientRefused: {"The service does not accept the portal", []step{openSettings, again}, []pageframe.Line{
-			say("You signed in, but then ", service, " refused the client ID or the client secret of ", name, "."),
-			say("Compare both with what is registered there. " + asItWas),
+		tooSlow: {"The sign-in has expired", []step{again, openConnection}, []pageframe.Line{say("The sign-in for ", name, " must be completed within 10 minutes."), say(asItWas)}},
+		clientRefused: {"The client ID or secret was rejected", []step{openSettings, again}, []pageframe.Line{
+			say("You signed in, but ", service, " rejected the client ID or client secret of ", name, "."),
+			say("Check that both match the registration at the service. " + asItWas),
 		}},
-		noAnswer: {"The service does not answer the portal", []step{again, openSettings}, []pageframe.Line{
-			say("You signed in, but then the portal could not reach ", service, " to finish it."),
-			say("Try again in a few minutes. If it stays like this, check the token address in the settings. " + asItWas),
+		noAnswer: {"The service did not respond", []step{again, openSettings}, []pageframe.Line{
+			say("You signed in, but the portal could not reach ", service, " to complete the sign-in."),
+			say("Try again in a few minutes. If the problem continues, check the token address in the settings. " + asItWas),
 		}},
-		notStored: {"The sign-in could not be stored", []step{again, openConnection}, []pageframe.Line{
-			say("You signed in at ", service, ", but the portal could not store it. This is a problem here, not there."),
+		notStored: {"The sign-in could not be saved", []step{again, openConnection}, []pageframe.Line{
+			say("You signed in at ", service, ", but the portal could not save the sign-in."),
 			say("Try again in a few minutes. " + asItWas),
 		}},
-		incomplete: {"The answer was not complete", []step{again, openConnection}, []pageframe.Line{say("You came back from ", service, ", but its answer had neither a sign-in nor a reason."), say(asItWas)}},
-		settingsChanged: {"The settings were changed in the meantime", []step{again, openSettings}, []pageframe.Line{
-			say(name, " does not sign in the way it did when you started. Nothing was stored."),
-			say("Look at the settings, then sign in again."),
+		incomplete: {"The response was incomplete", []step{again, openConnection}, []pageframe.Line{say(service, " returned neither a sign-in nor an error."), say(asItWas)}},
+		settingsChanged: {"The settings have changed", []step{again, openSettings}, []pageframe.Line{
+			say(name, " was changed after you started to sign in. Nothing was saved."),
+			say("Check the settings, then sign in again."),
 		}},
-		connectionGone: {"The connection does not exist any more", []step{openList}, []pageframe.Line{say("Someone deleted ", name, " while you were signing in. Nothing was stored.")}},
-		notSetUp:       {"The portal cannot sign in to other services", []step{openList}, []pageframe.Line{say("It was not set up for this. The people who run it have to change that, you did nothing wrong.")}},
+		connectionGone: {"The connection no longer exists", []step{openList}, []pageframe.Line{say(name, " was deleted while you were signing in. Nothing was saved.")}},
+		notSetUp:       {"Sign-in to other services is not set up", []step{openList}, []pageframe.Line{say("Contact the administrator who operates this portal.")}},
 		serviceError: {"The sign-in failed", []step{openSettings, again}, []pageframe.Line{
-			say(service, " answered with an error. The reason is often in the settings of ", name,
-				": the client ID, the rights that are asked for, or the address to come back to, which has to be registered there."),
+			say(service, " returned an error. Check these settings of ", name,
+				": the client ID, the requested permissions and the redirect address, which must be registered at the service."),
 			say(asItWas),
 		}},
 	}
 	if w, ok := known[res.outcome]; ok {
 		return w
 	}
-	return words{"This sign-in is not open any more", []step{openList}, []pageframe.Line{
-		say("It was already finished, or it was started too long ago. That happens when someone goes back in the browser or loads the page again."),
-		say("The list of connections shows which ones are signed in."),
+	return words{"This sign-in is no longer valid", []step{openList}, []pageframe.Line{
+		say("It was already completed or has expired. This can happen when you go back in the browser or reload the page."),
+		say("The list of connections shows which connections are signed in."),
 	}}
 }
 
@@ -281,10 +281,10 @@ func (res result) card(zone *time.Location) pageframe.Card {
 		c.Actions = append(c.Actions, res.action(s, i == 0))
 	}
 	if said := clip(res.said); said != "" {
-		c.CodeLead, c.Code = "What the service said:", said
+		c.CodeLead, c.Code = "Response from the service:", said
 	}
 	if res.started.OwnWindow {
-		c.More = []pageframe.Line{pageframe.Say("You can also close this window. The page where you started is still open.")}
+		c.More = []pageframe.Line{pageframe.Say("You can also close this window. The original page is still open.")}
 	}
 	return c
 }
@@ -298,17 +298,17 @@ func (res result) good(zone *time.Location) pageframe.Card {
 	c := pageframe.Card{
 		Heading: "You are signed in",
 		Lines: []pageframe.Line{pageframe.Say("The connection ", pageframe.Bold(res.started.Name),
-			" can be used now. You can close this window: the page where you started shows it in a few seconds.")},
+			" is ready to use. You can close this window. The original page updates in a few seconds.")},
 		Actions: []pageframe.Action{res.action(openConnection, true)},
-		More: []pageframe.Line{pageframe.Say("The portal can now do there what the account that you used may do. " +
-			"The service does not tell the portal which account that was.")},
+		More: []pageframe.Line{pageframe.Say("The portal now has the permissions of the account you signed in with. " +
+			"The service does not report which account was used.")},
 	}
 	if t := res.tokens; t != nil {
 		switch {
 		case t.RefreshToken == "" && !t.ExpiresAt.IsZero():
-			facts = append(facts, pageframe.Fact{Name: "Ends", Value: timewords.Stamp(t.ExpiresAt, zone), Note: "The service does not let the portal renew it. After that someone has to sign in again."})
+			facts = append(facts, pageframe.Fact{Name: "Expires", Value: timewords.Stamp(t.ExpiresAt, zone), Note: "The sign-in cannot be renewed automatically. Someone has to sign in again after that."})
 		case !t.RefreshExpiresAt.IsZero():
-			facts = append(facts, pageframe.Fact{Name: "Ends", Value: timewords.Stamp(t.RefreshExpiresAt, zone), Note: "Then someone has to sign in again."})
+			facts = append(facts, pageframe.Fact{Name: "Expires", Value: timewords.Stamp(t.RefreshExpiresAt, zone), Note: "Someone has to sign in again after that."})
 		}
 	}
 	c.Facts = facts

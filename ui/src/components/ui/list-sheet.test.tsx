@@ -56,7 +56,7 @@ it("says that it loads, did not load, or is not there any more", () => {
   expect(onAgain).toHaveBeenCalled();
   rerender(sheet({ load: "gone", onClose }));
   expect(screen.getByText("This change was not found")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Show the list" }));
+  fireEvent.click(screen.getByRole("button", { name: "Go to list" }));
   expect(onClose).toHaveBeenCalled();
 });
 
@@ -64,7 +64,7 @@ it("steps through a list from the head of a page", () => {
   const onStep = vi.fn();
   const { rerender, container } = render(<StepButtons steps={{ at: 0, total: 3, onStep }} />);
   expect(screen.getByRole("status")).toHaveTextContent("1 of 3");
-  fireEvent.click(screen.getByRole("button", { name: "The next one (J)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next (J)" }));
   key(document.body, "k");
   key(document.body, "j");
   expect(onStep.mock.calls).toEqual([[1], [1]]);

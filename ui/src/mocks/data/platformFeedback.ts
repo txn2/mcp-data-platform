@@ -94,9 +94,9 @@ export const mockReleases = (): Release[] => [
 ];
 
 export const mockReasons = [
-  { reason: "closed", name: "The same thing is already shipped or declined", count: 2 },
-  { reason: "secret", name: "It held a password or a key, or could not be checked", count: 1 },
-  { reason: "limit", name: "The limit of reports was reached", count: 1 },
+  { reason: "closed", name: "Already shipped or declined", count: 2 },
+  { reason: "secret", name: "Contained a password or key, or could not be checked", count: 1 },
+  { reason: "limit", name: "Report limit reached", count: 1 },
 ];
 
 const ASKED: [persona: string, title: string, refusal: number, missing: number, gate: number, pattern: number, reports: number][] = [

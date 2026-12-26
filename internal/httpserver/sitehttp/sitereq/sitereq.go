@@ -128,7 +128,7 @@ func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // CheckText refuses a text of more than most characters, naming the field.
 func CheckText(field, text string, most int) error {
 	if n := utf8.RuneCountInString(text); n > most {
-		return &sitesvc.RefusedError{Msg: fmt.Sprintf("%s has %d characters. It can have at most %d.", field, n, most)}
+		return &sitesvc.RefusedError{Msg: fmt.Sprintf("%s has %d characters. The limit is %d.", field, n, most)}
 	}
 	return nil
 }

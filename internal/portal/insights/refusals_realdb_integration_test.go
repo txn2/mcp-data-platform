@@ -54,7 +54,7 @@ func TestWhenTheDatabaseFails_RealDB(t *testing.T) {
 	for _, route := range everyRoute {
 		var p problem
 		assert.Equal(t, http.StatusInternalServerError, s.send("lena", route.method, base+route.path, "", route.body, &p), "%s %s", route.method, route.path)
-		assert.Equal(t, "It did not work. Nothing has changed.", p.Detail)
+		assert.Equal(t, "Something went wrong. No changes were made.", p.Detail)
 	}
 }
 
@@ -71,10 +71,10 @@ func TestWhatIsAskedWrongly_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	for _, c := range []struct{ method, path, body, says string }{
 		{http.MethodPut, "/i1", `text`, "the request must be JSON with text, kind and tables"},
-		{http.MethodPut, "/i1", `{"tables":` + string(tables) + `}`, "An insight can be about at most 10 tables."},
+		{http.MethodPut, "/i1", `{"tables":` + string(tables) + `}`, "An insight can refer to up to 10 tables."},
 		{http.MethodPost, "/i1/decision", `approve`, "the request must be JSON with decision, note and replaced_by"},
 		{http.MethodPost, "/i1/decision", `{"decision":"apply"}`, "The decision must be approve, decline or outdated."},
-		{http.MethodPost, "/i1/decision", `{"decision":"decline","note":"` + strings.Repeat("ä", 2001) + `"}`, "The reason can have at most 2,000 characters."},
+		{http.MethodPost, "/i1/decision", `{"decision":"decline","note":"` + strings.Repeat("ä", 2001) + `"}`, "The reason can have up to 2,000 characters."},
 		{http.MethodPost, "/bulk", `["i1"]`, "the request must be JSON with action, ids and args"},
 		{http.MethodPost, "/bulk", `{"action":"outdated","ids":["i1"]}`, "unknown action outdated: use approve or decline"},
 		{http.MethodPost, "/bulk", `{"action":"approve","ids":[]}`, "ids names from 1 to 500 insights"},
@@ -113,7 +113,7 @@ func TestCorrectKeepsWhatIsThere_RealDB(t *testing.T) {
 	require.NoError(t, s.store.UpdateStatus(t.Context(), "i1", knowledge.StatusApproved, "lena@example.com", ""))
 	var p problem
 	assert.Equal(t, http.StatusConflict, s.send("priya", http.MethodPut, base+"/i1", "", `{"text":"Salaries are paid on the 26th."}`, &p))
-	assert.Equal(t, "A reviewer approved it already, so it stays as it is.", p.Detail)
+	assert.Equal(t, "A reviewer has already approved it, so it cannot be changed.", p.Detail)
 }
 
 // Who found an insight reads what happened to it when it can no longer be
@@ -121,15 +121,15 @@ func TestCorrectKeepsWhatIsThere_RealDB(t *testing.T) {
 // was a review before, and is named to who may open it.
 func TestWhyItCanNoLongerBeChanged_RealDB(t *testing.T) {
 	for stands, c := range map[string]struct{ status, meta, why string }{
-		"approved":            {"active", `{"insight_status":"approved","reviewed_by":"lena@example.com"}`, "A reviewer approved it already"},
-		"applied":             {"active", `{"insight_status":"applied","reviewed_by":"lena@example.com"}`, "It is written into a page or the catalog already"},
-		"marked as outdated":  {"superseded", `{"insight_status":"superseded","reviewed_by":"lena@example.com","superseded_by":"mcp:insight:own"}`, "A reviewer marked it as outdated already"},
-		"outdated, no reason": {"superseded", `{"insight_status":"superseded","reviewed_by":"lena@example.com","superseded_by":""}`, "A reviewer marked it as outdated already"},
-		"nobody wrote why":    {"superseded", `{}`, "It is outdated already"},
-		"replaced by own":     {"superseded", `{"insight_status":"superseded","superseded_by":"own"}`, "Another note replaced it, “The amount includes tax since May”"},
-		"reviewed before":     {"superseded", `{"insight_status":"superseded","superseded_by":"own","reviewed_by":"lena@example.com"}`, "Another note replaced it, “The amount includes tax since May”"},
-		"replaced by other":   {"superseded", `{"insight_status":"superseded","superseded_by":"other"}`, "Another note replaced it"},
-		"replaced by deleted": {"superseded", `{"insight_status":"superseded","superseded_by":"gone"}`, "Another note replaced it"},
+		"approved":            {"active", `{"insight_status":"approved","reviewed_by":"lena@example.com"}`, "A reviewer has already approved it"},
+		"applied":             {"active", `{"insight_status":"applied","reviewed_by":"lena@example.com"}`, "It has already been added to a page or the catalog"},
+		"marked as outdated":  {"superseded", `{"insight_status":"superseded","reviewed_by":"lena@example.com","superseded_by":"mcp:insight:own"}`, "A reviewer has already marked it as outdated"},
+		"outdated, no reason": {"superseded", `{"insight_status":"superseded","reviewed_by":"lena@example.com","superseded_by":""}`, "A reviewer has already marked it as outdated"},
+		"nobody wrote why":    {"superseded", `{}`, "It is already outdated"},
+		"replaced by own":     {"superseded", `{"insight_status":"superseded","superseded_by":"own"}`, "It was replaced by another insight, “The amount includes tax since May”"},
+		"reviewed before":     {"superseded", `{"insight_status":"superseded","superseded_by":"own","reviewed_by":"lena@example.com"}`, "It was replaced by another insight, “The amount includes tax since May”"},
+		"replaced by other":   {"superseded", `{"insight_status":"superseded","superseded_by":"other"}`, "It was replaced by another insight"},
+		"replaced by deleted": {"superseded", `{"insight_status":"superseded","superseded_by":"gone"}`, "It was replaced by another insight"},
 	} {
 		t.Run(stands, func(t *testing.T) {
 			s := open(t)
@@ -139,13 +139,13 @@ func TestWhyItCanNoLongerBeChanged_RealDB(t *testing.T) {
 			s.exec(`UPDATE memory_records SET status = $1, metadata = metadata || $2::jsonb WHERE id = 'i1'`, c.status, c.meta)
 			var p problem
 			assert.Equal(t, http.StatusConflict, s.send("priya", http.MethodPut, base+"/i1", "", `{"text":"The amount is after tax."}`, &p))
-			assert.Equal(t, c.why+", so it stays as it is.", p.Detail)
+			assert.Equal(t, c.why+", so it cannot be changed.", p.Detail)
 			assert.Equal(t, http.StatusConflict, s.send("priya", http.MethodPost, base+"/i1/take-back", "", "", &p))
-			assert.Equal(t, c.why+", so it cannot be taken back.", p.Detail)
+			assert.Equal(t, c.why+", so it cannot be withdrawn.", p.Detail)
 			assert.Equal(t, http.StatusNotFound, s.send("jordan", http.MethodPost, base+"/i1/take-back", "", "", &p), "somebody else's")
 			var one item
 			require.Equal(t, http.StatusOK, s.get("priya", "/i1", &one))
-			assert.Equal(t, strings.HasPrefix(c.why, "Another") || c.meta == `{}`, one.Decision == nil, "the page names a reviewer only for a review")
+			assert.Equal(t, strings.HasPrefix(c.why, "It was replaced") || c.meta == `{}`, one.Decision == nil, "the page names a reviewer only for a review")
 		})
 	}
 	s := open(t)
@@ -153,7 +153,7 @@ func TestWhyItCanNoLongerBeChanged_RealDB(t *testing.T) {
 	require.NoError(t, s.store.UpdateStatus(t.Context(), "i1", knowledge.StatusRejected, "lena@example.com", "No."))
 	var p problem
 	assert.Equal(t, http.StatusConflict, s.send("priya", http.MethodPost, base+"/i1/take-back", "", "", &p))
-	assert.Equal(t, "A reviewer declined it already, so it cannot be taken back.", p.Detail)
+	assert.Equal(t, "A reviewer has already declined it, so it cannot be withdrawn.", p.Detail)
 }
 
 func TestSorts_RealDB(t *testing.T) {
@@ -253,7 +253,7 @@ func TestTablesAndPagesNobodyMayRead_RealDB(t *testing.T) {
 	s.unrelated = errors.New("the index at 10.0.0.7 is down")
 	var p problem
 	assert.Equal(t, http.StatusInternalServerError, s.get("lena", "/i1/pages", &p))
-	assert.Equal(t, "It did not work. Nothing has changed.", p.Detail)
+	assert.Equal(t, "Something went wrong. No changes were made.", p.Detail)
 }
 
 // What was replaced by a page that is gone has no name for it.

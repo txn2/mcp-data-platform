@@ -18,7 +18,7 @@ export function CatalogTabs({ tab, onNavigate, children }: { tab: CatalogTab; on
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
       <PageHeader title="Catalog" />
       <Tabs value={tab} onValueChange={(id) => onNavigate(tabPath(id as CatalogTab))}>
-        <TabsList aria-label="Parts of the catalog">
+        <TabsList aria-label="Catalog pages">
           {TABS.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}</TabsTrigger>)}
         </TabsList>
       </Tabs>

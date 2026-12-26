@@ -30,9 +30,9 @@ export function Patterns({ what, items, rules, state, onRules }: PatternsProps) 
   const single = rules[what].length - wide.length;
   const [one] = KINDS[what].word;
   return (
-    <SectionCard title={withCount("Patterns", wide.length)} action={onRules && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden />Add a pattern</Button>}>
+    <SectionCard title={withCount("Patterns", wide.length)} action={onRules && <Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden />Add pattern</Button>}>
       <div className="grid gap-2">
-        <p className="text-muted-foreground">A pattern such as <code className="font-mono">{KINDS[what].example}</code> covers every name that starts this way, also later ones. A rule that denies always wins.</p>
+        <p className="text-muted-foreground">A pattern such as <code className="font-mono">{KINDS[what].example}</code> matches all current and future names that start with this text. Deny always overrides Allow.</p>
         {wide.length === 0 && <p>None.</p>}
         <Few items={wide} few={8} label="Patterns" idOf={({ rule }) => keyOf(rule)}>
           {({ rule, facts }) => (
@@ -45,7 +45,7 @@ export function Patterns({ what, items, rules, state, onRules }: PatternsProps) 
             </li>
           )}
         </Few>
-        {single > 0 && <p className="text-muted-foreground">{plural(single, "more rule")} {single === 1 ? "names" : "name"} a single {one}. {single === 1 ? "It is" : "They are"} in the list.</p>}
+        {single > 0 && <p className="text-muted-foreground">{plural(single, "more rule")} {single === 1 ? "applies" : "apply"} to a single {one} and {single === 1 ? "is" : "are"} shown in the list.</p>}
       </div>
       {adding && <AddPattern what={what} items={items} rules={rules} state={state} onClose={() => setAdding(false)} onAdd={(rule) => { onRules!([...rules[what], rule]); setAdding(false); }} />}
     </SectionCard>
@@ -54,9 +54,9 @@ export function Patterns({ what, items, rules, state, onRules }: PatternsProps) 
 
 function sayPattern(what: What, rule: Rule, { matched, flag, note }: ReturnType<typeof patternsOf>[number]["facts"], all: number): string {
   const [one] = KINDS[what].word;
-  if (flag === "none") return isPlain(rule.pattern) ? `There is no ${one} with this name` : `Fits no ${one} today`;
-  if (flag === "all-denied") return "Does nothing: another rule denies all of them";
-  if (flag === "every" || matched.length === all) return `Every ${one}, also later ones`;
+  if (flag === "none") return isPlain(rule.pattern) ? `There is no ${one} with this name` : `Matches no ${one} now`;
+  if (flag === "all-denied") return "No effect: another rule denies all of them";
+  if (flag === "every" || matched.length === all) return `Every current and future ${one}`;
   if (flag) return note;
   return `${countOf(KINDS[what], matched.length)}: ${named(matched as Item[], 3)}`;
 }
@@ -68,7 +68,7 @@ function AddPattern({ what, items, rules, state, onClose, onAdd }: Omit<Patterns
   const rule: Rule = { effect, pattern: typed.trim() };
   const wrong = (text: string) => {
     if (text === "") return "";
-    return wrongPattern(kind, text) || (holds(rules[what], { effect, pattern: text }) ? "This rule is there already." : "");
+    return wrongPattern(kind, text) || (holds(rules[what], { effect, pattern: text }) ? "This rule already exists." : "");
   };
   return (
     <Sheet
@@ -80,10 +80,10 @@ function AddPattern({ what, items, rules, state, onClose, onAdd }: Omit<Patterns
       onSubmit={() => onAdd(rule)}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Add</Button></>}
     >
-      <RadioField<RuleEffect> label="What it does" value={effect} onChange={setEffect} options={[{ value: "allow", label: "Allow" }, { value: "deny", label: "Deny", help: "It wins over every rule that allows." }]} />
-      <TextField label="Pattern" required max={200} code example={kind.example} missing="Type a pattern." help="* stands for any letters. Without it, the pattern is one whole name." value={typed} onChange={setTyped} check={(v) => wrong(v.trim())} />
+      <RadioField<RuleEffect> label="Action" value={effect} onChange={setEffect} options={[{ value: "allow", label: "Allow" }, { value: "deny", label: "Deny", help: "Deny overrides all rules that allow." }]} />
+      <TextField label="Pattern" required max={200} code example={kind.example} missing="Enter a pattern." help="Use * for any characters. Without *, the pattern must be the full name." value={typed} onChange={setTyped} check={(v) => wrong(v.trim())} />
       {rule.pattern && !wrong(rule.pattern) && <Preview what={what} items={items} rules={rules} was={state} rule={rule} />}
-      <p className="text-muted-foreground">It counts after you save the rules.</p>
+      <p className="text-muted-foreground">Applies after you save the rules.</p>
     </Sheet>
   );
 }
@@ -94,12 +94,12 @@ function Preview({ what, items, rules, was, rule }: { what: What; items: Items; 
   const all = items[what];
   const { ids } = hitsOf(kind, [rule], all)[0]!;
   const fits = all.filter((i) => ids.has(i.id));
-  if (fits.length === 0) return <p role="status" className="text-muted-foreground">It fits no {kind.word[0]} today. It counts when one with such a name is added.</p>;
+  if (fits.length === 0) return <p role="status" className="text-muted-foreground">No {kind.word[0]} matches now. The rule applies when a matching {kind.word[0]} is added.</p>;
   const now = stateOf({ ...rules, [what]: [...rules[what], rule] }, items);
   const changed = fits.filter((i) => was.usable(what, i) !== now.usable(what, i));
   return (
     <div role="status" className="grid gap-1 border-l-3 border-l-primary pl-2 wrap-anywhere">
-      <p>It fits {fits.length === all.length ? <b>every {kind.word[0]}</b> : <><b>{countOf(kind, fits.length)}</b>: {named(fits, 6)}</>}.</p>
+      <p>Matches {fits.length === all.length ? <b>every {kind.word[0]}</b> : <><b>{countOf(kind, fits.length)}</b>: {named(fits, 6)}</>}.</p>
       <p>{sayDoes(rule.effect, changed.length, fits, now.decided(what, fits[0]!.id).ok)}</p>
     </div>
   );
@@ -107,7 +107,7 @@ function Preview({ what, items, rules, was, rule }: { what: What; items: Items; 
 
 function sayDoes(effect: RuleEffect, changed: number, fits: Item[], allowed: boolean): string {
   const of = changed === fits.length ? (changed === 1 ? "it" : `all ${sayCount(changed)}`) : `${sayCount(changed)} of them`;
-  if (changed > 0) return effect === "allow" ? `Its people can then use ${of}.` : `Its people can then no longer use ${of}.`;
-  if (effect === "deny") return "Nothing changes today: none of them can be used now.";
-  return allowed && fits.some((i) => i.through.length > 0) ? "Nothing changes today: they can be used already, or no connection for them is allowed." : "Nothing changes today: they can be used already, or another rule denies them.";
+  if (changed > 0) return effect === "allow" ? `People with this persona can then use ${of}.` : `People with this persona can then no longer use ${of}.`;
+  if (effect === "deny") return "No change now: none of them can be used.";
+  return allowed && fits.some((i) => i.through.length > 0) ? "No change now: they can already be used, or none of their connections is allowed." : "No change now: they can already be used, or another rule denies them.";
 }

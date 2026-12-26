@@ -70,7 +70,7 @@ func TestARenewalUnderWayEndsWithTheSignIn(t *testing.T) {
 	}()
 	<-asked
 	said := put(`{"base_url":"https://api.other.example","auth_mode":"oauth","oauth_grant":"authorization_code","oauth_token_url":"` + idp.URL + `","oauth_authorization_url":"https://id.example.com/a","oauth_client_id":"c","oauth_client_secret":"typed"}`)
-	assert.Contains(t, said, "The address changed, so the sign-in was ended.")
+	assert.Contains(t, said, "The address was changed, so the sign-in was ended.")
 	close(answer)
 	require.ErrorIs(t, <-renewed, connoauth.ErrNeedsReauth)
 	_, err := tokens.Get(ctx, key)
@@ -96,7 +96,7 @@ func TestANewConnectionHasNoSignIn(t *testing.T) {
 		}, nil)
 		rec := putConnectionConfig(t, h, kind, "shop", tc.config)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Contains(t, rec.Body.String(), "An earlier sign-in under this name was ended.", kind)
+		assert.Contains(t, rec.Body.String(), "An earlier sign-in for a connection with this name was ended.", kind)
 		_, err := tokens.Get(ctx, key)
 		require.ErrorIs(t, err, connoauth.ErrTokenNotFound, kind)
 	}
@@ -171,8 +171,8 @@ func TestASaveToANewAddressIsToldAndAudited(t *testing.T) {
 	require.NoError(t, err, "the sign-in stays at the same address")
 
 	said := put("https://api.other.example")
-	assert.Contains(t, said, "The address changed, so the sign-in was ended.")
-	assert.Contains(t, said, "The stored secret shop-key is now sent to another address than before (changed: base_url).")
+	assert.Contains(t, said, "The address was changed, so the sign-in was ended.")
+	assert.Contains(t, said, "The stored secret shop-key is now sent to a different address (changed: base_url).")
 	_, err = tokens.Get(context.Background(), key)
 	require.ErrorIs(t, err, connoauth.ErrTokenNotFound)
 	require.Len(t, audited.events, 1)

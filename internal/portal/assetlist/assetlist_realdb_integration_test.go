@@ -224,7 +224,7 @@ func TestAnAdministratorListsEverybodys_RealDB(t *testing.T) {
 	_, all := ask(t, db, "root", listOf+"everyone=true")
 	assert.Equal(t, 6, all.Total)
 	assert.Equal(t, map[string]int{"left": 3, "person": 3}, all.count("owner_state"))
-	assert.Equal(t, listquery.Value{Value: "left", Label: "Owner has left", Count: 3}, all.Filters["owner_state"][0])
+	assert.Equal(t, listquery.Value{Value: "left", Label: "Owner is no longer active", Count: 3}, all.Filters["owner_state"][0])
 	assert.True(t, all.Items[3].MayChange)
 	assert.Equal(t, "left", all.Items[3].OwnerState)
 	assert.NotNil(t, all.Items[3].Shared)

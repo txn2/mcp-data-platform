@@ -111,14 +111,14 @@ func TestReviewQueueAlertToEmailEndToEnd(t *testing.T) {
 	if email.To != "ops@example.com" {
 		t.Errorf("To = %q", email.To)
 	}
-	if !strings.Contains(email.Subject, "12 insights wait for review") {
+	if !strings.Contains(email.Subject, "12 insights waiting for review") {
 		t.Errorf("Subject = %q", email.Subject)
 	}
 	// Every figure the acceptance criteria name, plus the way into the queue.
 	for _, want := range []string{
-		"12 insights wait for review",
-		"The oldest has waited for 94 days.",
-		"5 have waited for 30 days or more.",
+		"12 insights waiting for review",
+		"The oldest has been waiting for 94 days.",
+		"5 have been waiting for 30 days or more.",
 		"https://data.example.com/portal/knowledge#review",
 		"ACME Data Platform",
 	} {
