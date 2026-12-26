@@ -140,5 +140,13 @@ export function stepOf(steps: { at: string }[], i: number, step: string): string
   return writeMoments(new Date(from), new Date(from + long));
 }
 
+/**
+ * The time that the numbers of an answer count, as a filter by time takes it:
+ * their list then holds the same rows. Hours are given as two moments, because
+ * a chart begins at a full step and "24h" of a list goes back from now. Days
+ * are the same for both.
+ */
+export const countedIn = (at: string, { from, to }: { from: string; to: string }): string => (at.endsWith("h") ? writeMoments(new Date(from), new Date(to)) : at);
+
 /** A time in the middle of a sentence: "last 7 days". The name of a month keeps its capital. */
 export const mid = (period: string) => period.replace(/^(Last|Today|Yesterday)\b/, (word) => word.toLowerCase());

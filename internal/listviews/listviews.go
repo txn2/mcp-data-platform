@@ -32,8 +32,8 @@ const (
 )
 
 // listName is a list as the portal names it, such as "assets" or
-// "admin-events".
-var listName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+// "admin-events", or "catalog-data_product" for the definitions of one kind.
+var listName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
 // View is one saved view.
 type View struct {

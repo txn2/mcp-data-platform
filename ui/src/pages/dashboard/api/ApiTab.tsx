@@ -11,7 +11,7 @@ import { Note, Say } from "@/components/ui/say";
 import { formatShare, formatTook } from "@/lib/chart";
 import { forEach, momentsFrom, sayRange } from "@/lib/chartTime";
 import { plural, sayWhen } from "@/lib/values";
-import { apiPath, eventsPath, today, mid } from "../address";
+import { apiPath, countedIn, eventsPath, today, mid } from "../address";
 import type { TabProps } from "../DashboardPage";
 import { NoMetrics } from "../NoMetrics";
 import { Counted, Numbers, TWO, type Shape } from "../Numbers";
@@ -119,9 +119,9 @@ function Connections({ data: { connections = [], now }, at, period, onNavigate }
   );
 }
 
-function Personas({ data: { personas, connection, now }, at, period, onNavigate }: ApiPart) {
+function Personas({ data, data: { personas, connection, now }, at, period, onNavigate }: ApiPart) {
   const rows = ranked(personas.map((p) => ({ key: p.name, name: p.name || "Not known", value: p.requests, rest: !p.name })));
-  return <Breakdown title="By Persona" sub={`Who caused the requests, ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(at, { event: "apigateway_invoke", persona: r.key, con: connection?.name }))} />;
+  return <Breakdown title="By Persona" sub={`Who caused the requests, ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(countedIn(at, data), { event: "apigateway_invoke", persona: r.key, con: connection?.name }))} />;
 }
 
 function Rhythm() {
@@ -146,9 +146,9 @@ const ANSWERS: [key: keyof Answers, name: string][] = [
 
 const callerName = ({ kind, name }: ApiCaller) => ({ key: `${name} (API key)`, people: "People who signed in", script: "Scripts", unknown: "Not known" })[kind];
 
-function WhoAsked({ data: { callers = [], connection, now }, at, period, onNavigate }: ApiPart) {
+function WhoAsked({ data, data: { callers = [], connection, now }, at, period, onNavigate }: ApiPart) {
   const rows = ranked(callers.map((c) => ({ key: c.name || c.kind, name: callerName(c), value: c.requests, rest: c.kind !== "key" })));
-  return <Breakdown title="Who asked" sub={`Each API key, and people together, ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(at, { key: r.key, con: connection?.name }))} />;
+  return <Breakdown title="Who asked" sub={`Each API key, and people together, ${mid(period)}`} rows={rows} whole={now.requests} none={NOTHING} onOpen={(r) => onNavigate(eventsPath(countedIn(at, data), { key: r.key, con: connection?.name }))} />;
 }
 
 const Rates = ({ data: { now }, period }: ApiPart) => <Breakdown title="Answers" sub={period} rows={ranked(ANSWERS.map(([key, name]) => ({ key, name, value: now[key] })))} none={NOTHING} />;

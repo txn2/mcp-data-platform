@@ -44,6 +44,9 @@ func TestAPersonKeepsTheirOwnViews_RealDB(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.JSONEq(t, look, string(got[0].Look))
 	assert.Empty(t, views("dana@example.com", "prompts"))
+	for _, list := range []string{"catalog-data_product", "catalog-glossary_term", "all-calls"} { // as the portal names them
+		assert.Empty(t, views("dana@example.com", list))
+	}
 	assert.Empty(t, views("sam@example.com", "assets"), "a view is its owner's alone")
 
 	for _, method := range []string{http.MethodPatch, http.MethodDelete} {

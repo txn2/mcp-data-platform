@@ -5,7 +5,7 @@ import { WeekChart } from "@/components/ui/chart-week";
 import { formatCount, formatShare, formatTook } from "@/lib/chart";
 import { momentsFrom } from "@/lib/chartTime";
 import { plural } from "@/lib/values";
-import { eventsPath, mid } from "../address";
+import { countedIn, eventsPath, mid } from "../address";
 import { EVENT_KINDS } from "../events/words";
 import { Section, THREE, TWO } from "../Numbers";
 import { byWeek } from "../week";
@@ -66,9 +66,9 @@ function Rhythm() {
   return <WeekChart title="Usage Rhythm" sub="Calls by day and hour. Always the last 7 days." period="Last 7 days" loading={isPending} failed={isError} onRetry={() => void refetch()} format={(n) => plural(n, "call")} values={byWeek(data?.hours)} />;
 }
 
-function OtherEvents({ data: { other }, at, period, onNavigate }: CallsPart) {
+function OtherEvents({ data, data: { other }, at, period, onNavigate }: CallsPart) {
   const rows = other.map((o) => ({ key: o.value, name: EVENT_KINDS[o.value] ?? o.name ?? o.value, value: o.calls })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
-  return <Breakdown title="Other events" sub={`Recorded, but not calls of a tool. ${period}`} first={9} rows={rows} none="No other events in this time." onOpen={(row) => onNavigate(eventsPath(at, { event: row.key }))} />;
+  return <Breakdown title="Other events" sub={`Recorded, but not calls of a tool. ${period}`} first={9} rows={rows} none="No other events in this time." onOpen={(row) => onNavigate(eventsPath(countedIn(at, data), { event: row.key }))} />;
 }
 
 export const ToolsAndTime = (part: CallsPart) => (

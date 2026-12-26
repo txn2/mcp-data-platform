@@ -66,6 +66,9 @@ type Person struct {
 	AuthType string
 	APIKey   string
 	APIKeyID string
+	// KeyEmail is the address the endpoint is told for a key that is not a
+	// person's, empty to tell it Email.
+	KeyEmail string
 	Roles    []string
 	// Stated is the address they signed in with when it is not verified, to
 	// tell them.

@@ -28,6 +28,12 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 const loadQuery = `
 SELECT 'alias', alias, email FROM user_aliases
 UNION ALL
+SELECT 'person', lower(email), '' FROM users
+UNION ALL
+SELECT 'person', lower(primary_email), '' FROM users WHERE primary_email IS NOT NULL
+UNION ALL
+SELECT 'person', lower(alias), '' FROM user_aliases
+UNION ALL
 SELECT 'primary', email, primary_email FROM users WHERE primary_email IS NOT NULL
 UNION ALL
 SELECT 'assigned', email, persona FROM user_personas
@@ -58,7 +64,7 @@ SELECT 'combine', '', COALESCE(value->>'combine', '') FROM platform_settings WHE
 func (s *Store) Load(ctx context.Context) (Snapshot, error) {
 	snap := Snapshot{
 		Aliases: map[string]string{}, Subjects: map[string]string{}, Primary: map[string]string{},
-		Assigned: map[string][]string{}, Roles: map[string][]string{}, NoAccess: map[string]bool{}, Doubted: map[string]bool{},
+		Assigned: map[string][]string{}, Roles: map[string][]string{}, NoAccess: map[string]bool{}, People: map[string]bool{}, Doubted: map[string]bool{},
 		NoAccessSubjects: map[string]bool{}, NoRuns: map[string]bool{},
 	}
 	rows, err := s.db.QueryContext(ctx, loadQuery)
@@ -83,6 +89,8 @@ func (snap *Snapshot) add(kind, key, value string) {
 	switch kind {
 	case "alias":
 		snap.Aliases[key] = value
+	case "person":
+		snap.People[key] = true
 	case "primary":
 		snap.Primary[key] = value
 	case "assigned":

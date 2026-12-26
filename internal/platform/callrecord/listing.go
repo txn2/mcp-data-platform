@@ -38,7 +38,7 @@ var (
 	// ListFrom are the tables of the list, the call as r. The person is part of
 	// the pass that finds replaced calls so that a list of one person's calls
 	// reads only theirs.
-	ListFrom = "call_records r LEFT JOIN " + spelled(citedJoin) + fmt.Sprintf(`
+	ListFrom = "call_records r LEFT JOIN (" + usedSet + ") used ON used.event_id = r.event_id" + fmt.Sprintf(`
 	LEFT JOIN (SELECT p.user_id, p.id, bool_or(p.later) AS later FROM (
 		SELECT w.user_id, w.id, bool_or(w.success) OVER (
 			PARTITION BY w.user_id, w.session_id, w.kind, w.connection, w.targets::text COLLATE "C"
@@ -50,16 +50,37 @@ var (
 	LEFT JOIN (SELECT call_record_id, COUNT(*) AS n FROM call_record_reuse GROUP BY call_record_id) reuse
 		ON reuse.call_record_id = r.id`, readShapedExpr("w"))
 
-	usedExpr = "(" + spelled(citedRule) + ") IS NOT NULL"
-
 	// ListOutcome is the outcome of the call.
 	ListOutcome = fmt.Sprintf("CASE WHEN NOT r.success THEN '%s' WHEN %s THEN '%s' WHEN %s THEN '%s' ELSE '%s' END",
-		OutcomeFailed, usedExpr, OutcomeSatisfied, supersededAtOnce, OutcomeSuperseded, OutcomeRan)
+		OutcomeFailed, isUsed, OutcomeSatisfied, supersededAtOnce, OutcomeSuperseded, OutcomeRan)
 
 	// ListReview is what a reviewer did with it, or could.
 	ListReview = fmt.Sprintf("CASE WHEN r.promoted_urn <> '' THEN '%s' WHEN r.rejected_at IS NOT NULL THEN '%s' WHEN r.kind = '%s' THEN '%s' WHEN r.success AND %s THEN '%s' ELSE '' END",
-		ReviewPublished, ReviewDeclined, KindGraphQL, ReviewNever, usedExpr, ReviewWaiting)
+		ReviewPublished, ReviewDeclined, KindGraphQL, ReviewNever, isUsed, ReviewWaiting)
 )
+
+// usedSet is every call something was made from: satisfiedByCase stated as the
+// set of the calls it finds rather than asked of one, for a list that decides
+// every call at once. The rule opens the assets that name a call once for each
+// call, a second of every number beside the list on a catalog of 20,000 calls;
+// this opens each asset once. A capture that says it is explicit names every
+// call in it, and any other the ones it marks as cited (namedSourceExpr).
+// TestListOutcome_DecidesAsTheRuleDoes_RealDB holds the two together.
+var usedSet = spelled(memorySources) + `
+	UNION
+	SELECT ids.v FROM ` + captures + `
+	CROSS JOIN LATERAL jsonb_array_elements_text(
+		CASE WHEN jsonb_typeof(cap->'event_ids') = 'array' THEN cap->'event_ids' ELSE '[]'::jsonb END) ids(v)
+	WHERE a.deleted_at IS NULL AND (cap->>'explicit')::boolean IS TRUE
+	UNION
+	SELECT c->>'event_id' FROM ` + captures + `
+	CROSS JOIN LATERAL jsonb_array_elements(
+		CASE WHEN jsonb_typeof(cap->'calls') = 'array' THEN cap->'calls' ELSE '[]'::jsonb END) c
+	WHERE a.deleted_at IS NULL AND (c->>'cited')::boolean IS TRUE
+	  AND cap->'event_ids' @> to_jsonb(c->>'event_id')`
+
+// isUsed is the rule's answer for the joined call.
+const isUsed = "used.event_id IS NOT NULL"
 
 // ListReuse is how many later sessions used the call again.
 const ListReuse = "COALESCE(reuse.n, 0)"

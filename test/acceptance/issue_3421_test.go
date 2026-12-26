@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -78,5 +79,89 @@ func TestIssue3421_AKeyActsAsItself(t *testing.T) {
 	}
 	if held := fmt.Sprint(key.got("/api/v1/portal/prompts")); strings.Contains(held, prompt) {
 		t.Errorf("the key lists its contact's prompt")
+	}
+}
+
+const issue3421Who = `def handle(req):
+    """Answers with the address of its caller."""
+    return {"json": {"email": req["caller"]["email"]}}
+`
+
+// TestIssue3421_AnEndpointKnowsAProgramByItsContact: an application that keeps
+// its customers by the address their key was made with goes on finding them, on
+// each replica, and a key whose contact is a person is not taken for them.
+func TestIssue3421_AnEndpointKnowsAProgramByItsContact(t *testing.T) {
+	admin := connect(t)
+	name := endpointName("acc-3421-who")
+	saveEndpointScript(t, admin, name, issue3421Who, `{"params": {}, "caller": {"email": "a@example.com"}}`)
+	bindEndpoint(t, admin, name, "", map[string]any{"endpoint": name, "auth_mode": "authenticated", "callers": []string{"*"}})
+	for contact, want := range map[string]string{"program": "", "asset.owner@example.com": "own"} {
+		key := nonce("acc3421w-")
+		if contact == "program" {
+			contact = key + "@keys.example.com"
+		}
+		if want == "own" {
+			want = key + "@apikey.local"
+		} else {
+			want = contact
+		}
+		out := admin.does(http.StatusCreated, http.MethodPost, "/api/v1/admin/auth/keys", "",
+			map[string]any{"name": key, "roles": []string{"collaborator"}, "email": contact, "expires_in": "1h"})
+		t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+key, http.NoBody) })
+		forEachReplica(t, func(t *testing.T, c *client) {
+			got := endpointRequest(t, c.base, http.MethodGet, "/endpoints/"+name, bearer(fmt.Sprint(out["key"])), "")
+			if got.status != http.StatusOK || !strings.Contains(got.body, `"`+want+`"`) {
+				t.Errorf("a key with the contact %s: %d %s, want %s", contact, got.status, got.body, want)
+			}
+		})
+
+	}
+}
+
+const issue3421Claim = `def ask(name):
+    """The key of one customer, as the platform is asked for it."""
+    return {"connection": "platform-admin", "method": "POST", "path": "/api/v1/admin/auth/keys", "purpose": "Makes a customer's key",
+        "body": {"name": name, "email": name + "@keys.example.com", "roles": ["collaborator"], "expires_in": "1h"}}
+
+def handle(req):
+    """Makes a customer's key and answers with it once."""
+    call = ask((req["json"] or {}).get("name", ""))
+    made = platform.call("api_invoke_endpoint", call, on_error = "return") if req["json"] else {}
+    return {"status": made.get("status") or 400, "json": {"key": (made.get("body") or {}).get("key")}}
+`
+
+// TestIssue3421_AnApplicationMakesItsCustomersKeys: an automation makes a key
+// with the platform's own API and the customer who gets it is known by it,
+// while an assistant that asks for one is refused.
+func TestIssue3421_AnApplicationMakesItsCustomersKeys(t *testing.T) {
+	admin := connect(t)
+	who, claim := endpointName("acc-3421-api"), endpointName("acc-3421-claim")
+	saveEndpointScript(t, admin, who, issue3421Who, `{"params": {}, "caller": {"email": "a@example.com"}}`)
+	bindEndpoint(t, admin, who, "", map[string]any{"endpoint": who, "auth_mode": "authenticated", "callers": []string{"*"}})
+	saveEndpointScript(t, admin, claim, issue3421Claim, `{"params": {}, "json": None, "caller": None}`)
+	bindEndpoint(t, admin, claim, "", map[string]any{"endpoint": claim, "methods": []string{"POST"}, "auth_mode": "authenticated", "callers": []string{"*"}})
+
+	name := nonce("acc3421k-")
+	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+name, http.NoBody) })
+	asks := bearer(admin.apiKey)
+	asks.Set("Content-Type", "application/json")
+	got := endpointRequest(t, admin.base, http.MethodPost, "/endpoints/"+claim, asks, `{"name":"`+name+`"}`)
+	var made struct {
+		Key string `json:"key"`
+	}
+	if err := json.Unmarshal([]byte(got.body), &made); err != nil || got.status != http.StatusCreated || made.Key == "" {
+		t.Fatalf("the application makes a key: %d %v", got.status, err)
+	}
+	seen := endpointRequest(t, admin.base, http.MethodGet, "/endpoints/"+who, bearer(made.Key), "")
+	if seen.status != http.StatusOK || !strings.Contains(seen.body, `"`+name+`@keys.example.com"`) {
+		t.Errorf("the customer's request: %d %s", seen.status, seen.body)
+	}
+
+	other := nonce("acc3421k-")
+	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+other, http.NoBody) })
+	out := admin.call("api_invoke_endpoint", map[string]any{"connection": "platform-admin", "method": "POST", "path": "/api/v1/admin/auth/keys",
+		"body": map[string]any{"name": other, "roles": []string{"collaborator"}, "expires_in": "1h"}, "purpose": "Acceptance for #3421: an assistant gets no key"})
+	if fmt.Sprint(out["status"]) != "403" {
+		t.Errorf("an assistant that asks for a key: status %v", out["status"])
 	}
 }

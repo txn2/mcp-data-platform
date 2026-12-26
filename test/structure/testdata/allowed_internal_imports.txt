@@ -4760,6 +4760,7 @@ internal/portal/resourcebatch -> internal/portal/assetbulk
 internal/portal/resourcebatch -> internal/project/linkfilter
 internal/portal/resourcebatch -> internal/refscheme
 internal/portal/resourcebatch -> internal/zipout
+internal/portal/resourcebatch -> pkg/mcpcontext
 internal/portal/resourcebatch -> pkg/resource
 internal/portal/resourcebatch -> pkg/toolkit
 internal/portal/resourceshare -> internal/httpjson

@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	portalpkg "github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -132,19 +134,19 @@ func TestDeleteAFileForGood(t *testing.T) {
 	assert.Contains(t, plain.Message, "permanent=true and reference mcp:resource:res1")
 	assert.Empty(t, w.purged)
 
-	gone := decodeDelete(t, callResource(t, tk, manageResourceInput{Action: resourceActionDelete, Path: "datasets", Filename: "weather.csv", Permanent: true}))
+	gone := decodeDelete(t, callResource(t, tk, manageResourceInput{Action: resourceActionDelete, Path: "datasets", Filename: "weather.csv", Permanent: new(true)}))
 	assert.True(t, gone.Permanent)
 	assert.Contains(t, gone.Message, "Deleted for good")
 	assert.Equal(t, []string{"res1"}, w.purged)
 
 	holds.holds = ResourceHolds{Assets: 1}
-	held := decodeDelete(t, callResource(t, tk, manageResourceInput{Action: resourceActionDelete, Path: "datasets", Filename: "weather.csv", Permanent: true}))
+	held := decodeDelete(t, callResource(t, tk, manageResourceInput{Action: resourceActionDelete, Path: "datasets", Filename: "weather.csv", Permanent: new(true)}))
 	assert.False(t, held.Deleted)
 	assert.Len(t, w.purged, 1)
 	holds.holds = ResourceHolds{}
 
 	w.purgeErr = errors.New("bucket unreachable")
-	res := callResource(t, tk, manageResourceInput{Action: resourceActionDelete, Path: "datasets", Filename: "weather.csv", Permanent: true})
+	res := callResource(t, tk, manageResourceInput{Action: resourceActionDelete, Path: "datasets", Filename: "weather.csv", Permanent: new(true)})
 	require.True(t, res.IsError)
 	assert.Contains(t, errText(t, res), "in Trash and not yet deleted for good")
 	w.purgeErr = nil
@@ -153,7 +155,7 @@ func TestDeleteAFileForGood(t *testing.T) {
 	w.inTrash = map[string]*resource.Resource{"old": {ID: "old", URI: "mcp://global/old.csv", Filename: "old.csv"}}
 	old := manageResourceInput{Action: resourceActionDelete, Reference: "mcp:resource:old"}
 	require.True(t, callResource(t, tk, old).IsError, "a plain delete finds nothing to delete in Trash")
-	old.Permanent = true
+	old.Permanent = new(true)
 	assert.True(t, decodeDelete(t, callResource(t, tk, old)).Deleted)
 	unknown := old
 	unknown.Reference = "mcp:resource:none"
@@ -174,12 +176,40 @@ func TestDeleteFilesForGood(t *testing.T) {
 		}
 	}
 	out := callResource(t, tk, manageResourceInput{
-		Action: resourceActionDelete, References: []string{"mcp:resource:" + live, "mcp:resource:old", "mcp:resource:none"}, Permanent: true, Force: true,
+		Action: resourceActionDelete, References: []string{"mcp:resource:" + live, "mcp:resource:old", "mcp:resource:none"}, Permanent: new(true), Force: true,
 	})
 	require.False(t, out.IsError)
 	assert.Equal(t, []string{live, "old"}, w.purged)
 	assert.Contains(t, resultText(t, out), "Deleted for good")
 	w.purgeErr = errors.New("bucket unreachable")
-	out = callResource(t, tk, manageResourceInput{Action: resourceActionDelete, References: []string{"mcp:resource:old"}, Permanent: true})
+	out = callResource(t, tk, manageResourceInput{Action: resourceActionDelete, References: []string{"mcp:resource:old"}, Permanent: new(true)})
 	assert.Contains(t, resultText(t, out), "bucket unreachable")
+}
+
+// TestDeleteAFile_AScriptsDeleteIsForGood: a script that says nothing removes
+// the content at once, one file or a list, and one that says permanent=false
+// leaves the file in Trash.
+func TestDeleteAFile_AScriptsDeleteIsForGood(t *testing.T) {
+	script := mcpcontext.WithSource(refCtx(""), mcpcontext.SourceScript)
+	del := func(tk *Toolkit, in manageResourceInput) *mcp.CallToolResult {
+		t.Helper()
+		in.Action = resourceActionDelete
+		res, _, err := tk.handleManageResource(script, nil, in)
+		require.NoError(t, err)
+		require.False(t, res.IsError, resultText(t, res))
+		return res
+	}
+	tk, w, _ := lifecycleToolkit(t)
+	w.located = w.existingOrDefault()
+	kept := decodeDelete(t, del(tk, manageResourceInput{Path: "datasets", Filename: "weather.csv", Permanent: new(false)}))
+	assert.False(t, kept.Permanent)
+	assert.Empty(t, w.purged)
+	gone := decodeDelete(t, del(tk, manageResourceInput{Path: "datasets", Filename: "weather.csv"}))
+	assert.True(t, gone.Permanent)
+	assert.Equal(t, []string{"res1"}, w.purged)
+
+	tk, list, _ := batchToolkit(t)
+	list.inTrash = map[string]*resource.Resource{"old": {ID: "old", URI: "mcp://global/old.csv", Filename: "old.csv"}}
+	del(tk, manageResourceInput{References: []string{"mcp:resource:old"}})
+	assert.Equal(t, []string{"old"}, list.purged)
 }

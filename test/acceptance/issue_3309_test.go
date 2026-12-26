@@ -17,8 +17,9 @@ import (
 
 func TestIssue3309_NoticesAreFoundAndMarked(t *testing.T) {
 	admin := connect(t)
-	me := newKeyed2907(t, admin, newPersona2290(t, admin, "3309", nil), "3309")
-	peer := connectAs(t, devPeerAPIKey)
+	people := newPersona2290(t, admin, "3309", nil)
+	me := newKeyed2907(t, admin, people, "3309")
+	peer := newKeyed2907(t, admin, people, "3309s").c // its own notice allowance
 	asset, name := asset2907(t, peer, "notices")
 	share2908(t, peer, asset, me.email, "viewer")
 	const base = "/api/v1/portal/notifications/"

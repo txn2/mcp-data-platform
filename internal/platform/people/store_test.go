@@ -34,6 +34,7 @@ func TestStoreLoad(t *testing.T) {
 		AddRow("no_access", "lee@example.com", "").
 		AddRow("subject", "dana@example.com", "sub-dana").
 		AddRow("combine", "", "all").
+		AddRow("person", "lee@example.com", "").
 		AddRow("unknown", "x", "y"))
 	snap, err := s.Load(context.Background())
 	require.NoError(t, err)
@@ -44,6 +45,7 @@ func TestStoreLoad(t *testing.T) {
 	assert.True(t, snap.NoAccess["lee@example.com"])
 	assert.Equal(t, "sub-dana", snap.Subjects["dana@example.com"])
 	assert.Equal(t, "all", snap.Combine)
+	assert.Equal(t, map[string]bool{"lee@example.com": true}, snap.People)
 
 	mock.ExpectQuery("SELECT 'alias'").WillReturnError(errDown)
 	_, err = s.Load(context.Background())

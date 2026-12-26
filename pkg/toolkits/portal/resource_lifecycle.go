@@ -193,7 +193,7 @@ func (t *Toolkit) handleDeleteResource(
 	claims := t.fileClaims(ctx)
 	res, errResult := t.resolveResourceTarget(ctx, input, claims)
 	if errResult != nil {
-		gone, there, err := t.purgeTrashed(ctx, input.Permanent, input.Reference, claims)
+		gone, there, err := t.purgeTrashed(ctx, resourcebatch.ForGood(ctx, input.Permanent), input.Reference, claims)
 		switch {
 		case err != nil:
 			return toolkit.ErrorResult(err.Error()), nil, nil
@@ -217,7 +217,7 @@ func (t *Toolkit) handleDeleteResource(
 	}
 
 	out := resourceDeleteOutput{
-		ResourceID: res.ID, URI: res.URI, Filename: res.Filename, Fate: t.fate(input.Permanent),
+		ResourceID: res.ID, URI: res.URI, Filename: res.Filename, Fate: t.fate(resourcebatch.ForGood(ctx, input.Permanent)),
 	}
 	if input.Force {
 		// What the caller chose to break, gathered before the file goes: after
@@ -225,7 +225,7 @@ func (t *Toolkit) handleDeleteResource(
 		// name them against.
 		out.Holds, out.TableRegistrations = t.resourceHoldings(ctx, res.ID, reference)
 	}
-	if err := t.deleteFile(ctx, res.ID, claims, input.Permanent); err != nil {
+	if err := t.deleteFile(ctx, res.ID, claims, resourcebatch.ForGood(ctx, input.Permanent)); err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	return deletedFile(out)

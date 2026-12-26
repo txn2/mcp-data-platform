@@ -51,6 +51,15 @@ func ByTool(ctx context.Context) bool {
 	return marked
 }
 
+// ByRun reports whether a managed script's run made the request, on a schedule,
+// by hand or as an endpoint: a program that somebody wrote and saved, which
+// does with an answer what its code says. An agent's own call has its answer
+// kept in the conversation instead.
+func ByRun(ctx context.Context) bool {
+	c, ok := From(ctx)
+	return ok && c.AuthType == mcpcontext.AuthTypeScript
+}
+
 // From returns the caller a request served inside this process was made for,
 // and false for every other request.
 func From(ctx context.Context) (mcpcontext.Caller, bool) {

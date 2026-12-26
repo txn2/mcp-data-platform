@@ -93,7 +93,7 @@ type scope struct {
 func (s scope) list() listquery.SQL {
 	broken := func() any { return pq.Array(s.cannotRun) }
 	return listquery.SQL{
-		From: from, Reach: s.attrs,
+		From: from, Reach: s.attrs, Interpreted: true,
 		Search: func(text string) sq.Sqlizer {
 			words := strings.Fields(text)
 			and := make(sq.And, 0, len(words))

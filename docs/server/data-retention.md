@@ -34,7 +34,8 @@ A deleted asset, collection, file or saved view is in Trash until the retention
 has passed. Who could have deleted it, and an administrator, can bring it back or
 remove it for good before that. A deleted item keeps its stored content, which is
 still part of what the storage holds. `manage_resource` and `manage_asset` delete
-at once, without Trash, with `permanent: true`. A built-in knowledge page an administrator hides is never
+at once, without Trash, with `permanent: true`, and a file a managed script
+deletes skips Trash unless the script passes `permanent = False`. A built-in knowledge page an administrator hides is never
 removed, because restoring the built-in pages brings it back.
 
 The portal, file, memory, producer and GraphQL sweeps run once a day on every

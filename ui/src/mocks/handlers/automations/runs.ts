@@ -57,7 +57,7 @@ export function numbersOf(at: string, among: MockRun[] = runs): RunNumbers {
   const within = (a: number, b: number) => among.filter((r) => { const t = new Date(r.created_at).getTime(); return t >= a && t < b; });
   const totals = (list: MockRun[]) => {
     const took = list.flatMap((r) => r.duration_ms ?? []);
-    return { runs: list.filter((r) => r.result !== "skipped").length, failed: list.filter(failed).length, skipped: list.filter((r) => r.result === "skipped").length, ...(took.length && { usual_ms: middle([...took]), most_ms: Math.max(...took) }) };
+    return { runs: list.length, failed: list.filter(failed).length, skipped: list.filter((r) => r.result === "skipped").length, ...(took.length && { usual_ms: middle([...took]), most_ms: Math.max(...took) }) };
   };
   const now = within(from, to);
   const parts = automations.map((a): RunPart => {

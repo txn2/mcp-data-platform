@@ -344,6 +344,7 @@ func keyUserInfo(key *APIKey) *middleware.UserInfo {
 		AuthType:   middleware.AuthTypeAPIKey,
 		APIKeyName: key.Name,
 		APIKeyID:   key.ID,
+		KeyContact: key.Email,
 	}
 }
 

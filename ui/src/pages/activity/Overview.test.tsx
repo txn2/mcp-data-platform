@@ -52,6 +52,13 @@ describe("The reader's activity in numbers (#3310)", () => {
     await waitFor(() => expect(sent.some((s) => s.path.startsWith(`${SUMMARY}?f.at=24h`))).toBe(true));
   });
 
+  it("leads to the calls of the same hours that a number counts", async () => {
+    const sent = open("?at=24h");
+    fireEvent.click(await screen.findByRole("link", { name: /^Run a query/ }));
+    const list = () => sent.map((s) => decodeURIComponent(s.path)).find((path) => path.includes("/calls/list?") && path.includes("f.tool=trino_query"));
+    await waitFor(() => expect(list()).toMatch(/f\.at=[\d-]+T[\d:.]+Z\.\.[\d-]+T[\d:.]+Z/));
+  });
+
   it("says that nothing ran in this time, and offers a longer one", async () => {
     const sent = open("?at=24h", answer({}));
     expect(await screen.findByText("No calls in this time.")).toBeInTheDocument();

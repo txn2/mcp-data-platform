@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
 
@@ -73,6 +74,13 @@ type UserInfo struct {
 	// APIKeyID is the id of that key, empty for a key of the configuration
 	// file. Two keys can have one name, so access is decided by the id (#3421).
 	APIKeyID string
+	// KeyContact is the contact of a key that is not a person's. It is whom to
+	// ask about the key and never who the key is.
+	KeyContact string
+	// EndpointEmail is the address an endpoint is told for such a key: its
+	// contact, once the people directory has said that it is no person's (#3421).
+	// Empty for everybody else, and an endpoint is then told Email.
+	EndpointEmail string
 	// OnBehalfOf is the address of the PERSON an unattended caller acts for,
 	// set only where the authenticated principal is not itself a person: a
 	// managed-script run authenticates as script:<name> and presents the roles
@@ -136,7 +144,7 @@ const (
 	// the version's author held when they saved it — captured at authoring time
 	// because a scheduled run has no live identity to resolve. It is a distinct
 	// principal, so it stays out of nonDistinctAuthTypes.
-	AuthTypeScript = "script"
+	AuthTypeScript = mcpcontext.AuthTypeScript
 )
 
 // NewToolResultError creates an error result using the SDK's SetError method.

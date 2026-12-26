@@ -6,7 +6,19 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 )
+
+// TestForGood: the call decides, and a script that says nothing deletes for good.
+func TestForGood(t *testing.T) {
+	yes, no := true, false
+	person, script := t.Context(), mcpcontext.WithSource(t.Context(), mcpcontext.SourceScript)
+	assert.False(t, ForGood(person, nil))
+	assert.True(t, ForGood(script, nil))
+	assert.True(t, ForGood(person, &yes))
+	assert.False(t, ForGood(script, &no))
+}
 
 func TestFate(t *testing.T) {
 	f := FateOf(false, 48*time.Hour)

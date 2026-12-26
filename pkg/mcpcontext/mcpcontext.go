@@ -29,6 +29,10 @@ const (
 // SourceScript is this constant.
 const SourceScript = "script"
 
+// AuthTypeScript is the AuthType of a Caller that is a managed script. It is
+// defined here for the reason SourceScript is; middleware's is this constant.
+const AuthTypeScript = "script"
+
 // WithServerSession adds a ServerSession to the context.
 func WithServerSession(ctx context.Context, ss *mcp.ServerSession) context.Context {
 	return context.WithValue(ctx, serverSessionKey, ss)

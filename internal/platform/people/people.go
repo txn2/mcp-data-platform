@@ -63,6 +63,9 @@ type Snapshot struct {
 	Roles map[string][]string
 	// NoAccess holds the record addresses set to No access.
 	NoAccess map[string]bool
+	// People holds every address a person has: of the directory, the ones made
+	// primary and the aliases.
+	People map[string]bool
 	// Doubted holds the user ids whose identity provider last stated their
 	// address as not verified. Some state it in one kind of token only, so it
 	// holds for a sign-in that says nothing.
@@ -165,6 +168,7 @@ func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInf
 	if !r.loaded {
 		return &c, false
 	}
+	c.EndpointEmail = r.endpointEmailLocked(info)
 	person, isAlias := r.snap.Aliases[normalize(info.Email)]
 	if !isAlias {
 		return &c, true
@@ -180,6 +184,16 @@ func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInf
 		c.UserID = sub
 	}
 	return &c, true
+}
+
+// endpointEmailLocked is the contact of a key that is not a person's, for an
+// endpoint to know its caller by, or "" when the address is a person's or one
+// the platform makes: the key is told apart from both, by its own address.
+func (r *Resolver) endpointEmailLocked(info *middleware.UserInfo) string {
+	if info.KeyContact == "" || !serviceKey(info) || ours(info.KeyContact) || r.snap.People[normalize(info.KeyContact)] {
+		return ""
+	}
+	return info.KeyContact
 }
 
 // TrustAddresses makes every address the identity provider states count as
@@ -454,7 +468,7 @@ func (r *Resolver) Snapshot() Snapshot {
 		Primary: copied(r.snap.Primary), Assigned: copied(r.snap.Assigned),
 		Roles: copied(r.snap.Roles), NoAccess: copied(r.snap.NoAccess), Combine: r.snap.Combine,
 		Doubted: copied(r.snap.Doubted), NoAccessSubjects: copied(r.snap.NoAccessSubjects),
-		NoRuns: copied(r.snap.NoRuns),
+		NoRuns: copied(r.snap.NoRuns), People: copied(r.snap.People),
 	}
 }
 

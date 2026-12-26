@@ -80,6 +80,9 @@ type PlatformContext struct {
 	APIKeyName string
 	// APIKeyID is that key's id, empty for one of the configuration file.
 	APIKeyID string
+	// EndpointEmail is the address an endpoint is told for a key that is not a
+	// person's (UserInfo.EndpointEmail).
+	EndpointEmail string
 	// OnBehalfOfEmail is the address of the person an unattended caller acts
 	// for, carried from UserInfo.OnBehalfOf. A managed-script run authenticates
 	// as script:<name>, which owns nothing a person owns, so an ownership check

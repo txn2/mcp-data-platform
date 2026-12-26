@@ -120,8 +120,9 @@ type manageResourceInput struct {
 	IfExists string `json:"if_exists,omitempty"`
 	// Force deletes past the things still pointing at the file.
 	Force bool `json:"force,omitempty"`
-	// Permanent deletes for good instead of into Trash (#3349).
-	Permanent bool `json:"permanent,omitempty"`
+	// Permanent deletes for good instead of into Trash (#3349); left out, a
+	// script's delete does and anybody else's does not (resourcebatch.ForGood).
+	Permanent *bool `json:"permanent,omitempty"`
 	// References and Filenames name several files for one delete (#3081):
 	// references or mcp:// addresses, or filenames in the folder scope and
 	// path name.

@@ -210,11 +210,11 @@ script stops counting as failing, and its next failed run is a new failure.
   `manage_asset` takes `asset_ids` and `manage_resource` `delete` takes
   `references` or `filenames` (up to 500 files, each checked and audited on
   its own, the answer listing what was deleted and what was skipped and why).
-- **A deleted file, asset or collection is in Trash first**, for 30 days unless
-  the deployment sets another time, and its content stays stored. A script that
-  has to delete personal data passes `permanent = True` to `manage_resource`
-  `delete` or `manage_asset` `delete`: the content and every version are
-  removed at once, and nothing brings them back.
+- **A file a script deletes is gone at once**, its content and every version:
+  `manage_resource` `delete` moves it to Trash only when the script passes
+  `permanent = False`. An asset or a collection goes to Trash, for 30 days
+  unless the deployment sets another time, and its content stays stored: pass
+  `permanent = True` to `manage_asset` `delete` for personal data.
 - **A run that hits its step limit is reshaped, not retried.** A draft
   answers `steps_by_function`: the functions that spent the most steps, each
   one's own and not what it calls, and a draft stopped at the limit names them

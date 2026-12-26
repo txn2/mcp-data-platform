@@ -8,6 +8,7 @@ import { Loading, NotLoaded, Note } from "@/components/ui/say";
 import { formatShare } from "@/lib/chart";
 import { momentsFrom, sayRange, type TimeRange } from "@/lib/chartTime";
 import { sayCount, sayDateAndHour, sayDuration, sayHour } from "@/lib/values";
+import { countedIn } from "@/pages/dashboard/address";
 import { useRange } from "../parts/useRange";
 import { titleOf, type Navigate } from "../words";
 
@@ -88,7 +89,7 @@ export function Charts({ currentPath, onNavigate, toRuns, schedules }: { current
   const { range, at, onRange } = useRange(currentPath, onNavigate, OFFERED, "7d");
   const { data, isError, refetch } = useRunNumbers(at, true);
   const period = sayRange(range, today());
-  const shown = data && { numbers: data, at, period, toRuns };
+  const shown = data && { numbers: data, at: countedIn(at, data), period, toRuns };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <TimeRangeControl ranges={OFFERED} value={range} onChange={onRange} />

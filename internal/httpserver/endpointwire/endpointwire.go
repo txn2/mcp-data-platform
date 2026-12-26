@@ -222,7 +222,7 @@ func Authenticator(a portalAuth, personas Personas) func(r *http.Request) (*epru
 		if u == nil {
 			return nil, nil
 		}
-		return personas.Caller(epcall.Person{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKeyName, APIKeyID: u.APIKeyID, Roles: u.Roles, Stated: u.UnverifiedEmail})
+		return personas.Caller(epcall.Person{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKeyName, APIKeyID: u.APIKeyID, KeyEmail: u.EndpointEmail, Roles: u.Roles, Stated: u.UnverifiedEmail})
 	}
 }
 
@@ -232,7 +232,7 @@ func (p Personas) Caller(u epcall.Person) (*eprun.Caller, error) {
 	if p.External != nil && p.External(u.Roles) {
 		return nil, ephttp.PersonRefusedError{Email: cmp.Or(u.Stated, u.Email), Why: "an external persona reaches no endpoint"}
 	}
-	caller := &eprun.Caller{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, KeyName: u.APIKey, APIKeyID: u.APIKeyID}
+	caller := &eprun.Caller{UserID: u.UserID, Email: cmp.Or(u.KeyEmail, u.Email), AuthType: u.AuthType, KeyName: u.APIKey, APIKeyID: u.APIKeyID}
 	if p.Name != nil {
 		caller.Persona = p.Name(u.Roles)
 	}

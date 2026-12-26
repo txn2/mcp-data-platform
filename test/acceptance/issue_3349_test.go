@@ -163,6 +163,44 @@ func TestIssue3349_ADeletedFileIsInTrashFor30DaysThroughEveryDoor(t *testing.T) 
 	}
 }
 
+// script3349 deletes the file it is given, as the call it is given says.
+const script3349 = `def main():
+    """Deletes a file it is finished with."""
+    out = platform.call("manage_resource", {"action": "delete", "reference": "mcp:resource:%s"%s})
+    print("permanent=" + str(out.get("permanent", False)))
+`
+
+// TestIssue3349_AFileAnAutomationDeletesIsGoneForGood: an automation that says
+// nothing removes the content at once, one file or a list, so an upload it has
+// read or a file that held a key is not left where a person can restore it; one
+// that says permanent=False leaves the file in Trash.
+func TestIssue3349_AFileAnAutomationDeletesIsGoneForGood(t *testing.T) {
+	p := newPair3349(t, "3349s")
+	store := resourceStore(t)
+	run := func(how, id string) string {
+		return asJSON(p.ann.c.call("manage_script", map[string]any{
+			"command": "run_draft", "name": "acc-3349-" + unique1579(), "source": fmt.Sprintf(script3349, id, how), "allow_writes": true,
+		}))
+	}
+	gone, kept := file3349(t, p.ann.c, "Held a key", "acc3349", "x\n1\n"), file3349(t, p.ann.c, "Kept", "acc3349", "x\n2\n")
+	goneAt, keptAt := resourceS3Key1775(t, p.ann.c, gone), resourceS3Key1775(t, p.ann.c, kept)
+	if out := run("", gone); !strings.Contains(out, "permanent=True") {
+		t.Errorf("an automation's delete says it is for good: %s", out)
+	}
+	if out := run(`, "permanent": False`, kept); !strings.Contains(out, "permanent=False") {
+		t.Errorf("an automation that asks for Trash is answered so: %s", out)
+	}
+	if store.exists(goneAt) || !store.exists(keptAt) {
+		t.Errorf("the deleted content is stored: %t, the one in Trash: %t", store.exists(goneAt), store.exists(keptAt))
+	}
+	for id, want := range map[string]int{gone: http.StatusNotFound, kept: http.StatusOK} {
+		p.ann.c.rest(http.MethodPost, "/api/v1/portal/trash/resource/"+id+"/restore", http.NoBody)
+		if status, _ := p.ann.c.rest(http.MethodGet, "/api/v1/resources/"+id, http.NoBody); status != want {
+			t.Errorf("after a restore the file answers %d, want %d", status, want)
+		}
+	}
+}
+
 // TestIssue3349_AFileIsDeletedForGoodWhenTheCallSaysSo: a plain delete says how
 // long the file is in Trash and how it is deleted for good; that call removes
 // the content of every version at once and is recorded. It takes a file that is

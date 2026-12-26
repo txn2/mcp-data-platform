@@ -175,7 +175,7 @@ def handle(req):
 | `body` | The body, as bytes |
 | `json` | The body parsed when its content type is JSON, else None. A body that says it is JSON and is not is answered 400 before the script runs |
 | `form` | Each field's first value when the body is `application/x-www-form-urlencoded`, else None |
-| `caller` | On an `authenticated` endpoint, `{"user_id", "email", "auth_type"}` of the session or API key; None on a `public` or `bot_check` one. It never comes from the request body |
+| `caller` | On an `authenticated` endpoint, `{"user_id", "email", "auth_type"}` of the session or API key; for a key that is not a person's, `email` is its [contact](../auth/api-keys.md#the-contact-of-a-key), or the key's own address when it has none or the contact is a person; None on a `public` or `bot_check` one. It never comes from the request body |
 | `cookies` | The application's cookies by name on its own address ([Application cookies](#application-cookies)); empty on the platform's address and on a cross-site write |
 | `client_ip` | The address the request came from, read through `server.trusted_proxies` ([The client's address](#the-clients-address)) |
 

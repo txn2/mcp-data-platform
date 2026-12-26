@@ -65,11 +65,22 @@ it("words every problem the platform can find", async () => {
   expect(where()).toBe("/admin/audit/events?f.at=1h&f.event=mcp_tool_call&f.event=apigateway_invoke&f.st=failed&f.tool=trino_query");
 });
 
+/** An address without its filter by time, and that time. */
+function parted(address: string) {
+  const at = /f\.at=([^&]*)&/.exec(address);
+  return { path: address.replace(at?.[0] ?? "", ""), at: decodeURIComponent(at?.[1] ?? "") };
+}
+
 it("leads from a number to the rows behind it, for the same time", async () => {
   openDashboard("/admin?at=24h");
   const { failed } = mockCallActivity("24h").now;
   await press("link", `${failed}, show Failed`);
-  expect(where()).toBe("/admin/audit/events?f.at=24h&f.event=mcp_tool_call&f.event=apigateway_invoke&f.st=failed");
+  const { path, at } = parted(where());
+  expect(path).toBe("/admin/audit/events?f.event=mcp_tool_call&f.event=apigateway_invoke&f.st=failed");
+  const [from, until] = at.split("..").map((t) => new Date(t));
+  // The chart's 24 hours begin at a full one, and the list is given the same.
+  expect(from!.getMinutes()).toBe(0);
+  expect(from!.getTime()).toBeGreaterThan(until!.getTime() - 24 * 3_600_000);
 });
 
 it("keeps the chosen time in the address, for this tab and the others", async () => {

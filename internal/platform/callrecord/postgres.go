@@ -172,17 +172,25 @@ func namedSourceExpr(eventID string) string {
 // Each array is read only where it is one: containment, which the rule uses,
 // never matches through a value that is not an array. The prefix is bound
 // three times.
-const citedSet = `SELECT substr(src.v, length(?) + 1) AS event_id FROM memory_records m
-	CROSS JOIN LATERAL jsonb_array_elements_text(
-		CASE WHEN jsonb_typeof(m.metadata->'sources') = 'array' THEN m.metadata->'sources' ELSE '[]'::jsonb END) src(v)
-	WHERE left(src.v, length(?)) = ?
+const citedSet = memorySources + `
 	UNION
-	SELECT ids.v FROM portal_assets a
-	CROSS JOIN LATERAL jsonb_array_elements(
-		CASE WHEN jsonb_typeof(a.provenance->'captures') = 'array' THEN a.provenance->'captures' ELSE '[]'::jsonb END) cap
+	SELECT ids.v FROM ` + captures + `
 	CROSS JOIN LATERAL jsonb_array_elements_text(
 		CASE WHEN jsonb_typeof(cap->'event_ids') = 'array' THEN cap->'event_ids' ELSE '[]'::jsonb END) ids(v)
 	WHERE a.deleted_at IS NULL`
+
+const (
+	// memorySources are the calls memory records name.
+	memorySources = `SELECT substr(src.v, length(?) + 1) AS event_id FROM memory_records m
+	CROSS JOIN LATERAL jsonb_array_elements_text(
+		CASE WHEN jsonb_typeof(m.metadata->'sources') = 'array' THEN m.metadata->'sources' ELSE '[]'::jsonb END) src(v)
+	WHERE left(src.v, length(?)) = ?`
+
+	// captures are the captures of every asset a, each as cap.
+	captures = `portal_assets a
+	CROSS JOIN LATERAL jsonb_array_elements(
+		CASE WHEN jsonb_typeof(a.provenance->'captures') = 'array' THEN a.provenance->'captures' ELSE '[]'::jsonb END) cap`
+)
 
 // satisfiedByExpr is the derived read's column: the rule above, named.
 var satisfiedByExpr = satisfiedByCase("?") + " AS satisfied_by"

@@ -380,6 +380,7 @@ func authenticateAndAuthorize(
 		params.pc.Roles = userInfo.Roles
 		params.pc.AuthType = userInfo.AuthType
 		params.pc.APIKeyName, params.pc.APIKeyID = userInfo.APIKeyName, userInfo.APIKeyID
+		params.pc.EndpointEmail = userInfo.EndpointEmail
 		params.pc.Purpose = userInfo.Purpose
 	}
 

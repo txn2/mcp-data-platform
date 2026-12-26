@@ -695,7 +695,7 @@ var ManageResource = withProperties(json.RawMessage(`{
     },
     "permanent": {
       "type": "boolean",
-      "description": "For delete: true deletes for good at once, the content and every version removed from storage, instead of into Trash. It cannot be undone. It also takes a file that is already in Trash, by its reference. A file something points at still needs force. For data that has to be erased, such as personal data."
+      "description": "For delete: true deletes for good at once, the content and every version removed from storage, instead of into Trash. It cannot be undone. A managed script's delete does this when it leaves permanent out; false moves its file to Trash. It also takes a file that is already in Trash, by its reference. A file something points at still needs force. For data that has to be erased, such as personal data."
     },
     "references": {
       "type": "array",

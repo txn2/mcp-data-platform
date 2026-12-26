@@ -61,7 +61,7 @@ func (t *Toolkit) handleBatchDeleteResources(ctx context.Context, input manageRe
 	out := resourceBatchDeleteOutput{
 		Action: resourceActionDelete, Requested: len(targets), Applied: []resourceDeleted{}, Skipped: []resourceSkipped{},
 	}
-	fate, forced := t.fate(input.Permanent), 0
+	fate, forced := t.fate(resourcebatch.ForGood(ctx, input.Permanent)), 0
 	for _, target := range targets {
 		deleted, skipped := t.deleteTarget(ctx, input, claims, target)
 		if skipped != nil {
@@ -95,7 +95,7 @@ func (t *Toolkit) deleteTarget(
 	}
 	res, reason := lookup.Find(ctx, claims, target)
 	if res == nil {
-		gone, there, err := t.purgeTrashed(ctx, input.Permanent, target.Reference, claims)
+		gone, there, err := t.purgeTrashed(ctx, resourcebatch.ForGood(ctx, input.Permanent), target.Reference, claims)
 		if err != nil {
 			return nil, skip(err.Error())
 		}
@@ -119,7 +119,7 @@ func (t *Toolkit) deleteTarget(
 			return nil, s
 		}
 	}
-	if err := t.deleteFile(ctx, res.ID, claims, input.Permanent); err != nil {
+	if err := t.deleteFile(ctx, res.ID, claims, resourcebatch.ForGood(ctx, input.Permanent)); err != nil {
 		return nil, skip(err.Error())
 	}
 	return deleted, nil

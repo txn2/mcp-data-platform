@@ -152,7 +152,8 @@ refused. Only the file's owner or an administrator can change its type.
 days unless the deployment sets another time (`purge_at` says until when). A
 person restores it in the portal; you cannot. `permanent=true` removes it and
 every version at once, also when it is in Trash already: use it only for content
-that must not stay stored.
+that must not stay stored. A managed script's delete is permanent unless it
+passes `permanent = False`.
 
 ## Where a wrong type shows up
 

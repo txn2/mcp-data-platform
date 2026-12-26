@@ -5,7 +5,7 @@ import { Note } from "@/components/ui/say";
 import { formatShare } from "@/lib/chart";
 import { sayRange, type TimeRange } from "@/lib/chartTime";
 import { plural } from "@/lib/values";
-import { callsPath, mid, readRange, today, withRange, writeRange, type Filters } from "@/pages/dashboard/address";
+import { callsPath, countedIn, mid, readRange, today, withRange, writeRange, type Filters } from "@/pages/dashboard/address";
 import { CallFigures, CallsChart } from "@/pages/dashboard/mcp/McpTab";
 import { FILTER_OF, NO_CALLS, useShares } from "@/pages/dashboard/mcp/shares";
 import { ByPersona, Latency, TopUsers } from "@/pages/dashboard/mcp/Usage";
@@ -51,12 +51,12 @@ function Activity({ name, currentPath, onNavigate }: { name: string; currentPath
   const at = writeRange(range);
   const read = useToolActivity(name, at);
   const period = sayRange(range, today());
-  const callsOf = (filters?: Filters, when = at) => callsPath(when, { tool: name, ...filters });
   return (
     <>
       <TimeRangeControl ranges={RANGES} value={range} longest={LONGEST} keeps={read.data?.kept_days || undefined} onChange={(next) => onNavigate(withRange(currentPath, next), { replace: true })} />
       <Numbers read={read} what="The numbers of this tool" shape={SHAPE} still="The other tabs still work.">
         {(data) => {
+          const callsOf = (filters?: Filters, when = countedIn(at, data)) => callsPath(when, { tool: name, ...filters });
           const part = { data, at, period, callsOf, onNavigate };
           return (
             <>

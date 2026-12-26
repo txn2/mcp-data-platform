@@ -10,7 +10,7 @@ import { Note, Say } from "@/components/ui/say";
 import { formatShare, formatTook } from "@/lib/chart";
 import { forEach, momentsFrom, sayRange } from "@/lib/chartTime";
 import { plural } from "@/lib/values";
-import { callsPath, mid, stepOf, today, type Filters } from "../address";
+import { callsPath, countedIn, mid, stepOf, today, type Filters } from "../address";
 import type { TabProps } from "../DashboardPage";
 import { Counted, Numbers, TWO, type Shape } from "../Numbers";
 import { Knowledge } from "./Knowledge";
@@ -132,7 +132,7 @@ export function McpTab({ place: { range, at }, currentPath, onNavigate }: TabPro
       {(data) => {
         if (!data.recording) return <NotRecorded />;
         if (isUnused(data)) return <NobodyYet />;
-        const part: CallsPart = { data, at, period, callsOf: (filters, when = at) => callsPath(when, filters), onNavigate };
+        const part: CallsPart = { data, at, period, callsOf: (filters, when = countedIn(at, data)) => callsPath(when, filters), onNavigate };
         return (
           <>
             <CallFigures {...part}><ToolsUsed {...part} /></CallFigures>

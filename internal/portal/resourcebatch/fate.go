@@ -1,10 +1,13 @@
 package resourcebatch
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 )
 
 // Fate is what became of what a call deleted: it is in Trash until a day, or
@@ -14,6 +17,18 @@ type Fate struct {
 	// PurgeAt is when Trash lets go of it; absent when Trash keeps it until
 	// somebody deletes it for good.
 	PurgeAt *time.Time `json:"purge_at,omitempty"`
+}
+
+// ForGood reports whether a delete of a file skips Trash: when the call says so,
+// and when a managed script's call says nothing. A script deletes what it is
+// finished with, such as an upload it has read or a file that held a key, and
+// was written when a delete removed the content at once; nobody looks in Trash
+// for it.
+func ForGood(ctx context.Context, said *bool) bool {
+	if said != nil {
+		return *said
+	}
+	return mcpcontext.CallSource(ctx) == mcpcontext.SourceScript
 }
 
 // FateOf is the fate of what is deleted now, on a deployment whose Trash

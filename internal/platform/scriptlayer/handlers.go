@@ -212,7 +212,7 @@ func (h *Handle) handleHandlerCall(ctx context.Context, input manageScriptInput)
 		req.Path = *input.Path
 	}
 	if pc := middleware.GetPlatformContext(ctx); pc != nil {
-		req.Person = epcall.Person{UserID: pc.UserID, Email: pc.UserEmail, AuthType: pc.AuthType, APIKey: pc.APIKeyName, APIKeyID: pc.APIKeyID, Roles: pc.Roles}
+		req.Person = epcall.Person{UserID: pc.UserID, Email: pc.UserEmail, AuthType: pc.AuthType, APIKey: pc.APIKeyName, APIKeyID: pc.APIKeyID, KeyEmail: pc.EndpointEmail, Roles: pc.Roles}
 	}
 	out, refusal := h.endpoints.Calls.Answer(ctx, req)
 	if refusal != "" {

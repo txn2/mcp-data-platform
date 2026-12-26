@@ -660,7 +660,8 @@ ENDPOINTS
   values), "query" and "form" (each name's first value), "headers" (names
   lower-cased, the caller's credentials left out), "body" (bytes), "json"
   (the body parsed when it is JSON, else None) and "caller" ({"user_id",
-  "email", "auth_type"} of an authenticated endpoint's caller; None on a
+  "email", "auth_type"} of an authenticated endpoint's caller, the email of
+  a service key being its contact unless that is a person's; None on a
   public or bot_check one). handle returns {"status": 200, "headers": {...}} with one
   of "json" (any value) or "body" (a string or bytes); status is 200 to
   599, and Set-Cookie, Content-Length and the Access-Control-* headers are

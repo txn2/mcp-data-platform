@@ -88,7 +88,7 @@ func (pa *Authenticator) Authenticate(r *http.Request) (*User, error) {
 	}
 	return &User{
 		UserID: info.UserID, Email: info.Email, Roles: info.Roles, AuthType: info.AuthType, Claims: info.Claims,
-		APIKeyName: info.APIKeyName, APIKeyID: info.APIKeyID, UnverifiedEmail: info.UnverifiedEmail,
+		APIKeyName: info.APIKeyName, APIKeyID: info.APIKeyID, EndpointEmail: info.EndpointEmail, UnverifiedEmail: info.UnverifiedEmail,
 	}, nil
 }
 

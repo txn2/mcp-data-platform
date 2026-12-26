@@ -12,7 +12,7 @@ import { formatShare, formatTook } from "@/lib/chart";
 import { dayAfter, momentsFrom, sayRange, type TimeRange } from "@/lib/chartTime";
 import { writeDays } from "@/lib/list";
 import { plural, sayWhen } from "@/lib/values";
-import { dayOf, listPath, readRange, today, withRange, writeRange, type Filters } from "@/pages/dashboard/address";
+import { countedIn, dayOf, listPath, readRange, today, withRange, writeRange, type Filters } from "@/pages/dashboard/address";
 import { Numbers, TWO, type Shape } from "@/pages/dashboard/Numbers";
 import { MY_CALLS_ROUTE, myCallPath, mySessionPath } from "./routes";
 
@@ -69,7 +69,7 @@ function Shown({ data, at, range, onRange, onNavigate }: { data: ActivitySummary
   const { filters = {} } = useCallCounts(at).data ?? {};
   const listed = (filter: string, value: string) => filters[filter]?.find((f) => f.value === value)?.count ?? 0;
   const inTools = (filters.tool ?? []).reduce((n, t) => n + t.count, 0);
-  const toCalls: PartProps["toCalls"] = (has, more, when = at) => (has > 0 ? () => onNavigate(listPath(MY_CALLS_ROUTE, when, more ?? {})) : undefined);
+  const toCalls: PartProps["toCalls"] = (has, more, when = countedIn(at, data)) => (has > 0 ? () => onNavigate(listPath(MY_CALLS_ROUTE, when, more ?? {})) : undefined);
   const part = { data, at, period: sayRange(range, today()), toCalls };
   return (
     <>

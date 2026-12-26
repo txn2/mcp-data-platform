@@ -50,11 +50,17 @@ auth:
 ### The contact of a key
 
 A service key can name a contact, `email` in the configuration file and **Ask**
-on Admin > Keys. It says whom to ask about the key and nothing else. The
+on Admin > Keys. It says whom to ask about the key. The
 key does not act for that person: it sees, lists and deletes none of their
 prompts, files, assets, shares, sessions or memories, and mail about what the key made
 does not go to them. To have a client act as a person, make the key for that
 person instead (below).
+
+An endpoint is told the contact as `caller.email`, so an application that keeps
+its customers by the address their key was made with finds them. When the
+address is a person's (in **Admin > People**, or one of their other addresses),
+the endpoint is told the key's own address instead: a program is never taken
+for a person. `caller.user_id` is `apikey:<name>` either way.
 
 Since v1.200.0 every service key has an identity of its own, those of the
 configuration file too. The upgrade does this:
@@ -184,6 +190,10 @@ that persona manages keys exactly as an administrator signed in to the portal
 does: it lists every key, issues one with any role set and any expiry, revokes
 any of them, and issues a key bound to a person, which then authenticates as
 that person, with their user id, their address and their roles.
+
+An automation can make and delete keys with the admin routes, as an application
+that gives its customers keys does. An assistant's tool call that makes one is
+refused: a key is shown once, and the answer would stay in the conversation.
 
 An admin role on a key is therefore the whole of key management, and a key that
 holds one can issue a second key wider than itself. Give that role only to a key

@@ -38,6 +38,9 @@ type User struct {
 	APIKeyName string
 	// APIKeyID is that key's id, empty for one of the configuration file.
 	APIKeyID string
+	// EndpointEmail is the address an endpoint is told for a key that is not a
+	// person's (middleware.UserInfo.EndpointEmail).
+	EndpointEmail string
 }
 
 // GetUser returns the User from context, or nil if not set.

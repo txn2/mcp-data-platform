@@ -89,7 +89,9 @@ func opens3187(c *client, kind, id string) bool {
 // people as viewers in one call. Both open it and the assets in it, each is told
 // once, and list_shares shows both.
 func TestIssue3187_OneCallSharesACollectionWithTwoPeople(t *testing.T) {
-	owner, peer, viewer := connectAs(t, devOwnerAPIKey), connectAs(t, devPeerAPIKey), connectAs(t, viewerKey2947)
+	admin := connect(t)
+	owner := newKeyed2907(t, admin, newPersona2290(t, admin, "3187", nil), "3187").c // its own notice allowance
+	peer, viewer := connectAs(t, devPeerAPIKey), connectAs(t, viewerKey2947)
 	asset, _ := saveReport(t, owner, "3187")
 	id, name := shared3187(t, owner, "two", asset)
 	if opens3187(peer, "collections", id) || opens3187(viewer, "assets", asset) {

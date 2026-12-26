@@ -6376,7 +6376,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Generates a new API key. The key value is returned only once. A key whose roles reach no persona is still created, and the response carries a warning naming the roles the personas carry. email is the contact: whom to ask about the key. The key acts as itself, name@apikey.local, or as the person in user_email. A tool call is refused: the key is shown once.",
+                "description": "Generates a new API key. The key value is returned only once. A key whose roles reach no persona is still created, and the response carries a warning naming the roles the personas carry. email is the contact: whom to ask about the key. The key acts as itself, name@apikey.local, or as the person in user_email. An agent's tool call is refused, since the key is shown once and the answer stays in the conversation; an automation's is not.",
                 "consumes": [
                     "application/json"
                 ],

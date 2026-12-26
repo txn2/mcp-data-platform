@@ -345,22 +345,10 @@ func (s *Store) insights(ctx context.Context, only sq.Sqlizer, into map[string]I
 	})
 }
 
+// each reads a statement without compiling it: the database takes longer over
+// that than over the changes themselves.
 func (s *Store) each(ctx context.Context, q sq.SelectBuilder, row func(*sql.Rows) error) error {
-	query, args, err := q.ToSql()
-	if err != nil {
-		return fmt.Errorf("asking for the changes: %w", err)
-	}
-	rows, err := s.DB.QueryContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("reading the changes: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		if err := row(rows); err != nil {
-			return fmt.Errorf("reading the changes: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
+	if err := (listquery.SQL{Interpreted: true}).Read(ctx, s.DB, q, row); err != nil {
 		return fmt.Errorf("reading the changes: %w", err)
 	}
 	return nil
