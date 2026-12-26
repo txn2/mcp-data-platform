@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { AppDiagram, AppLink, AppNode } from "@/api/applications/parts";
 import { condensed, flowOf, MANY, nodePath, relatedTo, sayDifferent, standsFor, type AppFlow } from "./items";
@@ -10,7 +10,16 @@ const diagram = (nodes: AppNode[], links: AppLink[] = [], more: Partial<AppDiagr
 const finding = (at: string, message: string) => ({ findings: [{ kind: "unwritten_table", node: at, message, blocks: false }] }) as Partial<AppDiagram>;
 const ends = (f: AppFlow) => f.wires.map((w) => `${w.from}${w.both ? "<>" : ">"}${w.to}`).sort();
 
+// A schedule names its time zone only to a reader in another one.
+const zone = process.env.TZ;
+
 describe("the flow of an application", () => {
+  beforeEach(() => { process.env.TZ = "America/New_York"; });
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
   it("goes the way the data goes, not from the part that acts", () => {
     const f = flowOf(diagram([node("s", "script"), node("in", "table"), node("out", "table"), node("web", "site"), node("lib", "library"), node("ops", "channel")], [
       link("s", "reads", "in"), link("s", "writes", "out"), link("web", "calls", "s"), link("s", "loads", "lib"), link("s", "notifies", "ops"),

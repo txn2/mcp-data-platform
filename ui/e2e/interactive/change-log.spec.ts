@@ -16,6 +16,8 @@ async function open(page: Page, search = "") {
 }
 
 test("the changes of one thing, and what a person did this week, are found", async ({ page }) => {
+  // Wide enough for every filter to have its own button: at 1440 it depends on the system's fonts.
+  await page.setViewportSize({ width: 1680, height: 900 });
   await open(page);
   await page.getByRole("searchbox", { name: "Search by name, person or text" }).fill("email");
   await expect(page.getByText(/^\d+ of 65 changes$/)).toBeVisible();

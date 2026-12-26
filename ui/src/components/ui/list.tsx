@@ -6,6 +6,7 @@ import { PaneButton } from "@/components/patterns/PaneButton";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { useBackToRow } from "@/hooks/useBackToRow";
 import { useFoldedBar } from "@/hooks/useFolded";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { copyLink } from "@/lib/copyLink";
@@ -182,16 +183,6 @@ function useOnly<R>(box: React.RefObject<HTMLElement | null>, list: ListParts<R>
   };
 }
 
-/** Closing the row beside the list gives the cursor back to it, also when the reader has moved on to another one. */
-function useBackToRow<R>(box: React.RefObject<HTMLElement | null>, { open, heading }: ListParts<R>) {
-  const last = React.useRef<string | null>(null);
-  React.useEffect(() => {
-    const closed = open ? null : last.current;
-    last.current = open ?? null;
-    if (closed) (box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(closed)}"] a`) ?? heading.current)?.focus();
-  }, [open, box, heading]);
-}
-
 type ListParts<R> = ReturnType<typeof useList<R>>;
 
 /** The header, search, filters, columns, rows and pages that every list of the portal has. */
@@ -199,7 +190,7 @@ export function ListPage<R>(props: ListPageProps<R>) {
   const box = React.useRef<HTMLDivElement>(null);
   const list = useList(props, box);
   const settled = !props.load || props.load === "searching";
-  useBackToRow(box, list);
+  useBackToRow(box, list.heading, list.open, list.rows);
   const onOnly = useOnly(box, list);
   return (
     <div ref={box} data-slot="list-page" className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">

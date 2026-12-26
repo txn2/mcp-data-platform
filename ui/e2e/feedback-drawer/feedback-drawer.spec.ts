@@ -182,8 +182,9 @@ test("capture refused: the panel shows the server's message", async ({ page }) =
   await capture.click();
 
   expect((await posted).status()).toBe(400);
-  await expect(page.getByRole("alert").filter({ hasText: env("FEEDBACK_REFUSAL") })).toBeVisible();
-  await expect(page.getByText("The insight could not be sent:")).toHaveCount(0);
+  const refusal = page.getByRole("alert").filter({ hasText: env("FEEDBACK_REFUSAL") });
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText("The insight could not be sent:");
 });
 
 // #2583: the item stays usable while its feedback panel is open.

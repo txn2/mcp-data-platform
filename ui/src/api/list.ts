@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import type { FilterChoice } from "@/components/ui/list-filters";
@@ -248,18 +248,26 @@ export function useSteps<R extends { id: string | number }>({ open, list, state 
   const { id } = open;
   // Where a step led, until the list or the server says it.
   const led = useRef<ListPlace & { id: string }>(undefined);
+  // A step past the last row of a page, asked for before the server has said what comes next.
+  const asked = useRef<{ id: string | null; by: 1 | -1 }>(undefined);
   const guess = !told && led.current?.id === id ? led.current : undefined;
   const here = placeHere(id, list, state.page) ?? guess;
   const { position, total } = here ?? told ?? { position: 0, total: 0 };
-  if (position === 0) return undefined;
   const step = (by: 1 | -1) => {
     const way = by === 1 ? "next" : "previous";
     const to = here?.[way] ?? told?.[way];
+    asked.current = to || told ? undefined : { id, by };
     if (!to) return;
     led.current = { id: to, position: position + by, total };
     open.onStep(to, { page: pageOf(position + by, list.perPage) });
   };
-  return { at: position - 1, total, onStep: step };
+  useEffect(() => {
+    const wish = asked.current;
+    if (!told || !wish) return;
+    asked.current = undefined;
+    if (wish.id === id) step(wish.by);
+  });
+  return position === 0 ? undefined : { at: position - 1, total, onStep: step };
 }
 
 /**

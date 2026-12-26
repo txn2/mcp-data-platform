@@ -110,6 +110,18 @@ it("goes through the rows of every page, and knows the place before the server s
   expect(page.current.state.page).toBe(1);
 });
 
+it("takes a step past the last row of a page that was asked for before the server said where it leads", async () => {
+  serve(...handlers);
+  const page = shown("?page=1");
+  await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
+  act(() => page.current.open.onOpen("2"));
+  expect(page.current.one.load).toBe("loading");
+  act(() => page.current.one.steps!.onStep(1));
+  expect(page.current.open.id).toBe("2");
+  await waitFor(() => expect(page.current.one.item?.name).toBe("Site 3"));
+  expect(page.current.state.page).toBe(2);
+});
+
 it("shows a row that the list does not hold, without a way through it", async () => {
   serve(...handlers);
   const page = shown("?q=zebra&open=2");

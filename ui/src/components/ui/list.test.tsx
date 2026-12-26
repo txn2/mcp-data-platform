@@ -102,6 +102,22 @@ it("gives the cursor back to the row that was shown last", () => {
   expect(screen.getByRole("link", { name: "Maps" })).toHaveFocus();
 });
 
+it("gives the cursor back to a row that is still loading when it is closed", () => {
+  const { rerender } = render(<List open="2" rows={[]} load="loading" />);
+  rerender(<List open={null} rows={[]} load="loading" />);
+  expect(screen.getByRole("heading", { name: "Change Log" })).toHaveFocus();
+  rerender(<List open={null} />);
+  expect(screen.getByRole("link", { name: "Maps" })).toHaveFocus();
+});
+
+it("leaves the cursor where the reader put it while the row was loading", () => {
+  const { rerender } = render(<List open="2" rows={[]} load="loading" />);
+  rerender(<List open={null} rows={[]} load="loading" />);
+  screen.getByRole("searchbox").focus();
+  rerender(<List open={null} />);
+  expect(screen.getByRole("searchbox")).toHaveFocus();
+});
+
 it("counts what arrived, and shows it from the first page", () => {
   const [onShow, onSeen] = [vi.fn(), vi.fn()];
   render(<List fresh={{ count: 14, onShow }} from={{ page: 2 }} onSeen={onSeen} />);

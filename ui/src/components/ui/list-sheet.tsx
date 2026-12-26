@@ -27,10 +27,11 @@ function isElsewhere(target: EventTarget | null, footer: HTMLElement | null) {
 /** Letters that do something on this page, unless a person is typing or a window is open over it. `home` is a part of the page they belong to. */
 export function useLetterKeys(keys: Partial<Record<string, () => void>>, home: React.RefObject<HTMLElement | null>) {
   const latest = React.useRef(keys);
-  React.useEffect(() => {
+  // The keys work from the moment that what they belong to is seen.
+  React.useLayoutEffect(() => {
     latest.current = keys;
   });
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       const act = latest.current[e.key];
       if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || isElsewhere(e.target, home.current)) return;
