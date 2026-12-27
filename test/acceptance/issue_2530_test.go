@@ -295,8 +295,30 @@ map.on("load", () => { window.__mapLoaded = true; });
 	})
 }
 
-// issue2530PublicImage is an image on a public host: this repository's logo.
-const issue2530PublicImage = "https://raw.githubusercontent.com/txn2/mcp-data-platform/main/docs/images/logo.png"
+// issue2530PublicImage is an image on a public host that answers now: one host
+// alone can refuse for minutes, which says nothing of the platform.
+func issue2530PublicImage(t *testing.T) string {
+	t.Helper()
+	client := &http.Client{Timeout: 10 * time.Second}
+	for _, at := range []string{
+		"https://www.gstatic.com/webp/gallery/1.png",
+		"https://raw.githubusercontent.com/txn2/mcp-data-platform/main/docs/images/logo.png",
+		"https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png",
+	} {
+		res, err := client.Get(at) // #nosec G107 -- one of three constants
+		if err != nil {
+			t.Logf("%s does not answer: %v", at, err)
+			continue
+		}
+		_ = res.Body.Close()
+		if res.StatusCode == http.StatusOK {
+			return at
+		}
+		t.Logf("%s answers %d", at, res.StatusCode)
+	}
+	t.Fatal("no public host with an image answers")
+	return ""
+}
 
 // TestIssue2530_AGoogleFontAndAPublicImageAreInlined: a JSX asset loading a
 // Google Fonts stylesheet shows the font offline, and an HTML asset naming an
@@ -313,7 +335,7 @@ func TestIssue2530_AGoogleFontAndAPublicImageAreInlined(t *testing.T) {
 }
 `
 	fontID := issue2530Save(t, c, issue2530Name("font", "jsx"), font, "text/jsx", nil)
-	pic := `<!DOCTYPE html><html><body><img id="pic" src="` + issue2530PublicImage + `" width="120"></body></html>`
+	pic := `<!DOCTYPE html><html><body><img id="pic" src="` + issue2530PublicImage(t) + `" width="120"></body></html>`
 	picID := issue2530Save(t, c, issue2530Name("image", "html"), pic, "text/html", nil)
 	runStandaloneSuite(t, []saCase{
 		{Check: "font", Label: "font", Asset: fontID, Font: "Pacifico", Surfaces: []string{"asset"}},
