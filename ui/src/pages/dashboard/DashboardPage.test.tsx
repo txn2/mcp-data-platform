@@ -113,8 +113,11 @@ it("keeps the page when the numbers do not come, and asks again", async () => {
 it("shows the newest failed calls, and one of them whole", async () => {
   openDashboard();
   expect(await screen.findByText(/^Latest failed calls, last 7 days$/)).toBeInTheDocument();
-  await press("link", /acme-ledger-api/);
-  await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("The upstream answered 400."));
+  // Whichever is newest: which of the mock calls that is depends on the hour.
+  const newest = await waitFor(() => screen.getAllByRole("link").flatMap((a) => [...a.querySelectorAll("time")])[0] ?? Promise.reject(new Error("no call is listed")));
+  const at = newest.title;
+  fireEvent.click(newest);
+  await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent(at));
 });
 
 it("says so where an address names no tab", async () => {
