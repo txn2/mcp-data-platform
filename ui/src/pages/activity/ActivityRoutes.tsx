@@ -7,15 +7,9 @@ import { CallPage } from "../calls/page/CallPage";
 import { SessionsList } from "../sessions/SessionsList";
 import { SessionPage } from "../sessions/page/SessionPage";
 import { Overview } from "./Overview";
-import { ACTIVITY_ROUTE, MY_CALLS_ROUTE, MY_SESSIONS_ROUTE, myCallIdFrom, mySessionIdFrom } from "./routes";
+import { ACTIVITY_ROUTE, ACTIVITY_TABS, MY_CALLS_ROUTE, MY_SESSIONS_ROUTE, myCallIdFrom, mySessionIdFrom } from "./routes";
 
 type Navigate = (path: string, opts?: { replace?: boolean }) => void;
-
-const TABS = [
-  { path: ACTIVITY_ROUTE, label: "Overview" },
-  { path: MY_SESSIONS_ROUTE, label: "Sessions" },
-  { path: MY_CALLS_ROUTE, label: "Calls" },
-];
 
 /** The reader's own activity: the numbers, the sessions and calls they are made of, and one of either. Each is an address of its own. */
 export function ActivityRoutes({ route, currentPath, onNavigate }: { route: string; currentPath: string; onNavigate: Navigate }) {
@@ -35,7 +29,7 @@ function Part({ path, onNavigate, children }: { path: string; onNavigate: Naviga
       <PageHeader title="Activity" />
       <Tabs value={path} onValueChange={onNavigate} className="gap-3">
         <TabsList aria-label="Parts of Activity">
-          {TABS.map((t) => <TabsTrigger key={t.path} value={t.path}>{t.label}</TabsTrigger>)}
+          {ACTIVITY_TABS.map((t) => <TabsTrigger key={t.path} value={t.path}>{t.label}</TabsTrigger>)}
         </TabsList>
         <TabsContent value={path}>{children}</TabsContent>
       </Tabs>

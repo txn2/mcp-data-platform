@@ -3,9 +3,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { signIn } from "@/test/applicationHarness";
-import { myWorkBadge, useNavBadges } from "./useNavBadges";
+import { inboxBadge, useNavBadges } from "./useNavBadges";
 
-// #3261: the My work item carries the count of the reader's work that is late
+// #3639: the Inbox carries what waits for the reader and their work that is late
 // or due today, read again every 15 seconds while the page is in view.
 
 let due = 3;
@@ -37,34 +37,39 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const counted = () => asked.filter((p) => p.endsWith("/my-work/count")).length;
 
-describe("the My work badge", () => {
-  it("says how much is late or due today, and shows nothing at zero", () => {
-    expect(myWorkBadge(3)).toEqual({ count: 3, label: "3 overdue or due today" });
-    expect(myWorkBadge(0).count).toBe(0);
+describe("the Inbox badge", () => {
+  it.each([
+    [3, 2, 5, "3 items need your attention, 2 work items overdue or due today"],
+    [1, 1, 2, "1 item needs your attention, 1 work item overdue or due today"],
+    [0, 4, 4, "4 work items overdue or due today"],
+    [2, 0, 2, "2 items need your attention"],
+    [0, 0, 0, ""],
+  ])("says both parts of its number: %i and %i", (waiting, due, count, label) => {
+    expect(inboxBadge(waiting, due)).toEqual({ count, label });
   });
 
   it("counts the late and due work from the count route", async () => {
     const { result } = renderHook(() => useNavBadges(true), { wrapper });
-    await waitFor(() => expect(result.current["/my-work"]).toEqual({ count: 3, label: "3 overdue or due today" }));
+    await waitFor(() => expect(result.current["/feedback"]).toEqual({ count: 3, label: "3 work items overdue or due today" }));
   });
 
   it("never asks for the count of a person without My work", async () => {
     const { result } = renderHook(() => useNavBadges(false), { wrapper });
     await waitFor(() => expect(asked.length).toBeGreaterThan(0));
     expect(counted()).toBe(0);
-    expect(result.current["/my-work"]!.count).toBe(0);
+    expect(result.current["/feedback"]!.count).toBe(0);
   });
 
   it("reads the count again every 15 seconds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { result } = renderHook(() => useNavBadges(true), { wrapper });
-    await waitFor(() => expect(result.current["/my-work"]!.count).toBe(3));
+    await waitFor(() => expect(result.current["/feedback"]!.count).toBe(3));
     due = 0;
     const before = counted();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
     });
     await waitFor(() => expect(counted()).toBeGreaterThan(before));
-    await waitFor(() => expect(result.current["/my-work"]!.count).toBe(0));
+    await waitFor(() => expect(result.current["/feedback"]!.count).toBe(0));
   });
 });

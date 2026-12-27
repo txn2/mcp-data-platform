@@ -22,6 +22,14 @@ const (
 // pathSeparator is what divides one folder from the next.
 const pathSeparator = "/"
 
+// fileIn is a name in a folder, with no empty part at the top level.
+func fileIn(path, name string) string {
+	if path == "" {
+		return name
+	}
+	return path + pathSeparator + name
+}
+
 // ValidatePath checks a resource's folder path.
 //
 // Each segment keeps the rule the flat category was validated against, which is

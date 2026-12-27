@@ -365,7 +365,7 @@ func found(it Item, search string) bool {
 	return false
 }
 
-// Knowledge is the project's pages, the brief first.
+// Knowledge is the project's pages, the one about the project first.
 func (s *Service) Knowledge(ctx context.Context, actor Actor, id string) ([]Page, error) {
 	a, err := s.seen(ctx, actor, id)
 	if err != nil {
@@ -390,7 +390,7 @@ func (s *Service) Knowledge(ctx context.Context, actor Actor, id string) ([]Page
 	return pages, nil
 }
 
-// ReadPage is one of the project's pages; the brief when pageID is "".
+// ReadPage is one of the project's pages; the one about the project when pageID is "".
 func (s *Service) ReadPage(ctx context.Context, actor Actor, id, pageID string) (*Page, error) {
 	a, err := s.seen(ctx, actor, id)
 	if err != nil {

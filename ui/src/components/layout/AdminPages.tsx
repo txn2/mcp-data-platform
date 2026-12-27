@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 // chunks an administrator's visit downloads — see the note on the shell's
 // imports (#1351).
 import { isInSection } from "@/lib/portalRoutes";
-import { AssetsFrame, assetsTabOf } from "@/pages/assets/parts/AssetsFrame";
+import { AssetsFrame } from "@/pages/assets/parts/AssetsFrame";
+import { assetsTabOf } from "@/pages/assets/parts/assetsParts";
 import { AutomationRoutes } from "@/pages/automations/AutomationRoutes";
 import { lazyAdminPage } from "./lazyPage";
 import { SettingsLoading } from "./PageStates";
@@ -259,7 +260,7 @@ function SubtreeSections({
         <AdminSecretRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
       {isInSection(route, "/admin/settings") && (
-        <SettingsPage route={route} onNavigate={navigate} />
+        <SettingsPage route={currentPath} onNavigate={navigate} />
       )}
       {isInSection(route, "/admin/webhooks") && (
         <WebhookRoutes route={route} currentPath={currentPath} onNavigate={navigate} />

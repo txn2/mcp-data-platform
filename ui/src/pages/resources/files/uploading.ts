@@ -17,7 +17,7 @@ import { typeFromName } from "../bulk/webImage";
 import { pathProblem } from "../parts/pathRules";
 import { nameOf, parentOf, type FilePlace } from "./place";
 
-// Files on their way into a folder. They go on while the reader looks at other
+// Files on their way into a library or a folder of it. They go on while the reader looks at other
 // pages of the portal, so what is under way is kept here and not in a page.
 
 export interface ForAll {
@@ -29,20 +29,28 @@ export interface ForAll {
 
 export interface Into extends FilePlace {
   scope: LibraryScope;
+  /** What the folder is called, or the library for its top level. */
   name: string;
-  /** It was made for these files. */
-  made?: boolean;
+  /** What the library is called. */
+  home: string;
 }
 
 interface Job {
   open: boolean;
-  /** Not chosen yet: files live in a folder. */
+  /** Null until one is chosen, where the upload did not start in a place. */
   into: Into | null;
+  /** The library it is chosen in, where the reader may add to some of its folders only. */
+  within?: string;
   all: ForAll;
   /** Shared once they are there. */
   share: boolean;
   /** What has arrived. */
-  sent: { id: string; name: string }[];
+  sent: Sent[];
+}
+
+export interface Sent {
+  id: string;
+  name: string;
 }
 
 const NOTHING: ForAll = { tags: [], description: "", index: "" };
@@ -51,6 +59,11 @@ export const hasForAll = ({ tags, description, index }: ForAll) => tags.length >
 
 export const useJob = create<Job>(() => IDLE);
 export const setJob = (part: Partial<Job>) => useJob.setState(part);
+
+/** The files of the last upload: the list marks them as new. And those that wait to be shared. */
+export const useArrived = create<{ ids: ReadonlySet<string>; toShare: Sent[] }>(() => ({ ids: new Set(), toShare: [] }));
+export const setToShare = (toShare: Sent[]) => useArrived.setState({ toShare });
+const arrive = (id: string) => useArrived.setState(({ ids }) => ({ ids: new Set([...ids, id]) }));
 
 const dirsOf = (path: string) => path.split("/").filter(Boolean).slice(0, -1);
 /** The path a file gets: folders and names in the letters that addresses have. */
@@ -89,7 +102,9 @@ const send: SendFile = async (file, { as, signal, onProgress }) => {
   const done = await sendFile(form, onProgress, undefined, signal);
   if (!done.ok) throw done.status === 0 ? new TypeError(done.error) : new Error(done.error);
   if (done.id) setJob({ sent: [...useJob.getState().sent, { id: done.id, name }] });
-  return done.outcome === "unchanged" ? "Already uploaded without changes" : undefined;
+  if (done.outcome === "unchanged") return "Already uploaded without changes";
+  if (done.id) arrive(done.id);
+  return undefined;
 };
 
 const RULES: Pick<UploadRules, "maxCount" | "sign" | "tidy" | "taken" | "ignores"> = {
@@ -111,16 +126,41 @@ export function endJob() {
   setJob(IDLE);
 }
 
-/** Opens the upload for a folder, or for one that is chosen then. */
-export function startJob(into: Into | null, files: Picked[] = [], share = false) {
-  if (!isUnderWay()) endJob();
-  if (!isUnderWay()) setJob({ into, share });
+/** Opens the upload for a place, or for one that is chosen then. */
+export function startJob(into: Into | null, { files = [], share = false, within }: { files?: Picked[]; share?: boolean; within?: string } = {}) {
+  if (!isUnderWay()) {
+    endJob();
+    useArrived.setState({ ids: new Set() });
+    setJob({ into, share, within });
+  }
   setJob({ open: true });
   if (files.length) run.add(files);
 }
 
+/** "3 files uploaded to “contracts”", and those that were there already as they are. */
+export function sayArrived(files: UploadFile[], name: string): string {
+  const done = files.filter((f) => f.state === "done");
+  const same = done.filter((f) => f.said).length;
+  const came = done.length - same;
+  return [came > 0 && `${plural(came, "file")} uploaded to “${name}”`, same > 0 && `${plural(same, "file")} already uploaded without changes`].filter(Boolean).join(". ");
+}
+
+/** What comes after the last file: a message, and the way to the files where they are not in view. */
+function afterAll(files: UploadFile[], now: FilePlace, onShow: (place: FilePlace) => void) {
+  const { into, share, sent, open } = useJob.getState();
+  if (!into || files.some(isShort)) return;
+  endJob();
+  const text = sayArrived(files, into.name);
+  if (share && sent.length) {
+    if (open) return setToShare(sent);
+    return toast({ text, open: { label: "Share files", run: () => setToShare(sent) } });
+  }
+  const here = into.library === now.library && into.path === now.path;
+  if (text) toast({ text, ...(!here && { open: { label: "Show files", run: () => onShow(into) } }) });
+}
+
 /** What is being uploaded, for the page that shows it. */
-export function useFileUpload(): Uploading {
+export function useFileUpload(now: FilePlace, onShow: (place: FilePlace) => void): Uploading {
   const qc = useQueryClient();
   const maxSize = useUploadLimit();
   const into = useJob((j) => j.into);
@@ -128,11 +168,7 @@ export function useFileUpload(): Uploading {
   const rules: UploadRules = { ...RULES, maxSize, there, refuse: (f) => whyNot(f, into?.path ?? "") };
   const onEnd = (files: UploadFile[]) => {
     againFiles(qc);
-    const job = useJob.getState();
-    if (job.open || files.some(isShort)) return;
-    const n = files.filter((f) => f.state === "done").length;
-    if (n) toast({ text: `${plural(n, "file")} uploaded to “${job.into?.name}”` });
-    endJob();
+    afterAll(files, now, onShow);
   };
   const upload = useUpload({ rules, send, atOnce: 4, onEnd }, run);
   const { running } = upload.shown;

@@ -83,12 +83,12 @@ type ResourceDestination struct {
 const ResourceDestinationSchema = `{
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "filename"],
+      "required": ["filename"],
       "description": "Land the response in a MANAGED RESOURCE at this path instead of creating a new portal asset. A managed resource has a stable id and mcp:// URI, a version history, and tables registered over it follow its content: exporting to the same path again records the NEXT VERSION of the same file rather than making a second one, so a scheduled refresh keeps one rolling file per source and nothing referencing it has to be re-pointed. The result carries the mcp:resource:<id> reference, the uri, the version written, and what the write did to any table registered over the file. Mutually exclusive with idempotency_key and create_public_link, which belong to an asset.",
       "properties": {
         "path": {
           "type": "string",
-          "description": "Folder chain inside the library the file is filed under, for example \"datasets\" or \"datasets/media-manager/shows\". Required."
+          "description": "Folder chain inside the library the file is filed under, for example \"datasets\" or \"datasets/media-manager/shows\". Left out, the file is at the top level of the library."
         },
         "filename": {
           "type": "string",

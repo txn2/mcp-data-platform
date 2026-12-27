@@ -194,8 +194,24 @@ const scriptsSQL = `SELECT s.id::text, COALESCE(NULLIF(s.display_name, ''), s.na
 		WHERE script_id = s.id AND status = 'applied' ORDER BY version DESC LIMIT 1) v ON TRUE
 	WHERE v.source_code ~ '\{\{\s*(secret|totp):|_token'`
 
+// readsAtOnce is how many sources a request reads beside each other.
+const readsAtOnce = 4
+
 func (f Finder) automations(ctx context.Context) (Uses, error) {
-	out := Uses{}
+	return f.automationsAt(ctx, readsAtOnce)
+}
+
+// ReadAhead reads the sources of the automations that may name a secret, one
+// after the other, so that the first request finds them read (#3633).
+func (f Finder) ReadAhead(ctx context.Context) error {
+	_, err := f.automationsAt(ctx, 1)
+	return err
+}
+
+// automationsAt reads at most atOnce sources at a time.
+func (f Finder) automationsAt(ctx context.Context, atOnce int) (Uses, error) {
+	var uses []Use
+	var sources []string
 	err := f.read(ctx, scriptsSQL, func(scan func(...any) error) error {
 		var source string
 		var roles []string
@@ -207,15 +223,35 @@ func (f Finder) automations(ctx context.Context) (Uses, error) {
 		if held, ok := f.Personas.GetForRoles(roles); ok {
 			use.actsAs = held
 		}
-		out.source(source, use)
+		uses, sources = append(uses, use), append(sources, source)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	read := make([]asks, len(sources))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(atOnce)
+	for i, source := range sources {
+		g.Go(func() error {
+			if gctx.Err() == nil {
+				read[i] = asksOf(source)
+			}
+			return gctx.Err()
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("reading the automations that name a secret: %w", err)
+	}
+	out := Uses{}
+	for i, use := range uses {
+		out.source(read[i], use)
+	}
+	return out, nil
 }
 
-// source adds the secrets an automation's source names.
-func (u Uses) source(source string, use Use) {
-	asks := asksOf(source)
+// source adds the secrets an automation's source asks for.
+func (u Uses) source(asks asks, use Use) {
 	for _, name := range asks.signs {
 		signing := use
 		signing.signs, signing.through = true, []string{scripttoken.SecretUse}

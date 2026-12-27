@@ -121,7 +121,7 @@ in a run, so sending one result to the portal and to a bucket is two calls with
 one name.
 
 `resources` writes the platform's managed-resource library instead, at the
-path `key` names (`key="datasets/orders.csv"`, folder and filename). The path is
+path `key` names (`key="datasets/orders.csv"`, folder and filename; a filename alone is the top level). The path is
 the file's identity: the same key next run records the next version of the same
 file, and the export record carries its `resource_id`, `reference`, `uri`,
 `version`, and the `scope` and `scope_id` of the library it is in.

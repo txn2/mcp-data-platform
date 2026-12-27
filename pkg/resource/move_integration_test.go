@@ -110,7 +110,7 @@ func (m *memResources) List(_ context.Context, filter resource.Filter) ([]resour
 				continue
 			}
 			inFolder := resource.PathUnder(r.Path, filter.Path)
-			if filter.Direct && filter.Path != "" {
+			if filter.Direct {
 				inFolder = r.Path == filter.Path
 			}
 			if inFolder {

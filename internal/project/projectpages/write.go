@@ -113,7 +113,7 @@ func (t *Text) changes(was *knowledgepage.Page) bool {
 // New is a page to add.
 type New struct {
 	Text
-	// Brief makes it the brief of a project that has none.
+	// Brief makes it the page about the project, for one that has none.
 	Brief bool `json:"brief,omitempty"`
 }
 

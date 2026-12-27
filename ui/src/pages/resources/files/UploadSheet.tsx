@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { FileArchive, FolderInput, Tag } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { FileArchive, Folder, Tag } from "lucide-react";
 
-import { dropFolder, makeFolder, type LibraryScope } from "@/api/portal/hooks/fileActions";
-import { againFiles } from "@/api/portal/hooks/resourceList";
+import type { LibraryScope } from "@/api/portal/hooks/fileActions";
+import { useLibraries } from "@/api/portal/hooks/resourceList";
 import { Button } from "@/components/ui/button";
 import { PickManyField } from "@/components/ui/picker";
 import { Note } from "@/components/ui/say";
@@ -11,16 +10,16 @@ import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField } from "@/components/ui/text-field";
 import { Upload } from "@/components/ui/upload";
 import { UploadProgress } from "@/components/ui/upload-list";
+import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { firstOf } from "@/lib/peopleWords";
 import { isShort, pathOf, willGo, type UploadFile } from "@/lib/upload";
 import type { Uploading } from "@/lib/uploadRun";
 import { plural } from "@/lib/values";
 import { useTagSource } from "@/pages/assets/parts/tagSource";
-import { useSending } from "@/lib/useSending";
 import { expandArchives, isZip } from "../bulk/collect";
 import { FormSheet, IncludeField, SEARCH_CHOICES } from "./FileForms";
-import { libraryName } from "./libraries";
-import { goesTo, PlaceFields, type Chosen } from "./PlaceFields";
+import { libraryIcon, libraryName, sayPlace, whoOpensLibrary } from "./libraries";
+import { PlaceList, usePlacesToAdd } from "./PlaceList";
 import { nameOf, type FilePlace } from "./place";
 import { endJob, hasForAll, setJob, useJob, type ForAll, type Into } from "./uploading";
 
@@ -29,42 +28,58 @@ interface Props {
   scope: (library: string) => LibraryScope;
   /** Only into this library, such as a project's. */
   only?: string;
-  /** The library that is looked at, to start from. */
-  library: string;
-  /** Shows the folder that the files went to. */
-  onShow: (place: FilePlace) => void;
-  /** Files that are to be shared now that they are there. */
-  onShare: (files: { id: string; name: string }[]) => void;
 }
 
-/** The upload that is open, if one is: which folder first, then the files. */
+/** The upload that is open, if one is. Where it goes is asked first only if it did not start in a place. */
 export function UploadSheet(props: Props) {
   const { open, into } = useJob();
   const [again, setAgain] = useState(false);
   if (!open) return null;
-  if (!into || again) return <IntoSheet {...props} now={into} onClose={() => (into ? setAgain(false) : endJob())} onChosen={() => setAgain(false)} />;
+  if (!into || again) return <PlaceSheet {...props} now={into} onClose={() => (into ? setAgain(false) : endJob())} onChosen={() => setAgain(false)} />;
   return <Files {...props} into={into} onAnother={() => setAgain(true)} />;
 }
 
-const START = /^(mine|global|persona|project)/;
+/** The place that is chosen: at first where the upload goes now, or the only one there is. */
+function useChosen({ scope, only }: Pick<Props, "scope" | "only">, now: Into | null) {
+  const within = useJob((j) => (now ? undefined : j.within));
+  const part = { only: only ?? within, also: now ? { library: now.library, name: now.home } : undefined };
+  const { single } = usePlacesToAdd(part);
+  const libraries = useLibraries().data;
+  const [chosen, setChosen] = useState<FilePlace | null>(now && { library: now.library, path: now.path });
+  const to = chosen ?? single;
+  const intoOf = (place: FilePlace): Into => {
+    const at = place.library === now?.library ? now : { scope: scope(place.library), home: libraryName(place.library, libraries?.find((l) => l.library === place.library)?.name) };
+    return { ...place, scope: at.scope, home: at.home, name: nameOf(place.path) || at.home };
+  };
+  return { part, to, setChosen, intoOf };
+}
 
-/** Which folder the files go to, or a new one. */
-function IntoSheet({ upload, scope, only, library, now, onClose, onChosen }: Props & { now: Into | null; onClose: () => void; onChosen: () => void }) {
-  const [to, setTo] = useState<Chosen>(now ? { library: now.library, path: now.path } : { library: only ?? (START.test(library) ? library : "mine"), path: null });
-  const state = useSending("The folder could not be created");
+/** Which of the places the reader may add to. A folder is made in the list, not here. */
+function PlaceSheet({ upload, now, onClose, onChosen, ...of }: Props & { now: Into | null; onClose: () => void; onChosen: () => void }) {
+  const { part, to, setChosen, intoOf } = useChosen(of, now);
   const ready = upload.shown.files.filter(willGo).length;
-  const place = goesTo(to);
-  const send = async () => { if (to.made) await makeFolder(scope(to.library), place!.path); };
-  const done = () => {
-    setJob({ into: { ...place!, scope: scope(to.library), name: nameOf(place!.path) || libraryName(to.library), made: Boolean(to.made) } });
+  const use = () => {
+    if (!to) return;
+    setJob({ into: intoOf(to) });
     onChosen();
   };
   return (
-    <FormSheet title={ready ? `Upload ${plural(ready, "file")}` : "Upload files"} act="Continue" doing="Creating the folder…" state={state} dirty={ready > 0} onClose={onClose} onSubmit={() => { if (place) state.run(send, { onDone: done }); }}>
-      <PlaceFields value={to} onChange={setTo} library={only} people />
-    </FormSheet>
+    <Sheet
+      open
+      onClose={onClose}
+      title={now ? "Change folder" : "Where do the files go?"}
+      about={!now && ready > 0 && `${plural(ready, "file")} selected`}
+      dirty={!now && ready > 0}
+      question={CLOSE(ready)}
+      onSubmit={use}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>{now ? "Back" : "Cancel"}</Button><Button type="submit" reason={to ? undefined : "Select a folder"}>{now ? "Use this folder" : "Continue"}</Button></>}
+    >
+      <PlaceList {...part} value={to} onChange={setChosen} />
+    </Sheet>
   );
 }
+
+const CLOSE = (ready: number) => ({ title: "Close without uploading?", text: `${plural(ready, "file is", "files are")} selected but not uploaded.`, leave: "Close", stay: "Continue" });
 
 const forAllSaid = ({ tags, description }: ForAll) => [firstOf(tags), description && `“${description.slice(0, 40)}${description.length > 40 ? "…" : ""}”`].filter(Boolean).join(". ") || "Search setting changed";
 
@@ -110,27 +125,6 @@ function Unpack({ upload, zips }: { upload: Uploading; zips: UploadFile[] }) {
 
 const isReadyZip = (f: UploadFile) => f.state === "ready" && f.file !== undefined && isZip(f.file);
 
-/** What closing the window does, and what comes after the last file. */
-function useEnd({ upload, onShow, onShare }: Pick<Props, "upload" | "onShow" | "onShare">, into: Into) {
-  const qc = useQueryClient();
-  const { share, sent } = useJob();
-  const { files, running } = upload.shown;
-  const arrived = files.some((f) => f.state === "done");
-  const leave = () => {
-    // It goes on by itself, or waits for an answer.
-    if (running || files.some(isShort)) return setJob({ open: false });
-    if (into.made && !arrived) void dropFolder(into.scope, into.path).then(() => againFiles(qc), () => {});
-    endJob();
-  };
-  const done = () => {
-    if (files.some(isShort) || !arrived) return leave();
-    endJob();
-    if (share && sent.length) onShare(sent);
-    else onShow(into);
-  };
-  return { leave, done };
-}
-
 /** What else can be set before it starts. */
 function Extras({ upload, ready, onSet }: { upload: Uploading; ready: number; onSet: () => void }) {
   const { all } = useJob();
@@ -149,13 +143,30 @@ function Extras({ upload, ready, onSet }: { upload: Uploading; ready: number; on
   );
 }
 
-function Files({ upload, into, onAnother, ...then }: Props & { into: Into; onAnother: () => void }) {
-  const { all, share } = useJob();
+/** Where the files go and who can open them there, with the way to another place. */
+function Goes({ into, onAnother }: { into: Into; /** Left out once the upload has started. */ onAnother?: () => void }) {
+  const { external } = usePortalAccess();
+  const Icon = into.path ? Folder : libraryIcon(into.library);
+  return (
+    <div className="flex gap-2 text-muted-foreground">
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <div className="flex min-w-0 flex-wrap gap-x-2">
+        <span className="min-w-0 wrap-anywhere">{sayPlace(into.library, into.path, into.home)}. {whoOpensLibrary(into.library, into.home, { outside: external })}</span>
+        {onAnother && <Button type="button" variant="link" className="h-auto min-h-0 px-0 max-md:min-h-11" onClick={onAnother}>Change folder…</Button>}
+      </div>
+    </div>
+  );
+}
+
+function Files({ upload, into, onAnother }: Props & { into: Into; onAnother: () => void }) {
+  const { all } = useJob();
   const [setting, setSetting] = useState(false);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   const { files, running, ended } = upload.shown;
   const ready = files.filter(willGo).length;
   const untouched = !running && !ended;
-  const { leave, done } = useEnd({ upload, ...then }, into);
+  // It goes on by itself, or waits for an answer.
+  const leave = () => (running || files.some(isShort) ? setJob({ open: false }) : endJob());
   if (setting) return <ForAllSheet all={all} onClose={() => setSetting(false)} />;
   return (
     <Sheet
@@ -164,10 +175,11 @@ function Files({ upload, into, onAnother, ...then }: Props & { into: Into; onAno
       title={`Upload to “${into.name}”`}
       about={running && "You can close this window. The upload continues in the background."}
       dirty={untouched && ready > 0}
-      question={{ title: "Close without uploading?", text: `${plural(ready, "file is", "files are")} selected but not uploaded.`, leave: "Close", stay: "Continue" }}
+      question={CLOSE(ready)}
+      footer={<div ref={setFoot} className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 max-md:*:flex-1" />}
     >
-      {untouched && <div><Button type="button" variant="outline" onClick={onAnother}><FolderInput />Another folder…</Button></div>}
-      <Upload upload={upload} folders camera versions plain doneLabel={share ? "Share files…" : "Show files"} onDone={done} />
+      <Goes into={into} onAnother={untouched ? onAnother : undefined} />
+      <Upload upload={upload} folders camera versions plain foot={foot} onCancel={leave} onDone={leave} />
       {!running && <Extras upload={upload} ready={ready} onSet={() => setSetting(true)} />}
     </Sheet>
   );

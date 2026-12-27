@@ -52743,7 +52743,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a project with the caller its first Lead and a brief knowledge page (#2892). Under a parent the caller is Member or Lead of; three levels at most. It carries every group marked on every project and starts with the values in attributes; a value holding a credential is refused naming the attribute.",
+                "description": "Creates a project with the caller its first Lead and a first knowledge page titled About and its name (#2892, #3590). Under a parent the caller is Member or Lead of; three levels at most. It carries every group marked on every project and starts with the values in attributes; a value holding a credential is refused naming the attribute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -52911,7 +52911,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A project as the caller sees it (#2892): the caller's role, the parent when they see it, the attribute groups it carries with the values they may see (a managers-only attribute is left out for anyone but a Lead; a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.",
+                "description": "A project as the caller sees it (#2892): the caller's role, the parent when they see it, the attribute groups it carries with the values they may see (a managers-only attribute is left out for anyone but a Lead; a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the page about the project as brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -53544,7 +53544,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The project's pages, the brief first (#2892). They are knowledge pages: search finds them for the project's team, and nobody else.",
+                "description": "The project's pages, the one about the project first (#2892). They are knowledge pages: search finds them for the project's team, and nobody else.",
                 "produces": [
                     "application/json"
                 ],
@@ -54165,7 +54165,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page with its title and, where they are known, its summary, tags, text and the page it stands under, last there; brief makes it the brief of a project that has none (Member or Lead; #3323). It answers the page. DELETE is its opposite.",
+                "description": "A page with its title and, where they are known, its summary, tags, text and the page it stands under, last there; brief makes it the page about the project, for one that has none (Member or Lead; #3323). It answers the page. DELETE is its opposite.",
                 "consumes": [
                     "application/json"
                 ],
@@ -54232,7 +54232,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The pages the project keeps, each before the ones under it, and the pages kept elsewhere in Knowledge that were added to it (#3323). The brief stands first in own; pinned_page_id first in linked. Every word of q has to be in the title, the summary, the tags or the text; passage is what the text says around the first word. Of the pages kept elsewhere only those the caller opens are listed, and hidden is how many more there are; section names the pages above one that the caller opens, and kept_by the project that keeps it. can_arrange says whether the caller orders, pins and takes out the pages kept elsewhere, which a Lead does.",
+                "description": "The pages the project keeps, each before the ones under it, and the pages kept elsewhere in Knowledge that were added to it (#3323). The page about the project, brief_page_id, stands first in own; pinned_page_id first in linked. Every word of q has to be in the title, the summary, the tags or the text; passage is what the text says around the first word. Of the pages kept elsewhere only those the caller opens are listed, and hidden is how many more there are; section names the pages above one that the caller opens, and kept_by the project that keeps it. can_arrange says whether the caller orders, pins and takes out the pages kept elsewhere, which a Lead does.",
                 "produces": [
                     "application/json"
                 ],
@@ -54481,7 +54481,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Puts a page, with the pages under it, under another page of the project or at the top, before the page named or last (Member or Lead; #3323). Its text, its version and the day it was changed stay. The brief cannot be moved. The same route with the place it had takes the move back.",
+                "description": "Puts a page, with the pages under it, under another page of the project or at the top, before the page named or last (Member or Lead; #3323). Its text, its version and the day it was changed stay. The project's first page cannot be moved. The same route with the place it had takes the move back.",
                 "consumes": [
                     "application/json"
                 ],
@@ -59290,7 +59290,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders. Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613).",
+                "description": "The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders, so without path it lists the top level of the library (#3636). Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613).",
                 "produces": [
                     "application/json"
                 ],
@@ -59319,7 +59319,7 @@
                     },
                     {
                         "type": "boolean",
-                        "description": "Without the files of its subfolders",
+                        "description": "Without the files of its subfolders; without path, only those at the top level of the library",
                         "name": "direct",
                         "in": "query"
                     },
@@ -60289,7 +60289,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The runs of every schedule in a day, a week (Monday to Sunday) or 13 weeks: those that started with their result, and the planned ones. Takes the search words and filters of GET /portal/schedules/list. Busy is the minute at which the most automations start, from three on. Everyone signed in sees every schedule.",
+                "description": "The runs of every schedule in a day, a week (Monday to Sunday) or 13 weeks: those that started with their result, and the planned ones. Takes the search words and filters of GET /portal/schedules/list. A schedule with many runs has band: marks then holds the runs that failed or were skipped, and lines the others in minutes after from, or bars the first and last of them where there are too many to draw. busy is the minute at which the most automations with a set time start, among the schedules that match, from five on; others is how many more start then because they run every few minutes or hours. Everyone signed in sees every schedule.",
                 "produces": [
                     "application/json"
                 ],
@@ -78650,7 +78650,7 @@
                     },
                     {
                         "type": "boolean",
-                        "description": "With path, only the resources filed directly at it, none beneath it",
+                        "description": "Only the resources filed directly at path, none beneath it; without path, only those at the top level of the library",
                         "name": "direct",
                         "in": "query"
                     },
@@ -129379,7 +129379,7 @@
             "type": "object",
             "properties": {
                 "brief_page_id": {
-                    "description": "Brief is the project's brief, which stands first, empty when it has none.",
+                    "description": "Brief is the page about the project, which stands first, empty when it has none.",
                     "type": "string",
                     "example": "kp_01HK7R8X"
                 },
@@ -129424,7 +129424,7 @@
                     "type": "string"
                 },
                 "brief": {
-                    "description": "Brief makes it the brief of a project that has none.",
+                    "description": "Brief makes it the page about the project, for one that has none.",
                     "type": "boolean"
                 },
                 "change_summary": {
@@ -134062,6 +134062,26 @@
                 }
             }
         },
+        "schedlist.Bar": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "what": {
+                    "type": "string",
+                    "enum": [
+                        "done",
+                        "planned",
+                        "paused"
+                    ],
+                    "example": "done"
+                }
+            }
+        },
         "schedlist.Busy": {
             "type": "object",
             "properties": {
@@ -134070,7 +134090,12 @@
                 },
                 "automations": {
                     "type": "integer",
-                    "example": 5
+                    "example": 9
+                },
+                "others": {
+                    "description": "Others is how many more automations start then because they run every few\nminutes or hours.",
+                    "type": "integer",
+                    "example": 8
                 },
                 "schedules": {
                     "description": "Schedules are the ones that start then, and Automations how many\nautomations they belong to.",
@@ -134197,14 +134222,31 @@
             "type": "object",
             "properties": {
                 "band": {
-                    "description": "Band is that there are too many to show each: Marks then holds only the\nones that failed or were skipped.",
+                    "description": "Band is that Marks does not hold every run, but only those that failed or\nwere skipped, at most 100 of them.",
                     "type": "boolean"
+                },
+                "bars": {
+                    "description": "Bars are the first and the last of the runs of a Band without Lines.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/schedlist.Bar"
+                    }
                 },
                 "counts": {
                     "description": "Counts is how many runs there are of each kind.",
                     "type": "object",
                     "additionalProperties": {
                         "type": "integer"
+                    }
+                },
+                "lines": {
+                    "description": "Lines are the other runs of a Band while there is room to draw each, by\nkind, in minutes after From.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
                     }
                 },
                 "marks": {
@@ -134285,6 +134327,11 @@
                     "description": "RunsOnResume is that a run came due while it was paused, so that it runs\nonce as soon as it is resumed.",
                     "type": "boolean"
                 },
+                "runs_per_day": {
+                    "description": "RunsPerDay is how many runs it starts on a day that it runs on, for one\nthat runs every few minutes or hours.",
+                    "type": "integer",
+                    "example": 144
+                },
                 "state": {
                     "description": "State is how it is doing; off is that the automation itself is turned off\nor outdated. Reason says why it is unreadable, off or cannot run.",
                     "type": "string",
@@ -134315,7 +134362,7 @@
                     "example": 310
                 },
                 "busy": {
-                    "description": "Busy is the minute at which the most automations start, over all\nschedules and not only those that match; absent below three.",
+                    "description": "Busy is the minute at which the most automations with a set time start,\namong the schedules that match; absent below five.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/schedlist.Busy"
@@ -134368,7 +134415,7 @@
                     }
                 },
                 "starts": {
-                    "description": "Starts is how many runs start in each step: an hour of a day, six hours\nof a week, a week of three months. Bands are left out.",
+                    "description": "Starts is how many runs of the schedules at set times start in each step:\nan hour of a day, six hours of a week, a week of three months. Those that\nrun every few minutes or hours are left out.",
                     "type": "array",
                     "items": {
                         "type": "integer"

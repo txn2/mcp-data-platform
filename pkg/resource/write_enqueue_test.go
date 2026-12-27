@@ -69,6 +69,25 @@ func TestResourceInsertEnqueuesIndexJob(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+// TestAFileAtTheTopLevelOwesNoFolderAnEntry: a file that is not indexed is
+// counted in its folder's entry, and the top level of a library is no folder.
+func TestAFileAtTheTopLevelOwesNoFolderAnEntry(t *testing.T) {
+	for path, want := range map[string]int{"samples": 1, "": 0} {
+		store, mock, enq := indexedResourceStore(t)
+		mock.ExpectBegin()
+		mock.ExpectExec("INSERT INTO resources").WillReturnResult(sqlmock.NewResult(1, 1))
+		if path != "" {
+			mock.ExpectExec("INSERT INTO resource_folders").WillReturnResult(sqlmock.NewResult(1, 1))
+		}
+		mock.ExpectCommit()
+		r := testResource()
+		r.Path, r.IndexPolicy = path, "none"
+		require.NoError(t, store.Insert(context.Background(), r))
+		assert.Len(t, enq.keys, want, "a file at %q", path)
+		assert.NoError(t, mock.ExpectationsWereMet())
+	}
+}
+
 // TestResourceInsertFailureEnqueuesNothing: the enqueue follows the write, so a
 // failed insert leaves no job for a row that does not exist.
 func TestResourceInsertFailureEnqueuesNothing(t *testing.T) {

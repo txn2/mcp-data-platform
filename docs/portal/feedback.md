@@ -9,10 +9,13 @@ signed-in person reaches it, and it opens on **Waiting for you**. Its tabs are:
 
 | Tab | What it lists |
 |-----|---------------|
-| **Waiting for you** | Everything that needs you to act, newest first, each acted on where it is listed. Its count is on the tab, on the Inbox in the bar and on Home. |
+| **Waiting for you** | Everything that needs you to act, newest first, each acted on where it is listed. Its count is on the tab and on Home. |
+| **My work** | The open work items assigned to you in every project (#3639), what is overdue first. Its count is what is overdue or due today. See [My work](projects-work.md#my-work). A person of an external persona does not have it. |
 | **Recent** | The latest activity on threads you can open: on assets, collections, prompts and knowledge pages. |
 | **General** | The General (standalone) channel's threads. |
 | **Notifications** | Everything you were told, emailed or not, with an unread count. |
+
+The number on **Inbox** in the bar is what waits for you plus your work items that are overdue or due today. Pointing at it says both.
 
 Recent, General and new feedback need your persona's portal Feedback area. A
 persona without it still has Waiting for you (its approval and access requests)

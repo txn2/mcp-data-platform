@@ -3,6 +3,8 @@ package resource
 import (
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 )
 
 func TestValidatePathAcceptsTheShapesAFolderChainTakes(t *testing.T) {
@@ -164,5 +166,27 @@ func TestFolderSegmentMatchesTheBulkUploader(t *testing.T) {
 				t.Errorf("FolderSegment(%q) = %q, which is not a valid folder: %v", tc.in, got, err)
 			}
 		}
+	}
+}
+
+// A file may be at the top level of a library, which "/" names too; a folder
+// has a name.
+func TestAFileMayBeAtTheTopLevel(t *testing.T) {
+	for raw, want := range map[string]string{"": "", " ": "", "/": "", " / ": "", "data/x": "data/x", " data ": "data"} {
+		got := libscope.FilePath(raw)
+		if got != want {
+			t.Errorf("libscope.FilePath(%q) = %q, want %q", raw, got, want)
+		}
+		if err := libscope.CheckFilePath(got, ValidatePath); err != nil {
+			t.Errorf("a file at %q is refused: %v", raw, err)
+		}
+	}
+	for _, bad := range []string{"//", "/data", "data/", "a//b", ".."} {
+		if libscope.CheckFilePath(libscope.FilePath(bad), ValidatePath) == nil {
+			t.Errorf("a file is taken at %q", bad)
+		}
+	}
+	if ValidatePath("") == nil {
+		t.Error("a folder without a name is taken")
 	}
 }

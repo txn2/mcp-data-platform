@@ -39,6 +39,9 @@ func from(t *testing.T) (tag, candidate string) {
 type written struct {
 	mark                                      string
 	asset, page, memory, script, conn, person string
+	// project has the first page it was made with, and retitled one whose first
+	// page a person gave another title.
+	project, retitled string
 }
 
 // write makes one of each thing a deployment keeps, through the tools and
@@ -63,14 +66,46 @@ func write(c *client, mark string) written {
 			"base_url": c.p.stack.upstream.url(), "auth_mode": "bearer", "credential": c.p.stack.secret, "connection_name": w.conn,
 		},
 	})
+	w.project = text(c.call("manage_project", map[string]any{"command": "create", "name": "Harbor " + mark}), "id")
+	w.retitled = text(c.call("manage_project", map[string]any{"command": "create", "name": "Pier " + mark}), "id")
+	c.rest(http.MethodPut, "/api/v1/portal/knowledge-pages/"+text(firstPage(c, w.retitled), "id"), map[string]any{
+		"title": "Start here " + mark, "body": "start " + mark, "tags": []string{},
+	})
 	w.saveScript(c)
 	c.call("manage_script", map[string]any{"command": "handler_set", "name": w.script, "kind": "schedule", "cron": "* * * * *", "timezone": "UTC"})
-	for what, id := range map[string]string{"asset": w.asset, "page": w.page, "memory": w.memory} {
+	for what, id := range map[string]string{"asset": w.asset, "page": w.page, "memory": w.memory, "project": w.project, "second project": w.retitled} {
 		if id == "" {
 			t.Fatalf("%s: the %s it wrote has no id", c.p.container, what)
 		}
 	}
 	return w
+}
+
+// firstPage is the first page of a project.
+func firstPage(c *client, project string) map[string]any {
+	c.p.stack.t.Helper()
+	page, _ := c.call("manage_project", map[string]any{"command": "get", "project": project})["brief"].(map[string]any)
+	return page
+}
+
+// namesFirstPages checks what the upgrade made of the first pages (#3590): one
+// that had its first title is named after its project, as a version made by the
+// platform, and one a person retitled is as it was.
+func (w written) namesFirstPages(c *client) {
+	t := c.p.stack.t
+	t.Helper()
+	page := firstPage(c, w.project)
+	if got, want := text(page, "title"), "About Harbor "+w.mark; got != want {
+		t.Errorf("the first page of a project is titled %q, want %q", got, want)
+	}
+	versions := c.rest(http.MethodGet, "/api/v1/portal/projects/"+w.project+"/pages/"+text(page, "id")+"/versions/list", nil)
+	if said := fmt.Sprint(versions); !strings.Contains(said, "platform") || !strings.Contains(said, "Named after the project") {
+		t.Errorf("the page's history does not say that the platform renamed it: %v", versions)
+	}
+	kept := firstPage(c, w.retitled)
+	if text(kept, "title") != "Start here "+w.mark || text(kept, "body") != "start "+w.mark {
+		t.Errorf("a first page that a person retitled was changed: %v", kept)
+	}
 }
 
 // saveScript saves the script with the test a save needs, which replays a
@@ -211,6 +246,7 @@ func TestUpgrade(t *testing.T) {
 	next := s.start("new", tag, candidate)
 	c = next.connect()
 	w.readBack(c)
+	w.namesFirstPages(c)
 	write(c, "after").readBack(c)
 	program.isItself(next)
 
@@ -262,7 +298,9 @@ func TestRollingUpgrade(t *testing.T) {
 	// reading what the other writes.
 	n := next.connect()
 	w.readBack(n)
+	w.namesFirstPages(n)
 	write(n, "by-new").readBack(c)
+	readsTopLevel(n, c)
 	write(c, "by-old").readBack(n)
 	load.await(load.done() + len(load.calls)*5)
 	calls, failures := load.stop()
@@ -277,6 +315,23 @@ func TestRollingUpgrade(t *testing.T) {
 	old.stop()
 	w.readBack(n)
 	s.searchForSecret()
+}
+
+// readsTopLevel stores a file at the top level of a library with one release,
+// where the one before kept none (#3637), and reads it with the other.
+func readsTopLevel(with, reader *client) {
+	t := with.p.stack.t
+	t.Helper()
+	made := with.call("manage_resource", map[string]any{
+		"action": "create", "scope": "global", "path": "/", "filename": "top-level.txt",
+		"display_name": "Top level", "description": "Upgrade test.", "content": "at the top", "content_type": "text/plain",
+	})
+	if text(made, "resource_id")+text(made, "id") == "" {
+		t.Fatalf("%s stored no file at the top level: %v", with.p.container, made)
+	}
+	if list := reader.call("manage_resource", map[string]any{"action": "list"}); !strings.Contains(fmt.Sprint(list), "top-level.txt") {
+		t.Errorf("%s does not list the file at the top level: %v", reader.p.container, list)
+	}
 }
 
 // load is people using a release without pause.

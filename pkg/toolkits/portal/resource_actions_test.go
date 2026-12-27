@@ -370,7 +370,7 @@ func TestCreateValidatesItsPlacement(t *testing.T) {
 	}{
 		{"no filename", func(i *manageResourceInput) { i.Filename = "" }, "filename is required"},
 		{"a refused extension", func(i *manageResourceInput) { i.Filename = "run.sh" }, "extension"},
-		{"no folder path", func(i *manageResourceInput) { i.Path = "" }, "folder chain the file is filed under"},
+		{"a path that is no folder", func(i *manageResourceInput) { i.Path = "a//b" }, "folder chain the file is filed under"},
 		{"no display name", func(i *manageResourceInput) { i.DisplayName = "" }, "display_name is required"},
 		{"an unknown scope", func(i *manageResourceInput) { i.Scope = "team" }, "unknown scope"},
 		{"a persona scope with no id", func(i *manageResourceInput) { i.Scope = "persona" }, "scope_id is required"},

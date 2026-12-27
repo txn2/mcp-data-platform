@@ -49,6 +49,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/operationswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/readahead"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/settingswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/storagewire"
@@ -374,6 +375,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	defer apiChanges.Stop()
 	vendorKnowledge.Start(ctx)
 	defer vendorKnowledge.Stop()
+	stopReading := readahead.Start(ctx, p) // what a page reads of the automations' sources, read before it asks (#3633)
+	defer stopReading()
 
 	hcfg.mcpServer, hcfg.observe.Mux = mcpServer, mux
 	// The observer is outermost (#1889): every request, a CORS preflight and a webhook included, is measured under its route template.

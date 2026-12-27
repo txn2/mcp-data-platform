@@ -7,6 +7,15 @@ export type Tab = "mine" | "library" | "collections" | "collection";
 
 const TABS: Tab[] = ["library", "collections", "collection"];
 
+/** The parts of Prompts, as its tabs name them. */
+export const PROMPT_TABS: { id: Exclude<Tab, "collection">; label: string }[] = [
+  { id: "mine", label: "My prompts" },
+  { id: "library", label: "Library" },
+  { id: "collections", label: "Collections" },
+];
+
+export const promptTabPath = (tab: string, route = "/prompts") => (tab === "mine" ? route : `${route}?tab=${tab}`);
+
 export function useOwnAddress(currentPath: string, onNavigate: Navigate) {
   const [route = "", search = ""] = currentPath.split("#")[0]!.split("?");
   const q = new URLSearchParams(search);
@@ -24,6 +33,6 @@ export function useOwnAddress(currentPath: string, onNavigate: Navigate) {
     onTerms: (terms: string[]) => write((next) => { next.delete("attr"); terms.forEach((t) => next.append("attr", t)); }),
     onGrouped: (on: boolean) => write((next) => (on ? next.delete("group") : next.set("group", "none"))),
     /** Another tab starts without the search and the filters of this one. */
-    onTab: (tab: string) => onNavigate(tab === "mine" ? route : `${route}?tab=${tab}`),
+    onTab: (tab: string) => onNavigate(promptTabPath(tab, route)),
   };
 }

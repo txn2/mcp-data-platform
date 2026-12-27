@@ -46,6 +46,30 @@ describe("every section of Settings", () => {
   });
 });
 
+describe("a link to one setting (#3640)", () => {
+  const at = () => window.location.pathname + window.location.hash;
+
+  it("opens its section, puts the cursor there, and leads there again", async () => {
+    const { container } = open("email#from");
+    const setting = () => container.querySelector('[data-setting="from"]');
+    await waitFor(() => expect(setting()?.contains(document.activeElement)).toBe(true), WAIT);
+    await waitFor(() => expect(at()).toMatch(/\/admin\/settings\/email$/));
+  });
+
+  it("says the way to one that is not on the page yet", async () => {
+    open("approvals-queue#cooldown_hours");
+    await heading("Approvals");
+    const here = () => document.querySelector('[data-setting="cooldown_hours"]')?.contains(document.activeElement) || screen.queryByText(/^Shown when “Send reminders/) !== null;
+    await waitFor(() => expect(here()).toBe(true), WAIT);
+  });
+
+  it("opens the section for a setting that there is not", async () => {
+    open("email#nothing");
+    await heading("Email");
+    await waitFor(() => expect(at()).toMatch(/\/admin\/settings\/email$/));
+  });
+});
+
 describe("a section that could not be read", () => {
   it.each(LABELS)("%s says so and offers nothing to save over what is there", async (id, label) => {
     sent = serve(http.get("/api/v1/admin/settings/sections/:id", () => HttpResponse.json({ detail: "the store is down" }, { status: 500 })), ...handlers);

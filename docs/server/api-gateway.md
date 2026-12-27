@@ -256,7 +256,7 @@ That is the destination for a recurring pull of one source. The file's id and UR
 
 Rules worth knowing before you wire one up:
 
-- `path` and `filename` are both required: a managed resource is filed in a folder, and the two together are the address. Give the file the extension its content deserves, since a `.csv` landed here is registerable as a table even when the upstream labels its response `text/plain`.
+- `filename` is required. `path` is the folder it is filed in; left out, the file is at the top level of the library (#3637). The two together are the address. Give the file the extension its content deserves, since a `.csv` landed here is registerable as a table even when the upstream labels its response `text/plain`.
 - `scope` defaults to the caller's own library. A `persona` or `global` library is named explicitly and takes the matching administrator role, checked before the upstream is called.
 - `name` is the file's display name, and `description` and `tags` label it. They are recorded when the file is created and left alone by later landings, so a file people have since renamed or re-tagged in the portal is not re-labelled by tonight's refresh. A call with no description gets one naming the connection and operation it came from.
 - `idempotency_key` and `create_public_link` are refused with this destination: the first answers a repeat call with the asset the first one made, which is the opposite of re-versioning one file, and a public share link is a portal asset's.

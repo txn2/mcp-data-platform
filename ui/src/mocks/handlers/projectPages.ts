@@ -61,7 +61,7 @@ function versionsOf(p: StoredPage): OldPage[] {
 const under = (s: Stored, id: string): string[] => s.pages.filter((p) => p.parent_page_id === id).flatMap((p) => [p.id, ...under(s, p.id)]);
 
 function place(s: Stored, p: StoredPage, to: { under: string; before: string }) {
-  if (p === briefOf(s)) return problem(400, "The brief stays the first page of the project.");
+  if (p === briefOf(s)) return problem(400, "The page about the project stays its first page.");
   if (to.under === p.id || under(s, p.id).includes(to.under)) return problem(400, "A page cannot stand under itself, or under a page below it.");
   s.pages = s.pages.filter((x) => x !== p);
   p.parent_page_id = to.under || undefined;

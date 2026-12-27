@@ -16,6 +16,8 @@ export const STATUS: Record<ApprovalStatus, { word: string; help?: string }> = {
 
 /** Where one request opens (#2907), for the people it names whatever their areas. */
 export const requestPath = (id: string): string => `/approvals/${encodeURIComponent(id)}`;
+export const REQUEST_PARTS = ["decide", "asked", "all"] as const satisfies RequestPart[];
+export const nameOfPart = (part: RequestPart): string => ({ decide: "To decide", asked: "My requests", all: "All requests" })[part];
 export const requestsPath = (part: RequestPart): string => (part === "decide" ? "/approvals" : `/approvals#${part}`);
 
 const DAY = 86_400_000;

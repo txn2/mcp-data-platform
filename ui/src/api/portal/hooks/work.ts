@@ -339,7 +339,7 @@ export function useArchiveClosed(project: string) {
   });
 }
 
-/** What the menu says beside My work: how much of the reader's own work is late or due today. */
+/** What the Inbox says beside My work: how much of the reader's own work is late or due today. */
 export function useMyWorkCount(enabled = true) {
   return useQuery({
     queryKey: [...WORK, "mine", "count"],

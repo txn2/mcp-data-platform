@@ -47,7 +47,7 @@ func (a *analyzer) newStep(f *frame, c *syntax.CallExpr, member string) *step {
 	return &step{
 		seq: len(a.order) + 1, member: member, call: c, group: f.group,
 		line: int(start.Line), endLine: int(end.Line), site: f.site, wrapper: f.wrapper,
-		loops: append([]string{}, f.loops...), inputs: origins{}, scope: a.scopeOf(f),
+		loops: append([]string{}, f.loops...), inputs: origins{}, scope: a.scopeOf(f).keep(),
 		callSite: append(slices.Clone(f.sites), position(c.Lparen)),
 	}
 }

@@ -16,6 +16,10 @@ export interface SettingsPageProps {
   /** The section that is open. */
   current: string;
   onGo: (id: string) => void;
+  /** The setting of the open section that a link leads to. */
+  wanted?: string;
+  /** The cursor is on its way there. */
+  onArrived?: () => void;
   /** The section itself: a `SettingsSection`. */
   children: React.ReactNode;
 }
@@ -90,7 +94,7 @@ const Warned = ({ className, children }: { className?: string; children: React.R
  * All settings: a list of sections that can be searched for one setting, and
  * the section that is open. On a phone the list opens over the section.
  */
-export function SettingsPage({ groups, current, onGo, children }: SettingsPageProps) {
+export function SettingsPage({ groups, current, onGo, wanted, onArrived, children }: SettingsPageProps) {
   const narrow = useIsMobile();
   const [open, setOpen] = React.useState(false);
   const [section, setSection] = React.useState<SectionState | null>(null);
@@ -108,6 +112,14 @@ export function SettingsPage({ groups, current, onGo, children }: SettingsPagePr
     if (item.id !== current && section) section.ask(item.label, () => arrive(item, setting));
     else arrive(item, setting);
   };
+  React.useEffect(() => {
+    if (!wanted) return;
+    const setting = groups.flatMap((g) => g.items).find((i) => i.id === current)?.settings?.find((s) => s.id === wanted);
+    if (setting) aim({ id: current, setting });
+    onArrived?.();
+    // Once for each link that is followed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, current]);
   React.useEffect(() => {
     if (open) list.current?.querySelector("input")?.focus();
   }, [open]);

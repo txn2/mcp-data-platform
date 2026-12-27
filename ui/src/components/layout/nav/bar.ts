@@ -9,7 +9,8 @@ const STORAGE_KEY = "portal-bar";
 /** So that no section is ever below the edge of a small laptop's screen. */
 export const BAR_HOLDS = 8;
 
-const AT_FIRST = ["/", "/feedback", "/my-work", "/projects", "/assets", "/resources", "/knowledge"];
+/** The bar of a reader who has not chosen (#3641). */
+const AT_FIRST = ["/", "/feedback", "/projects", "/assets", "/resources"];
 
 const known = new Set(portalNavItems.map((s) => s.path));
 

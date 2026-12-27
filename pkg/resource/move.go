@@ -193,7 +193,7 @@ func checkRelocation(claims *Claims, res *Resource, to Destination, configured s
 	if err := ValidateScope(to.Scope, to.ScopeID); err != nil {
 		return "", "", err
 	}
-	if err := ValidatePath(to.Path); err != nil {
+	if err := libscope.CheckFilePath(to.Path, ValidatePath); err != nil {
 		return "", "", &invalidPathError{msg: err.Error()}
 	}
 	scheme = configured

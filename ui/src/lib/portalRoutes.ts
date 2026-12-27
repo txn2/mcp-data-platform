@@ -106,7 +106,6 @@ export const KNOWN_ROUTES: readonly string[] = [
   "/automations",
   "/applications",
   "/projects",
-  "/my-work",
   "/sites",
   "/approvals",
   "/admin",
@@ -490,6 +489,12 @@ function projectRedirect(path: string): string | null {
   return `${url.pathname}${q.size ? `?${q}` : ""}${url.hash}`;
 }
 
+/** My work was a page of its own until it became a tab of the Inbox (#3639). What it was narrowed to goes along. */
+function myWorkRedirect(path: string): string | null {
+  const { pathname, search } = new URL(path, "http://portal");
+  return /^\/my-work\/*$/.test(pathname) ? `/feedback${search}#work` : null;
+}
+
 /** Older emails name a request `/approvals?request=<id>`. */
 function approvalRedirect(path: string): string | null {
   const { pathname, searchParams } = new URL(path, "http://portal");
@@ -498,7 +503,7 @@ function approvalRedirect(path: string): string | null {
 }
 
 /** Old addresses that a page of its own took over, each with where it is now. */
-const REDIRECTS = [approvalRedirect, applicationListRedirect, automationListRedirect, connectionRedirect, knowledgeRedirect, scansRedirect, siteListRedirect, dashboardRedirect, toolRedirect, peopleRedirect, catalogRedirect, referenceRedirect, promptRedirect, projectRedirect];
+const REDIRECTS = [approvalRedirect, applicationListRedirect, automationListRedirect, connectionRedirect, knowledgeRedirect, myWorkRedirect, scansRedirect, siteListRedirect, dashboardRedirect, toolRedirect, peopleRedirect, catalogRedirect, referenceRedirect, promptRedirect, projectRedirect];
 
 /**
  * redirectFor is where a full path (route plus any query string and hash)
@@ -579,8 +584,3 @@ export function isResourceLibraryRoute(route: string): boolean {
   );
 }
 
-/** isProjectsRoute reports whether the Projects section answers a path: a
- * project, the list, or My work, the reader's work across projects (#3261). */
-export function isProjectsRoute(route: string): boolean {
-  return isInSection(route, "/projects") || route === "/my-work";
-}

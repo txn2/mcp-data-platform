@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { CircleCheck, WifiOff } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -31,6 +32,10 @@ export interface UploadProps extends UploadWords {
   onSendWithout?: () => void;
   /** Around it there is no frame yet. */
   plain?: boolean;
+  /** The foot of the sheet it is in: its buttons stand there, in view however long the list is. Null until it is drawn. */
+  foot?: HTMLElement | null;
+  /** Closes the sheet before anything is sent. Its button stands with the others. */
+  onCancel?: () => void;
   className?: string;
 }
 
@@ -102,10 +107,11 @@ function startLabel(ready: number, form?: boolean): string {
   return ready ? `Upload ${plural(ready, "file")}` : "Nothing to upload";
 }
 
-/** What to press before it runs. */
-function StartActions({ upload, counts, full, form, focus, onSendWithout }: FootProps) {
+/** What to press before it runs. In a sheet, the button that acts stands last. */
+function StartActions({ upload, counts, full, form, focus, onSendWithout, onCancel }: FootProps) {
   const ready = counts.ready.length;
-  if (!counts.files && !form) return null;
+  const cancel = onCancel && <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>;
+  if (!counts.files && !form) return cancel;
   const start = () => {
     if (!ready) {
       onSendWithout?.();
@@ -119,17 +125,11 @@ function StartActions({ upload, counts, full, form, focus, onSendWithout }: Foot
     const back = upload.run.clear();
     toast({ text: `${plural(counts.files, "file")} removed`, undo: back });
   };
-  return (
-    <>
-      <Button type="button" data-focus="start" disabled={full || (!form && !ready)} onClick={start}>{startLabel(ready, form)}</Button>
-      {counts.files > 0 && (
-        <>
-          <Button type="button" variant="ghost" onClick={clear}>Remove all</Button>
-          <span className="text-muted-foreground">{formatBytes(sizeOf(counts.ready))}{counts.out > 0 && `. ${count(counts.out)} skipped`}</span>
-        </>
-      )}
-    </>
-  );
+  const send = <Button type="button" data-focus="start" disabled={full || (!form && !ready)} onClick={start}>{startLabel(ready, form)}</Button>;
+  const amount = <span className="text-muted-foreground">{formatBytes(sizeOf(counts.ready))}{counts.out > 0 && `. ${count(counts.out)} skipped`}</span>;
+  const none = <Button type="button" variant="ghost" onClick={clear}>Remove all</Button>;
+  if (cancel) return <><span className="mr-auto flex items-center gap-x-1 max-md:*:last:hidden">{none}{amount}</span>{cancel}{send}</>;
+  return <>{send}{counts.files > 0 && <>{none}{amount}</>}</>;
 }
 
 function againLabel({ short, failed }: Counts): string {
@@ -161,13 +161,13 @@ function Foot(props: FootProps) {
 }
 
 /** The cursor goes to what came of it, unless the reader is somewhere else by then. */
-function useEndCursor(ended: boolean, box: React.RefObject<HTMLElement | null>) {
+function useEndCursor(ended: boolean, box: React.RefObject<HTMLElement | null>, foot?: HTMLElement | null) {
   React.useEffect(() => {
     if (!ended) return;
     const at = document.activeElement;
-    if (at && at !== document.body && !box.current?.contains(at)) return;
+    if (at && at !== document.body && !box.current?.contains(at) && !foot?.contains(at)) return;
     box.current?.querySelector<HTMLElement>('[data-focus="result"]')?.focus();
-  }, [ended, box]);
+  }, [ended, box, foot]);
 }
 
 interface InsideProps {
@@ -196,14 +196,14 @@ function Inside({ upload, counts, words, area, heading, focus }: InsideProps) {
 
 /** A place to add files: what may be added, what stands in the way of each, and how far each is. */
 export function Upload(props: UploadProps) {
-  const { upload, title, folders, camera, over, form, versions, plain, className } = props;
+  const { upload, title, folders, camera, over, form, versions, plain, foot, className } = props;
   const { shown, rules, run } = upload;
   const box = React.useRef<HTMLElement>(null);
-  const focus = useFocusAfter(box);
+  const focus = useFocusAfter(box, foot);
   const [asking, setAsking] = React.useState(false);
   const counts = counted(shown.files);
   const { need, full } = roomFor(shown.files, rules);
-  useEndCursor(shown.ended, box);
+  useEndCursor(shown.ended, box, foot);
   const add = (files: Parameters<typeof run.add>[0]) => {
     focus(...(shown.running ? ["stop"] : ["start", "choose"]));
     run.add(files);
@@ -211,12 +211,13 @@ export function Upload(props: UploadProps) {
   const words = { form, versions };
   const own = useFileDrop(add, over !== undefined);
   const area = { rules, onFiles: add, folders, camera, over: over || own.over };
+  const actions = <Foot {...props} counts={counts} full={full} focus={focus} onAsk={() => setAsking(true)} />;
   return (
     <section ref={box} {...own.drop} role="group" aria-label={title ?? "Add files"} className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", !plain && "rounded-lg border bg-card p-3.5", className)}>
       {title && <h3 className="font-semibold">{title}</h3>}
       <Notices upload={upload} full={full} need={need} />
       <Inside upload={upload} counts={counts} words={words} area={area} heading={title ? "h4" : "h3"} focus={focus} />
-      <div className="flex flex-wrap items-center gap-2 empty:hidden"><Foot {...props} counts={counts} full={full} focus={focus} onAsk={() => setAsking(true)} /></div>
+      {foot === undefined ? <div className="flex flex-wrap items-center gap-2 empty:hidden">{actions}</div> : foot && createPortal(actions, foot)}
       <StopQuestion open={asking} onOpenChange={setAsking} counts={counts} form={form} onStop={() => { focus("result"); run.stopAll(); }} />
     </section>
   );

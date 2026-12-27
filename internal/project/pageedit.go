@@ -30,7 +30,7 @@ type PageEdit struct {
 	BaseVersion int
 }
 
-// UpdatePage writes the next version of one of the project's pages, the brief
+// UpdatePage writes the next version of one of the project's pages, the first
 // when pageID is "". Who may add a page may edit one (Member or Lead). A stale
 // BaseVersion, or a save made between the read and the write, is refused and
 // nothing is written.
@@ -56,7 +56,7 @@ func (s *Service) UpdatePage(ctx context.Context, actor Actor, id, pageID string
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Pages.Update(ctx, id, PageWrite{PageID: pageID, Body: body, Base: cur.Version, By: actor.Email}); err != nil {
+	if err := s.Pages.Update(ctx, id, PageWrite{PageID: pageID, Body: &body, Base: cur.Version, By: actor.Email, Summary: "Edited with manage_project update_page"}); err != nil {
 		if errors.Is(err, ErrPageMoved) {
 			return nil, refused("the page was saved by someone else while this edit was made; read_page it again and make the change against the new version")
 		}

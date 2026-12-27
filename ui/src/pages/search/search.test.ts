@@ -1,10 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
-import { resolvePortal } from "@/lib/portalAccess";
 import { bestFirst, hiddenCount, hitHref, hitWords } from "./hits";
 import { forgetSearches, rememberSearch, useSearched } from "./lately";
-import { matchPlaces, placesFor } from "./places";
 
 const hit = (over: Partial<SearchHit>): SearchHit => ({ source: "assets", ref: "a1", text: "Q3 revenue", score: 0.5, ...over }) as SearchHit;
 const lately = (who: string) => renderHook(() => useSearched(who)).result;
@@ -63,21 +61,5 @@ describe("a result", () => {
     expect(bestFirst(found).map((h) => h.ref)).toEqual(["high", "low"]);
     expect(hiddenCount(found)).toBe(2);
     expect(bestFirst(undefined)).toEqual([]);
-  });
-});
-
-describe("the pages found by name", () => {
-  const all = resolvePortal(undefined);
-  it("offers administration to administrators alone", () => {
-    expect(placesFor(all, false).some((p) => p.path.startsWith("/admin"))).toBe(false);
-    expect(placesFor(all, true).some((p) => p.path === "/admin/keys")).toBe(true);
-  });
-
-  it("puts a name that starts with the letters before one that holds them", () => {
-    const names = matchPlaces(placesFor(all, true), "se").map((p) => p.label);
-    expect(names).toContain("Secrets");
-    expect(names.indexOf("Secrets")).toBeLessThan(names.indexOf("Assets"));
-    expect(matchPlaces(placesFor(all, true), "o").every((p) => /\bo/i.test(p.label))).toBe(true);
-    expect(matchPlaces(placesFor(all, true), "  ")).toEqual([]);
   });
 });

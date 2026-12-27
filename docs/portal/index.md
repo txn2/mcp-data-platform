@@ -67,11 +67,11 @@ platform are documented alongside them:
 
 ## Finding your way
 
-The bar on the left holds the sections you use most, each an icon with its name, and the number of things waiting where there are any. **More** opens **All sections**: every section of the portal by subject (Your work, Projects and content, Knowledge and data), each with a sentence that says what it is for. A pin beside a section puts it in the bar or takes it out, and the bar is the same after a reload. **Favorites** lists what you starred. Administrators also have **Admin**, which opens the administration pages by subject.
+The bar on the left holds the sections you use most, each an icon with its name, and the number of things waiting where there are any. It starts with Home, Inbox, Projects, Assets and Resources (#3641). What waits in a section that is not in the bar, such as insights to review in Knowledge, is counted on **More**. **More** opens **All sections**: every section of the portal by subject (Your work, Projects and content, Knowledge and data), each with a sentence that says what it is for. A pin beside a section puts it in the bar or takes it out, and the bar is the same after a reload. **Favorites** lists what you starred. Administrators also have **Admin**, which opens the administration pages by subject.
 
 Beside the bar, a section with more than one page has a panel that lists them. It can be hidden, stays hidden, and comes back with the button at the top of the page. On a narrower window it opens over the page instead.
 
-The search field at the top, also opened with ⌘K or Ctrl K, finds pages of the portal by name and things by what they are called or say. Enter opens the full results at `/search`, and Back returns to them.
+The search field at the top, also opened with ⌘K or Ctrl K, finds every page of the portal that you can open, and your things by what they are called or say. Pages stand first, under **Portal** (#3640): a section, a tab such as Memory in Knowledge, a section of Settings or a single setting, also by another word for it, as smtp finds Email. Enter opens the full results at `/search`, and Back returns to them.
 
 The first time you open a section, a line under its name says what it is for. Close it and it stays closed; the question mark at the top opens it again.
 

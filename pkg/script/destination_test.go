@@ -222,12 +222,17 @@ func TestSplitLibraryKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "datasets", path)
 	assert.Equal(t, "orders.csv", filename)
+
+	// A filename alone is at the top level of the library (#3637).
+	path, filename, err = script.SplitLibraryKey("orders.csv")
+	require.NoError(t, err)
+	assert.Empty(t, path)
+	assert.Equal(t, "orders.csv", filename)
 }
 
 func TestSplitLibraryKey_RefusesWhatIsNotAnAddress(t *testing.T) {
 	tests := map[string]string{
 		"empty":              "",
-		"a filename alone":   "orders.csv",
 		"a leading slash":    "/datasets/orders.csv",
 		"a trailing slash":   "datasets/orders.csv/",
 		"an empty segment":   "datasets//orders.csv",

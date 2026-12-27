@@ -294,7 +294,13 @@ func (p *memPages) Update(_ context.Context, _ string, edit PageWrite) error {
 			if pg.Version != edit.Base {
 				return ErrPageMoved
 			}
-			p.pages[i].Body, p.pages[i].UpdatedBy, p.pages[i].Version = edit.Body, edit.By, pg.Version+1
+			if edit.Title != nil {
+				p.pages[i].Title = *edit.Title
+			}
+			if edit.Body != nil {
+				p.pages[i].Body = *edit.Body
+			}
+			p.pages[i].UpdatedBy, p.pages[i].Version = edit.By, pg.Version+1
 			return nil
 		}
 	}

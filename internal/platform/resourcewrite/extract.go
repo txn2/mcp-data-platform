@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/exportasync"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
@@ -298,7 +299,7 @@ func (e *Extractor) planMembers(
 func memberDestination(
 	archive *resource.Resource, m unarchive.Member, req Extraction,
 ) (toolkit.ResourceDestination, error) {
-	folders := []string{strings.TrimSpace(req.Path)}
+	folders := []string{libscope.FilePath(req.Path)}
 	filename := strings.TrimSpace(req.Filename)
 	if filename == "" {
 		filename = m.Base
@@ -313,7 +314,7 @@ func memberDestination(
 		}
 	}
 	folder := path.Join(folders...)
-	if err := resource.ValidatePath(folder); err != nil {
+	if err := libscope.CheckFilePath(folder, resource.ValidatePath); err != nil {
 		return toolkit.ResourceDestination{}, fmt.Errorf("member %q would be filed under %q: %w; extract to a "+
 			"shallower path, or select members less deeply nested: %w", m.Name, folder, err, ErrExtractRefused)
 	}

@@ -121,24 +121,30 @@ export function usePersonScope(email: string, admin: boolean) {
 
 const NAMED = 1000;
 
+type At = { library: string; path: string };
+
+/** The names of the files in a folder, each with the folders between. Null when there are too many to read. */
+async function namesIn({ library, path }: At, direct: boolean): Promise<string[] | null> {
+  const names: string[] = [];
+  for (let page = 1; ; page++) {
+    const { items, total } = await apiFetch<{ items: FileRow[]; total: number }>(`/resources/list?${new URLSearchParams({ library, path, page: String(page), per_page: String(PAGE), ...(direct && { direct: "true" }) })}`);
+    if (total > NAMED) return null;
+    names.push(...items.map((f) => (f.path && f.path !== path ? `${f.path.slice(path ? path.length + 1 : 0)}/${f.filename}` : f.filename)));
+    if (items.length === 0 || names.length >= total) return names;
+  }
+}
+
 /**
  * The names of the files in a folder and further down, to tell which of those
- * that are to be uploaded are there. In a folder with more than these the
- * server still makes a new version of one that is.
+ * that are to be uploaded are there. With too many further down, it is those
+ * in the folder itself. With too many there as well, the server still makes a
+ * new version of one that is.
  */
-export function useNamesIn({ library, path }: { library: string; path: string } | { library: ""; path: "" }) {
+export function useNamesIn(at: At) {
   return useQuery({
-    queryKey: [...FILES, "names", library, path],
-    enabled: library !== "",
+    queryKey: [...FILES, "names", at.library, at.path],
+    enabled: at.library !== "",
     staleTime: 0,
-    queryFn: async () => {
-      const names: string[] = [];
-      for (let page = 1; ; page++) {
-        const { items, total } = await apiFetch<{ items: FileRow[]; total: number }>(`/resources/list?${new URLSearchParams({ library, path, page: String(page), per_page: String(PAGE) })}`);
-        if (total > NAMED) return [];
-        names.push(...items.map((f) => (f.path && f.path !== path ? `${f.path.slice(path ? path.length + 1 : 0)}/${f.filename}` : f.filename)));
-        if (items.length === 0 || names.length >= total) return names;
-      }
-    },
+    queryFn: async () => (await namesIn(at, false)) ?? (await namesIn(at, true)) ?? [],
   });
 }

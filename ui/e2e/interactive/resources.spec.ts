@@ -49,7 +49,7 @@ test("files are uploaded into the folder that is open", async ({ page }) => {
   await (await chooser).setFiles([{ name: "opening-hours.csv", mimeType: "text/csv", buffer: Buffer.from("store,from,to\nHarbor Street,8,20\n") }]);
   await expect(sheet.getByText("opening-hours.csv").first()).toBeVisible();
   await sheet.getByRole("button", { name: /^Upload/ }).click();
-  await sheet.getByRole("button", { name: "Show files" }).click();
+  await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("link", { name: /opening.hours/i }).first()).toBeVisible();
 });
 

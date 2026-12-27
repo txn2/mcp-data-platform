@@ -1,12 +1,12 @@
 # Projects
 
-A project is where a team keeps one piece of work: a brief, its own knowledge pages, its own Resources folder, a team with roles, and links to the sites, applications, automations, assets, collections, knowledge pages, resource folders, connections, prompts, webhook sources and catalog tables made for it (#2892, #2905, #2996). People work with projects in the portal's **Projects** section. Agents use the `manage_project` tool. Both go through one service, so the two surfaces follow the same rules.
+A project is where a team keeps one piece of work: a page about it, its own knowledge pages, its own Resources folder, a team with roles, and links to the sites, applications, automations, assets, collections, knowledge pages, resource folders, connections, prompts, webhook sources and catalog tables made for it (#2892, #2905, #2996). People work with projects in the portal's **Projects** section. Agents use the `manage_project` tool. Both go through one service, so the two surfaces follow the same rules.
 
 Projects need a database and nothing else. No configuration turns them on.
 
 ## The record
 
-A project has a name, a description, a status (`active` or `archived`), and optionally a parent. It also holds the [attributes](attributes.md) an administrator defined for the deployment. When a project is created, the person who creates it becomes its first Lead, and a **Brief** knowledge page is made with three headings (Goal, Where we are, Decisions).
+A project has a name, a description, a status (`active` or `archived`), and optionally a parent. It also holds the [attributes](attributes.md) an administrator defined for the deployment. When a project is created, the person who creates it becomes its first Lead, and its first knowledge page is made, titled **About** and the project's name, such as "About Harbor Street", with headings to fill in: Goal, Who it is for, Where we are and Decisions (#3590). The title follows when the project is renamed, until a person gives the page a title of their own. `manage_project` and the API call this page `brief`.
 
 Projects can sit inside other projects, at most three levels deep. A move that would put a project inside itself is refused. A project that still has sub-projects cannot be deleted. Projects can also be marked as related to each other, with an optional text for each side that says how it relates to the other, such as Needs and Is needed by, of up to 100 characters. A project's name has at most 120 characters.
 
@@ -46,9 +46,9 @@ Linking does not copy anything and does not grant access. A Member can link an i
 
 In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. It opens with the items you used last. Each kind is shown as soon as it answers, and a kind that is slow or could not be loaded is named below the list. No identifier is typed or shown.
 
-The Overview shows how the work goes (what is late, blocked and lately closed), the brief, and **What belongs to it**: one list of everything linked to the project, under a heading for each kind (#3317). A box finds an item by name, **Kind** shows one kind, and **Include sub-projects** adds what is linked to them. Beside it are the sub-projects, what the work uses, and the secrets.
+The Overview shows how the work goes (what is late, blocked and lately closed), **About this project**, and **What belongs to it**: one list of everything linked to the project, under a heading for each kind (#3317). A box finds an item by name, **Kind** shows one kind, and **Include sub-projects** adds what is linked to them. Beside it are the sub-projects, what the work uses, and the secrets.
 
-A link in the brief, or in a page opened from it, to a knowledge page, an asset or a resource opens inside the project, with its header and tabs still there. **Back** returns to the page before, and what was opened stands in order above it. A file or an asset opened this way can take the whole screen: choose **Full screen** in its **More** menu. Each page opened is one browser history entry, so the browser's Back does the same. A link to any other portal page opens that page, and its Back returns to the project; a link to another site opens in a new tab.
+A link in **About this project**, or in a page opened from it, to a knowledge page, an asset or a resource opens inside the project, with its header and tabs still there. **Back** returns to the page before, and what was opened stands in order above it. A file or an asset opened this way can take the whole screen: choose **Full screen** in its **More** menu. Each page opened is one browser history entry, so the browser's Back does the same. A link to any other portal page opens that page, and its Back returns to the project; a link to another site opens in a new tab.
 
 Taking linked work out of a project asks first, naming the item; for a site it also says what access the team loses. Adding, taking out, and a change of the team can be undone.
 
@@ -93,7 +93,7 @@ No value is read to answer this, so none can be returned. Being related to a pro
 
 ### Sub-projects
 
-A parent project's Overview lists its sub-projects beside the brief (#2987), each with its Leads, when it last changed and how much of its work is late; archived ones are shown on request. A Member or Lead adds a sub-project there. The page's breadcrumb walks every ancestor; an ancestor the reader is not on reads as a project they cannot open, without its name.
+A parent project's Overview lists its sub-projects beside **About this project** (#2987), each with its Leads, when it last changed and how much of its work is late; archived ones are shown on request. A Member or Lead adds a sub-project there. The page's breadcrumb walks every ancestor; an ancestor the reader is not on reads as a project they cannot open, without its name.
 
 **Include sub-projects** on the Overview lists the work linked to the project and to every sub-project, each item with the nearest project that links it. `manage_project command=items include_sub_projects=true` and `GET .../items?include_sub_projects=true` answer the same list.
 
@@ -111,15 +111,15 @@ A project's knowledge pages are ordinary knowledge pages that also carry the pro
 
 The **Knowledge** tab lists the pages beside the one being read (#3048):
 
-- The brief is first, and the project's other pages follow, each under the page it was placed in. A page with pages under it has a chevron that folds them away.
+- The page about the project is first, and the project's other pages follow, each under the page it was placed in. A page with pages under it has a chevron that folds them away.
 - **From Knowledge** are the knowledge pages linked to the project that are not its own. Only those the reader can open are listed. A Lead sorts them **A to Z** for everyone, or moves and pins one from its menu, and takes one out of the project; whoever added one can take it out again for ten minutes. Each says which pages of Knowledge it stands under, or which other project keeps it. The order is the same for every member of the team (#3145).
 - Titles wrap onto as many lines as they need, so pages whose titles share a beginning read apart.
 - **Search pages** looks in the titles and the text of both.
 - On a phone the list folds into one button that names the page being read.
 
-A link in a page to a knowledge page, an asset or a resource opens where the page was, with the project's header, tabs and page list still there. It works as it does in the brief on the Overview. Reloading, or sending someone the address, shows the same page. A Member or Lead can **Edit** one of the project's own pages wherever they reached it, and saving returns to it.
+A link in a page to a knowledge page, an asset or a resource opens where the page was, with the project's header, tabs and page list still there. It works as it does in **About this project** on the Overview. Reloading, or sending someone the address, shows the same page. A Member or Lead can **Edit** one of the project's own pages wherever they reached it, and saving returns to it.
 
-A reference in a page reads as the item's name, on the Knowledge tab, in the Overview's brief and in a page opened from either. One the reader cannot open keeps the words its author gave the link, or reads **an item without access**, and never shows a name or an id. Opening its address says **You cannot open this page, or it no longer exists.**
+A reference in a page reads as the item's name, on the Knowledge tab, in the Overview's **About this project** and in a page opened from either. One the reader cannot open keeps the words its author gave the link, or reads **an item without access**, and never shows a name or an id. Opening its address says **You cannot open this page, or it no longer exists.**
 
 Each project has a Resources folder of scope `project` (#2989). It is in Resources like any library: **Resources › Projects** lists a folder for each project the reader is on, where folders, preview, upload, move, rename and delete work as in any library, Leads and Members writing and Viewers reading. The project's **Resources** tab is the same Resources browser, opened at that folder. Below it, **Linked files** lists the files and folders linked to the project from other libraries; **Link a file or folder** adds more. **Webhook files** lists the project's webhook sources, and says of each what it keeps, how often, how many files there are and when the last one came. In Resources, **Add to project...** on a file's menu or the selection bar links files to projects without copying them, and a file's details list its projects.
 
@@ -210,7 +210,7 @@ A change of state, assignee, owner, due date, epic, title or description is reco
 
 Viewers read the board, the items and their discussion and reply in it; Members and Leads change work. Only a person who can open the project is assigned an item or owns an epic, judged as that person, and the refusal is the same for an address with no account. A title, text or reason holding a credential is refused. An item assigned to someone since taken off the team stays on the board, marked, and the project's standing lists it for its Leads.
 
-**My work** (#3261) lists the open work assigned to the reader across every project they open, by day, by project or by state; its state and day are changed in place. The navigation shows the count of what is late or due today. **Standing** says how a project or one epic stands in one answer: the totals, what is late, blocked and lately closed, each epic with its progress, and the work due after its epic.
+**My work** (#3261) lists the open work assigned to the reader across every project they open, by day, by project or by state; its state and day are changed in place. It is a tab of the Inbox (#3639), which shows the count of what is late or due today and adds it to the Inbox's number in the bar. **Standing** says how a project or one epic stands in one answer: the totals, what is late, blocked and lately closed, each epic with its progress, and the work due after its epic.
 
 **Search.** `search` with `sources: ["work"]` finds epics and work items of the projects the caller is on by title, text, reference and what was said in their discussion, each hit showing its state, assignee and project. A search that does not name the source leaves work out. Archived work items are left out unless `archived` is true, and then each says `archived: true` (#3575).
 
@@ -223,7 +223,7 @@ Every list, count and search is limited in its query to the projects the reader 
 | Command | Does |
 |---------|------|
 | `list` | The projects you are on the team of (`query`, `status`: `active`, `archived` or `any` for both; `update` takes only `active` or `archived`, #3144), narrowed by `attributes` such as `{"client-project.billing-code": "ACME-2041"}` |
-| `get` | One project with its role, attributes, team, sub-projects, related projects, brief, linked work, `uses` and `secrets` (`named`, the stored secrets the caller may see by name with why each is there, and `hidden`, how many more), and `resources_folder`, the `scope` and `scope_id` its files go in and how many `files` are there |
+| `get` | One project with its role, attributes, team, sub-projects, related projects, `brief` (its first page), linked work, `uses` and `secrets` (`named`, the stored secrets the caller may see by name with why each is there, and `hidden`, how many more), and `resources_folder`, the `scope` and `scope_id` its files go in and how many `files` are there |
 | `create` | `name`, `description`, `parent`, `attributes` |
 | `update` | `name`, `description`, `status`, `parent` (empty moves it to the top), `attributes`, `add_group`, `remove_group` with `clear_values` |
 | `delete` | Deletes a project with no sub-projects |
@@ -232,7 +232,7 @@ Every list, count and search is limited in its query to the projects the reader 
 | `link`, `unlink` | `kind` and `item`, or `items`, a list of `{kind, item}` (at most 200) applied in one call that answers `applied` and `skipped`, each skipped item with its reason (#3002); kinds include `webhook_source` and `secret` (administrators only) and `dataset`. An automation may be named by its id, its `mcp:script:` reference or its exact name (a name two owners share is refused naming them); a resource folder by `<scope>/<scope id>/<path>`, or by its plain path with `scope` and `scope_id` |
 | `relate`, `unrelate` | `other`, with an optional `label`, and `label_other`, the text on the other project's side |
 | `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`). For `add_page`, `page` is the page to place the new one under, which has to be one of the project's own (#3048) |
-| `update_page` | Writes the next version of one of the project's pages, the brief when `page` is omitted (#3128): the whole `body`, or `edits` anchored in the current text in the grammar `manage_asset` `patch` takes (every edit resolves or nothing is written), with an optional `base_version` from `read_page` that refuses a page saved since. Whoever may add a page may edit one (Members and Leads); the answer is the page with its new version, and the portal's Knowledge tab shows the version and who wrote it |
+| `update_page` | Writes the next version of one of the project's pages, the first page when `page` is omitted (#3128): the whole `body`, or `edits` anchored in the current text in the grammar `manage_asset` `patch` takes (every edit resolves or nothing is written), with an optional `base_version` from `read_page` that refuses a page saved since. Whoever may add a page may edit one (Members and Leads); the answer is the page with its new version, and the portal's Knowledge tab shows the version and who wrote it |
 | `attributes` | The attribute groups an administrator defined, with their attributes and options |
 | `projects_of` | The projects that link one `kind` and `item` |
 | `timeline` | What happened in the project, newest first, a page at a time: `from` and `to` (days in UTC, or times), `kinds` and `actions` (a list, or the list as a string of JSON), `actor` (a person's email, which also finds what an agent did for them), `include_sub_projects`, `limit` (50, at most 200) and `cursor` (#3159) |
@@ -274,7 +274,7 @@ Every list, count and search is limited in its query to the projects the reader 
 | `GET /api/v1/portal/projects/{id}/standing` | How the project, or one `epic`, stands (#3261) |
 | `PUT /api/v1/portal/projects/{id}/work-key` | The project's work key; Lead |
 | `GET /api/v1/portal/work/{ref}` | A reference from the address bar or a discussion, in any project the reader opens; 409 lists the matches when two share it |
-| `GET /api/v1/portal/my-work`, `GET /api/v1/portal/my-work/count` | My work, and the navigation's count (`open`, `late`, `due`) |
+| `GET /api/v1/portal/my-work`, `GET /api/v1/portal/my-work/count` | My work, and the count the Inbox shows (`open`, `late`, `due`) |
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item. A linked knowledge page is unlinked by a Lead, a webhook source by an administrator |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate a project (`other`, `label`, `label_other`) or change the texts, or unrelate it |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages. A `POST` with `parent_page_id` places the page under another of the project's own; any other id is refused (#3048) |

@@ -2,7 +2,7 @@
 // fields a deployment's administrators define, a parent and related
 // projects, links to every kind of item the work produces, and a home of its
 // own (a Resources folder in the project scope and knowledge pages the
-// project owns, the first of them its brief).
+// project owns, the first of them says what it is about).
 //
 // A project is seen by its team, the teams of its ancestors and
 // administrators; to anyone else it does not exist. A member of a project is

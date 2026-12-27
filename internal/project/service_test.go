@@ -56,7 +56,7 @@ func TestProjects_TeamAndInheritance(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, RoleLead, v.Role)
 	require.NotNil(t, v.Brief)
-	assert.Equal(t, "Brief", v.Brief.Title)
+	assert.Equal(t, "About Acme website", v.Brief.Title)
 	assert.Equal(t, "Acme", v.Parent.Name)
 
 	_, err = svc.Get(ctx, sam, web.ID)
@@ -244,7 +244,7 @@ func TestProjects_Knowledge(t *testing.T) {
 	pages, err := svc.Knowledge(ctx, priya, p.ID)
 	require.NoError(t, err)
 	require.Len(t, pages, 3)
-	assert.Equal(t, "Brief", pages[0].Title, "the brief first")
+	assert.Equal(t, "About P", pages[0].Title, "the page about the project first")
 	brief, err := svc.ReadPage(ctx, priya, p.ID, "")
 	require.NoError(t, err)
 	assert.Contains(t, brief.Body, "**Goal.**")

@@ -328,11 +328,12 @@ func skipReason(status, reason string) string {
 
 // fireTaken reports whether a run already exists for a schedule's fire time.
 // It is the question that separates "another replica won the race" from "the
-// previous run is still open", which the insert alone cannot answer.
+// previous run is still open", which the insert alone cannot answer. It asks for
+// what the unique index of the fires holds, and is answered from it (#3643).
 func (s *Store) fireTaken(ctx context.Context, scheduleID string, fire time.Time) (bool, error) {
 	var exists bool
 	err := s.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM script_runs WHERE schedule_id = $1 AND fire_time = $2)`,
+		SELECT EXISTS (SELECT 1 FROM script_runs WHERE schedule_id = $1 AND fire_time = $2 AND continues_run_id IS NULL)`,
 		scheduleID, fire).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("checking a materialized fire: %w", err)

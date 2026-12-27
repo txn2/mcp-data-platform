@@ -2,6 +2,7 @@ package sitetool
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -433,7 +434,7 @@ func contentFolders(st *site.Site, env string) []string {
 // link when the deployment hands them out.
 func (e *Exports) finish(ctx context.Context, out *Exported) {
 	links, served := e.bound()
-	out.Message = fmt.Sprintf("Release %d is filed as %s in %s.", out.Release, out.Resource.Filename, out.Resource.Path)
+	out.Message = fmt.Sprintf("Release %d is filed as %s in %s.", out.Release, out.Resource.Filename, cmp.Or(out.Resource.Path, "the top level of the library"))
 	out.Resource.Message = ExportedMessage(out.Resource)
 	if served != nil {
 		n, err := served.CountMounting(ctx, out.Resource.ResourceID, 1)

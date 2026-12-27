@@ -142,7 +142,7 @@ export function FindBar({ find, count, title, what }: { find: FindState; count: 
   };
   const said = count ? `${sayCount(find.at + 1)} of ${sayCount(count)}` : "Not found";
   return (
-    <div role="search" className="sticky top-0 z-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-card py-1">
+    <div role="search" className="sticky pinned-top z-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-card py-1">
       <div className="relative min-w-0 flex-[1_1_100%] md:max-w-80 md:flex-[1_1_11rem]">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <input autoFocus type="search" className={cn(boxClass, "pl-8 [&::-webkit-search-cancel-button]:hidden")} placeholder={`Search ${what}`} aria-label={`Search ${what} in ${title}`} value={find.words} onChange={(e) => find.look(e.target.value)} onKeyDown={key} />

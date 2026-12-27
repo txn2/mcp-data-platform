@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -61,13 +62,11 @@ const DefaultListLimit = 100
 func (w *Writer) List(
 	ctx context.Context, q toolkit.ResourceQuery, claims resource.Claims,
 ) (found []resource.Resource, total int, err error) {
-	// Empty is the whole library here, unlike an address, where a file has to
-	// be filed in a folder.
-	path := strings.TrimSpace(q.Path)
-	if path != "" {
-		if err := validateFolderPath(path); err != nil {
-			return nil, 0, err
-		}
+	// Empty is the whole library here, unlike an address, where it is the top
+	// level.
+	path := libscope.FilePath(q.Path)
+	if err := validateFolderPath(path); err != nil {
+		return nil, 0, err
 	}
 	scopes, all := resource.ListScopes(claims, strings.TrimSpace(q.Scope), strings.TrimSpace(q.ScopeID))
 	limit := q.Limit
@@ -107,7 +106,7 @@ func (w *Writer) resolveAddress(addr toolkit.ResourceAddress, claims resource.Cl
 	if err := resource.ValidateScope(scope, scopeID); err != nil {
 		return landing{}, fmt.Errorf("the library is not one this platform has: %w", err)
 	}
-	path := strings.TrimSpace(addr.Path)
+	path := libscope.FilePath(addr.Path)
 	if err := validateFolderPath(path); err != nil {
 		return landing{}, err
 	}
@@ -121,13 +120,13 @@ func (w *Writer) resolveAddress(addr toolkit.ResourceAddress, claims resource.Cl
 	}, nil
 }
 
-// validateFolderPath checks a folder path and says what a path is when it is
+// validateFolderPath checks the folder path of a file and says what a path is when it is
 // not one. One copy, so a lookup and a listing refuse the same path in the same
 // words.
 func validateFolderPath(path string) error {
-	if err := resource.ValidatePath(path); err != nil {
+	if err := libscope.CheckFilePath(path, resource.ValidatePath); err != nil {
 		return fmt.Errorf("%w. A path is the folder chain the file is filed under inside the "+
-			"library, for example \"datasets\" or \"datasets/media-manager/shows\"", err)
+			"library, for example \"datasets\" or \"datasets/media-manager/shows\"; leave it out for the top level", err)
 	}
 	return nil
 }

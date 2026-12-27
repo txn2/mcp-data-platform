@@ -13,9 +13,13 @@ import (
 
 // scope is what the source says about the names visible at one point, one
 // entry per name: the innermost frame that binds a name answers for it. A step
-// keeps a copy of the scope it was written in, so rendering it later sees the
-// names as they were at the call.
+// keeps a copy of the scope it was written in (keep), so rendering it later sees
+// the names as they were at the call.
 type scope struct {
+	// frame and top are where names are looked up, in a scope that is read at
+	// once. vars, global and gdicts are the copy of one that is kept.
+	frame, top *frame
+
 	vars   map[string]binding
 	global map[string]syntax.Expr
 	gdicts map[string]*syntax.DictExpr
@@ -45,15 +49,17 @@ type binding struct {
 	arg syntax.Expr
 }
 
-// scopeOf copies the scope visible from f: its own names, then its lexical
-// parents', then the module's expressions for names bound at module scope.
+// scopeOf is the scope visible from f as it is now: its own names, then its
+// lexical parents', then the module's expressions for names bound at module
+// scope. It reads the frames when a name is asked for, so it is for what is
+// read before the walk goes on; keep copies it for what is read later.
 func (a *analyzer) scopeOf(f *frame) *scope {
 	fn := ""
 	if f != nil {
 		fn = f.fn
 	}
 	sc := &scope{
-		vars: map[string]binding{}, global: map[string]syntax.Expr{}, gdicts: map[string]*syntax.DictExpr{}, loaded: a.loaded,
+		frame: f, top: a.top, loaded: a.loaded,
 		resolve: func(name string) *syntax.DefStmt {
 			_, d := a.resolve(fn, name)
 			return d
@@ -62,50 +68,86 @@ func (a *analyzer) scopeOf(f *frame) *scope {
 	if d := a.funcs[fn]; d != nil {
 		sc.body = d.Body
 	}
-	for fr := f; fr != nil && fr != a.top; fr = fr.lexical {
-		for name, b := range fr.bindings() {
-			if _, ok := sc.vars[name]; !ok {
-				sc.vars[name] = b
-			}
-		}
+	return sc
+}
+
+// keep is sc with every name as it is now, whatever the walk assigns after.
+func (sc *scope) keep() *scope {
+	sc.vars = map[string]binding{}
+	for fr := sc.frame; fr != nil && fr != sc.top; fr = fr.lexical {
+		fr.addTo(sc.vars)
 	}
-	if a.top != nil {
-		maps.Copy(sc.global, a.top.exprs)
-		maps.Copy(sc.gdicts, a.top.dicts)
+	if sc.top != nil {
+		sc.global, sc.gdicts = maps.Clone(sc.top.exprs), maps.Clone(sc.top.dicts)
 	}
 	return sc
 }
 
-// bindings is everything the frame knows, by name.
-func (f *frame) bindings() map[string]binding {
-	out := map[string]binding{}
-	entry := func(name string) binding { return out[name] }
-	for name, x := range f.exprs {
-		b := entry(name)
-		b.expr = x
-		out[name] = b
+// at is what the innermost frame that binds name knows about it.
+func (sc *scope) at(name string) (binding, bool) {
+	if sc.vars != nil {
+		b, ok := sc.vars[name]
+		return b, ok
 	}
-	for name, v := range f.shown {
-		b := entry(name)
-		b.shown, b.hasShown = v, true
-		out[name] = b
+	for fr := sc.frame; fr != nil && fr != sc.top; fr = fr.lexical {
+		if b, ok := fr.binding(name); ok {
+			return b, true
+		}
 	}
-	for name, v := range f.known {
-		b := entry(name)
-		b.known, b.isKnown = v, true
-		out[name] = b
+	return binding{}, false
+}
+
+// moduleExpr and moduleDict are what a name bound at module scope was assigned.
+func (sc *scope) moduleExpr(name string) syntax.Expr {
+	if sc.vars == nil && sc.top != nil {
+		return sc.top.exprs[name]
 	}
-	for name, d := range f.dicts {
-		b := entry(name)
-		b.dict = d
-		out[name] = b
+	return sc.global[name]
+}
+
+func (sc *scope) moduleDict(name string) *syntax.DictExpr {
+	if sc.vars == nil && sc.top != nil {
+		return sc.top.dicts[name]
 	}
-	for name, x := range f.args {
-		b := entry(name)
-		b.arg = x
-		out[name] = b
+	return sc.gdicts[name]
+}
+
+// binding is everything the frame knows about one name, false for one it does
+// not bind.
+func (f *frame) binding(name string) (binding, bool) {
+	var b binding
+	var isExpr, isDict, isArg bool
+	b.expr, isExpr = f.exprs[name]
+	b.shown, b.hasShown = f.shown[name]
+	b.known, b.isKnown = f.known[name]
+	b.dict, isDict = f.dicts[name]
+	b.arg, isArg = f.args[name]
+	return b, isExpr || b.hasShown || b.isKnown || isDict || isArg
+}
+
+// addTo adds what the frame knows about each name it binds to vars, except the
+// names that are there.
+func (f *frame) addTo(vars map[string]binding) {
+	add := func(name string) {
+		if _, ok := vars[name]; !ok {
+			vars[name], _ = f.binding(name)
+		}
 	}
-	return out
+	for name := range f.exprs {
+		add(name)
+	}
+	for name := range f.shown {
+		add(name)
+	}
+	for name := range f.known {
+		add(name)
+	}
+	for name := range f.dicts {
+		add(name)
+	}
+	for name := range f.args {
+		add(name)
+	}
 }
 
 // renderer renders expressions against a scope.
@@ -123,13 +165,13 @@ func (a *analyzer) name(r *scriptconst.Renderer, sc *scope, id *syntax.Ident) (s
 		if v, ok := a.consts.Value(id); ok {
 			return v, true
 		}
-		if x, ok := sc.global[id.Name]; ok && x != nil {
+		if x := sc.moduleExpr(id.Name); x != nil {
 			v, _ := r.Nested(x)
 			return v, false
 		}
 		return "{" + id.Name + "}", false
 	}
-	b := sc.vars[id.Name]
+	b, _ := sc.at(id.Name)
 	switch {
 	case b.isKnown:
 		return b.known, true
@@ -165,9 +207,10 @@ func (sc *scope) dict(e syntax.Expr) *syntax.DictExpr {
 		return sc.dict(e.X)
 	case *syntax.Ident:
 		if scriptconst.IsModuleName(e) {
-			return sc.gdicts[e.Name]
+			return sc.moduleDict(e.Name)
 		}
-		return sc.vars[e.Name].dict
+		b, _ := sc.at(e.Name)
+		return b.dict
 	}
 	return nil
 }
@@ -178,16 +221,17 @@ func (sc *scope) dict(e syntax.Expr) *syntax.DictExpr {
 // lookup is followed (stmtlookup).
 func (sc *scope) Bound(id *syntax.Ident) syntax.Expr {
 	if scriptconst.IsModuleName(id) {
-		return sc.global[id.Name]
+		return sc.moduleExpr(id.Name)
 	}
 	if grown := sc.grownList(id); grown != nil {
 		return grown
 	}
-	if b := sc.vars[id.Name]; b.expr != nil {
+	b, _ := sc.at(id.Name)
+	if b.expr != nil {
 		return b.expr
 	}
-	if arg := sc.vars[id.Name].arg; arg != nil {
-		return arg
+	if b.arg != nil {
+		return b.arg
 	}
 	return sc.loaded[id.Name].Expr()
 }
@@ -212,7 +256,8 @@ func (sc *scope) grownList(id *syntax.Ident) syntax.Expr {
 	for _, p := range parts {
 		if marker, ok := p.(*syntax.Ident); ok && marker.Name == id.Name && marker.Binding == nil {
 			// What the name held before the function grew it: its argument.
-			if p = sc.vars[id.Name].arg; p == nil {
+			b, _ := sc.at(id.Name)
+			if p = b.arg; p == nil {
 				p = stmtlookup.Opaque(id.Name)
 			}
 		}
@@ -246,7 +291,7 @@ func (sc *scope) localFunc(name string) *syntax.DefStmt {
 // Known is the constant string id holds in this scope, when it holds one
 // (#2623): what a lookup's candidates resolve through.
 func (sc *scope) Known(id *syntax.Ident) (string, bool) {
-	b, ok := sc.vars[id.Name]
+	b, ok := sc.at(id.Name)
 	return b.known, ok && b.isKnown
 }
 

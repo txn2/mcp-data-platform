@@ -260,9 +260,13 @@ func TestBuildScopeWhere_DirectPath(t *testing.T) {
 		t.Errorf("args = %v, want [scope brand print]", args)
 	}
 
-	// Direct with no path is the whole library, as before.
-	where, _ = buildScopeWhere(Filter{Scopes: []ScopeFilter{{Scope: ScopeGlobal}}, Direct: true})
-	if strings.Contains(where, "path") {
-		t.Errorf("direct without a path narrowed the listing: %s", where)
+	// Direct with no path is the top level of the library (#3636).
+	where, args = buildScopeWhere(Filter{Scopes: []ScopeFilter{{Scope: ScopeGlobal}}, Direct: true, Tag: "print"})
+	if !strings.Contains(where, "AND path = $2 AND $3 = ANY(tags)") || len(args) != 3 || args[1] != "" {
+		t.Errorf("direct without a path does not read the top level: %s %v", where, args)
+	}
+	// Without either it is every file of the library.
+	if where, _ = buildScopeWhere(Filter{Scopes: []ScopeFilter{{Scope: ScopeGlobal}}}); strings.Contains(where, "path") {
+		t.Errorf("a listing without a path is narrowed: %s", where)
 	}
 }

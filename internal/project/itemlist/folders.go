@@ -27,7 +27,7 @@ const foldersShown = 50
 const folderQuery = `
 	SELECT scope || '/' || CASE WHEN scope = 'global' THEN '' ELSE scope_id || '/' END || path AS id, COUNT(*) OVER ()
 	  FROM resource_folders
-	 WHERE ($1 OR (scope, COALESCE(scope_id, '')) IN (SELECT * FROM unnest($2::text[], $3::text[])))
+	 WHERE path <> '' AND ($1 OR (scope, COALESCE(scope_id, '')) IN (SELECT * FROM unnest($2::text[], $3::text[])))
 	   AND lower(path) LIKE ALL (ARRAY(SELECT '%' || regexp_replace(lower(word), '([\\%_])', '\\\1', 'g') || '%' FROM unnest($4::text[]) word))
 	 ORDER BY length(path), path, id LIMIT $5`
 

@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -149,6 +150,7 @@ func New(d Deps) *Writer {
 func (w *Writer) Create(
 	ctx context.Context, in resource.NewResource, claims resource.Claims,
 ) (*resource.Resource, error) {
+	in.Path = libscope.FilePath(in.Path)
 	if !claims.CanWriteFolder(in.Scope, in.ScopeID, in.Path) {
 		return nil, fmt.Errorf("you cannot write to %s: %w", FolderPhrase(claims, in.Scope, in.ScopeID, in.Path), ErrRefused)
 	}

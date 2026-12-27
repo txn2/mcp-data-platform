@@ -227,6 +227,16 @@ describe("redirectFor", () => {
     expect(redirectFor("/admin/scripts#runs")).toBe("/admin/automations#runs");
   });
 
+  // My work is a tab of the Inbox (#3639).
+  it.each([
+    ["/my-work", "/feedback#work"],
+    ["/my-work/", "/feedback#work"],
+    ["/my-work?q=figures&late=1&project=prj_web&group=state", "/feedback?q=figures&late=1&project=prj_web&group=state#work"],
+  ])("sends %s to the tab with the same filters", (from, to) => {
+    expect(redirectFor(from)).toBe(to);
+    expect(redirectFor(to)).toBeNull();
+  });
+
   // The email about insights that wait leads to #review (#803).
   it.each([
     ["/knowledge#review", "/knowledge/insights?of=review"],

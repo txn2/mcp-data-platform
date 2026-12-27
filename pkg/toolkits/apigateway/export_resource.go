@@ -110,9 +110,9 @@ func unchangedResource(in exportInput, resp *http.Response) *exportOutput {
 		ResourceUnchanged: true,
 		Advice:            upstreamretry.Advise(method, resp.StatusCode, resp.Header, time.Now()),
 		Message: fmt.Sprintf("The upstream answered %d %s to %s %s, and a managed-resource destination lands only "+
-			"a successful response: %s/%s is unchanged. Call api_invoke_endpoint to read what the upstream said "+
+			"a successful response: %s is unchanged. Call api_invoke_endpoint to read what the upstream said "+
 			"about the failure, or export to a portal asset if you want the failed response kept as a file.",
-			resp.StatusCode, http.StatusText(resp.StatusCode), method, in.withheld.Path(in.Path), dest.Path, dest.Filename),
+			resp.StatusCode, http.StatusText(resp.StatusCode), method, in.withheld.Path(in.Path), strings.TrimPrefix(dest.Path+"/"+dest.Filename, "/")),
 	}
 }
 

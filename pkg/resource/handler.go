@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
@@ -301,7 +302,7 @@ type createInput struct {
 func validateCreateInput(fields url.Values) (*createInput, error) {
 	scope := Scope(fields.Get("scope"))
 	scopeID := fields.Get("scope_id")
-	path := fields.Get("path")
+	path := libscope.FilePath(fields.Get("path"))
 	displayName := fields.Get("display_name")
 	description := fields.Get("description")
 	tags := fields["tags"]
@@ -309,7 +310,7 @@ func validateCreateInput(fields url.Values) (*createInput, error) {
 	if err := ValidateScope(scope, scopeID); err != nil {
 		return nil, err
 	}
-	if err := ValidatePath(path); err != nil {
+	if err := libscope.CheckFilePath(path, ValidatePath); err != nil {
 		return nil, err
 	}
 	if err := ValidateDisplayName(displayName); err != nil {
@@ -734,7 +735,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 // @Param        scope    query  string  false  "Filter by scope"  Enums(global, persona, user, project)
 // @Param        scope_id query  string  false  "Filter by scope ID (persona name or user sub)"
 // @Param        path     query  string  false  "Filter by folder path; returns that folder and everything beneath it"
-// @Param        direct   query  bool    false  "With path, only the resources filed directly at it, none beneath it"
+// @Param        direct   query  bool    false  "Only the resources filed directly at path, none beneath it; without path, only those at the top level of the library"
 // @Param        tag      query  string  false  "Filter by tag"
 // @Param        q        query  string  false  "Search display_name, description, path, filename and tags"
 // @Param        sort     query  string  false  "Ordering (default updated)"  Enums(updated, updated_asc, last_read, name, name_desc, size, size_desc)
@@ -1013,7 +1014,7 @@ func validateUpdate(u Update) error {
 		}
 	}
 	if u.Path != nil {
-		if err := ValidatePath(*u.Path); err != nil {
+		if err := libscope.CheckFilePath(libscope.FilePath(*u.Path), ValidatePath); err != nil {
 			return err
 		}
 	}
@@ -1144,7 +1145,7 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	// The operator's rules are matched against where the file now is.
 	moved := *res
 	if u.Path != nil {
-		moved.Path = *u.Path
+		moved.Path = libscope.FilePath(*u.Path)
 	}
 	if u.Scope != nil {
 		moved.Scope = *u.Scope
@@ -1208,7 +1209,7 @@ func (h *Handler) applyMove(w http.ResponseWriter, r *http.Request, claims *Clai
 		}
 	}
 	if u.Path != nil {
-		to.Path = *u.Path
+		to.Path = libscope.FilePath(*u.Path)
 	}
 	// Read before the move for the reason MoveResource snapshots its own: the
 	// resource this holds may be the row the store rewrites.

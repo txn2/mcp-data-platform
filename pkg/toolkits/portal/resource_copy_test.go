@@ -57,7 +57,6 @@ func TestCopyAndMoveResource(t *testing.T) {
 	long := strings.Repeat("x", 5000)
 	for _, bad := range []manageResourceInput{
 		{Action: "copy", Path: "photos"},
-		{Action: "copy", Reference: "mcp:resource:res1"},
 		{Action: "copy", Reference: "mcp:resource:res1", Path: "p", IfExists: "nope"},
 		{Action: "copy", Reference: "mcp:resource:res1", Path: "p", Tags: []string{"Not A Tag"}},
 		{Action: "copy", Reference: "mcp:resource:res1", Path: "p", DisplayName: long + "x"},

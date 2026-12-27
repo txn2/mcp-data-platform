@@ -70,8 +70,13 @@ test("what is late is one press away, in a project and in all of them", async ({
   await page.getByRole("button", { name: /^Overdue \d/ }).click();
   await expect(page.getByText("Send reminders in batches")).toBeVisible();
   await expect(page.getByText(PICK)).toBeHidden();
-  await page.goto("/portal/my-work");
+  // My work is a tab of the Inbox (#3639): its old address leads there, and Back to where the person was.
+  await page.goto("/portal/my-work?late=1");
+  await expect(page).toHaveURL(/\/feedback\?late=1#work$/);
+  await expect(page.getByRole("tab", { name: /^My work/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("region", { name: "Overdue" }).getByRole("link", { name: "Ask for the figures of November" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${WORK}`));
 });
 
 test("an old address of a page's editor still opens it", async ({ page }) => {

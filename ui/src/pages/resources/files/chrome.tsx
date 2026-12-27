@@ -46,8 +46,9 @@ export function emptyWords(where: Where, limit: number): { title: string; text: 
   if (library === "outside") return { title: "No files from external people yet", text: "Files uploaded by suppliers and partners appear here." };
   if (library === "colleagues") return { title: "No personal files yet", text: "Each person’s folder appears here after their first upload." };
   if (isPerson(library) && !path) return { title: "No files yet", text: `Files uploaded by ${name} appear here.` };
-  if (path) return { title: "This folder is empty", text: mayAdd ? `Drag files here or upload them. Up to ${formatBytes(limit)} each.` : "Files added to this folder appear here." };
-  return { title: "No files yet", text: mayAdd ? "Upload files, or create a folder first." : "Added files appear here." };
+  const add = `Drag files here or upload them. Up to ${formatBytes(limit)} each.`;
+  if (path) return { title: "This folder is empty", text: mayAdd ? add : "Files added to this folder appear here." };
+  return { title: "No files yet", text: mayAdd ? add : "Added files appear here." };
 }
 
 export type Window = "folder" | "link" | "links" | null;

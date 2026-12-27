@@ -51,7 +51,8 @@ type Place struct {
 	// Library is one of the places above, or persona:<name>, project:<id> or
 	// user:<address or id>.
 	Library string
-	// Path is a folder of it, and Direct leaves out what is in its subfolders.
+	// Path is a folder of it, empty for its top level, and Direct leaves out
+	// what is in the folders below.
 	Path   string
 	Direct bool
 }
@@ -184,7 +185,7 @@ const (
 // they open.
 func (c Caller) at(ctx context.Context, db *sql.DB, p Place, table string) (sq.Sqlizer, error) {
 	cond, err := c.library(ctx, db, p.Library, table)
-	if err != nil || p.Path == "" {
+	if err != nil || p.whole() {
 		return cond, err
 	}
 	path := sq.Or{sq.Expr(table+".path = ?", p.Path)}
@@ -192,6 +193,12 @@ func (c Caller) at(ctx context.Context, db *sql.DB, p Place, table string) (sq.S
 		path = append(path, sq.Expr("starts_with("+table+".path, ?)", p.Path+"/"))
 	}
 	return sq.And{cond, path, c.libraries(table)}, nil
+}
+
+// whole reports whether the place is all of its library. What is shared with
+// the caller has no folders they are told of, so it has no top level either.
+func (p Place) whole() bool {
+	return p.Path == "" && (!p.Direct || p.Library == SharedWith)
 }
 
 const isShared = "sh.resource_id IS NOT NULL"

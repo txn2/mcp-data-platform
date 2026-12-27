@@ -100,8 +100,16 @@ func (s *postgresStore) notifyIndex(ctx context.Context, policyChanged bool, tar
 			s.index.NotifyWrite(ctx, t.id)
 		}
 		if !indexed || policyChanged {
-			s.folderIndex.NotifyWrite(ctx, FolderKey(t.lib, t.path))
+			s.notifyFolder(ctx, t.lib, t.path)
 		}
+	}
+}
+
+// notifyFolder enqueues a folder's one search entry. The top level of a library
+// is no folder and has none.
+func (s *postgresStore) notifyFolder(ctx context.Context, lib ScopeFilter, path string) {
+	if path != "" {
+		s.folderIndex.NotifyWrite(ctx, FolderKey(lib, path))
 	}
 }
 
@@ -114,7 +122,11 @@ const maxMoveNotified = 500
 // is re-embedded on its new folder path; a file that is not indexed changed
 // the summary of the folder it left and of the one it joined, once for each.
 func (s *postgresStore) notifyMoved(ctx context.Context, moves []Move) {
-	folders, files := map[string]bool{}, 0
+	type folder struct {
+		lib  ScopeFilter
+		path string
+	}
+	folders, files := map[folder]bool{}, 0
 	for _, m := range moves {
 		if m.From.IndexPolicy == "" || indexpolicy.Policy(m.From.IndexPolicy).Indexed() {
 			files++
@@ -123,10 +135,10 @@ func (s *postgresStore) notifyMoved(ctx context.Context, moves []Move) {
 			}
 			continue
 		}
-		for _, key := range []string{FolderKey(m.From.Library, m.From.Path), FolderKey(ScopeFilter{Scope: m.Scope, ScopeID: m.ScopeID}, m.Path)} {
-			if !folders[key] {
-				folders[key] = true
-				s.folderIndex.NotifyWrite(ctx, key)
+		for _, f := range []folder{{m.From.Library, m.From.Path}, {ScopeFilter{Scope: m.Scope, ScopeID: m.ScopeID}, m.Path}} {
+			if !folders[f] {
+				folders[f] = true
+				s.notifyFolder(ctx, f.lib, f.path)
 			}
 		}
 	}

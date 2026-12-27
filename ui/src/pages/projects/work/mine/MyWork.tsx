@@ -3,7 +3,6 @@ import { SheetButtons } from "../../parts";
 import { ChevronDown, ChevronRight, CircleCheck, ListFilter, SquareCheck } from "lucide-react";
 
 import { useAllWork, type WorkItem } from "@/api/portal/hooks/work";
-import { PageHeader } from "@/components/patterns/PageHeader";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -52,8 +51,8 @@ function useMine(look: MineLook) {
   };
 }
 
-/** Everything the reader has to do, in all projects: what is late first (#3329). */
-export function MyWorkPage({ location, onNavigate }: { location: string; onNavigate: Navigate }) {
+/** Everything the reader has to do, in all projects: what is late first (#3329). A tab of the Inbox (#3639). */
+export function MyWork({ location, onNavigate }: { location: string; onNavigate: Navigate }) {
   const look = readMine(location);
   const onLook = (next: Partial<MineLook>) => onNavigate(mineAddress({ ...look, ...next }), { replace: true });
   const { open, closed, desk, items, mayWrite, isShelved, shown, lately, loaded } = useMine(look);
@@ -62,13 +61,12 @@ export function MyWorkPage({ location, onNavigate }: { location: string; onNavig
   const some = items.length > 0;
   const several = items.length > 1;
   const toolsShown = several || (loaded && narrowed);
-  const grouping = <Group value={look.group} onChange={(group) => onLook({ group })} />;
   const row = (x: WorkItem) => <MineRow key={x.id} item={x} can={mayWrite(x)} archived={isShelved(x)} desk={desk} find={look.q} grouped={look.group === "project" && x.state !== "closed"} onNavigate={onNavigate} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
-      <PageHeader title="My work" subtitle={<Sums items={items} loaded={loaded} total={open.total} />} actions={phone && several && grouping} />
+      <Sums items={items} loaded={loaded} total={open.total} />
       <NotYet load={open.load} onAgain={open.onAgain} />
-      {toolsShown && <Tools look={look} items={items} phone={phone} onLook={onLook} />}
+      {toolsShown && <Tools look={look} items={items} several={several} phone={phone} onLook={onLook} />}
       {narrowed && some && <Narrowed shown={shown.length} all={items.length} onAll={() => onLook({ q: "", late: false, blocked: false, projects: [] })} />}
       {groupMine(shown, look.group).map((g) => <GroupCard key={g.id} title={g.title} late={g.id === "late"} items={g.items} row={row} />)}
       {some ? <NotAll shown={items.length} total={open.total} /> : <NothingOpen loaded={loaded} closed={closed.total > 0} onProjects={() => onNavigate("/projects")} />}
@@ -109,7 +107,7 @@ function Sums({ items, loaded, total }: { items: WorkItem[]; loaded: boolean; to
   if (items.length === 0) return null;
   const late = items.filter((x) => x.late).length;
   const now = items.filter((x) => x.due === today()).length;
-  return <>{sayCount(total)} open{late > 0 && <> · <b className="font-semibold text-destructive">{sayCount(late)} overdue</b></>}{now > 0 && ` · ${sayCount(now)} due today`}</>;
+  return <p className="text-muted-foreground">{sayCount(total)} open{late > 0 && <> · <b className="font-semibold text-destructive">{sayCount(late)} overdue</b></>}{now > 0 && ` · ${sayCount(now)} due today`}</p>;
 }
 
 function Group({ value, onChange }: { value: GroupBy; onChange: (value: GroupBy) => void }) {
@@ -121,11 +119,11 @@ function Group({ value, onChange }: { value: GroupBy; onChange: (value: GroupBy)
   );
 }
 
-function Tools({ look, items, phone, onLook }: { look: MineLook; items: WorkItem[]; phone: boolean; onLook: (next: Partial<MineLook>) => void }) {
+function Tools({ look, items, several, phone, onLook }: { look: MineLook; items: WorkItem[]; several: boolean; phone: boolean; onLook: (next: Partial<MineLook>) => void }) {
   const [picking, setPicking] = useState(false);
   const pressing = items.filter(isPressing).length;
   const blocked = items.filter((x) => x.state === "blocked").length;
-  const several = new Set(items.map((x) => x.project)).size > 1;
+  const projects = new Set(items.map((x) => x.project)).size;
   const quick = (key: "late" | "blocked", label: string, n: number) => (n > 0 || look[key]) && (
     <Button type="button" variant="outline" aria-pressed={look[key]} className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground" onClick={() => onLook({ [key]: !look[key] })}>{label} <span className="font-normal text-muted-foreground">{sayCount(n)}</span></Button>
   );
@@ -134,8 +132,8 @@ function Tools({ look, items, phone, onLook }: { look: MineLook; items: WorkItem
       <SearchInput type="search" className="min-w-0 max-md:w-full md:w-80" placeholder="Search your work items" aria-label="Search your work items" value={look.q} onChange={(e) => onLook({ q: e.target.value })} />
       {quick("late", "Due or overdue", pressing)}
       {quick("blocked", "Blocked", blocked)}
-      {(several || look.projects.length > 0) && <Button type="button" variant="outline" className="max-md:flex-1" onClick={() => setPicking(true)}>{!phone && <ListFilter aria-hidden />}Projects{look.projects.length > 0 && <b>{look.projects.length}</b>}</Button>}
-      {!phone && <span className="ml-auto"><Group value={look.group} onChange={(group) => onLook({ group })} /></span>}
+      {(projects > 1 || look.projects.length > 0) && <Button type="button" variant="outline" className="max-md:flex-1" onClick={() => setPicking(true)}>{!phone && <ListFilter aria-hidden />}Projects{look.projects.length > 0 && <b>{look.projects.length}</b>}</Button>}
+      {(several || !phone) && <span className="md:ml-auto"><Group value={look.group} onChange={(group) => onLook({ group })} /></span>}
       {picking && <ProjectsSheet items={items} chosen={look.projects} onClose={() => setPicking(false)} onChosen={(projects) => { setPicking(false); onLook({ projects }); }} />}
     </div>
   );

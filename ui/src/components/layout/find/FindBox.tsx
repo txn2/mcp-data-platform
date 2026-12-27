@@ -86,8 +86,9 @@ function step(e: React.KeyboardEvent, f: Finding, by: 1 | -1) {
 }
 
 /**
- * The search field and the list under it (#3291). It finds pages by their
- * name, and everything else by what is in it. Enter opens the marked line.
+ * The search field and the list under it (#3291). It finds the places
+ * of the portal by their names and other words for them (#3640), and everything
+ * else by what is in it. Enter opens the marked line.
  */
 export function FindBox({ field, onGo, full = false, onDone }: Props) {
   const f = useFinding({ full, onGo, onDone });
@@ -202,7 +203,7 @@ function Below({ found, onForget }: { found: Found; onForget?: () => void }) {
   if (found.failed) {
     return (
       <div role="alert" className={line}>
-        <b>The search is currently not available.</b> Only sections of the portal are shown. <Button variant="link" className="h-auto px-0" onClick={found.retry}>Try again</Button>
+        <b>The search is currently not available.</b> Only results in Portal are shown. <Button variant="link" className="h-auto px-0" onClick={found.retry}>Try again</Button>
       </div>
     );
   }

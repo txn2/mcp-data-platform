@@ -20,18 +20,25 @@ export interface Mark {
 
 export interface TimelineRow {
   schedule: Schedule;
-  /** It runs so often that its row is drawn as a band. */
-  band?: boolean;
   counts: Partial<Record<MarkKind, number>>;
+  /** `marks` holds only the runs that failed or were skipped. */
+  band?: boolean;
   marks: Mark[];
+  /** The other runs of a band, in minutes after the start of the timeline. */
+  lines?: Partial<Record<MarkKind, number[]>>;
+  /** The first and the last of them, where there are too many to send each. */
+  bars?: { what: MarkKind; from: string; to: string }[];
 }
 
 /** What the timeline says beside its rows. */
 export interface TimelineMore {
+  from: string;
+  to: string;
   now: string;
-  /** How many automations start in each part of the drawing. */
+  /** How many runs at set times start in each part of the drawing. */
   starts: number[];
-  busy?: { at: string; schedules: string[]; automations: number };
+  /** The minute at which the most automations with a set time start, from five on. `others` run every few minutes or hours and start then as well. */
+  busy?: { at: string; schedules: string[]; automations: number; others?: number };
   clocks: { day: string; forward: boolean }[];
   project_gone?: boolean;
 }

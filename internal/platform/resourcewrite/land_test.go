@@ -217,7 +217,7 @@ func TestLandRefusesAnAddressTheLibraryWouldNotAccept(t *testing.T) {
 		mutate func(*toolkit.ResourceDestination)
 		want   string
 	}{
-		"no folder":          {func(d *toolkit.ResourceDestination) { d.Path = "" }, "path is required"},
+		"an empty segment":   {func(d *toolkit.ResourceDestination) { d.Path = "a//b" }, "empty folder name"},
 		"a relative segment": {func(d *toolkit.ResourceDestination) { d.Path = "../etc" }, "path"},
 		"no filename":        {func(d *toolkit.ResourceDestination) { d.Filename = "" }, "plain file name"},
 		"a refused type":     {func(d *toolkit.ResourceDestination) { d.Filename = "payload.exe" }, "not allowed"},

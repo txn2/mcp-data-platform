@@ -11,6 +11,8 @@ export type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
 export const LIST = "/scratch-tables";
 export const RECONCILE = `${LIST}/reconcile`;
+/** The two parts that administrators have, as the tabs name them. */
+export const TABLE_PARTS = [{ path: LIST, label: "Tables" }, { path: RECONCILE, label: "Reconcile" }] as const;
 export const pageOf = (id: string) => `${LIST}/${encodeURIComponent(id)}`;
 
 const versions = ({ version, newest_version }: ScratchRow) => `Shows version ${sayCount(version)} of ${sayCount(newest_version)}`;

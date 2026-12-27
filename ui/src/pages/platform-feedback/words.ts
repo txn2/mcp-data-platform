@@ -13,6 +13,12 @@ export const LISTS: Record<PostKind, { name: string; path: string }> = {
   blocked: { name: "Blocked", path: BASE },
   improvement: { name: "Improvements", path: `${BASE}/improvements` },
 };
+/** The parts of the page, as its tabs name them. */
+export const FEEDBACK_TABS: { label: string; path: string; kind?: PostKind }[] = [
+  { label: LISTS.blocked.name, path: LISTS.blocked.path, kind: "blocked" },
+  { label: LISTS.improvement.name, path: LISTS.improvement.path, kind: "improvement" },
+  { label: "Feedback requests", path: ASKED },
+];
 
 export const STATUS: Record<PostStatus, { word: string; tone: Tone }> = {
   open: { word: "Open", tone: "wait" },

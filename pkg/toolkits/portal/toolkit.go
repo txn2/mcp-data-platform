@@ -750,7 +750,7 @@ const manageTableToolDescription = "Makes a stored CSV, JSON-lines or Parquet fi
 // manage_resource.
 const manageResourceToolDescription = "Manages files in the managed resource library, so an agent or a " +
 	"scheduled script can put data where an asset can reference it, find it again by the path it wrote it " +
-	"to, refresh it, and remove it. " +
+	"to, refresh it, and remove it. A file is in a folder (path) or, without one, at the top level of a library. " +
 	"Actions: create, replace_content, update, copy, move, get, list, delete, extract, upload_link, download_link. " +
 	"File names are normalized: lowercase, spaces become hyphens, other punctuation is dropped (Team Photo.JPG is " +
 	"filed as team-photo.jpg), from an upload link too. " +

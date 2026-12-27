@@ -35,3 +35,10 @@ export function mySessionIdFrom(route: string): string | null {
   const match = route.match(/^\/activity\/sessions\/(.+)$/);
   return match ? decodeURIComponent(match[1]!) : null;
 }
+
+/** The parts of the section, as its tabs name them. */
+export const ACTIVITY_TABS = [
+  { path: ACTIVITY_ROUTE, label: "Overview" },
+  { path: MY_SESSIONS_ROUTE, label: "Sessions" },
+  { path: MY_CALLS_ROUTE, label: "Calls" },
+];

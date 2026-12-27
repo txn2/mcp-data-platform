@@ -188,7 +188,7 @@ type CreateRequest struct {
 // create handles POST /api/v1/portal/projects.
 //
 // @Summary      Create a project
-// @Description  Creates a project with the caller its first Lead and a brief knowledge page (#2892). Under a parent the caller is Member or Lead of; three levels at most. It carries every group marked on every project and starts with the values in attributes; a value holding a credential is refused naming the attribute.
+// @Description  Creates a project with the caller its first Lead and a first knowledge page titled About and its name (#2892, #3590). Under a parent the caller is Member or Lead of; three levels at most. It carries every group marked on every project and starts with the values in attributes; a value holding a credential is refused naming the attribute.
 // @Tags         Projects
 // @Accept       json
 // @Produce      json
@@ -211,7 +211,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 // get handles GET /api/v1/portal/projects/{id}.
 //
 // @Summary      Read a project
-// @Description  A project as the caller sees it (#2892): the caller's role, the parent when they see it, the attribute groups it carries with the values they may see (a managers-only attribute is left out for anyone but a Lead; a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.
+// @Description  A project as the caller sees it (#2892): the caller's role, the parent when they see it, the attribute groups it carries with the values they may see (a managers-only attribute is left out for anyone but a Lead; a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the page about the project as brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.
 // @Tags         Projects
 // @Produce      json
 // @Param        id  path  string  true  "Project id"
@@ -632,7 +632,7 @@ type PageList struct {
 // knowledge handles GET /api/v1/portal/projects/{id}/knowledge.
 //
 // @Summary      List a project's knowledge pages
-// @Description  The project's pages, the brief first (#2892). They are knowledge pages: search finds them for the project's team, and nobody else.
+// @Description  The project's pages, the one about the project first (#2892). They are knowledge pages: search finds them for the project's team, and nobody else.
 // @Tags         Projects
 // @Produce      json
 // @Param        id  path  string  true  "Project id"

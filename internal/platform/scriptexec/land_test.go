@@ -229,16 +229,16 @@ func TestOneOutputReachesBothTheLibraryAndThePortal(t *testing.T) {
 	assert.Len(t, h.run.Outputs, 2)
 }
 
-// A key that is not an address in the library is refused with the address it
-// should have been, and nothing is written.
-func TestALibraryOutputNeedsAFolderAndAFilename(t *testing.T) {
+// A key with no folder files the output at the top level of the library.
+func TestALibraryOutputWithNoFolderIsAtTheTopLevel(t *testing.T) {
 	h, lander := landingHarness(t)
 
 	_, err := h.writer.Export(context.Background(), libraryRequest("orders", "orders.csv"))
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "names a file but no folder")
-	assert.Empty(t, lander.landed)
+	require.NoError(t, err)
+	require.Len(t, lander.landed, 1)
+	assert.Empty(t, lander.landed[0].Path)
+	assert.Equal(t, "orders.csv", lander.landed[0].Filename)
 }
 
 // A deployment with no library says so, naming the missing piece.

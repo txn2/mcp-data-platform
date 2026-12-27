@@ -2,7 +2,7 @@ import { useWaiting } from "@/api/portal/hooks";
 import { useWaitingInsights } from "@/api/portal/hooks/insights";
 import { useMyWorkCount } from "@/api/portal/hooks/work";
 import { useReviews } from "@/lib/useReviews";
-import { sayCount } from "@/lib/values";
+import { plural, sayCount } from "@/lib/values";
 
 /** What a nav item says about work waiting in its section. */
 export interface NavBadge {
@@ -11,14 +11,13 @@ export interface NavBadge {
   label: string;
 }
 
-/** inboxBadge counts what is waiting on the reader (#2907). */
-export function inboxBadge(waiting: number): NavBadge {
-  return { count: waiting, label: waiting === 1 ? "1 item needs your attention" : `${sayCount(waiting)} items need your attention` };
-}
-
-/** myWorkBadge counts the reader's work that is overdue or due today (#3261). */
-export function myWorkBadge(due: number): NavBadge {
-  return { count: due, label: `${sayCount(due)} overdue or due today` };
+/** inboxBadge counts what is waiting on the reader (#2907) and their work that is overdue or due today (#3639). */
+export function inboxBadge(waiting: number, due: number): NavBadge {
+  const said = [
+    waiting > 0 && `${plural(waiting, "item")} ${waiting === 1 ? "needs" : "need"} your attention`,
+    due > 0 && `${plural(due, "work item")} overdue or due today`,
+  ];
+  return { count: waiting + due, label: said.filter(Boolean).join(", ") };
 }
 
 /** insightsBadge counts what people and assistants found that waits for a review. */
@@ -46,8 +45,7 @@ export function useNavBadges(myWork = false): Record<string, NavBadge> {
   const due = useMyWorkCount(myWork).data?.due ?? 0;
 
   return {
-    "/feedback": inboxBadge(waiting),
-    "/my-work": myWorkBadge(myWork ? due : 0),
+    "/feedback": inboxBadge(waiting, myWork ? due : 0),
     "/knowledge": insightsBadge(knowledge),
   };
 }

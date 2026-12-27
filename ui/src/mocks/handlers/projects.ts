@@ -96,7 +96,7 @@ export const projectHandlers = [
     const summary = project(id, name, body.description ?? "", body.parent || undefined);
     const refused = changeItem("project", id, { attributes: body.attributes });
     if (refused) return HttpResponse.json({ detail: refused }, { status: 400 });
-    store.set(id, { summary, key: name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "PRJ", version: 1, members: [member(id, ME, "lead")], links: [], related: [], pages: [page(`kp_${id}_brief`, "Brief", EMPTY_BRIEF)] });
+    store.set(id, { summary, key: name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "PRJ", version: 1, members: [member(id, ME, "lead")], links: [], related: [], pages: [page(`kp_${id}_brief`, `About ${name}`, EMPTY_BRIEF)] });
     return HttpResponse.json(summary, { status: 201 });
   }),
   http.get(`${PORTAL}/projects/:id`, ({ params }) => {
@@ -113,7 +113,12 @@ export const projectHandlers = [
     const body = (await request.json()) as { name?: string; description?: string; status?: "active" | "archived"; parent?: string };
     const base = request.headers.get("If-Match")?.replace(/"/g, "");
     if (base && base !== String(s.version)) return HttpResponse.json({ type: "urn:mcp-data-platform:problem:changed-since", detail: "Someone else changed this since you opened it.", changed_by: "lisa.chang@example.com", changed_at: "2026-12-24T09:00:00Z" }, { status: 409 });
-    if (body.name !== undefined) s.summary.name = body.name;
+    if (body.name !== undefined) {
+      // The first page follows, unless a person gave it a title.
+      const first = s.pages.find((p) => p.id === s.summary.brief_page_id);
+      if (first?.title === `About ${s.summary.name}`) first.title = `About ${body.name}`;
+      s.summary.name = body.name;
+    }
     if (body.description !== undefined) s.summary.description = body.description;
     if (body.status) s.summary.status = body.status;
     if (body.parent !== undefined) s.summary.parent_id = body.parent || undefined;

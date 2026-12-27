@@ -28,6 +28,7 @@ import { FileWindow, type FileDoing } from "./FileWindow";
 import { filesOf, Found, isKept, kindOfFile, nounOf, sizeOf, underName, type FileItem, type FolderItem, type Item, type Kept } from "./items";
 import { libraryAbout, libraryIcon } from "./libraries";
 import { parentOf, type FilePlace } from "./place";
+import { useArrived } from "./uploading";
 
 interface Rights {
   shares: boolean;
@@ -114,9 +115,9 @@ function chosenActions(items: Kept[], { shares }: Rights, onDo: Do, onDownload: 
   };
 }
 
-/** "New", or how many new files are in it. */
-function Marks({ item }: { item: Item }): ReactNode {
-  const n = item.row.new;
+/** "New", or how many new files are in it. A file of the last upload is new to who uploaded it as well. */
+function Marks({ item, arrived }: { item: Item; arrived: boolean }): ReactNode {
+  const n = arrived || item.row.new;
   const many = typeof n === "number" ? n : 0;
   return (
     <>
@@ -192,6 +193,7 @@ const allOf = ({ every, total }: RowsOf, onItems: (items: Kept[]) => void) =>
 export function useFileRows(list: RowsOf) {
   const { rows, nameOf, place, find, shared, found, hrefOf, toFile, open, scope, mine, admin, only, onNavigate } = list;
   const qc = useQueryClient();
+  const arrived = useArrived((a) => a.ids);
   const rights: Rights = { shares: useMayShare(), admin, found };
   const kept = rows.filter(isKept);
   const chosen = useSelection<Kept>(kept, (i) => i.id);
@@ -216,6 +218,7 @@ export function useFileRows(list: RowsOf) {
   const hrefAt = (item: Item) => (item.kind === "file" ? toFile(item.row) : hrefOf(placeOfItem(item)));
   const rowOf = (item: Item): ListRow => {
     const href = hrefAt(item);
+    const fresh = item.kind === "file" && arrived.has(item.id);
     const base: ListRow = {
       id: item.id,
       name: item.name,
@@ -223,7 +226,8 @@ export function useFileRows(list: RowsOf) {
       onOpen: () => onNavigate(href),
       tile: <Tile item={item} small />,
       picture: <Tile item={item} />,
-      after: <Marks item={item} />,
+      after: <Marks item={item} arrived={fresh} />,
+      fresh,
       line: lineOf(item, nameOf, shared),
       card: { line: sizeOf(item) },
     };

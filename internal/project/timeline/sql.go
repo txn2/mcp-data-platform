@@ -213,7 +213,7 @@ const markSQL = `
 	 WHERE i.kind = 'asset'`
 
 // pageSQL is the linked pages and the pages the projects own, which everyone on
-// the team reads. The first version of a brief is the project's creation, which
+// the team reads. The first version of the first page is the project's creation, which
 // has an entry.
 func pageSQL(a *args) string {
 	own := "p.project_id " + among(a.projects())

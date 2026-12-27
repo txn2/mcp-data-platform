@@ -59,7 +59,7 @@ func TestUploadLink(t *testing.T) {
 	assert.Equal(t, "sources", links.asked.Path)
 
 	for label, in := range map[string]manageResourceInput{
-		"no filename":     {Action: resourceActionUploadLink, ContentType: "application/zip", SizeBytes: 1},
+		"no such folder":  {Action: resourceActionUploadLink, Path: "a//b", ContentType: "application/zip", SizeBytes: 1},
 		"no content type": {Action: resourceActionUploadLink, Filename: "a.zip", SizeBytes: 1},
 		"bad if_exists":   {Action: resourceActionUploadLink, Filename: "a.zip", ContentType: "application/zip", SizeBytes: 1, IfExists: "merge"},
 	} {

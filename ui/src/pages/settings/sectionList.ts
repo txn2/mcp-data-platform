@@ -34,3 +34,6 @@ export const isSection = (id: string): id is SectionId => IDS.some((s) => s === 
 export const endOf = (route: string): string => route.split(/[?#]/)[0]!.slice(SETTINGS_ROUTE.length + 1).replace(/\/+$/, "");
 
 export const sectionPath = (id: string): string => `${SETTINGS_ROUTE}/${id}`;
+
+/** One setting of a section: the section opens, and the cursor goes to it (#3640). */
+export const settingPath = (section: SectionId, setting: string): string => `${sectionPath(section)}#${encodeURIComponent(setting)}`;

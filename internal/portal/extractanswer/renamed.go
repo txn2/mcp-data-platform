@@ -2,6 +2,7 @@ package extractanswer
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/csv"
 	"fmt"
@@ -90,10 +91,10 @@ func fileRenamed(ctx context.Context, x Call, renamed []RenamedMember) (*Renamed
 	}
 	landed, err := x.Lander.LandResource(ctx, toolkit.ResourceDestination{
 		Path:     renamedFolder,
-		Filename: strings.ReplaceAll(strings.Trim(x.Folder, " /"), "/", "-") + "-renamed.csv",
+		Filename: cmp.Or(strings.ReplaceAll(strings.Trim(x.Folder, " /"), "/", "-"), "top-level") + "-renamed.csv",
 		Index:    string(indexpolicy.None),
 		// The labels of the file, and what its version says.
-		DisplayName:   "Renamed files in " + path.Base(x.Folder),
+		DisplayName:   "Renamed files in " + path.Base(x.into()),
 		Description:   fmt.Sprintf("The path each of %d files had in %s, and the address it is filed at.", len(renamed), from),
 		ChangeSummary: "Extract of " + from,
 	}, &buf, "text/csv")

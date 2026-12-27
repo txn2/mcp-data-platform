@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
@@ -522,9 +523,8 @@ func validatePlacement(scope resource.Scope, scopeID string, input manageResourc
 	if err := resource.ValidateScope(scope, scopeID); err != nil {
 		return fmt.Errorf(validationFmt, err)
 	}
-	if err := resource.ValidatePath(input.Path); err != nil {
-		return fmt.Errorf("%w. A path is the folder chain the file is filed under inside the library, "+
-			"for example \"datasets\" or \"datasets/media-manager/shows\"", err)
+	if err := resourcebatch.CheckPath(input.Path); err != nil {
+		return fmt.Errorf(validationFmt, err)
 	}
 	if strings.TrimSpace(input.DisplayName) != "" {
 		if err := resource.ValidateDisplayName(input.DisplayName); err != nil {

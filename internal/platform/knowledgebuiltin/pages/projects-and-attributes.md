@@ -1,8 +1,8 @@
 # Projects and attributes
 
-A project gathers everything made for one piece of work: a brief, knowledge
-pages, a Resources folder, a team, and links to the sites, applications,
-automations, assets and other items that serve it. Attributes are the facts
+A project gathers everything made for one piece of work: a page about it,
+knowledge pages, a Resources folder, a team, and links to the sites,
+applications, automations, assets and other items that serve it. Attributes are the facts
 recorded about that work, such as a billing code, a client contact or a launch
 date. An administrator defines them in groups; new names cannot be entered elsewhere.
 
@@ -20,10 +20,11 @@ flowchart LR
 1. `manage_project command=list` gives the projects you are on. Narrow it with
    `query`, or with `attributes` when you were given a code or a client rather
    than a name.
-2. `manage_project command=get project=<id>` gives the brief, the team, the
-   linked work by kind and the attributes. Read the brief before making
-   anything. `secrets` names the stored secrets the work uses that you may see,
-   with why each is there, and counts the rest. It never holds a value.
+2. `manage_project command=get project=<id>` gives the team, the linked
+   work by kind, the attributes and `brief`: the page about the project, such as
+   "About Harbor Street". Read that page before making anything. `secrets` names
+   the stored secrets the work uses that you may see, with why each is there,
+   and counts the rest. It never holds a value.
 3. Link what you make: `command=link` with its `kind` and `item`. A link opens
    the item to no one; each reader sees the linked items their own access
    allows.

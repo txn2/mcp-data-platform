@@ -1621,10 +1621,19 @@ land on the same minute, or what runs overnight.
 ![When every schedule fires](../images/screenshots/light/user-scripts-schedules-light.webp#only-light)![When every schedule fires](../images/screenshots/dark/user-scripts-schedules-dark.webp#only-dark)
 
 The timeline covers a day, a week from Monday to Sunday, or 13 weeks. Each
-schedule is one row, labeled with its script's name and its cadence in words; a
-script with several schedules has a row for each. Runs that started are drawn
-with their result and planned ones without, and the minute at which the most
-automations start is named, from three on. The same schedules are also a list,
+schedule is one row, labeled with its script's name and how often it runs in
+words, with the number a day for a frequent one; a script with several schedules
+has a row for each. The rows are in three parts: **At set times**, in the order of
+the first run, **Every few hours** and **Every few minutes**. Runs that started are
+drawn with their result and planned ones without. Runs too close together to draw
+one by one are a bar, on which failed runs are still marked.
+
+When five or more scripts with a set time start at the same minute, a line above
+the timeline of a day or a week names the most crowded minute, and its button
+shows only those schedules. Scripts that start then because they run every few
+minutes or hours are not among them; their number is given beside it.
+
+The same schedules are also a list,
 with the last and the next run of each, searched and filtered by owner, project,
 state, how often they run, category and tag. Everyone signed in sees every
 schedule.
@@ -1634,7 +1643,7 @@ from, and in the schedule's own timezone. The axis is the viewer's, so a 7 AM
 New York job and a 7 AM Los Angeles job are drawn three hours apart.
 
 The timeline reads `GET /api/v1/portal/schedules/timeline` (`by` is `day`, `week`
-or `quarter`, `from` a day, `tz` an IANA zone) and the list `GET
+or `quarter`, `from` a day, `tz` an IANA zone; `busy` is that minute) and the list `GET
 /api/v1/portal/schedules/list`. `GET /api/v1/portal/scripts/fires?tz=<IANA zone>`
 still answers the fires of today, of this week and of three months, each row's
 capped at 500 with `fire_count` and `truncated`, and lists a schedule the server
@@ -2608,7 +2617,7 @@ def main():
   is, so it is never declared in `scripts.destinations` and needs no
   configuration.
 - The `key` is **required** here and is the file's path: a folder chain and a
-  filename. It is the identity across runs, so the same key next run records the
+  filename, or a filename alone for the top level of the library (#3637). It is the identity across runs, so the same key next run records the
   next version of that same file rather than making a second one, and everything
   referencing the file follows without being re-pointed.
 - The record the call returns carries `resource_id`, `reference`, `uri` and

@@ -124,11 +124,11 @@ func (s pageStore) Read(ctx context.Context, projectID, id string) (*project.Pag
 	return &out, nil
 }
 
-// Update writes body as the page's next version, made against version base
+// Update writes the edit as the page's next version, made against version base
 // (#3128). The store holds the check and the write under one row lock.
 func (s pageStore) Update(ctx context.Context, projectID string, edit project.PageWrite) error {
 	err := s.store.Update(forProject(ctx, projectID), edit.PageID, knowledgepage.Update{
-		Body: &edit.Body, UpdatedBy: edit.By, BaseVersion: edit.Base, ChangeSummary: "Edited with manage_project update_page",
+		Title: edit.Title, Body: edit.Body, UpdatedBy: edit.By, BaseVersion: edit.Base, ChangeSummary: edit.Summary,
 	})
 	if errors.Is(err, knowledgepage.ErrVersionMoved) {
 		return project.ErrPageMoved

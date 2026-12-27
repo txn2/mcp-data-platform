@@ -149,7 +149,7 @@ func (t *Tool) Register(server *mcp.Server) {
 const description = "Projects: a team's place for a piece of work and everything made for it. A project has a team " +
 	"(people by email and personas, each a lead, member or viewer), attribute groups an administrator defines (Client project: a " +
 	"billing code, a contact; listed by command=attributes, set with attributes={\"client-project\": {\"billing-code\": \"ACME-2041\"}}, " +
-	"added to a project with add_group; a list filtered with attributes={\"client-project.billing-code\": \"ACME-2041\"}), a brief and other " +
+	"added to a project with add_group; a list filtered with attributes={\"client-project.billing-code\": \"ACME-2041\"}), a page about it (\"About\" and its name) and other " +
 	"knowledge pages, a Resources folder (get returns its scope and scope_id as resources_folder: pass both to manage_resource, an export or a site's media mount to file the project's work there), linked work (sites, " +
 	"applications, automations, assets, collections, resource folders, knowledge pages, prompts, connections, webhook " +
 	"sources, catalog tables), related " +
@@ -162,13 +162,13 @@ const description = "Projects: a team's place for a piece of work and everything
 	"connections their sources call, tables their runs read) that the project does not link, each named only when you " +
 	"may open it and counted otherwise, and secrets: the stored secrets the work relies on and why, named to an administrator and " +
 	"to an application's owner for what it stores and names, counted otherwise, never a value. Only an administrator links a webhook source or a secret. " +
-	"Pages: knowledge lists them, read_page reads one (the brief when no page is named), add_page adds one, update_page " +
+	"Pages: knowledge lists them, read_page reads one (the first page, which says what the project is about, when no page is named), add_page adds one, update_page " +
 	"changes one (body, or edits anchored in the current text as manage_asset patch takes them, with base_version). " +
 	"timeline is what happened and when, newest first: the project's own changes and the releases, versions and runs of the " +
 	"linked work you may open, with next_cursor for the page after. " +
 	"Answers carry portal_url, the address a person opens the project or page at. " +
 	workDescription +
-	"Start with list, then get for the brief and the linked work by kind. " +
+	"Start with list, then get for brief, the page about the project, and the linked work by kind. " +
 	"The knowledge page mcp:knowledge_page:platform-projects-and-attributes shows how to write and find values."
 
 // The JSON Schema words the input schema is written in.
@@ -240,7 +240,7 @@ func properties(str func(string) map[string]any) map[string]any {
 		"label":              str("relate: how the projects are related, e.g. \"same client\"."),
 		"label_other":        str("relate: what the other project reads, when it is not the same words: label \"needs\", label_other \"is needed by\"."),
 		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list: work items whose title, text or discussion holds this."),
-		"page":               str("read_page, update_page: the page's id; the brief when omitted. add_page: the parent page's id."),
+		"page":               str("read_page, update_page: the page's id; the page about the project when omitted. add_page: the parent page's id."),
 		"title":              str("add_page: the page's title."),
 		"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
 		textpatch.FieldEdits: editsSchema(),
