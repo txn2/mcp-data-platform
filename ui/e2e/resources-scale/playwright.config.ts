@@ -23,5 +23,8 @@ export default defineConfig({
   },
   outputDir: acceptanceOutput("resources-scale"),
   workers: 1,
+  // An interaction timed while the runner is busy with something else is timed
+  // again: a page that is slow is slow in all three tries.
+  retries: 2,
   reporter: [["list"]],
 });

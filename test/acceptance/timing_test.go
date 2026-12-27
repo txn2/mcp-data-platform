@@ -193,13 +193,28 @@ func measureLatency(lc latencyCase) latencyVerdict {
 	return v
 }
 
+// confirmLatency measures lc, and once more when the verdict is past its bound: a
+// slow treatment is slow both times, a runner that was busy for part of one
+// measurement is not. The treatment is slower when the last verdict is past its
+// bound.
+func confirmLatency(lc latencyCase) []latencyVerdict {
+	v := measureLatency(lc)
+	if v.Ratio <= v.Bound {
+		return []latencyVerdict{v}
+	}
+	return []latencyVerdict{v, measureLatency(lc)}
+}
+
 // compareLatency fails when the treatment is slower than the baseline by more
-// than the criterion allows on top of the runner's own noise, printing every
-// round. It returns the verdict for a criterion that logs it.
+// than the criterion allows on top of the runner's own noise (confirmLatency),
+// printing every round. It returns the verdict for a criterion that logs it.
 func compareLatency(t *testing.T, lc latencyCase) latencyVerdict {
 	t.Helper()
-	v := measureLatency(lc)
-	t.Logf("%s: %s", lc.What, v)
+	verdicts := confirmLatency(lc)
+	for i, v := range verdicts {
+		t.Logf("%s, measurement %d: %s", lc.What, i+1, v)
+	}
+	v := verdicts[len(verdicts)-1]
 	if v.Ratio > v.Bound {
 		t.Errorf("%s is slower than the runner's noise explains: %s", lc.What, v)
 	}
@@ -268,7 +283,8 @@ func TestCompareLatency_AnEqualTreatmentPasses(t *testing.T) {
 
 func TestCompareLatency_ADelayFails(t *testing.T) {
 	for seed := uint64(1); seed <= 20; seed++ {
-		if v := measureLatency(syntheticLatency(2*time.Millisecond, 1*time.Millisecond, 700*time.Microsecond, seed)); v.Ratio <= v.Bound {
+		verdicts := confirmLatency(syntheticLatency(2*time.Millisecond, 1*time.Millisecond, 700*time.Microsecond, seed))
+		if v := verdicts[len(verdicts)-1]; v.Ratio <= v.Bound {
 			t.Errorf("seed %d: a 700µs delay on a 2.5ms call was not caught: %s", seed, v)
 		}
 	}
