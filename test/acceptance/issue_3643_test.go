@@ -20,6 +20,10 @@ import (
 func TestIssue3643_WhetherAScheduleHasRun(t *testing.T) {
 	c := connectAs(t, devOwnerAPIKey)
 	often, _ := c.automation("acc3643", regionReport, nil, nil)
+	// Early in a minute, so that the first run is not due before the first look.
+	if late := time.Now().Second(); late > 45 {
+		time.Sleep(time.Duration(61-late) * time.Second)
+	}
 	ran := asString(c.starts(often, map[string]any{"kind": "schedule", "cron": "* * * * *", "timezone": "UTC"})["handler"])
 	yearly, _ := c.automation("acc3643", regionReport, nil, nil)
 	never := asString(c.starts(yearly, map[string]any{"kind": "schedule", "cron": "0 3 1 " + time.Now().UTC().AddDate(0, -2, 0).Format("1") + " *", "timezone": "UTC"})["handler"])
