@@ -83,11 +83,11 @@ func TestLocateRefusesAnAddressThatIsNotOne(t *testing.T) {
 	f := newFixture(t)
 
 	_, _, err := f.writer.Locate(t.Context(), toolkit.ResourceAddress{
-		Scope: string(resource.ScopeUser), ScopeID: authorSub, Path: "", Filename: "weather.csv",
+		Scope: string(resource.ScopeUser), ScopeID: authorSub, Path: "a//b", Filename: "weather.csv",
 	}, analyst())
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "path is required")
+	assert.Contains(t, err.Error(), "leave it out for the top level")
 }
 
 func TestLocateReportsAFailedReadRatherThanAnEmptyAddress(t *testing.T) {

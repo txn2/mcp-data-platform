@@ -133,6 +133,38 @@ func TestCron_FiresBetween(t *testing.T) {
 	assert.True(t, fires[1].Equal(day.Add(time.Hour)), "and one on its last instant is not")
 }
 
+// TestCron_FireSpanCountsAsNextDoes holds the count of whole days to the walk it
+// stands for (#3643), over a spring and an autumn change of the clocks.
+func TestCron_FireSpanCountsAsNextDoes(t *testing.T) {
+	for _, zone := range []string{"UTC", "America/Los_Angeles", "Asia/Kolkata", "America/Havana", "Australia/Lord_Howe", "Africa/Casablanca"} {
+		for _, spec := range []string{"* * * * *", "*/7 8-18 * * 1-5", "5,35 */3 1,15 * 2", "0 0 * * *", "59 23 * * *", "30 2 * * *", "0 9 L * *", "@hourly", "@every 90m", "0 7 1 */2 *"} {
+			c, err := ParseCron(spec, zone)
+			require.NoError(t, err)
+			for _, from := range []time.Time{time.Date(2026, 2, 20, 13, 7, 30, 0, time.UTC), time.Date(2026, 9, 25, 0, 0, 0, 0, c.loc)} {
+				to := from.AddDate(0, 0, 60).Add(5 * time.Hour)
+				for _, ended := range []bool{false, true} {
+					c.end = time.Time{}
+					if ended {
+						c.end = time.Date(from.Year(), from.Month(), from.Day()+40, 0, 0, 0, 0, c.loc)
+					}
+					var walked []time.Time
+					for at := c.Next(from.Add(-time.Nanosecond)); !at.IsZero() && at.Before(to); at = c.Next(at) {
+						walked = append(walked, at)
+					}
+					for _, limit := range []int{0, 1, 50} {
+						fires, count, last := c.FireSpan(from, to, limit)
+						assert.Equal(t, len(walked), count, "%s in %s from %s, at most %d", spec, zone, from, limit)
+						assert.Len(t, fires, min(limit, len(walked)))
+						if count > 0 {
+							assert.True(t, last.Equal(walked[len(walked)-1]), "%s in %s: last %s", spec, zone, last)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestCron_FiresBetweenOverASpringForwardDay pins the DST day to the
 // scheduler: a Los Angeles day that loses an hour has 23 hourly fires.
 func TestCron_FiresBetweenOverASpringForwardDay(t *testing.T) {

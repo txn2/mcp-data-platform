@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -125,12 +127,19 @@ func TestTimeline_RealDB(t *testing.T) {
 	w := newWorld(t)
 	seven := noon.Add(-5 * time.Hour)
 	ids := map[string]string{}
-	for i, name := range []string{"one", "two", "three"} {
+	for i, name := range []string{"one", "two", "three", "four", "five"} {
 		ids[name] = w.schedule(name, sam, "0 7 * * *", "UTC", seven.AddDate(0, 0, 1))
-		w.run(name, name, ids[name], []string{"succeeded", "failed", "skipped_overlap"}[i], seven)
+		w.run(name, name, ids[name], []string{"succeeded", "failed", "skipped_overlap", "canceled", "approved"}[i], seven)
 	}
+	w.schedule("one", sam, "0 7 * * 4", "UTC", seven.AddDate(0, 0, 7))
 	evening := w.schedule("one", sam, "0 20 * * *", "UTC", noon.Add(8*time.Hour))
-	dense := w.schedule("dense", jane, "*/5 * * * *", "UTC", noon.Add(5*time.Minute))
+	dense := w.schedule("dense", jane, "*/10 * * * *", "UTC", noon.Add(10*time.Minute))
+	w.run("d1", "dense", dense, "succeeded", seven)
+	w.run("d2", "dense", dense, "failed", seven.Add(10*time.Minute))
+	minutely := w.schedule("minutely", jane, "* * * * *", "UTC", noon.Add(time.Minute))
+	w.run("m1", "minutely", minutely, "succeeded", seven.Add(time.Minute))
+	w.run("m2", "minutely", minutely, "failed", seven.Add(2*time.Minute))
+	hourly := w.schedule("hourly", jane, "0 * * * *", "UTC", noon.Add(time.Hour))
 
 	var day Timeline
 	w.get("/timeline", &day)
@@ -142,22 +151,39 @@ func TestTimeline_RealDB(t *testing.T) {
 	assert.Equal(t, []Mark{{At: seven, What: markDone, RunID: "one"}}, rows[ids["one"]].Marks)
 	assert.Equal(t, markFailed, rows[ids["two"]].Marks[0].What)
 	assert.Equal(t, markSkipped, rows[ids["three"]].Marks[0].What)
+	assert.Equal(t, markOther, rows[ids["four"]].Marks[0].What)
 	assert.Equal(t, []Mark{{At: noon.Add(8 * time.Hour), What: markPlanned}}, rows[evening].Marks)
 	assert.True(t, rows[dense].Band)
-	assert.Equal(t, 144, rows[dense].Counts[markPlanned])
-	assert.Equal(t, 3, day.Starts[7])
+	assert.Equal(t, 72, rows[dense].Counts[markPlanned])
+	assert.Equal(t, []int{7 * 60}, rows[dense].Lines[markDone])
+	assert.Len(t, rows[dense].Lines[markPlanned], 72)
+	assert.Equal(t, []Mark{{At: seven.Add(10 * time.Minute), What: markFailed, RunID: "d2"}}, rows[dense].Marks)
+	assert.Nil(t, rows[minutely].Lines)
+	assert.Equal(t, []Mark{{At: seven.Add(2 * time.Minute), What: markFailed, RunID: "m2"}}, rows[minutely].Marks)
+	require.Len(t, rows[minutely].Bars, 2)
+	assert.Equal(t, Bar{markDone, seven.Add(time.Minute), seven.Add(2 * time.Minute)}, rows[minutely].Bars[0])
+	assert.Equal(t, 5, day.Starts[7], "those every few minutes are left out")
 	assert.Equal(t, 1, day.Starts[20])
 	require.NotNil(t, day.Busy)
 	assert.Equal(t, seven, day.Busy.At)
-	assert.Equal(t, 3, day.Busy.Automations)
-	assert.Equal(t, 5, day.Total)
+	assert.Equal(t, 5, day.Busy.Automations)
+	assert.Equal(t, 1, day.Busy.Others, "the one that had a run then")
+	assert.Equal(t, 10, day.Total)
 
 	var next Timeline
-	w.get("/timeline?from=2026-12-25&q=dense", &next)
+	w.get("/timeline?from=2026-12-31", &next)
+	require.NotNil(t, next.Busy)
+	assert.Equal(t, seven.AddDate(0, 0, 7), next.Busy.At)
+	assert.Equal(t, 5, next.Busy.Automations, "two schedules of one automation count once")
+	assert.Len(t, next.Busy.Schedules, 6)
+	assert.Equal(t, 3, next.Busy.Others, "every 10 minutes, every minute and every hour")
+	w.get("/timeline?from=2026-12-31&q=dense", &next)
 	require.Len(t, next.Rows, 1)
-	require.NotNil(t, next.Busy, "over all schedules, not only those that match")
-	assert.Equal(t, seven.AddDate(0, 0, 1), next.Busy.At)
-	assert.Equal(t, 4, next.Busy.Automations)
+	assert.Equal(t, dense, next.Rows[0].Schedule.ID)
+	var few Timeline
+	w.get("/timeline?from=2026-12-25&f.automation="+w.auto["one"]+"&f.automation="+w.auto["two"]+"&f.automation="+w.auto["three"]+"&f.automation="+w.auto["four"]+"&f.automation="+w.auto["hourly"], &few)
+	assert.Nil(t, few.Busy, "among those that match, four are not many")
+	assert.False(t, rows[hourly].Band)
 
 	var week Timeline
 	w.get("/timeline?by=week&tz=America/New_York", &week)
@@ -178,4 +204,59 @@ func TestTimeline_RealDB(t *testing.T) {
 	rec := httptest.NewRecorder()
 	w.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/portal/schedules/preview?cron=@daily", http.NoBody))
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+// TestSchedulesPlan_RealDB holds the statements of the page to the index of the
+// fires: without its condition each reads every run, once for each schedule
+// (#3643).
+func TestSchedulesPlan_RealDB(t *testing.T) {
+	w := newWorld(t)
+	busy := w.schedule("busy", sam, "* * * * *", "UTC", noon)
+	never := w.schedule("never", sam, "0 7 * * *", "UTC", noon)
+	again := w.schedule("again", sam, "0 7 * * *", "UTC", noon)
+	w.exec(`INSERT INTO script_runs (id, script_id, script_version_id, version, status, trigger_kind, schedule_id, fire_time, created_at)
+		SELECT 'r' || n, $1::uuid, v.id, 1, 'succeeded', 'schedule', $2::uuid, $3::timestamptz - n * INTERVAL '1 minute', $3::timestamptz - n * INTERVAL '1 minute'
+		  FROM script_versions v, generate_series(1, 20000) n WHERE v.script_id = $1::uuid`, w.auto["busy"], busy, noon)
+	w.run("first", "again", again, "approved", noon.Add(-time.Hour))
+	w.exec(`INSERT INTO script_runs (id, script_id, script_version_id, version, status, trigger_kind, schedule_id, fire_time, created_at, continues_run_id)
+		SELECT 'second', script_id, script_version_id, 1, 'succeeded', 'approval', schedule_id, fire_time, created_at, id FROM script_runs WHERE id = 'first'`)
+	w.exec(`ANALYZE script_runs`)
+
+	ids := pq.Array([]string{never, again})
+	for name, q := range map[string]struct {
+		stmt string
+		args []any
+	}{
+		"the schedules": {schedulesStmt, []any{nil}},
+		"the counts":    {countStmt, []any{ids, noon.AddDate(0, 0, -1), noon}},
+		"the runs":      {eachStmt, []any{ids, noon.AddDate(0, 0, -1), noon}},
+		"the odd ones":  {oddStmt, []any{ids, noon.AddDate(0, 0, -1), noon, oddMarks}},
+	} {
+		rows, err := w.db.Query("EXPLAIN "+q.stmt, q.args...)
+		require.NoError(t, err, name)
+		var plan strings.Builder
+		for rows.Next() {
+			var line string
+			require.NoError(t, rows.Scan(&line))
+			plan.WriteString(line + "\n")
+		}
+		require.NoError(t, rows.Err())
+		require.NoError(t, rows.Close())
+		assert.NotContains(t, plan.String(), "Seq Scan on script_runs", name)
+		assert.Contains(t, plan.String(), "idx_script_runs_schedule_fire", name)
+	}
+
+	has := func() map[string]bool {
+		var all List
+		w.get("/list", &all)
+		out := map[string]bool{}
+		for _, s := range all.Items {
+			out[s.ID] = s.HasRun
+		}
+		return out
+	}
+	want := map[string]bool{busy: true, never: false, again: true}
+	assert.Equal(t, want, has())
+	w.exec(`DELETE FROM script_runs WHERE id = 'first'`)
+	assert.Equal(t, want, has(), "the run that continued the first one is still there")
 }

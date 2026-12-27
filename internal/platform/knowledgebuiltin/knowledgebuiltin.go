@@ -282,7 +282,7 @@ var pageMetas = []pageMeta{
 	{
 		file:    "projects-and-attributes.md",
 		slug:    slugProjects,
-		summary: "Working inside a project and recording facts about work: starting from the brief, linking what you make, keeping its epics and work items and saying how it stands, the attribute groups an administrator defines, writing each type of value, adding and removing a group, and finding every project and item with one billing code, client or date.",
+		summary: "Working inside a project and recording facts about work: starting from the page about it, linking what you make, keeping its epics and work items and saying how it stands, the attribute groups an administrator defines, writing each type of value, adding and removing a group, and finding every project and item with one billing code, client or date.",
 		tags:    []string{"projects", "attributes", "search", "work"},
 		related: []string{slugWhyAssets, slugProvenance, slugApps, slugSites},
 	},

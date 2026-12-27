@@ -54,6 +54,9 @@ function useDownload(own: React.ReactNode) {
 /** About as high as a page can give, so that the page itself still moves. */
 export const IN_A_PAGE = "max-h-[min(70vh,40rem)]";
 
+/** The same for a table where the page is as long as its file: its headings stay in view only in a box that moves (#3635). */
+export const LOW_IN_A_LONG_PAGE = "in-data-[grows=true]:max-h-[min(70vh,40rem)]";
+
 export interface ViewerFrameProps {
   /** The file's name, or what it is when it has none. */
   name: string;

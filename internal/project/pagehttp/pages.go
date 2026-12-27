@@ -34,7 +34,7 @@ func decodeText(w http.ResponseWriter, r *http.Request, v any) bool {
 // pages handles GET /api/v1/portal/projects/{id}/pages/list.
 //
 // @Summary      The pages of a project
-// @Description  The pages the project keeps, each before the ones under it, and the pages kept elsewhere in Knowledge that were added to it (#3323). The brief stands first in own; pinned_page_id first in linked. Every word of q has to be in the title, the summary, the tags or the text; passage is what the text says around the first word. Of the pages kept elsewhere only those the caller opens are listed, and hidden is how many more there are; section names the pages above one that the caller opens, and kept_by the project that keeps it. can_arrange says whether the caller orders, pins and takes out the pages kept elsewhere, which a Lead does.
+// @Description  The pages the project keeps, each before the ones under it, and the pages kept elsewhere in Knowledge that were added to it (#3323). The page about the project, brief_page_id, stands first in own; pinned_page_id first in linked. Every word of q has to be in the title, the summary, the tags or the text; passage is what the text says around the first word. Of the pages kept elsewhere only those the caller opens are listed, and hidden is how many more there are; section names the pages above one that the caller opens, and kept_by the project that keeps it. can_arrange says whether the caller orders, pins and takes out the pages kept elsewhere, which a Lead does.
 // @Tags         Projects
 // @Produce      json
 // @Param        id  path   string  true   "Project id"
@@ -52,7 +52,7 @@ func (a *API) pages(w http.ResponseWriter, r *http.Request, actor project.Actor)
 // addPage handles POST /api/v1/portal/projects/{id}/pages.
 //
 // @Summary      Add a page to a project
-// @Description  A page with its title and, where they are known, its summary, tags, text and the page it stands under, last there; brief makes it the brief of a project that has none (Member or Lead; #3323). It answers the page. DELETE is its opposite.
+// @Description  A page with its title and, where they are known, its summary, tags, text and the page it stands under, last there; brief makes it the page about the project, for one that has none (Member or Lead; #3323). It answers the page. DELETE is its opposite.
 // @Tags         Projects
 // @Accept       json
 // @Produce      json
@@ -123,7 +123,7 @@ func (a *API) savePage(w http.ResponseWriter, r *http.Request, actor project.Act
 // movePage handles POST /api/v1/portal/projects/{id}/pages/{page}/move.
 //
 // @Summary      Move a page of a project
-// @Description  Puts a page, with the pages under it, under another page of the project or at the top, before the page named or last (Member or Lead; #3323). Its text, its version and the day it was changed stay. The brief cannot be moved. The same route with the place it had takes the move back.
+// @Description  Puts a page, with the pages under it, under another page of the project or at the top, before the page named or last (Member or Lead; #3323). Its text, its version and the day it was changed stay. The project's first page cannot be moved. The same route with the place it had takes the move back.
 // @Tags         Projects
 // @Accept       json
 // @Produce      json

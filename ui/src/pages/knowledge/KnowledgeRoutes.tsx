@@ -4,7 +4,8 @@ import { lazyPage } from "@/components/layout/lazyPage";
 import { newIn } from "./definitions/address";
 import { CatalogParts } from "./parts/CatalogFrame";
 import { CATALOG_PARTS, partPath } from "./parts/catalogPlaces";
-import { KnowledgeFrame, type KnowledgePageProps, type KnowledgeTab } from "./parts/KnowledgeFrame";
+import { KnowledgeFrame, type KnowledgePageProps } from "./parts/KnowledgeFrame";
+import { KNOWLEDGE_TRASH, type KnowledgeTab } from "./parts/knowledgeParts";
 
 // The pages of the Knowledge section by their addresses, each loaded when it
 // is opened. lib/portalRoutes knows the same addresses.
@@ -34,7 +35,7 @@ type Page = ComponentType<KnowledgePageProps>;
 const LISTS: Record<string, [tab: KnowledgeTab, page: Page, about?: string]> = {
   "/knowledge": ["search", SearchAllPage],
   "/knowledge/pages": ["pages", PagesPage],
-  "/knowledge/trash": ["pages", TrashPage, "Deleted pages, and built-in pages that were hidden."],
+  [KNOWLEDGE_TRASH.path]: ["pages", TrashPage, KNOWLEDGE_TRASH.about],
   "/knowledge/graph": ["graph", GraphPage],
   "/knowledge/catalog": ["catalog", CatalogRoute],
   "/knowledge/catalog/glossary": ["catalog", GlossaryPage],

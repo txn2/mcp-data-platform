@@ -16,6 +16,16 @@ async function noViolations(page: Page) {
 }
 
 test.describe("the sections", () => {
+  test("the bar starts with five of them, and keeps what a person chose before (#3639, #3641)", async ({ page }) => {
+    await authenticate(page);
+    const names = () => bar(page).getByRole("button").evaluateAll((all) => all.map((b) => b.querySelector("span.line-clamp-2")?.textContent).filter(Boolean));
+    await expect.poll(names).toEqual(["Home", "Inbox", "Projects", "Assets", "Resources", "Favorites", "More", "Admin"]);
+    await expect(bar(page).getByRole("button", { name: /^More ?, \d+ insights to review$/ })).toBeVisible();
+    await page.evaluate(() => localStorage.setItem("portal-bar", '["/", "/my-work", "/knowledge", "/sites"]'));
+    await page.reload();
+    await expect.poll(names).toEqual(["Home", "Sites", "Knowledge", "Favorites", "More", "Admin"]);
+  });
+
   test("every one of them opens from All sections, under its own name", async ({ page }) => {
     test.setTimeout(120_000);
     await authenticate(page);
@@ -143,8 +153,27 @@ test.describe("search", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("listbox")).toHaveCount(0);
     await page.keyboard.type("perso");
-    await page.getByRole("option", { name: /^Personas/ }).click();
+    await page.getByRole("option", { name: "Personas In Admin", exact: true }).click();
     await expect(page).toHaveURL(/\/portal\/admin\/personas/);
+  });
+
+  test("finds a tab and a single setting, says where each is, and opens it (#3640)", async ({ page }) => {
+    await authenticate(page);
+    await field(page).fill("memory");
+    const portal = page.getByRole("group", { name: "Portal" });
+    await expect(portal.getByRole("option").first()).toHaveText(/^MemoryIn Knowledge$/);
+    await field(page).press("Enter");
+    await expect(page).toHaveURL(/\/portal\/knowledge\/memory$/);
+    for (let i = 0; i < 2; i++) {
+      await field(page).fill("sender address");
+      await expect(portal.getByRole("option").first()).toHaveText(/^Sender addressIn Settings, Email$/);
+      await field(page).press("Enter");
+      await expect(page.locator('[data-setting="from"] :focus')).toBeVisible();
+      await expect(page).toHaveURL(/\/portal\/admin\/settings\/email$/);
+    }
+    await page.goto("/portal/search?q=storage");
+    await expect(page.getByRole("region", { name: "Portal" }).getByRole("link").first()).toBeVisible();
+    await noViolations(page);
   });
 
   test("a result opens, and Back returns to the same results", async ({ page }) => {

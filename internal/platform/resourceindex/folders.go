@@ -93,6 +93,9 @@ func groupThousands(n int) string {
 // themselves. A folder with none of them yields ok=false.
 func (s *Store) LoadFolder(ctx context.Context, lib resource.ScopeFilter, path string) (FolderSummary, bool, error) {
 	sum := FolderSummary{Path: path}
+	if path == "" { // the top level of a library is no folder (#3637)
+		return sum, false, nil
+	}
 	var oldest, newest sql.NullTime
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*), MIN(created_at), MAX(created_at),
 		COALESCE(array_agg(DISTINCT lower(split_part(mime_type, ';', 1)) ORDER BY lower(split_part(mime_type, ';', 1))), '{}')
@@ -203,18 +206,19 @@ func (s *Store) upsertFolderVector(ctx context.Context, key string, rows []index
 // owedFoldersQuery is every folder whose entry is behind: one holding files
 // that are not indexed with no entry under the current model or with its
 // summary emptied by a description written since, and one with an entry that
-// no longer holds any.
+// no longer holds any. The top level of a library is no folder: it is owed
+// none, and one an earlier release gave it (v1.200.0-rc2) is cleared.
 const owedFoldersQuery = `
-	SELECT scope, COALESCE(scope_id, ''), path FROM resources WHERE index_policy = 'none' AND deleted_at IS NULL
+	SELECT scope, COALESCE(scope_id, ''), path FROM resources WHERE index_policy = 'none' AND deleted_at IS NULL AND path <> ''
 	GROUP BY scope, COALESCE(scope_id, ''), path
 	EXCEPT
 	SELECT scope, COALESCE(scope_id, ''), path FROM resource_folders
 	WHERE embedding IS NOT NULL AND embedding_model = $1 AND summary_text <> ''
 	UNION
 	SELECT f.scope, COALESCE(f.scope_id, ''), f.path FROM resource_folders f
-	WHERE f.embedding IS NOT NULL AND NOT EXISTS (
+	WHERE f.embedding IS NOT NULL AND (f.path = '' OR NOT EXISTS (
 		SELECT 1 FROM resources r WHERE r.index_policy = 'none'
-		  AND r.scope = f.scope AND COALESCE(r.scope_id, '') = COALESCE(f.scope_id, '') AND r.path = f.path)`
+		  AND r.scope = f.scope AND COALESCE(r.scope_id, '') = COALESCE(f.scope_id, '') AND r.path = f.path))`
 
 // findFolderGaps lists the folder keys owed an index job.
 func (s *Store) findFolderGaps(ctx context.Context, currentModel string) ([]string, error) {
@@ -241,7 +245,7 @@ func (s *Store) findFolderGaps(ctx context.Context, currentModel string) ([]stri
 // folderCoverageQuery counts the folders owed an entry and those that have one.
 const folderCoverageQuery = `
 	SELECT COUNT(*) FILTER (WHERE f.embedding IS NOT NULL), COUNT(*)
-	FROM (SELECT DISTINCT scope, COALESCE(scope_id, '') AS sid, path FROM resources WHERE index_policy = 'none' AND deleted_at IS NULL) o
+	FROM (SELECT DISTINCT scope, COALESCE(scope_id, '') AS sid, path FROM resources WHERE index_policy = 'none' AND deleted_at IS NULL AND path <> '') o
 	LEFT JOIN resource_folders f
 	  ON f.scope = o.scope AND COALESCE(f.scope_id, '') = o.sid AND f.path = o.path`
 

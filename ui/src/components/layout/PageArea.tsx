@@ -119,8 +119,9 @@ export function PageArea({ children }: { children: ReactNode }) {
     <ItemPanelSlot.Provider value={slot}>
       <PanelSheet.Provider value={sheet}>
         <div className="group/page relative flex min-h-0 flex-1 flex-col lg:flex-row">
+          {/* --page-edge is the padding of the box that scrolls. What stays in view at the top reads it: a sticky element stops inside the padding, so that the rows would pass above it (#3635). */}
           {/* relative: what is placed absolutely in a page, such as text for screen readers, scrolls with it and does not make the frame around it scroll. */}
-          <main ref={main} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-background [scrollbar-gutter:stable] p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring sm:p-6">{children}</main>
+          <main ref={main} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-background [scrollbar-gutter:stable] p-(--page-edge) [--page-edge:--spacing(3)] sm:[--page-edge:--spacing(6)] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">{children}</main>
           <div
             ref={setSlot}
             data-item-panel=""

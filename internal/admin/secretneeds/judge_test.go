@@ -72,10 +72,10 @@ func TestARefusalIsOfTheValueThatWasEnteredBefore(t *testing.T) {
 
 func TestTheSecretsAnAutomationNames(t *testing.T) {
 	got := Uses{}
-	got.source(`def main():
+	got.source(asksOf(`def main():
     platform.call("api_invoke_endpoint", {"connection": "shop", "method": "GET", "path": "/", "headers": {"A": "{{secret:shop-key}}", "B": "{{totp:shop-mfa}}"}})
     token = platform.mint_token({"sub": "x"}, 60, secret="signer")
-`, Use{Kind: KindAutomation, ID: "1", Name: "Nightly"})
+`), Use{Kind: KindAutomation, ID: "1", Name: "Nightly"})
 	require.Len(t, got["shop-key"], 1)
 	assert.Equal(t, "shop", got["shop-key"][0].Through())
 	assert.True(t, got["shop-mfa"][0].AsksForCode())

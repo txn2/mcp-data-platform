@@ -81,6 +81,8 @@ export type ScheduleState = "on" | "running" | "overdue" | "paused" | "ended" | 
 export interface Schedule extends ScheduleOf {
   automation: NamedAutomation & { owner: string; category: string; tags: string[]; projects: ProjectRef[] };
   how_often: string;
+  /** The runs on one day, for one that runs every few minutes or hours. */
+  runs_per_day?: number;
   state: ScheduleState;
   /** Why it cannot be read, or cannot start its automation. */
   reason?: string;

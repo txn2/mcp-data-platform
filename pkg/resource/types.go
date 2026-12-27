@@ -185,7 +185,8 @@ type Filter struct {
 	// own files this way, so the page it fetches, the count it reports
 	// and whether there is more to load all describe what is on screen;
 	// the subfolders are drawn from the facets, which count every depth
-	// (#1837). Ignored when Path is empty.
+	// (#1837). With an empty Path that level is the top of the library
+	// (#3636).
 	Direct bool
 	Tag    string // optional tag filter
 	Query  string // optional text search in display_name, description, path, filename and tags

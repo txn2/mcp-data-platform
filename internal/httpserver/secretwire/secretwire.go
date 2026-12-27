@@ -38,11 +38,24 @@ func Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler, p *platform
 		Store: store, Author: author, Changed: service.secretChanged, Trail: trail,
 		Pages: &secretapi.Pages{
 			Store: store, DB: db, Connections: all, Projects: projects,
-			Needs: secretneeds.Finder{DB: db, Connections: naming(all), Personas: p.PersonaRegistry()},
+			Needs: finder(p, all),
 			Rules: secretneeds.Rules{Personas: p.PersonaRegistry(), AdminPersona: p.Config().Admin.Persona},
 		},
 	})
 	slog.Info("Stored secret admin API enabled on /api/v1/admin/secrets")
+}
+
+func finder(p *platform.Platform, all func(context.Context) ([]connserved.Connection, error)) secretneeds.Finder {
+	return secretneeds.Finder{DB: p.DB(), Connections: naming(all), Personas: p.PersonaRegistry()}
+}
+
+// ReadAhead reads the automations the page of secrets lists the uses of, so
+// that its first request does not have to (#3633).
+func ReadAhead(ctx context.Context, p *platform.Platform) error {
+	if err := finder(p, connections(p)).ReadAhead(ctx); err != nil {
+		return fmt.Errorf("the page of secrets: %w", err)
+	}
+	return nil
 }
 
 // connections are all of the deployment, each with what it runs on.

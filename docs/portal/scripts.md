@@ -19,7 +19,7 @@ The list says for each automation what starts it, how its last run went, whose i
 
 ## Schedules
 
-**Schedules** shows when automations run, on a timeline of a day, a week or three months, or as a list. Past runs are drawn with their result, planned ones without. The page names the automations that start at the same minute. A schedule is changed, paused or removed from its row.
+**Schedules** shows when automations run, on a timeline of a day, a week or three months, or as a list. Past runs are drawn with their result, planned ones without. The timeline has three parts, **At set times**, **Every few hours** and **Every few minutes**, and each can be folded (#3646). When five or more automations with a set time start at the same minute, a line above it names the minute, and its button shows only those (#3645). A schedule is changed, paused or removed from its row.
 
 ![Schedules](../images/screenshots/light/user-scripts-schedules-light.webp#only-light)![Schedules](../images/screenshots/dark/user-scripts-schedules-dark.webp#only-dark)
 

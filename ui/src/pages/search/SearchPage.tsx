@@ -1,27 +1,31 @@
 import { useState } from "react";
-import { AtSign, ChevronDown, ExternalLink, Layers, Link as LinkIcon, Lock, Search, TriangleAlert } from "lucide-react";
+import { ArrowRight, AtSign, ChevronDown, Layers, Lock, Search, TriangleAlert } from "lucide-react";
 import { MIN_SEARCH_LEN, useSearch } from "@/api/portal/hooks";
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
 import { AttributeChips, FilterRefused } from "@/components/attributes/AttributeChips";
 import { AttributeFilter } from "@/components/attributes/AttributeFilter";
 import { useAttributeParam } from "@/components/attributes/attributeTerms";
-import { Marked } from "@/components/patterns/Marked";
-import { ActionMenu, type Action } from "@/components/ui/action-menu";
+import type { Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { LoadingRows, Note, Say } from "@/components/ui/say";
 import { Sheet } from "@/components/ui/sheet";
 import { useOwnHeading } from "@/lib/pageHeading";
 import { isRefUrn } from "@/lib/entityRefs";
-import { inBase } from "@/lib/inApp";
 import { refOf } from "@/lib/refScheme";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
-import { plural } from "@/lib/values";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
-import { bestFirst, hiddenCount, hitHref, hitKey, hitWords } from "./hits";
+import { bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany } from "./hits";
 import { hitKind, KIND_GROUPS, kindOf, SEARCH_KINDS } from "./kinds";
+import { PORTAL, type Place } from "./places";
+import { Card, copy, ResultRow } from "./ResultRow";
+import { useMatchingPlaces } from "./usePlaces";
 
 const MOST = 50;
+/** The places of the portal, among the types of an address: `?kind=portal`. */
+const IN_PORTAL = "portal";
+const NO_PLACES: Place[] = [];
+const nameOf = (kind: string) => (kind === IN_PORTAL ? PORTAL : kindOf(kind).many);
 
 /** wordsIn is what an address of this page searches for. */
 const wordsIn = (location: string) => new URLSearchParams(location.split("#")[0]!.split("?")[1] ?? "").get("q")?.trim() ?? "";
@@ -42,49 +46,83 @@ function useKind(): [string, (kind: string) => void] {
 export function SearchPage({ location, onNavigate }: { location: string; onNavigate: (path: string) => void }) {
   const words = wordsIn(location);
   const portal = usePortalAccess();
-  if (!portal.search) return <NoSearch />;
+  if (!portal.search) return <NoSearch words={words} onNavigate={onNavigate} />;
   return <Results key={words} words={words} onNavigate={onNavigate} />;
 }
+
+/** What matches the words and the attributes: places of the portal, and items of every type or of one. */
+function useResults(words: string, terms: string[], kind: string) {
+  const attributes = terms.length > 0 ? terms : undefined;
+  const matching = useMatchingPlaces(words);
+  // A place of the portal has no attributes.
+  const places = attributes ? NO_PLACES : matching;
+  const ofItems = kind !== "" && kind !== IN_PORTAL;
+  const all = useSearch(words, { limit: MOST, attributes });
+  const one = useSearch(ofItems ? words : "", { limit: MOST, attributes: ofItems ? attributes : undefined, sources: [kind] });
+  return { places, ofItems, all, shown: ofItems ? one : all, ran: [...words].length >= MIN_SEARCH_LEN || terms.length > 0 };
+}
+
+/** What was searched for, in words. */
+const headingOf = (words: string, attributes: number) => (words ? `“${words}”` : attributes > 1 ? "All items with these attributes" : "All items with this attribute");
 
 function Results({ words, onNavigate }: { words: string; onNavigate: (path: string) => void }) {
   useOwnHeading();
   const [terms, setTerms] = useAttributeParam();
   const [kind, setKind] = useKind();
   const [choosing, setChoosing] = useState(false);
-  const attributes = terms.length > 0 ? terms : undefined;
-  const all = useSearch(words, { limit: MOST, attributes });
-  const one = useSearch(kind ? words : "", { limit: MOST, attributes: kind ? attributes : undefined, sources: [kind] });
-  const shown = kind ? one : all;
-  const ran = [...words].length >= MIN_SEARCH_LEN || terms.length > 0;
+  const { places, ofItems, all, shown, ran } = useResults(words, terms, kind);
   const choose = (next: string) => {
     setKind(next);
     setChoosing(false);
   };
   if (!ran) return <NothingAsked filter={<AttributeFilter terms={terms} onChange={setTerms} />} />;
-  const kinds = <Kinds found={all.data} chosen={kind} onChoose={choose} />;
+  const kinds = <Kinds found={all.data} places={places.length} chosen={kind} onChoose={choose} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
       <aside aria-label="Types" className="max-lg:hidden">{kinds}</aside>
       <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3.5">
         <div>
-          <h1 className="line-clamp-3 text-xl font-semibold wrap-anywhere">{words ? `“${words}”` : terms.length > 1 ? "All items with these attributes" : "All items with this attribute"}</h1>
-          <p role="status" className="text-muted-foreground">{summary(shown.isPending, shown.data, kind)}</p>
+          <h1 className="line-clamp-3 text-xl font-semibold wrap-anywhere">{headingOf(words, terms.length)}</h1>
+          <p role="status" className="text-muted-foreground">{summary(shown.isPending, shown.data, kind, places.length)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="lg:hidden" aria-haspopup="dialog" onClick={() => setChoosing(true)}><Layers aria-hidden />{kind ? kindOf(kind).many : "All types"}<ChevronDown aria-hidden /></Button>
+          <Button type="button" variant="outline" className="lg:hidden" aria-haspopup="dialog" onClick={() => setChoosing(true)}><Layers aria-hidden />{kind ? nameOf(kind) : "All types"}<ChevronDown aria-hidden /></Button>
           <AttributeFilter terms={terms} onChange={setTerms} />
           <AttributeChips terms={terms} onChange={setTerms} />
         </div>
-        <Body found={shown.data} pending={shown.isPending} error={shown.error} words={words} filters={terms.length} kind={kind} onKind={setKind} onUnfilter={() => setTerms([])} onRetry={() => void shown.refetch()} onNavigate={onNavigate} />
+        {!ofItems && <InPortal places={places} words={words} onNavigate={onNavigate} />}
+        {kind !== IN_PORTAL && <Body besides={kind === "" && places.length > 0} found={shown.data} pending={shown.isPending} error={shown.error} words={words} filters={terms.length} kind={kind} onKind={setKind} onUnfilter={() => setTerms([])} onRetry={() => void shown.refetch()} onNavigate={onNavigate} />}
       </div>
       <Sheet kind="small" open={choosing} onClose={() => setChoosing(false)} title="Types" startAt="title">{kinds}</Sheet>
     </div>
   );
 }
 
-/** Some personas have the portal's sections without search across them. */
-function NoSearch() {
+/** The places of the portal that fit, before every item (#3640). */
+function InPortal({ places, words, onNavigate }: { places: Place[]; words: string; onNavigate: (path: string) => void }) {
+  if (places.length === 0) return null;
+  return (
+    <Card label={PORTAL} title={PORTAL}>
+      {places.map((p) => <ResultRow key={`${p.path} ${p.label}`} icon={p.icon} name={p.label} detail={p.where} words={words} href={p.path} onNavigate={onNavigate} />)}
+    </Card>
+  );
+}
+
+/** Some personas have the portal's sections without search across them. They find its places. */
+function NoSearch({ words, onNavigate }: { words: string; onNavigate: (path: string) => void }) {
   useOwnHeading();
+  const places = useMatchingPlaces(words);
+  if (places.length > 0) {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3.5">
+        <div>
+          <h1 className="line-clamp-3 text-xl font-semibold wrap-anywhere">“{words}”</h1>
+          <p role="status" className="text-muted-foreground">{sayHowMany(places.length)}. Your permissions do not include search in items.</p>
+        </div>
+        <InPortal places={places} words={words} onNavigate={onNavigate} />
+      </div>
+    );
+  }
   return (
     <>
       <h1 className="sr-only">Search</h1>
@@ -93,17 +131,14 @@ function NoSearch() {
   );
 }
 
-function summary(pending: boolean, found: SearchResponse | undefined, kind: string): string {
+/** How many there are of what is shown: places of the portal at once, items when they were counted. */
+function summary(pending: boolean, found: SearchResponse | undefined, kind: string, places: number): string {
+  if (kind === IN_PORTAL) return `${places} in ${PORTAL}`;
   if (pending) return "Searching…";
-  if (!found) return "";
-  const { n, more } = matched(found);
-  const count = more ? `More than ${n}` : String(n);
-  return kind ? `${count} in ${kindOf(kind).many}` : more ? `${count} results` : plural(n, "result");
-}
-
-/** How many match in all, and whether the service stopped counting. */
-function matched(found: SearchResponse) {
-  return { n: found.coverage.reduce((sum, c) => sum + c.matched, 0), more: found.coverage.some((c) => c.matched_capped) };
+  if (!found) return kind ? "" : sayHowMany(places);
+  if (!kind) return sayHowMany(places, matchedIn(found));
+  const { n, more } = matchedIn(found);
+  return `${more ? `More than ${n}` : n} in ${kindOf(kind).many}`;
 }
 
 function NothingAsked({ filter }: { filter: React.ReactNode }) {
@@ -118,14 +153,18 @@ function NothingAsked({ filter }: { filter: React.ReactNode }) {
 }
 
 /** All types there is, with how many match. What has none is there, and off. */
-function Kinds({ found, chosen, onChoose }: { found?: SearchResponse; chosen: string; onChoose: (kind: string) => void }) {
+function Kinds({ found, places, chosen, onChoose }: { found?: SearchResponse; places: number; chosen: string; onChoose: (kind: string) => void }) {
   const count = (source: string) => found?.coverage.find((c) => c.source === source);
   const extra = (found?.coverage ?? []).filter((c) => !SEARCH_KINDS.some((k) => k.source === c.source)).map((c) => kindOf(c.source));
   const kinds = [...SEARCH_KINDS, ...extra];
   const groups = [...new Set([...KIND_GROUPS, ...extra.map((k) => k.group)])];
+  const items = found && matchedIn(found);
   return (
     <div className="grid content-start gap-2.5">
-      <KindRow icon={Search} label="All" on={!chosen} figure={found && figure(matched(found).n, matched(found).more)} onClick={() => onChoose("")} />
+      <div className="grid gap-px">
+        <KindRow icon={Search} label="All" on={!chosen} figure={items && figure(places + items.n, items.more)} onClick={() => onChoose("")} />
+        <KindRow icon={ArrowRight} label={PORTAL} on={chosen === IN_PORTAL} off={places === 0} figure={String(places)} onClick={() => onChoose(IN_PORTAL)} />
+      </div>
       {groups.map((g) => (
         <div key={g} role="group" aria-label={g} className="grid gap-px">
           <h2 className="px-1.5 pt-1.5 pb-0.5 text-xs font-semibold text-muted-foreground">{g}</h2>
@@ -164,6 +203,8 @@ function KindRow({ icon: Icon, label, on, off, figure: count, onClick }: { icon:
 }
 
 interface BodyProps {
+  /** There are places of the portal above. */
+  besides: boolean;
   found?: SearchResponse;
   pending: boolean;
   error: Error | null;
@@ -182,7 +223,7 @@ function Body(p: BodyProps) {
   const hits = bestFirst(p.found);
   return (
     <>
-      {hits.length === 0 ? <None {...p} /> : p.kind ? <OneKind hits={hits} {...p} /> : <EveryKind hits={hits} {...p} />}
+      {hits.length === 0 ? !p.besides && <None {...p} /> : p.kind ? <OneKind hits={hits} {...p} /> : <EveryKind hits={hits} {...p} />}
       <Hidden found={p.found} />
     </>
   );
@@ -226,20 +267,6 @@ function Hidden({ found }: { found?: SearchResponse }) {
   );
 }
 
-function Card({ title, all, onAll, label, children }: { title?: string; label: string; all?: string; onAll?: () => void; children: React.ReactNode }) {
-  return (
-    <section aria-label={label} className="rounded-md border bg-card">
-      {title && (
-        <div className="flex min-h-10 items-center justify-between gap-2 px-3.5 pt-1.5">
-          <h2 className="font-semibold">{title}</h2>
-          {all && <Button variant="link" className="px-0" onClick={onAll}>{all}</Button>}
-        </div>
-      )}
-      <ul className="divide-y">{children}</ul>
-    </section>
-  );
-}
-
 const BEST = 3;
 const OF_EACH = 4;
 
@@ -276,53 +303,15 @@ function OneKind({ hits, found, kind, words, onNavigate }: BodyProps & { hits: S
 function Hit({ hit, words, onNavigate }: { hit: SearchHit; words: string; onNavigate: (path: string) => void }) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const href = hitHref(hit, isAdmin);
-  const { name, more } = hitWords(hit);
-  const kind = hitKind(hit);
-  const inside = (
-    <>
-      <kind.icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 font-medium wrap-anywhere"><Marked text={name} find={words} /></span>
-        <span className="block text-xs text-muted-foreground">{kind.one}{!href && ", which has no page"}</span>
-        {more && <span className="line-clamp-2 text-soft-foreground wrap-anywhere"><Marked text={more} find={words} /></span>}
-      </span>
-    </>
-  );
-  const row = "flex min-w-0 flex-1 items-start gap-2.5 px-3.5 py-2.5 max-md:min-h-13";
-  return (
-    <li className="flex items-start gap-1 pr-1.5">
-      {href ? (
-        <a
-          href={inBase(href)}
-          className={cn(row, "rounded-md outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring")}
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-            e.preventDefault();
-            onNavigate(href);
-          }}
-        >
-          {inside}
-        </a>
-      ) : <div className={row}>{inside}</div>}
-      <span className="pt-1.5"><ActionMenu label={`More actions for ${name}`} groups={[actions(hit, href)]} /></span>
-    </li>
-  );
+  const { icon, one } = hitKind(hit);
+  return <ResultRow icon={icon} {...hitWords(hit)} detail={href ? one : `${one}, which has no page`} words={words} href={href} actions={reference(hit)} onNavigate={onNavigate} />;
 }
 
 /** The kinds a reference names by their id. What is in the catalog is its own reference. */
 const REFERENCED: Partial<Record<string, string>> = { assets: "asset", prompts: "prompt", scripts: "script", resources: "resource", knowledge_pages: "knowledge_page" };
 
-function actions(hit: SearchHit, href: string | undefined): Action[] {
-  const copy = (text: string) => void navigator.clipboard?.writeText(text);
+function reference(hit: SearchHit): Action[] {
   const type = REFERENCED[hit.source];
-  const reference = type ? refOf(type, hit.ref) : isRefUrn(hit.ref) ? hit.ref : undefined;
-  return [
-    ...(href
-      ? [
-          { id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: () => void window.open(inBase(href), "_blank", "noopener") },
-          { id: "link", label: "Copy link", icon: LinkIcon, onSelect: () => copy(new URL(inBase(href), window.location.origin).href) },
-        ]
-      : []),
-    ...(reference ? [{ id: "ref", label: "Copy reference", icon: AtSign, hint: "Paste it into a chat to point the assistant to this item", onSelect: () => copy(reference) }] : []),
-  ];
+  const ref = type ? refOf(type, hit.ref) : isRefUrn(hit.ref) ? hit.ref : undefined;
+  return ref ? [{ id: "ref", label: "Copy reference", icon: AtSign, hint: "Paste it into a chat to point the assistant to this item", onSelect: () => copy(ref) }] : [];
 }

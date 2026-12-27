@@ -145,7 +145,7 @@ export function AppShell() {
       )}
     >
       <a href="#page" className="absolute -top-16 left-2 z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:top-1.5 max-md:hidden" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
-      <TopBar search={phone ? undefined : <FindBox field={field} onGo={go} />} help={about} onGo={go} onSignOut={signOut} />
+      <TopBar bare={bare} search={phone ? undefined : <FindBox field={field} onGo={go} />} help={about} onGo={go} onSignOut={signOut} />
       {!phone && <Rail sections={sections} at={currentPath} badges={badges} isAdmin={isAdmin} open={panel.over} onOpen={panel.toggle} onGo={go} chosen={bar.paths} bare={bare} onBare={setBare} adminList={panel.without} />}
       {panel.docked && <DockedPanel title={panelTitle("here", section)} onHide={panel.hide}>{drawn("here")}</DockedPanel>}
       <div ref={main} id="page" tabIndex={-1} className="flex min-h-0 min-w-0 flex-col overflow-hidden outline-none">

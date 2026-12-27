@@ -118,7 +118,7 @@ func newWorld3048(t *testing.T, role string) *world3048 {
 	view := owner.call("manage_project", map[string]any{"command": "get", "project": w.Project})
 	w.ProjectName = asString(view["name"])
 	brief, _ := view["brief"].(map[string]any)
-	write3048(t, owner, asString(brief["id"]), "Brief", strings.Join([]string{
+	write3048(t, owner, asString(brief["id"]), "About the launch", strings.Join([]string{
 		"Start with mcp:knowledge_page:" + w.Positioning + " and [how we talk](/portal/knowledge/pages/" + w.Positioning + ").",
 		"The mockup is mcp:asset:" + w.Asset + " and the plan is mcp:resource:" + w.resource + ".",
 		"The research is mcp:knowledge_page:" + w.ClosedPage + " and mcp:asset:" + w.ClosedAsset + ".",
@@ -305,7 +305,7 @@ func TestIssue3048_EveryPageIsListed(t *testing.T) {
 	if status != http.StatusOK || len(rows) != added+1 {
 		t.Fatalf("the project lists %d pages, want its brief and the %d added: %d", len(rows), added, status)
 	}
-	if first, _ := rows[0].(map[string]any); first["title"] != "Brief" {
+	if first, _ := rows[0].(map[string]any); first["title"] != "About "+asString(owner.call("manage_project", map[string]any{"command": "get", "project": project})["name"]) {
 		t.Errorf("the brief is not first: %v", first["title"])
 	}
 	for _, id := range want {

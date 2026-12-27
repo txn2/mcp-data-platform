@@ -10,7 +10,7 @@ import { sayCount } from "@/lib/values";
 import { AskedTab } from "./AskedTab";
 import { PostPage } from "./PostPage";
 import { PostsTab } from "./PostsTab";
-import { ASKED, BASE, LISTS, SETTINGS, type Go } from "./words";
+import { ASKED, BASE, FEEDBACK_TABS, SETTINGS, type Go } from "./words";
 
 interface Props {
   route: string;
@@ -18,17 +18,13 @@ interface Props {
   onNavigate: Go;
 }
 
-const TABS = [LISTS.blocked.path, LISTS.improvement.path, ASKED];
-
 const withCount = (name: string, n?: number) => (n === undefined ? name : `${name} ${sayCount(n)}`);
 
 function Parts({ at, week, go }: { at: string; week?: FeedbackWeek; go: Go }) {
   return (
     <Tabs value={at} onValueChange={(path) => go(path)} activationMode="manual">
       <TabsList aria-label="Platform feedback pages">
-        <TabsTrigger value={LISTS.blocked.path}>{withCount(LISTS.blocked.name, week?.open.blocked)}</TabsTrigger>
-        <TabsTrigger value={LISTS.improvement.path}>{withCount(LISTS.improvement.name, week?.open.improvement)}</TabsTrigger>
-        <TabsTrigger value={ASKED}>Feedback requests</TabsTrigger>
+        {FEEDBACK_TABS.map(({ label, path, kind }) => <TabsTrigger key={path} value={path}>{withCount(label, kind && week?.open[kind])}</TabsTrigger>)}
       </TabsList>
     </Tabs>
   );
@@ -72,7 +68,7 @@ function decoded(text: string) {
 
 /** The lists of Platform feedback, or one post of them. */
 export function PlatformFeedbackPage(props: Props) {
-  if (TABS.includes(props.route)) return <Lists {...props} />;
+  if (FEEDBACK_TABS.some((t) => t.path === props.route)) return <Lists {...props} />;
   const id = decoded(props.route.slice(BASE.length + 1));
   return <PostPage key={id} id={id} currentPath={props.currentPath} onNavigate={props.onNavigate} />;
 }

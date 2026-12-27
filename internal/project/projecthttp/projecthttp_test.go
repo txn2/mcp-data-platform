@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -127,7 +128,7 @@ func TestRoutes(t *testing.T) {
 	brief, _ := v["brief_page_id"].(string)
 	code, page := h.do(priya, http.MethodGet, base+"/"+id+"/knowledge/"+brief, nil)
 	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, "Brief", page["title"])
+	assert.Equal(t, fmt.Sprintf("About %s", v["name"]), page["title"])
 
 	_, _ = h.do(priya, http.MethodPut, base+"/"+id+"/members", MemberRequest{Email: "sam@example.com", Role: "viewer"})
 	code, _ = h.do("sam@example.com", http.MethodDelete, base+"/"+id, nil)

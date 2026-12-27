@@ -120,7 +120,7 @@ export function MoveSheet({ items, mine, scope, from, only, onto, onClose, onDon
   const send = () => { if (place) void state.move(place, agreed ? plan.data?.confirm : undefined); };
   return (
     <FormSheet title={`Move ${sayItems(items)}`} act="Move here" doing="Moving…" state={state} reason={whyWait(asks !== null, plan)} dirty={to.path !== null && !onto} onClose={onClose} onSubmit={send}>
-      <PlaceFields value={to} onChange={change} top={!items.some((i) => i.kind === "file")} library={only} people={allFiles} refuse={(at) => whyNotThere(items, at)} />
+      <PlaceFields value={to} onChange={change} library={only} people={allFiles} refuse={(at) => whyNotThere(items, at)} />
       {asks && <Checked plan={plan} agreed={agreed} onAgree={setAgreed} />}
       {!folder && onSite(items) && <p className="flex gap-1.5 text-muted-foreground"><TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />A site uses some of these files. They will no longer be shown on the site after the move.</p>}
     </FormSheet>

@@ -32,7 +32,7 @@ func (u *updatingPages) Update(ctx context.Context, id string, up knowledgepage.
 func TestPageStoreUpdate(t *testing.T) {
 	f := &updatingPages{}
 	s := pageStore{store: f}
-	require.NoError(t, s.Update(context.Background(), "prj_1", project.PageWrite{PageID: "kp_1", Body: "new body", Base: 4, By: "priya@example.com"}))
+	require.NoError(t, s.Update(context.Background(), "prj_1", project.PageWrite{PageID: "kp_1", Body: new("new body"), Base: 4, By: "priya@example.com"}))
 	assert.Equal(t, "kp_1", f.id)
 	assert.Equal(t, "prj_1", f.scoped)
 	require.NotNil(t, f.update.Body)
@@ -41,8 +41,8 @@ func TestPageStoreUpdate(t *testing.T) {
 	assert.Equal(t, "priya@example.com", f.update.UpdatedBy)
 
 	f.err = knowledgepage.ErrVersionMoved
-	require.ErrorIs(t, s.Update(context.Background(), "prj_1", project.PageWrite{PageID: "kp_1", Body: "x", Base: 4, By: "p"}), project.ErrPageMoved)
+	require.ErrorIs(t, s.Update(context.Background(), "prj_1", project.PageWrite{PageID: "kp_1", Body: new("x"), Base: 4, By: "p"}), project.ErrPageMoved)
 	down := errors.New("down")
 	f.err = down
-	require.ErrorIs(t, s.Update(context.Background(), "prj_1", project.PageWrite{PageID: "kp_1", Body: "x", Base: 4, By: "p"}), down)
+	require.ErrorIs(t, s.Update(context.Background(), "prj_1", project.PageWrite{PageID: "kp_1", Body: new("x"), Base: 4, By: "p"}), down)
 }

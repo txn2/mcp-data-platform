@@ -2,7 +2,7 @@ import type { WorkItem } from "@/api/portal/hooks/work";
 import { compareNames } from "@/lib/sortByName";
 import { byDay, dayFromNow, today } from "../workWords";
 
-// How the page My work narrows and groups what the reader has to do (#3329).
+// How My work narrows and groups what the reader has to do (#3329).
 
 export type GroupBy = "day" | "state" | "project";
 export interface MineLook {
@@ -28,7 +28,7 @@ export function mineAddress(look: MineLook): string {
   for (const p of look.projects) q.append("project", p);
   if (look.group !== "day") q.set("group", look.group);
   const text = q.toString();
-  return `/my-work${text ? `?${text}` : ""}`;
+  return `/feedback${text ? `?${text}` : ""}#work`;
 }
 
 export const isNarrowed = (l: MineLook) => l.q.trim() !== "" || l.late || l.blocked || l.projects.length > 0;

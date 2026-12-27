@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 )
@@ -100,18 +101,22 @@ type Pages interface {
 	// Read is one page of projectID's, an error when the page is not that
 	// project's.
 	Read(ctx context.Context, projectID, pageID string) (*Page, error)
-	// Update writes the edit's body as the page's next version, made against
-	// its base version: ErrPageMoved when the page was saved since (#3128).
+	// Update writes the edit's body, title or both as the page's next version,
+	// made against its base version: ErrPageMoved when the page was saved since
+	// (#3128).
 	Update(ctx context.Context, projectID string, w PageWrite) error
 }
 
 // PageWrite is one write of a project page's next version (#3128): the page,
-// its whole new body, the version it was made against and who made it.
+// its new title and whole new body, each nil to keep what it is, the version it
+// was made against, who made it and what the page's history says of it.
 type PageWrite struct {
-	PageID string
-	Body   string
-	Base   int
-	By     string
+	PageID  string
+	Title   *string
+	Body    *string
+	Base    int
+	By      string
+	Summary string
 }
 
 // Item is a linked item as a reader who may open it sees it: its name, where
@@ -438,7 +443,7 @@ type CreateInput struct {
 	Attributes attribute.Edit
 }
 
-// Create makes a project with the actor its first Lead, its brief page and
+// Create makes a project with the actor its first Lead, its first page and
 // its attributes.
 func (s *Service) Create(ctx context.Context, actor Actor, in CreateInput) (*Project, error) {
 	if err := named(actor); err != nil {
@@ -492,23 +497,68 @@ func purposeOf(raw, was string) (string, error) {
 	return purpose, nil
 }
 
-// addBrief gives a new project its brief page. A project is made without
+// addBrief gives a new project its first page, which says what it is about. A project is made without
 // one when the page cannot be written, and that is logged.
 func (s *Service) addBrief(ctx context.Context, actor Actor, p *Project) {
 	if s.Pages == nil {
 		return
 	}
-	id, err := s.Pages.Create(ctx, p.ID, PageInput{Title: "Brief", Body: briefTemplate}, actor.Email)
+	id, err := s.Pages.Create(ctx, p.ID, PageInput{Title: FirstPageTitle(p.Name), Body: briefTemplate}, actor.Email)
 	if err == nil {
 		p.BriefPageID = id
 		err = s.Repo.SetBrief(ctx, p.ID, id)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "project made without its brief", "project", p.ID, "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
+		warn(ctx, "project made without its first page", p.ID, err)
 	}
 }
 
-// briefTemplate is a new project's brief.
+// FirstPageTitle is what a project's first page is called until a person gives
+// it a title of their own. Lists and search span projects, so it names its own
+// (#3590).
+func FirstPageTitle(name string) string { return "About " + name }
+
+// oldFirstTitle is what the page of every project was called before (#3590). A
+// replica of that release can still make one while a rollout runs.
+const oldFirstTitle = "Brief"
+
+// warn logs what did not work beside a change of project id that did.
+func warn(ctx context.Context, what, id string, err error) {
+	slog.WarnContext(ctx, what, "project", id, "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
+}
+
+// followName gives the first page of a renamed project the title of its new
+// name, unless a person gave the page one of their own. The project is renamed
+// either way: a page that could not be written is logged.
+func (s *Service) followName(ctx context.Context, actor Actor, was string, p *Project) {
+	if s.Pages == nil || p.BriefPageID == "" || was == p.Name {
+		return
+	}
+	// The version the request began from is the project's, not the page's.
+	ctx = basedon.Without(ctx)
+	err := s.retitleFirst(ctx, actor, was, p)
+	if errors.Is(err, ErrPageMoved) {
+		// Saved between the read and the write: once more, against that version.
+		err = s.retitleFirst(ctx, actor, was, p)
+	}
+	if err != nil {
+		warn(ctx, "first page kept its title when the project was renamed", p.ID, err)
+	}
+}
+
+func (s *Service) retitleFirst(ctx context.Context, actor Actor, was string, p *Project) error {
+	page, err := s.Pages.Read(ctx, p.ID, p.BriefPageID)
+	if err != nil {
+		return err
+	}
+	if page.Title != FirstPageTitle(was) && page.Title != oldFirstTitle {
+		return nil
+	}
+	title := FirstPageTitle(p.Name)
+	return s.Pages.Update(ctx, p.ID, PageWrite{PageID: page.ID, Title: &title, Base: page.Version, By: actor.Email, Summary: "Renamed with the project"})
+}
+
+// briefTemplate is what a new project's first page starts with.
 const briefTemplate = "**Goal.** What this project is for, and by when.\n\n**Who it is for.**\n\n**Where we are.**\n\n**Decisions.**\n"
 
 // named refuses an actor who is not a named, internal person.
@@ -578,10 +628,12 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Patch) 
 		return nil, err
 	}
 	p := a.project
+	was := p.Name
 	if in.record() {
 		if p, err = s.Repo.Update(ctx, id, in, actor.Email); err != nil {
 			return nil, err
 		}
+		s.followName(ctx, actor, was, p)
 		s.record(ctx, actor, "update", p.ID, map[string]any{keyName: p.Name, "status": p.Status, "parent": p.ParentID})
 	}
 	return p, attributes.Write(ctx)

@@ -25,6 +25,8 @@ func TestBuildURI(t *testing.T) {
 		{"mcp", ScopeUser, "user-123", "samples", "data.csv", "mcp://user/user-123/samples/data.csv"},
 		{"acme", ScopeGlobal, "", "references", "guide.md", "acme://global/references/guide.md"},
 		{"", ScopeGlobal, "", "samples", "test.csv", "mcp://global/samples/test.csv"}, // default scheme
+		{"mcp", ScopeGlobal, "", "", "readme.md", "mcp://global/readme.md"},
+		{"mcp", ScopeProject, "p1", "", "report.pdf", "mcp://project/p1/report.pdf"},
 	}
 	for _, tt := range tests {
 		got := BuildURI(tt.scheme, tt.scope, tt.scopeID, tt.category, tt.filename)

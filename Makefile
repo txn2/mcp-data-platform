@@ -48,6 +48,12 @@ GOVULN_REPORT := build/govulncheck-report.json
 # Go commands
 GO := go
 GOTEST := $(GO) test
+
+# The container that cleans up after testcontainers stops this long after the
+# last test container is gone. With its default of 10s, a test that starts the
+# next container just then finds it being removed and fails ("wait for reaper:
+# unexpected container status removing").
+export RYUK_RECONNECTION_TIMEOUT ?= 5m
 GOBUILD := $(GO) build
 GOMOD := $(GO) mod
 GOVET := $(GO) vet

@@ -9,6 +9,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/flowdoc"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/stmtlookup"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/origin"
 )
 
 // run walks the module twice. The second pass lets a value assigned late in a
@@ -37,7 +39,7 @@ func (a *analyzer) stmt(f *frame, s syntax.Stmt) {
 		a.assignStmt(f, s)
 	case *syntax.ReturnStmt:
 		if s.Result != nil {
-			f.ret.add(a.expr(f, s.Result))
+			f.ret.Add(a.expr(f, s.Result))
 		}
 	case *syntax.IfStmt:
 		a.ifStmt(f, s)
@@ -80,12 +82,12 @@ func (a *analyzer) record(f *frame, name string, s *syntax.AssignStmt) {
 // are the union of both, and its text is known only where both branches agree.
 func (a *analyzer) ifStmt(f *frame, s *syntax.IfStmt) {
 	a.noteDecides(a.expr(f, s.Cond))
-	envBefore, knownBefore := f.env.clone(), maps.Clone(f.known)
+	envBefore, knownBefore := f.env.Clone(), maps.Clone(f.known)
 	a.stmts(f, s.True)
 	envTrue, knownTrue := f.env, f.known
 	f.env, f.known = envBefore, knownBefore
 	a.stmts(f, s.False)
-	f.env.merge(envTrue)
+	f.env.Merge(envTrue)
 	for k, v := range f.known {
 		if knownTrue[k] != v {
 			delete(f.known, k)
@@ -108,10 +110,10 @@ func (a *analyzer) forStmt(f *frame, s *syntax.ForStmt) {
 			delete(f.known, name)
 		}
 		a.bindLoopVars(f, s.Vars, elems)
-		before := f.env.clone()
+		before := f.env.Clone()
 		a.assign(f, s.Vars, it, pass > 0)
 		a.stmts(f, s.Body)
-		f.env.merge(before)
+		f.env.Merge(before)
 	}
 	f.loops = f.loops[:len(f.loops)-1]
 }
@@ -121,7 +123,7 @@ func (a *analyzer) forStmt(f *frame, s *syntax.ForStmt) {
 // a helper the loop body passes it to reads it there. A variable the loop
 // binds is no longer whatever it was assigned before the loop.
 func (a *analyzer) bindLoopVars(f *frame, vars syntax.Expr, elems map[string]syntax.Expr) {
-	sc := a.scopeOf(f)
+	sc := a.scopeOf(f).keep()
 	for _, name := range stmtlookup.TargetNames(vars) {
 		delete(f.exprs, name)
 		delete(f.dicts, name)
@@ -147,7 +149,7 @@ func (a *analyzer) noteDecides(t origins) {
 func (a *analyzer) exprList(f *frame, list []syntax.Expr) origins {
 	t := origins{}
 	for _, x := range list {
-		t.add(a.expr(f, x))
+		t.Add(a.expr(f, x))
 	}
 	return t
 }
@@ -164,7 +166,7 @@ func (a *analyzer) expr(f *frame, e syntax.Expr) origins {
 			// followed where it is named, as a call (#2665).
 			return a.invoke(f, d, &syntax.CallExpr{Fn: e, Lparen: e.NamePos, Rparen: e.NamePos})
 		}
-		return a.lookup(f, e.Name).clone()
+		return a.lookup(f, e.Name).Clone()
 	case *syntax.DotExpr:
 		return a.dotExpr(f, e)
 	case *syntax.IndexExpr:
@@ -234,7 +236,7 @@ func (a *analyzer) dotExpr(f *frame, e *syntax.DotExpr) origins {
 		if a.stateLine == 0 {
 			a.stateLine = int(e.Dot.Line)
 		}
-		return origin(StateNodeID)
+		return origin.One(StateNodeID)
 	}
 	return a.expr(f, e.X)
 }
@@ -243,26 +245,26 @@ func (a *analyzer) dotExpr(f *frame, e *syntax.DotExpr) origins {
 func (a *analyzer) indexExpr(f *frame, e *syntax.IndexExpr) origins {
 	if name, ok := paramKey(e.X, e.Y); ok {
 		a.noteParam(name, int(e.Lbrack.Line))
-		return origin(paramPrefix + name)
+		return origin.One(paramPrefix + name)
 	}
 	return a.exprList(f, []syntax.Expr{e.X, e.Y})
 }
 
 // comprehension binds its loop variables in a scope that ends with it.
 func (a *analyzer) comprehension(f *frame, e *syntax.Comprehension) origins {
-	saved := f.env.clone()
+	saved := f.env.Clone()
 	t := origins{}
 	for _, c := range e.Clauses {
 		switch c := c.(type) {
 		case *syntax.ForClause:
 			it := a.expr(f, c.X)
-			t.add(it)
+			t.Add(it)
 			a.assign(f, c.Vars, it, false)
 		case *syntax.IfClause:
 			a.noteDecides(a.expr(f, c.Cond))
 		}
 	}
-	t.add(a.expr(f, e.Body))
+	t.Add(a.expr(f, e.Body))
 	f.env = saved
 	return t
 }
@@ -327,7 +329,7 @@ func (a *analyzer) call(f *frame, c *syntax.CallExpr) origins {
 		return args
 	}
 	t := a.expr(f, c.Fn)
-	t.add(a.argOrigins(f, c))
+	t.Add(a.argOrigins(f, c))
 	return t
 }
 
@@ -337,7 +339,7 @@ func (a *analyzer) methodCall(f *frame, c *syntax.CallExpr, fn *syntax.DotExpr) 
 	if fn.Name.Name == "get" && len(c.Args) > 0 {
 		if name, ok := paramKey(fn.X, c.Args[0]); ok {
 			a.noteParam(name, int(fn.Dot.Line))
-			return origin(paramPrefix + name)
+			return origin.One(paramPrefix + name)
 		}
 	}
 	args := a.argOrigins(f, c)
@@ -345,7 +347,7 @@ func (a *analyzer) methodCall(f *frame, c *syntax.CallExpr, fn *syntax.DotExpr) 
 		a.addToBase(f, fn.X, args)
 	}
 	recv := a.expr(f, fn.X)
-	recv.add(args)
+	recv.Add(args)
 	return recv
 }
 
@@ -354,10 +356,10 @@ func (a *analyzer) argOrigins(f *frame, c *syntax.CallExpr) origins {
 	t := origins{}
 	for _, arg := range c.Args {
 		if b, ok := arg.(*syntax.BinaryExpr); ok && b.Op == syntax.EQ {
-			t.add(a.expr(f, b.Y))
+			t.Add(a.expr(f, b.Y))
 			continue
 		}
-		t.add(a.expr(f, arg))
+		t.Add(a.expr(f, arg))
 	}
 	return t
 }
@@ -379,6 +381,6 @@ func (a *analyzer) platformCall(f *frame, c *syntax.CallExpr, member string) ori
 		a.steps[key] = s
 		a.order = append(a.order, s)
 	}
-	s.inputs.add(args)
-	return origin(s.id())
+	s.inputs.Add(args)
+	return origin.One(s.id())
 }

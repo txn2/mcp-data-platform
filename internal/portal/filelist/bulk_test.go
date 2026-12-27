@@ -155,7 +155,7 @@ func TestBulkRefusals(t *testing.T) {
 		{`{"action":"share","ids":["a"]}`, bad, "share needs exactly one of"},
 		{`{"action":"add_to_project","ids":["a"]}`, bad, "add_to_project needs project_ids"},
 		{`{"action":"add_tags","ids":["a"],"args":{"tags":[" "]}}`, bad, "add_tags needs tags"},
-		{`{"action":"move","ids":["a"],"args":{"library":"mine"}}`, bad, "move needs the path of a folder"},
+		{`{"action":"move","ids":["a"],"args":{"library":"mine","path":"a//b"}}`, bad, "move needs the path of a folder, or none for the top level"},
 		{`{"action":"move","ids":["a"],"args":{"library":"persona:finance","path":"x"}}`, gone, "this library is not there, or you cannot open it"},
 		{`{"action":"move","ids":["a"],"args":{"library":"shared","path":"x"}}`, gone, "this library is not there, or you cannot open it"},
 		{`{"action":"move","ids":["a"],"args":{"library":"user:bob@example.com","path":"x"}}`, fault, "could not be read"},

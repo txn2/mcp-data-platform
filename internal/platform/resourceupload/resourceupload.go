@@ -250,7 +250,7 @@ func (s *Service) Issue(ctx context.Context, in IssueRequest, claims resource.Cl
 	if err != nil {
 		return Issued{}, fmt.Errorf("the link's type: %w: %w", err, ErrRefused)
 	}
-	in.ContentTypes = types
+	in.ContentTypes, in.Path = types, libscope.FilePath(in.Path)
 	if err := s.check(in, claims, s.ceiling(ctx)); err != nil {
 		return Issued{}, err
 	}
@@ -317,7 +317,7 @@ func checkPlacement(in IssueRequest) error {
 	if err := resource.ValidateScope(in.Scope, in.ScopeID); err != nil {
 		return err
 	}
-	if err := resource.ValidatePath(in.Path); err != nil {
+	if err := libscope.CheckFilePath(in.Path, resource.ValidatePath); err != nil {
 		return err
 	}
 	if len(in.ContentTypes) == 0 {

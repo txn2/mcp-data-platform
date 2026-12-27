@@ -4,70 +4,15 @@ import (
 	"go.starlark.net/syntax"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/origin"
 )
 
-// origins is where a value came from: each origin (a step "op:<n>",
-// "param:<name>", or "state") mapped to the pure user functions the value
-// passed through on its way from there.
-type origins map[string]map[string]bool
-
-// origin is a value that came from one place, unchanged.
-func origin(id string) origins { return origins{id: map[string]bool{}} }
-
-// add merges o into t.
-func (t origins) add(o origins) {
-	for k, fns := range o {
-		cur, ok := t[k]
-		if !ok {
-			cur = map[string]bool{}
-			t[k] = cur
-		}
-		for fn := range fns {
-			cur[fn] = true
-		}
-	}
-}
-
-func (t origins) clone() origins {
-	c := origins{}
-	c.add(t)
-	return c
-}
-
-// via is t after passing through the pure function fn.
-func (t origins) via(fn string) origins {
-	c := origins{}
-	for k, fns := range t {
-		n := map[string]bool{fn: true}
-		for f := range fns {
-			n[f] = true
-		}
-		c[k] = n
-	}
-	return c
-}
-
-// env maps a variable to the origins of its value.
-type env map[string]origins
-
-func (e env) clone() env {
-	c := env{}
-	for k, v := range e {
-		c[k] = v.clone()
-	}
-	return c
-}
-
-// merge adds o's origins into e, for the join after a branch.
-func (e env) merge(o env) {
-	for k, v := range o {
-		if cur, ok := e[k]; ok {
-			cur.add(v)
-		} else {
-			e[k] = v.clone()
-		}
-	}
-}
+// origins is where a value came from, and env the origins of each variable.
+type (
+	origins = origin.Set
+	env     = origin.Env
+)
 
 // frame is one expansion of a function body, or the module itself.
 type frame struct {
@@ -130,10 +75,10 @@ func (a *analyzer) assign(f *frame, lhs syntax.Expr, t origins, weak bool) {
 	switch l := lhs.(type) {
 	case *syntax.Ident:
 		if cur, ok := f.env[l.Name]; ok && weak {
-			cur.add(t)
+			cur.Add(t)
 			return
 		}
-		f.env[l.Name] = t.clone()
+		f.env[l.Name] = t.Clone()
 	case *syntax.TupleExpr, *syntax.ListExpr:
 		for _, x := range starcalls.Items(l) {
 			a.assign(f, x, t, weak)
@@ -157,13 +102,13 @@ func (a *analyzer) addToBase(f *frame, x syntax.Expr, t origins) {
 	}
 	for fr := f; fr != nil; fr = fr.lexical {
 		if cur, ok := fr.env[id.Name]; ok {
-			cur.add(t)
+			cur.Add(t)
 			return
 		}
 	}
 	if cur, ok := a.top.env[id.Name]; ok {
-		cur.add(t)
+		cur.Add(t)
 		return
 	}
-	f.env[id.Name] = t.clone()
+	f.env[id.Name] = t.Clone()
 }

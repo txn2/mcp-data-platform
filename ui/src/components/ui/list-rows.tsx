@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils";
 import { ActionMenu, type Action } from "./action-menu";
 import { IconButton } from "./button";
 import type { FittedColumns, ListColumn } from "./list-columns";
+import { ProgressBar } from "./job";
 import { ListName, openHere, TwoLineName } from "./list-name";
+import { LoadingRows } from "./say";
 import { Skeleton } from "./skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 
@@ -33,6 +35,8 @@ export interface ListRow {
   mark?: React.ReactNode;
   /** After its name: a small sign, such as "Verified". */
   after?: React.ReactNode;
+  /** The reader has just added it: it stands out from the rest. */
+  fresh?: boolean;
   starred?: boolean;
   /** Stars it, or takes the star off. */
   onStar?: () => void;
@@ -178,7 +182,7 @@ export function TableRows<R>({ fitted, nameLabel, nameSorts = true, sort, onSort
           return (
             <React.Fragment key={row.id}>
               {group && <TableRow className="hover:bg-transparent"><TableCell colSpan={shown.length + (onPick ? 3 : 2)} className="bg-muted whitespace-normal"><GroupName group={group} /></TableCell></TableRow>}
-              <TableRow data-row={row.id} data-state={chosen.has(row.id) || row.id === open ? "selected" : undefined}>
+              <TableRow data-row={row.id} data-state={chosen.has(row.id) || row.id === open ? "selected" : undefined} className={toneOf(row, chosen)}>
                 {onPick && <TableCell className="p-0"><Tick label={`Select ${row.name}`} checked={chosen.has(row.id)} onPick={(range) => onPick(row.id, range)} className="h-9" /></TableCell>}
                 <TableCell>
                   <TableName row={row} find={find} />
@@ -221,6 +225,9 @@ function Cell<R>({ column, row }: { column: ListColumn<R>; row: R }) {
   );
 }
 
+/** What was just added stands out, and what is chosen more so. */
+const toneOf = ({ id, fresh }: ListRow, chosen: ReadonlySet<string>) => cn(fresh && "bg-selected/50", chosen.has(id) && "bg-selected");
+
 /** The room before a name on a phone, where nothing else stands there. */
 const phoneEdge = ({ tile }: ListRow, ticks: boolean) => {
   if (tile) return "pl-2.5";
@@ -246,7 +253,7 @@ export function PhoneRows<R>(props: RowsProps<R>) {
           return (
             <React.Fragment key={row.id}>
               {group && <li className="border-b bg-muted px-3.5 py-2"><GroupName group={group} /></li>}
-              <li data-row={row.id} className={cn("flex items-start border-b pr-0.5 last:border-b-0", chosen.has(row.id) && "bg-selected")}>
+              <li data-row={row.id} className={cn("flex items-start border-b pr-0.5 last:border-b-0", toneOf(row, chosen))}>
                 {onPick && <Tick label={`Select ${row.name}`} checked={chosen.has(row.id)} onPick={(range) => onPick(row.id, range)} className="h-14 w-11" />}
                 {row.tile && <span aria-hidden className={cn("shrink-0 py-2.5", !onPick && "pl-3")}>{row.tile}</span>}
                 <PhoneName row={row} className={cn("min-h-14 min-w-0 flex-1 py-2.5 pr-1", phoneEdge(row, onPick !== undefined))}>
@@ -282,7 +289,7 @@ export function PictureRows<R>({ rows, rowOf, find, chosen, onPick, onOnly }: Ro
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(11.875rem,1fr))] gap-3">
       {rows.map(rowOf).map((row) => (
-        <li key={row.id} data-row={row.id} className={cn("min-w-0 overflow-hidden rounded-lg border bg-card", chosen.has(row.id) && "border-primary bg-selected")}>
+        <li key={row.id} data-row={row.id} className={cn("min-w-0 overflow-hidden rounded-lg border bg-card", toneOf(row, chosen), chosen.has(row.id) && "border-primary")}>
           <div className="relative">
             <div aria-hidden className="grid h-26 place-items-center overflow-hidden bg-muted text-muted-foreground [&>svg]:size-6.5">{row.picture ?? row.tile ?? row.mark}</div>
             {row.onStar && <RowStar row={row} className={cn(OVER, "left-1.5")} />}
@@ -314,7 +321,7 @@ const WAITING = Array.from({ length: 8 }, (_, i) => i);
 
 /** A list while its rows are read: the same headings, in the same places, as when they are here. */
 export function WaitingRows<R>({ fitted: { shown, widths }, nameLabel, as, ticks }: { fitted: FittedColumns<R>; nameLabel: string; as: "table" | "phone" | "pictures" | "drawing"; ticks: boolean }) {
-  if (as === "drawing") return <div className="h-96" />;
+  if (as === "drawing") return <div className="h-96 px-3.5"><LoadingRows rows={7} /></div>;
   if (as === "pictures") {
     return (
       <div className="grid grid-cols-[repeat(auto-fill,minmax(11.875rem,1fr))] gap-3">
@@ -346,5 +353,16 @@ export function WaitingRows<R>({ fitted: { shown, widths }, nameLabel, as, ticks
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+/** A drawing while other rows are read: the old one stays, pale, under a bar (#3644). */
+export function Drawing({ reading, children }: { reading: boolean; children: React.ReactNode }) {
+  return (
+    <div aria-busy={reading || undefined} className="relative">
+      {/* Over the edge of the drawing, so that nothing moves. */}
+      {reading && <ProgressBar share={null} label="Searching" className="absolute inset-x-0 top-0 z-20" />}
+      <div data-slot="drawing" className={cn(reading && "opacity-45")}>{children}</div>
+    </div>
   );
 }

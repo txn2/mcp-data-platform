@@ -18,7 +18,7 @@ import { toAddress, type ListState } from "@/lib/list";
 import { useListAddress } from "@/lib/useListAddress";
 import { plural, sayCount, sayWhen } from "@/lib/values";
 import { useAuthStore } from "@/stores/auth";
-import { endsSoon, nearWords, requestPath, requestsPath, sayTimeLeft, STATUS } from "./words";
+import { endsSoon, nameOfPart, nearWords, REQUEST_PARTS, requestPath, requestsPath, sayTimeLeft, STATUS } from "./words";
 import { WithdrawDialog } from "./WithdrawDialog";
 
 type Navigate = (path: string, opts?: { replace?: boolean }) => void;
@@ -37,12 +37,10 @@ function introOf(part: RequestPart, admin: boolean): string {
   return admin ? "All requests and their decisions." : "Requests you made, and requests that list you as an approver.";
 }
 
-const nameOfPart = (part: RequestPart): string => ({ decide: "To decide", asked: "My requests", all: "All requests" })[part];
-
 /** The filters that mean nothing in a part. They wait for the part they were set in. */
 const UNUSED: Record<RequestPart, string[]> = { decide: ["status", "decided_by", "closed"], asked: ["by"], all: [] };
 
-const readPart = (path: string): RequestPart | undefined => (["decide", "asked", "all"] as const).find((p) => path.endsWith(`#${p}`));
+const readPart = (path: string): RequestPart | undefined => REQUEST_PARTS.find((p) => path.endsWith(`#${p}`));
 
 /** The requests that wait for a yes, and what became of the others (#3331). */
 export function ApprovalsPage({ currentPath, onNavigate }: { currentPath: string; onNavigate: Navigate }) {
@@ -74,7 +72,7 @@ function Requests({ part, admin, tabs, currentPath, onNavigate }: { part: Reques
       {tabs && (
         <Tabs value={part} onValueChange={(p) => open(p as RequestPart)}>
           <TabsList aria-label="Requests to show">
-            {(["decide", "asked", "all"] as const).map((p) => (
+            {REQUEST_PARTS.map((p) => (
               <TabsTrigger key={p} value={p}>{nameOfPart(p)}{counts && <span className="font-normal text-muted-foreground">{sayCount(counts[p].all)}</span>}</TabsTrigger>
             ))}
           </TabsList>

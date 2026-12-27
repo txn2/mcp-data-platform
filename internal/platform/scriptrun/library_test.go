@@ -97,12 +97,11 @@ func TestExport_TheLibraryDestinationNeedsAKey(t *testing.T) {
 
 // A key that is not an address in the library is refused at the call, before the
 // run has written anything.
-func TestExport_ALibraryKeyIsAFolderAndAFilename(t *testing.T) {
+func TestExport_ALibraryKeyIsAnAddressInTheLibrary(t *testing.T) {
 	cases := map[string]struct {
 		key  string
 		want string
 	}{
-		"no folder":         {"orders.csv", "names a file but no folder"},
 		"a leading slash":   {"/datasets/orders.csv", "cannot start with '/'"},
 		"a relative walk":   {"datasets/../../etc/passwd", "'.' or '..' segments"},
 		"an empty segment":  {"datasets//orders.csv", "empty path segment"},

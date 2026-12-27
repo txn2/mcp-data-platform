@@ -76,15 +76,17 @@ function groupsOf(listed: ListedSection[] | undefined): SettingsGroupOf[] {
  * Settings: every section in one list that can be searched for one setting,
  * and the one that is open (#3502).
  */
-export function SettingsPage({ route, onNavigate }: { route: string; onNavigate: (path: string) => void }) {
+export function SettingsPage({ route, onNavigate }: { route: string; onNavigate: (path: string, opts?: { replace?: boolean }) => void }) {
   const { data } = useSettingSections();
   const groups = useMemo(() => groupsOf(data?.sections), [data]);
   const end = endOf(route);
   const current = end || "email";
+  // One setting that a link leads to (#3640). Its name leaves the address on arrival, so that the same link leads there again.
+  const wanted = decodeURIComponent(route.split("#")[1] ?? "");
   const Open = isSection(current) ? SECTIONS[current] : undefined;
   return (
     <GoContext.Provider value={onNavigate}>
-      <Frame groups={groups} current={current} onGo={(id) => onNavigate(sectionPath(id))}>
+      <Frame groups={groups} current={current} onGo={(id) => onNavigate(sectionPath(id))} wanted={wanted} onArrived={() => onNavigate(sectionPath(current), { replace: true })}>
         {/* A key, so that nothing typed in one section is seen in the next. */}
         {Open ? <Title.Provider key={current} value={LABELS[current] ?? ""}><Open /></Title.Provider> : <NoSection end={end} onEmail={() => onNavigate(sectionPath("email"))} />}
       </Frame>

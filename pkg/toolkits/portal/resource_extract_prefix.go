@@ -70,7 +70,7 @@ func prefixExtractionOf(input manageResourceInput) (PrefixExtraction, error) {
 	}
 	if strings.TrimSpace(input.Path) == "" {
 		return PrefixExtraction{}, errors.New("path is required for extract: it is the folder the objects are filed " +
-			"under; an object's own folders under the prefix are created beneath it")
+			"under, or \"/\" for the top level of the library; an object's own folders under the prefix are created beneath it")
 	}
 	if err := validateIfExists(input.IfExists); err != nil {
 		return PrefixExtraction{}, err

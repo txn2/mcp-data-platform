@@ -10,9 +10,10 @@ import (
 const DefaultURIScheme = "mcp"
 
 // BuildURI constructs the canonical resource URI from its components: the
-// library prefix, the folder path inside it, and the filename.
+// library prefix, the folder path inside it, "" for its top level, and the
+// filename.
 func BuildURI(scheme string, scope Scope, scopeID, path, filename string) string {
-	return URIInLibrary(scheme, scope, scopeID, path+"/"+filename)
+	return URIInLibrary(scheme, scope, scopeID, fileIn(path, filename))
 }
 
 // URIInLibrary constructs a resource URI naming a library and a tail within it,
@@ -53,15 +54,15 @@ func URIInLibrary(scheme string, scope Scope, scopeID, tail string) string {
 // address the mover never chose, and it is better than refusing the move over
 // it.
 func RelocatedURI(scheme string, r *Resource, scope Scope, scopeID, path string) string {
-	return URIInLibrary(scheme, scope, scopeID, path+"/"+uriFilename(scheme, r))
+	return URIInLibrary(scheme, scope, scopeID, fileIn(path, uriFilename(scheme, r)))
 }
 
 // uriFilename is the last segment of a resource's stored URI, falling back to
 // its filename column when the stored URI does not parse into one.
 func uriFilename(scheme string, r *Resource) string {
 	if p, err := ParseURI(scheme, r.URI); err == nil {
-		if i := strings.LastIndex(p.Path, "/"); i >= 0 && i+1 < len(p.Path) {
-			return p.Path[i+1:]
+		if name := p.Path[strings.LastIndex(p.Path, pathSeparator)+1:]; name != "" {
+			return name
 		}
 	}
 	return r.Filename

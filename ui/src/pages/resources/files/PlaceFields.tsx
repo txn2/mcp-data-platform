@@ -52,14 +52,14 @@ function useLibrarySource(libraries: LibraryRow[] = [], people: boolean): PickSo
 const inWords = (f: Pick<FolderRow, "path">) => (parentOf(f.path) ? `In ${parentOf(f.path).split("/").join(" › ")}` : undefined);
 
 /** The folders of one library, found by name. `why` says why one cannot be chosen. */
-function folderSource(library: string, { top, make, why }: { top?: string; make?: (name: string) => string; why: (path: string) => string | undefined }): PickSource {
+function folderSource(library: string, { top, make, why }: { top: string; make?: (name: string) => string; why: (path: string) => string | undefined }): PickSource {
   const item = (f: FolderRow): PickItem => ({ id: f.path, name: f.name, detail: inWords(f), icon: Folder, reason: why(f.path) });
   return {
     word: ["folder", "folders"],
     placeholder: make ? "Search folders or enter a new name" : "Search folders",
     search: async (text, signal) => {
       const { items, total } = await apiFetch<{ items: FolderRow[]; total: number }>(`/resources/folders?${new URLSearchParams({ library, ...(text.trim() && { q: text.trim() }) })}`, { signal });
-      const first = top && !text.trim() ? [{ id: "", name: top, icon: Library, reason: why("") }] : [];
+      const first = !text.trim() ? [{ id: "", name: top, icon: Library, reason: why("") }] : [];
       return { items: [...first, ...items.map(item)], total: total + first.length };
     },
     ...(make && {
@@ -79,8 +79,6 @@ const known = (path: string, made = false): PickItem => ({ id: made ? NEW + path
 interface Props {
   value: Chosen;
   onChange: (value: Chosen) => void;
-  /** Folders can stand in a library itself, files cannot. */
-  top?: boolean;
   /** Only this library. */
   library?: string;
   /** A person's own library can be chosen too. */
@@ -90,7 +88,7 @@ interface Props {
 }
 
 /** The library and the folder that something goes to, with who can open it there. */
-export function PlaceFields({ value, onChange, top = false, library: only, people = false, refuse }: Props) {
+export function PlaceFields({ value, onChange, library: only, people = false, refuse }: Props) {
   const libraries = useLibraries().data;
   const [typed, setTyped] = useState<PickItem[]>([]);
   const source = useLibrarySource(libraries, people);
@@ -104,20 +102,21 @@ export function PlaceFields({ value, onChange, top = false, library: only, peopl
   return (
     <>
       {!only && <PickOneField label="Library" required missing="Select a library." source={source} known={typed} value={library || null} onChange={pick} />}
-      {library && <FolderField key={library} value={value} onChange={onChange} name={name} top={top} libraries={libraries} refuse={refuse} />}
+      {library && <FolderField key={library} value={value} onChange={onChange} name={name} libraries={libraries} refuse={refuse} />}
       {library && <p className="text-muted-foreground">{whoOpensLibrary(library, name)}</p>}
     </>
   );
 }
 
 const pickedFolder = ({ made, path }: Chosen): string | null => (made ? NEW + made : path);
-const knownFolder = ({ made, path }: Chosen): PickItem[] => {
+const knownFolder = ({ made, path }: Chosen, top: string): PickItem[] => {
   if (made) return [known(made, true)];
+  if (path === "") return [{ id: "", name: top, icon: Library }];
   return path ? [known(path)] : [];
 };
 
 /** The folder in the library, and where a new one is made. */
-function FolderField({ value, onChange, name, top, libraries, refuse }: Pick<Props, "value" | "onChange" | "refuse"> & { name: string; top: boolean; libraries?: LibraryRow[] }) {
+function FolderField({ value, onChange, name, libraries, refuse }: Pick<Props, "value" | "onChange" | "refuse"> & { name: string; libraries?: LibraryRow[] }) {
   const admin = useAuthStore((s) => s.isAdmin());
   const { library, path, made } = value;
   // A person's own files are not in a tree to look through: their folders are made there if they are missing.
@@ -131,7 +130,7 @@ function FolderField({ value, onChange, name, top, libraries, refuse }: Pick<Pro
   const pick = (id: string | null) => onChange(id?.startsWith(NEW) ? { library, path: "", made: id.slice(NEW.length) } : { library, path: id });
   return (
     <>
-      <PickOneField label="Folder" required missing="Select a folder or enter a new name." source={folderSource(library, { top: top ? atTop : undefined, make: () => "A new folder", why })} known={knownFolder(value)} value={pickedFolder(value)} onChange={pick} />
+      <PickOneField label="Folder" required missing="Select a folder or enter a new name." source={folderSource(library, { top: atTop, make: () => "A new folder", why })} known={knownFolder(value, atTop)} value={pickedFolder(value)} onChange={pick} />
       {made && !free && <PickOneField label="Parent folder" required missing="Select a parent folder." source={folderSource(library, { top: atTop, why: deep })} known={[path ? known(path) : { id: "", name: atTop }]} value={path} onChange={(id) => onChange({ ...value, path: id ?? "" })} />}
     </>
   );

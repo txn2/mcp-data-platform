@@ -178,7 +178,6 @@ func TestBatchCopyAndMoveRefusals(t *testing.T) {
 		over[i] = fmt.Sprintf("f%d.csv", i)
 	}
 	for _, in := range []manageResourceInput{
-		{Action: "copy", References: refsOf(2)},
 		{Action: "copy", References: refsOf(2), Path: "p", DisplayName: "x"},
 		{Action: "copy", References: refsOf(2), Path: "p", IfExists: "nope"},
 		{Action: "copy", Filenames: []string{"a.csv"}, Path: "p"},

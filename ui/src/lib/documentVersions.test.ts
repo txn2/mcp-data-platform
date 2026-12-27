@@ -34,7 +34,7 @@ describe("pairToCompare", () => {
 describe("findVersions", () => {
   const all = [v(17, { change_summary: "Fixed 7 totals" }), v(9, { metadata: CUT }), v(7), v(1, { created_by: "ana@example.com" })];
   const find = (typed: string) => numbers(findVersions(all, typed, (x) => (x.created_by.startsWith("ana") ? "Ana Lima" : "Lee"), { current: 17, published: 7 }));
-  it("puts the version with that number first", () => expect(find("7")).toEqual([7, 17]));
+  it("puts the version with that number first", () => expect(find("7").slice(0, 2)).toEqual([7, 17])); // a time zone can put a 7 in the others
   it("needs every word, in any order", () => {
     expect(find("totals fixed")).toEqual([17]);
     expect(find("fixed ana")).toEqual([]);

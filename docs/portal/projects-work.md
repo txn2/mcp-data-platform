@@ -88,10 +88,10 @@ A Viewer sees the board, the list, the archive and every page, and joins discuss
 
 ## My work
 
-**My work** in the navigation lists the open work items assigned to you in every project you can open (#3261), under **Overdue**, **Today**, **Next 7 days**, **Later** and **No due date**. On a wide screen, **Group** arranges them by project or by state instead. **Closed in the last 14 days** is at the foot.
+**My work** is a tab of the [Inbox](feedback.md) (#3639). It lists the open work items assigned to you in every project you can open (#3261), under **Overdue**, **Today**, **Next 7 days**, **Later** and **No due date**. On a wide screen, **Group** arranges them by project or by state instead. **Closed in the last 14 days** is at the foot.
 
 **Due or overdue** and **Blocked** show only those, **Projects** keeps the projects you choose, and the box finds a title, a number, a project or an epic. Change the state or the day of an item in its row; Blocked and Closed ask the same questions as on the board.
 
-The navigation shows how many of your work items are late or due today, read again every 15 seconds while the page is in view. It shows nothing when there are none. Nobody is sent a message when work is assigned or changes.
+The tab shows how many of your work items are overdue or due today, and the Inbox in the bar adds them to what waits for you. Both are read again every 15 seconds while the page is in view and show nothing when there are none. The old address `/portal/my-work`, with its filters, leads to the tab. Nobody is sent a message when work is assigned or changes.
 
 People of an external persona do not have Projects or My work.

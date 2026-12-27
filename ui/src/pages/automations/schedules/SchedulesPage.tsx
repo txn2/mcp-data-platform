@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarClock, Pause, Play, Plus } from "lucide-react";
 
-import { useSchedules, useTimeline } from "@/api/automations/schedules";
+import { useSchedules, useTimeline, type TimelineMore } from "@/api/automations/schedules";
 import type { Schedule } from "@/api/automations/types";
 import { useListViews } from "@/api/portal/hooks/listViews";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
@@ -21,10 +21,12 @@ import { useSegment } from "../parts/useSegment";
 import { useYou } from "../parts/useYou";
 import { baseOf } from "../routes";
 import type { Navigate } from "../words";
+import { sayBusyAt } from "./BusyNote";
+import type { Folds } from "./PartHead";
 import { columnsOf, filtersOf, rowOf, type RowDoing } from "./rowOf";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { dayId } from "./scheduleText";
-import { spanAt } from "./spans";
+import { spanAt, spanOf, type PartId } from "./spans";
 import { TimeBar, Timeline, type Shown } from "./Timeline";
 import { useShown } from "./useShown";
 import { useTurn } from "./useTurn";
@@ -68,6 +70,28 @@ function useBoth(state: ListState, asList: boolean, shown: Shown, here: Here) {
   return { list, drawn, now: asList ? list : drawn };
 }
 
+/** The parts of the timeline that are folded, whatever is shown in them. */
+function useFolds(): Folds {
+  const [folded, setFolded] = useState<ReadonlySet<PartId>>(new Set());
+  return {
+    has: (part) => folded.has(part),
+    turn: (part) => setFolded((was) => (was.has(part) ? new Set([...was].filter((p) => p !== part)) : new Set([...was, part]))),
+  };
+}
+
+/** "Show only these 9": it holds for the time and the filters it was chosen with (#3645). */
+function useBusy(answer: TimelineMore | undefined, asked: string, here: Here) {
+  const [chosen, setChosen] = useState({ at: "", asked: "" });
+  const busy = answer?.busy;
+  const only = busy !== undefined && chosen.at === busy.at && chosen.asked === asked;
+  return {
+    only,
+    at: busy ? sayBusyAt(busy, spanOf(answer!, here.zone).by, here) : "",
+    schedules: busy?.schedules.length ?? 0,
+    onOnly: (on: boolean) => setChosen(on && busy ? { at: busy.at, asked } : { at: "", asked: "" }),
+  };
+}
+
 type Read = ReturnType<typeof useBoth>["now"];
 
 function useSchedulesHere(currentPath: string, onNavigate: Navigate) {
@@ -76,7 +100,9 @@ function useSchedulesHere(currentPath: string, onNavigate: Navigate) {
   const segment = useSegment<Segment>(state, onState);
   const view = useShown(currentPath, onNavigate, here);
   const both = useBoth(state, view.asList, view.shown, here);
-  return { here, segment, view, both };
+  const folds = useFolds();
+  const busy = useBusy(both.drawn.query.data, currentPath, here);
+  return { here, segment, view, both, folds, busy };
 }
 
 type Page = ReturnType<typeof useSchedulesHere>;
@@ -109,15 +135,18 @@ function ShownAs({ view, phone }: { view: Page["view"]; phone: boolean }) {
 const Gone = () => <Note>The project in this link no longer exists, or you cannot open it.</Note>;
 
 /** What the list shows in place of its rows, and above them. */
-function drawingOf({ here, view: { asList, shown }, both: { list, drawn } }: Page, doing: RowDoing) {
+function drawingOf({ here, view: { asList, shown }, both: { list, drawn }, folds, busy }: Page, doing: RowDoing) {
   if (asList) return { rows: list.rows, notes: list.query.data?.project_gone ? <Gone /> : undefined };
   const span = spanAt(shown.by, shown.day, here.zone);
   const { data } = drawn.query;
   return {
     rows: drawn.rows.map((r) => r.schedule),
     notes: <>{data?.project_gone && <Gone />}{data && data.all !== 0 && <TimeBar shown={shown} span={span} here={here} />}</>,
+    // The parts have their own order, whatever is searched for.
+    ranked: false,
     // Also while there is nothing to draw, so that no columns are offered.
-    drawing: data ? <Timeline rows={drawn.rows} more={data} shown={shown} span={span} here={here} doing={doing} /> : <span />,
+    drawing: data ? <Timeline rows={drawn.rows} more={data} here={here} doing={doing} folds={folds} only={busy.only} onOnly={busy.onOnly} /> : <span />,
+    ...(busy.only && { total: busy.schedules, own: [{ id: "minute", label: `Starts ${busy.at}`, onRemove: () => busy.onOnly(false) }] }),
   };
 }
 

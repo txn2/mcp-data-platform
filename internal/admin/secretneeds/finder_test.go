@@ -2,6 +2,7 @@ package secretneeds
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"strings"
 	"testing"
@@ -138,11 +139,11 @@ func TestAnAnswerThatCannotBeRead(t *testing.T) {
 func TestAStepThatWorksItsConnectionOut(t *testing.T) {
 	got := Uses{}
 	one := Use{Kind: KindAutomation, ID: "1", Name: "Nightly"}
-	got.source(nightlySource, one)
-	got.source(`def main():
+	got.source(asksOf(nightlySource), one)
+	got.source(asksOf(`def main():
     for c in ["shop", "crm"]:
         platform.call("api_invoke_endpoint", {"connection": c, "method": "GET", "path": "/", "headers": {"A": "{{secret:shop-key}}"}})
-`, one)
+`), one)
 	require.Len(t, got["shop-key"], 1)
 	assert.Empty(t, got["shop-key"][0].Through(), "it may go anywhere, so nothing is said of one connection")
 }
@@ -157,4 +158,22 @@ func TestWhatASourceAsksForIsKeptByItsText(t *testing.T) {
 	assert.Equal(t, []string{"till-key"}, asksOf(changed).names)
 	_, kept := inSources.Get(graphcache.KeyOf(changed, nil))
 	assert.True(t, kept)
+}
+
+// What is read ahead is what the page asks for, so the page reads no source.
+func TestReadAheadKeepsWhatThePageAsksFor(t *testing.T) {
+	columns := []string{"id", "name", "source", "roles"}
+	// What is read is kept for the whole process, so each run has its own source.
+	early := strings.ReplaceAll(nightlySource, "shop-key", "read-ahead-"+rand.Text())
+	_, kept := inSources.Get(graphcache.KeyOf(early, nil))
+	require.False(t, kept)
+	f, mock := finder(t, nil)
+	mock.ExpectQuery(scriptsQuery).WillReturnRows(sqlmock.NewRows(columns).AddRow("1", "Early", early, `{}`))
+	require.NoError(t, f.ReadAhead(t.Context()))
+	_, kept = inSources.Get(graphcache.KeyOf(early, nil))
+	assert.True(t, kept)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	assert.Error(t, f.ReadAhead(ctx), "a platform that is stopping stops reading")
 }

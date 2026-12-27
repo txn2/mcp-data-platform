@@ -578,9 +578,7 @@ func (s *postgresStore) Folders(ctx context.Context, filter Filter) ([]Folder, e
 		if err := rows.Scan(&f.Path, &f.Count, &changed); err != nil {
 			return nil, fmt.Errorf("scanning folder row: %w", err)
 		}
-		// A resource with an empty path has no folder to report. Validation
-		// refuses one, so this is a guard against a row that predates it
-		// rather than an expected shape.
+		// The files at the top level are in no folder.
 		if f.Path == "" {
 			continue
 		}
@@ -798,7 +796,7 @@ func (s *postgresStore) Delete(ctx context.Context, id string) error { //nolint:
 	// An indexed file takes its vector with its row; one that was not indexed
 	// leaves its folder's summary a file short (#2111).
 	if !indexpolicy.Policy(t.policy).Indexed() {
-		s.folderIndex.NotifyWrite(ctx, FolderKey(t.lib, t.path))
+		s.notifyFolder(ctx, t.lib, t.path)
 	}
 	return nil
 }
@@ -962,8 +960,9 @@ func buildScopeWhere(filter Filter) (where string, args []any) {
 	where, args, idx := listVisibilityWhere(filter)
 
 	switch {
-	case filter.Path != "" && filter.Direct:
-		// The folder's own files, and none of its subfolders'.
+	case filter.Direct:
+		// The folder's own files, and none of its subfolders'. The top level of
+		// a library is the empty path (#3636).
 		where += fmt.Sprintf(" AND path = $%d", idx)
 		args = append(args, filter.Path)
 		idx++

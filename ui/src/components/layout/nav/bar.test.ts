@@ -7,6 +7,17 @@ beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
 describe("the bar on the left (#3290)", () => {
+  it("starts with five sections, in their own order (#3641)", () => {
+    const { paths } = renderHook(() => useBar()).result.current;
+    expect(inBar(portalNavItems, paths, "/").map((s) => s.label)).toEqual(["Home", "Inbox", "Projects", "Assets", "Resources"]);
+  });
+
+  it("keeps a choice made before, but for My work, which is in the Inbox (#3639)", () => {
+    localStorage.setItem("portal-bar", '["/", "/feedback", "/my-work", "/projects", "/knowledge", "/sites"]');
+    const { result } = renderHook(() => useBar());
+    expect(result.current.paths).toEqual(["/", "/feedback", "/projects", "/knowledge", "/sites"]);
+  });
+
   it("keeps what the reader puts in it and takes out, for the next visit", () => {
     const { result } = renderHook(() => useBar());
     act(() => result.current.toggle("/sites"));

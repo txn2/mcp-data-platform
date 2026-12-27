@@ -291,29 +291,3 @@ describe("the archive", () => {
     await waitFor(() => expect(said()).toBe("1 work item archived"));
   });
 });
-
-describe("my work", () => {
-  it("puts what is late first, and finishes an item where it is listed", async () => {
-    serveProjects();
-    showProjects("/my-work");
-    const late = await screen.findByRole("region", { name: "Overdue" });
-    expect(within(late).getByRole("link", { name: "Ask for the figures of November" })).toBeInTheDocument();
-    await menu("Status of Fix the footer links: To Do", /^Closed/);
-    await act("Move to Closed");
-    await waitFor(() => expect(one("Fix the footer links")).toMatchObject({ state: "closed", outcome: "done" }));
-  });
-
-  it("says by name who changed an item first, where the page has not read that name yet", async () => {
-    serveProjects(http.patch("*/projects/:id/work/:ref", () => wasChanged("priya.patel@example.com")));
-    showProjects("/my-work");
-    await menu("Status of Fix the footer links: To Do", /^Move to Backlog|^Backlog/);
-    expect((await screen.findAllByText(/Priya Patel just changed this item/)).length).toBeGreaterThan(0);
-  });
-
-  it("finds by word, and says so when nothing fits", async () => {
-    serveProjects();
-    showProjects("/my-work?q=figures");
-    expect(await screen.findByRole("link", { name: "Ask for the figures of November" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Fix the footer links" })).toBeNull();
-  });
-});

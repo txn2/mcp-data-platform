@@ -113,13 +113,13 @@ flowchart LR
 export const EMPTY_BRIEF = "## Goal\n\n## Where we are\n\n## Decisions\n";
 
 function seed() {
-  const put = (id: string, s: Partial<Stored> & Pick<Stored, "summary" | "key">) => store.set(id, { version: 1, members: [member(id, ME, "lead")], links: [], related: [], pages: [page(`kp_${id}_brief`, "Brief", EMPTY_BRIEF)], ...s });
+  const put = (id: string, s: Partial<Stored> & Pick<Stored, "summary" | "key">) => store.set(id, { version: 1, members: [member(id, ME, "lead")], links: [], related: [], pages: [page(`kp_${id}_brief`, `About ${s.summary.name}`, EMPTY_BRIEF)], ...s });
   put("prj_acme", {
     key: "NW",
     summary: project("prj_acme", "Northwind", "Everything the team does for Northwind.", undefined, { updated_at: ago(20) }),
     members: [member("prj_acme", ME, "lead"), member("prj_acme", "", "member", "analyst")],
     links: [{ kind: "connection", item: "warehouse" }],
-    pages: [page("kp_prj_acme_brief", "Brief", "**Goal.** Keep Northwind's reporting and website in one place.")],
+    pages: [page("kp_prj_acme_brief", "About Northwind", "**Goal.** Keep Northwind's reporting and website in one place.")],
   });
   put("prj_web", {
     key: "WEB",
@@ -147,7 +147,7 @@ function seed() {
     ],
     related: [{ other: "prj_report", label: "Needs", label_other: "Is required by" }],
     pages: [
-      page("kp_prj_web_brief", "Brief", BRIEF, ME, { updated_at: ago(190), version: 4 }),
+      page("kp_prj_web_brief", "About Northwind website", BRIEF, ME, { updated_at: ago(190), version: 4 }),
       page("kp_web_decisions", "Decisions", "- Logo option C\n- Booking on our own application", DANA, { tags: ["booking"], summary: "What was decided, and why", updated_at: ago(2900), version: 3 }),
       page("kp_web_launch", "Launch checklist", "1. DNS\n2. Redirects\n3. Analytics", ME, { parent_page_id: "kp_web_decisions", tags: ["launch", "checklist"], updated_at: ago(400) }),
       page("kp_web_opening", "Opening day", "Everything that has to stand before the doors open.", PRIYA, { updated_at: ago(4100) }),
@@ -162,7 +162,7 @@ function seed() {
     summary: project("prj_report", "Quarterly reporting", "The board pack each quarter.", undefined, { updated_at: ago(4) }),
     members: [member("prj_report", ME, "lead"), member("prj_report", PRIYA, "lead")],
     related: [{ other: "prj_web", label: "Is required by", label_other: "Needs" }],
-    pages: [page("kp_prj_report_brief", "Brief", "**Goal.** The board pack, on time.")],
+    pages: [page("kp_prj_report_brief", "About the board pack", "**Goal.** The board pack, on time.")],
   });
   put("prj_survey", { key: "SUR", hiddenAbove: true, summary: project("prj_survey", "Customer survey", "What people think of the new layout.", undefined, { role: "member", updated_at: ago(12_700) }), members: [member("prj_survey", PRIYA, "lead"), member("prj_survey", ME, "member")] });
   put("prj_supplier", { key: "SUP", summary: project("prj_supplier", "Supplier onboarding", "How a new supplier gets into our systems.", undefined, { role: "viewer", updated_at: ago(1500) }), members: [member("prj_supplier", DANA, "lead"), member("prj_supplier", ME, "viewer")] });

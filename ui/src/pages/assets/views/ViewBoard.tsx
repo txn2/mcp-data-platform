@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CircleCheck, Eye } from "lucide-react";
 
 import { listQuery, type FilterValue, type ServerList } from "@/api/list";
@@ -42,10 +42,16 @@ export function cardsBy(by: "status" | "tag", filters: ServerList<AssetRow>["fil
   return { columns: [...tags.map((t) => ({ id: `tag:${t}`, title: t, count: count("tag", t) })), { id: REST, title: "Other or no tag" }], inside };
 }
 
+/** The cards of a board, asked with the question the list was asked. The old ones stay until the next are here. */
+export function useBoard(by: "status" | "tag" | null, asked: ListState) {
+  const { path, state } = askTerms("/assets/list", { ...asked, page: 1 });
+  const url = `${path}${path.includes("?") ? "&" : "?"}${listQuery(state, MOST)}`;
+  return useQuery({ queryKey: [...ASSET_LISTS, "board", url], queryFn: () => apiFetch<ServerList<AssetRow>>(url), placeholderData: keepPreviousData, enabled: by !== null });
+}
+
 interface Props {
   by: "status" | "tag";
-  /** The question the list was asked. */
-  asked: ListState;
+  read: ReturnType<typeof useBoard>;
   name: string;
   nameOf: NameOf;
   onOpen: (id: string) => void;
@@ -54,10 +60,7 @@ interface Props {
 }
 
 /** The assets of a view in columns. One in several columns is the same asset. */
-export function ViewBoard({ by, asked, name, nameOf, onOpen, onLook, onDo }: Props) {
-  const { path, state } = askTerms("/assets/list", { ...asked, page: 1 });
-  const url = `${path}${path.includes("?") ? "&" : "?"}${listQuery(state, MOST)}`;
-  const read = useQuery({ queryKey: [...ASSET_LISTS, "board", url], queryFn: () => apiFetch<ServerList<AssetRow>>(url) });
+export function ViewBoard({ by, read, name, nameOf, onOpen, onLook, onDo }: Props) {
   if (read.isError) return <div className="rounded-lg border bg-card px-5"><NotLoaded what="The board" onRetry={() => void read.refetch()} /></div>;
   if (!read.data) return <div className="rounded-lg border bg-card px-3.5"><LoadingRows rows={8} /></div>;
   const { items, filters, total } = read.data;

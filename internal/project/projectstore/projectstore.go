@@ -306,10 +306,10 @@ func (s *Store) SetPageArrangement(ctx context.Context, id string, order []strin
 	return nil
 }
 
-// SetBrief records the knowledge page that is p's brief.
+// SetBrief records the knowledge page that says what the project is about.
 func (s *Store) SetBrief(ctx context.Context, id, pageID string) error {
 	if _, err := s.db.ExecContext(ctx, `UPDATE projects SET brief_page_id = $2 WHERE id = $1`, id, pageID); err != nil {
-		return fmt.Errorf("record brief: %w", err)
+		return fmt.Errorf("record first page: %w", err)
 	}
 	return nil
 }

@@ -258,7 +258,7 @@ var baselinePages = []baselinePage{
 	},
 	{
 		toolManageProject, PageProjects,
-		"a project's brief and work; finding work by a billing code, client or date",
+		"what a project is about and its work; finding work by a billing code, client or date",
 	},
 	{
 		toolSaveAsset, PageFitAnyScreen,

@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EMPTY_LIST } from "@/lib/list";
 import { sayCount } from "@/lib/values";
 import type { Navigate } from "../parts/words";
-import { useOwnAddress, type Tab } from "./address";
+import { PROMPT_TABS, useOwnAddress, type Tab } from "./address";
 import { CollectionsTab } from "./CollectionsTab";
 import { GroupSheet } from "./GroupSheet";
 import { PromptList } from "./PromptList";
@@ -23,11 +23,11 @@ interface Counts {
 /** The three parts of Prompts, each with how many it has. None is chosen while the list holds more than one of them. */
 function Parts({ tab, counts, onTab }: { tab: Tab | ""; counts: Counts; onTab: (tab: string) => void }) {
   const groups = usePromptGroups().data?.total;
-  const parts: [Tab, string, number | undefined][] = [["mine", "My prompts", counts.mine], ["library", "Library", counts.library], ["collections", "Collections", groups]];
+  const has = { ...counts, collections: groups };
   return (
     <Tabs value={tab} onValueChange={onTab} className="min-w-0">
       <TabsList aria-label="Prompts">
-        {parts.map(([id, label, n]) => <TabsTrigger key={id} value={id}>{label}{n !== undefined && <span className="font-normal text-muted-foreground">{sayCount(n)}</span>}</TabsTrigger>)}
+        {PROMPT_TABS.map(({ id, label }) => <TabsTrigger key={id} value={id}>{label}{has[id] !== undefined && <span className="font-normal text-muted-foreground">{sayCount(has[id])}</span>}</TabsTrigger>)}
       </TabsList>
     </Tabs>
   );

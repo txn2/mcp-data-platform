@@ -51,6 +51,19 @@ func TestRelocatedURIKeepsTheFilenameTheAddressWasMintedWith(t *testing.T) {
 	}
 }
 
+// A file goes to the top level of a library and comes back with the name its
+// address has, and no empty part in between (#3637).
+func TestRelocatedURIAtTheTopLevel(t *testing.T) {
+	r := &Resource{URI: "mcp://project/p1/plans/Report.CSV", Path: "plans", Filename: "report.csv"}
+	r.URI = RelocatedURI("mcp", r, ScopeProject, "p1", "")
+	if r.URI != "mcp://project/p1/Report.CSV" {
+		t.Fatalf("at the top level the address is %q", r.URI)
+	}
+	if got := RelocatedURI("mcp", r, ScopeGlobal, "", "plans"); got != "mcp://global/plans/Report.CSV" {
+		t.Errorf("moved back, the address is %q", got)
+	}
+}
+
 func TestRelocatedURIFallsBackWhenTheStoredURIWillNotParse(t *testing.T) {
 	// A row whose URI predates the scheme, or was written by hand, still has to
 	// move: composing the address it would have been minted with today beats

@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode } from "react";
 
 import { lazyAdminPage, lazyPage } from "@/components/layout/lazyPage";
-import { AutomationsFrame, type ListId } from "./parts/AutomationsFrame";
+import { AutomationsFrame } from "./parts/AutomationsFrame";
+import type { ListId } from "./parts/automationsParts";
 import { PageShape } from "./parts/PageShape";
 import { ADMIN, baseOf, type Base } from "./routes";
 import type { Navigate } from "./words";

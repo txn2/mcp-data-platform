@@ -23,7 +23,7 @@ import { ChosenBar, type ListSelection } from "./list-chosen";
 import { ColumnsButton, SortFields, useColumns, type ListColumn } from "./list-columns";
 import { inDays } from "./list-days";
 import { FilterButton, FilterChoices, FiltersInUse, sayInUse, type InUse, type ListFilter } from "./list-filters";
-import { PhoneRows, PictureRows, sayOrder, TableRows, WaitingRows, type ListRow, type RowsProps } from "./list-rows";
+import { Drawing, PhoneRows, PictureRows, sayOrder, TableRows, WaitingRows, type ListRow, type RowsProps } from "./list-rows";
 import { findView, ViewChanged, ViewsMenu, type ListViews } from "./list-views";
 import { Loading, NotLoaded, Say } from "./say";
 import { Sheet } from "./sheet";
@@ -95,6 +95,8 @@ export interface ListPageProps<R> {
   action?: React.ReactNode;
   /** Beside the filters: a way to narrow the list that is the page's own. */
   tools?: React.ReactNode;
+  /** What the page itself shows fewer rows by. They stand among the filters in use, and go when those are cleared. */
+  own?: InUse[];
   /** Set while `tools` narrow the list by something that is not in `state`: what by, "attributes", and what takes it off. */
   narrowedBy?: { name: string; onClear: () => void };
   /** Between the title and the search: which part of the list is shown. */
@@ -136,8 +138,8 @@ function withoutPart({ state, partFilter = "" }: { state: ListState; partFilter?
 }
 
 /** Whether something keeps rows out of the list: the search, a filter, the page's own filter or "selected items only". */
-const showsPart = (props: Pick<ListPageProps<never>, "state" | "partFilter" | "selection" | "narrowedBy">) =>
-  isNarrowed({ q: props.state.q, filters: withoutPart(props).filters }) || Boolean(props.selection?.only || props.narrowedBy);
+const showsPart = (props: Pick<ListPageProps<never>, "state" | "partFilter" | "selection" | "narrowedBy" | "own">) =>
+  isNarrowed({ q: props.state.q, filters: withoutPart(props).filters }) || Boolean(props.selection?.only || props.narrowedBy || props.own?.length);
 
 /** A filter that is on or off is named by itself, so its one value says "Yes" and not how the server spells it. */
 const sayYes = (f: ListFilter): ListFilter => (f.kind === "only" ? { ...f, options: f.options.map((o) => (o.label ? o : { ...o, label: "Yes" })) } : f);
@@ -429,17 +431,18 @@ function FiltersSheet<R>({ list, open, onClose }: { list: ListParts<R>; open: bo
 
 /** Clears the search and every filter, and can be taken back. */
 function clearAll<R>(list: ListParts<R>) {
-  const { state: before, change, search, selection, onState } = list;
+  const { state: before, change, search, selection, own = [], onState } = list;
   selection?.onOnly?.(false);
+  own.forEach((o) => o.onRemove());
   change({ q: "", filters: withoutPart(list).cleared, view: null });
   search.current?.focus();
   toast({ text: "Search and filters cleared", undo: () => onState(before) });
 }
 
 function inUseNow<R>(list: ListParts<R>): InUse[] {
-  const { state, selection, nouns } = list;
+  const { state, selection, own = [], nouns } = list;
   const only = selection?.only ? [{ id: "only", label: `Selected ${nouns[1]}`, onRemove: () => selection.onOnly?.(false) }] : [];
-  return [...only, ...usedFilters(list).map((f) => ({ id: f.id, label: sayInUse(f, state.filters[f.id]!), onRemove: () => setFilter(list, f.id, []) }))];
+  return [...only, ...own, ...usedFilters(list).map((f) => ({ id: f.id, label: sayInUse(f, state.filters[f.id]!), onRemove: () => setFilter(list, f.id, []) }))];
 }
 
 function Used<R>(list: ListParts<R>) {
@@ -470,11 +473,11 @@ function Body<R>(list: WithOnly<R>) {
 
 /** The headings that will stand there, with grey bars in place of the rows. */
 function Waiting<R>({ fitted, nameLabel, phone, picturesShown, drawing, selection, picking }: ListParts<R>) {
-  return <div className={cn(!picturesShown && "overflow-clip rounded-lg border bg-card")}><WaitingRows fitted={fitted} nameLabel={nameLabel} as={drawing ? "drawing" : picturesShown ? "pictures" : phone ? "phone" : "table"} ticks={selection !== undefined && (!phone || picking)} /></div>;
+  return <div className={cn("relative", !picturesShown && "overflow-clip rounded-lg border bg-card")}>{drawing && <ProgressBar share={null} label="Loading" />}<WaitingRows fitted={fitted} nameLabel={nameLabel} as={drawing ? "drawing" : picturesShown ? "pictures" : phone ? "phone" : "table"} ticks={selection !== undefined && (!phone || picking)} /></div>;
 }
 
 function Found<R>(list: WithOnly<R>) {
-  if (list.drawing) return <div aria-busy={list.load === "searching" || undefined}>{list.drawing}</div>;
+  if (list.drawing) return <Drawing reading={list.load === "searching"}>{list.drawing}</Drawing>;
   return list.picturesShown ? <Rows {...list} /> : <div className="relative overflow-clip rounded-lg border bg-card"><Rows {...list} /></div>;
 }
 

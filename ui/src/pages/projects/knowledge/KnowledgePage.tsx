@@ -70,7 +70,7 @@ const NO_ASKS = { onEdit: nothing, onAdd: nothing, onMove: nothing, onDelete: no
 
 function useWriteBrief({ project, onNavigate }: Pick<PartProps, "project" | "onNavigate">) {
   return useChangePages(project.id, async () => {
-    const made = await makePage(project.id, { title: "About this project", body: BRIEF_START, brief: true });
+    const made = await makePage(project.id, { title: `About ${project.name}`, body: BRIEF_START, brief: true });
     onNavigate(toPage(project.id, made.id, true));
   });
 }

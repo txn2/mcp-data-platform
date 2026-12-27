@@ -142,11 +142,9 @@ func TestPlacerRefusals(t *testing.T) {
 		_, refusal := p.Move(context.Background(), claims, req, toolkit.ResourceAddress{Path: "p"})
 		assert.Contains(t, refusal, "Nothing was moved", "%+v", req)
 	}
-	for _, to := range []toolkit.ResourceCopy{{}, {Path: "p", DisplayName: "x"}} {
-		_, refusal := p.Copy(context.Background(), claims, Request{References: refs("r1")}, to)
-		assert.Contains(t, refusal, "Nothing was copied")
-	}
-	_, refusal := p.Move(context.Background(), claims, Request{References: refs("r1")}, toolkit.ResourceAddress{})
+	_, refusal := p.Copy(context.Background(), claims, Request{References: refs("r1")}, toolkit.ResourceCopy{DisplayName: "x"})
+	assert.Contains(t, refusal, "Nothing was copied")
+	_, refusal = p.Move(context.Background(), claims, Request{References: refs("r1")}, toolkit.ResourceAddress{})
 	assert.Contains(t, refusal, "name where the files go")
 	assert.Empty(t, l.placed)
 	assert.False(t, Request{}.Several())

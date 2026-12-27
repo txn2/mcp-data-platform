@@ -27,9 +27,6 @@ func (t *Toolkit) handleCopyResource(ctx context.Context, input manageResourceIn
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	if strings.TrimSpace(input.Path) == "" {
-		return toolkit.ErrorResult("path is required for copy: the folder the copy is filed in"), nil, nil
-	}
 	if err := checkCopyInput(input); err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
@@ -128,7 +125,7 @@ func (t *Toolkit) handleMoveResource(ctx context.Context, input manageResourceIn
 	case strings.TrimSpace(input.Filename) != "":
 		return toolkit.ErrorResult("a move keeps the file's name: leave filename out, or use copy to file it under another"), nil, nil
 	case strings.TrimSpace(input.Path) == "" && strings.TrimSpace(input.Scope) == "":
-		return toolkit.ErrorResult("name where the file goes: a path, a scope (the library), or both"), nil, nil
+		return toolkit.ErrorResult("name where the file goes: a path (\"/\" is the top level of the library), a scope (the library), or both"), nil, nil
 	}
 	res, err := t.resourceWriter.Move(ctx, id, addressOf(input), t.fileClaims(ctx))
 	if err != nil {

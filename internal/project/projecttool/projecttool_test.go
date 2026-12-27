@@ -3,6 +3,7 @@ package projecttool
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"testing"
 
@@ -123,7 +124,7 @@ func TestManageProject_ThroughTheClient(t *testing.T) {
 	}
 	got, _, _ := call(t, cs, map[string]any{"command": "get", "project": id})
 	assert.Equal(t, "lead", got["role"])
-	assert.Equal(t, "Brief", obj(got["brief"])["title"])
+	assert.Equal(t, fmt.Sprintf("About %s", got["name"]), obj(got["brief"])["title"])
 	items, _, _ := call(t, cs, map[string]any{"command": "items", "project": id, "kind": "site"})
 	assert.Len(t, obj(items["items"])["site"], 1)
 	pages, _, _ := call(t, cs, map[string]any{"command": "knowledge", "project": id})

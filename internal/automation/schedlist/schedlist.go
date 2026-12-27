@@ -66,6 +66,9 @@ type Schedule struct {
 	// Environment is the application environment its runs use.
 	Environment string `json:"environment,omitempty" example:"dev"`
 	HowOften    string `json:"how_often" example:"weeks" enums:"minutes,hours,days,weeks,months,unknown"`
+	// RunsPerDay is how many runs it starts on a day that it runs on, for one
+	// that runs every few minutes or hours.
+	RunsPerDay int `json:"runs_per_day,omitempty" example:"144"`
 	// State is how it is doing; off is that the automation itself is turned off
 	// or outdated. Reason says why it is unreadable, off or cannot run.
 	State  string `json:"state" example:"on" enums:"on,running,overdue,paused,ended,off,cannot_run,unreadable"`
@@ -266,10 +269,15 @@ func byNext(x, y Schedule) int {
 	return cmp.Compare(at(x), at(y))
 }
 
+// schedulesStmt asks for a run of each schedule with the condition of
+// idx_script_runs_schedule_fire. Without it, every run is read for every
+// schedule (#3643). The order keeps the planner on the index: an EXISTS it may
+// also answer by reading every run once. It finds a run that continued one as well once the first is
+// deleted, because that sets its continues_run_id to null.
 const schedulesStmt = `SELECT c.id::text, c.cron_spec, c.timezone, COALESCE(TO_CHAR(c.ends_on, 'YYYY-MM-DD'), ''), c.enabled, c.environment, c.next_run_at,
 	       c.updated_by, c.changed_at, s.id::text, s.name, s.display_name, s.owner_email, s.category, s.tags, s.enabled AND s.status = 'active',
 	       COALESCE((SELECT u.first_name || ' ' || u.last_name FROM users u WHERE u.email = lower(s.owner_email)), ''),
-	       EXISTS (SELECT 1 FROM script_runs r WHERE r.schedule_id = c.id),
+	       (SELECT r.id FROM script_runs r WHERE r.schedule_id = c.id AND r.continues_run_id IS NULL ORDER BY r.fire_time LIMIT 1) IS NOT NULL,
 	       (SELECT COALESCE(r.started_at, r.created_at) FROM script_runs r WHERE r.schedule_id = c.id AND r.status IN ('pending', 'running', 'waiting') LIMIT 1)
 	  FROM script_schedules c JOIN scripts s ON s.id = c.script_id
 	 WHERE $1::text[] IS NULL OR s.id::text = ANY($1::text[])`
@@ -358,7 +366,12 @@ func (s *Schedule) plan(on bool, now time.Time) {
 		s.State, s.Reason, s.HowOften = StateUnreadable, err.Error(), oftenUnknown
 		return
 	}
-	s.cron, s.HowOften = &cron, howOften(cron, now)
+	s.cron = &cron
+	// How often it runs is asked of the expression alone: one that ended has no
+	// run left to count.
+	if every, err := script.ParseCron(s.CronSpec, s.Timezone); err == nil {
+		s.HowOften, s.RunsPerDay = rhythm(every, now)
+	}
 	switch {
 	case !on:
 		s.State = StateOff
@@ -394,31 +407,44 @@ func (s *Schedule) judge(reason string, now time.Time) {
 	}
 }
 
-// howOften is how often c starts a run: over the next seven days, or over four
-// weeks when it is less than daily.
-func howOften(c script.Cron, now time.Time) string {
+// frequent reports whether it runs every few minutes or hours, and not at set
+// times.
+func (s *Schedule) frequent() bool { return s.HowOften == oftenMinutes || s.HowOften == oftenHours }
+
+// rhythm is how often c starts a run: over the next seven days, or over four
+// weeks when it is less than daily. perDay is the most runs on one of the seven
+// days, for one that runs every few minutes or hours.
+func rhythm(c script.Cron, now time.Time) (often string, perDay int) {
 	const (
 		many, several, daily, weekly = 210, 56, 5, 4
 		week, fourWeeks              = 7, 28
 	)
-	runs := func(days, most int) (n int) {
-		end := now.AddDate(0, 0, days)
-		for at := c.Next(now); !at.IsZero() && at.Before(end) && n < most; at = c.Next(at) {
-			n++
-		}
+	local := now.In(c.Location())
+	day := func(n int) time.Time {
+		return time.Date(local.Year(), local.Month(), local.Day()+n, 0, 0, 0, 0, local.Location())
+	}
+	runs := func(days int) int {
+		_, n := c.FiresBetween(now.Add(time.Nanosecond), now.AddDate(0, 0, days), 0)
 		return n
 	}
-	switch n := runs(week, many); {
-	case n >= many:
-		return oftenMinutes
-	case n >= several:
-		return oftenHours
-	case n >= daily:
-		return oftenDays
-	case runs(fourWeeks, weekly) >= weekly:
-		return oftenWeeks
+	n := runs(week)
+	if n >= several {
+		for i := range week {
+			_, on := c.FiresBetween(day(i+1), day(i+2), 0)
+			perDay = max(perDay, on)
+		}
 	}
-	return oftenMonths
+	switch {
+	case n >= many:
+		return oftenMinutes, perDay
+	case n >= several:
+		return oftenHours, perDay
+	case n >= daily:
+		return oftenDays, 0
+	case runs(fourWeeks) >= weekly:
+		return oftenWeeks, 0
+	}
+	return oftenMonths, 0
 }
 
 // link adds the projects the caller opens.

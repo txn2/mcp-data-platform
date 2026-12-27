@@ -4,7 +4,7 @@ import { Button, IconButton } from "@/components/ui/button";
 import { Marked } from "@/components/ui/document-parts";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Counted, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
+import { LOW_IN_A_LONG_PAGE, Counted, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
 import { columnKind, CUT, findRows, nextOrder, PAGE, placesOfWords, putInOrder, rowText, shownText, type ColumnKind, type Order, type Row } from "@/lib/fileRows";
 import { cn } from "@/lib/utils";
 import { plural, sayCount } from "@/lib/values";
@@ -125,6 +125,7 @@ export function DataTable({ name, columns, rows, numbers, one = "row", searchLab
       tabs={tabs}
       download={download}
       bodyRef={body}
+      bodyClass={LOW_IN_A_LONG_PAGE}
       bodyProps={{ "aria-busy": t.waiting || undefined }}
       tools={<>
         {lead}

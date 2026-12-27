@@ -64,7 +64,7 @@ async function namesNothingClosed(page: Page): Promise<void> {
 
 async function openBrief(page: Page): Promise<void> {
   await page.goto(base());
-  await expect(reading(page, "Brief")).toBeVisible();
+  await expect(reading(page, "About the launch")).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -80,7 +80,7 @@ test("references open two deep in the reading area, and Back returns one page at
   await link(page, "Audience notes").click();
   await expect(reading(page, "Audience notes")).toBeVisible();
   await stillInside(page);
-  await opened(page, ["Brief", "Positioning", "Audience notes"]);
+  await opened(page, ["About the launch", "Positioning", "Audience notes"]);
   await expect(inTree(page, "Audience notes")).toHaveAttribute("aria-current", "page");
 
   await back(page, "Positioning").click();
@@ -90,7 +90,7 @@ test("references open two deep in the reading area, and Back returns one page at
   await page.goBack();
   await expect(reading(page, "Positioning")).toBeVisible();
   await page.goBack();
-  await expect(reading(page, "Brief")).toBeVisible();
+  await expect(reading(page, "About the launch")).toBeVisible();
 });
 
 test("an asset, a resource and a portal address open in place, and another page comes back", async ({ page }) => {
@@ -108,7 +108,7 @@ test("an asset, a resource and a portal address open in place, and another page 
     if (kept) await expect(page.getByRole("button", { name: kept })).toBeVisible();
     else await expect(page.getByRole("button", { name: /^Open in/ })).toHaveCount(0);
     await page.goBack();
-    await expect(reading(page, "Brief")).toBeVisible();
+    await expect(reading(page, "About the launch")).toBeVisible();
   }
   await expect(text(page).getByRole("link", { name: "the vendor" })).toHaveAttribute("target", "_blank");
 
@@ -119,7 +119,7 @@ test("an asset, a resource and a portal address open in place, and another page 
   await expect(page).toHaveURL(new RegExp(`/portal/sites/${x.site}`));
   await page.goBack();
   await expect(reading(page, "Positioning")).toBeVisible();
-  await expect(back(page, "Brief")).toBeVisible();
+  await expect(back(page, "About the launch")).toBeVisible();
 });
 
 test("home is the page the reader started from, and a reload keeps the page and the trail", async ({ page }) => {
@@ -163,7 +163,7 @@ test("references read as names, and what the reader cannot open has neither a na
   for (const address of [`?open=knowledge_page:${x.closedPage}`, `?open=asset:${x.closedAsset}`]) {
     await page.goto(base() + address);
     await expect(reading(page, NOT_FOR_YOU)).toBeAttached();
-    await expect(back(page, "Brief")).toBeVisible();
+    await expect(back(page, "About the launch")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Open in/ })).toHaveCount(0);
     await namesNothingClosed(page);
   }
@@ -176,7 +176,7 @@ test("the list nests pages, lists linked ones, searches and places a new page", 
   const x = f();
   await openBrief(page);
   const row = (title: string) => pages(page).getByRole("row").filter({ has: page.getByRole("button", { name: title, exact: true }) });
-  await expect(pages(page).getByRole("row").first()).toContainText("Brief");
+  await expect(pages(page).getByRole("row").first()).toContainText("About the launch");
   await expect(row("Audience notes")).toHaveAttribute("aria-level", "2");
   await inTree(page, "Positioning").focus();
   await page.keyboard.press("ArrowLeft");

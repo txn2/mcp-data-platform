@@ -12,15 +12,18 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/graphcache"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttx"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
+	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
@@ -181,9 +184,7 @@ func (u *uses) sourceUses(ctx context.Context, set *useSet, ids []string, by map
 	g.SetLimit(sourcesAtOnce)
 	for i, id := range ids {
 		g.Go(func() error {
-			if s, err := u.scripts.GetByID(ctx, id); err == nil && s != nil {
-				named[i] = connectionsNamed(s.Source)
-			}
+			named[i] = u.named(ctx, id)
 			return nil
 		})
 	}
@@ -196,6 +197,16 @@ func (u *uses) sourceUses(ctx context.Context, set *useSet, ids []string, by map
 			}
 		}
 	}
+}
+
+// named is the connections one script's source names, none for a script that
+// could not be read.
+func (u *uses) named(ctx context.Context, id string) []namedConnection {
+	s, err := u.scripts.GetByID(ctx, id)
+	if err != nil || s == nil {
+		return nil
+	}
+	return connectionsNamed(s.Source)
 }
 
 // sourcesAtOnce is how many scripts are read beside each other.
@@ -226,6 +237,53 @@ func connectionsNamed(source string) []namedConnection {
 	}
 	inSources.Put(key, out)
 	return out
+}
+
+// ReadAhead reads the sources of the automations and applications linked to a
+// project, so that the first request for what a project uses does not have to
+// (#3633).
+func ReadAhead(ctx context.Context, p *platform.Platform) error {
+	work, err := linkedWork(ctx, p)
+	if err != nil {
+		return err
+	}
+	u := &uses{scripts: scriptstore.New(p.DB()), apps: appstore.New(p.DB())}
+	set := &useSet{byKey: map[string]*project.Use{}, listed: true}
+	for _, w := range work {
+		ids := []string{w.ID}
+		if w.Kind == project.KindApplication {
+			ids = u.application(ctx, set, w.ID, w)
+		}
+		for _, id := range ids {
+			if ctx.Err() != nil {
+				return fmt.Errorf("what projects use: %w", ctx.Err())
+			}
+			u.named(ctx, id)
+		}
+	}
+	return nil
+}
+
+// linkedWork is each automation and application linked to a project, once.
+func linkedWork(ctx context.Context, p *platform.Platform) ([]project.ItemRef, error) {
+	rows, err := p.DB().QueryContext(ctx, `SELECT DISTINCT kind, item_id FROM project_links WHERE kind IN ($1, $2) ORDER BY kind, item_id`,
+		project.KindApplication, project.KindAutomation)
+	if err != nil {
+		return nil, fmt.Errorf("reading the work linked to projects: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []project.ItemRef
+	for rows.Next() {
+		var ref project.ItemRef
+		if err := rows.Scan(&ref.Kind, &ref.ID); err != nil {
+			return nil, fmt.Errorf("reading the work linked to projects: %w", err)
+		}
+		out = append(out, ref)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading the work linked to projects: %w", err)
+	}
+	return out, nil
 }
 
 // tableUses adds the tables each script's runs read.

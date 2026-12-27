@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/bulkroute"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/itembulk"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
@@ -218,8 +219,8 @@ func (b *bulk) patch(ctx context.Context, c Caller, in BulkRequest) (action, err
 // target is where a move goes, as the update of a file takes it.
 func (b *bulk) target(ctx context.Context, c Caller, to BulkArgs) (map[string]any, error) {
 	path := strings.Trim(to.Path, "/")
-	if err := resource.ValidatePath(path); err != nil {
-		return nil, fmt.Errorf("move needs the path of a folder: %w", err)
+	if err := libscope.CheckFilePath(path, resource.ValidatePath); err != nil {
+		return nil, fmt.Errorf("move needs the path of a folder, or none for the top level: %w", err)
 	}
 	kind, id, _ := strings.Cut(to.Library, ":")
 	switch to.Library {

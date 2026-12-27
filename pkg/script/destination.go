@@ -234,10 +234,8 @@ func ValidateDeclaredDestinations(destinations []Destination) error {
 // key="datasets/acme/orders.csv" and a person looking at
 // datasets/acme/orders.csv are looking at the same words.
 //
-// The folder is required because a managed resource is filed in one, the same way
-// an upload through the portal is. The refusal says so rather than inventing a
-// folder, because a file landing somewhere the source does not name is the
-// problem this whole destination exists to avoid.
+// A key with no folder is a file at the top level of the library (#3637), and
+// its path is "".
 //
 // The segment rules are the object key's own, so one key grammar covers both
 // destinations a script can address by key. What a library accepts beyond that --
@@ -248,10 +246,7 @@ func SplitLibraryKey(key string) (path, filename string, err error) {
 		return "", "", err
 	}
 	i := strings.LastIndex(key, "/")
-	if i < 0 {
-		return "", "", fmt.Errorf("the key %q names a file but no folder; a file in the library is filed in one, so write it as \"datasets/%s\"", key, key)
-	}
-	return key[:i], key[i+1:], nil
+	return key[:max(i, 0)], key[i+1:], nil
 }
 
 // ValidateObjectKey checks a relative object key: the configured prefix of a

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -14,6 +15,16 @@ import (
 // files are named as a delete names them (references, or filenames in a
 // folder), and each is copied or moved as its own call would be, with its own
 // permission check, never decided from the folder or the first entry.
+
+// CheckPath checks the path a call files something under, which may be the top
+// level of the library, and says what a path is.
+func CheckPath(path string) error {
+	if err := libscope.CheckFilePath(libscope.FilePath(path), resource.ValidatePath); err != nil {
+		return fmt.Errorf("%w. A path is the folder chain the file is filed under inside the library, "+
+			"for example \"datasets\" or \"datasets/media-manager/shows\"; leave it out for the top level", err)
+	}
+	return nil
+}
 
 // Request is how a call names several files.
 type Request struct {
@@ -56,7 +67,7 @@ func (r Request) folder() (toolkit.ResourceAddress, error) {
 // in, or the refusal, which ends saying nothing was done.
 func (r Request) targets(limit int, done string) ([]Target, toolkit.ResourceAddress, string) {
 	if len(r.Filenames) > 0 && strings.TrimSpace(r.Folder) == "" {
-		return nil, toolkit.ResourceAddress{}, "filenames name files in folder: pass folder, the folder they are in. Nothing was " + done
+		return nil, toolkit.ResourceAddress{}, "filenames name files in folder: pass folder, the folder they are in, or \"/\" for the top level of the library. Nothing was " + done
 	}
 	folder, err := r.folder()
 	if err != nil {
@@ -109,10 +120,7 @@ type Placer struct {
 // Copy files a copy of each file req names at to, each keeping its own
 // display name and description.
 func (p Placer) Copy(ctx context.Context, claims resource.Claims, req Request, to toolkit.ResourceCopy) (placement Placement, refusal string) {
-	switch {
-	case strings.TrimSpace(to.Path) == "":
-		return Placement{}, "path is required for copy: the folder the copies are filed in. Nothing was copied"
-	case strings.TrimSpace(to.DisplayName) != "" || strings.TrimSpace(to.Description) != "":
+	if strings.TrimSpace(to.DisplayName) != "" || strings.TrimSpace(to.Description) != "" {
 		return Placement{}, "each file copied keeps its own display_name and description: leave them out when naming several files. Nothing was copied"
 	}
 	return p.run(ctx, claims, req, placing{action: "copy", done: "copied", verb: "Copied", place: func(res *resource.Resource) (*resource.Resource, int, error) {
@@ -123,7 +131,7 @@ func (p Placer) Copy(ctx context.Context, claims resource.Claims, req Request, t
 // Move moves each file req names to to.
 func (p Placer) Move(ctx context.Context, claims resource.Claims, req Request, to toolkit.ResourceAddress) (placement Placement, refusal string) {
 	if strings.TrimSpace(to.Path) == "" && strings.TrimSpace(to.Scope) == "" {
-		return Placement{}, "name where the files go: a path, a scope (the library), or both. Nothing was moved"
+		return Placement{}, "name where the files go: a path (\"/\" is the top level of the library), a scope (the library), or both. Nothing was moved"
 	}
 	return p.run(ctx, claims, req, placing{action: "move", done: "moved", verb: "Moved", place: func(res *resource.Resource) (*resource.Resource, int, error) {
 		moved, err := p.Writer.Move(ctx, res.ID, to, claims)

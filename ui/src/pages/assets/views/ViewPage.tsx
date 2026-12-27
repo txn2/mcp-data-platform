@@ -28,7 +28,7 @@ import type { PageProps } from "../parts/AssetsFrame";
 import { ChoiceMenu } from "../parts/ChoiceMenu";
 import { quoted } from "../parts/words";
 import { askOf, useViewLook, type LookOfView, type ViewLook } from "./useViewLook";
-import { ViewBoard } from "./ViewBoard";
+import { useBoard, ViewBoard } from "./ViewBoard";
 import { isShared, type ViewDraft } from "./ViewForm";
 import { CONTAINS, LAYOUTS, saysFilters, whoHas } from "./viewWords";
 import { ViewWindow, type ViewDoing } from "./ViewWindows";
@@ -206,6 +206,10 @@ function Closed({ view, look }: { view: ViewRow; look: LookOfView }) {
   );
 }
 
+/** A board has its own answer, so it says itself that the next is read. */
+const loadOf = (load: ReturnType<typeof useAssetList>["load"], board: ReturnType<typeof useBoard>) => (board.isPlaceholderData ? "searching" : load);
+const BOARDS: Record<string, "status" | "tag" | undefined> = { board_status: "status", board_tag: "tag" };
+
 function Matching({ view, look, onNavigate, onDo }: { view: ViewRow; look: LookOfView; onNavigate: PageProps["onNavigate"]; onDo: (what: "filters" | "duplicate") => void }) {
   const asked = askOf(look.look, look.state);
   const list = useAssetList(asked);
@@ -217,7 +221,8 @@ function Matching({ view, look, onNavigate, onDo }: { view: ViewRow; look: LookO
     return [c.kind!, c.owner!, c.status!, c.updated!, c.access!, c.tags!, c.collections!, c.project!, c.size!, c.created!, ...termColumns(groups, "asset")];
   }, [groups, list.nameOf]);
   const { layout } = look.look;
-  const by = layout === "board_status" ? "status" as const : layout === "board_tag" ? "tag" as const : null;
+  const by = BOARDS[layout] ?? null;
+  const board = useBoard(by, asked);
   const edits = view.permission !== "viewer";
   const typed = look.state.q.trim() !== "";
   return (
@@ -226,6 +231,7 @@ function Matching({ view, look, onNavigate, onDo }: { view: ViewRow; look: LookO
       <Changed view={view} look={look} onCopy={() => onDo("duplicate")} />
       <ListPage
         {...list}
+        load={loadOf(list.load, board)}
         all={typed ? undefined : list.all}
         rows={rows.rows}
         total={rows.total}
@@ -243,7 +249,7 @@ function Matching({ view, look, onNavigate, onDo }: { view: ViewRow; look: LookO
         searchLabel="Search this view"
         pictures
         selection={by ? undefined : rows.selection}
-        drawing={by && <ViewBoard key={by} by={by} asked={asked} name={view.name} nameOf={list.nameOf} onOpen={(id) => onNavigate(`/assets/${encodeURIComponent(id)}`)} onLook={look.open.onOpen} onDo={rows.onDo} />}
+        drawing={by && <ViewBoard key={by} by={by} read={board} name={view.name} nameOf={list.nameOf} onOpen={(id) => onNavigate(`/assets/${encodeURIComponent(id)}`)} onLook={look.open.onOpen} onDo={rows.onDo} />}
         notes={<>{rows.left}<RemovedFilters removed={list.query.data?.removed_filters ?? []} onHide={() => look.onLook({ filters: Object.fromEntries(Object.entries(look.look.filters).filter(([f]) => !list.query.data?.removed_filters?.includes(f))) })} /></>}
         emptyTitle="No assets match this view"
         empty={<>New assets that match the filters appear here automatically. {edits && <>You can also edit the filters.<span className="mt-3 block"><Button type="button" onClick={() => onDo("filters")}>Edit filters</Button></span></>}</>}

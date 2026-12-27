@@ -83,7 +83,7 @@ func TestIssue2892_TheMakerLeadsAndTheBriefExists(t *testing.T) {
 		t.Errorf("the maker's role = %v, want lead", got["role"])
 	}
 	brief, _ := got["brief"].(map[string]any)
-	if brief["title"] != "Brief" || !strings.Contains(brief["body"].(string), "Goal") {
+	if brief["title"] != "About "+asString(got["name"]) || !strings.Contains(brief["body"].(string), "Goal") {
 		t.Errorf("no brief page: %v", got["brief"])
 	}
 	list := owner.call("manage_project", map[string]any{"command": "list"})

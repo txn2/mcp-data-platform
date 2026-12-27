@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Eye, Trash2, Upload as UploadIcon } from "lucide-react";
+import { Eye, Folder, Library, Trash2, Upload as UploadIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ChoiceRow } from "@/components/ui/choice-row";
 import { FileList, StoredFileLine, type StoredFile } from "@/components/ui/file";
 import { Upload, type UploadProps } from "@/components/ui/upload";
 import { useFileDrop } from "@/components/ui/upload-area";
@@ -77,6 +78,23 @@ interface DemoProps extends Partial<Omit<UploadProps, "upload">> {
   first?: Picked[];
   send?: SendFile;
   then?: (run: UploadRun) => void;
+}
+
+const PLACES = [
+  { name: "Harbor Street", detail: "The top level", icon: Library, depth: 0 },
+  { name: "contracts", icon: Folder, depth: 1 },
+  { name: "signed", icon: Folder, depth: 2 },
+  { name: "a folder with a name that is much longer than there is room for on a phone or in a narrow window", icon: Folder, depth: 1 },
+];
+
+function Places() {
+  const [at, setAt] = useState("contracts");
+  return (
+    <fieldset className="max-w-md rounded-md border">
+      <legend className="sr-only">Where the files go</legend>
+      {PLACES.map((p) => <ChoiceRow key={p.name} {...p} group="places" checked={at === p.name} onPick={() => setAt(p.name)} />)}
+    </fieldset>
+  );
 }
 
 const ARRIVES = server(() => "arrives", 120);
@@ -160,11 +178,12 @@ const NEXT: Picked = { name: "warehouse-ca-2027.pem", size: 4.3 * KB };
 export const filesAndUpload: GalleryEntry = {
   id: "files-and-upload",
   title: "Files and upload",
-  covers: ["file", "upload", "upload-area", "upload-field", "upload-list"],
-  use: "Upload is for files that become things of their own: resources, site files, photos on a form. Spread useFileDrop on the page, so files can be dropped anywhere on it. UploadField is for one file that is an answer among others: a certificate, a schema. StoredFileLine is for a file wherever files are listed: a folder, what a run wrote, what is attached.",
+  covers: ["choice-row", "file", "upload", "upload-area", "upload-field", "upload-list"],
+  use: "Upload is for files that become things of their own: resources, site files, photos on a form. Spread useFileDrop on the page, so files can be dropped anywhere on it. UploadField is for one file that is an answer among others: a certificate, a schema. ChoiceRow is one of a list to choose from, such as the place files go to. StoredFileLine is for a file wherever files are listed: a folder, what a run wrote, what is attached.",
   avoid: "Do not start sending when files are chosen: a taken name would replace something before anyone saw it. Do not use one bar for all files, which hides the one that is stuck.",
   specimens: [
     { name: "A folder and its files", show: () => <FolderPage /> },
+    { name: "One place to choose", show: () => <Places /> },
     { name: "Nothing chosen", show: () => <Demo /> },
     { name: "Files held over it", show: () => <Demo over /> },
     { name: "Chosen, with names that are taken", show: () => <Demo first={PICKED} /> },

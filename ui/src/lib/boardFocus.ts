@@ -13,9 +13,10 @@ const isLost = () => {
 /**
  * Puts the cursor on something once it is drawn. What a person acted on often
  * goes away or moves (a row is removed, a card changes column), and the cursor
- * would be lost with it. The place is named with data-focus.
+ * would be lost with it. The place is named with data-focus. `also` is a second
+ * part of the page to look in, such as the foot of a sheet.
  */
-export function useFocusAfter(box: RefObject<HTMLElement | null>): (...names: string[]) => void {
+export function useFocusAfter(box: RefObject<HTMLElement | null>, also?: HTMLElement | null): (...names: string[]) => void {
   const wanted = useRef<string[]>([]);
   const later = useRef(new Set<ReturnType<typeof setTimeout>>());
   // A look that is still to come ends with the page, not with the next drawing of it.
@@ -28,7 +29,7 @@ export function useFocusAfter(box: RefObject<HTMLElement | null>): (...names: st
     if (!names.length) return;
     wanted.current = [];
     const go = () => {
-      const places = [...(box.current?.querySelectorAll<HTMLElement>("[data-focus]") ?? [])];
+      const places = [box.current, also].flatMap((part) => [...(part?.querySelectorAll<HTMLElement>("[data-focus]") ?? [])]);
       const found = names.map((name) => places.find((el) => el.dataset["focus"] === name)).find(Boolean);
       found?.focus({ preventScroll: true });
       found?.scrollIntoView?.({ block: "nearest", inline: "nearest" });

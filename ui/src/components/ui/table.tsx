@@ -91,7 +91,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-9 bg-inherit px-2.5 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground group-data-[scrolls=false]/table:sticky group-data-[scrolls=false]/table:top-0 group-data-[scrolls=false]/table:z-[2] group-data-[scrolls=false]/table:shadow-[inset_0_-1px_0_var(--color-border)] [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        "h-9 bg-inherit px-2.5 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground group-data-[scrolls=false]/table:sticky group-data-[scrolls=false]/table:pinned-top group-data-[scrolls=false]/table:z-[2] group-data-[scrolls=false]/table:shadow-[inset_0_-1px_0_var(--color-border)] [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         PHONE_FIRST_COLUMN,
         className
       )}

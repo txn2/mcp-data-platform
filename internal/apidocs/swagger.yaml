@@ -36859,8 +36859,8 @@ definitions:
   projectpages.List:
     properties:
       brief_page_id:
-        description: Brief is the project's brief, which stands first, empty when
-          it has none.
+        description: Brief is the page about the project, which stands first, empty
+          when it has none.
         example: kp_01HK7R8X
         type: string
       can_arrange:
@@ -36895,7 +36895,7 @@ definitions:
       body:
         type: string
       brief:
-        description: Brief makes it the brief of a project that has none.
+        description: Brief makes it the page about the project, for one that has none.
         type: boolean
       change_summary:
         description: ChangeSummary is what was changed, for the list of versions.
@@ -40583,12 +40583,32 @@ definitions:
           type: string
         type: array
     type: object
+  schedlist.Bar:
+    properties:
+      from:
+        type: string
+      to:
+        type: string
+      what:
+        enum:
+        - done
+        - planned
+        - paused
+        example: done
+        type: string
+    type: object
   schedlist.Busy:
     properties:
       at:
         type: string
       automations:
-        example: 5
+        example: 9
+        type: integer
+      others:
+        description: |-
+          Others is how many more automations start then because they run every few
+          minutes or hours.
+        example: 8
         type: integer
       schedules:
         description: |-
@@ -40689,13 +40709,28 @@ definitions:
     properties:
       band:
         description: |-
-          Band is that there are too many to show each: Marks then holds only the
-          ones that failed or were skipped.
+          Band is that Marks does not hold every run, but only those that failed or
+          were skipped, at most 100 of them.
         type: boolean
+      bars:
+        description: Bars are the first and the last of the runs of a Band without
+          Lines.
+        items:
+          $ref: '#/definitions/schedlist.Bar'
+        type: array
       counts:
         additionalProperties:
           type: integer
         description: Counts is how many runs there are of each kind.
+        type: object
+      lines:
+        additionalProperties:
+          items:
+            type: integer
+          type: array
+        description: |-
+          Lines are the other runs of a Band while there is room to draw each, by
+          kind, in minutes after From.
         type: object
       marks:
         items:
@@ -40757,6 +40792,12 @@ definitions:
           RunsOnResume is that a run came due while it was paused, so that it runs
           once as soon as it is resumed.
         type: boolean
+      runs_per_day:
+        description: |-
+          RunsPerDay is how many runs it starts on a day that it runs on, for one
+          that runs every few minutes or hours.
+        example: 144
+        type: integer
       state:
         description: |-
           State is how it is doing; off is that the automation itself is turned off
@@ -40786,8 +40827,8 @@ definitions:
         allOf:
         - $ref: '#/definitions/schedlist.Busy'
         description: |-
-          Busy is the minute at which the most automations start, over all
-          schedules and not only those that match; absent below three.
+          Busy is the minute at which the most automations with a set time start,
+          among the schedules that match; absent below five.
       capped:
         description: Capped says that more match than Total, which is where counting
           stopped.
@@ -40825,8 +40866,9 @@ definitions:
         type: array
       starts:
         description: |-
-          Starts is how many runs start in each step: an hour of a day, six hours
-          of a week, a week of three months. Bands are left out.
+          Starts is how many runs of the schedules at set times start in each step:
+          an hour of a day, six hours of a week, a week of three months. Those that
+          run every few minutes or hours are left out.
         items:
           type: integer
         type: array
@@ -95436,10 +95478,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a project with the caller its first Lead and a brief knowledge
-        page (#2892). Under a parent the caller is Member or Lead of; three levels
-        at most. It carries every group marked on every project and starts with the
-        values in attributes; a value holding a credential is refused naming the attribute.
+      description: 'Creates a project with the caller its first Lead and a first knowledge
+        page titled About and its name (#2892, #3590). Under a parent the caller is
+        Member or Lead of; three levels at most. It carries every group marked on
+        every project and starts with the values in attributes; a value holding a
+        credential is refused naming the attribute.'
       parameters:
       - description: The project
         in: body
@@ -95501,9 +95544,10 @@ paths:
         parent when they see it, the attribute groups it carries with the values they
         may see (a managers-only attribute is left out for anyone but a Lead; a connection
         they do not see reads as set, without its name), the team and the members
-        it inherits, sub-projects, related projects, the brief, and the linked items
-        they may open, by kind. What the project''s work uses is read from GET /portal/projects/{id}/uses
-        (#3000). A project the caller is on no team of is 404.'
+        it inherits, sub-projects, related projects, the page about the project as
+        brief, and the linked items they may open, by kind. What the project''s work
+        uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller
+        is on no team of is 404.'
       parameters:
       - description: Project id
         in: path
@@ -95901,8 +95945,9 @@ paths:
       - Projects
   /portal/projects/{id}/knowledge:
     get:
-      description: 'The project''s pages, the brief first (#2892). They are knowledge
-        pages: search finds them for the project''s team, and nobody else.'
+      description: 'The project''s pages, the one about the project first (#2892).
+        They are knowledge pages: search finds them for the project''s team, and nobody
+        else.'
       parameters:
       - description: Project id
         in: path
@@ -96318,9 +96363,9 @@ paths:
       consumes:
       - application/json
       description: 'A page with its title and, where they are known, its summary,
-        tags, text and the page it stands under, last there; brief makes it the brief
-        of a project that has none (Member or Lead; #3323). It answers the page. DELETE
-        is its opposite.'
+        tags, text and the page it stands under, last there; brief makes it the page
+        about the project, for one that has none (Member or Lead; #3323). It answers
+        the page. DELETE is its opposite.'
       parameters:
       - description: Project id
         in: path
@@ -96500,8 +96545,9 @@ paths:
       - application/json
       description: 'Puts a page, with the pages under it, under another page of the
         project or at the top, before the page named or last (Member or Lead; #3323).
-        Its text, its version and the day it was changed stay. The brief cannot be
-        moved. The same route with the place it had takes the move back.'
+        Its text, its version and the day it was changed stay. The project''s first
+        page cannot be moved. The same route with the place it had takes the move
+        back.'
       parameters:
       - description: Project id
         in: path
@@ -96620,14 +96666,14 @@ paths:
   /portal/projects/{id}/pages/list:
     get:
       description: The pages the project keeps, each before the ones under it, and
-        the pages kept elsewhere in Knowledge that were added to it (#3323). The brief
-        stands first in own; pinned_page_id first in linked. Every word of q has to
-        be in the title, the summary, the tags or the text; passage is what the text
-        says around the first word. Of the pages kept elsewhere only those the caller
-        opens are listed, and hidden is how many more there are; section names the
-        pages above one that the caller opens, and kept_by the project that keeps
-        it. can_arrange says whether the caller orders, pins and takes out the pages
-        kept elsewhere, which a Lead does.
+        the pages kept elsewhere in Knowledge that were added to it (#3323). The page
+        about the project, brief_page_id, stands first in own; pinned_page_id first
+        in linked. Every word of q has to be in the title, the summary, the tags or
+        the text; passage is what the text says around the first word. Of the pages
+        kept elsewhere only those the caller opens are listed, and hidden is how many
+        more there are; section names the pages above one that the caller opens, and
+        kept_by the project that keeps it. can_arrange says whether the caller orders,
+        pins and takes out the pages kept elsewhere, which a Lead does.
       parameters:
       - description: Project id
         in: path
@@ -100280,16 +100326,16 @@ paths:
     get:
       description: 'The files the caller can open, a page at a time (#3349, #3350,
         #3351). library and path say where to look, everywhere without them; direct=true
-        leaves out subfolders. Every filter works beside every other. q finds words
-        in the name, description, folder and tags, and in the text of the file, those
-        with the words in their name first; found is the text around the words when
-        they are only there. shared says who shared the file with the caller. A file
-        the caller has through a share alone does not say its folder. A project the
-        caller cannot open is left out and named in removed_filters. A library the
-        caller cannot open answers 404. The numbers beside the filters are counted
-        over every file: only=rows answers without them, with total as far as this
-        page and capped when more files follow, and only=counts answers without the
-        files (#3613).'
+        leaves out subfolders, so without path it lists the top level of the library
+        (#3636). Every filter works beside every other. q finds words in the name,
+        description, folder and tags, and in the text of the file, those with the
+        words in their name first; found is the text around the words when they are
+        only there. shared says who shared the file with the caller. A file the caller
+        has through a share alone does not say its folder. A project the caller cannot
+        open is left out and named in removed_filters. A library the caller cannot
+        open answers 404. The numbers beside the filters are counted over every file:
+        only=rows answers without them, with total as far as this page and capped
+        when more files follow, and only=counts answers without the files (#3613).'
       parameters:
       - description: 'rows or counts: that part of the answer alone'
         in: query
@@ -100304,7 +100350,8 @@ paths:
         in: query
         name: path
         type: string
-      - description: Without the files of its subfolders
+      - description: Without the files of its subfolders; without path, only those
+          at the top level of the library
         in: query
         name: direct
         type: boolean
@@ -100598,9 +100645,13 @@ paths:
     get:
       description: 'The runs of every schedule in a day, a week (Monday to Sunday)
         or 13 weeks: those that started with their result, and the planned ones. Takes
-        the search words and filters of GET /portal/schedules/list. Busy is the minute
-        at which the most automations start, from three on. Everyone signed in sees
-        every schedule.'
+        the search words and filters of GET /portal/schedules/list. A schedule with
+        many runs has band: marks then holds the runs that failed or were skipped,
+        and lines the others in minutes after from, or bars the first and last of
+        them where there are too many to draw. busy is the minute at which the most
+        automations with a set time start, among the schedules that match, from five
+        on; others is how many more start then because they run every few minutes
+        or hours. Everyone signed in sees every schedule.'
       parameters:
       - description: day (default), week or quarter
         enum:
@@ -113276,8 +113327,8 @@ paths:
         in: query
         name: path
         type: string
-      - description: With path, only the resources filed directly at it, none beneath
-          it
+      - description: Only the resources filed directly at path, none beneath it; without
+          path, only those at the top level of the library
         in: query
         name: direct
         type: boolean

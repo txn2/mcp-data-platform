@@ -36,7 +36,7 @@ func (a *analyzer) invoke(caller *frame, d *syntax.DefStmt, c *syntax.CallExpr) 
 	if !a.hasSteps[name] {
 		// A pure function reshapes the value it returns, and the edge that value
 		// travels on names it.
-		return fr.ret.via(d.Name.Name)
+		return fr.ret.Via(d.Name.Name)
 	}
 	return fr.ret
 }

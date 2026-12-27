@@ -77,7 +77,7 @@ type List struct {
 	Linked []Row `json:"linked"`
 	// Hidden is how many pages kept elsewhere the reader cannot open.
 	Hidden int `json:"hidden" example:"0"`
-	// Brief is the project's brief, which stands first, empty when it has none.
+	// Brief is the page about the project, which stands first, empty when it has none.
 	Brief string `json:"brief_page_id,omitempty" example:"kp_01HK7R8X"`
 	// Pinned is the page of Linked that stands first.
 	Pinned string `json:"pinned_page_id,omitempty"`

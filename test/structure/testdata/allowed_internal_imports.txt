@@ -1303,6 +1303,7 @@ internal/httpserver -> internal/httpserver/platformfeedbackwire
 internal/httpserver -> internal/httpserver/portalsearch
 internal/httpserver -> internal/httpserver/projectwire
 internal/httpserver -> internal/httpserver/promptwire
+internal/httpserver -> internal/httpserver/readahead
 internal/httpserver -> internal/httpserver/resourcelevel
 internal/httpserver -> internal/httpserver/resourcelimitwire
 internal/httpserver -> internal/httpserver/resourcesharewire
@@ -2159,6 +2160,11 @@ internal/httpserver/promptwire -> pkg/platform
 internal/httpserver/promptwire -> pkg/portal
 internal/httpserver/promptwire -> pkg/prompt
 internal/httpserver/promptwire -> pkg/resource
+internal/httpserver/readahead -> internal/httpserver/applicationwire
+internal/httpserver/readahead -> internal/httpserver/projectwire
+internal/httpserver/readahead -> internal/httpserver/secretwire
+internal/httpserver/readahead -> internal/logsan
+internal/httpserver/readahead -> pkg/platform
 internal/httpserver/resourcelevel -> internal/httpjson
 internal/httpserver/resourcelevel -> pkg/browsersession
 internal/httpserver/resourcelevel -> pkg/middleware
@@ -3688,6 +3694,7 @@ internal/platform/scriptfind -> internal/refscheme
 internal/platform/scriptflow -> internal/platform/scriptdialect
 internal/platform/scriptflow -> internal/platform/scriptflow/flowdoc
 internal/platform/scriptflow -> internal/platform/scriptflow/graphcache
+internal/platform/scriptflow -> internal/platform/scriptflow/origin
 internal/platform/scriptflow -> internal/platform/scriptflow/scriptdefs
 internal/platform/scriptflow -> internal/platform/scriptflow/sqlread
 internal/platform/scriptflow -> internal/platform/scriptflow/starcalls
@@ -4760,6 +4767,7 @@ internal/portal/records -> internal/undo
 internal/portal/records -> pkg/catalog
 internal/portal/records -> pkg/memory
 internal/portal/records -> pkg/user
+internal/portal/resourcebatch -> internal/libscope
 internal/portal/resourcebatch -> internal/platform/foldermove
 internal/portal/resourcebatch -> internal/platform/resourcedownload
 internal/portal/resourcebatch -> internal/portal/assetbulk
@@ -4884,6 +4892,7 @@ internal/producedview -> internal/producedby
 internal/producedview -> pkg/resource
 internal/producedview -> pkg/script
 internal/project -> internal/attribute
+internal/project -> internal/basedon
 internal/project -> internal/logsan
 internal/project -> internal/undo
 internal/project -> pkg/textpatch

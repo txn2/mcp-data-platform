@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
-import { isInSection, isProjectsRoute, isResourceViewerRoute } from "@/lib/portalRoutes";
-import { AssetsFrame, assetsTabOf } from "@/pages/assets/parts/AssetsFrame";
+import { isInSection, isResourceViewerRoute } from "@/lib/portalRoutes";
+import { AssetsFrame } from "@/pages/assets/parts/AssetsFrame";
+import { assetsTabOf } from "@/pages/assets/parts/assetsParts";
 import { AutomationRoutes } from "@/pages/automations/AutomationRoutes";
 import { KnowledgeRoutes } from "@/pages/knowledge/KnowledgeRoutes";
 import { lazyPage } from "./lazyPage";
@@ -119,7 +120,7 @@ const PAGES: PortalPage[] = [
   { at: under("/prompts"), draw: (s) => <PromptRoutes route={s.route} currentPath={s.currentPath} onNavigate={s.navigate} /> },
   { at: under("/sites"), draw: (s) => <SiteRoutes route={s.route} location={s.currentPath} onNavigate={s.navigate} /> },
   { at: under("/applications", "/approvals"), draw: (s) => <ApplicationRoutes route={s.route} currentPath={s.currentPath} onNavigate={s.navigate} /> },
-  { at: isProjectsRoute, draw: (s) => <ProjectRoutes route={s.route} location={s.currentPath} onNavigate={s.navigate} /> },
+  { at: under("/projects"), draw: (s) => <ProjectRoutes route={s.route} location={s.currentPath} onNavigate={s.navigate} /> },
   { at: under("/attributes"), draw: (s) => <ValuePage key={s.route} route={s.route} location={s.currentPath} onNavigate={s.navigate} /> },
   { at: under("/automations"), draw: (s) => <AutomationRoutes route={s.route} currentPath={s.currentPath} onNavigate={s.navigate} /> },
 ];

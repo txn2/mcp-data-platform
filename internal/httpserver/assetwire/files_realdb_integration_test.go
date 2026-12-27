@@ -194,6 +194,45 @@ func TestRealDB_FileList(t *testing.T) {
 	assert.Equal(t, []string{"secret"}, ids(s.files(t, "library=user:bob@example.com")))
 }
 
+// TestRealDB_TheTopLevelHasOnlyItsOwnFiles: with direct and no folder, a
+// library lists the files at its top level, and its numbers and the places of
+// files are those of that list (#3636).
+func TestRealDB_TheTopLevelHasOnlyItsOwnFiles(t *testing.T) {
+	s := newFiles(t)
+	seedFiles(t, s)
+	for _, library := range []string{"mine", "global", "persona:analyst"} {
+		p := s.files(t, "direct=true&library="+library)
+		assert.Empty(t, p.Items, library)
+		assert.Zero(t, p.Total, library)
+		assert.Empty(t, p.Filters["group"], library)
+		assert.NotEmpty(t, s.files(t, "library="+library).Items, library)
+	}
+	s.file(t, "top", "user", "sub-ann", "", "At the top", "", "ann")
+	s.file(t, "atop", "user", "sub-ann", "", "Another", "", "ann")
+	s.file(t, "theirs", "user", "sub-bob", "", "Of somebody else", "", "bob")
+	p := s.files(t, "direct=true&library=mine&sort=name")
+	assert.Equal(t, []string{"atop", "top"}, ids(p))
+	assert.Equal(t, []listquery.Value{{Value: "tables", Label: "Tables", Count: 2}}, p.Filters["group"])
+	assert.Len(t, s.files(t, "library=mine").Items, 4, "without direct, at every depth")
+
+	var at listquery.Place
+	s.do(t, http.MethodGet, "/api/v1/portal/resources/top/place?direct=true&library=mine&sort=name", "", &at)
+	assert.Equal(t, listquery.Place{Previous: "atop", Position: 2, Total: 2}, at)
+	at = listquery.Place{}
+	s.do(t, http.MethodGet, "/api/v1/portal/resources/mine1/place?direct=true&library=mine", "", &at)
+	assert.Zero(t, at.Position, "a file of a folder is not at the top level")
+
+	// What is shared has no folders to the reader, so direct leaves none of it
+	// out, and does not tell that a file is at the top level of its library.
+	s.as = person("bob")
+	for _, id := range []string{"secret", "theirs"} {
+		require.Equal(t, http.StatusCreated, s.do(t, http.MethodPost, "/api/v1/resources/"+id+"/shares", `{"shared_with_email":"ann@example.com","notify":false}`, nil))
+	}
+	s.as = person("ann")
+	assert.ElementsMatch(t, []string{"secret", "theirs"}, ids(s.files(t, "direct=true&library=shared")))
+	assert.ElementsMatch(t, []string{"top", "atop"}, ids(s.files(t, "direct=true")))
+}
+
 func TestRealDB_FilesSharedWithMe(t *testing.T) {
 	s := newFiles(t)
 	seedFiles(t, s)

@@ -36,16 +36,17 @@ export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen
   const inAdmin = at.startsWith("/admin");
   const lists = inAdmin && adminList ? { "aria-expanded": open === "admin", "aria-haspopup": "dialog" as const } : undefined;
   const here = sectionAt(sections, at);
+  const shown = inBar(sections, chosen, here);
   return (
     <nav aria-label="Sections" className="flex min-h-0 flex-col border-r bg-card px-1.5 pt-1.5 pb-1 max-md:hidden">
       <div className="grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto">
-        {inBar(sections, chosen, here).map((s) => (
+        {shown.map((s) => (
           <BarButton key={s.path} icon={s.icon} label={s.label} badge={badges[s.path]} bare={bare} on={s.path === here} aria-current={s.path === here ? "page" : undefined} onClick={() => onGo(s.path)} />
         ))}
       </div>
       <div className="mt-1 grid gap-0.5 border-t pt-1">
         <BarButton icon={Star} label="Favorites" bare={bare} on={open === "favorites"} aria-expanded={open === "favorites"} aria-haspopup="dialog" onClick={() => onOpen("favorites")} />
-        <BarButton icon={Menu} label="More" bare={bare} on={open === "all"} aria-expanded={open === "all"} aria-haspopup="dialog" onClick={() => onOpen("all")} />
+        <BarButton icon={Menu} label="More" badge={behindMore(badges, shown)} bare={bare} on={open === "all"} aria-expanded={open === "all"} aria-haspopup="dialog" onClick={() => onOpen("all")} />
         {isAdmin && <BarButton icon={Shield} label="Admin" bare={bare} on={inAdmin} aria-current={inAdmin ? "page" : undefined} {...lists} onClick={() => (lists ? onOpen("admin") : onGo("/admin"))} />}
         <IconButton label={bare ? "Expand sidebar" : "Collapse sidebar"} className="w-full text-muted-foreground" onClick={() => onBare(!bare)}>
           {bare ? <ChevronsRight /> : <ChevronsLeft />}

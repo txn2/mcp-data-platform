@@ -24,7 +24,7 @@ A persona's folder is where its people share files. When the persona's Resources
 
 ![The Global folder on the Resources page](../images/screenshots/light/user-resources-global-light.webp#only-light)![The Global folder on the Resources page](../images/screenshots/dark/user-resources-global-dark.webp#only-dark)
 
-**Upload** puts files into the folder that is open; at the top of a library, where no file can be, it asks for the folder first. Choose files or a folder, or drop them onto the form or onto the list. Each file is listed with its size before anything is sent, and tags, a description and the search setting can be given for all of them at once. **New folder** asks for a name and what the folder is for. A folder may have any name; assistants are told to expect `data` (records to read as fact, such as rosters, mappings and rate tables), `visual` (logos, photographs, diagrams), `templates` (layouts a deliverable must be produced in), `playbooks` (procedures to follow rather than summarize), `samples` (examples to match) and `references` (documents to consult). The file itself may be any format, such as documents, spreadsheets, images, media, archives and CAD exports, apart from executables, which are refused by both extension and MIME type ([Accepted types](../server/content-viewers.md#accepted-types)).
+**Upload** puts files into the place that is open: a folder, or the top level of a library (#3637). The window names it, and **Change folder…** chooses another folder or library that exists; a new folder is made with **New folder**, beside **Upload**. Where no place is open, at the top of Resources or in **Shared with me**, and in a library where you may add to some folders only, the window asks where the files go and lists the places you may add to. Choose files or a folder, or drop them onto the window or onto the list. Each file is listed with its size before anything is sent, and tags, a description and the search setting can be given for all of them at once. When the files are there the window closes, and the list marks them as **New**. **New folder** asks for a name and what the folder is for. A folder may have any name; assistants are told to expect `data` (records to read as fact, such as rosters, mappings and rate tables), `visual` (logos, photographs, diagrams), `templates` (layouts a deliverable must be produced in), `playbooks` (procedures to follow rather than summarize), `samples` (examples to match) and `references` (documents to consult). The file itself may be any format, such as documents, spreadsheets, images, media, archives and CAD exports, apart from executables, which are refused by both extension and MIME type ([Accepted types](../server/content-viewers.md#accepted-types)).
 
 ![Upload resource](../images/screenshots/light/user-resource-upload-light.webp#only-light)![Upload resource](../images/screenshots/dark/user-resource-upload-dark.webp#only-dark)
 
@@ -32,7 +32,7 @@ A persona's folder is where its people share files. When the persona's Resources
 
 One upload takes several files, a whole folder, or a `.zip` archive, which can be unpacked in the browser. A picked folder's subfolders, and an archive's, become folders beneath the one that is open, so a brand kit that arrives as `logos/color/` and `logos/reversed/` is filed the same way. System files (`.DS_Store`, `__MACOSX/`, `Thumbs.db` and other dotfiles) are left out.
 
-Files dropped from the desktop onto the list or onto a folder open the same form with that folder. Each file gets its file name without the ending as its name, which can be changed afterwards. Source art such as EPS and PDF is stored as uploaded and is not converted.
+Files dropped from the desktop onto the list open the same window for the place that is open, and onto a folder for that folder. Each file gets its file name without the ending as its name, which can be changed afterwards. Source art such as EPS and PDF is stored as uploaded and is not converted.
 
 A batch holds at most 5,000 files, each within the deployment's upload limit (1 GiB unless an administrator sets another under **Admin > Settings > Resources** or in the configuration file, #3572), and an archive at most 1 GiB. A file over a limit, a blocked type, or two files that would land at the same folder and name are listed with the reason before anything is uploaded, and a file whose name is there already can be uploaded as a new version, beside it, or not at all. Files are sent several at a time, each as its own upload, so a file that fails leaves the ones already stored in place; the list shows each file's progress and result, and the ones that failed can be sent again. The upload goes on while you work on another page.
 
@@ -42,11 +42,11 @@ The portal does this through the create route every upload uses, `POST /api/v1/r
 
 ## Upload links
 
-An upload link lets something without a session put files into a folder: an
+An upload link lets something without a session put files into a library or a folder of it: an
 agent's shell, for a file too large for a tool call (#2639), or an external
 service that delivers its output by URL (#2844). `manage_resource
-action=upload_link`, or **New upload link…** in the menu of the folder
-that is open, makes one for a folder you can write,
+action=upload_link`, or **New upload link…** in the menu of the place
+that is open, makes one for a place you can write to,
 with `content_type` (the type of file it takes, or `content_types` for several,
 see [A file's type](#a-files-type)), `size_bytes` (the most each
 file may be, at most the upload limit), `max_files` (1 to 100, default 1) and
@@ -216,7 +216,7 @@ or a `folder` ([manage_resource](../server/tools.md#manage_resource)).
 
 ## Folders
 
-A resource is filed under a **folder path** inside its library: a slash-separated chain like `data/media-manager/shows`. Each folder name is lowercase letters, digits and hyphens starting with a letter or digit (so a dated folder like `2026-09-26` is legal), a path is at most 8 folders deep and 200 characters, and a refusal names the rule you broke rather than restating the whole grammar.
+A resource is at the top level of its library or in a folder of it. The top level lists the folders and the files that are there, not the files of the folders (#3636). A **folder path** is a slash-separated chain like `data/media-manager/shows`, and a file at the top level has none: its address is the library's followed by the file name, such as `mcp://global/prices.csv` (#3637). Each folder name is lowercase letters, digits and hyphens starting with a letter or digit (so a dated folder like `2026-09-26` is legal), a path is at most 8 folders deep and 200 characters, and a refusal names the rule you broke rather than restating the whole grammar.
 
 A folder exists once it is created or once a file is filed under it, and it stays when its last file moves out or is deleted: folders are stored, one row per folder (`resource_folders`), so **New folder** creates one empty and a folder you emptied is still there to file into. Every write that files a resource records its folder and each folder above it in the same transaction, and the folders in use when this shipped were recorded by the migration that added the table. A folder is removed by deleting it (below).
 

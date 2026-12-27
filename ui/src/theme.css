@@ -174,6 +174,25 @@
   }
 }
 
+/* Where something that stays in view stops at the top of the box that scrolls
+   (#3635). A sticky element stops inside the padding of that box, so the box
+   says its padding in --page-edge, beside where it is set. A box that scrolls
+   inside another starts from none. */
+@layer base {
+  .overflow-auto,
+  .overflow-y-auto,
+  .overflow-y-scroll,
+  .md\:overflow-y-auto,
+  .lg\:overflow-y-auto,
+  .max-lg\:overflow-y-auto {
+    --page-edge: 0px;
+  }
+}
+
+@utility pinned-top {
+  top: calc(var(--page-edge, 0px) * -1);
+}
+
 /* A download whose size is not known (#2614): a piece of bar that moves
    across its control without filling it. */
 @keyframes download-indeterminate {

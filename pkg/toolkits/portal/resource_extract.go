@@ -116,8 +116,8 @@ func extractionOf(input manageResourceInput) (ArchiveExtraction, error) {
 	}
 	if strings.TrimSpace(input.Path) == "" {
 		return ArchiveExtraction{}, errors.New("path is required for extract: it is the folder the " +
-			"members are filed under, for example pipelines/feed/staging; a member's own folders are " +
-			"created beneath it")
+			"members are filed under, for example pipelines/feed/staging, or \"/\" for the top level of the library; " +
+			"a member's own folders are created beneath it")
 	}
 	if err := validateIfExists(input.IfExists); err != nil {
 		return ArchiveExtraction{}, err

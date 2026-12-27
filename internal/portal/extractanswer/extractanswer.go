@@ -197,6 +197,14 @@ type Summary struct {
 	Message string   `json:"message"`
 }
 
+// into is Folder in words.
+func (x Call) into() string {
+	if strings.Trim(x.Folder, " /") == "" {
+		return "the top level of the library"
+	}
+	return x.Folder
+}
+
 // Summarize is the answer to an extract of many members.
 func Summarize(ctx context.Context, x Call, out *Archive) Summary {
 	s := Summary{
@@ -223,7 +231,7 @@ func Summarize(ctx context.Context, x Call, out *Archive) Summary {
 	s.Message = fmt.Sprintf("Extracted %d files (%s) from %s into %s: %d created, %d recorded as the next "+
 		"version of the file already at their address, %d filed under a name other than their own. members names the "+
 		"first %d; manage_resource action=list path=%s lists every one, 100 a page.",
-		s.Written, resourcedownload.FormatBytes(s.Bytes), from, x.Folder, s.Created, s.Revised, s.Renamed,
+		s.Written, resourcedownload.FormatBytes(s.Bytes), from, x.into(), s.Created, s.Revised, s.Renamed,
 		len(s.Members), x.Folder)
 	s.Message += s.nameRenamed(ctx, x, renamed)
 	if s.Skipped > 0 {
@@ -276,7 +284,7 @@ func StartJob(ctx context.Context, runner exportasync.Runner, tool string, x Cal
 	}
 	return toolkit.JSONResult(Job{
 		Job: job, Status: run.Status, Members: m.Members, Bytes: m.Bytes, StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt,
-		Message: "The extract of " + size + " into " + x.Folder + " runs in the background. " + howToRead(tool, job),
+		Message: "The extract of " + size + " into " + x.into() + " runs in the background. " + howToRead(tool, job),
 	})
 }
 

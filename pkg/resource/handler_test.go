@@ -122,7 +122,7 @@ func (m *mockStore) List(_ context.Context, filter Filter) ([]Resource, int, err
 // inFolder is the store's path predicate: the folder and everything beneath
 // it, or with Direct only the folder's own files (#1837).
 func inFolder(path string, filter Filter) bool {
-	if filter.Direct && filter.Path != "" {
+	if filter.Direct {
 		return path == filter.Path
 	}
 	return PathUnder(path, filter.Path)
@@ -633,9 +633,10 @@ func TestHandleCreate_ValidationErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "missing category",
+			name: "a path that is no folder",
 			fields: map[string]string{
 				"scope":        "global",
+				"path":         "/samples/",
 				"display_name": "My File",
 				"description":  "A sample.",
 			},
@@ -2461,6 +2462,9 @@ func TestHandleList_DirectFolder(t *testing.T) {
 		t.Errorf("subtree total = %v, want 3", subtree["total"])
 	}
 
+	if top := list("?direct=true"); top["total"] != float64(0) {
+		t.Errorf("the top level lists %v files of its folders, want none", top["total"])
+	}
 	empty := list("?path=brand/posters/none&direct=true")
 	if rows, ok := empty["resources"].([]any); !ok || len(rows) != 0 {
 		t.Errorf("an empty level must list [] not null: %v", empty["resources"])

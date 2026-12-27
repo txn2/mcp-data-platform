@@ -43,6 +43,36 @@ func TestFolderGaps_RealDB_ADescriptionWrittenSinceIsOwed(t *testing.T) {
 	assert.Contains(t, gaps, key, "a description written since the entry was embedded is owed")
 }
 
+// TestFolderGaps_RealDB_TheTopLevelIsNoFolder: files at the top level of a
+// library are in no folder, so none is owed an entry for them, and one that
+// v1.200.0-rc2 made for them is cleared.
+func TestFolderGaps_RealDB_TheTopLevelIsNoFolder(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `INSERT INTO resources (id, scope, scope_id, path, filename, display_name, description,
+		mime_type, size_bytes, s3_key, uri, uploader_sub, uploader_email, index_policy)
+		VALUES ('rt1', 'global', NULL, '', 'a.csv', 'A', 'a', 'text/csv', 1, 'k', 'mcp://global/a.csv', 'u', 'u@example.com', 'none')`)
+	require.NoError(t, err)
+	store, key := NewStore(db), resource.FolderKey(resource.ScopeFilter{Scope: resource.ScopeGlobal}, "")
+	gaps, err := store.findFolderGaps(ctx, "m")
+	require.NoError(t, err)
+	assert.NotContains(t, gaps, key)
+
+	_, err = db.ExecContext(ctx, `INSERT INTO resource_folders (scope, scope_id, path, summary_text, embedding, embedding_model)
+		VALUES ('global', NULL, '', 'Folder ', array_fill(0.01, ARRAY[768])::vector, 'm')`)
+	require.NoError(t, err)
+	gaps, err = store.findFolderGaps(ctx, "m")
+	require.NoError(t, err)
+	assert.Contains(t, gaps, key, "the entry of an earlier release is still there to clear")
+	items, err := NewFolderSource(store).LoadItems(ctx, key)
+	require.NoError(t, err)
+	assert.Empty(t, items)
+	require.NoError(t, store.upsertFolderVector(ctx, key, nil))
+	gaps, err = store.findFolderGaps(ctx, "m")
+	require.NoError(t, err)
+	assert.NotContains(t, gaps, key)
+}
+
 // TestFolderSearch_RealDB_TheWordsOfADescriptionFindTheFolder: a folder whose
 // description holds the words searched for is returned though its vector is
 // not among the nearest, as a file is by its lexical arm.

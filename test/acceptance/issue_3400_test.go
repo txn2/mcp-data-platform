@@ -5,6 +5,7 @@ package acceptance
 import (
 	"net/http"
 	"testing"
+	"time"
 )
 
 // Issue #3400: schedules, their timeline, and several paused at once.
@@ -22,9 +23,11 @@ func TestIssue3400_ASchedulesDaysAndPause(t *testing.T) {
 	if row == nil || row["state"] != "on" || row["how_often"] != "days" || row["next_run_at"] == nil {
 		t.Fatalf("the list has %v", row)
 	}
-	week := c.got("/api/v1/portal/schedules/timeline?by=week&tz=UTC&f.automation=" + id)
+	// Next week: on a Sunday after 5:30 this one has no planned run left.
+	next := time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly)
+	week := c.got("/api/v1/portal/schedules/timeline?by=week&tz=UTC&from=" + next + "&f.automation=" + id)
 	lines := rows(t, week, "rows")
-	if len(lines) != 1 || len(rows(t, lines[0], "marks")) == 0 {
+	if len(lines) != 1 || len(rows(t, lines[0], "marks")) != 7 {
 		t.Errorf("the week shows %v", week["rows"])
 	}
 	c.does(http.StatusOK, http.MethodPost, handlersAPI+"/bulk", "", map[string]any{"action": "disable", "ids": []any{h["handler"]}})

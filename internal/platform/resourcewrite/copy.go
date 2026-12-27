@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -125,7 +126,7 @@ func (w *Writer) Move(
 	if !resource.CanModifyResource(claims, res) {
 		return nil, fmt.Errorf("you cannot move a file in %s: %w", ScopePhrase(res.Scope, res.ScopeID), ErrRefused)
 	}
-	dest := resource.Destination{Scope: res.Scope, ScopeID: res.ScopeID, Path: orElse(to.Path, res.Path)}
+	dest := resource.Destination{Scope: res.Scope, ScopeID: res.ScopeID, Path: libscope.FilePath(orElse(to.Path, res.Path))}
 	if scope := strings.TrimSpace(to.Scope); scope != "" {
 		dest.Scope, dest.ScopeID = resource.ResolveScopeFor(resource.Scope(scope), strings.TrimSpace(to.ScopeID), claims)
 	}
