@@ -364,9 +364,10 @@ type search3188 func(text string, vector []float32) error
 // headlineRead3188 is what reading the pages' titles, summaries and tags may add
 // to a search of pages. The search before never read them apart from the text;
 // doing so is a fixed step, about 0.3ms on a search of 4ms however the statement
-// is written, and a larger share of the search the faster the machine. A search
+// is written, and a larger share of the search the faster the machine. Ranking a
+// page that has no chunks yet by its title (#3616) added 0.1ms to it. A search
 // of assets read every candidate already, and is allowed nothing.
-const headlineRead3188 = 500 * time.Microsecond
+const headlineRead3188 = 600 * time.Microsecond
 
 // noSlower3188 runs both searches with each question and each title of the set.
 func noSlower3188(t *testing.T, what string, set []page3188, vectors [][]float32, now, before search3188, step time.Duration) {
