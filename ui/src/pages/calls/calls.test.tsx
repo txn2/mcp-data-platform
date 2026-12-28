@@ -46,7 +46,7 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name });
 describe("The list of calls (#3313)", () => {
   it("shows an administrator what waits for review, and declines one with a reason", async () => {
     const [first] = queue();
-    const sent = open("/admin/calls?f.review=waiting&s=-reuse");
+    const sent = open("/admin/calls?f.review=waiting&sort=-reuse");
     const [actions] = await screen.findAllByRole("button", { name: /^Actions for/ });
     fireEvent.keyDown(actions!, { key: "Enter" });
     expect(screen.getByRole("menuitem", { name: "Publish…" })).toBeInTheDocument();

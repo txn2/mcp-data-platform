@@ -59,7 +59,7 @@ test("a session or a call that is not the reader's is not there", async ({ page 
 });
 
 test("an administrator goes through what waits for review, and takes an answer back", async ({ page }) => {
-  await open(page, "/admin/calls?f.review=waiting");
+  await open(page, "/admin/calls?f.review=waiting&sort=-reuse");
   await rows(page).first().click();
   await expect(page.getByText(/^1 of \d+ waiting for review$/)).toBeVisible();
   await page.getByRole("button", { name: "Publish…" }).click();
