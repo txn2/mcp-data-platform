@@ -4,6 +4,14 @@ on:
   push:
     tags:
       - 'v*'
+  # Builds an existing tag again, after a run of it failed and published
+  # nothing. The tag is what is checked out, checked and built.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The existing tag to release, such as v1.200.0
+        required: true
+        type: string
 
 permissions: {}  # Restrict default token permissions
 
@@ -22,6 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
           persist-credentials: false
 
       - name: Set up Go
@@ -73,6 +82,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -142,12 +152,14 @@ jobs:
       - name: Release candidate rules
         id: tags
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 scripts/release-tag.py check "$TAG"
           echo "previous=$(python3 scripts/release-tag.py previous "$TAG")" >> "$GITHUB_OUTPUT"
 
+      # A final tag shares its commit with its last candidate. GoReleaser takes
+      # the candidate's name there unless it is told which tag to build.
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
@@ -157,6 +169,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag || github.ref_name }}
           GORELEASER_PREVIOUS_TAG: ${{ steps.tags.outputs.previous }}
 
       - name: Attest build provenance
