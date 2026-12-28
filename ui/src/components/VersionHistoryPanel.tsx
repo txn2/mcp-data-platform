@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Columns2, Download, Undo2 } from "lucide-react";
 
 import type { FileApprovalState } from "@/api/portal/hooks/approvals";
@@ -230,6 +230,8 @@ interface OpenWindowsProps extends VersionHistoryPanelProps {
 }
 
 function OpenWindows({ versions, currentVersion, publishedVersion, compare, file, whoOf, goBack, windows: { viewed, pair, asked }, open, heading }: OpenWindowsProps) {
+  const toHeading = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(toHeading.current), []);
   const find = (n: number | null) => versions.find((v) => v.version === n);
   const view = find(viewed);
   const back = find(asked);
@@ -243,7 +245,7 @@ function OpenWindows({ versions, currentVersion, publishedVersion, compare, file
     toast({ text: `Version ${asked} restored`, undo: () => void goBack?.run(currentVersion, "").then(() => toast({ text: "Undone" }), () => toast({ text: "The change could not be undone. Restore the version from the list." })) });
     // The windows give the cursor back to the row they were opened from. The
     // new version may have moved that row out of the list.
-    setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 100);
+    toHeading.current = setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 100);
   };
   return (
     <>

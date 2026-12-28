@@ -91,6 +91,23 @@ describe("VersionHistoryPanel", () => {
     expect(run).toHaveBeenLastCalledWith(3, "");
   });
 
+  it("does not look for the cursor once the panel is gone", async () => {
+    const run = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = renderWithQuery(<VersionHistoryPanel versions={list(3)} currentVersion={3} isLoading={false} compare={target} goBack={{ run, asksWhy: true }} />);
+    openMenu(1);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Restore this version/ }));
+    const question = await screen.findByRole("dialog", { name: "Restore version 1?" });
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const cleared = vi.spyOn(globalThis, "clearTimeout");
+    fireEvent.click(within(question).getByRole("button", { name: "Restore" }));
+    const started = () => timers.mock.calls.findIndex(([, ms]) => ms === 100);
+    await waitFor(() => expect(started()).toBeGreaterThanOrEqual(0));
+    unmount();
+    expect(cleared).toHaveBeenCalledWith(timers.mock.results[started()]?.value);
+    timers.mockRestore();
+    cleared.mockRestore();
+  });
+
   it("offers nobody who cannot change the asset to go back", async () => {
     render(<VersionHistoryPanel versions={list(2)} currentVersion={2} isLoading={false} compare={target} />);
     openMenu(1);
