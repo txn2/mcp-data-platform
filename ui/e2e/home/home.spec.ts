@@ -70,8 +70,14 @@ test("a widget dragged to the top left stays there", async ({ page }) => {
   await drag();
   await page.mouse.up();
   await expect.poll(async () => (await titles(page))[0]).toBe("My work");
+  // For 50 ms after a drop the browser's click belongs to the drag and is not
+  // passed on: a press that quick, which no hand makes, is made again.
   const done = saved(page);
-  await button(page, "Done").click();
+  const editing = page.getByRole("heading", { level: 1, name: "Edit Home" });
+  await expect(async () => {
+    if (await editing.isVisible()) await button(page, "Done").click({ timeout: 1000 });
+    await expect(editing).toHaveCount(0, { timeout: 2000 });
+  }).toPass();
   await done;
   await page.reload();
   await expect.poll(async () => (await titles(page))[0]).toBe("My work");
