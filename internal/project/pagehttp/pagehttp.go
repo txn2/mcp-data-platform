@@ -111,7 +111,7 @@ func answer(w http.ResponseWriter, r *http.Request, v any, err error) {
 // @Param        f.parent  query  []string  false  "The id of the project above; empty for none, hidden for one the caller cannot open"
 // @Param        f.late    query  []string  false  "yes: only projects with late work"
 // @Param        f.a:<group>.<attribute>  query  []string  false  "An attribute's value; empty for not filled in; for a number, an amount or a day also two ends, as 100..200, an amount's currency after them"
-// @Param        sort      query  string  false  "name, led, role, late, open, people, key, updated, purpose or a:<group>.<attribute>; a leading minus for the other direction"
+// @Param        sort      query  string  false  "name, led, role, late, open, people, key, updated, opened (when the caller last opened it, those never opened last, the last changed first), purpose or a:<group>.<attribute>; a leading minus for the other direction"
 // @Param        page      query  int     false  "From 1"
 // @Param        per_page  query  int     false  "Up to 200"
 // @Success      200  {object}  projectlist.Page

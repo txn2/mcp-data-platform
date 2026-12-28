@@ -43,18 +43,19 @@ func TestRank(t *testing.T) {
 	defer db.Close() //nolint:errcheck // test cleanup
 
 	mock.ExpectQuery("WITH c AS MATERIALIZED").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "score", "total"}).AddRow("a", 0.9, 4).AddRow("b", 0.5, 4))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "score", "worded", "total"}).AddRow("a", 0.9, true, 4).AddRow("b", 0.5, false, 4))
 	got, err := Rank(context.Background(), db, Ranking{Candidates: "SELECT 1", FTS: "fts", QueryText: "q"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b"}, got.IDs)
 	assert.Equal(t, 4, got.Total)
 	assert.InDelta(t, 0.5, got.Scores["b"], 1e-9)
+	assert.Equal(t, map[string]bool{"a": false, "b": true}, got.MeaningOnly)
 
 	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnError(assert.AnError)
 	_, err = Rank(context.Background(), db, Ranking{Candidates: "SELECT 1", FTS: "fts", QueryText: "q"})
 	require.Error(t, err)
 
-	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(sqlmock.NewRows([]string{"id", "score", "total"}).AddRow("a", "x", 1))
+	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(sqlmock.NewRows([]string{"id", "score", "worded", "total"}).AddRow("a", "x", true, 1))
 	_, err = Rank(context.Background(), db, Ranking{Candidates: "SELECT 1", FTS: "fts", QueryText: "q"})
 	require.Error(t, err, "a row that does not scan fails the ranking")
 	require.NoError(t, mock.ExpectationsWereMet())

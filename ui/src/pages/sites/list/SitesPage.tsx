@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Copy, ExternalLink, FolderPlus, Globe, Layers, Lock, Plus } from "lucide-react";
 
+import { useStars } from "@/api/portal/hooks/library";
 import { useListViews } from "@/api/portal/hooks/listViews";
 import { useSiteList, type SiteRow } from "@/api/sites/siteList";
 import { AttributeChips } from "@/components/attributes/AttributeChips";
@@ -26,12 +27,11 @@ import { useAuthStore } from "@/stores/auth";
 import { PageLink, Quiet, WebLink } from "../parts";
 import { bareAddress, toSite, type Navigate } from "../words";
 import { NewSiteSheet } from "./NewSiteSheet";
-import { FILTER_WORDS, Noted, saidOf, sayStatus, UP_TO_DATE } from "./siteStatus";
+import { FILTER_WORDS, firstNote, NO_ADDRESS, Noted, saidOf, sayAddress, sayStatus, UP_TO_DATE } from "./siteStatus";
 import { SiteTile } from "./SiteTile";
 
 const WHAT = "Create and publish websites. Test changes in dev, then promote them to prod.";
 const OPEN_TO: Record<string, string> = { anyone: "Anyone", people: "People with access" };
-const NO_ADDRESS = "No public address yet";
 
 /** The project whose heading a row stands under. */
 interface Placed {
@@ -50,7 +50,6 @@ function Status({ site, onNavigate }: { site: SiteRow; onNavigate: Navigate }) {
   );
 }
 
-const sayAddress = (s: SiteRow) => (s.address ? bareAddress(s.address) : NO_ADDRESS);
 const sayRequests = (s: SiteRow) => {
   if (s.requests_24h === undefined) return "Not recorded";
   return s.requests_24h ? sayNumber(s.requests_24h) : "None";
@@ -125,23 +124,17 @@ function NoDomain({ admin, onNavigate }: { admin: boolean; onNavigate: Navigate 
 }
 
 /** The menu, the picture and the line of a phone for each site. */
-function rowsOf(list: ReturnType<typeof useSiteList>, onNavigate: Navigate, onAdd: (site: SiteRow) => void) {
+function rowsOf(list: ReturnType<typeof useSiteList>, onNavigate: Navigate, onAdd: (site: SiteRow) => void, stars: ReturnType<typeof useStars>) {
   return ({ site: s, group }: Placed): ListRow => {
     const said = saidOf(s);
+    const first = firstNote(said);
     const places = said.filter((x, i) => said.findIndex((y) => y.where === x.where) === i);
     return {
-      id: group ? `${group.id}:${s.id}` : s.id, name: s.name, href: inBase(toSite(s.name)), onOpen: () => onNavigate(toSite(s.name)), mark: <SiteTile site={s} />, group,
-      line: [...firstNote(said), sayAddress(s), list.nameOf(s.owner_email)],
+      id: group ? `${group.id}:${s.id}` : s.id, name: s.name, href: inBase(toSite(s.name)), onOpen: () => onNavigate(toSite(s.name)), mark: <SiteTile site={s} />, group, ...stars(s.name),
+      line: [first && <Noted key="status" said={first} />, sayAddress(s), list.nameOf(s.owner_email)],
       actions: [visits(s), places.map((x) => ({ id: x.where, label: `Open ${x.where}`, icon: Layers, onSelect: () => onNavigate(x.to) })), [{ id: "project", label: "Add to project…", icon: FolderPlus, onSelect: () => onAdd(s) }]],
     };
   };
-}
-
-/** On a phone: the most serious one, and how many more there are. */
-function firstNote(said: ReturnType<typeof saidOf>) {
-  const [first] = said;
-  if (!first) return [];
-  return [<Noted key="status" said={{ ...first, text: said.length > 1 ? `${first.text} and ${said.length - 1} more` : first.text }} />];
 }
 
 function visits(s: SiteRow): Action[] {
@@ -193,6 +186,7 @@ export function SitesPage({ currentPath, onNavigate }: { currentPath: string; on
   const [adding, setAdding] = useState<SiteRow | null>(null);
   const onShown = (next: ListState) => onState(withNeeds(next, needs));
   const onNeeds = (on: boolean) => onState(withNeeds({ ...shown, page: 1 }, on));
+  const stars = useStars("site");
   const create = data?.can_create === true;
   const counts = { perPage: grouped ? Math.max(1, list.total) : list.perPage, all: needs ? data?.need_attention : list.all };
   return (
@@ -211,7 +205,7 @@ export function SitesPage({ currentPath, onNavigate }: { currentPath: string; on
         ranked={false}
         wraps
         columns={columns(onNavigate, list.nameOf)}
-        rowOf={rowsOf(list, onNavigate, setAdding)}
+        rowOf={rowsOf(list, onNavigate, setAdding, stars)}
         searchLabel="Search sites"
         views={ownViews}
         parts={<Parts data={data} needs={needs} grouped={grouped} onNeeds={onNeeds} onGrouped={onGrouped} />}

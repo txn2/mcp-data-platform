@@ -64,6 +64,8 @@ type Row struct {
 
 	groups []attribute.GroupView
 	place  string
+	// opened is when the reader last opened it, read for the order by it alone.
+	opened time.Time
 }
 
 // Above is a project above another.
@@ -98,6 +100,9 @@ type Lister struct {
 	Members func(ctx context.Context, ids []string) (map[string][]project.Member, error)
 	Facts   func(ctx context.Context, ids []string, today string) (map[string]Fact, error)
 	People  roster.Read
+	// Opened is when actor last opened each project, those never opened left
+	// out (#3663). It is asked only for the order by it.
+	Opened func(ctx context.Context, actor project.Actor) (map[string]time.Time, error)
 	// Attributes is nil on a deployment without any.
 	Attributes Attributes
 	Now        func() time.Time
@@ -131,9 +136,26 @@ func (l *Lister) List(ctx context.Context, actor project.Actor, r *http.Request)
 	if err != nil {
 		return nil, fmt.Errorf("the list of projects: %w", err)
 	}
+	if req.Sort == sortOpened {
+		if err := l.opened(ctx, actor, rows); err != nil {
+			return nil, err
+		}
+	}
 	list = list.reading(&req)
 	page, counts := list.Of(rows, req)
 	return &Page{Items: page, Counts: counts, Attributes: columnsOf(cols), Removed: removed}, nil
+}
+
+// opened writes into rows when actor last opened each.
+func (l *Lister) opened(ctx context.Context, actor project.Actor, rows []Row) error {
+	at, err := l.Opened(ctx, actor)
+	if err != nil {
+		return fmt.Errorf("the list of projects: %w", err)
+	}
+	for i := range rows {
+		rows[i].opened = at[rows[i].ID]
+	}
+	return nil
 }
 
 // read reads what the rows of some projects are made of, side by side.

@@ -266,3 +266,25 @@ func TestAReaderSeesThePublishedVersion_RealDB(t *testing.T) {
 	_, got = ask(t, db, "ben", listOf+"f.collection=c1")
 	assert.Equal(t, "pdf", got.Items[0].Kind)
 }
+
+// Home's widgets (#3660, #3664) read the rows alone.
+func TestTheRowsAlone_RealDB(t *testing.T) {
+	db := library(t)
+	exec(t, db, `INSERT INTO portal_asset_status (asset_id, status, note, set_by) VALUES ('a2','draft','','ann'),('a3','draft','','ann'),('b3','draft','','ben')`)
+	const rows = "/api/v1/portal/assets/list?only=rows&"
+	code, got := ask(t, db, "ann", rows+"f.scope=mine&sort=-opens&per_page=2")
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []string{"a1", "a3"}, got.ids())
+	assert.True(t, got.Capped)
+	assert.Empty(t, got.Filters)
+	assert.Zero(t, got.SizeBytes+int64(got.All))
+
+	_, got = ask(t, db, "ann", rows+"f.scope=mine&f.status=draft&sort=name")
+	assert.Equal(t, []string{"a2", "a3"}, got.ids())
+	assert.Equal(t, 2, got.Total)
+	assert.False(t, got.Capped)
+	_, got = ask(t, db, "ann", rows+"f.scope=shared&sort=name")
+	assert.Equal(t, []string{"b1", "b2"}, got.ids())
+	assert.Nil(t, got.Items[0].Opens)
+	assert.Equal(t, http.StatusBadRequest, send(t, db, "ann", listOf+"only=counts").Code)
+}

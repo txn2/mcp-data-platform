@@ -45,7 +45,7 @@ A view belongs to its owner. The owner, or an administrator, shares it with:
 
 Each share is **viewer** (read and run the view) or **editor** (also change its name, description, filters, sort and layout). Only the owner or an administrator shares, stops sharing or deletes a view. A guest is always a viewer, whatever the share says, and creates no views. A persona that withholds sharing shares no views either. Sharing the same audience again replaces its permission.
 
-Views can be starred and appear in Favorites and Recent like assets and collections, while they are still shared with you.
+Views can be starred and appear in Favorites and Recently opened like assets, collections and every other kind of the portal, while they are still shared with you.
 
 ## In the portal
 

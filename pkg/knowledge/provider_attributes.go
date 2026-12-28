@@ -153,7 +153,7 @@ func attributeHits(items []AttributeItem, limit int) []Hit {
 	for i, it := range items {
 		out = append(out, Hit{
 			Text: it.Name, Source: SourceAttributes, Ref: it.ID, Score: 1 / float64(i+1), Dimension: it.Kind,
-			Reference: it.Reference, PortalURL: it.URL, Matched: it.Matched,
+			Reference: it.Reference, PortalURL: it.URL, Matched: it.Matched, Match: MatchText, Names: []string{it.Name},
 		})
 	}
 	return out

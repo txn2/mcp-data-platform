@@ -156,6 +156,7 @@ func (p *ConnectionsProvider) Search(_ context.Context, q Query) ([]Hit, error) 
 			Source:    SourceConnections,
 			Ref:       m.conn.Name,
 			Score:     m.score,
+			Names:     []string{m.conn.Name},
 			Reference: knowledgepage.ConnectionRef(m.conn.Kind, m.conn.Name),
 		})
 	}

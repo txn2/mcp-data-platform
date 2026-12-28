@@ -158,7 +158,7 @@ func collectHybridScored(rows *sql.Rows) ([]prompt.ScoredPrompt, error) {
 		}
 		score := fuseHybridScore(vecScore, lexMatch)
 		if prev, ok := byID[p.ID]; !ok || score > prev.Score {
-			byID[p.ID] = prompt.ScoredPrompt{Prompt: *p, Score: score}
+			byID[p.ID] = prompt.ScoredPrompt{Prompt: *p, Score: score, MeaningOnly: !lexMatch}
 		}
 	}
 	if err := rows.Err(); err != nil {

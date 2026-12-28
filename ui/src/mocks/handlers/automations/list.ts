@@ -37,6 +37,17 @@ const LIST: MockList<ListedAutomation> = {
   labels: { project: (id) => (id === "none" ? "No project" : (automations.flatMap((a) => listed(a).projects).find((p) => p.id === id)?.name ?? id)) },
 };
 
+/** `first=attention`: those that need attention stand before the others, whatever the order. */
+function listFor(request: Request): MockList<ListedAutomation> {
+  const asked = new URL(request.url).searchParams;
+  if (asked.get("first") !== "attention") return LIST;
+  const turn = asked.get("sort")?.startsWith("-") ? -1 : 1;
+  const sorts = Object.fromEntries(
+    Object.entries(LIST.sorts!).map(([name, by]) => [name, (a: ListedAutomation, b: ListedAutomation) => turn * (Number(b.attention) - Number(a.attention)) || by(a, b)]),
+  );
+  return { ...LIST, sorts };
+}
+
 const taken = (name: string, except?: string) => automations.some((a) => a.id !== except && (a.code === slug(name) || a.name.toLowerCase() === name.trim().toLowerCase()));
 export const nameAnswer = (name: string, except?: string) => (taken(name, except) ? { available: false, reason: "An automation with this name exists. Choose another name." } : { available: true, name: slug(name) });
 
@@ -59,7 +70,7 @@ function actOn(action: string, id: string, args: { project?: string }): string |
 }
 
 export const listHandlers = [
-  http.get(`${PORTAL}/scripts/list`, ({ request }) => mockList(request, mockSays("no-automations") ? [] : automations.map(listed), LIST)),
+  http.get(`${PORTAL}/scripts/list`, ({ request }) => mockList(request, mockSays("no-automations") ? [] : automations.map(listed), listFor(request))),
   http.get(`${PORTAL}/scripts/name-available`, ({ request }) => {
     const asked = new URL(request.url).searchParams;
     return HttpResponse.json(nameAnswer(asked.get("name") ?? "", asked.get("except") ?? undefined));

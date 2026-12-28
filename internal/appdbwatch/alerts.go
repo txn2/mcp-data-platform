@@ -3,6 +3,7 @@ package appdbwatch
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/appdbdrift"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
@@ -87,9 +88,18 @@ func driftStopped(drift map[string]appdbdrift.Result, key string) string {
 	return ""
 }
 
+// Notice is what an alert says besides what was found.
+type Notice struct {
+	// Link is the connection's page, "" for none.
+	Link string
+	// Now and Zone say a time as a person does; a nil Zone is UTC.
+	Now  time.Time
+	Zone *time.Location
+}
+
 // Findings judges one connection's sample against the settings. Titles and
 // bodies carry counts and object names, never statement or session text.
-func Findings(connection string, s Sample, settings Settings, link string) []levelalert.Finding {
+func Findings(connection string, s Sample, settings Settings, n Notice) []levelalert.Finding {
 	out := []levelalert.Finding{}
 	add := func(condition string, t levelalert.Thresholds, v float64, title, body string) {
 		lvl := t.Of(v)
@@ -98,7 +108,7 @@ func Findings(connection string, s Sample, settings Settings, link string) []lev
 		}
 		limit := map[levelalert.Level]float64{levelalert.Warning: t.Warning, levelalert.Critical: t.Critical}[lvl]
 		out = append(out, levelalert.Finding{
-			Key: keyPrefix(connection) + condition, Level: lvl, Link: link,
+			Key: keyPrefix(connection) + condition, Level: lvl, Link: n.Link,
 			Title: "Application database " + connection + ": " + title,
 			Body:  fmt.Sprintf("%s The %s threshold is %s.", body, lvl, trim(limit)),
 		})
@@ -118,9 +128,10 @@ func Findings(connection string, s Sample, settings Settings, link string) []lev
 		fmt.Sprintf("%d invalid index(es)", s.InvalidIndexes),
 		"A failed CREATE INDEX CONCURRENTLY or REINDEX left an index PostgreSQL maintains on every write and never reads. "+
 			"Reindex the table, or drop the index in a migration.")
-	add(ConditionDeadTuples, settings.DeadTuplePercent, s.MaxDeadRatio*percent,
-		fmt.Sprintf("%.0f%% of %s's rows are dead", s.MaxDeadRatio*percent, s.MaxDeadTable),
-		"Rows are updated or deleted faster than autovacuum reclaims them. Vacuum the table, and look at why it churns.")
+	if t, ok := s.Behind(); ok {
+		add(ConditionDeadTuples, settings.DeadTuplePercent, behindPercent(s.Summary),
+			fmt.Sprintf("%.0f%% of %s's rows are dead", t.Ratio()*percent, t.Table), deadBody(t, s.Summary, n))
+	}
 	// Each schema is its own condition: a schema is one application's, and
 	// one schema's drift neither hides nor stands in for another's.
 	for _, r := range s.Drift {

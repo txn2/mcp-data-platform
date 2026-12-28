@@ -15,7 +15,7 @@ import { refOf } from "@/lib/refScheme";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
-import { bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany } from "./hits";
+import { bestCount, bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany } from "./hits";
 import { hitKind, KIND_GROUPS, kindOf, SEARCH_KINDS } from "./kinds";
 import { PORTAL, type Place } from "./places";
 import { Card, copy, ResultRow } from "./ResultRow";
@@ -267,15 +267,15 @@ function Hidden({ found }: { found?: SearchResponse }) {
   );
 }
 
-const BEST = 3;
 const OF_EACH = 4;
 
 function EveryKind({ hits, found, words, onKind, onNavigate }: BodyProps & { hits: SearchHit[] }) {
-  const rest = hits.slice(BEST);
+  const best = bestCount(hits);
+  const rest = hits.slice(best);
   const sources = [...new Set(rest.map((h) => h.source))];
   return (
     <>
-      <Card label="Best matches" title="Best matches">{hits.slice(0, BEST).map((h) => <Hit key={hitKey(h)} hit={h} words={words} onNavigate={onNavigate} />)}</Card>
+      <Card label="Best matches" title="Best matches">{hits.slice(0, best).map((h) => <Hit key={hitKey(h)} hit={h} words={words} onNavigate={onNavigate} />)}</Card>
       {sources.map((source) => {
         const total = found?.coverage.find((c) => c.source === source);
         const many = kindOf(source).many;
@@ -300,11 +300,17 @@ function OneKind({ hits, found, kind, words, onNavigate }: BodyProps & { hits: S
   );
 }
 
+/** What a result is, and when it was found without the words, that it was. */
+function detailOf(hit: SearchHit, one: string, opens: boolean): string {
+  const what = opens ? one : `${one}, which has no page`;
+  return hit.match === "meaning" ? `Close in meaning · ${what}` : what;
+}
+
 function Hit({ hit, words, onNavigate }: { hit: SearchHit; words: string; onNavigate: (path: string) => void }) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const href = hitHref(hit, isAdmin);
   const { icon, one } = hitKind(hit);
-  return <ResultRow icon={icon} {...hitWords(hit)} detail={href ? one : `${one}, which has no page`} words={words} href={href} actions={reference(hit)} onNavigate={onNavigate} />;
+  return <ResultRow icon={icon} {...hitWords(hit)} detail={detailOf(hit, one, Boolean(href))} words={words} href={href} actions={reference(hit)} onNavigate={onNavigate} />;
 }
 
 /** The kinds a reference names by their id. What is in the catalog is its own reference. */

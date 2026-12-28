@@ -214,8 +214,9 @@ const json = (body: unknown): RequestInit => ({
   headers: { "Content-Type": "application/json" },
 });
 
-export function useProjects(status: "active" | "archived" | "any" = "active") {
+export function useProjects(status: "active" | "archived" | "any" = "active", enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...key, "list", status],
     queryFn: () =>
       apiFetch<{ projects: ProjectSummary[] }>(`/projects?status=${status}`),

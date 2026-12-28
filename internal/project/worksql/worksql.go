@@ -46,6 +46,15 @@ const (
 	Dropped  = "ato_work_dropped"
 )
 
+// The built-in attributes of an epic, and the statuses that end it.
+const (
+	EpicStatus   = "atr_epic_status"
+	EpicOwner    = "atr_epic_owner"
+	EpicDue      = "atr_epic_due"
+	EpicClosed   = "ato_epic_closed"
+	EpicArchived = "ato_epic_archived"
+)
+
 // Value joins one built-in attribute's value at position 0 as alias. It is
 // read by the item's key once per row, whatever the planner knows of the table:
 // as a plain join it compared every item with every value until the table was

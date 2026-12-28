@@ -86,6 +86,7 @@ type fakeLibrary struct {
 	since      time.Time
 	retention  time.Duration
 	userKey    string
+	query      library.Query
 	items      []library.Item
 	restoreErr error
 }
@@ -96,8 +97,8 @@ func (f *fakeLibrary) RecordOpen(_ context.Context, user string, kind library.Ki
 	return f.err
 }
 
-func (f *fakeLibrary) Recents(_ context.Context, user string, _ *portaldomain.Reach, _ int) ([]library.Item, error) {
-	f.userKey = user
+func (f *fakeLibrary) RecentEntries(_ context.Context, user string, _ *portaldomain.Reach, q library.Query, _ library.Opener) ([]library.Item, error) {
+	f.userKey, f.query = user, q
 	return f.items, f.err
 }
 
@@ -111,7 +112,12 @@ func (f *fakeLibrary) Unstar(_ context.Context, _ string, kind library.Kind, id 
 	return f.err
 }
 
-func (f *fakeLibrary) Favorites(_ context.Context, _ string, _ *portaldomain.Reach, _ int) ([]library.Item, error) {
+func (f *fakeLibrary) StarredIDs(_ context.Context, _ string, kind library.Kind, _ library.Opener) ([]string, error) {
+	return []string{"a " + string(kind)}, f.err
+}
+
+func (f *fakeLibrary) FavoriteEntries(_ context.Context, _ string, _ *portaldomain.Reach, q library.Query, _ library.Opener) ([]library.Item, error) {
+	f.query = q
 	return f.items, f.err
 }
 
@@ -243,7 +249,7 @@ func TestRecordOpen(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, call(mux, other, http.MethodPost, "/api/v1/portal/recents", `{"kind":"asset","id":"nope"}`).Code)
 	assert.Equal(t, http.StatusNotFound, call(mux, owner, http.MethodPost, "/api/v1/portal/recents", `{"kind":"asset","id":"gone"}`).Code)
 	assert.Equal(t, http.StatusNotFound, call(mux, other, http.MethodPost, "/api/v1/portal/recents", `{"kind":"collection","id":"c1"}`).Code)
-	assert.Equal(t, http.StatusBadRequest, call(mux, owner, http.MethodPost, "/api/v1/portal/recents", `{"kind":"prompt","id":"p"}`).Code)
+	assert.Equal(t, http.StatusBadRequest, call(mux, owner, http.MethodPost, "/api/v1/portal/recents", `{"kind":"connection","id":"p"}`).Code)
 	assert.Equal(t, http.StatusBadRequest, call(mux, owner, http.MethodPost, "/api/v1/portal/recents", `not json`).Code)
 	assert.Equal(t, http.StatusUnauthorized, call(mux, nil, http.MethodPost, "/api/v1/portal/recents", `{"kind":"asset","id":"mine"}`).Code)
 	assert.Len(t, lib.opened, 2)
@@ -262,12 +268,12 @@ func TestStarAndUnstar(t *testing.T) {
 	// as not found, and a kind that is none of the three is refused.
 	assert.Equal(t, http.StatusNoContent, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/view/v-shared", "").Code)
 	assert.Equal(t, http.StatusNotFound, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/view/v1", "").Code)
-	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/page/v1", "").Code)
+	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/connection/v1", "").Code)
 	assert.Equal(t, []string{"asset:shared", "view:v-shared"}, lib.starred)
 
 	assert.Equal(t, http.StatusNoContent, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/asset/mine", "").Code)
 	assert.Equal(t, http.StatusNoContent, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/view/v1", "").Code)
-	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/page/v1", "").Code)
+	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/connection/v1", "").Code)
 	assert.Equal(t, http.StatusUnauthorized, call(mux, nil, http.MethodDelete, "/api/v1/portal/favorites/asset/mine", "").Code)
 	assert.Equal(t, []string{"asset:mine", "view:v1"}, lib.unstarred)
 
@@ -384,8 +390,8 @@ func TestDismissals(t *testing.T) {
 // A deployment with no collection store answers a collection as missing.
 func TestNoCollectionStore(t *testing.T) {
 	api := &API{cfg: Config{}}
-	assert.False(t, api.canOpen(context.Background(), owner, library.KindCollection, "c1"))
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+	assert.False(t, api.canOpen(req, owner, library.KindCollection, "c1"))
 	assert.False(t, api.managesDeleted(req, owner, library.KindCollection, "c1"))
 }
 

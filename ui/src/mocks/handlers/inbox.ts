@@ -120,11 +120,13 @@ const mark = (ids: number[], unread: boolean) => {
 export const inboxHandlers = [
   http.get(`${BASE}/waiting`, ({ request }) => {
     const asked = new URL(request.url).searchParams;
-    const all = waiting();
+    const chosen = asked.getAll("kind").filter(Boolean);
+    // One kind leaves the numbers of the others, several do not.
+    const all = waiting().filter((e) => chosen.length < 2 || chosen.includes(e.kind));
     const kinds: Record<string, number> = {};
     for (const e of all) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
     const [limit, offset] = [Number(asked.get("limit") ?? 50), Number(asked.get("offset") ?? 0)];
-    const of = all.filter((e) => !asked.get("kind") || e.kind === asked.get("kind"));
+    const of = all.filter((e) => chosen.length === 0 || chosen.includes(e.kind));
     return HttpResponse.json({ data: of.slice(offset, offset + limit), total: all.length, kinds, unavailable: [], limit, offset });
   }),
 

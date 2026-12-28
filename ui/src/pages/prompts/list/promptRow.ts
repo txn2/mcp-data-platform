@@ -18,6 +18,7 @@ interface Around extends Naming {
   onNavigate: Navigate;
   onMove: () => void;
   onAdd: () => void;
+  stars: (id: string) => Pick<ListRow, "starred" | "onStar">;
 }
 
 export const sayRuns = (p: PromptRow) => (p.runs ? `${plural(p.runs, "run")}, last ${sayLastRun(p)}` : USE_FILTER[isUnused(p) ? "never" : "new"]!);
@@ -32,10 +33,11 @@ function lineOf(p: PromptRow, { both, used, ownerOf, personaOf }: Around): strin
 
 /** One prompt in the list of a person. */
 export function promptRow(p: PromptRow, around: Around): ListRow {
-  const { about, onNavigate, onMove, onAdd } = around;
+  const { about, onNavigate, onMove, onAdd, stars } = around;
   const group = p.collection_id ?? "";
   return {
     id: p.id, name: titleOf(p), href: inBase(toPrompt(p.id)), onOpen: () => onNavigate(toPrompt(p.id)),
+    ...stars(p.id),
     under: p.shared_by ? sayWhose(p, around.ownerOf) : undefined,
     says: p.description || undefined, line: lineOf(p, around),
     group: about && { id: group || "none", title: p.collection ?? NOT_IN_ONE, ...about.get(group) },

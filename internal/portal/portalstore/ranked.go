@@ -84,8 +84,8 @@ func (s *postgresAssetStore) rank(ctx context.Context, filter portaldomain.Asset
 			return s.listedAssets(ctx, portaldomain.AssetFilter{IDs: ids, Limit: len(ids)})
 		},
 		idOf: func(a portaldomain.Asset) string { return a.ID },
-		scoredOf: func(a portaldomain.Asset, v float64) portaldomain.ScoredAsset {
-			return portaldomain.ScoredAsset{Asset: a, Score: v}
+		scoredOf: func(a portaldomain.Asset, v float64, meaningOnly bool) portaldomain.ScoredAsset {
+			return portaldomain.ScoredAsset{Asset: a, Score: v, MeaningOnly: meaningOnly}
 		},
 	})
 }
@@ -103,11 +103,12 @@ func (q rankQuery) ranking(candidates string, args []any) sqlrank.Ranking {
 	return sqlrank.Ranking{Candidates: candidates, Args: args, QueryText: q.text, Embedding: q.emb, Limit: q.limit, Offset: q.offset, Prefix: q.typed}
 }
 
-// pageRows reads a ranked page's rows and pairs each with its score.
+// pageRows reads a ranked page's rows and pairs each with its score, and with
+// whether it was found by its meaning alone.
 type pageRows[Row, Scored any] struct {
 	load     func(ids []string) ([]Row, error)
 	idOf     func(Row) string
-	scoredOf func(Row, float64) Scored
+	scoredOf func(row Row, score float64, meaningOnly bool) Scored
 }
 
 // rankPage runs a ranking and reads its page's rows, returning them in rank
@@ -132,7 +133,7 @@ func rankPage[Row, Scored any](ctx context.Context, db *sql.DB, r sqlrank.Rankin
 	}
 	for _, id := range ranked.IDs {
 		if row, ok := byID[id]; ok {
-			scored = append(scored, rows.scoredOf(row, ranked.Scores[id]))
+			scored = append(scored, rows.scoredOf(row, ranked.Scores[id], ranked.MeaningOnly[id]))
 		}
 	}
 	return scored, ranked.Total, nil
@@ -252,7 +253,7 @@ func (s *postgresCollectionStore) rank(ctx context.Context, filter portaldomain.
 		pageRows[portaldomain.Collection, portaldomain.ScoredCollection]{
 			load: func(ids []string) ([]portaldomain.Collection, error) { return s.collectionsByID(ctx, ids) },
 			idOf: func(c portaldomain.Collection) string { return c.ID },
-			scoredOf: func(c portaldomain.Collection, v float64) portaldomain.ScoredCollection {
+			scoredOf: func(c portaldomain.Collection, v float64, _ bool) portaldomain.ScoredCollection {
 				return portaldomain.ScoredCollection{Collection: c, Score: v}
 			},
 		})

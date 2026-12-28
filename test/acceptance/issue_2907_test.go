@@ -59,17 +59,25 @@ type keyed2907 struct {
 
 func newKeyed2907(t *testing.T, admin *client, p persona2290, label string) keyed2907 {
 	t.Helper()
+	email, key := signIn2907(t, admin, p, label)
+	return keyed2907{email: email, key: key, c: connectAs(t, key)}
+}
+
+// signIn2907 is a new person of the persona and a key that is theirs. A person
+// from outside has no tools, so theirs is for the portal alone.
+func signIn2907(t *testing.T, admin *client, p persona2290, label string) (email, key string) {
+	t.Helper()
 	s := newPerson2290(t, admin, p, label)
 	name := fmt.Sprintf("acc-2907-%s-%d", label, time.Now().UnixNano())
 	status, out := admin.rest(http.MethodPost, "/api/v1/admin/auth/keys", jsonBody(t, map[string]any{
 		"name": name, "user_email": s.email, "description": "Acceptance #2907",
 	}))
-	key, _ := out["key"].(string)
+	key, _ = out["key"].(string)
 	if (status != http.StatusCreated && status != http.StatusOK) || key == "" {
 		t.Fatalf("issuing a key for %s: %d %v", s.email, status, out)
 	}
 	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+name, http.NoBody) })
-	return keyed2907{email: s.email, key: key, c: connectAs(t, key)}
+	return s.email, key
 }
 
 // waiting2907 is the caller's Waiting on you and its raw answer.

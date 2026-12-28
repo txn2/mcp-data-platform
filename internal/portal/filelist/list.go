@@ -58,10 +58,13 @@ type Row struct {
 	New bool `json:"new"`
 	// MayChange is a new name, description, tags and content; MayMove is that,
 	// and to move, share and delete it.
-	MayChange  bool                      `json:"may_change"`
-	MayMove    bool                      `json:"may_move"`
-	Shared     *Share                    `json:"shared,omitempty"`
-	Found      *Found                    `json:"found,omitempty"`
+	MayChange bool   `json:"may_change"`
+	MayMove   bool   `json:"may_move"`
+	Shared    *Share `json:"shared,omitempty"`
+	Found     *Found `json:"found,omitempty"`
+	// Upload is set in the list by upload, on a row that stands for several
+	// files: this one is the newest of them.
+	Upload     *Upload                   `json:"upload,omitempty"`
 	Projects   []project.Ref             `json:"projects"`
 	Attributes []linkfilter.RowAttribute `json:"attributes"`
 }
@@ -102,6 +105,9 @@ type Asked struct {
 	Attributes sq.Sqlizer
 	// Only is Rows or Numbers for a part of the page, empty for all of it.
 	Only string
+	// ByUpload makes one row of what one person put into one folder within an
+	// hour, and answers as Rows does.
+	ByUpload bool
 }
 
 // The parts of a page. The rows are read in a moment and the numbers beside
@@ -109,7 +115,7 @@ type Asked struct {
 const (
 	// Rows leaves out the values of the filters. Total is then the files up to
 	// the end of the page, and one more, with Capped, when others follow.
-	Rows = "rows"
+	Rows = listquery.OnlyRows
 	// Numbers leaves out the items.
 	Numbers = "counts"
 )
@@ -140,6 +146,10 @@ const (
 	mayChange = "change"
 
 	maxSearch = 500
+	// ownProject is the project whose library a file is in, which it belongs to
+	// without a link.
+	ownProject = "CASE WHEN resources.scope = 'project' THEN resources.scope_id END"
+	ownFiles   = "(SELECT own.id FROM resources own WHERE own.scope = 'project' AND own.scope_id = ANY(?::text[]))"
 	// changedBy is the person a file was last changed by.
 	changedBy = "COALESCE(NULLIF(resources.updated_by, ''), resources.uploader_email)"
 
@@ -267,8 +277,6 @@ type prepared struct {
 	reach    sq.Sqlizer
 	projects *linkfilter.Projects
 	removed  []string
-	// more reads one file past the page, to say whether others follow.
-	more bool
 }
 
 func (s *Store) prepare(ctx context.Context, c Caller, in Asked) (*prepared, error) {
@@ -293,6 +301,7 @@ func (s *Store) prepare(ctx context.Context, c Caller, in Asked) (*prepared, err
 	if out.projects, err = linkfilter.ProjectsOf(ctx, linkfilter.KindResource, fileID); err != nil {
 		return nil, wrapped(err)
 	}
+	out.projects = out.projects.WithOwn(ownProject, ownFiles)
 	out.list.Filters[linkfilter.ProjectFilter] = out.projects.Filter()
 	if out.projects.Keep(&out.req) {
 		out.removed = append(out.removed, linkfilter.ProjectFilter)
@@ -322,6 +331,9 @@ func (s *Store) List(ctx context.Context, c Caller, in Asked) (*Page, error) {
 		return nil, err
 	}
 	out := &Page{Items: []Row{}, Removed: p.removed}
+	if in.ByUpload {
+		return out, s.uploads(ctx, c, p, out)
+	}
 	if in.Only == Rows {
 		return out, s.onlyRows(ctx, c, p, out)
 	}
@@ -338,15 +350,12 @@ func (s *Store) List(ctx context.Context, c Caller, in Asked) (*Page, error) {
 
 // onlyRows reads the files of the page and whether others follow them.
 func (s *Store) onlyRows(ctx context.Context, c Caller, p *prepared, out *Page) (err error) {
-	p.more = true
-	if out.Items, err = s.rows(ctx, c, p); err != nil {
+	p.req = p.req.PastPage()
+	rows, err := s.rows(ctx, c, p)
+	if err != nil {
 		return err
 	}
-	out.Counts = listquery.Counts{Filters: map[string][]listquery.Value{}, Page: p.req.Page, PerPage: p.req.PerPage}
-	out.Total = (p.req.Page-1)*p.req.PerPage + len(out.Items)
-	if len(out.Items) > p.req.PerPage {
-		out.Items, out.Capped = out.Items[:p.req.PerPage], true
-	}
+	out.Items, out.Counts = listquery.Cut(rows, p.req)
 	return nil
 }
 
@@ -395,9 +404,6 @@ func (s *Store) onPage(ctx context.Context, p *prepared) ([]string, error) {
 	if err != nil {
 		return nil, wrapped(err)
 	}
-	if p.more {
-		q = q.Limit(uint64(max(p.req.PerPage, 0)) + 1)
-	}
 	ids := []string{}
 	err = p.list.Read(ctx, s.DB, q, func(rows *sql.Rows) error {
 		ids = append(ids, "")
@@ -411,12 +417,35 @@ func (s *Store) rows(ctx context.Context, c Caller, p *prepared) ([]Row, error) 
 	if err != nil || len(ids) == 0 {
 		return []Row{}, err
 	}
+	return s.described(ctx, c, p, ids)
+}
+
+// described is what the list shows of the files, in the order of ids.
+func (s *Store) described(ctx context.Context, c Caller, p *prepared, ids []string) ([]Row, error) {
+	out, err := s.these(ctx, c, ids, p.reach)
+	if err != nil {
+		return nil, err
+	}
+	return out, s.finish(ctx, c, out, p.req.Query)
+}
+
+// Some is the files among ids that c can open, in the order of ids, without
+// their projects and attributes.
+func (s *Store) Some(ctx context.Context, c Caller, ids []string) ([]Row, error) {
+	if len(ids) == 0 {
+		return []Row{}, nil
+	}
+	return s.these(ctx, c, ids, sq.And{sq.Expr(live), sq.Or{c.libraries(files), sq.Expr(isShared)}})
+}
+
+// these reads the files among ids that are within reach, in the order of ids.
+func (s *Store) these(ctx context.Context, c Caller, ids []string, reach sq.Sqlizer) ([]Row, error) {
 	place := map[string]int{}
 	for i, id := range ids {
 		place[id] = i
 	}
 	out, kept := make([]Row, len(ids)), make([]*resource.Resource, len(ids))
-	list := listquery.SQL{From: files, Join: sq.ConcatExpr(c.withShares(), " ", c.seen()), Reach: sq.And{sq.Expr("resources.id = ANY(?::text[])", pq.Array(ids)), p.reach}, Interpreted: true}
+	list := listquery.SQL{From: files, Join: sq.ConcatExpr(c.withShares(), " ", c.seen()), Reach: sq.And{sq.Expr("resources.id = ANY(?::text[])", pq.Array(ids)), reach}, Interpreted: true}
 	q, err := list.Rows(listquery.Request{Page: 1, PerPage: len(ids)}, ofFile...)
 	if err != nil {
 		return nil, wrapped(err)
@@ -437,7 +466,7 @@ func (s *Store) rows(ctx context.Context, c Caller, p *prepared) ([]Row, error) 
 	out = slices.DeleteFunc(out, func(r Row) bool { return r.ID == "" })
 	kept = slices.DeleteFunc(kept, func(f *resource.Resource) bool { return f == nil })
 	c.judge(out, kept)
-	return out, s.finish(ctx, c, out, p.req.Query)
+	return out, nil
 }
 
 // ofFile is what is read of each file of a page, in the order scan takes it.

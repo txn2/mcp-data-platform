@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ArchiveRestore } from "lucide-react";
 
 import { useArchiveProject, useProjectHeader, projectDeleted, type ProjectHeader } from "@/api/portal/hooks/projectHeader";
+import { RecordOpen } from "@/components/library/RecordOpen";
+import { StarOf } from "@/components/library/StarOf";
 import { PaneButton } from "@/components/patterns/PaneButton";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/say";
@@ -40,6 +42,7 @@ export function ProjectFrame({ id, part, onNavigate, children }: {
   if (error && !(data && isPassing(error))) return <ProjectLost deleted={projectDeleted(error)} missing={isMissing(error)} busy={isFetching} onAgain={() => void refetch()} onNavigate={onNavigate} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
+      {data && <RecordOpen kind="project" id={data.id} />}
       {data ? <Head project={data} part={part} onNavigate={onNavigate} /> : <Waiting part={part} onNavigate={onNavigate} />}
       <Tabs value={part} onValueChange={(to) => onNavigate(toProject(id, PARTS.find(([p]) => p === to)![2]))}>
         <TabsList aria-label="Project sections">
@@ -84,6 +87,7 @@ function Head({ project: p, part, onNavigate }: { project: ProjectHeader; part: 
       <div className="flex items-start justify-between gap-2 max-md:gap-1">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 pt-1">
           <Title>{p.name}</Title>
+          <span className="-my-1 -ml-1"><StarOf kind="project" id={p.id} /></span>
           {p.status === "archived" && <span className="rounded-sm bg-muted px-1.5 text-xs font-medium">Archived</span>}
         </div>
         <PaneButton />

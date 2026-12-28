@@ -74,6 +74,9 @@ func (q SearchQuery) EffectiveLimit() int {
 type ScoredPrompt struct {
 	Prompt Prompt  `json:"prompt"`
 	Score  float64 `json:"score"`
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // Searcher ranks prompts by relevance to a query within the caller's

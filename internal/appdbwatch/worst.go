@@ -19,7 +19,8 @@ func Worst(points []Point) levelalert.Readings {
 		add("idle_in_transaction_seconds", s.LongestIdleSeconds, "")
 		add("connections_percent", s.ConnectionShare()*percent, "")
 		add("invalid_indexes", float64(s.InvalidIndexes), "")
-		add("dead_tuple_percent", s.MaxDeadRatio*percent, s.MaxDeadTable)
+		dead, _ := s.Behind()
+		add("dead_tuple_percent", behindPercent(s.Summary), dead.Table)
 		for _, d := range s.Drift {
 			if d.Checked {
 				add("drift_objects", float64(len(d.Differences)), d.Schema)

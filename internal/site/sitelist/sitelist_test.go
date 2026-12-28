@@ -128,3 +128,17 @@ func TestPage_HoldsWhatTheReaderOpens(t *testing.T) {
 	_, err = l.Page(ctx, sitetest.Jane, Asked{})
 	assert.Error(t, err)
 }
+
+// The address of a site for somebody who may know of some of its environments
+// (#3654) is the one of its row.
+func TestAddressOf(t *testing.T) {
+	st := &site.Site{ID: "s1", Name: "stores", MainEnvironment: "prod", Environments: []site.Environment{{Name: "dev", Release: 3}, {Name: "prod", Release: 2}}}
+	domains := []site.Domain{{SiteID: "s1", Environment: "prod", Hostname: "stores.example.com"}}
+	at := site.Addressing{PagesDomain: "pages.example.com", Scheme: "https"}
+	assert.Equal(t, at.Address(st, "prod", domains), AddressOf(st, []string{"dev", "prod"}, domains, at))
+	assert.NotContains(t, AddressOf(st, []string{"dev"}, domains, at), "stores.example.com", "a domain of an environment they are not told of")
+	assert.Empty(t, AddressOf(st, nil, domains, at))
+	st.Environments[1].Release = 0
+	assert.Empty(t, AddressOf(st, []string{"dev", "prod"}, domains, at), "nothing is released in the last environment")
+	assert.Len(t, st.Environments, 2, "the site itself is left as it was")
+}

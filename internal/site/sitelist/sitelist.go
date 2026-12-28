@@ -276,6 +276,24 @@ func (l *Lister) rows(ctx context.Context, actor sitesvc.Actor) ([]Site, error) 
 	return out, nil
 }
 
+// AddressOf is where visitors reach a site, for somebody who may know of the
+// environments called known: the address its row has in the list.
+func AddressOf(st *site.Site, known []string, domains []site.Domain, at site.Addressing) string {
+	st = st.Only(slices.DeleteFunc(slices.Clone(st.Environments), func(e site.Environment) bool { return !slices.Contains(known, e.Name) }))
+	domains = slices.DeleteFunc(slices.Clone(domains), func(d site.Domain) bool { return !slices.Contains(known, d.Environment) })
+	address, _ := productionOf(st, domains, at)
+	return address
+}
+
+// productionOf is a site's address and how many others it has, "" while its last
+// environment has no release or it has no address.
+func productionOf(st *site.Site, domains []site.Domain, at site.Addressing) (address string, more int) {
+	if e := last(st); e == nil || e.Release == 0 {
+		return "", 0
+	}
+	return at.ProductionAddress(st, domains)
+}
+
 // rowOf is a site as the list shows it. st and domains hold only what the
 // caller may know of.
 func rowOf(st *site.Site, domains []site.Domain, at site.Addressing, now time.Time) Site {
@@ -290,9 +308,7 @@ func rowOf(st *site.Site, domains []site.Domain, at site.Addressing, now time.Ti
 			r.OpenTo = openAnyone
 		}
 	}
-	if last := last(st); last != nil && last.Release > 0 {
-		r.Address, r.MoreAddresses = at.ProductionAddress(st, domains)
-	}
+	r.Address, r.MoreAddresses = productionOf(st, domains, at)
 	r.PictureOf = pictureOf(st)
 	for i := range domains {
 		r.domains = append(r.domains, domains[i].Hostname)

@@ -43,10 +43,14 @@ type Deps struct {
 // Mount serves the routes behind wrap.
 func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) http.Handler, d Deps) {
 	read := Directory(p)
+	reader := func(a project.Actor) string { return library.UserKey(a.Subject, a.Email) }
 	list := &projectlist.Lister{
 		Projects: d.Service, Members: d.Store.Members, People: read, Now: time.Now,
 		Facts: func(ctx context.Context, ids []string, today string) (map[string]projectlist.Fact, error) {
 			return projectlist.Facts(ctx, p.DB(), ids, today)
+		},
+		Opened: func(ctx context.Context, actor project.Actor) (map[string]time.Time, error) {
+			return projectlist.Opened(ctx, p.DB(), reader(actor))
 		},
 	}
 	if d.Service.Attributes != nil {
@@ -59,7 +63,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 		External: d.External,
 		Links:    d.Links,
 		Pages:    d.Pages,
-		Items:    &itemlist.Service{DB: p.DB(), Projects: d.Service, Reader: func(a project.Actor) string { return library.UserKey(a.Subject, a.Email) }},
+		Items:    &itemlist.Service{DB: p.DB(), Projects: d.Service, Reader: reader},
 		Work:     &worklist.Service{DB: p.DB(), Work: d.Work, Now: time.Now},
 	}).Register(mux, wrap)
 }

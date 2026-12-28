@@ -102,6 +102,34 @@ func TestSearch_RealDB_TheHeadlineCountsOverTheBody(t *testing.T) {
 	assert.Equal(t, "mention", lexical[len(lexical)-1].Page.ID, "ranked by words alone the mention is last")
 }
 
+// Each result says whether the query's words count in the page, or it was found
+// by its meaning alone (#3589).
+func TestSearch_RealDB_SaysWhichWereFoundByMeaningAlone(t *testing.T) {
+	_, store := rankedPages(
+		t,
+		Page{ID: "named", Title: "Quillmark extension"},
+		Page{ID: "mention", Title: "Release notes", Body: "The extension of the calendar. Quillmark opens faster."},
+		Page{ID: "part", Title: "Quillmark: overview"},
+		Page{ID: "passing", Title: "Calendar", Body: "The extension."},
+		Page{ID: "none", Title: "Payroll"},
+	)
+	want := map[string]bool{"named": false, "mention": false, "part": false, "passing": true, "none": true}
+	found, err := store.Search(t.Context(), SearchQuery{QueryText: "quillmark extension", Embedding: sameVector(), Limit: 20})
+	require.NoError(t, err)
+	got := map[string]bool{}
+	for _, f := range found {
+		got[f.Page.ID] = f.MeaningOnly
+	}
+	assert.Equal(t, want, got)
+
+	found, err = store.Search(t.Context(), SearchQuery{QueryText: "quillmark extension", Limit: 20})
+	require.NoError(t, err)
+	require.Len(t, found, 4)
+	for _, f := range found {
+		assert.False(t, f.MeaningOnly, "ranked by words alone, %s was found by a word", f.Page.ID)
+	}
+}
+
 // A page the caller may not read is not returned, and its title does not make a
 // word less rare for the pages they may (#3188).
 func TestSearch_RealDB_AHiddenPageIsNotCounted(t *testing.T) {

@@ -120,6 +120,8 @@ type Asked struct {
 	Attributes sq.Sqlizer
 	// Writer may bring hidden pages back.
 	Writer bool
+	// OnlyRows leaves out every number beside the rows.
+	OnlyRows bool
 }
 
 func list(ctx context.Context) listquery.SQL {
@@ -197,7 +199,7 @@ func asked(ctx context.Context, in Asked) (*narrowed, error) {
 	if err != nil {
 		return nil, wrapped(err)
 	}
-	n := &narrowed{sql: list(ctx), req: in.Request, projects: projects.WithOwn("p.project_id"), removed: []string{}}
+	n := &narrowed{sql: list(ctx), req: in.Request, projects: projects.WithOwn("p.project_id", "(SELECT own.id FROM portal_knowledge_pages own WHERE own.project_id = ANY(?::text[]))"), removed: []string{}}
 	if in.Attributes != nil {
 		n.sql.Reach = sq.And{n.sql.Reach, in.Attributes}
 	}
@@ -215,6 +217,12 @@ func (s *Store) List(ctx context.Context, in Asked) (*Page, error) {
 		return nil, err
 	}
 	out := &Page{Items: []Row{}, Removed: n.removed}
+	if in.OnlyRows {
+		n.req = n.req.PastPage()
+		rows, err := s.rows(ctx, n)
+		out.Items, out.Counts = listquery.Cut(rows, n.req)
+		return out, err
+	}
 	var byProject []listquery.Value
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() (err error) { out.Items, err = s.rows(gctx, n); return err })

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { SearchX } from "lucide-react";
 
 import { useAutomationsChanged } from "@/api/automations/list";
+import { RecordOpen } from "@/components/library/RecordOpen";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Button } from "@/components/ui/button";
 import { NotLoaded, Say } from "@/components/ui/say";
@@ -10,7 +11,7 @@ import { goBack, usePlaceName } from "@/lib/goBack";
 import { WriteAbout } from "../about/WriteAbout";
 import { PageShape } from "../parts/PageShape";
 import { useParams } from "../parts/useParams";
-import { toAutomation, type Base } from "../routes";
+import { HOME, toAutomation, type Base } from "../routes";
 import { titleOf, type Navigate } from "../words";
 import { Head } from "./Head";
 import { Notices } from "./Notices";
@@ -93,6 +94,7 @@ function Whole({ one, part, run, over }: { one: One; part?: string; run?: string
   }
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
+      {one.base === HOME && <RecordOpen kind="automation" id={one.id} />}
       <Head one={one} onSwitch={onSwitch} />
       <Notices one={one} onSwitch={onSwitch} />
       <PartTabs tabs={tabs} at={at} onTab={(tab) => one.open(partOf(tab, tabs))} />

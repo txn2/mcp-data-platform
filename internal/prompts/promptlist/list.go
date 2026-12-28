@@ -133,6 +133,8 @@ func (l *list) memory(searching bool) listquery.Memory[Row] {
 	}
 	if !l.runs {
 		delete(m.Filters, filterUse)
+		// Home asks for the most used before it can know that nothing counts them.
+		m.Sorts["runs"] = m.Sorts["changed"]
 	}
 	if l.projects != nil {
 		m.Filters[linkfilter.ProjectFilter] = func(r Row) []string { return l.projects.ValuesOf(r.Projects) }
@@ -300,6 +302,8 @@ type Asked struct {
 	// Grouped puts the prompts of one collection together, in the order asked
 	// for within each.
 	Grouped bool
+	// Usable keeps the prompts the caller has for use today.
+	Usable bool
 	// IDs keeps the prompts that hold what the filters by attribute name, when
 	// Narrows.
 	IDs     []string
@@ -316,6 +320,13 @@ func ReadAsked(r *http.Request, admin, runs bool) (Asked, error) {
 	in := Asked{Request: req, Show: r.URL.Query().Get("show"), Grouped: r.URL.Query().Get("group") == fieldCollection}
 	if _, ok := l.parts[in.Show]; !ok && in.Show != "" {
 		return in, &listquery.RefusedError{Msg: "this list has no part " + in.Show + ": use " + strings.Join(l.shows(), ", ")}
+	}
+	switch usable := r.URL.Query().Get("usable"); usable {
+	case "":
+	case "true":
+		in.Usable = true
+	default:
+		return in, &listquery.RefusedError{Msg: "usable is true"}
 	}
 	in.IDs, in.Narrows, err = linkfilter.AttributedIDs(r.Context(), r, linkfilter.KindPrompt)
 	return in, err
@@ -401,13 +412,26 @@ func (l *list) page(rows []Row, in Asked) *Page {
 	return out
 }
 
+// usable is whether the caller has the prompt for use today: their own, shared
+// with them or in the library, on, not replaced or outdated, and not one of
+// their own that waits for an administrator to put it in the library. One of
+// the library whose new text waits is used with the old one, and one somebody
+// shared is used whatever its owner asked for. An administrator sees every
+// prompt, and has no more of them for use than anyone else.
+func usable(r *Row) bool {
+	has := r.Mine || r.SharedBy != "" || r.Library
+	waits := r.Mine && r.Request != nil && r.Request.Kind != AskText
+	past := r.Status == prompt.StatusDeprecated || r.Status == prompt.StatusSuperseded
+	return has && r.Enabled && !waits && !past
+}
+
 // within keeps the rows of the part of the list that was asked for and that
 // hold the attributes that were chosen.
 func (l *list) within(rows []Row, in Asked) []Row {
 	part, chosen := l.parts[in.Show]
 	out := make([]Row, 0, len(rows))
 	for _, r := range rows {
-		if chosen && !part(&r) || in.Narrows && !slices.Contains(in.IDs, r.ID) {
+		if chosen && !part(&r) || in.Usable && !usable(&r) || in.Narrows && !slices.Contains(in.IDs, r.ID) {
 			continue
 		}
 		out = append(out, r)

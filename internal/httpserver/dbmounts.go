@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/homelayout"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelimitwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/tablewire"
 	"github.com/txn2/mcp-data-platform/internal/listviews"
@@ -291,6 +292,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 		SignedIn: portal.RequirePortalAuth(portalAuth), Gate: gate.Require, Who: portalEmail,
 		Record: adminchange.Trail{Audit: p.Audit().Logger()}.Undone(portalPerson(deps.PersonaResolver)),
 	})
+	homelayout.Mount(mux, p.DB(), wrap, portalEmail)                                          // how a person arranged Home (#3650)
 	listviews.Mount(mux, p.DB(), wrap, portalEmail)                                           // a person's own views of the lists (#3584)
 	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), changesethttp.Audience{ // #2337
 		Shown: knowledgewire.ShownChanges(&deps, p), Resolver: deps.PersonaResolver, IsAdmin: isAdmin,

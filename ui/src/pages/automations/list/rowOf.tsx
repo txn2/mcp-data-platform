@@ -35,6 +35,8 @@ export interface RowDoing {
   look: (a: ListedAutomation) => void;
   project: (a: ListedAutomation) => void;
   turn: (a: ListedAutomation, on: boolean) => void;
+  /** The star of each; none among the administration pages. */
+  stars: (id: string) => Pick<ListRow, "starred" | "onStar">;
 }
 
 function turning(a: ListedAutomation, d: RowDoing, reason?: string): Action[] {
@@ -78,6 +80,7 @@ export function rowOf(a: ListedAutomation, d: RowDoing): ListRow {
     name: titleOf(a),
     href: linkTo(to),
     onOpen: () => d.go(to),
+    ...d.stars(a.id),
     under: [markOf(a), a.behind.length > 0 && "Uses an older library"].filter(Boolean).join(" · ") || undefined,
     line: lineOf(a, d),
     only: a.owner ? [{ filter: "owner", value: a.owner, label: "Only automations of this person", icon: User }] : [],

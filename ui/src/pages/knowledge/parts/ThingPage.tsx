@@ -30,6 +30,8 @@ export interface ThingPageProps {
   name: string;
   /** Who and when, under the name. */
   line?: ReactNode;
+  /** A small button beside the name, such as the star. */
+  marks?: ReactNode;
   actions?: ReactNode;
   load?: "loading" | "failed" | "gone";
   onAgain: () => void;
@@ -87,7 +89,7 @@ function Narrow({ split, first, top, main, side }: Pick<ThingPageProps, "split" 
   );
 }
 
-export function ThingPage({ up, word, name, line, actions, load, onAgain, gone, first, top, main, side, bar, split }: ThingPageProps) {
+export function ThingPage({ up, word, name, marks, line, actions, load, onAgain, gone, first, top, main, side, bar, split }: ThingPageProps) {
   const box = useNamed(name);
   const wide = useElementWidth(box, 1000) >= BESIDE;
   const crumbs = "home" in up ? [up.home, up] : [up];
@@ -104,7 +106,7 @@ export function ThingPage({ up, word, name, line, actions, load, onAgain, gone, 
   }
   return (
     <div ref={box}>
-      <DetailPage crumbs={crumbs} word={word} name={load ? capital(word) : name} load={load} onAgain={onAgain} actions={actions} about={line && <div className="flex flex-wrap items-baseline gap-x-3 text-muted-foreground">{line}</div>}>
+      <DetailPage crumbs={crumbs} word={word} name={load ? capital(word) : name} load={load} onAgain={onAgain} marks={marks} actions={actions} about={line && <div className="flex flex-wrap items-baseline gap-x-3 text-muted-foreground">{line}</div>}>
         {wide && beside
           ? <div className="grid grid-cols-[minmax(0,1fr)_18.5rem] items-start gap-3"><div className={COLUMN}>{text}{main}</div><div className={COLUMN}>{standing}{side}</div></div>
           : <Narrow split={split} first={text} top={standing} main={main} side={side} />}

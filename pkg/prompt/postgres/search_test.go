@@ -131,6 +131,8 @@ func TestSearch_Hybrid(t *testing.T) {
 	assert.Equal(t, "exact", got[0].Prompt.Name)
 	assert.Equal(t, "near", got[1].Prompt.Name)
 	assert.Greater(t, got[0].Score, got[1].Score)
+	assert.False(t, got[0].MeaningOnly)
+	assert.True(t, got[1].MeaningOnly, "the row its words did not find is said to be found by meaning (#3589)")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

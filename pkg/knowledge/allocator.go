@@ -1,7 +1,9 @@
 package knowledge
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -27,8 +29,9 @@ const (
 	ceilingFraction = 0.5
 )
 
-// SourceGroup is the displayed hits for one source, in that source's own
-// relevance order. Grouping by source (rather than one flat relevance list) is
+// SourceGroup is the displayed hits for one source, best first. The groups are
+// in the order of their best hits (#3589), and Hit.Rank is each hit's place
+// among those of all groups. Grouping by source (rather than one flat relevance list) is
 // the anti-tunnel shape: the agent sees that answers exist across memory, the
 // catalog, endpoints, and prompts at once, instead of a top list one strong
 // source dominates.
@@ -88,7 +91,7 @@ type sourceResult struct {
 // the connection boundary removed before allocation.
 type sourceState struct {
 	source   string
-	cands    []Hit // normalized to [0,1], sorted by descending score
+	cands    []ranked // normalized to [0,1], best first
 	matched  int
 	taken    int
 	withheld int
@@ -101,16 +104,18 @@ type sourceState struct {
 // let one strong source dominate the top (the fused form of the same topology
 // tunnel #645 set out to break).
 //
-// Each source's scores are min-max normalized into [0,1] independently so a
-// provider that emits larger raw numbers cannot dominate. The display set is
-// then built in three passes over the normalized candidates:
+// Candidates are in one order over all sources (compareRanked, #3589): how each
+// matches the query, by its name, its text or its meaning, then what it is, and
+// only then its score. Each source's scores are min-max normalized into [0,1]
+// independently so a provider that emits larger raw numbers cannot dominate. The
+// display set is then built in three passes over the ordered candidates:
 //
 //  1. floor: every source with any candidate gets floorPerSource slots, in
 //     priority order, so breadth is always visible;
-//  2. balanced fill: remaining budget is filled by relevance across sources,
+//  2. balanced fill: remaining budget is filled in that order across sources,
 //     each capped at a per-source ceiling so no source runs away;
 //  3. redistribute: any budget the ceilinged fill could not place is filled by
-//     relevance with the ceiling relaxed, so leftover slots flow to the
+//     the same order with the ceiling relaxed, so leftover slots flow to the
 //     sources that actually have more relevant hits rather than going to waste.
 //
 // Coverage is reported for every source that returned at least one candidate,
@@ -119,8 +124,8 @@ type sourceState struct {
 // every candidate was withheld by the connection boundary is reported too, with
 // Matched 0 and a non-zero Withheld: that is the difference between "nothing
 // matched" and "matches you may not see".
-func allocate(results []sourceResult, budget int) ([]SourceGroup, []SourceCoverage) {
-	states := buildStates(results)
+func allocate(results []sourceResult, m matcher, budget int) ([]SourceGroup, []SourceCoverage) {
+	states := buildStates(results, m)
 	if len(states) == 0 {
 		return nil, nil
 	}
@@ -128,55 +133,39 @@ func allocate(results []sourceResult, budget int) ([]SourceGroup, []SourceCovera
 		fillFloors(states, budget)
 		ceiling := allocCeiling(budget)
 		remaining := budget - taken(states)
-		remaining = fillByRelevance(states, remaining, ceiling)
-		_ = fillByRelevance(states, remaining, math.MaxInt)
+		remaining = fillInOrder(states, remaining, ceiling)
+		_ = fillInOrder(states, remaining, math.MaxInt)
 	}
 	return groupsFrom(states), coverageFrom(states)
 }
 
-// buildStates normalizes each provider's candidate list, sorts it by descending
-// score, and orders the sources deterministically: by their top candidate's
-// score, then by source name. (After per-source min-max the top is 1.0 for every
-// source, so this is effectively source-name order; keeping the score comparison
-// makes the priority explicit if normalization ever changes.) A result with no
-// candidates still becomes a state when the connection boundary withheld some,
-// so coverage can report the withheld count; it sorts last (no top score) and
-// contributes no display slots.
-func buildStates(results []sourceResult) []*sourceState {
+// buildStates normalizes each provider's candidate list, puts it in order, and
+// orders the sources by their best candidates. A result with no candidates still
+// becomes a state when the connection boundary withheld some, so coverage can
+// report the withheld count; it sorts last and contributes no display slots.
+func buildStates(results []sourceResult, m matcher) []*sourceState {
 	states := make([]*sourceState, 0, len(results))
 	for _, r := range results {
 		if len(r.hits) == 0 && r.withheld == 0 {
 			continue
 		}
-		norm := normalizeProvider(r.hits)
-		sort.SliceStable(norm, func(i, j int) bool {
-			if norm[i].Score != norm[j].Score {
-				return norm[i].Score > norm[j].Score
-			}
-			return norm[i].Ref < norm[j].Ref
-		})
+		cands := make([]ranked, 0, len(r.hits))
+		for _, h := range normalizeProvider(r.hits) {
+			cands = append(cands, m.rank(r.source, h))
+		}
+		slices.SortStableFunc(cands, compareRanked)
 		states = append(states, &sourceState{
-			source: r.source, cands: norm, matched: len(norm),
+			source: r.source, cands: cands, matched: len(cands),
 			withheld: r.withheld, capped: r.capped,
 		})
 	}
-	sort.SliceStable(states, func(i, j int) bool {
-		if topScore(states[i]) != topScore(states[j]) {
-			return topScore(states[i]) > topScore(states[j])
+	slices.SortStableFunc(states, func(a, b *sourceState) int {
+		if len(a.cands) == 0 || len(b.cands) == 0 {
+			return cmp.Or(cmp.Compare(len(b.cands), len(a.cands)), cmp.Compare(a.source, b.source))
 		}
-		return states[i].source < states[j].source
+		return compareRanked(a.cands[0], b.cands[0])
 	})
 	return states
-}
-
-// topScore is a state's leading candidate score, or -1 when it has no candidates
-// (a source the connection boundary emptied), which sorts it below every source
-// that returned something.
-func topScore(s *sourceState) float64 {
-	if len(s.cands) == 0 {
-		return -1
-	}
-	return s.cands[0].Score
 }
 
 // fillFloors gives each source floorPerSource display slots in priority order,
@@ -195,19 +184,18 @@ func fillFloors(states []*sourceState, budget int) {
 	}
 }
 
-// fillByRelevance places up to budget more candidates, repeatedly taking the
-// highest-scored not-yet-taken candidate among sources still below ceiling. It
-// is a k-way merge over the per-source sorted lists; ties break by source name
-// then ref so the result is reproducible. Returns the budget left unspent
-// (sources exhausted or all at ceiling).
-func fillByRelevance(states []*sourceState, budget, ceiling int) int {
+// fillInOrder places up to budget more candidates, repeatedly taking the best
+// not-yet-taken candidate among sources still below ceiling. It is a k-way merge
+// over the per-source ordered lists. Returns the budget left unspent (sources
+// exhausted or all at ceiling).
+func fillInOrder(states []*sourceState, budget, ceiling int) int {
 	for budget > 0 {
 		best := -1
 		for i, s := range states {
 			if s.taken >= ceiling || s.taken >= len(s.cands) {
 				continue
 			}
-			if best == -1 || nextBeats(s, states[best]) {
+			if best == -1 || compareRanked(s.cands[s.taken], states[best].cands[states[best].taken]) < 0 {
 				best = i
 			}
 		}
@@ -218,19 +206,6 @@ func fillByRelevance(states []*sourceState, budget, ceiling int) int {
 		budget--
 	}
 	return budget
-}
-
-// nextBeats reports whether a's next untaken candidate should be placed before
-// b's: higher score wins, ties break by source name then ref.
-func nextBeats(a, b *sourceState) bool {
-	ah, bh := a.cands[a.taken], b.cands[b.taken]
-	if ah.Score != bh.Score {
-		return ah.Score > bh.Score
-	}
-	if a.source != b.source {
-		return a.source < b.source
-	}
-	return ah.Ref < bh.Ref
 }
 
 // allocCeiling is the per-source display cap during the balanced fill: a
@@ -252,26 +227,28 @@ func taken(states []*sourceState) int {
 	return n
 }
 
-// groupsFrom builds the display groups from the taken counts, ordered so the
-// source contributing the most to the result leads (shown desc, then source
-// name). Sources with nothing shown are omitted from the groups (they still
-// appear in coverage).
+// groupsFrom builds the display groups from the taken counts, in the order of
+// their best hits, each hit with its rank among those of all groups. Sources
+// with nothing shown are omitted from the groups (they still appear in
+// coverage).
 func groupsFrom(states []*sourceState) []SourceGroup {
-	groups := make([]SourceGroup, 0, len(states))
+	var shown []ranked
 	for _, s := range states {
-		if s.taken == 0 {
-			continue
-		}
-		hits := make([]Hit, s.taken)
-		copy(hits, s.cands[:s.taken])
-		groups = append(groups, SourceGroup{Source: s.source, Hits: hits})
+		shown = append(shown, s.cands[:s.taken]...)
 	}
-	sort.SliceStable(groups, func(i, j int) bool {
-		if len(groups[i].Hits) != len(groups[j].Hits) {
-			return len(groups[i].Hits) > len(groups[j].Hits)
+	slices.SortStableFunc(shown, compareRanked)
+	groups := make([]SourceGroup, 0, len(states))
+	at := make(map[string]int, len(states))
+	for i, r := range shown {
+		r.Rank = i + 1
+		g, ok := at[r.source]
+		if !ok {
+			g = len(groups)
+			at[r.source] = g
+			groups = append(groups, SourceGroup{Source: r.source})
 		}
-		return groups[i].Source < groups[j].Source
-	})
+		groups[g].Hits = append(groups[g].Hits, r.Hit)
+	}
 	return groups
 }
 

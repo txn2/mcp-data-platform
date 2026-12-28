@@ -228,6 +228,8 @@ A folder holding files that are not indexed one by one is found by `search` as o
 
 The list shows the folder you are in: its folders first, then its files. Click a column heading to sort by it and again to turn the order around; the columns can be chosen and put in another order. Filters narrow it by kind, tag, person, project, attribute and when a file changed, and it can be shown as pictures. The server sorts (`sort=name`, `name_desc`, `updated`, `updated_asc`, `size`, `size_desc`), so the order covers the whole folder and not only the page that is shown. The files are shown first; when there are many, the numbers in the filters and the total follow a moment later. An administrator can add the column **Last opened**.
 
+**Resources** on [Home](home.md) shows the newest files of every library you can open (#3670). The files that one person put into one folder within an hour are one line there, such as "42 files in photos", which opens the folder, so that a large upload leaves the other files in the list. The time counts from the newest of them, and a change to several files at once, such as moving them, counts in the same way. A file that is only shared with you has a line of its own, because its folder is not told. The route is `GET /api/v1/portal/resources/list?group=uploads&sort=-changed`; the newest file of an upload carries `upload.files`.
+
 A folder's counts are exact and come from the server, with when anything beneath the folder last changed. The tree and the listing read one level at a time (`GET /api/v1/resources/facets?parent=<folder>`, #2837): the folders directly inside the folder opened, each with its count at every depth and how many folders it holds, so a library of tens of thousands of folders (an imap source's per-message attachment folders) opens a folder in tens of milliseconds where reading the whole tree took seconds and megabytes. The list comes in pages, and the foot of the list says how many folders and files there are. The top of a library lists no files, because every resource is filed under a folder. Each place is an address of its own, `/resources/lib/global/data/media-manager`, with the search, the filters, the order and the page in it, so it survives a reload, can be linked to, and Back returns to it. Each part of the path over the list opens that folder.
 
 ![A folder two levels in](../images/screenshots/light/admin-resource-folder-light.webp#only-light)![A folder two levels in](../images/screenshots/dark/admin-resource-folder-dark.webp#only-dark)
@@ -242,7 +244,7 @@ A click on a file opens its page. **Details**, in its menu, opens beside the lis
 
 ### Filtering by project and by attributes
 
-**Project** and the attributes among the filters list the files linked to a project, holding an attribute value, or both (#3157). See [Attributes](attributes.md#in-lists).
+**Project** and the attributes among the filters list the files of a project, holding an attribute value, or both (#3157). A project's files are those in its own library and those of other libraries that are linked to it (#3670). See [Attributes](attributes.md#in-lists).
 
 ### Attributes
 

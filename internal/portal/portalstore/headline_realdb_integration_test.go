@@ -50,6 +50,8 @@ func TestSearch_RealDB_TheNameCountsOverTheDescription(t *testing.T) {
 		assert.Equal(t, "mention", found[1].Asset.ID, query)
 		assert.InDelta(t, 0.6+0.4*want, found[0].Score, 1e-4, query)
 		assert.InDelta(t, 0.6+0.4/3, found[1].Score, 1e-4, query)
+		assert.False(t, found[0].MeaningOnly || found[1].MeaningOnly, "%s: the words count in both (#3589)", query)
+		assert.True(t, found[2].MeaningOnly, query)
 
 		held, err := collections.SearchCollections(t.Context(), portaldomain.CollectionSearchQuery{QueryText: query, Embedding: vector, OwnerID: realdbOwner, Limit: 10})
 		require.NoError(t, err)

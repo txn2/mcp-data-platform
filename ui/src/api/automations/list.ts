@@ -12,8 +12,9 @@ import type { ListedAutomation } from "./types";
 /** The filters by attributes stand beside the others: `attr=<group>.<attribute>:is:<value>`. */
 const withAttributes = (path: string, terms: string[]) => (terms.length ? `${path}?${new URLSearchParams(terms.map((t) => ["attr", t]))}` : path);
 
-const LIVE = 5_000;
-const moving = (a: ListedAutomation) => a.state === "running" || a.state === "waiting";
+/** How soon a list is read again while something in it runs. */
+export const LIVE = 5_000;
+export const moving = (a: ListedAutomation) => a.state === "running" || a.state === "waiting";
 
 export const useAutomations = (state: ListState, attributes: string[]) =>
   useServerList<ListedAutomation, { project_gone?: boolean }>({

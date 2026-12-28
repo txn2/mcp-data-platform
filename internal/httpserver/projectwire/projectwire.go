@@ -23,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/automation/runfact"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/accessreqwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/attributewire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/calendarwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
@@ -157,6 +158,9 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		if !ok {
 			return map[string]project.Item{}, nil
 		}
+		if kind == attribute.KindProject {
+			return openedProjects(ctx, svc, a, ids)
+		}
 		return linkable.Resolve(ctx, a, kind, ids)
 	})
 	linkfilter.InstallTrees(func(ctx context.Context) ([][]project.Ref, error) {
@@ -214,6 +218,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		Pages: ownPages(p, svc, d.Steps, caller),
 		Actor: caller,
 	})
+	calendarwire.Mount(mux, p, wrap, works, caller)
 	slog.Info("Projects enabled on /api/v1/portal/projects and manage_project")
 }
 
@@ -323,6 +328,22 @@ func actorOf(ctx context.Context, reg *persona.Registry, isAdmin func([]string) 
 		}
 	}
 	return a, true
+}
+
+// openedProjects is the projects among ids that a sees, archived ones too
+// (#3654).
+func openedProjects(ctx context.Context, svc *project.Service, a project.Actor, ids []string) (map[string]project.Item, error) {
+	all, err := svc.List(ctx, a, project.ListFilter{Status: project.StatusAny})
+	if err != nil {
+		return nil, fmt.Errorf("reading the projects a person sees: %w", err)
+	}
+	out := map[string]project.Item{}
+	for _, p := range all {
+		if slices.Contains(ids, p.ID) {
+			out[p.ID] = project.Item{Kind: attribute.KindProject, ID: p.ID, Name: p.Name, Path: "/portal/projects/" + p.ID, Facts: map[string]any{factUpdatedAt: p.UpdatedAt}}
+		}
+	}
+	return out, nil
 }
 
 // externalAddress reports whether the person with this address has signed

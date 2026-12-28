@@ -1,6 +1,10 @@
-/** The portal path that opens a library entry: an asset, a collection or a saved view (#2505). */
-export function libraryItemPath(item: { kind: string; id: string }): string {
-  if (item.kind === "collection") return `/collections/${item.id}`;
-  if (item.kind === "view") return `/views/${item.id}`;
-  return `/assets/${item.id}`;
-}
+const PAGES: Record<string, string> = {
+  asset: "/assets", collection: "/collections", view: "/views", project: "/projects", page: "/knowledge/pages", file: "/resources",
+  prompt: "/prompts", automation: "/automations", application: "/applications", site: "/sites",
+};
+
+/** The portal path that opens what a person opened or starred (#2505, #3654). */
+export const libraryItemPath = ({ kind, id }: { kind: string; id: string }): string => `${PAGES[kind] ?? "/assets"}/${encodeURIComponent(id)}`;
+
+/** Opens the Favorites panel of the bar, over Home. */
+export const FAVORITES_PANEL = "/#favorites";

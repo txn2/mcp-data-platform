@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -61,6 +62,32 @@ func Facts(ctx context.Context, db *sql.DB, ids []string, today string) (map[str
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read the work of projects: %w", err)
+	}
+	return out, nil
+}
+
+const openedQuery = `SELECT target_id, last_opened_at FROM portal_opens WHERE user_id = $1 AND target_type = 'project'`
+
+// Opened is when the person with this key (library.UserKey) last opened each
+// project, those they can no longer open among them: it orders rows that are
+// already theirs to see (#3663).
+func Opened(ctx context.Context, db *sql.DB, userKey string) (map[string]time.Time, error) {
+	rows, err := db.QueryContext(ctx, openedQuery, userKey)
+	if err != nil {
+		return nil, fmt.Errorf("read the opened projects: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var at time.Time
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, fmt.Errorf("read an opened project: %w", err)
+		}
+		out[id] = at
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the opened projects: %w", err)
 	}
 	return out, nil
 }

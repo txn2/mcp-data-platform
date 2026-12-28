@@ -123,6 +123,8 @@ func (p *ResourcesProvider) Search(ctx context.Context, q Query) ([]Hit, error) 
 			Source:    SourceResources,
 			Ref:       r.ID,
 			Score:     scored[i].Score,
+			Match:     matchedBy(scored[i].MeaningOnly),
+			Names:     []string{r.DisplayName, r.Filename},
 			Reference: knowledgepage.ResourceRef(r.ID),
 			Link: &HitLink{
 				URI:         r.URI,
@@ -527,6 +529,8 @@ func (p *ResourcesProvider) folderHits(ctx context.Context, q Query) []Hit {
 			Source: SourceResources,
 			Ref:    resource.FolderKey(f.Library, f.Path),
 			Score:  f.Score,
+			Match:  matchedBy(f.MeaningOnly),
+			Names:  []string{f.Path},
 		})
 	}
 	return hits

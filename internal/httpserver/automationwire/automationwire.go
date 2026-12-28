@@ -61,12 +61,12 @@ func Portal(mux *http.ServeMux, wrap func(http.Handler) http.Handler, p *platfor
 	scripts.RegisterPortal(mux, wrap)
 
 	who := caller{deps.PortalUser}
-	autolist.Mount(mux, wrap, autolist.Deps{DB: p.DB(), Caller: who.list, Problems: problems(p).Read})
+	autolist.Mount(mux, wrap, autolist.Deps{DB: p.DB(), Caller: who.list, Problems: problemReader(p).Read})
 	autocreate.Mount(mux, wrap, autocreate.Deps{
 		Names: autocreate.Names{DB: p.DB()}, Scripts: deps.Scripts, Gate: gateOf(deps), Caller: who.creator, ValidAddress: epbinding.ValidName,
 	})
 	runlist.Mount(mux, wrap, runlist.Deps{DB: p.DB(), Caller: who.runs, Keep: p.Config().Scripts.RunRetention()})
-	schedlist.Mount(mux, wrap, schedlist.Deps{DB: p.DB(), Caller: who.schedules, Problems: problems(p).Read, Now: time.Now})
+	schedlist.Mount(mux, wrap, schedlist.Deps{DB: p.DB(), Caller: who.schedules, Problems: problemReader(p).Read, Now: time.Now})
 	autopage.Mount(mux, wrap, autopage.Deps{DB: p.DB(), Caller: who.list, Reach: reach(p)})
 	codeversions.Mount(mux, wrap, codeversions.Deps{
 		DB: p.DB(), Caller: who.versions, Environments: appstore.New(p.DB()), Vendors: apiknowledgewire.For(p, nil).CodeLibraries(),
@@ -115,7 +115,7 @@ func Portal(mux *http.ServeMux, wrap func(http.Handler) http.Handler, p *platfor
 func Admin(mux *http.ServeMux, prefix string, wrap func(http.Handler) http.Handler, p *platform.Platform) {
 	runnumbers.Mount(mux, prefix, wrap, p.DB())
 	adminlist.Mount(mux, prefix, wrap, adminlist.Deps{
-		DB: p.DB(), Now: time.Now, Problems: problems(p).Read, BaseURL: p.Config().Portal.PublicBaseURL,
+		DB: p.DB(), Now: time.Now, Problems: problemReader(p).Read, BaseURL: p.Config().Portal.PublicBaseURL,
 	})
 	calltry.Mount(mux, prefix, wrap, tries(p))
 }
@@ -257,11 +257,16 @@ func (c caller) creator(r *http.Request) *autocreate.Caller {
 	return &autocreate.Caller{Caller: u.Saver(), Subject: u.UserID}
 }
 
-// problems is why handlers cannot start their automation.
-func problems(p *platform.Platform) startable.Reader {
+// problemReader says why handlers cannot start their automation.
+func problemReader(p *platform.Platform) startable.Reader {
 	return startable.Reader{DB: p.DB(), Now: time.Now, Connection: func(name string) bool {
 		return serves(p.ToolkitRegistry(), name)
 	}}
+}
+
+// Problems is why the automations named, or all for nil, cannot run now.
+func Problems(p *platform.Platform) func(context.Context, []string) ([]startable.Problem, error) {
+	return problemReader(p).Read
 }
 
 // reach is the connections somebody with the roles can use, and all of them

@@ -360,6 +360,7 @@ internal/libscope	shared
 internal/listanswer	shared
 internal/listcut	shared
 internal/listquery	shared
+internal/homelayout	shared
 internal/listviews	shared
 internal/logsan	shared
 internal/mailtrust	shared

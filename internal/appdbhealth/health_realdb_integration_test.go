@@ -109,14 +109,23 @@ func TestHealth_RealDB(t *testing.T) {
 		assert.InDelta(t, 0.5, sum.MaxDeadRatio, 0.01)
 		assert.Equal(t, "public.orders", sum.MaxDeadTable)
 
-		findings := Findings(ctx, tk, "shop", "public", 0.2)
+		// Which tables autovacuum is behind on is judged by the caller, from
+		// the samples it keeps; what is read for it is this table's counts.
+		findings := Findings(ctx, tk, "shop", "public", func(r *Report) []DeadTable {
+			require.Len(t, r.Tables, 1)
+			assert.Equal(t, int64(2000), r.Tables[0].Replaced)
+			assert.Zero(t, r.Tables[0].Vacuums)
+			assert.Positive(t, r.Naptime)
+			assert.False(t, r.FindDead(), "a table this small is not worth looking at")
+			return []DeadTable{{Table: "public.orders", Live: 2000, Dead: 2000}}
+		})
 		kinds := map[string]string{}
 		for _, f := range findings {
 			kinds[f.Kind] = f.Table + "/" + f.Index
 		}
 		assert.Equal(t, "orders/orders_note_idx", kinds[FindingUnusedIndex])
 		assert.Equal(t, "orders/", kinds[FindingDeadTuples])
-		assert.Empty(t, Findings(ctx, tk, "shop", "billing", 0.2), "another schema has nothing to report")
+		assert.Empty(t, Findings(ctx, tk, "shop", "billing", func(r *Report) []DeadTable { return r.Dead }), "another schema has nothing to report")
 	})
 }
 

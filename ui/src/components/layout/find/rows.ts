@@ -55,8 +55,8 @@ const group = (label: string, rows: FindRow[]): FindGroup[] => (rows.length > 0 
 /** What the list shows before anything is typed. */
 function useAtHand(open: boolean, searched: string[]): FindGroup[] {
   const sections = usePlaces().filter((p) => p.where === "Section");
-  const recents = useRecents(4, open).data ?? [];
-  const favorites = useFavorites(50, open).data ?? [];
+  const recents = useRecents({ limit: 4, enabled: open }).data ?? [];
+  const favorites = useFavorites({ enabled: open }).data ?? [];
   const seen = new Set(recents.map((r) => `${r.kind}:${r.id}`));
   return [
     ...group("Recent searches", searched.map((words) => ({ key: `words:${words}`, icon: Clock, name: words, words }))),

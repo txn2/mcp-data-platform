@@ -12,7 +12,7 @@ import (
 
 func TestWorstNamesTheDatabase(t *testing.T) {
 	got := Worst([]Point{
-		{Connection: "shop", Sample: Sample{Reachable: true, Summary: appdbhealth.Summary{Connections: 20, MaxConnections: 100, MaxDeadRatio: 0.4, MaxDeadTable: "orders"}}},
+		{Connection: "shop", Sample: Sample{Reachable: true, Summary: appdbhealth.Summary{Connections: 20, MaxConnections: 100, MaxDeadRatio: 0.9, MaxDeadTable: "prices", DeadTables: []appdbhealth.DeadTable{{Table: "orders", BehindRatio: 0.4}, {Table: "prices"}}}}},
 		{Connection: "crm", Sample: Sample{Reachable: true, Summary: appdbhealth.Summary{Connections: 70, MaxConnections: 100}}},
 		{Connection: "down", Sample: Sample{Summary: appdbhealth.Summary{InvalidIndexes: 9}}},
 	})

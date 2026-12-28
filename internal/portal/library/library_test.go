@@ -47,8 +47,17 @@ func TestParseKindAndLimits(t *testing.T) {
 	k, ok = ParseEntryKind("collection")
 	assert.True(t, ok)
 	assert.Equal(t, KindCollection, k)
-	_, ok = ParseEntryKind("prompt")
-	assert.False(t, ok)
+	for _, kind := range Kinds {
+		k, ok = ParseEntryKind(string(kind))
+		assert.True(t, ok)
+		assert.Equal(t, kind, k)
+	}
+	for _, other := range []string{"", "resource", "knowledge_page", "connection"} {
+		_, ok = ParseEntryKind(other)
+		assert.False(t, ok, other)
+	}
+	assert.False(t, KindFile.Starred())
+	assert.True(t, KindProject.Starred())
 
 	assert.Equal(t, DefaultLimit, ClampLimit(0))
 	assert.Equal(t, MaxLimit, ClampLimit(MaxLimit+1))
@@ -94,30 +103,32 @@ func TestStarAndUnstar(t *testing.T) {
 // recents read is never narrowed to the caller's own items.
 func TestBuildItemsJoinsUnderTheReach(t *testing.T) {
 	all := portaldomain.NewReach("u1", "a@example.com", "analyst", portaldomain.ScopeAll)
-	query, args, err := buildItems("portal_opens", "last_opened_at", "u1", all, 5)
+	query, args, err := entries{from: opens, of: "u1", reach: all, kinds: assetKinds}.sql(5, 10)
 	require.NoError(t, err)
 	assert.Contains(t, query, "UNION ALL")
-	assert.Contains(t, query, "JOIN portal_assets ON portal_assets.id = e.target_id")
-	assert.Contains(t, query, "JOIN portal_collections ON portal_collections.id = e.target_id")
+	assert.Contains(t, query, "JOIN portal_assets ON portal_assets.id = l.target_id")
+	assert.Contains(t, query, "JOIN portal_collections ON portal_collections.id = l.target_id")
 	assert.Contains(t, query, "portal_shares ps")
-	assert.Contains(t, query, "ORDER BY at DESC LIMIT $")
+	assert.Contains(t, query, "ORDER BY e.at DESC, e.kind, e.id LIMIT $")
 	assert.Contains(t, query, "portal_assets.updated_at")
 	assert.Contains(t, query, "portal_collections.updated_at")
 	assert.NotContains(t, query, "?")
-	assert.Equal(t, 5, args[len(args)-1])
+	assert.Equal(t, []any{5, 10}, args[len(args)-2:])
+	assert.NotContains(t, query, "projects", "a kind nobody asked for is not read")
 }
 
 func TestRecentsAndFavorites(t *testing.T) {
 	s, mock := newMock(t)
 	at := time.Date(2026, 11, 19, 1, 0, 0, 0, time.UTC)
-	cols := []string{"kind", "id", "name", "content_type", "owner_email", "at", "updated_at", "assets"}
+	cols := []string{"kind", "id", "name", "content_type", "owner_email", "at", "updated_at"}
 	changed := at.Add(-48 * time.Hour)
 	// The request's reach names the caller's own scope; recents widen it to
 	// everything the caller can open, shares included.
-	mock.ExpectQuery(`FROM portal_opens e .*portal_shares ps`).
+	mock.ExpectQuery(`FROM portal_opens l .*portal_shares ps`).
 		WillReturnRows(sqlmock.NewRows(cols).
-			AddRow("asset", "a1", "Report", "text/html", "o@example.com", at, changed, nil).
-			AddRow("collection", "c1", "Finance", "", "o@example.com", at.Add(-time.Hour), changed, 9))
+			AddRow("asset", "a1", "Report", "text/html", "o@example.com", at, changed).
+			AddRow("collection", "c1", "Finance", "", "o@example.com", at.Add(-time.Hour), changed))
+	mock.ExpectQuery("FROM portal_collection_sections").WillReturnRows(sqlmock.NewRows([]string{"id", "n"}).AddRow("c1", 9))
 	items, err := s.Recents(context.Background(), "u1", reach(), 0)
 	require.NoError(t, err)
 	require.Len(t, items, 2)
@@ -127,13 +138,13 @@ func TestRecentsAndFavorites(t *testing.T) {
 	require.NotNil(t, items[1].Assets)
 	assert.Equal(t, 9, *items[1].Assets)
 
-	mock.ExpectQuery(regexp.QuoteMeta("FROM portal_favorites e")).WillReturnRows(sqlmock.NewRows(cols))
+	mock.ExpectQuery(regexp.QuoteMeta("FROM portal_favorites l")).WillReturnRows(sqlmock.NewRows(cols))
 	items, err = s.Favorites(context.Background(), "u1", reach(), 3)
 	require.NoError(t, err)
 	assert.Empty(t, items)
 	assert.NotNil(t, items)
 
-	mock.ExpectQuery(regexp.QuoteMeta("FROM portal_favorites e")).WillReturnError(errBoom)
+	mock.ExpectQuery(regexp.QuoteMeta("FROM portal_favorites l")).WillReturnError(errBoom)
 	_, err = s.Favorites(context.Background(), "u1", reach(), 3)
 	require.ErrorIs(t, err, errBoom)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -152,7 +163,7 @@ func TestItemsNamingNobodyReadNothing(t *testing.T) {
 
 func TestItemsScanFailure(t *testing.T) {
 	s, mock := newMock(t)
-	mock.ExpectQuery("FROM portal_opens e").
+	mock.ExpectQuery("FROM portal_opens l").
 		WillReturnRows(sqlmock.NewRows([]string{"kind", "id"}).AddRow("asset", "a1"))
 	_, err := s.Recents(context.Background(), "u1", reach(), 0)
 	require.Error(t, err)
@@ -367,11 +378,11 @@ func TestDismissAndUndismiss(t *testing.T) {
 func TestBuildItemsListsViewsUnderTheAudience(t *testing.T) {
 	r := reach()
 	r.External = true
-	q, args, err := buildItems("portal_favorites", "created_at", "u1", r, 10)
+	q, args, err := entries{from: stars, of: "u1", reach: r, kinds: assetKinds}.sql(10, 0)
 	require.NoError(t, err)
-	assert.Contains(t, q, "JOIN portal_views ON portal_views.id = e.target_id")
+	assert.Contains(t, q, "JOIN portal_views ON portal_views.id = l.target_id")
 	assert.Contains(t, q, "portal_view_shares s")
 	assert.NotContains(t, q, "s.everyone", "a guest's favorites never list a view shared with everyone")
 	assert.Contains(t, args, "view")
-	assert.Equal(t, 10, args[len(args)-1])
+	assert.Equal(t, []any{10, 0}, args[len(args)-2:])
 }

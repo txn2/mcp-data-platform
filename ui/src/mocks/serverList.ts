@@ -95,7 +95,15 @@ export function mockList<T>(request: Request, items: T[], list: MockList<T>, mor
   );
   const page = Number(asked.get("page") ?? 1);
   const perPage = Number(asked.get("per_page") ?? 50);
+  if (asked.get("only") === "rows") return HttpResponse.json({ ...rowsAlone(found, page, perPage), ...more });
   return HttpResponse.json({ [list.rows ?? "items"]: found.slice((page - 1) * perPage, page * perPage), total: found.length, all: items.length, filters, page, per_page: perPage, ...more });
+}
+
+/** The rows without the numbers beside the filters: how many there are is told as far as the page. */
+export function rowsAlone<T>(found: T[], page: number, perPage: number) {
+  const items = found.slice((page - 1) * perPage, page * perPage);
+  const capped = found.length > page * perPage;
+  return { items, total: (page - 1) * perPage + items.length + (capped ? 1 : 0), all: 0, filters: {}, page, per_page: perPage, ...(capped && { capped }) };
 }
 
 /** Where one item stands in the list that was asked for, and the ones beside it. */

@@ -52,11 +52,11 @@ func (s *Searcher) Search(ctx context.Context, q knowledge.Query) ([]knowledge.H
 	}
 	out := []knowledge.Hit{}
 	for _, e := range epics {
-		out = append(out, s.hit(workHit{id: e.ID, project: e.Project, ref: e.Reference, text: epicText(&e), status: e.Status}, len(out)))
+		out = append(out, s.hit(workHit{id: e.ID, project: e.Project, ref: e.Reference, title: e.Title, text: epicText(&e), status: e.Status}, len(out)))
 	}
 	for _, it := range items {
 		out = append(out, s.hit(workHit{
-			id: it.ID, project: it.Project, ref: it.Reference, text: itemText(&it), status: it.State, archived: it.ArchivedAt != nil,
+			id: it.ID, project: it.Project, ref: it.Reference, title: it.Title, text: itemText(&it), status: it.State, archived: it.ArchivedAt != nil,
 		}, len(out)))
 	}
 	if len(out) > limit {
@@ -97,13 +97,13 @@ func epicText(e *workitem.Epic) string {
 
 // workHit is an epic or a work item as search answers it.
 type workHit struct {
-	id, project, ref, text, status string
-	archived                       bool
+	id, project, ref, title, text, status string
+	archived                              bool
 }
 
 // hit is w as a search hit at rank, 0 the first.
 func (s *Searcher) hit(w workHit, rank int) knowledge.Hit {
-	h := knowledge.Hit{Text: w.text, Source: Source, Ref: w.id, Score: 1 / float64(rank+1), Status: w.status, Archived: w.archived}
+	h := knowledge.Hit{Text: w.text, Source: Source, Ref: w.id, Score: 1 / float64(rank+1), Status: w.status, Archived: w.archived, Match: knowledge.MatchText, Names: []string{w.title, w.ref}}
 	if s.PortalBase != "" {
 		h.PortalURL = strings.TrimRight(s.PortalBase, "/") + WorkPath(w.project, w.ref)
 	}

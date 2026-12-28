@@ -5,8 +5,8 @@
 // Every route is mounted on the portal's authenticated mux (portal.Deps
 // Mounts) and decides access with the portal's authorization core. Starring
 // or recording an open needs the caller to open the item, and every list of
-// recents or favorites is read under the reach rule, so nothing here names an
-// item the caller cannot open. The trash, unused and duplicates lists are the
+// recents or favorites holds each item to its own section's rule (#3654), so
+// nothing here names an item the caller cannot open. The trash, unused and duplicates lists are the
 // caller's own rows; an administrator may ask for everyone's.
 package libraryapi
 
@@ -16,6 +16,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -31,7 +32,10 @@ import (
 const (
 	errAuthRequired = "authentication required"
 	errBadKind      = "kind must be asset or collection"
-	errBadEntryKind = "kind must be asset, collection or view"
+	errBadEntryKind = "kind must be project, asset, collection, view, page, file, prompt, automation, application or site"
+	errStarKind     = "kind must be project, asset, collection, view, page, prompt, automation, application or site"
+	errNoStar       = "a file cannot be a favorite"
+	errBadSort      = "sort must be added or name"
 	errNotFound     = "not found"
 	errBadBody      = "invalid request body"
 	errEveryone     = "only an administrator can list everyone's"
@@ -45,10 +49,11 @@ const maxBody = 4 << 10
 // Library is the store the routes read and write.
 type Library interface {
 	RecordOpen(ctx context.Context, userID string, kind library.Kind, id string) error
-	Recents(ctx context.Context, userID string, reach *portaldomain.Reach, limit int) ([]library.Item, error)
+	RecentEntries(ctx context.Context, userID string, reach *portaldomain.Reach, q library.Query, by library.Opener) ([]library.Item, error)
 	Star(ctx context.Context, userID string, kind library.Kind, id string) error
 	Unstar(ctx context.Context, userID string, kind library.Kind, id string) error
-	Favorites(ctx context.Context, userID string, reach *portaldomain.Reach, limit int) ([]library.Item, error)
+	StarredIDs(ctx context.Context, userID string, kind library.Kind, by library.Opener) ([]string, error)
+	FavoriteEntries(ctx context.Context, userID string, reach *portaldomain.Reach, q library.Query, by library.Opener) ([]library.Item, error)
 	Trash(ctx context.Context, scope library.Scope, retention time.Duration, limit, offset int) (library.Page[library.TrashItem], error)
 	Restore(ctx context.Context, kind library.Kind, id string) error
 	Unused(ctx context.Context, scope library.Scope, since time.Time, limit, offset int) (library.Page[library.UnusedItem], error)
@@ -95,6 +100,9 @@ type Config struct {
 	// Views reads a saved view a person may open (#2505); nil refuses
 	// starring or recording a view.
 	Views ViewReader
+	// Opener says which items of the other sections the caller of a request
+	// opens (#3654); nil serves assets, collections and views alone.
+	Opener func(r *http.Request) library.Opener
 	// Purger removes a trash item for good; nil leaves Delete permanently
 	// to the retention sweep.
 	Purger Purger
@@ -119,6 +127,7 @@ func Mount(cfg Config) func(*http.ServeMux, *access.Checker) {
 		mux.HandleFunc("GET /api/v1/portal/recents", api.listRecents)
 		mux.HandleFunc("POST /api/v1/portal/recents", api.recordOpen)
 		mux.HandleFunc("GET /api/v1/portal/favorites", api.favorites)
+		mux.HandleFunc("GET /api/v1/portal/favorites/ids", api.starredIDs)
 		mux.HandleFunc("PUT /api/v1/portal/favorites/{kind}/{id}", api.star)
 		mux.HandleFunc("DELETE /api/v1/portal/favorites/{kind}/{id}", api.unstar)
 		mux.HandleFunc("GET /api/v1/portal/trash", api.trash)
@@ -134,36 +143,78 @@ func Mount(cfg Config) func(*http.ServeMux, *access.Checker) {
 // recents handles GET /api/v1/portal/recents.
 //
 // @Summary      List what I opened recently
-// @Description  The assets, collections and saved views (#2505) the caller opened in the portal, newest first, that they can still open (#2504). An item whose share was revoked is left out, with no placeholder or count.
+// @Description  What the caller opened in the portal, newest first, that they can still open (#2504): projects, assets, collections, saved views, knowledge pages (page), files, prompts, automations, applications and sites (#3654). kind chooses some of them before the number of entries is counted. An application and a site have their name as the id. Each item says what its kind's row shows, such as the open and late Work items of a project. An item whose access ended is left out, with no placeholder or count.
 // @Tags         Library
 // @Produce      json
-// @Param        limit  query  int  false  "Entries (default 20, at most 200)"
+// @Param        kind   query  []string  false  "Only these kinds: project, asset, collection, view, page, file, prompt, automation, application, site"  collectionFormat(multi)
+// @Param        limit  query  int       false  "Entries (default 20, at most 200)"
 // @Success      200  {object}  ItemsResponse
+// @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/recents [get]
 func (a *API) listRecents(w http.ResponseWriter, r *http.Request) {
-	a.listItems(w, r, a.cfg.Library.Recents)
+	a.listItems(w, r, a.cfg.Library.RecentEntries)
 }
 
 // favorites handles GET /api/v1/portal/favorites.
 //
 // @Summary      List my favorites
-// @Description  The assets, collections and saved views (#2505) the caller starred, newest first, that they can still open (#2504). Favorites are private to the caller and grant nothing.
+// @Description  What the caller starred, the last added first or by name, that they can still open (#2504): every kind GET /portal/recents lists but files (#3654). Favorites are private to the caller and grant nothing.
 // @Tags         Library
 // @Produce      json
-// @Param        limit  query  int  false  "Entries (default 20, at most 200)"
+// @Param        kind   query  []string  false  "Only these kinds: project, asset, collection, view, page, prompt, automation, application, site"  collectionFormat(multi)
+// @Param        sort   query  string    false  "added (default) or name"
+// @Param        limit  query  int       false  "Entries (default 20, at most 200)"
 // @Success      200  {object}  ItemsResponse
+// @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/favorites [get]
 func (a *API) favorites(w http.ResponseWriter, r *http.Request) {
-	a.listItems(w, r, a.cfg.Library.Favorites)
+	a.listItems(w, r, a.cfg.Library.FavoriteEntries)
 }
 
-type itemsReader func(ctx context.Context, userID string, reach *portaldomain.Reach, limit int) ([]library.Item, error)
+// StarredResponse is which items of a kind the caller starred.
+type StarredResponse struct {
+	IDs []string `json:"ids" example:"prj_01"`
+}
+
+// starredIDs handles GET /api/v1/portal/favorites/ids.
+//
+// @Summary      List which items of a kind I starred
+// @Description  The ids of every item of one kind the caller starred, for a page or a list that shows a star beside each (#3654). An application and a site have their name as the id. Of a kind other than asset, collection and view, one the caller can no longer open is left out.
+// @Tags         Library
+// @Produce      json
+// @Param        kind  query  string  true  "project, asset, collection, view, page, prompt, automation, application or site"
+// @Success      200  {object}  StarredResponse
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      401  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/favorites/ids [get]
+func (a *API) starredIDs(w http.ResponseWriter, r *http.Request) {
+	user := access.GetUser(r.Context())
+	if user == nil {
+		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
+		return
+	}
+	kind, ok := library.ParseEntryKind(r.URL.Query().Get("kind"))
+	if !ok || !kind.Starred() {
+		httpjson.WriteError(w, http.StatusBadRequest, errStarKind)
+		return
+	}
+	ids, err := a.cfg.Library.StarredIDs(r.Context(), library.UserKey(user.UserID, user.Email), kind, a.opener(r))
+	if err != nil {
+		fail(w, r, errRead, err)
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, StarredResponse{IDs: ids})
+}
+
+type itemsReader func(ctx context.Context, userID string, reach *portaldomain.Reach, q library.Query, by library.Opener) ([]library.Item, error)
 
 func (a *API) listItems(w http.ResponseWriter, r *http.Request, read itemsReader) {
 	user := access.GetUser(r.Context())
@@ -171,9 +222,12 @@ func (a *API) listItems(w http.ResponseWriter, r *http.Request, read itemsReader
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
 		return
 	}
-	reach := a.reach(r, user)
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	items, err := read(r.Context(), library.UserKey(user.UserID, user.Email), reach, limit)
+	q, refusal := queryOf(r)
+	if refusal != "" {
+		httpjson.WriteError(w, http.StatusBadRequest, refusal)
+		return
+	}
+	items, err := read(r.Context(), library.UserKey(user.UserID, user.Email), a.reach(r, user), q, a.opener(r))
 	if err != nil {
 		fail(w, r, errRead, err)
 		return
@@ -181,10 +235,35 @@ func (a *API) listItems(w http.ResponseWriter, r *http.Request, read itemsReader
 	httpjson.WriteJSON(w, http.StatusOK, ItemsResponse{Items: items})
 }
 
+// queryOf reads which entries a request asks for, or why it is refused.
+func queryOf(r *http.Request) (q library.Query, refusal string) {
+	in := r.URL.Query()
+	q.Limit, _ = strconv.Atoi(in.Get("limit"))
+	for _, k := range in["kind"] {
+		kind, ok := library.ParseEntryKind(k)
+		if !ok {
+			return q, errBadEntryKind
+		}
+		q.Kinds = append(q.Kinds, kind)
+	}
+	q.Sort = in.Get("sort")
+	if !slices.Contains([]string{"", library.ByAdded, library.ByName}, q.Sort) {
+		return q, errBadSort
+	}
+	return q, ""
+}
+
+func (a *API) opener(r *http.Request) library.Opener {
+	if a.cfg.Opener == nil {
+		return nil
+	}
+	return a.cfg.Opener(r)
+}
+
 // recordOpen handles POST /api/v1/portal/recents.
 //
 // @Summary      Record that I opened an item
-// @Description  The portal reports each asset and collection page a person opens, which is what Recent and the Unused counts read (#2504, #2509). An item the caller cannot open answers 404 and records nothing.
+// @Description  The portal reports each page of an item a person opens, of any kind GET /portal/recents lists, which is what Recently opened and the Unused counts read (#2504, #2509, #3654). An item the caller cannot open answers 404 and records nothing.
 // @Tags         Library
 // @Accept       json
 // @Param        body  body  OpenRequest  true  "The item opened"
@@ -200,8 +279,8 @@ func (a *API) recordOpen(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, errBadBody)
 		return
 	}
-	kind, ok := library.ParseEntryKind(body.Kind)
-	if !ok {
+	kind, known := library.ParseEntryKind(body.Kind)
+	if !known {
 		httpjson.WriteError(w, http.StatusBadRequest, errBadEntryKind)
 		return
 	}
@@ -219,10 +298,10 @@ func (a *API) recordOpen(w http.ResponseWriter, r *http.Request) {
 // star handles PUT /api/v1/portal/favorites/{kind}/{id}.
 //
 // @Summary      Star an item
-// @Description  Adds an asset, collection or saved view (#2505) the caller can open to their favorites (#2504). Starring grants nothing and is private to the caller; an item the caller cannot open answers 404.
+// @Description  Adds an item the caller can open to their favorites (#2504), of any kind but a file (#3654). Starring grants nothing and is private to the caller; an item the caller cannot open answers 404, as one that does not exist does.
 // @Tags         Library
-// @Param        kind  path  string  true  "asset, collection or view"
-// @Param        id    path  string  true  "Item id"
+// @Param        kind  path  string  true  "project, asset, collection, view, page, prompt, automation, application or site"
+// @Param        id    path  string  true  "Item id; the name of an application or a site"
 // @Success      204
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -251,8 +330,8 @@ func (a *API) star(w http.ResponseWriter, r *http.Request) {
 // @Summary      Remove a favorite
 // @Description  Removes an item from the caller's favorites. Removing one that is not starred is not an error.
 // @Tags         Library
-// @Param        kind  path  string  true  "asset, collection or view"
-// @Param        id    path  string  true  "Item id"
+// @Param        kind  path  string  true  "project, asset, collection, view, page, prompt, automation, application or site"
+// @Param        id    path  string  true  "Item id; the name of an application or a site"
 // @Success      204
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
@@ -284,32 +363,59 @@ func (a *API) opens(w http.ResponseWriter, r *http.Request, kind library.Kind, i
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
 		return nil, false
 	}
-	if id == "" || !a.canOpen(r.Context(), user, kind, id) {
+	if id == "" || !a.canOpen(r, user, kind, id) {
 		httpjson.WriteError(w, http.StatusNotFound, errNotFound)
 		return nil, false
 	}
 	return user, true
 }
 
-func (a *API) canOpen(ctx context.Context, user *access.User, kind library.Kind, id string) bool {
-	if kind == library.KindView {
-		if a.cfg.Views == nil {
-			return false
-		}
-		r := portaldomain.NewReach(user.UserID, user.Email, portaldomain.CallerPersona(ctx), portaldomain.ScopeAll)
-		r.External = a.access.Portal(user).External
-		_, err := a.cfg.Views.Get(ctx, r, id)
-		return err == nil
+func (a *API) canOpen(r *http.Request, user *access.User, kind library.Kind, id string) bool {
+	ctx := r.Context()
+	switch kind {
+	case library.KindAsset:
+		asset, err := a.cfg.Assets.Get(ctx, id)
+		return err == nil && asset != nil && asset.DeletedAt == nil && a.access.CanViewAsset(ctx, id, asset, user)
+	case library.KindCollection:
+		return a.opensCollection(ctx, user, id)
+	case library.KindView:
+		return a.opensView(ctx, user, id)
+	default:
+		return a.opensOther(r, kind, id)
 	}
-	if kind == library.KindCollection {
-		if a.cfg.Collections == nil {
-			return false
-		}
-		c, err := a.cfg.Collections.Get(ctx, id)
-		return err == nil && c != nil && c.DeletedAt == nil && a.access.OpensCollection(ctx, c, user)
+}
+
+func (a *API) opensCollection(ctx context.Context, user *access.User, id string) bool {
+	if a.cfg.Collections == nil {
+		return false
 	}
-	asset, err := a.cfg.Assets.Get(ctx, id)
-	return err == nil && asset != nil && asset.DeletedAt == nil && a.access.CanViewAsset(ctx, id, asset, user)
+	c, err := a.cfg.Collections.Get(ctx, id)
+	return err == nil && c != nil && c.DeletedAt == nil && a.access.OpensCollection(ctx, c, user)
+}
+
+func (a *API) opensView(ctx context.Context, user *access.User, id string) bool {
+	if a.cfg.Views == nil {
+		return false
+	}
+	reach := portaldomain.NewReach(user.UserID, user.Email, portaldomain.CallerPersona(ctx), portaldomain.ScopeAll)
+	reach.External = a.access.Portal(user).External
+	_, err := a.cfg.Views.Get(ctx, reach, id)
+	return err == nil
+}
+
+// opensOther asks the rule of the item's own section.
+func (a *API) opensOther(r *http.Request, kind library.Kind, id string) bool {
+	by := a.opener(r)
+	if by == nil || !by.Reaches(r.Context(), kind) {
+		return false
+	}
+	found, err := by.Open(r.Context(), kind, []string{id})
+	if err != nil {
+		slog.WarnContext(r.Context(), "library item could not be read", "kind", logsan.SanitizeForLog(string(kind)), "error", logsan.SanitizeForLog(err.Error()))
+		return false
+	}
+	_, ok := found[id]
+	return ok
 }
 
 // reach is the caller's reach over everything they can open, marked
@@ -321,14 +427,18 @@ func (a *API) reach(r *http.Request, user *access.User) *portaldomain.Reach {
 	return reach
 }
 
-// entryKind reads the kind of a favorite in the path: an asset, a
-// collection or a view.
+// entryKind reads the kind of a favorite in the path: any but a file.
 func entryKind(w http.ResponseWriter, r *http.Request) (library.Kind, bool) {
 	kind, ok := library.ParseEntryKind(r.PathValue("kind"))
 	if !ok {
 		httpjson.WriteError(w, http.StatusBadRequest, errBadEntryKind)
+		return kind, false
 	}
-	return kind, ok
+	if !kind.Starred() {
+		httpjson.WriteError(w, http.StatusBadRequest, errNoStar)
+		return kind, false
+	}
+	return kind, true
 }
 
 func pathKind(w http.ResponseWriter, r *http.Request) (library.Kind, bool) {

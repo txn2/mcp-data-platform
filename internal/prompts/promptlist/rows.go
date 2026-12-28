@@ -143,6 +143,7 @@ WITH ran AS (
 	SELECT parameters->>'prompt_id' AS id, count(*) AS runs, max(timestamp) AS last
 	  FROM audit_logs
 	 WHERE $5 AND event_kind = '` + string(audit.EventTypePromptServe) + `'
+	   AND ($7::text[] IS NULL OR parameters->>'prompt_id' = ANY($7))
 	 GROUP BY 1
 ), given AS (
 	SELECT ps.prompt_id, ps.created_by, ps.created_at, ps.permission,
@@ -185,8 +186,8 @@ SELECT p.id, p.name, p.display_name, p.description, p.scope, p.personas, p.owner
   LEFT JOIN prompts next ON next.id = p.superseded_by_id
   LEFT JOIN user_aliases alias ON alias.alias = lower(p.owner_email)
   LEFT JOIN users owner ON owner.email = COALESCE(alias.email, lower(p.owner_email))
- WHERE ($7 = '' AND ($4 OR (p.enabled AND (` + mine + ` OR to_me.prompt_id IS NOT NULL)) OR ` + library + `))
-    OR (p.id::text = $7 AND ($4 OR ` + mine + ` OR (p.enabled AND (to_me.prompt_id IS NOT NULL OR ` + leftLibrary + `))))
+ WHERE ($7 IS NULL AND ($4 OR (p.enabled AND (` + mine + ` OR to_me.prompt_id IS NOT NULL)) OR ` + library + `))
+    OR (p.id::text = ANY($7) AND ($4 OR ` + mine + ` OR (p.enabled AND (to_me.prompt_id IS NOT NULL OR ` + leftLibrary + `))))
  ORDER BY p.id`
 
 // leftLibrary is a prompt the library has or had: the page of one that was
@@ -197,20 +198,30 @@ const leftLibrary = `(p.status <> 'draft' AND (p.scope = 'global'
 // Rows is every prompt v may see. words marks the rows whose text, which a row
 // does not hold, has all of them.
 func (s *Store) Rows(ctx context.Context, v Viewer, words string) ([]Row, error) {
-	return s.read(ctx, v, words, "")
+	return s.read(ctx, v, words, nil)
+}
+
+// Some is the prompts among ids whose page v can open.
+func (s *Store) Some(ctx context.Context, v Viewer, ids []string) ([]Row, error) {
+	if len(ids) == 0 {
+		return []Row{}, nil
+	}
+	return s.read(ctx, v, "", ids)
 }
 
 // Row is one prompt as v may see it on its page, nil when there is none.
 func (s *Store) Row(ctx context.Context, v Viewer, id string) (*Row, error) {
-	rows, err := s.read(ctx, v, "", strings.ToLower(id))
+	rows, err := s.read(ctx, v, "", []string{strings.ToLower(id)})
 	if err != nil || id == "" || len(rows) == 0 {
 		return nil, err
 	}
 	return &rows[0], withProjects(ctx, rows[:1])
 }
 
-func (s *Store) read(ctx context.Context, v Viewer, words, id string) ([]Row, error) {
-	rows, err := s.DB.QueryContext(ctx, rowsQuery, strings.ToLower(v.Email), v.UserID, v.Persona, v.Everything, s.Runs, words, id)
+// read reads every prompt v may see, or with ids those among them whose page v
+// can open.
+func (s *Store) read(ctx context.Context, v Viewer, words string, ids []string) ([]Row, error) {
+	rows, err := s.DB.QueryContext(ctx, rowsQuery, strings.ToLower(v.Email), v.UserID, v.Persona, v.Everything, s.Runs, words, pq.Array(ids))
 	if err != nil {
 		return nil, fmt.Errorf("listing prompts: %w", err)
 	}

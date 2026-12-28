@@ -117,7 +117,8 @@ async function answer(asked: Request, items: AssetListRow[], more: object = {}) 
   const res = mockList(request, items, assetList, { removed_filters: removed, ...more });
   if (!res.ok) return res;
   const body = (await res.json()) as { filters: Record<string, { value: string }[]>; total: number; size_bytes?: number };
-  body.filters.project = body.filters.project!.filter((v) => !v.value.startsWith("only:") || new URL(request.url).searchParams.getAll("f.project").includes(v.value));
+  if (!body.filters.project) return HttpResponse.json({ ...body, size_bytes: 0 });
+  body.filters.project = body.filters.project.filter((v) => !v.value.startsWith("only:") || new URL(request.url).searchParams.getAll("f.project").includes(v.value));
   body.size_bytes = body.total * 41_000;
   return HttpResponse.json(body);
 }

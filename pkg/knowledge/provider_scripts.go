@@ -128,6 +128,8 @@ func (p *ScriptsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 			Source:     SourceScripts,
 			Ref:        sc.ID,
 			Score:      scored[i].Score,
+			Match:      matchedBy(scored[i].MeaningOnly),
+			Names:      []string{sc.DisplayName, sc.Name},
 			Status:     sc.Status,
 			CapturedBy: sc.OwnerEmail,
 			Reference:  knowledgepage.ScriptRef(sc.ID),

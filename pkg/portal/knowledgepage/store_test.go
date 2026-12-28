@@ -36,10 +36,10 @@ func TestNewPostgresStoreSearcher(t *testing.T) {
 		"id", "slug", "title", "summary", "body", "tags",
 		"created_by", "created_email", "updated_by", "current_version", "builtin", "vendor_catalog", "vendor",
 		"created_at", "updated_at", "deleted_at", "project_id", "parent_page_id",
-	}, "cos")
+	}, "cos", "worded")
 	mock.ExpectQuery("ORDER BY embedding").
 		WillReturnRows(sqlmock.NewRows(cols).
-			AddRow("kp1", "s", "T", "", "b", []byte(`[]`), "", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.88))
+			AddRow("kp1", "s", "T", "", "b", []byte(`[]`), "", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.88, false))
 
 	out, err := ss.SemanticSearch(context.Background(), []float32{0.1, 0.2}, 5)
 	require.NoError(t, err)

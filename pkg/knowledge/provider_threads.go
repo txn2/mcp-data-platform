@@ -64,10 +64,13 @@ func (p *ThreadsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 // status and author as provenance.
 func threadHit(t threads.Thread, score float64) Hit {
 	return Hit{
-		Text:       threadHitText(t),
-		Source:     SourceFeedback,
-		Ref:        t.ID,
-		Score:      score,
+		Text:   threadHitText(t),
+		Source: SourceFeedback,
+		Ref:    t.ID,
+		Score:  score,
+		// The store matches the words in the title or in what was said.
+		Match:      MatchText,
+		Names:      []string{t.Title},
 		Status:     t.Status,
 		CapturedBy: t.AuthorEmail,
 	}

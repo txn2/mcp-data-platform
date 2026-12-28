@@ -135,13 +135,15 @@ func TestListRows(t *testing.T) {
 func TestListFiltersAndOrders(t *testing.T) {
 	w := newWorld(t)
 	for query, want := range map[string][]string{
-		"q=invoices":                  {"billing"},
-		"q=ann":                       {"alpha"},
-		"f.project=prj_1":             {"billing"},
-		"f.project=none":              {"alpha", "cargo"},
-		"f.owner=zoe@example.com":     {"alpha"},
-		"f.status=failed_migration":   {"billing"},
-		"f.attention=yes":             {"billing"},
+		"q=invoices":                {"billing"},
+		"q=ann":                     {"alpha"},
+		"f.project=prj_1":           {"billing"},
+		"f.project=none":            {"alpha", "cargo"},
+		"f.owner=zoe@example.com":   {"alpha"},
+		"f.status=failed_migration": {"billing"},
+		"f.attention=yes":           {"billing"},
+		"f.status=problems&f.status=blocked&f.status=failed_migration&f.status=migrations&f.status=unreleased": {"billing"},
+		"f.owner=zoe@example.com&sort=-updated&per_page=5":                                                     {"alpha"},
 		"f.attention=no":              {"alpha", "cargo"},
 		"f.schema=yes":                {},
 		"f.attr.team.region=North":    {"billing"},

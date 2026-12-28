@@ -261,7 +261,7 @@ Every list, count and search is limited in its query to the projects the reader 
 | `GET /api/v1/portal/projects/{id}/timeline/runs` | One automation's runs between `from` and `to` (`automation`), at most 500 |
 | `GET /api/v1/portal/projects/{id}/timeline/filters` | The kinds, actions and people of the entries the caller sees |
 | `GET /api/v1/portal/projects/{id}/timeline/table`, `.../lines`, `.../offered` | What the Timeline tab shows: how many changes of each kind there were in each piece of time, the entries as sentences, and what the filters offer |
-| `GET /api/v1/portal/projects/list`, `.../projects/{id}/work/list`, `/api/v1/portal/work/list` | The projects, a project's work items and those of every project, a page at a time with search, filters and counts |
+| `GET /api/v1/portal/projects/list`, `.../projects/{id}/work/list`, `/api/v1/portal/work/list` | The projects, a project's work items and those of every project, a page at a time with search, filters and counts. `sort=-opened` on the list of projects puts the ones the caller opened last first and the ones they never opened after them |
 | `POST /api/v1/portal/projects/{id}/items/take-out` | Takes an item out of the project; its `undo` puts it back for 10 minutes |
 | `POST /api/v1/portal/projects/{id}/work/bulk` | Changes the state, person, epic or day of several epics and work items |
 | `GET`, `POST /api/v1/portal/projects/{id}/pages...` | The project's pages with their order and versions: list, add, save, move, delete |

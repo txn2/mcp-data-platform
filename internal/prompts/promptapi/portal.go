@@ -31,6 +31,7 @@ type Name struct {
 // @Tags         Prompts
 // @Produce      json
 // @Param        show          query  string  false  "mine for their own and shared ones, library for the library; without it both"
+// @Param        usable        query  bool    false  "true leaves out prompts that are off, replaced, outdated or waiting for approval, and those an administrator only administers"
 // @Param        q             query  string  false  "Words of the name, description, tags or text"
 // @Param        f.collection  query  []string  false  "Collection id, empty for none"
 // @Param        f.status      query  []string  false  "draft, approved, deprecated, superseded, waiting"
@@ -41,7 +42,7 @@ type Name struct {
 // @Param        f.tag         query  []string  false  "Tag, empty for none"
 // @Param        f.category    query  []string  false  "Category, empty for none"
 // @Param        attr          query  []string  false  "Filter by an attribute"
-// @Param        sort          query  string  false  "name, status, runs, last_run, owner, for, collection, changed, tags; with - in front the other way round"
+// @Param        sort          query  string  false  "name, status, runs, last_run, owner, for, collection, changed, tags; with - in front the other way round. Where runs are not recorded, runs is the order of changed"
 // @Param        group         query  string  false  "collection keeps the prompts of one collection together"
 // @Param        page          query  int  false  "Page, from 1"
 // @Param        per_page      query  int  false  "Prompts on a page"

@@ -408,6 +408,8 @@ func TestFuseBlendsOnOneCurve(t *testing.T) {
 	assert.Equal(t, "neighbor", got[2].Record.ID)
 	assert.InDelta(t, semanticWeight*0.5+(1-semanticWeight), got[1].Score, 0.001)
 	assert.InDelta(t, semanticWeight*0.975, got[2].Score, 0.001)
+	assert.False(t, got[0].MeaningOnly || got[1].MeaningOnly)
+	assert.True(t, got[2].MeaningOnly, "a neighbor holds none of the words (#3589)")
 	assert.Len(t, fuse(vector, lexical, 1), 1, "the limit bounds the fused set")
 }
 

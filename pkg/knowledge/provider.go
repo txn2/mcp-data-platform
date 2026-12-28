@@ -181,7 +181,11 @@ func (c Caller) Anonymous() bool {
 // the caller can access, and a name in Sources never opts a caller into a
 // provider their scope would otherwise exclude.
 type Query struct {
-	Intent     string
+	Intent string
+	// Asked is the intent as the caller wrote it, for a query whose Intent has
+	// more text folded into it: the names of things are compared with it. Empty
+	// means Intent.
+	Asked      string
 	Embedding  []float32
 	EntityURNs []string
 	Status     string
@@ -216,10 +220,17 @@ type Query struct {
 // flag remain deferred until a provider populates them (the wiki carries season
 // windows); adding them now would be unexercised fields.
 type Hit struct {
-	Text       string   `json:"text"`
-	Source     string   `json:"source"`
-	Ref        string   `json:"ref"`
-	Score      float64  `json:"score"`
+	Text   string  `json:"text"`
+	Source string  `json:"source"`
+	Ref    string  `json:"ref"`
+	Score  float64 `json:"score"`
+	// Match says how the hit matched the query's words: name, name_part, text
+	// or meaning (MatchName and the others). Omitted when no words were
+	// compared, as for a hit linked to an entity the query names.
+	Match string `json:"match,omitempty"`
+	// Rank is the hit's place among those of every source, 1 the best. The
+	// Router sets it.
+	Rank       int      `json:"rank,omitempty"`
 	Status     string   `json:"status,omitempty"`
 	EntityURNs []string `json:"entity_urns,omitempty"`
 	Dimension  string   `json:"dimension,omitempty"`
@@ -265,6 +276,12 @@ type Hit struct {
 	// Matched is how an item matched by its attributes: each one's label and
 	// value, and the project it was found through (#3156).
 	Matched []string `json:"matched,omitempty"`
+
+	// Names are what a person calls the record, compared with the query to rank
+	// it. A record nobody named, such as a memory or a recorded call, has none.
+	Names []string `json:"-"`
+	// linked marks a hit found by an entity the query names.
+	linked bool
 }
 
 // HitTable is one registration over a file, projected for the caller who wants
@@ -370,5 +387,13 @@ func mergeArms(
 	if len(entityHits) == 0 && len(textHits) == 0 {
 		return nil, nil
 	}
-	return append(entityHits, textHits...), nil
+	return append(linkedHits(entityHits), textHits...), nil
+}
+
+// linkedHits marks hits as found by an entity the query names.
+func linkedHits(hits []Hit) []Hit {
+	for i := range hits {
+		hits[i].linked = true
+	}
+	return hits
 }

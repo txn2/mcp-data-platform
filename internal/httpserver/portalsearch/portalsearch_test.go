@@ -24,7 +24,7 @@ func (s stubProvider) Search(context.Context, knowledge.Query) ([]knowledge.Hit,
 func TestPortalSearchAdapter_MapsRequestAndResponse(t *testing.T) {
 	router := knowledge.NewRouter(nil, nil,
 		stubProvider{name: "catalog", hits: []knowledge.Hit{
-			{Text: "daily_sales", Source: "catalog", Ref: "mcp:dataset:(trino,acme,sales.daily_sales)", Score: 0.9, EntityURNs: []string{"mcp:dataset:(trino,acme,sales.daily_sales)"}, Dimension: "knowledge"},
+			{Text: "daily_sales", Source: "catalog", Ref: "mcp:dataset:(trino,acme,sales.daily_sales)", Score: 0.9, Names: []string{"daily_sales"}, EntityURNs: []string{"mcp:dataset:(trino,acme,sales.daily_sales)"}, Dimension: "knowledge"},
 		}},
 		stubProvider{name: "memory", hits: []knowledge.Hit{
 			{Text: "prefers UTC", Source: "memory", Ref: "mem1", Score: 0.5, Status: "active"},
@@ -62,6 +62,9 @@ func TestPortalSearchAdapter_MapsRequestAndResponse(t *testing.T) {
 		if h.Text != "daily_sales" || h.Ref != "mcp:dataset:(trino,acme,sales.daily_sales)" || h.Score <= 0 ||
 			h.Dimension != "knowledge" || len(h.EntityURNs) != 1 {
 			t.Errorf("hit not mapped faithfully: %+v", h)
+		}
+		if h.Match != knowledge.MatchNamePart && h.Match != knowledge.MatchName || h.Rank != 1 {
+			t.Errorf("match %q and rank %d, want the table named for the word first", h.Match, h.Rank)
 		}
 	}
 	if !found {

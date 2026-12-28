@@ -124,6 +124,8 @@ func (p *AssetsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 			Source:    SourceAssets,
 			Ref:       scored[i].Asset.ID,
 			Score:     scored[i].Score,
+			Match:     matchedBy(scored[i].MeaningOnly),
+			Names:     []string{scored[i].Asset.Name},
 			Reference: knowledgepage.AssetRef(scored[i].Asset.ID),
 		})
 	}

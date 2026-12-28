@@ -70,7 +70,7 @@ describe("the frame of a project", () => {
     showProjects(WEB);
     expect(await screen.findByRole("heading", { level: 1, name: "Northwind website" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /^You are a viewer/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add(?! to favorites)/ })).toBeNull();
   });
 });
 

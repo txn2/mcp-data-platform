@@ -1,5 +1,7 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { toast } from "@/lib/toast";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
 
 // A person's library (#2504, #2509): what they opened, what they starred, and
@@ -7,9 +9,13 @@ import { apiFetch, apiFetchRaw, ApiError } from "../client";
 // from. Every list is read by the server under the reach rule, so an item the
 // caller can no longer open is simply absent.
 
-/** What a library entry is: saved views (#2505) are starred and opened too. */
-export type LibraryKind = "asset" | "collection" | "view";
+/** What can be put in the Trash of Assets: saved views (#2505) too. */
+export type TrashKind = "asset" | "collection" | "view";
 
+/** What a person opens and stars (#3654). A file is opened and never starred. */
+export type LibraryKind = TrashKind | "project" | "page" | "file" | "prompt" | "automation" | "application" | "site";
+
+/** An application and a site are known by their name, everything else by its id. */
 export interface LibraryItem {
   kind: LibraryKind;
   id: string;
@@ -22,10 +28,33 @@ export interface LibraryItem {
   updated_at?: string;
   /** How many a collection holds. */
   assets?: number;
+  /** A project's open work, and who leads it. */
+  open_items?: number;
+  late_items?: number;
+  lead_email?: string;
+  lead_persona?: string;
+  /** Who last changed a knowledge page. */
+  changed_by?: string;
+  /** Where a file is, and its size. */
+  library?: string;
+  library_name?: string;
+  path?: string;
+  size_bytes?: number;
+  /** Who has a prompt, and how often it was run. */
+  available_to?: "everyone" | "personas" | "shared" | "owner";
+  personas?: string[];
+  runs?: number;
+  /** How the last run of an automation ended. */
+  last_run?: "succeeded" | "failed";
+  /** What release the last environment of an application is on. */
+  environment?: string;
+  release?: number;
+  /** Where visitors reach a site. */
+  address?: string;
 }
 
 export interface TrashItem {
-  kind: LibraryKind;
+  kind: TrashKind;
   id: string;
   name: string;
   content_type?: string;
@@ -89,22 +118,32 @@ async function send(path: string, method: string, body?: unknown): Promise<void>
 const recentsKey = ["library", "recents"] as const;
 const favoritesKey = ["library", "favorites"] as const;
 
-/** The items the caller opened, newest first. */
-export function useRecents(limit = 20, enabled = true) {
-  return useQuery({
-    queryKey: [...recentsKey, limit],
-    queryFn: () => apiFetch<{ items: LibraryItem[] }>(`/recents?limit=${limit}`).then((r) => r.items),
-    enabled,
-  });
+interface Asked {
+  /** At most this many. */
+  limit?: number;
+  /** Only these kinds; all of them when it is left out. */
+  kinds?: LibraryKind[];
+  enabled?: boolean;
 }
 
-/** The items the caller starred, newest first. */
-export function useFavorites(limit = 50, enabled = true) {
-  return useQuery({
-    queryKey: [...favoritesKey, limit],
-    queryFn: () => apiFetch<{ items: LibraryItem[] }>(`/favorites?limit=${limit}`).then((r) => r.items),
-    enabled,
-  });
+/** The last starred first, or by name. */
+export type StarOrder = "added" | "name";
+
+const queryOf = ({ limit, kinds = [], sort }: Pick<Asked, "kinds"> & { limit: number; sort?: StarOrder }) =>
+  new URLSearchParams([["limit", String(limit)], ...kinds.map((k) => ["kind", k]), ...(sort ? [["sort", sort]] : [])]).toString();
+
+const readList = (list: "recents" | "favorites", query: string) => apiFetch<{ items: LibraryItem[] }>(`/${list}?${query}`).then((r) => r.items);
+
+/** The items the caller opened, the last opened first. */
+export function useRecents({ limit = 20, kinds, enabled = true }: Asked = {}) {
+  const query = queryOf({ limit, kinds });
+  return useQuery({ queryKey: [...recentsKey, query], queryFn: () => readList("recents", query), enabled });
+}
+
+/** The items the caller starred, the last starred first or by name. */
+export function useFavorites({ limit = 50, kinds, sort, enabled = true }: Asked & { sort?: StarOrder } = {}) {
+  const query = queryOf({ limit, kinds, sort });
+  return useQuery({ queryKey: [...favoritesKey, query], queryFn: () => readList("favorites", query), enabled });
 }
 
 /** The assets the caller has marked as a draft, the last changed first. */
@@ -116,11 +155,19 @@ export function useMyDrafts(enabled: boolean) {
   });
 }
 
-/** Whether an item is among the caller's favorites, read from the list;
- *  enabled false reads nothing, for a caller that already knows. */
+/** Every item of a kind the caller starred, by id: the list of favorites ends at its limit. */
+function useStarred(kind: LibraryKind, enabled: boolean) {
+  return useQuery({
+    queryKey: [...favoritesKey, "ids", kind],
+    queryFn: () => apiFetch<{ ids: string[] }>(`/favorites/ids?kind=${kind}`).then((r) => r.ids),
+    enabled,
+  });
+}
+
+/** Whether an item is among the caller's favorites; enabled false reads
+ *  nothing, for a caller that already knows. */
 export function useIsFavorite(kind: LibraryKind, id: string, enabled = true): boolean {
-  const { data } = useFavorites(50, enabled);
-  return !!data?.some((f) => f.kind === kind && f.id === id);
+  return !!useStarred(kind, enabled).data?.includes(id);
 }
 
 /** Stars or un-stars an item. */
@@ -131,12 +178,28 @@ export function useSetFavorite() {
       send(`/favorites/${kind}/${encodeURIComponent(id)}`, on ? "PUT" : "DELETE"),
     onSuccess: (_, { kind }) => {
       void qc.invalidateQueries({ queryKey: favoritesKey });
-      // A listing filtered to starred assets, and the star each row carries,
-      // read the favorites too (#3073).
+      // The list of assets says of each row whether it is starred, and can be
+      // narrowed to those that are (#3073).
       if (kind === "asset") {
-        for (const key of [["assets", "infinite"], ["search-assets"], ["asset-facets"]]) void qc.invalidateQueries({ queryKey: key });
+        for (const key of [["assets"], ["search-assets"], ["asset-facets"]]) void qc.invalidateQueries({ queryKey: key });
       }
     },
+  });
+}
+
+/**
+ * The stars of a list whose rows do not say whether they are starred: what a
+ * row of the list takes for one item. Nothing while `enabled` is false, as in
+ * an administrator's list of everybody's items.
+ */
+export function useStars(kind: LibraryKind, enabled = true) {
+  const { data } = useStarred(kind, enabled);
+  const { mutate } = useSetFavorite();
+  if (!enabled || !data) return () => ({});
+  const starred = new Set(data);
+  return (id: string) => ({
+    starred: starred.has(id),
+    onStar: () => mutate({ kind, id, on: !starred.has(id) }, { onError: (e) => toast({ text: `Your favorites could not be updated. ${e.message}` }) }),
   });
 }
 
@@ -149,15 +212,22 @@ export function recordOpen(kind: LibraryKind, id: string): Promise<void> {
 /** Reports the open of an item once it has loaded (id set), and again when
  *  the page moves to another item. */
 export function useRecordOpen(kind: LibraryKind, id: string | undefined) {
+  const again = useAgainRecents();
   useEffect(() => {
-    if (id) void recordOpen(kind, id);
-  }, [kind, id]);
+    if (id) void recordOpen(kind, id).then(again);
+  }, [kind, id, again]);
+}
+
+/** Reads the lists of what was opened again: Home has the item first when the reader goes back to it. */
+export function useAgainRecents() {
+  const qc = useQueryClient();
+  return useCallback(() => qc.invalidateQueries({ queryKey: recentsKey }), [qc]);
 }
 
 export function useRestore() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ kind, id }: { kind: LibraryKind; id: string }) =>
+    mutationFn: ({ kind, id }: { kind: TrashKind; id: string }) =>
       apiFetch<{ status: string }>(`/trash/${kind}/${encodeURIComponent(id)}/restore`, { method: "POST" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["library"] }),
   });

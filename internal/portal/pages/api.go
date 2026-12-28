@@ -126,6 +126,7 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 // @Param        f.updated        query  []string  false  "1h, 24h, 7d, 30d or days such as 2026-12-01..2026-12-05"  collectionFormat(multi)
 // @Param        attr             query  []string  false  "Attribute filters, at most 10"  collectionFormat(multi)
 // @Param        sort             query  string    false  "title, updated, created, open_feedback, from or changed_by; a leading minus turns it around"
+// @Param        only             query  string    false  "rows: without the numbers beside the filters; total is as far as this page, and capped is set when more follow"
 // @Param        page             query  int       false  "Page, from 1"
 // @Param        per_page         query  int       false  "Pages of knowledge a page, at most 200 (default 50)"
 // @Param        tz               query  string    false  "The time zone days are in"
@@ -159,8 +160,12 @@ func read(r *http.Request, who Reader) (Asked, error) {
 	if err != nil {
 		return Asked{}, wrapped(err)
 	}
+	rows, err := listquery.ReadOnly(r)
+	if err != nil {
+		return Asked{}, wrapped(err)
+	}
 	cond, err := linkfilter.Attributed(r.Context(), r, project.KindKnowledgePage, columnID)
-	return Asked{Request: req, Attributes: cond, Writer: who.Writer}, wrapped(err)
+	return Asked{Request: req, Attributes: cond, Writer: who.Writer, OnlyRows: rows}, wrapped(err)
 }
 
 // place handles GET /api/v1/portal/knowledge-pages/{id}/place.

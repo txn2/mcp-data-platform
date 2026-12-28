@@ -4,6 +4,8 @@ import { EyeOff, History, Link, Pencil, Trash2, Waypoints } from "lucide-react";
 import { useOnePage, usePageFacts, type PageFacts } from "@/api/portal/hooks/pages";
 import type { KnowledgePage } from "@/api/portal/types";
 import { FeedbackButton } from "@/components/feedback/FeedbackButton";
+import { RecordOpen } from "@/components/library/RecordOpen";
+import { StarOf } from "@/components/library/StarOf";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
@@ -61,10 +63,12 @@ function Shown({ page, facts, up, onNavigate }: ShownProps) {
   const close = () => setAsked(null);
   return (
     <>
+      <RecordOpen kind="page" id={page.id} />
       <ThingPage
         up={up}
         word="page"
         name={page.title}
+        marks={<StarOf kind="page" id={page.id} />}
         onAgain={() => undefined}
         gone={{ text: "", go: "" }}
         split={["Text", "Details"]}

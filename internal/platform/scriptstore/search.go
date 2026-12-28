@@ -211,7 +211,7 @@ func collectHybridScored(rows *sql.Rows) ([]script.ScoredScript, error) {
 		}
 		score := fuseHybridScore(vecScore, lexMatch)
 		if prev, ok := byID[sc.ID]; !ok || score > prev.Score {
-			byID[sc.ID] = script.ScoredScript{Script: *sc, Score: score}
+			byID[sc.ID] = script.ScoredScript{Script: *sc, Score: score, MeaningOnly: !lexMatch}
 		}
 	}
 	if err := rows.Err(); err != nil {

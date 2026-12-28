@@ -52,8 +52,9 @@ func InstallTrees(s Trees) {
 type Projects struct {
 	kind, column string
 	// own is the column of the project an item was written in, "" for a kind
-	// that is only linked.
-	own   string
+	// that is only linked, and ownItems the statement of the items of some.
+	own, ownItems string
+
 	trees [][]project.Ref
 	all   []string
 }
@@ -75,9 +76,11 @@ func ProjectsOf(ctx context.Context, kind, column string) (*Projects, error) {
 }
 
 // WithOwn counts an item to the project named in column as well, the one it
-// was written in: a project's knowledge page is not linked to it (#3334).
-func (p *Projects) WithOwn(column string) *Projects {
-	p.own = column
+// was written in: a project's knowledge page is not linked to it (#3334), nor
+// is a file of its library (#3670). items reads the ids of those items, in
+// brackets, for the projects in its one parameter.
+func (p *Projects) WithOwn(column, items string) *Projects {
+	p.own, p.ownItems = column, items
 	return p
 }
 
@@ -133,18 +136,15 @@ func (p *Projects) match(values []string) (sq.Sqlizer, error) {
 	return append(or, p.inOne(in)), nil
 }
 
-// inOne is the condition that an item is in one of these projects.
+// inOne is the condition that an item is in one of these projects. It is by the
+// ids the projects hold, so that a project with a few items is answered from
+// those and not by going through every item there is.
 func (p *Projects) inOne(in []string) sq.Sqlizer {
-	return sq.Expr("EXISTS (SELECT 1 FROM (?) pl WHERE pl.project_id = ANY(?::text[]))", p.held(), pq.Array(in))
-}
-
-// held is the projects one item is in.
-func (p *Projects) held() sq.Sqlizer {
-	links := "SELECT l.project_id FROM project_links l WHERE l.kind = ? AND l.item_id = " + p.column
-	if p.own != "" {
-		links += " UNION SELECT " + p.own
+	held, args := " IN (SELECT l.item_id FROM project_links l WHERE l.kind = ? AND l.project_id = ANY(?::text[])", []any{p.kind, pq.Array(in)}
+	if p.ownItems != "" {
+		held, args = held+" UNION ALL "+p.ownItems, append(args, pq.Array(in))
 	}
-	return sq.Expr(links, p.kind)
+	return sq.Expr(p.column+held+")", args...)
 }
 
 const errCounting = "counting the projects of a list: %w"

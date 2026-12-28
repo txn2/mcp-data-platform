@@ -64,6 +64,7 @@ func (p *ToolsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 	if limit <= 0 {
 		limit = defaultToolHits
 	}
+	asked := matcherFor(&q, rankingHybrid)
 	matches := p.ranker.RankTools(ctx, q.Intent, q.Caller.Roles, limit)
 	hits := make([]Hit, 0, len(matches))
 	for _, m := range matches {
@@ -72,6 +73,10 @@ func (p *ToolsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 			Source: SourceTools,
 			Ref:    m.Name,
 			Score:  m.Score,
+			// The example in the text repeats the intent, so the words are
+			// looked for in what the tool says of itself.
+			Match: matchedBy(asked.textStep(&Hit{Text: m.Name + " " + m.Description}) == stepMeaning),
+			Names: []string{m.Name},
 		})
 	}
 	return hits, nil

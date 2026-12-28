@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AppWindow, FileUp, Plus } from "lucide-react";
 
+import { useStars } from "@/api/portal/hooks/library";
 import { useApplicationList, type AppRow } from "@/api/applications/list";
 import { useListViews } from "@/api/portal/hooks/listViews";
 import { AddToProjectDialog } from "@/components/projects/AddToProjectDialog";
@@ -86,7 +87,7 @@ export function ApplicationsPage({ currentPath, onNavigate }: { currentPath: str
   const [adding, setAdding] = useState<AppRow | null>(null);
   const [making, setMaking] = useState<"new" | "import" | null>(null);
   const rows = useShown(list.rows, grouping[0]);
-  const doing = { go: onNavigate, nameOf: list.nameOf, onAgain: list.onAgain, addToProject: setAdding };
+  const doing = { go: onNavigate, nameOf: list.nameOf, onAgain: list.onAgain, addToProject: setAdding, stars: useStars("application") };
 
   return (
     <>

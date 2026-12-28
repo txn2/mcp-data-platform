@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
-import { bestFirst, hiddenCount, hitHref, hitWords } from "./hits";
+import { bestCount, bestFirst, hiddenCount, hitHref, hitWords } from "./hits";
 import { forgetSearches, rememberSearch, useSearched } from "./lately";
 
 const hit = (over: Partial<SearchHit>): SearchHit => ({ source: "assets", ref: "a1", text: "Q3 revenue", score: 0.5, ...over }) as SearchHit;
@@ -53,13 +53,26 @@ describe("a result", () => {
     expect(hitHref(tool, true)).toMatch(/^\/admin\//);
   });
 
-  it("is ordered with every other kind by how well it matches", () => {
+  it("stands where the server put it among those of every kind (#3589)", () => {
     const found = {
-      groups: [{ source: "assets", hits: [hit({ ref: "low", score: 0.2 })] }, { source: "prompts", hits: [hit({ ref: "high", score: 0.9 })] }],
+      groups: [{ source: "assets", hits: [hit({ ref: "first", score: 0.2, rank: 1 }), hit({ ref: "third", score: 1, rank: 3 })] }, { source: "prompts", hits: [hit({ ref: "second", score: 0.9, rank: 2 })] }],
       coverage: [{ source: "assets", withheld: 2 }, { source: "prompts" }],
     } as unknown as SearchResponse;
-    expect(bestFirst(found).map((h) => h.ref)).toEqual(["high", "low"]);
+    expect(bestFirst(found).map((h) => h.ref)).toEqual(["first", "second", "third"]);
     expect(hiddenCount(found)).toBe(2);
     expect(bestFirst(undefined)).toEqual([]);
+  });
+
+  it("without a rank, from a server before this one, stays where it arrived", () => {
+    const found = { groups: [{ source: "assets", hits: [hit({ ref: "a", score: 0.2 }), hit({ ref: "b", score: 0.1 })] }, { source: "prompts", hits: [hit({ ref: "c", score: 0.9 })] }], coverage: [] } as unknown as SearchResponse;
+    expect(bestFirst(found).map((h) => h.ref)).toEqual(["a", "b", "c"]);
+  });
+
+  it("is a best match when it is a memory, a call or a session only if nothing better matches", () => {
+    const of = (...sources: string[]) => bestCount(sources.map((source) => hit({ source })));
+    expect(of("assets", "scripts", "prompts", "calls")).toBe(3);
+    expect(of("assets", "calls", "calls")).toBe(1);
+    expect(of("knowledge_pages", "assets", "memory", "assets")).toBe(2);
+    expect(of("sessions", "calls", "assets")).toBe(3);
   });
 });

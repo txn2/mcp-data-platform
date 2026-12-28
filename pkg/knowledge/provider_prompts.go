@@ -72,6 +72,8 @@ func (p *PromptsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 			Source:    SourcePrompts,
 			Ref:       scored[i].Prompt.Name,
 			Score:     scored[i].Score,
+			Match:     matchedBy(scored[i].MeaningOnly),
+			Names:     []string{scored[i].Prompt.DisplayName, scored[i].Prompt.Name},
 			Reference: knowledgepage.PromptRef(scored[i].Prompt.ID),
 		})
 	}

@@ -14,10 +14,12 @@ export const REFS_MAX = 100;
 
 /** What wrote the pages that nobody here wrote. */
 export const PORTAL = "The portal";
+/** How the server names the portal, on a page that it changed itself. */
+const ITSELF = "platform";
 
 /** Who changed a page: a person by name, the vendor whose page it is, or the portal. */
 export const authorOf = ({ updated_by: by, vendor }: { updated_by?: string; vendor?: string }, name?: string): string =>
-  by?.startsWith("catalog:") ? (vendor ?? "The vendor") : name || by || PORTAL;
+  by?.startsWith("catalog:") ? (vendor ?? "The vendor") : name || (by === ITSELF ? "" : by) || PORTAL;
 
 const FROM: Record<string, string> = { here: "Your organization", project: "A project", builtin: "Built-in" };
 

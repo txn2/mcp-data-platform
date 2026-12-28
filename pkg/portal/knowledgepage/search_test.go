@@ -21,12 +21,12 @@ func TestSearch_Lexical(t *testing.T) {
 		"id", "slug", "title", "summary", "body", "tags",
 		"created_by", "created_email", "updated_by", "current_version", "builtin", "vendor_catalog", "vendor",
 		"created_at", "updated_at", "deleted_at", "project_id", "parent_page_id",
-	}, "lex_rank")
+	}, "lex_rank", "worded")
 	mock.ExpectQuery("FROM portal_knowledge_pages").
 		WithArgs("revenue").
 		WillReturnRows(sqlmock.NewRows(cols).
 			AddRow("kp1", "", "Revenue model", "", "how revenue works", []byte(`[]`),
-				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.42))
+				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.42, true))
 
 	out, err := store.Search(context.Background(), SearchQuery{QueryText: "revenue", Limit: 10})
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestSearch_Hybrid(t *testing.T) {
 		"id", "slug", "title", "summary", "body", "tags",
 		"created_by", "created_email", "updated_by", "current_version", "builtin", "vendor_catalog", "vendor",
 		"created_at", "updated_at", "deleted_at", "project_id", "parent_page_id",
-	}, "score")
+	}, "score", "worded")
 	// The nearest chunks are read from the chunk table, so a match in the tail of
 	// a large page counts (#1242), and the query's words from the pages' own
 	// full-text columns (#3188). The statement's score is the answer's.
@@ -54,15 +54,19 @@ func TestSearch_Hybrid(t *testing.T) {
 		WithArgs(sqlmock.AnyArg(), "revenue").
 		WillReturnRows(sqlmock.NewRows(cols).
 			AddRow("kp1", "", "Revenue model", "", "body", []byte(`[]`),
-				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.93))
+				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.93, true).
+			AddRow("kp2", "", "Income", "", "body", []byte(`[]`),
+				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.55, false))
 
 	out, err := store.Search(context.Background(), SearchQuery{
 		QueryText: "revenue", Embedding: []float32{0.1, 0.2, 0.3}, Limit: 10,
 	})
 	require.NoError(t, err)
-	require.Len(t, out, 1)
+	require.Len(t, out, 2)
 	assert.Equal(t, "kp1", out[0].Page.ID)
 	assert.InDelta(t, 0.93, out[0].Score, 1e-9)
+	assert.False(t, out[0].MeaningOnly, "its text holds the word")
+	assert.True(t, out[1].MeaningOnly, "it was found by its meaning alone")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -76,13 +80,13 @@ func TestSemanticSearch(t *testing.T) {
 		"id", "slug", "title", "summary", "body", "tags",
 		"created_by", "created_email", "updated_by", "current_version", "builtin", "vendor_catalog", "vendor",
 		"created_at", "updated_at", "deleted_at", "project_id", "parent_page_id",
-	}, "cos")
+	}, "cos", "worded")
 	// Pure cosine arm: no FTS, no UNION; the raw cosine of the page's best
 	// chunk is the score.
 	mock.ExpectQuery("portal_knowledge_page_embedding_chunks").
 		WillReturnRows(sqlmock.NewRows(cols).
 			AddRow("kp1", "return-policy", "Return Policy", "", "body", []byte(`[]`),
-				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.91))
+				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.91, false))
 
 	out, err := store.SemanticSearch(context.Background(), []float32{0.1, 0.2, 0.3}, 5)
 	require.NoError(t, err)

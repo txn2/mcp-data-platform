@@ -54,6 +54,8 @@ const tableRowsSQL = `/* mcp-data-platform */ SELECT s.schemaname AS schema, s.r
  s.n_live_tup::int8 AS live_tuples, s.n_dead_tup::int8 AS dead_tuples,
  s.seq_scan::int8 AS seq_scans, COALESCE(s.idx_scan, 0)::int8 AS index_scans,
  s.last_vacuum, s.last_autovacuum, s.last_analyze, s.last_autoanalyze,
+ (s.n_tup_upd + s.n_tup_del)::int8 AS replaced, (s.vacuum_count + s.autovacuum_count)::int8 AS vacuums,
+ (SELECT setting::int8 FROM pg_settings WHERE name = 'autovacuum_naptime') AS naptime,
  CASE WHEN c.relkind IN ('r', 'm', 't') THEN age(c.relfrozenxid)::int8 ELSE 0 END AS xid_age
 FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid
 ORDER BY 3 DESC NULLS LAST, s.schemaname, s.relname`

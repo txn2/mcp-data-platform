@@ -130,7 +130,7 @@ func TestAnItemWrittenInAProject_RealDB(t *testing.T) {
 	})
 	p, err := ProjectsOf(t.Context(), project.KindKnowledgePage, "p.id")
 	require.NoError(t, err)
-	p.WithOwn("p.project_id")
+	p.WithOwn("p.project_id", "(SELECT own.id FROM portal_knowledge_pages own WHERE own.project_id = ANY(?::text[]))")
 	list := listquery.SQL{
 		From: "portal_knowledge_pages p", Reach: sq.Expr("p.id IN ('own', 'added', 'free')"), Tie: "p.id",
 		Filters: map[string]listquery.Filter{ProjectFilter: p.Filter(), "by": {Column: "p.created_by"}},

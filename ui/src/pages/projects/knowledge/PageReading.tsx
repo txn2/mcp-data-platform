@@ -4,6 +4,8 @@ import { ArrowRight, ChevronRight, ExternalLink, Link, Pencil, Plus, Trash2, X }
 import type { OwnPage, PageRow } from "@/api/portal/hooks/projectPages";
 import type { KnowledgePage } from "@/api/portal/types";
 import { FeedbackButton } from "@/components/feedback/FeedbackButton";
+import { RecordOpen } from "@/components/library/RecordOpen";
+import { StarOf } from "@/components/library/StarOf";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -60,11 +62,15 @@ function OnThisPage({ text, body }: { text: string; body: React.RefObject<HTMLDi
   );
 }
 
-function Head({ title, about, children }: { title: string; about: React.ReactNode; children: React.ReactNode }) {
+function Head({ id, title, about, children }: { id: string; title: string; about: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex gap-2 max-md:flex-col md:items-start md:justify-between">
+      <RecordOpen kind="page" id={id} />
       <div className="grid min-w-0 gap-0.5">
-        <h2 tabIndex={-1} data-focus="page" className="text-lg font-semibold wrap-anywhere outline-none">{title}</h2>
+        <div className="flex items-start gap-1">
+          <h2 tabIndex={-1} data-focus="page" className="min-w-0 text-lg font-semibold wrap-anywhere outline-none">{title}</h2>
+          <span className="-my-0.5 shrink-0"><StarOf kind="page" id={id} /></span>
+        </div>
         <p className="flex flex-wrap items-center gap-x-1 text-muted-foreground">{about}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">{children}</div>
@@ -108,6 +114,7 @@ export function OwnReading({ project, page, brief, write, asks, onFollow }: { pr
   return (
     <PageCard>
       <Head
+        id={page.id}
         title={page.title}
         about={<>
           <span><PersonName email={page.updated_by ?? ""} /> changed it <When at={page.updated_at} /></span><span aria-hidden>·</span>
@@ -132,7 +139,7 @@ export function LinkedReading({ row, page, takes, onTakeOut, onFollow, onNavigat
   const path = inApp(row.path) || `/knowledge/pages/${encodeURIComponent(row.id)}`;
   return (
     <PageCard>
-      <Head title={page.title} about={<span><span className="wrap-anywhere">Stored in {keptIn(row)}.</span> <PersonName email={page.updated_by ?? ""} /> changed it <When at={page.updated_at} /> · version {page.current_version}</span>}>
+      <Head id={page.id} title={page.title} about={<span><span className="wrap-anywhere">Stored in {keptIn(row)}.</span> <PersonName email={page.updated_by ?? ""} /> changed it <When at={page.updated_at} /> · version {page.current_version}</span>}>
         <Button type="button" variant="outline" onClick={() => onNavigate(path)}><ExternalLink aria-hidden />Open in Knowledge</Button>
         <ActionMenu
           label="More actions for this page"

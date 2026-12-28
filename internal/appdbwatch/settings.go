@@ -60,8 +60,9 @@ type Settings struct {
 	// ConnectionsPercent is the share of max_connections in use.
 	ConnectionsPercent levelalert.Thresholds `json:"connections_percent"`
 	InvalidIndexes     levelalert.Thresholds `json:"invalid_indexes"`
-	// DeadTuplePercent is the highest dead tuple share of a table holding
-	// 1,000 rows or more.
+	// DeadTuplePercent is the dead tuple share of a table that autovacuum is
+	// behind on (#3642): one of 1,000 rows or more, with 10 MiB or more of dead
+	// rows, that none were removed from for five of autovacuum's rounds.
 	DeadTuplePercent levelalert.Thresholds `json:"dead_tuple_percent"`
 	// DriftObjects is how many objects differ from what the applied
 	// migrations build.

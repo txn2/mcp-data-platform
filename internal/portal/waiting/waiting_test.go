@@ -139,6 +139,31 @@ func TestList_CountsEveryKindBeyondThePage(t *testing.T) {
 	assert.Equal(t, 241, res.Total)
 }
 
+// Several kinds count and name those alone, and a source that was left out is
+// not read (#3655).
+func TestList_SeveralKindsLeaveTheOthersOut(t *testing.T) {
+	s := New()
+	s.Add(
+		From(KindInsight, func(*http.Request, *access.User, int) (Found, error) {
+			t.Error("a kind that was not chosen was read")
+			return Found{}, nil
+		}),
+		failing(KindApproval),
+		fixed(KindMention, Entry{Kind: KindMention, ID: "9", Since: t0}),
+		fixed(KindFeedback, Entry{Kind: KindFeedback, ID: "a", Since: t0.Add(time.Hour)}, Entry{Kind: KindFeedback, ID: "b", Since: t0.Add(-time.Hour)}),
+	)
+	_, res := get(t, s, lee, "?kind=feedback&kind=mention&limit=1")
+	require.Len(t, res.Data, 1)
+	assert.Equal(t, "a", res.Data[0].ID)
+	assert.Equal(t, 3, res.Total)
+	assert.Equal(t, map[string]int{KindFeedback: 2, KindMention: 1}, res.Kinds)
+	assert.Empty(t, res.Unavailable)
+
+	_, res = get(t, s, lee, "?kind=feedback&kind=approval")
+	assert.Equal(t, 2, res.Total)
+	assert.Equal(t, []string{KindApproval}, res.Unavailable, "a chosen kind that failed is named")
+}
+
 // TestServe_RefusesASignedOutCaller answers 401 with no user on the request.
 func TestServe_RefusesASignedOutCaller(t *testing.T) {
 	rec, _ := get(t, New(), nil, "")

@@ -104,8 +104,8 @@ func TestWhoCanBeGivenAccess(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, "Analyst", got[0].DisplayName)
 	assert.Zero(t, got[0].People)
-	assert.True(t, problems(p).Connection("shop"))
-	assert.False(t, problems(p).Connection("gone"), "a handler of a connection that was deleted cannot start")
+	assert.True(t, problemReader(p).Connection("shop"))
+	assert.False(t, problemReader(p).Connection("gone"), "a handler of a connection that was deleted cannot start")
 }
 
 // A run that cannot be started says so in the words of its reason.

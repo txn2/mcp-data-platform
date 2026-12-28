@@ -19,6 +19,9 @@ type ScoredFolder struct {
 	// how many files it holds and of what kinds, their dates and a few names.
 	Summary string
 	Score   float64
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // folderFTS is the full-text vector a folder entry is matched on: the stored
@@ -54,10 +57,12 @@ func (s *postgresStore) SearchFolders(ctx context.Context, q SearchQuery) ([]Sco
 			&vecScore, &lexMatch); err != nil {
 			return nil, fmt.Errorf("scanning resource folder row: %w", err)
 		}
-		f.Score = fuseHybridScore(vecScore, lexMatch)
+		f.Score, f.MeaningOnly = fuseHybridScore(vecScore, lexMatch), !lexMatch
 		key := FolderKey(f.Library, f.Path)
 		if i, dup := seen[key]; dup {
-			out[i].Score = max(out[i].Score, f.Score)
+			if f.Score > out[i].Score {
+				out[i] = f
+			}
 			continue
 		}
 		seen[key] = len(out)

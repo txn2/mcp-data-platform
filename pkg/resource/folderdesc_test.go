@@ -166,6 +166,7 @@ func TestSearchFoldersFailsClosedAndRanks(t *testing.T) {
 	require.Len(t, ranked, 2, "a folder in both arms is one hit")
 	assert.Equal(t, "high", ranked[0].Path)
 	assert.Greater(t, ranked[1].Score, fuseHybridScore(0.1, false), "it keeps the score its lexical match gives it")
+	assert.False(t, ranked[1].MeaningOnly, "and that its words were found (#3589)")
 
 	mock.ExpectQuery("FROM resource_folders").WillReturnError(errors.New("db down"))
 	_, err = searcher.SearchFolders(context.Background(), SearchQuery{QueryText: "x", Scopes: global})

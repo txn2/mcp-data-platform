@@ -261,7 +261,7 @@ func TestIntegration_SearchMyAssets_RealStoreEnforcesOwnerScope(t *testing.T) {
 	// caller, this expectation would not be met.
 	mock.ExpectQuery("WITH c AS MATERIALIZED").
 		WithArgs(callerID, "alice@example.com", "retention", sqlmock.AnyArg(), sqlmock.AnyArg()).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "score", "total"}).AddRow("a-1", 0.9, 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "score", "worded", "total"}).AddRow("a-1", 0.9, true, 1))
 	// The page's rows are read as the listing reads them, and not counted again.
 	rows := sqlmock.NewRows(rankedAssetCols)
 	rows.AddRow(rankedAssetRow("a-1", callerID, "Cohort retention", 0.9, true)[:len(rankedAssetCols)]...)

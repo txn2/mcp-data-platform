@@ -221,7 +221,7 @@ func (p *InsightsProvider) searchArm(ctx context.Context, q Query, seen map[stri
 	if err != nil {
 		return nil, err
 	}
-	return append(entityHits, textHits...), nil
+	return append(linkedHits(entityHits), textHits...), nil
 }
 
 // searchByEntity returns insights linked to the query's entity URNs (already
@@ -307,7 +307,9 @@ func (p *InsightsProvider) searchByText(ctx context.Context, q Query, seen map[s
 			continue
 		}
 		seen[scored[i].Insight.ID] = true
-		hits = append(hits, insightHit(scored[i].Insight, scored[i].Score))
+		h := insightHit(scored[i].Insight, scored[i].Score)
+		h.Match = matchedBy(scored[i].MeaningOnly)
+		hits = append(hits, h)
 	}
 	return hits, nil
 }

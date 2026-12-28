@@ -31,7 +31,7 @@ export interface WaitingEntry<R = unknown> {
 
 export interface WaitingResult {
   data: WaitingEntry[];
-  /** Everything that waits, whatever kind is chosen. */
+  /** Everything that waits, whatever one kind is chosen, or what waits of several chosen kinds. */
   total: number;
   kinds?: Partial<Record<WaitingKind, number>>;
   /** The kinds that could not be read this time. */
@@ -42,13 +42,19 @@ export interface WaitingResult {
 
 export const waitingKey = ["waiting"] as const;
 
-/** The list of one kind, or of all. The count refreshes each minute, as the unread count does. */
-export function useWaiting(limit = 50, kind: WaitingKind | "" = "") {
+/**
+ * The list of one kind, of several, or of all (""). With several, the numbers
+ * are of those kinds alone. The count refreshes each minute, as the unread
+ * count does.
+ */
+export function useWaiting(limit = 50, kind: WaitingKind | "" | WaitingKind[] = "", enabled = true) {
+  const kinds = [kind].flat().filter(Boolean).map((k) => `&kind=${k}`).join("");
   return useQuery({
-    queryKey: [...waitingKey, limit, kind],
-    queryFn: () => apiFetch<WaitingResult>(`/waiting?limit=${limit}${kind && `&kind=${kind}`}`),
+    queryKey: [...waitingKey, limit, kinds],
+    queryFn: () => apiFetch<WaitingResult>(`/waiting?limit=${limit}${kinds}`),
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

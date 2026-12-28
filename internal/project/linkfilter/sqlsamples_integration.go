@@ -14,7 +14,7 @@ import (
 func SQLSamples() map[string]string {
 	trees := [][]project.Ref{{{ID: "prj_a", Name: "A"}, {ID: "prj_b", Name: "B"}}, {{ID: "prj_b", Name: "B"}}}
 	assets := &Projects{kind: "asset", column: "portal_assets.id", trees: trees, all: []string{"prj_a", "prj_b"}}
-	pages := (&Projects{kind: "knowledge_page", column: "p.id", trees: trees, all: assets.all}).WithOwn("p.project_id")
+	pages := (&Projects{kind: "knowledge_page", column: "p.id", trees: trees, all: assets.all}).WithOwn("p.project_id", "(SELECT own.id FROM portal_knowledge_pages own WHERE own.project_id = ANY(?::text[]))")
 	out := map[string]string{}
 	keep := func(name string, q sq.Sqlizer, err error) {
 		if err == nil {

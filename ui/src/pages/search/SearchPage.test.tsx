@@ -98,6 +98,23 @@ describe("all results", () => {
     expect(go).toHaveBeenCalledWith("/admin/settings/maps#s3_connection");
   });
 
+  it("keeps the server's order, and a call out of the best matches while something better matches (#3589)", async () => {
+    const at = (source: string, ref: string, text: string, rank: number, match: string) => ({ ...hit(source, ref, text, 1), rank, match });
+    start(http.get(SEARCH, () => HttpResponse.json({
+      groups: [
+        { source: "assets", hits: [at("assets", "a1", "Zebra crossing", 1, "name"), at("assets", "a2", "Striped roads", 4, "meaning")] },
+        { source: "calls", hits: [at("calls", "c1", "Count each zebra", 2, "text"), at("calls", "c2", "List each zebra", 3, "text")] },
+      ],
+      coverage: [{ source: "assets", matched: 2 }, { source: "calls", matched: 2 }],
+    })));
+    show("/search?q=zebra");
+    const rows = (name: string) => within(screen.getByRole("region", { name })).getAllByRole("listitem").map((r) => r.textContent);
+    await screen.findByRole("region", { name: "Best matches" });
+    expect(rows("Best matches")).toEqual(["Zebra crossingAsset"]);
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")).slice(-2)).toEqual([expect.stringMatching(/call/i), "More in Assets"]);
+    expect(rows("More in Assets")).toEqual(["Striped roadsClose in meaning · Asset"]);
+  });
+
   it("keeps them while the service is down, and says so below", async () => {
     start(down);
     show("/search?q=glossary");

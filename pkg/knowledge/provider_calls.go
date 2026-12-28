@@ -75,6 +75,7 @@ func (p *CallsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 			Source:    SourceCalls,
 			Ref:       rec.EventID,
 			Score:     scored[i].Score,
+			Match:     matchedBy(scored[i].MeaningOnly),
 			Reference: knowledgepage.CallRef(rec.EventID),
 		})
 	}

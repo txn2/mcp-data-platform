@@ -47,6 +47,10 @@ type Report struct {
 	// Errors names each section the database did not answer, with the
 	// toolkit's summary of why. Empty when the report is complete.
 	Errors []SectionError `json:"errors"`
+	// Dead are the tables whose dead rows take space worth looking at
+	// (FindDead, JudgeDead), and Naptime the database's autovacuum_naptime.
+	Dead    []DeadTable   `json:"-"`
+	Naptime time.Duration `json:"-"`
 }
 
 // Server is the server and the database the connection reaches.
@@ -99,6 +103,10 @@ type TableStats struct {
 	// TransactionIDAge is the age of the table's oldest unfrozen
 	// transaction id.
 	TransactionIDAge int64 `json:"transaction_id_age"`
+	// Replaced counts the rows updated or deleted, and Vacuums the times the
+	// table was vacuumed, since the statistics began. JudgeDead reads them.
+	Replaced int64 `json:"-"`
+	Vacuums  int64 `json:"-"`
 }
 
 // IndexRef is one index.
@@ -307,15 +315,13 @@ func (rd *reader) connectionState(x row) {
 
 func (rd *reader) table(x row) {
 	live, dead := x.num("live_tuples"), x.num("dead_tuples")
-	var ratio float64
-	if live+dead > 0 {
-		ratio = float64(dead) / float64(live+dead)
-	}
+	rd.r.Naptime = time.Duration(x.num("naptime")) * time.Second
 	rd.r.Tables = append(rd.r.Tables, TableStats{
 		Schema: x.str("schema"), Name: x.str("name"), SizeBytes: x.num("size_bytes"), RowEstimate: x.num("row_estimate"),
-		LiveTuples: live, DeadTuples: dead, DeadRatio: ratio, SeqScans: x.num("seq_scans"), IndexScans: x.num("index_scans"),
+		LiveTuples: live, DeadTuples: dead, DeadRatio: deadRatio(live, dead), SeqScans: x.num("seq_scans"), IndexScans: x.num("index_scans"),
 		LastVacuum: x.str("last_vacuum"), LastAutovacuum: x.str("last_autovacuum"),
 		LastAnalyze: x.str("last_analyze"), LastAutoanalyze: x.str("last_autoanalyze"), TransactionIDAge: x.num("xid_age"),
+		Replaced: x.num("replaced"), Vacuums: x.num("vacuums"),
 	})
 }
 

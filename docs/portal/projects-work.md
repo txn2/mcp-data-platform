@@ -95,3 +95,24 @@ A Viewer sees the board, the list, the archive and every page, and joins discuss
 The tab shows how many of your work items are overdue or due today, and the Inbox in the bar adds them to what waits for you. Both are read again every 15 seconds while the page is in view and show nothing when there are none. The old address `/portal/my-work`, with its filters, leads to the tab. Nobody is sent a message when work is assigned or changes.
 
 People of an external persona do not have Projects or My work.
+
+## My work and the Calendar on Home
+
+Two widgets of Home show work across projects. What you choose for them in **Edit Home** decides what they hold.
+
+**My work** (#3656) lists the open work items assigned to you by due date: overdue ones first, in red, those of today in bold, and those without a due date last. A blocked item says what it waits for. It shows **Overdue and today**, which holds the same items as the number at My work in the Inbox, **Overdue and next 7 days**, or **All open work**, of all your projects or of one.
+
+**Calendar** (#3657) shows what has a day, by **Month**, by **Week** or as the **Next 14 days**:
+
+| Kind | What it holds |
+|---|---|
+| Your work | Open work items assigned to you, on their due date |
+| Work of your teams | The other open work items of your projects |
+| Epics | Open epics with an end date |
+| Automation runs | The runs to come of your own automations that run once a day or less. An automation that runs twice on a day, by one schedule or by several, is left out. This kind is offered to people with the Automations section |
+
+It holds active projects whose team you are on, or the one project you choose. A due date is the same day in every time zone; a run is on the day it has in yours. A month and a week begin with today, and the days you go to are not kept. Choose a day to see below what it holds, and choose an item to open it. With the keyboard, the arrow keys go from day to day, also past the end of a month. In the next 14 days your late work is first, then only the days that hold something.
+
+If you can no longer open the project you chose, the Calendar says that it is no longer available, without its name.
+
+`GET /api/v1/portal/calendar` answers it: `from` and `to`, at most six weeks, and optionally `kind` (`work`, `team`, `epic`, `run`; repeated for several), `project`, `tz` and `late=true`, which adds your own work that was due before `from`. People of an external persona are refused.

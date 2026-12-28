@@ -83,6 +83,7 @@ import (
 	portalstore "github.com/txn2/mcp-data-platform/internal/portal/portalstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/records"
+	"github.com/txn2/mcp-data-platform/internal/portal/shareditems"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist"
@@ -90,6 +91,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
 	"github.com/txn2/mcp-data-platform/internal/project/work"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/worklist"
 	"github.com/txn2/mcp-data-platform/internal/prompts/promptlist"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
@@ -193,7 +195,8 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks":              {assetlinks.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar":            {assetsimilar.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/knowsearch":              {knowsearch.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/portal/library":                 {library.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/portal/library":                 {library.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/portal/shareditems":             {shareditems.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags":               {assettags.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/sqlrank":                        {sqlrank.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/ftsquery":                       {ftsquery.SQLSamples, 1},
@@ -206,12 +209,13 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun":               {callrun.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity":              {capacity.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":            {attrstore.SQLSamples, 6},
-	"github.com/txn2/mcp-data-platform/internal/project/linkfilter":             {linkfilter.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter":             {linkfilter.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist":            {projectlist.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages":           {projectpages.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/project/timeline":               {timeline.SQLSamples, 8},
 	"github.com/txn2/mcp-data-platform/internal/project/work":                   {work.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/project/workitem":               {workitem.SQLSamples, 6},
+	"github.com/txn2/mcp-data-platform/internal/project/worklist":               {worklist.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/admin/changesapi":               {changesapi.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/admin/deliveryapi":              {deliveryapi.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/admin/eventsapi":                {eventsapi.SQLSamples, 0},

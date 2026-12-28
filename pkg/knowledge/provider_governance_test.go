@@ -65,7 +65,7 @@ func TestGovernanceProvider_SearchRanksByTheWordsAQuestionShares(t *testing.T) {
 	require.Len(t, hits, 1)
 	assert.Equal(t, Hit{
 		Text: "glossary term: Revenue\nMoney booked from sales.", Source: SourceGovernance,
-		Ref: "mcp:glossary_term:t1", Score: hits[0].Score, Reference: "mcp:glossary_term:t1",
+		Ref: "mcp:glossary_term:t1", Score: hits[0].Score, Reference: "mcp:glossary_term:t1", Names: []string{"Revenue"},
 	}, hits[0])
 	assert.Equal(t, vocabularyPageLimit, store.gotQuery.Limit, "the whole vocabulary is ranked, not a page of it")
 

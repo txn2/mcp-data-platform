@@ -37,7 +37,7 @@ export const showProjects = (address: string, staleTime?: number) =>
   renderAt(address, ({ currentPath, onNavigate }) => <ProjectRoutes route={currentPath.split(/[?#]/)[0]!} location={currentPath} onNavigate={onNavigate} />, staleTime);
 
 /** The requests that change something, as "PATCH /projects/prj_web/work/WEB-23". */
-export const changes = (sent: SentRequest[]) => sent.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path.replace("/api/v1/portal", "")}`);
+export const changes = (sent: SentRequest[]) => sent.filter((r) => r.method !== "GET" && !r.path.endsWith("/recents")).map((r) => `${r.method} ${r.path.replace("/api/v1/portal", "")}`);
 
 export function endProjects() {
   cleanup();
