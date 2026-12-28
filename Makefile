@@ -811,7 +811,7 @@ surface-check:
 	SURFACE_BASE=$$base $(GOTEST) -count=1 -tags=integration -run '^TestNothingIsRemovedUnlisted$$' ./test/toolsurface
 
 ## upgrade-test: Upgrade a database the last release wrote to this tree's build, stopped and rolling (#2715)
-## Runs the last final release's image and this tree's binary on one database:
+## Runs the last published final release's image and this tree's binary on one database:
 ## one after the other, then side by side. UPGRADE_FROM names another release.
 ## The logs are left in build/upgrade, each run writing over the last.
 ## DOCKER_DEFAULT_PLATFORM is cleared as for the dev stack: every image runs on
@@ -820,7 +820,7 @@ UPGRADE_FROM ?=
 UPGRADE_BINARY := $(CURDIR)/build/upgrade/mcp-data-platform
 upgrade-test: export DOCKER_DEFAULT_PLATFORM :=
 upgrade-test:
-	@set -e; from="$(UPGRADE_FROM)"; [ -n "$$from" ] || from=$$(python3 scripts/release-tag.py last); \
+	@set -e; from="$(UPGRADE_FROM)"; [ -n "$$from" ] || from=$$(python3 scripts/release-tag.py last --published); \
 	arch=$$(docker version -f '{{.Server.Arch}}'); \
 	echo "Upgrading $$from to this tree on linux/$$arch..."; \
 	mkdir -p build/upgrade; \

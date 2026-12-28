@@ -201,6 +201,31 @@ func TestReleaseTag_LastIsTheReleaseThisTreeComesAfter(t *testing.T) {
 	wantLast("with changes on top of v1.139.0", "v1.139.0")
 }
 
+// TestReleaseTag_LastPublishedHasAnImage: the upgrade test starts from a
+// release whose image can be pulled. The v1.200.0 tag had none after its build
+// failed, and the test failed on every pull request.
+func TestReleaseTag_LastPublishedHasAnImage(t *testing.T) {
+	root, _ := releaseRepo(t)
+	runIn(t, root, "git", "tag", "v1.139.0", "v1.139.0-rc2^{}")
+	require(t, os.WriteFile(filepath.Join(root, "tracked.txt"), []byte("on top\n"), 0o600))
+	runIn(t, root, "git", "add", "tracked.txt")
+	runIn(t, root, "git", "-c", "user.name=gate", "-c", "user.email=gate@example.com", "commit", "-q", "-m", "tracked")
+	bin := t.TempDir()
+	docker := func(missing string) []string {
+		script := "#!/bin/sh\ncase \"$3\" in *:v1.139.0) echo '" + missing + "' >&2; exit 1;; esac\n"
+		require(t, os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755)) // #nosec G306 -- a stand-in the test runs
+		return []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+	}
+	args := []string{releaseTagScript, "last", "--published"}
+	out, ok := runScript(t, root, args, docker("manifest unknown"))
+	if !ok || !strings.HasSuffix(strings.TrimSpace(out), "v1.138.2") {
+		t.Errorf("without an image of v1.139.0, last --published = %q, want v1.138.2", out)
+	}
+	if out, ok := runScript(t, root, args, docker("unauthorized")); ok {
+		t.Errorf("a registry that refuses is read as an answer: %q", out)
+	}
+}
+
 // TestUpgradeRunsBeforeEveryRelease: the release job waits on the upgrade
 // from the last release (#2715).
 func TestUpgradeRunsBeforeEveryRelease(t *testing.T) {
@@ -211,6 +236,26 @@ func TestUpgradeRunsBeforeEveryRelease(t *testing.T) {
 	for _, want := range []string{"    needs: [upgrade]\n", "make surface-check", "make upgrade-test"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("release.yml lacks %q", want)
+		}
+	}
+}
+
+// TestReleaseBuildsTheTagItWasStartedFor: a final tag shares its commit with
+// its last candidate, and GoReleaser built v1.200.0 as v1.200.0-rc4. Both jobs
+// check out the tag of the run, and the rules and GoReleaser are given it.
+func TestReleaseBuildsTheTagItWasStartedFor(t *testing.T) {
+	repo, err := filepath.Abs(filepath.Join("..", ".."))
+	require(t, err)
+	raw, err := os.ReadFile(filepath.Join(repo, ".github", "workflows", "release.yml")) // #nosec G304 -- the repository's own workflow
+	require(t, err)
+	const tag = "${{ inputs.tag || github.ref_name }}\n"
+	for want, times := range map[string]int{
+		" ref: refs/tags/" + tag:          2,
+		" TAG: " + tag:                    1,
+		" GORELEASER_CURRENT_TAG: " + tag: 1,
+	} {
+		if got := strings.Count(string(raw), want); got != times {
+			t.Errorf("release.yml has %q %d times, want %d", want, got, times)
 		}
 	}
 }

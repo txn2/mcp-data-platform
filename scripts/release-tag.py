@@ -30,7 +30,9 @@ final tag: a fix is another candidate.
                   notes nor its checks shrink to what changed since a candidate.
   last            print the last FINAL release this commit comes after: what an
                   upgrade to this tree starts from (#2715). When this tree is
-                  a final release's own, the one before it.
+                  a final release's own, the one before it. With --published,
+                  the last of them whose image can be pulled: a tag has none
+                  while its release is built, or when the build failed.
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?$")
 NIGHTLY_OVERRIDE_RE = re.compile(r"^release-without-nightly:\s*\S", re.MULTILINE)
 # SECURITY_LABEL marks an issue that holds every tag while it is open.
 SECURITY_LABEL = "security"
+IMAGE = "ghcr.io/txn2/mcp-data-platform"
 
 
 def git(*args: str) -> str:
@@ -221,7 +224,18 @@ def previous(tag: str) -> int:
     return 0
 
 
-def last() -> int:
+def has_image(tag: str) -> bool:
+    """Whether the release's image is in the registry. Any answer but yes and no ends the run."""
+    out = subprocess.run(["docker", "manifest", "inspect", f"{IMAGE}:{tag}"], capture_output=True, text=True)
+    if out.returncode == 0:
+        return True
+    said = out.stderr.strip()
+    if any(no in said for no in ("manifest unknown", "no such manifest", ": not found")):
+        return False
+    sys.exit(f"FAIL release tag: the registry did not say whether {IMAGE}:{tag} exists: {said}")
+
+
+def last(published: bool = False) -> int:
     # A tree with changes on top of a release comes after it.
     itself = "" if git("status", "--porcelain", "--untracked-files=no") else git("rev-parse", "HEAD")
     reachable = [t for t in git("tag", "--list", "v*", "--merged", "HEAD").split() if parse(t)]
@@ -230,8 +244,13 @@ def last() -> int:
         print("FAIL release tag: no final release is reachable from this commit. Fetch the tags: "
               "git fetch --tags --unshallow", file=sys.stderr)
         return 1
-    print(max(finals, key=lambda t: parse(t)[:3]))  # type: ignore[index]
-    return 0
+    for tag in sorted(finals, key=lambda t: parse(t)[:3], reverse=True):  # type: ignore[index]
+        if not published or has_image(tag):
+            print(tag)
+            return 0
+        print(f"release tag: {tag} has no image, so the release before it is taken.", file=sys.stderr)
+    print("FAIL release tag: no final release this commit comes after has an image.", file=sys.stderr)
+    return 1
 
 
 def main() -> int:
@@ -240,10 +259,10 @@ def main() -> int:
     for name in ("check", "previous"):
         p = sub.add_parser(name)
         p.add_argument("tag")
-    sub.add_parser("last")
+    sub.add_parser("last").add_argument("--published", action="store_true")
     args = parser.parse_args()
     if args.command == "last":
-        return last()
+        return last(args.published)
     return check(args.tag) if args.command == "check" else previous(args.tag)
 
 
