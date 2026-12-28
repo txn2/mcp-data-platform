@@ -50,6 +50,8 @@ export interface FileRow {
   projects: NamedRef[];
   attributes: RowAttribute[];
   found?: { parts: FoundPart[] };
+  /** In the list by upload: the row stands for so many files, and this is the newest. */
+  upload?: { files: number };
 }
 
 export interface LibraryRow {

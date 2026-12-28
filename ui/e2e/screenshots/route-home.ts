@@ -18,6 +18,13 @@ const first = async (page: Page) => {
 
 export const homeRoutes: ScreenshotRoute[] = [
   { slug: "home", path: "/portal/", category: "user", waitFor: "text=Waiting for you" },
+  { slug: "home-edit", path: "/portal/", category: "user", waitFor: "text=Waiting for you", beforeCapture: press("Edit") },
+  { slug: "home-settings", path: "/portal/", category: "user", waitFor: "text=Waiting for you", beforeCapture: press("Settings of Projects") },
+  { slug: "home-add", path: "/portal/", category: "user", waitFor: "text=Waiting for you", beforeCapture: async (page) => {
+    await press("Edit")(page);
+    await press("Add widget")(page);
+    await page.getByRole("dialog").getByText(/^Preview of/).waitFor();
+  } },
   { slug: "feedback", path: INBOX, category: "user", waitFor: "text=Preview" },
   { slug: "inbox-request", path: INBOX, category: "user", beforeCapture: press("Preview") },
   { slug: "inbox-recent", path: `${INBOX}#recent`, category: "user", waitFor: "text=Q3 Regional Review" },

@@ -247,6 +247,9 @@ func storeInsightStatus(status string) string {
 type ScoredInsight struct {
 	Insight Insight
 	Score   float64
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // InsightSearcher is the optional relevance-search capability of an
@@ -323,7 +326,7 @@ func (a *memoryInsightAdapter) Search(ctx context.Context, q InsightSearchQuery)
 		if status != "" && insight.Status != status {
 			continue
 		}
-		results = append(results, ScoredInsight{Insight: insight, Score: scored[i].Score})
+		results = append(results, ScoredInsight{Insight: insight, Score: scored[i].Score, MeaningOnly: scored[i].MeaningOnly})
 	}
 	return results, nil
 }

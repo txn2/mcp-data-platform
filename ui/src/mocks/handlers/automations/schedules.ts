@@ -145,6 +145,25 @@ function perDay(s: Schedule): number | undefined {
   return Math.max(...[1, 2, 3, 4, 5, 6, 7].map((d) => runsBetween(read, s.timezone, startOfDay(today + d, s.timezone), startOfDay(today + d + 1, s.timezone)).length));
 }
 
+/** The runs to come of the reader's automations that run once a day or less, from one day to another, both included. */
+export function plannedRuns(from: string, to: string, zone: string, project: string) {
+  const dayOf = (day: string) => Math.floor(Date.parse(day) / DAY);
+  const [start, end] = [startOfDay(dayOf(from), zone), startOfDay(dayOf(to) + 1, zone)];
+  const mine = all().filter((s) => s.automation.owner === signedIn() && s.state !== "cannot_run" && (!project || s.automation.projects.some((p) => p.id === project)));
+  const read = mine.map((s) => ({ id: s.automation.id, name: s.automation.display_name, often: isOften(s), zone: s.timezone, runs: marksOf(s, start, end).filter((m) => m.what === "planned") }));
+  // An automation that runs twice on a day, by one schedule or by several, is left out.
+  const often = new Set(read.filter((s) => s.often).map((s) => s.id));
+  const held = new Set<string>();
+  for (const s of read.filter((r) => !r.often)) {
+    for (const m of s.runs) {
+      const day = `${s.id} ${new Date(m.at).toLocaleDateString("en-CA", { timeZone: s.zone })}`;
+      if (held.has(day)) often.add(s.id);
+      held.add(day);
+    }
+  }
+  return read.filter((s) => !often.has(s.id)).flatMap((s) => s.runs.map((m) => ({ id: s.id, name: s.name, at: m.at })));
+}
+
 async function timeline(request: Request) {
   const url = new URL(request.url);
   const zone = url.searchParams.get("tz") ?? "UTC";

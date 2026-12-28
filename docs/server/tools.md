@@ -365,6 +365,26 @@ the answer space instead of tunneling into the first tool that comes to mind.
 Walking the catalog's structure is `fetch` on a connection, a partial dataset
 path or a glossary node; the scoped API drill-down stays in `api_discover`.
 
+**What comes first.** How a result matches decides before what it is, and each
+result says it in `match`:
+
+| `match` | The result |
+|---------|------------|
+| `name` | Its name is the query, starts with it or holds all its words. The name that is the query comes first |
+| `name_part` | Its name holds most of the query's words, which is more than half of them |
+| `text` | Its text, tags or description hold them |
+| `meaning` | It is close in meaning only |
+
+Among results that match alike, knowledge pages, assets, automations, prompts and
+resources come first, then epics and work items, tables, connections, endpoints
+and insights, then memories, feedback, recorded calls and sessions. Within
+those, the score decides. A memory, a recorded call, a session and an insight
+have no name, so they match by text or meaning. `rank` is a result's place among
+all that are shown, from 1, and the groups are ordered by their best result.
+Every source with a match still shows at least one. A record found through an
+entity named in `entity_urns` comes before these and carries no `match`. The portal's search
+shows the same order.
+
 !!! note "`knowledge_search` was renamed to `search`"
     The `#632` read-path tool `knowledge_search` was renamed to `search` in
     `#645` and its corpus widened to include API endpoints and connections.
@@ -484,7 +504,8 @@ least one of the intent's words, so a thin answer is not read as "nothing
 exists". The
 response carries a `ranking` field, a `count` (total hits shown), a `groups`
 array (each `{source, hits[]}` where every hit pairs the matched `text` with its
-`source`, a `ref`, a relevance `score`, and where present `status`, `entity_urns`,
+`source`, a `ref`, a relevance `score` within its source, how it matched (`match`)
+and its place among all results (`rank`), and where present `status`, `entity_urns`,
 and `dimension`), and a `coverage` array (`{source, matched, shown, matched_capped,
 withheld}`, where `withheld` is present only when the persona connection boundary
 removed matches, alongside a top-level `withheld_notice`).

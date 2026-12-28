@@ -424,3 +424,33 @@ func TestConfirmWhatWasRead_RealDB(t *testing.T) {
 	assert.Nil(t, f.ConfirmedAt)
 	assert.Equal(t, http.StatusOK, confirm("2"))
 }
+
+// Home's widget (#3669): the rows alone, without the pages that come with the
+// portal or a vendor.
+func TestTheRowsAlone_RealDB(t *testing.T) {
+	s := open(t)
+	s.page("moved", "Shipping", "", "[]", "platform", "1 day")
+	const written = "only=rows&f.from=here&f.from=project&"
+	page, ids := s.list("ann", written+"sort=-updated&per_page=3")
+	assert.Equal(t, []string{"moved", "sale", "team"}, ids)
+	assert.True(t, page.Capped)
+	assert.Empty(t, page.Filters)
+	assert.Zero(t, page.HiddenBuiltin+page.All)
+	assert.Equal(t, "platform", page.Items[0].UpdatedBy)
+	assert.Equal(t, "here", page.Items[0].From)
+
+	page, ids = s.list("ann", written+"f.changed_by=ann@example.com&sort=title")
+	assert.Equal(t, []string{"old", "team"}, ids)
+	assert.False(t, page.Capped)
+	_, ids = s.list("ann", written+"f.project=p1&sort=title")
+	assert.Equal(t, []string{"sale", "team"}, ids)
+	_, ids = s.list("ann", "only=rows&sort=title")
+	assert.Equal(t, []string{"sale", "old", "moved", "built", "team", "vend"}, ids)
+	_, ids = s.list("ben", written)
+	assert.Equal(t, []string{"moved", "sale", "old"}, ids, "no page of a project he is not on")
+
+	s.exec(`UPDATE portal_knowledge_pages SET updated_at = NOW() WHERE builtin`)
+	_, ids = s.list("ann", written+"per_page=1")
+	assert.Equal(t, []string{"moved"}, ids, "an update of the platform changes nothing here")
+	assert.Equal(t, http.StatusBadRequest, s.ask("ann", http.MethodGet, base+"/list?only=numbers", "", nil))
+}

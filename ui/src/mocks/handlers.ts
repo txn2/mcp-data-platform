@@ -8,6 +8,7 @@ import { mockToolSchemas } from "./data/tools";
 import { mockShares, mockSharedWithMe } from "./data/assets";
 import { versionsForAsset } from "./data/assetVersions";
 import { apiCatalogHandlers } from "./handlers/apiCatalogs";
+import { calendarHandlers } from "./handlers/calendar";
 import { catalogKnowledgeHandlers } from "./handlers/catalogKnowledge";
 import { catalogHandlers } from "./handlers/catalogs";
 import { apiChangeHandlers } from "./handlers/apiChanges";
@@ -55,6 +56,7 @@ import { attributeHandlers, attributeHits, findWork } from "./handlers/attribute
 import { sitePageHandlers } from "./handlers/site";
 import { siteTextHandlers } from "./handlers/site/addresses";
 import { approvalHandlers } from "./handlers/approvals";
+import { homeHandlers } from "./handlers/home";
 import { inboxHandlers } from "./handlers/inbox";
 import { threadHandlers } from "./handlers/threads";
 import { automationHandlers } from "./handlers/automations";
@@ -78,6 +80,8 @@ import { tagHandlers } from "./handlers/tags";
 import { collectionListHandlers } from "./handlers/collectionLists";
 import { tidyListHandlers } from "./handlers/tidyLists";
 import { libraryHandlers } from "./handlers/library";
+import { inServerOrder } from "./handlers/searchOrder";
+import { sharedItemsHandlers } from "./handlers/sharedItems";
 import { viewHandlers } from "./handlers/views";
 import { bulkHandlers } from "./handlers/bulk";
 import { ownSettingsHandlers } from "./handlers/ownSettings";
@@ -665,6 +669,7 @@ export const handlers = [
   ...collectionListHandlers,
   ...tidyListHandlers,
   ...libraryHandlers,
+  ...sharedItemsHandlers,
   // Saved views (#2505).
   ...viewHandlers,
   // Insights, changesets and memories (#3338 to #3341), ahead of the older routes under /knowledge.
@@ -1574,7 +1579,7 @@ export const handlers = [
     // attributes source lists all of them (#3156).
     const held = attr.length ? [attributeHits(work)] : [];
     const worded = q ? groups.map((g) => ({ ...g, hits: attr.length ? g.hits.filter((h) => [...work.values()].some((w) => w.id === h.ref)) : g.hits })).filter((g) => g.hits.length > 0) : [];
-    const answered = [...held, ...worded].filter((g) => g.hits.length > 0);
+    const answered = inServerOrder([...held, ...worded].filter((g) => g.hits.length > 0), q);
     const filtered = sources.length
       ? answered.filter((g) => sources.includes(g.source))
       : answered;
@@ -1623,6 +1628,7 @@ export const handlers = [
   ...projectSecretHandlers,
   ...projectTimelineHandlers,
   ...projectWorkHandlers,
+  ...calendarHandlers,
   ...projectListHandlers,
   ...projectItemHandlers,
   ...projectPageHandlers,
@@ -1631,6 +1637,7 @@ export const handlers = [
   ...attributeWorkHandlers,
   ...sitePageHandlers,
   ...approvalHandlers,
+  ...homeHandlers,
   ...inboxHandlers,
   ...threadHandlers,
   ...sessionHandlers,

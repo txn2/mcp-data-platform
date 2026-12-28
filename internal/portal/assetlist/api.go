@@ -92,6 +92,7 @@ func CallerOf(w http.ResponseWriter, r *http.Request, checker *access.Checker) (
 // @Param        per_page        query  int       false  "Assets a page, at most 200 (default 50)"
 // @Param        tz              query  string    false  "The time zone days are in"
 // @Param        everyone        query  bool      false  "Every asset; administrators only"
+// @Param        only            query  string    false  "rows: without the numbers beside the filters and size_bytes; total is as far as this page, and capped is set when more follow"
 // @Success      200  {object}  Page
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
@@ -178,8 +179,12 @@ func read(r *http.Request, c Caller) (Asked, error) {
 	if err != nil {
 		return Asked{}, wrapped(err)
 	}
+	rows, err := listquery.ReadOnly(r)
+	if err != nil {
+		return Asked{}, wrapped(err)
+	}
 	cond, err := linkfilter.Attributed(r.Context(), r, linkfilter.KindAsset, "portal_assets.id")
-	return Asked{Request: req, Attributes: cond}, wrapped(err)
+	return Asked{Request: req, Attributes: cond, OnlyRows: rows}, wrapped(err)
 }
 
 // Refuse answers a list that could not be read: a request it cannot answer in

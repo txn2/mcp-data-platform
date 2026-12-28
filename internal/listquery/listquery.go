@@ -52,6 +52,8 @@ type Request struct {
 	Page, PerPage int
 	// Zone is the caller's time zone, which the days of a filter are in.
 	Zone *time.Location
+	// past is how many items after the page are read too (PastPage).
+	past int
 }
 
 // TooMuch is the Code of a request that is right and takes too long to answer.

@@ -672,12 +672,12 @@ func rankFused(candidates []hybridCandidate, limit int) []ScoredRecord {
 		score := fuseHybridScore(c.vecScore, c.lexMatch)
 		if idx, ok := byID[c.record.ID]; ok {
 			if score > out[idx].Score {
-				out[idx].Score = score
+				out[idx].Score, out[idx].MeaningOnly = score, !c.lexMatch
 			}
 			continue
 		}
 		byID[c.record.ID] = len(out)
-		out = append(out, ScoredRecord{Record: c.record, Score: score})
+		out = append(out, ScoredRecord{Record: c.record, Score: score, MeaningOnly: !c.lexMatch})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
 	if len(out) > limit {

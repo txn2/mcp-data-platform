@@ -138,6 +138,7 @@ func (p *GovernanceProvider) Search(ctx context.Context, q Query) ([]Hit, error)
 			Source:    SourceGovernance,
 			Ref:       m.def.Reference,
 			Score:     m.score,
+			Names:     []string{m.def.Name},
 			Reference: m.def.Reference,
 		})
 	}

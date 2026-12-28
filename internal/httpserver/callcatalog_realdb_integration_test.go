@@ -39,7 +39,7 @@ func TestCallCatalog_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	for event, with := range map[string]bool{"e1": true, "e2": false} {
 		_, err := p.DB().Exec(`INSERT INTO audit_logs (id, timestamp, user_id, tool_name, parameters, success, created_date)
-			VALUES ($1, NOW(), 'sam', 'api_invoke_endpoint', '{"operation_id":"getOrder","path_params":{"order_id":"10482"},"query_params":{"password":"abc"}}', TRUE, CURRENT_DATE)`, event)
+			VALUES ($1, NOW(), 'sam', 'api_invoke_endpoint', '{"operation_id":"getOrder","path_params":{"order_id":"order-7k2"},"query_params":{"password":"not-for-print"}}', TRUE, CURRENT_DATE)`, event)
 		require.NoError(t, err)
 		var id string
 		require.NoError(t, p.DB().QueryRow(`INSERT INTO call_records (event_id, kind, tool_name, user_id, connection, operation_id, purpose, success)
@@ -52,8 +52,8 @@ func TestCallCatalog_RealDB(t *testing.T) {
 			assert.Empty(t, sent)
 			continue
 		}
-		assert.Contains(t, sent, "10482")
-		assert.NotContains(t, sent, "abc")
+		assert.Contains(t, sent, "order-7k2")
+		assert.NotContains(t, sent, "not-for-print")
 	}
 
 	// A call made by its path and without a purpose is named by its operation.
@@ -61,10 +61,10 @@ func TestCallCatalog_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	var id, published string
 	require.NoError(t, p.DB().QueryRow(`INSERT INTO call_records (event_id, kind, tool_name, user_id, connection, method, path, targets, success)
-		VALUES ('e3', 'api', 'api_invoke_endpoint', 'sam', 'shop', 'GET', '/orders/10482', $1, TRUE) RETURNING id::text`, targets).Scan(&id))
+		VALUES ('e3', 'api', 'api_invoke_endpoint', 'sam', 'shop', 'GET', '/orders/order-7k2', $1, TRUE) RETURNING id::text`, targets).Scan(&id))
 	_, err = promoter.Promote(t.Context(), callrecord.Scope{ID: id}, "sam@example.com", callrecord.Publishing{})
 	require.NoError(t, err)
 	require.NoError(t, p.DB().QueryRow(`SELECT to_jsonb(e)::text FROM api_endpoint_examples e WHERE call_record_id = $1`, id).Scan(&published))
 	assert.Contains(t, published, `"name": "getOrder"`)
-	assert.NotContains(t, published, "10482")
+	assert.NotContains(t, published, "order-7k2")
 }

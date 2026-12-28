@@ -2,6 +2,7 @@ import { ArrowRight, Ban, CircleCheck, CircleDashed, Copy, ExternalLink, FolderP
 
 import { DEV, environmentOf, mayChange, PROD, statusOf, type Site, type SiteEnvironment } from "@/api/sites/site";
 import { useName } from "@/api/portal/hooks/names";
+import { StarOf } from "@/components/library/StarOf";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { ActionMenu, type Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -85,6 +86,7 @@ export function SiteHead({ site, onNavigate }: { site: Site; onNavigate: Navigat
       backLabel={useBackLabel("Sites")}
       onBack={() => goBack(onNavigate, "/sites")}
       title={site.name}
+      marks={<StarOf kind="site" id={site.name} />}
       subtitle={
         <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className={`inline-flex items-center gap-1.25 font-medium ${look}`}><Sign aria-hidden className="size-3.5 shrink-0" />{text}</span>

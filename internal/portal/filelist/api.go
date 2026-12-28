@@ -112,16 +112,29 @@ func asked(r *http.Request, c Caller) (Asked, error) {
 		return Asked{}, &listquery.RefusedError{Msg: "only is rows or counts"}
 	}
 	cond, err := linkfilter.Attributed(r.Context(), r, linkfilter.KindResource, fileID)
-	return Asked{Request: req, Place: placeOf(r), Attributes: cond, Only: only}, wrapped(err)
+	in := Asked{Request: req, Place: placeOf(r), Attributes: cond, Only: only}
+	if err != nil {
+		return in, wrapped(err)
+	}
+	switch group := r.URL.Query().Get("group"); group {
+	case "":
+	case Uploads:
+		in.ByUpload = true
+		return in, checkUploads(in)
+	default:
+		return in, &listquery.RefusedError{Msg: "group is uploads"}
+	}
+	return in, nil
 }
 
 // list handles GET /api/v1/portal/resources/list.
 //
 // @Summary      List files with filters and counts
-// @Description  The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders, so without path it lists the top level of the library (#3636). Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613).
+// @Description  The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders, so without path it lists the top level of the library (#3636). Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613). group=uploads makes one row of the files that one person put into one folder within an hour, the newest of them with upload saying how many (#3670).
 // @Tags         Resources
 // @Produce      json
 // @Param        only         query  string    false  "rows or counts: that part of the answer alone"
+// @Param        group        query  string    false  "uploads: what one person put into one folder within an hour is one row; answers as only=rows does, with sort=-changed and the first page alone"
 // @Param        library      query  string    false  "mine, shared, global, projects, outside, colleagues, persona:<name>, project:<id> or user:<address or id>"
 // @Param        path         query  string    false  "A folder of the library"
 // @Param        direct       query  bool      false  "Without the files of its subfolders; without path, only those at the top level of the library"

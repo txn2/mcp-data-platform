@@ -95,6 +95,9 @@ func (q SearchQuery) EffectiveLimit() int {
 type ScoredScript struct {
 	Script Script  `json:"script"`
 	Score  float64 `json:"score"`
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // Searcher ranks scripts by relevance, and

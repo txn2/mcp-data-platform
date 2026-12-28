@@ -6,11 +6,6 @@ import (
 	"strings"
 )
 
-// MinTuplesForRatio is how many rows a table holds before its dead tuple ratio
-// means anything: a table of ten rows with five deleted is not a design
-// problem.
-const MinTuplesForRatio = 1000
-
 // idleInTransaction is the state prefix of a session holding a transaction
 // open with no statement running ("idle in transaction", and its "(aborted)"
 // form).
@@ -35,11 +30,30 @@ type Summary struct {
 	DuplicateIndexes   int     `json:"duplicate_indexes"`
 	InvalidIndexes     int     `json:"invalid_indexes"`
 	// MaxDeadRatio is the highest dead tuple ratio of a table holding at
-	// least MinTuplesForRatio rows, and MaxDeadTable that table.
-	MaxDeadRatio   float64 `json:"max_dead_ratio"`
-	MaxDeadTable   string  `json:"max_dead_table,omitempty"`
-	ReplicaLagByte int64   `json:"replica_lag_bytes"`
-	Errors         int     `json:"errors"`
+	// least MinTuplesForRatio rows, and MaxDeadTable that table. They are what
+	// was measured, for the history and the gauge; no alert is judged on them.
+	MaxDeadRatio float64 `json:"max_dead_ratio"`
+	MaxDeadTable string  `json:"max_dead_table,omitempty"`
+	// DeadTables are the tables whose dead rows take space worth looking at,
+	// judged against the readings before (#3642), and null when the tables
+	// could not be read. BehindAfterSeconds is how long dead rows stay before
+	// autovacuum is behind.
+	DeadTables         []DeadTable `json:"dead_tables"`
+	BehindAfterSeconds float64     `json:"behind_after_seconds"`
+	ReplicaLagByte     int64       `json:"replica_lag_bytes"`
+	Errors             int         `json:"errors"`
+}
+
+// Behind is the table autovacuum is furthest behind on, and false when it
+// keeps up with all of them.
+func (s Summary) Behind() (DeadTable, bool) {
+	var worst DeadTable
+	for _, t := range s.DeadTables {
+		if t.BehindRatio > worst.BehindRatio {
+			worst = t
+		}
+	}
+	return worst, worst.BehindRatio > 0
 }
 
 // ConnectionShare is the share of max_connections in use, 0 when unknown.
@@ -57,6 +71,7 @@ func Summarize(r *Report) Summary {
 		Connections: r.Connections.Total, MaxConnections: r.Connections.Max, CacheHitRatio: r.Server.CacheHitRatio,
 		Blocked: len(r.Blocking), UnusedIndexes: len(r.Indexes.Unused), DuplicateIndexes: len(r.Indexes.Duplicate),
 		InvalidIndexes: len(r.Indexes.Invalid), Errors: len(r.Errors),
+		DeadTables: r.Dead, BehindAfterSeconds: r.BehindAfter().Seconds(),
 	}
 	for _, x := range r.Sessions {
 		if strings.HasPrefix(x.State, idleInTransaction) {
@@ -96,11 +111,10 @@ const (
 )
 
 // Findings reads what describe reports about schema beside its objects: an
-// index never scanned, indexes that index the same thing, and a table whose
-// dead tuple ratio is past deadRatio. A read that fails reports nothing
-// rather than failing describe.
-func Findings(ctx context.Context, q Querier, connection, schema string, deadRatio float64) []Finding {
-	out := []Finding{}
+// index never scanned, indexes that index the same thing, and a table
+// autovacuum is behind on, which behind picks from what was read. A read that
+// fails reports nothing rather than failing describe.
+func Findings(ctx context.Context, q Querier, connection, schema string, behind func(*Report) []DeadTable) []Finding {
 	r := &Report{
 		Tables: []TableStats{}, Indexes: IndexReport{Unused: []IndexRef{}, Duplicate: []DuplicateIndexes{}},
 		Errors: []SectionError{},
@@ -109,6 +123,8 @@ func Findings(ctx context.Context, q Querier, connection, schema string, deadRat
 	rd.section(SectionIndexes, inSchema(unusedIndexesSQL, "s.schemaname"), rd.unusedIndex)
 	rd.section(SectionIndexes, inSchema(duplicateIndexesSQL, "n.nspname"), rd.duplicateIndex)
 	rd.section(SectionTables, inSchema(tablesSQL, "s.schemaname"), rd.table)
+	dead := behind(r)
+	out := make([]Finding, 0, len(r.Indexes.Unused))
 	for _, i := range r.Indexes.Unused {
 		out = append(out, Finding{Kind: FindingUnusedIndex, Table: i.Table, Index: i.Name, Detail: fmt.Sprintf(
 			"never scanned since the statistics were reset and backs no constraint; it costs every write to %s "+
@@ -118,16 +134,22 @@ func Findings(ctx context.Context, q Querier, connection, schema string, deadRat
 		out = append(out, Finding{Kind: FindingDuplicateIndex, Table: d.Table, Index: strings.Join(d.Names, ", "), Detail: fmt.Sprintf(
 			"%d indexes index the same columns the same way; keep one and drop the rest in a migration", len(d.Names))})
 	}
-	for _, t := range r.Tables {
-		if t.LiveTuples+t.DeadTuples < MinTuplesForRatio || t.DeadRatio < deadRatio {
-			continue
-		}
-		out = append(out, Finding{Kind: FindingDeadTuples, Table: t.Name, Detail: fmt.Sprintf(
-			"%.0f%% of its rows are dead (%d of %d): rows are updated or deleted faster than autovacuum reclaims them. "+
-				"Update fewer columns that are indexed, move finished rows out, or partition by age so old rows are dropped "+
-				"rather than deleted", t.DeadRatio*percent, t.DeadTuples, t.LiveTuples+t.DeadTuples)})
+	for _, t := range dead {
+		out = append(out, Finding{Kind: FindingDeadTuples, Table: strings.TrimPrefix(t.Table, schema+"."), Detail: fmt.Sprintf(
+			"%.0f%% of its rows are dead (%d of %d) and autovacuum has not reclaimed them (it %s): rows are updated or deleted "+
+				"faster than it does, a long transaction holds it back, or it is turned off for the table. Update fewer columns "+
+				"that are indexed, move finished rows out, or partition by age so old rows are dropped rather than deleted",
+			t.Ratio()*percent, t.Dead, t.Live+t.Dead, lastRan(t.LastAutovacuum))})
 	}
 	return out
+}
+
+// lastRan says when autovacuum last finished a table.
+func lastRan(at string) string {
+	if at == "" {
+		return "has never finished this table"
+	}
+	return "last ran at " + at
 }
 
 // percent scales a ratio for a sentence.

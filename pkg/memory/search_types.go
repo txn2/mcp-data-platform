@@ -75,4 +75,7 @@ type LexicalQuery struct {
 type ScoredRecord struct {
 	Record Record
 	Score  float64
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }

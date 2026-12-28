@@ -3,10 +3,10 @@ import * as React from "react";
 import { SortControl } from "@/components/patterns/SortControl";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { fitColumns, spreadColumns, type ListOrder, type ListState, type SortDir } from "@/lib/list";
-import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { CHOICE } from "./list-filters";
 import { ListPanel } from "./list-panel";
+import { TickLine } from "./tick-line";
 
 export interface ListColumn<R> {
   id: string;
@@ -104,12 +104,4 @@ export function ColumnsButton<R>({ columns, fitted, nameLabel, nameSorts, sort, 
   );
 }
 
-function Line({ label, note, checked, disabled, onTurn }: { label: string; note: string; checked: boolean; disabled?: boolean; onTurn?: (on: boolean) => void }) {
-  return (
-    <label className={cn(CHOICE, disabled && "cursor-default text-muted-foreground")}>
-      <input type="checkbox" className="size-4 shrink-0 accent-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring" checked={checked} disabled={disabled} onChange={(e) => onTurn?.(e.target.checked)} />
-      <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
-      <span className="text-xs text-muted-foreground">{note}</span>
-    </label>
-  );
-}
+const Line = (p: { label: string; note: string; checked: boolean; disabled?: boolean; onTurn?: (on: boolean) => void }) => <TickLine {...p} className={CHOICE} />;

@@ -202,6 +202,9 @@ func TestSearch_HybridArmsDedupeKeepingHigherScore(t *testing.T) {
 	if want := fuseHybridScore(0.8, true); got[0].Score != want {
 		t.Errorf("score = %f, want the higher fused score %f", got[0].Score, want)
 	}
+	if got[0].MeaningOnly || !got[1].MeaningOnly {
+		t.Errorf("found by meaning alone: %v and %v, want the second only", got[0].MeaningOnly, got[1].MeaningOnly)
+	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf("unmet expectations: %v", err)
 	}

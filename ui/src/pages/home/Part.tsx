@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { openHere } from "@/components/ui/list-name";
 import { Loading, LoadingRows, NotLoaded } from "@/components/ui/say";
 import { inBase } from "@/lib/inApp";
+import { cn } from "@/lib/utils";
 import { sayMomentInFull, sayWhen } from "@/lib/values";
 
 export type Go = (path: string) => void;
@@ -85,40 +86,63 @@ export const Rows = ({ children, ref }: { children: React.ReactNode; ref?: React
 export const Nothing = ({ children }: { children: React.ReactNode }) => <p className="py-1.5 text-muted-foreground">{children}</p>;
 
 const BOX = "flex w-full min-w-0 items-start gap-2.5 rounded-md px-1.5 py-1.75 max-md:min-h-11 max-md:py-2.5";
+const LINKED = `group ${BOX} text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring`;
+const TONES = { ok: "text-ok", bad: "text-destructive" };
+
+interface InsideProps {
+  icon: LucideIcon;
+  /** Colors the picture: ok where the last run went well, bad where something failed. */
+  tone?: keyof typeof TONES;
+  name: string;
+  line: React.ReactNode;
+  note?: React.ReactNode;
+  /** What stands at the right of a row. */
+  end?: React.ReactNode;
+}
 
 /** What a row shows: a picture, a name on up to two lines, and what is to know about it. */
-function Inside({ icon: Icon, name, line, note, end }: { icon: LucideIcon; name: string; line: React.ReactNode; note?: React.ReactNode; end?: React.ReactNode }) {
+function Inside({ icon: Icon, tone, name, line, note, end }: InsideProps) {
   return (
     <>
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone ? TONES[tone] : "text-muted-foreground")} />
       <span className="grid min-w-0 flex-1 gap-0.5">
         <bdi className="line-clamp-2 font-semibold wrap-anywhere group-hover:text-link group-hover:underline">{name}</bdi>
         <span className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">{line}</span>
         {note}
       </span>
-      {end}
+      {end !== undefined && end !== null && <span className="max-w-[42%] shrink-0 text-right text-sm text-muted-foreground wrap-anywhere">{end}</span>}
     </>
   );
 }
 
-/** A row that opens something. The whole of it is the link, so that it opens in a new tab too. */
-export function Row({ at, to, onNavigate, ...inside }: React.ComponentProps<typeof Inside> & { at?: string; to: string; onNavigate: Go }) {
-  const moment = at ? new Date(at) : undefined;
+/** A moment at the right of a row, such as "4 min ago". */
+export function At({ at }: { at: string }) {
+  const moment = new Date(at);
+  return <time dateTime={at} title={sayMomentInFull(moment)}>{sayWhen(moment)}</time>;
+}
+
+/**
+ * A row that opens something. The whole of it is the link, so that it opens in
+ * a new tab too; `action` is a button beside it. `at` is a moment shown at the
+ * right, after what `end` says.
+ */
+export function Row({ at, end, action, to, onNavigate, ...inside }: InsideProps & { at?: string; action?: React.ReactNode; to: string; onNavigate: Go }) {
   return (
-    <li>
-      <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className={`group ${BOX} text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring`}>
-        <Inside {...inside} end={moment && <time dateTime={at} title={sayMomentInFull(moment)} className="shrink-0 text-sm text-muted-foreground">{sayWhen(moment)}</time>} />
+    <li className="flex min-w-0 items-center">
+      <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className={LINKED}>
+        <Inside {...inside} end={at ? <>{end}{end ? " " : null}<At at={at} /></> : end} />
       </a>
+      {action}
     </li>
   );
 }
 
 /** A row that goes to another website, or nowhere while there is nothing to open. */
-export function OutsideRow({ href, ...inside }: React.ComponentProps<typeof Inside> & { href?: string }) {
+export function OutsideRow({ href, ...inside }: InsideProps & { href?: string }) {
   if (!href) return <li className={BOX}><Inside {...inside} /></li>;
   return (
     <li>
-      <a href={href} target="_blank" rel="noopener noreferrer" className={`group ${BOX} text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring`}>
+      <a href={href} target="_blank" rel="noopener noreferrer" className={LINKED}>
         <Inside {...inside} />
       </a>
     </li>

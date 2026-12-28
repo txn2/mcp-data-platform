@@ -6253,6 +6253,45 @@ definitions:
       total:
         type: integer
     type: object
+  appdbhealth.DeadTable:
+    properties:
+      behind_ratio:
+        description: |-
+          BehindRatio is the lowest share of dead rows the table had over the
+          readings since autovacuum should have removed them, none of them having
+          been removed. It is what the thresholds are held to, and 0 for a table
+          autovacuum keeps up with.
+        example: 0.5
+        type: number
+      dead:
+        example: 410000
+        type: integer
+      last_autovacuum:
+        description: LastAutovacuum is empty when autovacuum never finished the table.
+        example: "2026-12-27T09:15:00Z"
+        type: string
+      live:
+        example: 400000
+        type: integer
+      replaced:
+        description: |-
+          Replaced counts the rows updated or deleted, and Vacuums the times the
+          table was vacuumed, by hand or by autovacuum, since the statistics began.
+        example: 9000000
+        type: integer
+      size_bytes:
+        example: 209715200
+        type: integer
+      table:
+        example: public.sessions
+        type: string
+      unjudged:
+        description: Unjudged is that the readings do not go back far enough to say.
+        type: boolean
+      vacuums:
+        example: 31
+        type: integer
+    type: object
   appdbhealth.DriftState:
     properties:
       checked_at:
@@ -6636,12 +6675,23 @@ definitions:
     type: object
   appdbwatch.Sample:
     properties:
+      behind_after_seconds:
+        type: number
       blocked:
         type: integer
       cache_hit_ratio:
         type: number
       connections:
         type: integer
+      dead_tables:
+        description: |-
+          DeadTables are the tables whose dead rows take space worth looking at,
+          judged against the readings before (#3642), and null when the tables
+          could not be read. BehindAfterSeconds is how long dead rows stay before
+          autovacuum is behind.
+        items:
+          $ref: '#/definitions/appdbhealth.DeadTable'
+        type: array
       drift:
         description: Drift is the check of each schema the platform keeps migrations
           for.
@@ -6677,7 +6727,8 @@ definitions:
       max_dead_ratio:
         description: |-
           MaxDeadRatio is the highest dead tuple ratio of a table holding at
-          least MinTuplesForRatio rows, and MaxDeadTable that table.
+          least MinTuplesForRatio rows, and MaxDeadTable that table. They are what
+          was measured, for the history and the gauge; no alert is judged on them.
         type: number
       max_dead_table:
         type: string
@@ -6709,8 +6760,9 @@ definitions:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
         description: |-
-          DeadTuplePercent is the highest dead tuple share of a table holding
-          1,000 rows or more.
+          DeadTuplePercent is the dead tuple share of a table that autovacuum is
+          behind on (#3642): one of 1,000 rows or more, with 10 MiB or more of dead
+          rows, that none were removed from for five of autovacuum's rounds.
       drift_objects:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
@@ -6758,8 +6810,9 @@ definitions:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
         description: |-
-          DeadTuplePercent is the highest dead tuple share of a table holding
-          1,000 rows or more.
+          DeadTuplePercent is the dead tuple share of a table that autovacuum is
+          behind on (#3642): one of 1,000 rows or more, with 10 MiB or more of dead
+          rows, that none were removed from for five of autovacuum's rounds.
       drift_objects:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
@@ -13315,6 +13368,76 @@ definitions:
       id:
         type: string
       reason:
+        type: string
+    type: object
+  calendar.Calendar:
+    properties:
+      from:
+        example: "2026-11-30"
+        type: string
+      items:
+        description: Items are in the order of their days, those of one day by kind.
+        items:
+          $ref: '#/definitions/calendar.Item'
+        type: array
+      kinds:
+        description: |-
+          Kinds are the kinds the caller can ask for: run needs the Automations
+          section.
+        example:
+        - work
+        - team
+        - epic
+        - run
+        items:
+          type: string
+        type: array
+      project_gone:
+        description: |-
+          ProjectGone is that the project asked for is gone or not the caller's to
+          open. Nothing is listed then.
+        type: boolean
+      to:
+        example: "2027-01-10"
+        type: string
+    type: object
+  calendar.Item:
+    properties:
+      at:
+        description: At is when a run starts.
+        type: string
+      day:
+        description: |-
+          Day is the due date, which is the same in every time zone, or the day of
+          a run in the zone that was asked for.
+        example: "2026-12-27"
+        type: string
+      id:
+        description: ID is the page of a work item or an epic, or the automation that
+          runs.
+        example: kp_01HK7R8Z
+        type: string
+      kind:
+        enum:
+        - work
+        - team
+        - epic
+        - run
+        example: work
+        type: string
+      name:
+        example: Order the shelves
+        type: string
+      person:
+        description: Person is who a work item is assigned to, or who owns an epic.
+        example: jane@example.com
+        type: string
+      project:
+        allOf:
+        - $ref: '#/definitions/project.Ref'
+        description: Project is where a work item or an epic belongs.
+      reference:
+        example: HAR-14
         type: string
     type: object
   callhandler.Condition:
@@ -23009,6 +23132,12 @@ definitions:
       updated_at:
         description: UpdatedAt is the version a change is based on (If-Match).
         type: string
+      upload:
+        allOf:
+        - $ref: '#/definitions/filelist.Upload'
+        description: |-
+          Upload is set in the list by upload, on a row that stands for several
+          files: this one is the newest of them.
       uploader_email:
         example: jordan@example.com
         type: string
@@ -23034,6 +23163,13 @@ definitions:
       persona:
         example: analyst
         type: string
+    type: object
+  filelist.Upload:
+    properties:
+      files:
+        description: Files is how many, the file of the row among them.
+        example: 42
+        type: integer
     type: object
   filescan.FailKind:
     enum:
@@ -24939,6 +25075,46 @@ definitions:
         type: number
       "y":
         type: number
+    type: object
+  homelayout.Arrangement:
+    properties:
+      version:
+        description: |-
+          Version names this arrangement: a save says which one it is based on. It
+          is 0 while the person has none of their own.
+        example: 42
+        type: integer
+      widgets:
+        description: |-
+          Widgets are in reading order. There are none at version 0, where the
+          portal shows the default, and none in a Home whose widgets were all removed.
+        items:
+          $ref: '#/definitions/homelayout.Widget'
+        type: array
+    type: object
+  homelayout.Widget:
+    properties:
+      column:
+        description: Column is where it begins, from 0, where Home has six columns.
+        example: 4
+        type: integer
+      kind:
+        description: Kind is one of the widgets the portal has.
+        example: projects
+        type: string
+      settings:
+        description: Settings are those that differ from the default.
+        type: object
+      width:
+        description: Width is 2 for a third, 3 for half, 4 for two thirds and 6 for
+          all of it.
+        enum:
+        - 2
+        - 3
+        - 4
+        - 6
+        example: 2
+        type: integer
     type: object
   httpjson.ProblemDetail:
     properties:
@@ -27377,6 +27553,10 @@ definitions:
     type: object
   library.Item:
     properties:
+      address:
+        description: Address is where visitors reach a site.
+        example: https://stores.example.com
+        type: string
       assets:
         description: |-
           Assets is how many assets a collection holds (#3305), nil for the
@@ -27388,8 +27568,29 @@ definitions:
           At is when the person last opened the item (recents) or starred it
           (favorites).
         type: string
+      available_to:
+        description: |-
+          AvailableTo is who has a prompt: everyone, the people of some personas,
+          whom it was shared with, or its owner alone.
+        enum:
+        - everyone
+        - personas
+        - shared
+        - owner
+        example: everyone
+        type: string
+      changed_by:
+        description: ChangedBy is who last changed a knowledge page.
+        example: jane@example.com
+        type: string
       content_type:
         example: text/html
+        type: string
+      environment:
+        description: |-
+          Environment is the last environment of an application, and Release what
+          it runs, 0 for nothing yet.
+        example: prod
         type: string
       id:
         example: asset_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
@@ -27398,12 +27599,65 @@ definitions:
         allOf:
         - $ref: '#/definitions/library.Kind'
         example: asset
+      last_run:
+        description: LastRun is how an automation's last finished run ended.
+        enum:
+        - succeeded
+        - failed
+        example: succeeded
+        type: string
+      late_items:
+        example: 1
+        type: integer
+      lead_email:
+        description: LeadEmail is a project's first Lead, or LeadPersona the persona
+          that is.
+        example: jane@example.com
+        type: string
+      lead_persona:
+        example: Analyst
+        type: string
+      library:
+        description: |-
+          Library, LibraryName and Path are where a file is, in the words of
+          GET /resources/list, and SizeBytes how large it is.
+        example: project:prj_01
+        type: string
+      library_name:
+        example: Harbor Street
+        type: string
       name:
         example: Q3 revenue by region
         type: string
+      open_items:
+        description: |-
+          OpenItems and LateItems are the unfinished Work items of a project, and
+          those of them past their day.
+        example: 14
+        type: integer
       owner_email:
         example: jane@example.com
         type: string
+      path:
+        example: maps
+        type: string
+      personas:
+        description: Personas is what people call the personas a prompt is for.
+        example:
+        - Analyst
+        items:
+          type: string
+        type: array
+      release:
+        example: 12
+        type: integer
+      runs:
+        description: Runs is how often a prompt was run, where runs are recorded.
+        example: 212
+        type: integer
+      size_bytes:
+        example: 57344
+        type: integer
       updated_at:
         description: |-
           UpdatedAt is when the item last changed, which Home shows under its name
@@ -27415,11 +27669,25 @@ definitions:
     - asset
     - collection
     - view
+    - project
+    - page
+    - file
+    - prompt
+    - automation
+    - application
+    - site
     type: string
     x-enum-varnames:
     - KindAsset
     - KindCollection
     - KindView
+    - KindProject
+    - KindPage
+    - KindFile
+    - KindPrompt
+    - KindAutomation
+    - KindApplication
+    - KindSite
   library.TrashItem:
     properties:
       content_type:
@@ -27507,6 +27775,15 @@ definitions:
       kind:
         example: asset
         type: string
+    type: object
+  libraryapi.StarredResponse:
+    properties:
+      ids:
+        example:
+        - prj_01
+        items:
+          type: string
+        type: array
     type: object
   libraryapi.TrashResponse:
     properties:
@@ -33303,6 +33580,18 @@ definitions:
         items:
           type: string
         type: array
+      match:
+        description: |-
+          Match is how the hit matched the query: name, name_part, text or meaning.
+          Rank is its place among the hits of every group, 1 the best: the order the
+          portal shows them in.
+        enum:
+        - name
+        - name_part
+        - text
+        - meaning
+        example: name
+        type: string
       matched:
         description: |-
           Matched is how an item matched by its attributes, and PortalURL where
@@ -33316,6 +33605,9 @@ definitions:
       portal_url:
         example: /portal/sites/acme-web
         type: string
+      rank:
+        example: 1
+        type: integer
       ref:
         type: string
       score:
@@ -45524,6 +45816,47 @@ definitions:
         description: WhyNot is why the section cannot be saved.
         type: string
     type: object
+  shareditems.Item:
+    properties:
+      id:
+        example: asset_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
+        type: string
+      kind:
+        enum:
+        - asset
+        - collection
+        - file
+        - prompt
+        example: asset
+        type: string
+      name:
+        example: Staffing plan, January
+        type: string
+      new:
+        description: New is that the caller has not opened it.
+        type: boolean
+      permission:
+        allOf:
+        - $ref: '#/definitions/portaldomain.SharePermission'
+        description: Permission is the most any share lets the caller do with it.
+        enum:
+        - viewer
+        - editor
+        example: viewer
+      shared_at:
+        type: string
+      shared_by:
+        description: SharedBy is the address of who shared it.
+        example: priya@example.com
+        type: string
+    type: object
+  shareditems.Items:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/shareditems.Item'
+        type: array
+    type: object
   sharelink.LinkRequest:
     properties:
       access_mode:
@@ -56444,7 +56777,9 @@ definitions:
         example: 0
         type: integer
       total:
-        description: Total counts everything waiting, whatever kind was asked for.
+        description: |-
+          Total counts everything waiting, whatever one kind was asked for, or
+          what waits of the kinds when several were (#3655).
         example: 6
         type: integer
       unavailable:
@@ -66661,15 +66996,17 @@ paths:
         the health settings by the rule the alerts are posted by: a finding past an
         alert threshold carries its level and the threshold, and advice no alert is
         posted for (an unused or duplicate index, a blocked session, a long-running
-        statement) is level info. A finding is told by its kind and its numbers; title
-        and detail are one way to say it. The structure that differs from the migrations
-        is a finding from the last comparison (drift, with when it was made), not
-        compared again here. blocking names the sessions others wait for (holders),
-        and may_stop is whether the platform may stop a session, which it may for
-        the connection''s own roles in this database. Session and statement text can
-        repeat a literal and is served here alone: it is never stored, logged or sent
-        in an alert. A section the database refused is listed under errors and the
-        rest of the report stands.'
+        statement) is level info. A table''s dead rows are a finding when autovacuum
+        is behind on it: 1,000 rows or more, 10 MiB or more of dead rows, and none
+        removed over the readings of five autovacuum rounds (#3642). A finding is
+        told by its kind and its numbers; title and detail are one way to say it.
+        The structure that differs from the migrations is a finding from the last
+        comparison (drift, with when it was made), not compared again here. blocking
+        names the sessions others wait for (holders), and may_stop is whether the
+        platform may stop a session, which it may for the connection''s own roles
+        in this database. Session and statement text can repeat a literal and is served
+        here alone: it is never stored, logged or sent in an alert. A section the
+        database refused is listed under errors and the rest of the report stands.'
       parameters:
       - description: Application database connection name
         in: path
@@ -87662,6 +87999,11 @@ paths:
         in: query
         name: everyone
         type: boolean
+      - description: 'rows: without the numbers beside the filters and size_bytes;
+          total is as far as this page, and capped is set when more follow'
+        in: query
+        name: only
+        type: string
       produces:
       - application/json
       responses:
@@ -88129,6 +88471,73 @@ paths:
       summary: Everything with an attribute value, as a list
       tags:
       - Attributes
+  /portal/calendar:
+    get:
+      description: 'The open work items and epics that are due between two days, both
+        included and at most six weeks apart, and the planned runs of the caller''s
+        automations (#3657). Kinds: work is assigned to the caller, team is the other
+        open work items, epic the open epics, and run the runs still to come of automations
+        that run once a day or less. Work is that of the active projects the caller
+        is on, or of the one named by project when they can open it; project_gone
+        says that they cannot. A due date is the same day everywhere; a run is on
+        the day it has in tz. late=true adds the caller''s own work that was due before
+        from. Without the Automations section there are no runs and kinds leaves run
+        out.'
+      parameters:
+      - description: The first day, such as 2026-11-30
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: The last day, such as 2027-01-10
+        in: query
+        name: to
+        required: true
+        type: string
+      - collectionFormat: multi
+        description: work, team, epic, run; work and epic without it
+        in: query
+        items:
+          type: string
+        name: kind
+        type: array
+      - description: A project's id
+        in: query
+        name: project
+        type: string
+      - description: true for your own late work from before the first day too
+        in: query
+        name: late
+        type: boolean
+      - description: The time zone the days of runs are in; UTC without it
+        in: query
+        name: tz
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/calendar.Calendar'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What has a day
+      tags:
+      - Projects
   /portal/calls:
     get:
       description: 'Returns the calling user''s own data-access calls, newest first:
@@ -91452,10 +91861,22 @@ paths:
       - Sessions
   /portal/favorites:
     get:
-      description: The assets, collections and saved views (#2505) the caller starred,
-        newest first, that they can still open (#2504). Favorites are private to the
-        caller and grant nothing.
+      description: 'What the caller starred, the last added first or by name, that
+        they can still open (#2504): every kind GET /portal/recents lists but files
+        (#3654). Favorites are private to the caller and grant nothing.'
       parameters:
+      - collectionFormat: multi
+        description: 'Only these kinds: project, asset, collection, view, page, prompt,
+          automation, application, site'
+        in: query
+        items:
+          type: string
+        name: kind
+        type: array
+      - description: added (default) or name
+        in: query
+        name: sort
+        type: string
       - description: Entries (default 20, at most 200)
         in: query
         name: limit
@@ -91467,6 +91888,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/libraryapi.ItemsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "401":
           description: Unauthorized
           schema:
@@ -91482,12 +91907,13 @@ paths:
       description: Removes an item from the caller's favorites. Removing one that
         is not starred is not an error.
       parameters:
-      - description: asset, collection or view
+      - description: project, asset, collection, view, page, prompt, automation, application
+          or site
         in: path
         name: kind
         required: true
         type: string
-      - description: Item id
+      - description: Item id; the name of an application or a site
         in: path
         name: id
         required: true
@@ -91506,16 +91932,18 @@ paths:
       tags:
       - Library
     put:
-      description: Adds an asset, collection or saved view (#2505) the caller can
-        open to their favorites (#2504). Starring grants nothing and is private to
-        the caller; an item the caller cannot open answers 404.
+      description: Adds an item the caller can open to their favorites (#2504), of
+        any kind but a file (#3654). Starring grants nothing and is private to the
+        caller; an item the caller cannot open answers 404, as one that does not exist
+        does.
       parameters:
-      - description: asset, collection or view
+      - description: project, asset, collection, view, page, prompt, automation, application
+          or site
         in: path
         name: kind
         required: true
         type: string
-      - description: Item id
+      - description: Item id; the name of an application or a site
         in: path
         name: id
         required: true
@@ -91535,6 +91963,40 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Star an item
+      tags:
+      - Library
+  /portal/favorites/ids:
+    get:
+      description: The ids of every item of one kind the caller starred, for a page
+        or a list that shows a star beside each (#3654). An application and a site
+        have their name as the id. Of a kind other than asset, collection and view,
+        one the caller can no longer open is left out.
+      parameters:
+      - description: project, asset, collection, view, page, prompt, automation, application
+          or site
+        in: query
+        name: kind
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/libraryapi.StarredResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List which items of a kind I starred
       tags:
       - Library
   /portal/feedback/activity:
@@ -92946,6 +93408,11 @@ paths:
           leading minus turns it around
         in: query
         name: sort
+        type: string
+      - description: 'rows: without the numbers beside the filters; total is as far
+          as this page, and capped is set when more follow'
+        in: query
+        name: only
         type: string
       - description: Page, from 1
         in: query
@@ -94464,6 +94931,117 @@ paths:
       summary: Read your account
       tags:
       - People
+  /portal/me/home:
+    delete:
+      description: Deletes the caller's arrangement. version is the one the caller
+        saw; when Home was changed since then, nothing is deleted and the answer is
+        409. Without an arrangement there is nothing to do.
+      parameters:
+      - description: The version the caller saw
+        in: query
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/homelayout.Arrangement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Go back to the default Home
+      tags:
+      - User
+    get:
+      description: The widgets of the caller's Home in reading order, with the settings
+        that differ from the default. A person who changed nothing has version 0 and
+        no widgets, and gets the default of the installed release. A widget or a setting
+        this release does not know is left out.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/homelayout.Arrangement'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read how you arranged Home
+      tags:
+      - User
+    put:
+      consumes:
+      - application/json
+      description: Replaces the caller's arrangement with at most 24 widgets. version
+        is the one it is based on, 0 for a person who has none; when Home was changed
+        since then, nothing is saved and the answer is 409. A widget, a setting or
+        a value the portal does not have is refused, and a setting that equals its
+        default is not kept.
+      parameters:
+      - description: The widgets in reading order, and the version they are based
+          on
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/homelayout.Arrangement'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/homelayout.Arrangement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Save how you arranged Home
+      tags:
+      - User
   /portal/me/notify-to:
     put:
       consumes:
@@ -98168,8 +98746,9 @@ paths:
           type: string
         name: f.a:<group>.<attribute>
         type: array
-      - description: name, led, role, late, open, people, key, updated, purpose or
-          a:<group>.<attribute>; a leading minus for the other direction
+      - description: name, led, role, late, open, people, key, updated, opened (when
+          the caller last opened it, those never opened last, the last changed first),
+          purpose or a:<group>.<attribute>; a leading minus for the other direction
         in: query
         name: sort
         type: string
@@ -99534,6 +100113,11 @@ paths:
         in: query
         name: show
         type: string
+      - description: true leaves out prompts that are off, replaced, outdated or waiting
+          for approval, and those an administrator only administers
+        in: query
+        name: usable
+        type: boolean
       - description: Words of the name, description, tags or text
         in: query
         name: q
@@ -99602,7 +100186,8 @@ paths:
         name: attr
         type: array
       - description: name, status, runs, last_run, owner, for, collection, changed,
-          tags; with - in front the other way round
+          tags; with - in front the other way round. Where runs are not recorded,
+          runs is the order of changed
         in: query
         name: sort
         type: string
@@ -99758,10 +100343,22 @@ paths:
       - Prompts
   /portal/recents:
     get:
-      description: The assets, collections and saved views (#2505) the caller opened
-        in the portal, newest first, that they can still open (#2504). An item whose
-        share was revoked is left out, with no placeholder or count.
+      description: 'What the caller opened in the portal, newest first, that they
+        can still open (#2504): projects, assets, collections, saved views, knowledge
+        pages (page), files, prompts, automations, applications and sites (#3654).
+        kind chooses some of them before the number of entries is counted. An application
+        and a site have their name as the id. Each item says what its kind''s row
+        shows, such as the open and late Work items of a project. An item whose access
+        ended is left out, with no placeholder or count.'
       parameters:
+      - collectionFormat: multi
+        description: 'Only these kinds: project, asset, collection, view, page, file,
+          prompt, automation, application, site'
+        in: query
+        items:
+          type: string
+        name: kind
+        type: array
       - description: Entries (default 20, at most 200)
         in: query
         name: limit
@@ -99773,6 +100370,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/libraryapi.ItemsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "401":
           description: Unauthorized
           schema:
@@ -99786,9 +100387,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'The portal reports each asset and collection page a person opens,
-        which is what Recent and the Unused counts read (#2504, #2509). An item the
-        caller cannot open answers 404 and records nothing.'
+      description: 'The portal reports each page of an item a person opens, of any
+        kind GET /portal/recents lists, which is what Recently opened and the Unused
+        counts read (#2504, #2509, #3654). An item the caller cannot open answers
+        404 and records nothing.'
       parameters:
       - description: The item opened
         in: body
@@ -100335,11 +100937,19 @@ paths:
         open is left out and named in removed_filters. A library the caller cannot
         open answers 404. The numbers beside the filters are counted over every file:
         only=rows answers without them, with total as far as this page and capped
-        when more files follow, and only=counts answers without the files (#3613).'
+        when more files follow, and only=counts answers without the files (#3613).
+        group=uploads makes one row of the files that one person put into one folder
+        within an hour, the newest of them with upload saying how many (#3670).'
       parameters:
       - description: 'rows or counts: that part of the answer alone'
         in: query
         name: only
+        type: string
+      - description: 'uploads: what one person put into one folder within an hour
+          is one row; answers as only=rows does, with sort=-changed and the first
+          page alone'
+        in: query
+        name: group
         type: string
       - description: mine, shared, global, projects, outside, colleagues, persona:<name>,
           project:<id> or user:<address or id>
@@ -104214,8 +104824,10 @@ paths:
         library), f.project (an id, only:<id>, none), f.category and f.tag (empty
         for none), f.behind_on (a library''s name: automations that load an older
         version of it), f.automation (an id), attr. sort: name, owner, category, updated,
-        created, next_run, last_run, with - for descending. Each filter value comes
-        with its number of automations. Everyone signed in sees every automation.'
+        created, next_run, last_run, with - for descending; next_run puts those with
+        no planned run last. first=attention puts those that need attention before
+        the others, in the same order (#3666). Each filter value comes with its number
+        of automations. Everyone signed in sees every automation.'
       parameters:
       - description: Search words
         in: query
@@ -104224,6 +104836,12 @@ paths:
       - description: Order, such as -last_run
         in: query
         name: sort
+        type: string
+      - description: 'attention: those that need attention before the others'
+        enum:
+        - attention
+        in: query
+        name: first
         type: string
       - description: Page, from 1
         in: query
@@ -105032,6 +105650,58 @@ paths:
       summary: List collections shared with me
       tags:
       - Shares
+  /portal/shared-items:
+    get:
+      description: The assets, collections, files and prompts other people shared
+        with the caller, by address or with a persona they hold, the last shared first
+        (#3661). An item shared more than once is listed once, with its latest share
+        and the most any share allows. What is open to everyone or by a link was not
+        shared with the caller and is not listed, nor is an item whose share ended
+        or was revoked, or that was deleted. new says the caller has not opened it.
+        Files and prompts are listed for a person whose persona opens them, and prompts
+        for nobody from outside.
+      parameters:
+      - collectionFormat: multi
+        description: asset, collection, file or prompt; repeat for several, all when
+          left out
+        in: query
+        items:
+          type: string
+        name: kind
+        type: array
+      - description: Only what the caller has not opened
+        in: query
+        name: unopened
+        type: boolean
+      - description: Items (default 20, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shareditems.Items'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What is shared with me
+      tags:
+      - Library
   /portal/shared-prompts:
     get:
       description: Returns prompts other users have shared with the current user.
@@ -113055,15 +113725,19 @@ paths:
         what it is about, the message in full, the newest reply, who asked, who has
         not approved yet, and newest, the event to send as after with an answer. total
         is the one count the rail badge, the Inbox''s Waiting on you tab and Home
-        show, and kinds is that count for each kind; kind keeps the entries of one
-        kind without changing either. unavailable names the kinds that could not be
-        read this time. limit is at most 200.'
+        show, and kinds is that count for each kind; one kind keeps the entries of
+        that kind without changing either, and with several total, kinds and unavailable
+        are of those kinds alone (#3655). unavailable names the kinds that could not
+        be read this time. limit is at most 200.'
       parameters:
-      - description: 'One kind: approval, access_request, feedback, mention, validation
-          or insight'
+      - collectionFormat: multi
+        description: approval, access_request, feedback, mention, validation or insight;
+          repeat for several
         in: query
+        items:
+          type: string
         name: kind
-        type: string
+        type: array
       - description: Page size (default 50, max 200)
         in: query
         name: limit

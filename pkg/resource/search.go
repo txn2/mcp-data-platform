@@ -88,6 +88,9 @@ func (q SearchQuery) EffectiveLimit() int {
 type ScoredResource struct {
 	Resource Resource `json:"resource"`
 	Score    float64  `json:"score"`
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // Searcher ranks the resources visible to a caller by relevance to a query. It
@@ -237,7 +240,7 @@ func collectHybrid(rows *sql.Rows, limit int) ([]ScoredResource, error) {
 		sc.finish(&r)
 		score := fuseHybridScore(vecScore, lexMatch)
 		if prev, ok := byID[r.ID]; !ok || score > prev.Score {
-			byID[r.ID] = ScoredResource{Resource: r, Score: score}
+			byID[r.ID] = ScoredResource{Resource: r, Score: score, MeaningOnly: !lexMatch}
 		}
 	}
 	if err := rows.Err(); err != nil {

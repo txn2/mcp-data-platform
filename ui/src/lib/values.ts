@@ -62,6 +62,9 @@ export const sayWeekdayAlone = (at: Date): string => at.toLocaleDateString("en-U
 /** "Monday, March 1", for a day in the near future. */
 export const sayWeekday = (at: Date): string => at.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 
+/** "Mon", above the days of a calendar. */
+export const sayWeekdayShort = (at: Date): string => at.toLocaleDateString("en-US", { weekday: "short" });
+
 /** "December 3, 3:18 PM", where the minute matters. */
 export const sayDateAndHour = (at: Date, now?: Date): string => `${sayDate(at, now)}, ${sayHour(at)}`;
 

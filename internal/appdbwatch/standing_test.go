@@ -23,7 +23,8 @@ func TestAReportAndItsSampleStandAlike(t *testing.T) {
 		"an invalid index": {func(r *appdbhealth.Report) {
 			r.Indexes.Invalid = []appdbhealth.IndexRef{{Schema: "public", Table: "orders", Name: "orders_idx"}}
 		}, appdbhealth.StatusWarning},
-		"dead rows": {func(r *appdbhealth.Report) { r.Tables[0].DeadRatio = 0.3 }, appdbhealth.StatusWarning},
+		"dead rows":                 {func(r *appdbhealth.Report) { r.Dead = deadFor(0.3) }, appdbhealth.StatusWarning},
+		"dead rows of a moment ago": {func(r *appdbhealth.Report) { r.Tables[0].DeadRatio, r.Dead = 0.6, deadFor(0) }, appdbhealth.StatusHealthy},
 		"drift": {func(r *appdbhealth.Report) {
 			r.Drift = &appdbhealth.DriftState{Differences: 2, Schemas: []string{"orders"}}
 		}, appdbhealth.StatusWarning},

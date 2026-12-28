@@ -44,6 +44,8 @@ func (a Adapter) Search(ctx context.Context, q portal.SearchQuery) (portal.Searc
 				Source:     hit.Source,
 				Ref:        hit.Ref,
 				Score:      hit.Score,
+				Match:      hit.Match,
+				Rank:       hit.Rank,
 				Status:     hit.Status,
 				EntityURNs: hit.EntityURNs,
 				Dimension:  hit.Dimension,

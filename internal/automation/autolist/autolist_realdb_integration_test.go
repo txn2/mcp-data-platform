@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -192,7 +193,7 @@ func TestList_ProjectsOfTheCaller_RealDB(t *testing.T) {
 
 func TestList_Refusals_RealDB(t *testing.T) {
 	w := newWorld(t)
-	for query, code := range map[string]int{"?f.nope=1": http.StatusBadRequest, "?sort=nope": http.StatusBadRequest, "?f.show=all": http.StatusBadRequest} {
+	for query, code := range map[string]int{"?f.nope=1": http.StatusBadRequest, "?sort=nope": http.StatusBadRequest, "?f.show=all": http.StatusBadRequest, "?first=failed": http.StatusBadRequest} {
 		rec := httptest.NewRecorder()
 		w.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/portal/scripts/list"+query, http.NoBody))
 		assert.Equal(t, code, rec.Code, query)
@@ -224,4 +225,30 @@ func TestTheErrorOfAWatch_RealDB(t *testing.T) {
 
 	w.exec(`UPDATE script_runs SET status = 'skipped_backlog'`)
 	assert.Empty(t, last(&Caller{Email: jane}).Note)
+}
+
+// TestList_AttentionFirst_RealDB (#3666): a failure nobody looked at is first
+// however many others there are, before the page is cut and in every order. One
+// that somebody looked at stands where its order puts it.
+func TestList_AttentionFirst_RealDB(t *testing.T) {
+	w := newWorld(t)
+	for i := range 20 {
+		name := fmt.Sprintf("job-%02d", i)
+		w.exec(`INSERT INTO script_schedules (script_id, cron_spec, next_run_at) VALUES ($1, '@daily', NOW() + $2 * INTERVAL '1 minute')`, w.add(name, name, jane), i+1)
+		w.run("ok-"+name, name, "succeeded", "", time.Duration(i+1)*time.Minute)
+	}
+	w.add("zz-failed", "ZZ failed", jane)
+	w.run("bad", "zz-failed", "failed", "Error: the warehouse did not answer", 48*time.Hour)
+
+	for query, after := range map[string]string{"?sort=next_run": "job-00", "?sort=-last_run": "job-00", "?sort=name": "job-00"} {
+		assert.Equal(t, []string{"job-00", "job-01", "job-02"}, names(w.get(query+"&per_page=3")), "without it, %s", query)
+		got := w.get(query + "&first=attention&per_page=3")
+		assert.Equal(t, []string{"zz-failed", after, "job-01"}, names(got), query)
+		assert.Equal(t, "the warehouse did not answer", got.Items[0].LastRun.Failure.Message)
+	}
+	next := names(w.get("?sort=next_run&per_page=50"))
+	assert.Equal(t, "zz-failed", next[len(next)-1], "one with no planned run is last")
+
+	w.exec(`UPDATE script_runs SET looked_at = NOW(), looked_by = $1 WHERE id = 'bad'`, sam)
+	assert.Equal(t, "job-00", names(w.get("?sort=next_run&first=attention&per_page=3"))[0], "somebody looked at it")
 }

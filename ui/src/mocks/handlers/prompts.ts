@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 
-import type { PromptFields, PromptGroup, PromptRow } from "@/api/prompts/types";
+import type { PromptDetail, PromptFields, PromptGroup, PromptRow } from "@/api/prompts/types";
 import { compareNames } from "@/lib/sortByName";
 import { mockAgo as ago, mockPersonaOf } from "../data/access";
 import { MOCK_ME as ME, mockFullName, mockPersonOf } from "../data/accessPeople";
@@ -69,13 +69,17 @@ const SHOWS: Record<string, (p: MockPrompt) => boolean> = {
   mine: mockIsMine, library: mockInLibrary, requests: (p) => p.request !== undefined, "owner-left": (p) => p.owner_left === true,
 };
 
+/** What a person has for use today, as promptlist's usable. */
+const isForUse = (p: PromptDetail) => (p.mine || p.shared_by || p.library) && p.enabled && !(p.mine && p.request && p.request.kind !== "text") && p.status !== "deprecated" && p.status !== "superseded";
+
 function answerList(request: Request, admin: boolean) {
   if (noDatabase()) return problem(503, "Prompts need a database.");
   const asked = new URL(request.url).searchParams;
   const seen = store.prompts.filter((p) => admin || mockIsMine(p) || mockInLibrary(p));
   const show = asked.get("show") ?? "";
   const having = asked.getAll("attr").map((term) => holding(term)).map((h) => new Set(typeof h === "string" ? [] : h.filter((x) => x.kind === "prompt").map((x) => x.id)));
-  const rows = seen.filter((p) => (SHOWS[show]?.(p) ?? true) && having.every((h) => h.has(p.id))).map(mockPromptDetail);
+  const usable = asked.get("usable") === "true";
+  const rows = seen.filter((p) => (SHOWS[show]?.(p) ?? true) && having.every((h) => h.has(p.id))).map(mockPromptDetail).filter((p) => !usable || isForUse(p));
   const count = (key: string) => seen.filter(SHOWS[key]!).length;
   const shows = admin ? { all: seen.length, requests: count("requests"), "owner-left": count("owner-left") } : { all: seen.length, mine: count("mine"), library: count("library") };
   return mockList(request, rows, asked.get("group") === "collection" ? byGroup(LIST) : LIST, { shows, use_known: true, removed_filters: [] });

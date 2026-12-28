@@ -78,6 +78,14 @@ func TestCollectionPredicate(t *testing.T) {
 	assert.Equal(t, "FALSE", nobody)
 }
 
+func TestSharesTo(t *testing.T) {
+	q, args := render(t, SharesTo(portaldomain.NewReach("u1", "a@example.com", "analyst", portaldomain.ScopeAll)))
+	assert.Contains(t, q, "ps.revoked = FALSE")
+	assert.Equal(t, []any{"u1", "a@example.com", "analyst"}, args)
+	q, _ = render(t, SharesTo(nil))
+	assert.Equal(t, "FALSE", q)
+}
+
 func TestOwnersPredicateNormalizes(t *testing.T) {
 	q, args := render(t, OwnersPredicate("owner_email", []string{" B@Example.com ", "c@example.com,b@example.com"}))
 	assert.Equal(t, "LOWER(owner_email) = ANY(?)", q)

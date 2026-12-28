@@ -29,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/itemuses"
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/shareditems"
 	"github.com/txn2/mcp-data-platform/internal/portal/trashapi"
 	"github.com/txn2/mcp-data-platform/internal/portal/versionlimit"
 	"github.com/txn2/mcp-data-platform/internal/portal/whocan"
@@ -73,13 +74,17 @@ func Wire(deps *portal.Deps, p *platform.Platform, with Shared) {
 		pages.files = store
 	}
 	deps.Mounts = append(deps.Mounts,
+		// What is shared with a person, in one list (#3661).
+		shareditems.Mount(&shareditems.Store{DB: db}),
 		pages.mount(), // the files a person can open, by library and folder (#3349 to #3353)
 		assetstatus.Mount(status, deps.AssetStore),
 		assetpublish.Mount(publish, deps.AssetStore), // the published version readers see (#2510)
 		assetverify.Mount(assetverify.New(db), deps.AssetStore),
 		assetlinks.Mount(assetlinks.New(db), deps.AssetStore),
-		libraryMount(deps, p, saved, inFiles), // favorites, recents, trash, unused, duplicates (#2504, #2509)
-		trashMount(deps, p, inFiles),          // Trash with files and views (#3357)
+		// favorites, recents, trash, unused, duplicates (#2504, #2509)
+		libraryMount(deps, p, saved, inFiles, pages),
+		// Trash with files and views (#3357)
+		trashMount(deps, p, inFiles),
 		assetbulk.Mount(assetbulk.Config{Assets: deps.AssetStore, DB: db, Steps: with.Undo, Projects: with.Projects}), // bulk actions (#2507)
 		assettags.MountPortal(assettags.New(db)), // the tags a person can see (#2508)
 		viewRoutes,                               // saved views (#2505)

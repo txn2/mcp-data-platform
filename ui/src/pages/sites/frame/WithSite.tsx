@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 
 import { useSite, useSiteFacts, type Site, type SiteFacts } from "@/api/sites/site";
+import { RecordOpen } from "@/components/library/RecordOpen";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Loading, NotLoaded, Say } from "@/components/ui/say";
@@ -32,6 +33,7 @@ export function WithSite({ name, location, onNavigate, children }: WithSiteProps
   if (site.data) {
     return (
       <SiteDialogContext.Provider value={setDialog}>
+        {facts.data && <RecordOpen kind="site" id={site.data.name} />}
         {children(site.data, facts.data)}
         {dialog && <SiteDialogs site={site.data} facts={facts.data} location={location} onNavigate={onNavigate} asked={dialog} onClose={() => setDialog(null)} />}
       </SiteDialogContext.Provider>

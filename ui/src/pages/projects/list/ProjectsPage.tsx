@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, CornerDownRight, FolderKanban, Plus, TriangleAlert, User } from "lucide-react";
 
+import { useStars } from "@/api/portal/hooks/library";
 import type { ServerList } from "@/api/list";
 import { useListViews } from "@/api/portal/hooks/listViews";
 import { useAllProjects, useProjectList } from "@/api/portal/hooks/projectList";
@@ -120,6 +121,7 @@ export function ProjectsPage({ currentPath, onNavigate }: { currentPath: string;
   const { active, archived, all } = useCounts(narrowed, data);
   const levels = shown.sort === null && !narrowed;
 
+  const stars = useStars("project");
   const rowOf = (p: ProjectRow): ListRow => ({
     id: p.id,
     name: p.name,
@@ -128,6 +130,7 @@ export function ProjectsPage({ currentPath, onNavigate }: { currentPath: string;
     mark: <Above project={p} levels={levels} />,
     under: underName(p, which),
     line: lineOf(p),
+    ...stars(p.id),
     only: p.leads[0]?.email ? [{ filter: "led", value: p.leads[0].email, label: "Show projects led by this person", icon: User }] : [],
     actions: [
       [{ id: "key", label: `Copy key ${p.key}`, icon: Copy, onSelect: () => copyText(p.key, "The key", `${p.key} copied`) }],

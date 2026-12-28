@@ -83,6 +83,7 @@ func TestSearch_HybridRanksTheBestChunkPerScript(t *testing.T) {
 	got, err := s.Search(context.Background(), q)
 	require.NoError(t, err)
 	require.Len(t, got, 1, "a script both arms matched is one result")
+	assert.False(t, got[0].MeaningOnly, "whose words were found (#3589)")
 	assert.InDelta(t, fuseHybridScore(0.9, true), got[0].Score, 0.0001)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

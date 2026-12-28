@@ -1,0 +1,1640 @@
+{
+ "widgets": [
+  {
+   "kind": "waiting",
+   "name": "Waiting for you",
+   "icon": "inbox",
+   "width": 4,
+   "group": "Your work",
+   "area": "",
+   "external": true,
+   "about": "Requests, mentions and feedback that need your answer.",
+   "settings": [
+    {
+     "key": "kinds",
+     "type": "kinds",
+     "label": "Kinds",
+     "choices": [
+      {
+       "value": "approval",
+       "label": "Approvals"
+      },
+      {
+       "value": "access_request",
+       "label": "Access requests"
+      },
+      {
+       "value": "feedback",
+       "label": "Feedback",
+       "external": true
+      },
+      {
+       "value": "mention",
+       "label": "Mentions",
+       "external": true
+      },
+      {
+       "value": "validation",
+       "label": "Fixes to confirm",
+       "external": true
+      },
+      {
+       "value": "insight",
+       "label": "Insights"
+      }
+     ],
+     "default": [
+      "approval",
+      "access_request",
+      "feedback",
+      "mention",
+      "validation",
+      "insight"
+     ]
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "work",
+   "name": "My work",
+   "icon": "square-check",
+   "width": 2,
+   "group": "Your work",
+   "area": "projects",
+   "external": false,
+   "about": "Work items assigned to you in all projects, the most urgent first.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "today",
+       "label": "Overdue and today",
+       "short": "Overdue and today"
+      },
+      {
+       "value": "week",
+       "label": "Overdue and next 7 days"
+      },
+      {
+       "value": "all",
+       "label": "All open work",
+       "short": "All open"
+      }
+     ],
+     "default": "week"
+    },
+    {
+     "key": "project",
+     "type": "project",
+     "label": "Project",
+     "default": ""
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "calendar",
+   "name": "Calendar",
+   "icon": "calendar-days",
+   "width": 2,
+   "group": "Your work",
+   "area": "projects",
+   "external": false,
+   "about": "Due dates and planned runs, by month, week or as a list.",
+   "settings": [
+    {
+     "key": "view",
+     "type": "pick",
+     "label": "View",
+     "choices": [
+      {
+       "value": "month",
+       "label": "Month"
+      },
+      {
+       "value": "week",
+       "label": "Week"
+      },
+      {
+       "value": "list",
+       "label": "Next 14 days"
+      }
+     ],
+     "default": "month"
+    },
+    {
+     "key": "kinds",
+     "type": "kinds",
+     "label": "Kinds",
+     "choices": [
+      {
+       "value": "work",
+       "label": "Your work"
+      },
+      {
+       "value": "team",
+       "label": "Work of your teams"
+      },
+      {
+       "value": "epic",
+       "label": "Epics"
+      },
+      {
+       "value": "run",
+       "label": "Automation runs"
+      }
+     ],
+     "default": [
+      "work",
+      "epic"
+     ]
+    },
+    {
+     "key": "project",
+     "type": "project",
+     "label": "Project",
+     "default": ""
+    },
+    {
+     "key": "start",
+     "type": "pick",
+     "label": "Week starts on",
+     "choices": [
+      {
+       "value": "mon",
+       "label": "Monday"
+      },
+      {
+       "value": "sun",
+       "label": "Sunday"
+      }
+     ],
+     "default": "mon"
+    }
+   ]
+  },
+  {
+   "kind": "recent",
+   "name": "Recently opened",
+   "icon": "history",
+   "width": 4,
+   "group": "Your work",
+   "area": "",
+   "external": true,
+   "about": "What you opened last, so you can continue where you stopped.",
+   "settings": [
+    {
+     "key": "kinds",
+     "type": "kinds",
+     "label": "Kinds",
+     "choices": [
+      {
+       "value": "project",
+       "label": "Projects"
+      },
+      {
+       "value": "asset",
+       "label": "Assets",
+       "external": true
+      },
+      {
+       "value": "collection",
+       "label": "Collections",
+       "external": true
+      },
+      {
+       "value": "view",
+       "label": "Views",
+       "external": true
+      },
+      {
+       "value": "page",
+       "label": "Knowledge pages"
+      },
+      {
+       "value": "file",
+       "label": "Files",
+       "external": true
+      },
+      {
+       "value": "prompt",
+       "label": "Prompts"
+      },
+      {
+       "value": "automation",
+       "label": "Automations"
+      },
+      {
+       "value": "application",
+       "label": "Applications"
+      },
+      {
+       "value": "site",
+       "label": "Sites"
+      }
+     ],
+     "default": [
+      "project",
+      "asset",
+      "collection",
+      "view",
+      "page",
+      "file",
+      "prompt",
+      "automation",
+      "application",
+      "site"
+     ]
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 8
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "favorites",
+   "name": "Favorites",
+   "icon": "star",
+   "width": 2,
+   "group": "Your work",
+   "area": "",
+   "external": true,
+   "about": "Everything you marked with a star.",
+   "settings": [
+    {
+     "key": "kinds",
+     "type": "kinds",
+     "label": "Kinds",
+     "choices": [
+      {
+       "value": "project",
+       "label": "Projects"
+      },
+      {
+       "value": "asset",
+       "label": "Assets",
+       "external": true
+      },
+      {
+       "value": "collection",
+       "label": "Collections",
+       "external": true
+      },
+      {
+       "value": "view",
+       "label": "Views",
+       "external": true
+      },
+      {
+       "value": "page",
+       "label": "Knowledge pages"
+      },
+      {
+       "value": "prompt",
+       "label": "Prompts"
+      },
+      {
+       "value": "automation",
+       "label": "Automations"
+      },
+      {
+       "value": "application",
+       "label": "Applications"
+      },
+      {
+       "value": "site",
+       "label": "Sites"
+      }
+     ],
+     "default": [
+      "project",
+      "asset",
+      "collection",
+      "view",
+      "page",
+      "prompt",
+      "automation",
+      "application",
+      "site"
+     ]
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "added",
+       "label": "Last added"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "added"
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 8
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "drafts",
+   "name": "Drafts",
+   "icon": "pencil",
+   "width": 2,
+   "group": "Your work",
+   "area": "assets",
+   "external": false,
+   "about": "Your assets that are still a draft.",
+   "settings": [
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "updated",
+       "label": "Last changed"
+      },
+      {
+       "value": "oldest",
+       "label": "Oldest change first"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "updated"
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 3
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": true
+    }
+   ]
+  },
+  {
+   "kind": "shared",
+   "name": "Shared with you",
+   "icon": "share-2",
+   "width": 4,
+   "group": "Shared with you",
+   "area": "",
+   "external": true,
+   "about": "Assets, collections, files and prompts other people shared with you, the newest first.",
+   "settings": [
+    {
+     "key": "kinds",
+     "type": "kinds",
+     "label": "Kinds",
+     "choices": [
+      {
+       "value": "asset",
+       "label": "Assets",
+       "external": true
+      },
+      {
+       "value": "collection",
+       "label": "Collections",
+       "external": true
+      },
+      {
+       "value": "file",
+       "label": "Files",
+       "external": true
+      },
+      {
+       "value": "prompt",
+       "label": "Prompts"
+      }
+     ],
+     "default": [
+      "asset",
+      "collection",
+      "file",
+      "prompt"
+     ]
+    },
+    {
+     "key": "unopened",
+     "type": "on",
+     "label": "Only what you have not opened",
+     "default": false
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": true
+    }
+   ]
+  },
+  {
+   "kind": "shared_sites",
+   "name": "Sites shared with you",
+   "icon": "globe",
+   "width": 2,
+   "group": "Shared with you",
+   "area": "",
+   "external": true,
+   "about": "Websites you can open because someone shared them with you.",
+   "settings": [
+    {
+     "key": "offline",
+     "type": "on",
+     "label": "Show sites that are offline",
+     "default": true
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": true
+    }
+   ]
+  },
+  {
+   "kind": "projects",
+   "name": "Projects",
+   "icon": "folder-kanban",
+   "width": 2,
+   "group": "Sections",
+   "area": "projects",
+   "external": false,
+   "about": "Your projects with their open and late work.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "mine",
+       "label": "Projects you are on"
+      },
+      {
+       "value": "lead",
+       "label": "Projects you lead",
+       "short": "You lead"
+      },
+      {
+       "value": "all",
+       "label": "All projects you can open",
+       "short": "All"
+      }
+     ],
+     "default": "mine"
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "opened",
+       "label": "Last opened by you"
+      },
+      {
+       "value": "updated",
+       "label": "Last changed"
+      },
+      {
+       "value": "late",
+       "label": "Most late work"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "opened"
+    },
+    {
+     "key": "counts",
+     "type": "on",
+     "label": "Open and late work",
+     "default": true
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "assets",
+   "name": "Assets",
+   "icon": "layout-grid",
+   "width": 4,
+   "group": "Sections",
+   "area": "assets",
+   "external": false,
+   "about": "Reports, charts and pages, as a list or as pictures.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "mine",
+       "label": "Your assets"
+      },
+      {
+       "value": "shared",
+       "label": "Shared with you"
+      },
+      {
+       "value": "all",
+       "label": "Yours and shared with you",
+       "short": "Yours and shared"
+      }
+     ],
+     "default": "mine"
+    },
+    {
+     "key": "status",
+     "type": "pick",
+     "label": "Status",
+     "choices": [
+      {
+       "value": "",
+       "label": "Any status"
+      },
+      {
+       "value": "published",
+       "label": "Published"
+      },
+      {
+       "value": "draft",
+       "label": "Draft"
+      },
+      {
+       "value": "deprecated",
+       "label": "Outdated"
+      }
+     ],
+     "default": ""
+    },
+    {
+     "key": "project",
+     "type": "project",
+     "label": "Project",
+     "default": ""
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "updated",
+       "label": "Last changed"
+      },
+      {
+       "value": "created",
+       "label": "Newest"
+      },
+      {
+       "value": "opens",
+       "label": "Most opened"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "updated"
+    },
+    {
+     "key": "look",
+     "type": "pick",
+     "label": "Show as",
+     "choices": [
+      {
+       "value": "list",
+       "label": "List"
+      },
+      {
+       "value": "pics",
+       "label": "Pictures"
+      }
+     ],
+     "default": "list"
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "prompts",
+   "name": "Prompts",
+   "icon": "message-square-text",
+   "width": 2,
+   "group": "Sections",
+   "area": "prompts",
+   "external": false,
+   "about": "Saved instructions for your assistant, the most used first.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "both",
+       "label": "Yours and the library"
+      },
+      {
+       "value": "mine",
+       "label": "Yours and shared with you",
+       "short": "Yours and shared"
+      },
+      {
+       "value": "library",
+       "label": "Library"
+      }
+     ],
+     "default": "both"
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "runs",
+       "label": "Most used"
+      },
+      {
+       "value": "updated",
+       "label": "Last changed"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "runs"
+    },
+    {
+     "key": "text",
+     "type": "on",
+     "label": "What each prompt does",
+     "default": true
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "automations",
+   "name": "Automations",
+   "icon": "zap",
+   "width": 4,
+   "group": "Sections",
+   "area": "automations",
+   "external": false,
+   "about": "How the last run went, and when the next one is.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "mine",
+       "label": "Your automations"
+      },
+      {
+       "value": "all",
+       "label": "All automations",
+       "short": "All"
+      },
+      {
+       "value": "attention",
+       "label": "Need attention"
+      }
+     ],
+     "default": "mine"
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "next",
+       "label": "Next to run"
+      },
+      {
+       "value": "last",
+       "label": "Last run"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "next"
+    },
+    {
+     "key": "failed",
+     "type": "on",
+     "label": "Failed ones first",
+     "default": true
+    },
+    {
+     "key": "run",
+     "type": "on",
+     "label": "Button to run it now",
+     "default": false
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "applications",
+   "name": "Applications",
+   "icon": "boxes",
+   "width": 2,
+   "group": "Sections",
+   "area": "automations",
+   "external": false,
+   "about": "Your applications, the release each environment has, and what needs attention.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "mine",
+       "label": "Your applications"
+      },
+      {
+       "value": "all",
+       "label": "All applications",
+       "short": "All"
+      },
+      {
+       "value": "attention",
+       "label": "Need attention"
+      }
+     ],
+     "default": "mine"
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "updated",
+       "label": "Last changed"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "updated"
+    },
+    {
+     "key": "releases",
+     "type": "on",
+     "label": "Release of each environment",
+     "default": true
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "sites",
+   "name": "Sites",
+   "icon": "globe",
+   "width": 4,
+   "group": "Sections",
+   "area": "sites",
+   "external": false,
+   "about": "Your websites with their address, status and requests.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "mine",
+       "label": "Your sites"
+      },
+      {
+       "value": "all",
+       "label": "All sites you can open",
+       "short": "All"
+      },
+      {
+       "value": "attention",
+       "label": "Need attention"
+      }
+     ],
+     "default": "mine"
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "requests",
+       "label": "Most requests"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "requests"
+    },
+    {
+     "key": "requests",
+     "type": "on",
+     "label": "Requests in the last 24 hours",
+     "default": true
+    },
+    {
+     "key": "look",
+     "type": "pick",
+     "label": "Show as",
+     "choices": [
+      {
+       "value": "list",
+       "label": "List"
+      },
+      {
+       "value": "pics",
+       "label": "Pictures"
+      }
+     ],
+     "default": "list"
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "knowledge",
+   "name": "Knowledge",
+   "icon": "book-open",
+   "width": 2,
+   "group": "Sections",
+   "area": "knowledge",
+   "external": false,
+   "about": "Pages that are new or were changed, so you know what your organization now says.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "all",
+       "label": "All pages"
+      },
+      {
+       "value": "mine",
+       "label": "Pages you changed last",
+       "short": "Changed by you"
+      }
+     ],
+     "default": "all"
+    },
+    {
+     "key": "project",
+     "type": "project",
+     "label": "Project",
+     "default": ""
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "updated",
+       "label": "Last changed"
+      },
+      {
+       "value": "created",
+       "label": "Newest"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      }
+     ],
+     "default": "updated"
+    },
+    {
+     "key": "builtin",
+     "type": "on",
+     "label": "Include built-in pages",
+     "default": false
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
+   "kind": "resources",
+   "name": "Resources",
+   "icon": "file-text",
+   "width": 4,
+   "group": "Sections",
+   "area": "resources",
+   "external": false,
+   "about": "The newest files in your libraries and projects.",
+   "settings": [
+    {
+     "key": "show",
+     "type": "pick",
+     "label": "Show",
+     "choices": [
+      {
+       "value": "all",
+       "label": "All files you can open"
+      },
+      {
+       "value": "mine",
+       "label": "My Resources"
+      },
+      {
+       "value": "shared",
+       "label": "Shared with you"
+      }
+     ],
+     "default": "all"
+    },
+    {
+     "key": "project",
+     "type": "project",
+     "label": "Project",
+     "default": ""
+    },
+    {
+     "key": "type",
+     "type": "pick",
+     "label": "Type",
+     "choices": [
+      {
+       "value": "",
+       "label": "Any type"
+      },
+      {
+       "value": "documents",
+       "label": "Documents"
+      },
+      {
+       "value": "tables",
+       "label": "Tables"
+      },
+      {
+       "value": "pictures",
+       "label": "Pictures"
+      }
+     ],
+     "default": ""
+    },
+    {
+     "key": "sort",
+     "type": "pick",
+     "label": "Order",
+     "choices": [
+      {
+       "value": "changed",
+       "label": "Last changed"
+      },
+      {
+       "value": "name",
+       "label": "Name"
+      },
+      {
+       "value": "size",
+       "label": "Largest"
+      }
+     ],
+     "default": "changed"
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of items",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  }
+ ],
+ "defaults": {
+  "member": [
+   {
+    "kind": "waiting",
+    "column": 0,
+    "width": 4
+   },
+   {
+    "kind": "calendar",
+    "column": 4,
+    "width": 2
+   },
+   {
+    "kind": "work",
+    "column": 4,
+    "width": 2
+   },
+   {
+    "kind": "recent",
+    "column": 0,
+    "width": 4
+   },
+   {
+    "kind": "projects",
+    "column": 4,
+    "width": 2
+   },
+   {
+    "kind": "shared",
+    "column": 0,
+    "width": 4
+   },
+   {
+    "kind": "favorites",
+    "column": 0,
+    "width": 4
+   },
+   {
+    "kind": "drafts",
+    "column": 4,
+    "width": 2
+   },
+   {
+    "kind": "shared_sites",
+    "column": 4,
+    "width": 2
+   }
+  ],
+  "external": [
+   {
+    "kind": "shared",
+    "column": 0,
+    "width": 4
+   },
+   {
+    "kind": "shared_sites",
+    "column": 4,
+    "width": 2
+   },
+   {
+    "kind": "recent",
+    "column": 0,
+    "width": 4
+   },
+   {
+    "kind": "favorites",
+    "column": 4,
+    "width": 2
+   }
+  ]
+ }
+}

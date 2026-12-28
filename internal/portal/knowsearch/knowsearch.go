@@ -6,6 +6,7 @@
 package knowsearch
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -185,7 +186,7 @@ func (s *Service) Search(ctx context.Context, in Asked) (*Answer, error) {
 	if len(in.Kinds) > 0 {
 		shown = only
 	}
-	for _, h := range ranked(shown, in.Text) {
+	for _, h := range inOrder(shown) {
 		r := resultOf(h)
 		if len(in.Kinds) == 0 || slices.Contains(in.Kinds, r.Kind) {
 			out.Items = append(out.Items, r)
@@ -233,43 +234,13 @@ func tally(res knowledge.Result) []KindCount {
 	return out
 }
 
-// ranked is the results of all kinds in one order: those whose name holds
-// every word first, then by how well each matched within its kind.
-func ranked(res knowledge.Result, text string) []knowledge.Hit {
-	words := strings.Fields(strings.ToLower(text))
-	named := func(h *knowledge.Hit) bool {
-		name, _ := nameOf(h)
-		name = strings.ToLower(name)
-		return len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(name, w) })
-	}
-	type placed struct {
-		hit   knowledge.Hit
-		named bool
-	}
-	all := []placed{}
+// inOrder is the results of all kinds in the order the router gave them.
+func inOrder(res knowledge.Result) []knowledge.Hit {
+	out := []knowledge.Hit{}
 	for _, g := range res.Groups {
-		for i := range g.Hits {
-			all = append(all, placed{g.Hits[i], named(&g.Hits[i])})
-		}
+		out = append(out, g.Hits...)
 	}
-	slices.SortStableFunc(all, func(a, b placed) int {
-		switch {
-		case a.named != b.named:
-			if a.named {
-				return -1
-			}
-			return 1
-		case a.hit.Score > b.hit.Score:
-			return -1
-		case a.hit.Score < b.hit.Score:
-			return 1
-		}
-		return 0
-	})
-	out := make([]knowledge.Hit, 0, len(all))
-	for i := range all {
-		out = append(out, all[i].hit)
-	}
+	slices.SortFunc(out, func(a, b knowledge.Hit) int { return cmp.Compare(a.Rank, b.Rank) })
 	return out
 }
 

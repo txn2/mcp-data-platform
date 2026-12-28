@@ -18,8 +18,9 @@ export interface SharedSiteEnvironment {
 }
 
 /** The site environments shared with the reader, external people included. */
-export function useSharedSites() {
+export function useSharedSites(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["shared-sites"],
     queryFn: async () => (await apiFetch<{ environments?: SharedSiteEnvironment[] }>("/shared-sites")).environments ?? [],
     staleTime: 60_000,

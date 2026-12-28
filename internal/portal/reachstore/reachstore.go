@@ -79,6 +79,17 @@ func shareAddressedTo(r *portaldomain.Reach) (cond string, args []any) {
 	return cond, args
 }
 
+// SharesTo matches the share rows under alias ps that grant the reach
+// something now: active, and addressed to it. A link anyone signed in opens is
+// addressed to nobody, so it is not one of them.
+func SharesTo(r *portaldomain.Reach) sq.Sqlizer {
+	if !r.Identified() {
+		return sq.Expr(matchNothing)
+	}
+	addressed, args := shareAddressedTo(r)
+	return sq.Expr(activeShare+" AND ("+addressed+")", args...)
+}
+
 // narrow applies the reach's scope to its owned and shared arms.
 func narrow(r *portaldomain.Reach, owned, shared sq.Sqlizer) sq.Sqlizer {
 	switch r.Scope {

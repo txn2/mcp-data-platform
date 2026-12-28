@@ -14,6 +14,7 @@ package waiting
 import (
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -193,7 +194,8 @@ func (s *Service) described(r *http.Request, user *access.User, page []Entry) {
 // each kind, and the kinds that could not be read this time.
 type Result struct {
 	Data []Entry `json:"data"`
-	// Total counts everything waiting, whatever kind was asked for.
+	// Total counts everything waiting, whatever one kind was asked for, or
+	// what waits of the kinds when several were (#3655).
 	Total int `json:"total" example:"6"`
 	// Kinds counts each kind that has something waiting.
 	Kinds       map[string]int `json:"kinds" example:"feedback:4,approval:2"`
@@ -203,13 +205,13 @@ type Result struct {
 }
 
 // List gathers the newest entries of every source for user, at least most of
-// them when there are that many, with how many each kind has. kind keeps the
-// entries of one kind; the numbers stay everything's. Sources are read at the
-// same time; one that fails is named in unavailable.
-func (s *Service) List(r *http.Request, user *access.User, kind string, most int) (entries []Entry, kinds map[string]int, unavailable []string) {
-	s.mu.RLock()
-	sources := append([]Source(nil), s.sources...)
-	s.mu.RUnlock()
+// them when there are that many, with how many each kind has. One kind keeps
+// its entries and the numbers stay everything's, which is how the Inbox's
+// filter shows them. With several, the kinds left out are not read, counted or
+// named (#3655). Sources are read at the same time; one that fails is named in
+// unavailable.
+func (s *Service) List(r *http.Request, user *access.User, chosen []string, most int) (entries []Entry, kinds map[string]int, unavailable []string) {
+	sources := s.read(chosen)
 
 	got := make([]Found, len(sources))
 	failed := make([]bool, len(sources))
@@ -236,13 +238,38 @@ func (s *Service) List(r *http.Request, user *access.User, kind string, most int
 		if found.Total > 0 {
 			kinds[sources[i].Kind()] += found.Total
 		}
-		if kind == "" || kind == sources[i].Kind() {
+		if len(chosen) == 0 || slices.Contains(chosen, sources[i].Kind()) {
 			entries = append(entries, found.Entries...)
 		}
 	}
 	newestFirst(entries)
 	sort.Strings(unavailable)
 	return entries, kinds, unavailable
+}
+
+// read is the sources a request for the chosen kinds reads: those of the kinds
+// when there are several, and otherwise all.
+func (s *Service) read(chosen []string) []Source {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []Source
+	for _, src := range s.sources {
+		if len(chosen) < 2 || slices.Contains(chosen, src.Kind()) {
+			out = append(out, src)
+		}
+	}
+	return out
+}
+
+// chosenKinds is the kinds a request asks for, each once.
+func chosenKinds(r *http.Request) []string {
+	var out []string
+	for _, k := range r.URL.Query()["kind"] {
+		if k != "" && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 func newestFirst(entries []Entry) {
@@ -272,10 +299,10 @@ func (s *Service) Register(mux *http.ServeMux, sources ...Source) {
 // serve handles GET /api/v1/portal/waiting.
 //
 // @Summary      What is waiting on you
-// @Description  Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show, and kinds is that count for each kind; kind keeps the entries of one kind without changing either. unavailable names the kinds that could not be read this time. limit is at most 200.
+// @Description  Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. limit is at most 200.
 // @Tags         Inbox
 // @Produce      json
-// @Param        kind    query  string  false  "One kind: approval, access_request, feedback, mention, validation or insight"
+// @Param        kind    query  []string  false  "approval, access_request, feedback, mention, validation or insight; repeat for several"  collectionFormat(multi)
 // @Param        limit   query  int  false  "Page size (default 50, max 200)"
 // @Param        offset  query  int  false  "Page start"
 // @Success      200  {object}  Result
@@ -291,7 +318,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := clamp(intParam(r, "limit", DefaultLimit), 0, MaxLimit)
 	offset := max(intParam(r, "offset", 0), 0)
-	entries, kinds, unavailable := s.List(r, user, r.URL.Query().Get("kind"), offset+limit)
+	entries, kinds, unavailable := s.List(r, user, chosenKinds(r), offset+limit)
 	total := 0
 	for _, n := range kinds {
 		total += n

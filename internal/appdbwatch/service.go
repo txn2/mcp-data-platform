@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/appdbdrift"
 	"github.com/txn2/mcp-data-platform/internal/appdbhealth"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -69,8 +71,10 @@ type Deps struct {
 	Engine *levelalert.Engine
 	// PageURL is the connection page an alert links to; nil omits it.
 	PageURL func(connection string) string
-	Tick    time.Duration
-	Now     func() time.Time
+	// Zone is what an alert says its times in; nil is UTC.
+	Zone *time.Location
+	Tick time.Duration
+	Now  func() time.Time
 }
 
 // Sample is one connection's reading as the history keeps it.
@@ -162,6 +166,10 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings, author string) e
 	return nil
 }
 
+// now is the time as PostgreSQL keeps it, to the microsecond. A finer one is
+// rounded when it is stored, and a sample could then stand after its own time.
+func (s *Service) now() time.Time { return s.d.Now().UTC().Truncate(time.Microsecond) }
+
 // Pass is one iteration: sample every application database, keep the
 // samples, drop the history past the settings' period, and evaluate the
 // alerts. A pass within most of the interval of the last one is skipped:
@@ -183,7 +191,7 @@ func (s *Service) Pass(ctx context.Context) error {
 	if kit == nil {
 		return bgloop.ErrSkipped
 	}
-	now := s.d.Now().UTC()
+	now := s.now()
 	conns := kit.ListConnections()
 	samples := s.sampleAll(ctx, kit, conns, settings)
 	findings, unjudged := []levelalert.Finding{}, []string{}
@@ -192,11 +200,11 @@ func (s *Service) Pass(ctx context.Context) error {
 		if err := s.record(ctx, c.Name, now, sample); err != nil {
 			return err
 		}
+		unjudged = append(unjudged, unknown(c.Name, sample, settings)...)
 		if !sample.Reachable {
-			unjudged = append(unjudged, keyPrefix(c.Name))
 			continue
 		}
-		findings = append(findings, Findings(c.Name, sample, settings, s.pageURL(c.Name))...)
+		findings = append(findings, Findings(c.Name, sample, settings, Notice{Link: s.pageURL(c.Name), Now: now, Zone: s.d.Zone})...)
 	}
 	if _, err := s.d.DB.ExecContext(ctx, `DELETE FROM appdb_health_samples WHERE sampled_at < $1`,
 		now.Add(-time.Duration(settings.HistoryDays)*day)); err != nil {
@@ -210,6 +218,19 @@ func (s *Service) Pass(ctx context.Context) error {
 		return fmt.Errorf("evaluating application database alerts: %w", err)
 	}
 	return nil
+}
+
+// unknown is the conditions of a connection its sample cannot judge, which
+// stay as they stand: all of them when the database did not answer.
+func unknown(connection string, sample Sample, settings Settings) []string {
+	switch {
+	case !sample.Reachable:
+		return []string{keyPrefix(connection)}
+	case deadUnknown(sample.Summary, settings.DeadTuplePercent):
+		return []string{keyPrefix(connection) + ConditionDeadTuples}
+	default:
+		return nil
+	}
 }
 
 // sampleParallel is how many connections a pass samples at once: each is a
@@ -238,6 +259,10 @@ func (s *Service) sample(ctx context.Context, kit Kit, connection string, settin
 	report := appdbhealth.Read(ctx, kit, connection, appdbhealth.Options{
 		LongRunning: time.Duration(settings.LongRunningSeconds) * time.Second,
 	})
+	if err := s.JudgeDead(ctx, report, settings.Interval()); err != nil {
+		slog.Warn("application database health: the earlier samples could not be read, so dead rows are not judged",
+			"connection", logsan.SanitizeForLog(connection), "error", logsan.SanitizeForLog(err.Error()))
+	}
 	out := Sample{Summary: appdbhealth.Summarize(report), Reachable: true, Drift: []appdbdrift.Result{}}
 	for _, e := range report.Errors {
 		if e.Section == appdbhealth.SectionServer {
@@ -347,6 +372,9 @@ func scanPoints(rows *sql.Rows) ([]Point, error) {
 		}
 		if err := json.Unmarshal(raw, &p.Sample); err != nil {
 			return nil, fmt.Errorf("decoding an application database health sample: %w", err)
+		}
+		if p.Sample.DeadTables == nil {
+			p.Sample.DeadTables = []appdbhealth.DeadTable{} // of a release before #3642
 		}
 		out = append(out, p)
 	}

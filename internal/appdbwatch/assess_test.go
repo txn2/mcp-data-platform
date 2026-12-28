@@ -28,6 +28,12 @@ func report() *appdbhealth.Report {
 	}
 }
 
+// deadFor is a table 60% dead now, which held to ratio since autovacuum should
+// have come.
+func deadFor(ratio float64) []appdbhealth.DeadTable {
+	return []appdbhealth.DeadTable{{Table: "public.orders", Live: 40_000, Dead: 60_000, SizeBytes: 90 << 20, BehindRatio: ratio}}
+}
+
 // TestAssess_HealthyWithAdvice: nothing past a threshold is healthy, and the
 // unused index is advice that does not change the status.
 func TestAssess_HealthyWithAdvice(t *testing.T) {
@@ -108,7 +114,8 @@ func TestAssess_AgreesWithTheAlerts(t *testing.T) {
 		"invalid index": func(r *appdbhealth.Report) {
 			r.Indexes.Invalid = []appdbhealth.IndexRef{{Schema: "public", Table: "items", Name: "items_bad"}}
 		},
-		"dead rows": func(r *appdbhealth.Report) { r.Tables[0].DeadRatio = 0.55 },
+		"dead rows, critical":                          func(r *appdbhealth.Report) { r.Dead = deadFor(0.55) },
+		"dead rows that autovacuum has yet to come to": func(r *appdbhealth.Report) { r.Tables[0].DeadRatio, r.Dead = 0.55, deadFor(0) },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -116,7 +123,7 @@ func TestAssess_AgreesWithTheAlerts(t *testing.T) {
 			mutate(r)
 			Assess(r, Defaults())
 			worst := appdbhealth.StatusHealthy
-			for _, f := range Findings("shop", Sample{Summary: appdbhealth.Summarize(r)}, Defaults(), "") {
+			for _, f := range Findings("shop", Sample{Summary: appdbhealth.Summarize(r)}, Defaults(), Notice{}) {
 				if f.Level == levelalert.Critical || worst == appdbhealth.StatusHealthy {
 					worst = string(f.Level)
 				}
@@ -124,6 +131,22 @@ func TestAssess_AgreesWithTheAlerts(t *testing.T) {
 			assert.Equal(t, worst, r.Status)
 		})
 	}
+}
+
+// TestAssess_DeadRows: the level is of the share that held, the number is the
+// share now.
+func TestAssess_DeadRows(t *testing.T) {
+	r := report()
+	r.Dead = deadFor(0.3)
+	Assess(r, Defaults())
+	got := r.Findings[0]
+	assert.Equal(t, appdbhealth.ProblemDeadTuples, got.Kind)
+	assert.Equal(t, "warning", got.Level)
+	assert.InDelta(t, 60, got.Value, 1e-9)
+	assert.InDelta(t, 20, got.Threshold, 1e-9)
+	assert.Equal(t, "public.orders", got.Table)
+	assert.Equal(t, "60% of orders's rows are dead", got.Title)
+	assert.Contains(t, got.Detail, "not removed for at least 5 minutes")
 }
 
 // TestAssess_OffThresholdsJudgeNothing: a threshold of 0 is off.

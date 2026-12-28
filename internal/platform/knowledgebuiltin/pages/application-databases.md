@@ -323,7 +323,8 @@ migrations, missing, or changed. Drift means someone changed the database by
 hand; write a migration that makes the change, or undo it, before the next
 apply. `describe` adds `findings` a build can act on in the schema its
 migrations made: an index never scanned, indexes that index the same thing,
-and a table whose dead rows outrun autovacuum.
+and a table whose dead rows autovacuum has not removed for several of its
+rounds. A table that was just replaced is not one of them.
 
 ## How long a statement may run
 

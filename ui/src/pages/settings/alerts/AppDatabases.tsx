@@ -18,7 +18,7 @@ const LEVELS = [
   { id: "idle_in_transaction_seconds", label: "Oldest open transaction", short: "oldest open transaction", help: "A transaction that is never finished blocks other programs.", unit: "seconds", max: 86_400, equal: true },
   { id: "connections_percent", label: "Connections in use", short: "connections", help: "When the limit is reached, no new connections are possible.", unit: "% of the maximum", max: 100, equal: true },
   { id: "invalid_indexes", label: "Invalid indexes", short: "invalid indexes", help: "Indexes that failed to build. They slow down writes and are not used by queries.", unit: "indexes", max: 10_000, equal: true },
-  { id: "dead_tuple_percent", label: "Space used by deleted rows", short: "deleted rows", help: "For tables with 1,000 rows or more. A high share slows down queries.", unit: "% of a table", max: 100, equal: true },
+  { id: "dead_tuple_percent", label: "Space used by deleted rows", short: "deleted rows", help: "For tables with 1,000 rows or more and at least 10 MB of deleted rows that autovacuum has not removed for several minutes. A high share slows down queries.", unit: "% of a table", max: 100, equal: true },
   { id: "drift_objects", label: "Differences from the migrations", short: "differences", help: "Tables, indexes and other objects that do not match the migrations.", unit: "parts", max: 10_000, equal: true },
 ] as const satisfies readonly LevelSpec[];
 

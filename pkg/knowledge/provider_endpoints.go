@@ -112,6 +112,7 @@ func (p *EndpointsProvider) Search(ctx context.Context, q Query) ([]Hit, error) 
 			Source: SourceEndpoints,
 			Ref:    endpointRef(c),
 			Score:  c.Score,
+			Names:  []string{c.OperationID, strings.TrimSpace(c.Method + " " + c.Path)},
 		})
 	}
 	return hits, nil

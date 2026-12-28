@@ -150,12 +150,19 @@ func TestRead_AStandbyHasNoReplicationSection(t *testing.T) {
 
 func TestFindings(t *testing.T) {
 	f := &fake{answers: healthyAnswers()}
-	got := Findings(context.Background(), f, "shop", "public", 0.2)
+	none := func(*Report) []DeadTable { return nil }
+	got := Findings(context.Background(), f, "shop", "public", func(r *Report) []DeadTable {
+		require.NotEmpty(t, r.Tables)
+		return []DeadTable{{Table: "public.orders", Live: 60, Dead: 40, BehindRatio: 0.4}, {Table: "public.items", Live: 1, Dead: 1, LastAutovacuum: "2026-12-27T09:15:00Z"}}
+	})
 	kinds := make([]string, 0, len(got))
 	for _, x := range got {
 		kinds = append(kinds, x.Kind)
 	}
-	assert.Equal(t, []string{FindingUnusedIndex, FindingDuplicateIndex, FindingDeadTuples}, kinds)
+	assert.Equal(t, []string{FindingUnusedIndex, FindingDuplicateIndex, FindingDeadTuples, FindingDeadTuples}, kinds)
+	assert.Equal(t, "orders", got[2].Table)
+	assert.Contains(t, got[2].Detail, "40% of its rows are dead (40 of 100) and autovacuum has not reclaimed them (it has never finished this table)")
+	assert.Contains(t, got[3].Detail, "it last ran at 2026-12-27T09:15:00Z")
 	for _, s := range f.sent {
 		assert.Contains(t, s.SQL, "= $1", "every read is narrowed to the schema")
 		assert.Equal(t, []any{"public"}, s.Params)
@@ -164,7 +171,7 @@ func TestFindings(t *testing.T) {
 	for _, x := range got {
 		assert.NotContains(t, x.Detail, "UPDATE t SET", "a finding carries no statement text")
 	}
-	assert.Len(t, Findings(context.Background(), f, "shop", "public", 0.5), 2, "under the threshold, no dead tuple finding")
+	assert.Len(t, Findings(context.Background(), f, "shop", "public", none), 2, "a table autovacuum keeps up with is no finding")
 }
 
 func TestInSchema(t *testing.T) {

@@ -393,7 +393,7 @@ func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 		return Result{Ranking: ranking}, fmt.Errorf("all knowledge providers failed: %w", errors.Join(found.errs...))
 	}
 
-	groups, coverage := allocate(found.results, displayBudget)
+	groups, coverage := allocate(found.results, matcherFor(&q, ranking), displayBudget)
 	return Result{
 		Groups:         groups,
 		Coverage:       coverage,

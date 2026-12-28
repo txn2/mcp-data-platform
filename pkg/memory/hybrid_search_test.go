@@ -65,6 +65,8 @@ func TestHybridSearch_EvalLexicalBeatsHigherCosine(t *testing.T) {
 	// The fused scores match the pinned formula.
 	assert.InDelta(t, fuseHybridScore(0.55, true), got[0].Score, 1e-9)
 	assert.InDelta(t, fuseHybridScore(0.82, false), got[1].Score, 1e-9)
+	assert.False(t, got[0].MeaningOnly)
+	assert.True(t, got[1].MeaningOnly, "found by its meaning alone (#3589)")
 
 	// Contrast: pure-vector ordering (by raw cosine) would put pure-vector
 	// first, which is the weakness hybrid corrects.
@@ -102,6 +104,7 @@ func TestHybridSearch_DedupsAcrossArms(t *testing.T) {
 	assert.Equal(t, "dup", got[0].Record.ID)
 	assert.InDelta(t, fuseHybridScore(0.70, true), got[0].Score, 1e-9,
 		"dedup must keep the higher (lexical-match) fused score")
+	assert.False(t, got[0].MeaningOnly, "and that its words were found")
 
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

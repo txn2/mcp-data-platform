@@ -86,6 +86,9 @@ type scope struct {
 	cannotRun []string
 	projects  *linkfilter.Projects
 	attrs     sq.Sqlizer
+	// attentionFirst puts those that need attention before the others,
+	// whatever the order (#3666).
+	attentionFirst bool
 }
 
 // list is the automations as one caller filters them. Everyone signed in sees
@@ -93,7 +96,7 @@ type scope struct {
 func (s scope) list() listquery.SQL {
 	broken := func() any { return pq.Array(s.cannotRun) }
 	return listquery.SQL{
-		From: from, Reach: s.attrs, Interpreted: true,
+		From: from, Reach: s.attrs, Interpreted: true, First: s.first(),
 		Search: func(text string) sq.Sqlizer {
 			words := strings.Fields(text)
 			and := make(sq.And, 0, len(words))
@@ -140,6 +143,14 @@ func (s scope) list() listquery.SQL {
 		},
 		Default: sortName, Tie: "s.id",
 	}
+}
+
+// first is what stands before every order, nil for nothing.
+func (s scope) first() sq.Sqlizer {
+	if !s.attentionFirst {
+		return nil
+	}
+	return sq.Expr(attentionExpr, pq.Array(s.cannotRun))
 }
 
 const (
@@ -202,6 +213,13 @@ func stamp(t sql.NullTime) *time.Time {
 // scopeOf reads what the caller's filters need.
 func (a *api) scopeOf(ctx context.Context, r *http.Request, c *Caller) (scope, map[string]string, error) {
 	s := scope{email: c.Email, admin: c.Admin, cannotRun: []string{}}
+	switch r.URL.Query().Get("first") {
+	case "":
+	case showAttention:
+		s.attentionFirst = true
+	default:
+		return s, nil, &listquery.RefusedError{Msg: "first is attention"}
+	}
 	problems, err := a.Problems(ctx, nil)
 	if err != nil {
 		return s, nil, wrap("what cannot run", err)

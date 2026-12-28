@@ -158,6 +158,8 @@ func (p *PagesProvider) searchByText(ctx context.Context, q Query, seen map[stri
 			Source:    SourceKnowledgePages,
 			Ref:       scored[i].Page.ID,
 			Score:     scored[i].Score,
+			Match:     matchedBy(scored[i].MeaningOnly),
+			Names:     []string{scored[i].Page.Title},
 			Reference: knowledgepage.PageReference(scored[i].Page.ID),
 			PortalURL: knowledgepage.PagePortalURL(p.portalBase, scored[i].Page.ProjectID, scored[i].Page.ID),
 		})

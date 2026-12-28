@@ -79,7 +79,7 @@ func (p *MemoryProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 	if err != nil {
 		return nil, err
 	}
-	hits = append(hits, entityHits...)
+	hits = append(hits, linkedHits(entityHits)...)
 
 	textHits, err := p.searchByText(ctx, q, seen)
 	if err != nil {
@@ -156,7 +156,9 @@ func (p *MemoryProvider) searchByText(ctx context.Context, q Query, seen map[str
 			continue
 		}
 		seen[scored[i].Record.ID] = true
-		hits = append(hits, recordHit(scored[i].Record, scored[i].Score))
+		h := recordHit(scored[i].Record, scored[i].Score)
+		h.Match = matchedBy(scored[i].MeaningOnly)
+		hits = append(hits, h)
 	}
 	return hits, nil
 }

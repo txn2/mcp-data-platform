@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { FAVORITES_PANEL } from "@/lib/libraryPath";
 import { isCollapsingRoute } from "@/lib/portalRoutes";
 import type { PanelName } from "./nav/Rail";
 import { panelOf } from "./nav/panels";
@@ -53,4 +54,16 @@ export function usePanel(route: string, section: string | undefined) {
   };
   const hide = () => setKept(false);
   return { docked, over, from, hidden: exists && !docked && !wantsWidth, without: exists && wantsWidth, close, toggle, step, show, hide };
+}
+
+type Go = (path: string, opts?: { replace?: boolean }) => void;
+
+/** How a page goes somewhere. The address of the Favorites panel opens the panel and leaves the page where it is; loaded cold, over Home. */
+export function useWayToFavorites(currentPath: string, navigate: Go, { step }: Pick<ReturnType<typeof usePanel>, "step">): Go {
+  useEffect(() => {
+    if (currentPath !== FAVORITES_PANEL) return;
+    step("favorites", null);
+    navigate("/", { replace: true });
+  }, [currentPath, navigate, step]);
+  return useCallback((path, opts) => (path === FAVORITES_PANEL ? step("favorites", null) : navigate(path, opts)), [navigate, step]);
 }

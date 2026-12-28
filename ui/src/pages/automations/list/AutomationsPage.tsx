@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Eye, FolderPlus, Pause, Play, Plus, Workflow } from "lucide-react";
 
+import { useStars } from "@/api/portal/hooks/library";
 import { useAutomations } from "@/api/automations/list";
 import type { ListedAutomation } from "@/api/automations/types";
 import { useListViews } from "@/api/portal/hooks/listViews";
@@ -14,7 +15,7 @@ import { useAttributes } from "../parts/useAttributes";
 import { useSwitchSchedules } from "../parts/useDoing";
 import { useMayWrite } from "../parts/useMayWrite";
 import { useYou } from "../parts/useYou";
-import { baseOf } from "../routes";
+import { baseOf, HOME } from "../routes";
 import type { Navigate } from "../words";
 import { Over, type Doing } from "./Doing";
 import { columnsOf, rowOf } from "./rowOf";
@@ -66,6 +67,7 @@ export function AutomationsPage({ currentPath, onNavigate }: { currentPath: stri
   const [doing, setDoing] = useState<Doing>(null);
   const selection = useSelection(list.rows, setDoing);
   const turn = useSwitchSchedules();
+  const stars = useStars("automation", base === HOME);
   const writer = useMayWrite();
   const nameOf = useYou(list.nameOf);
   const count = (v: string) => list.query.data?.filters.show?.find((s) => s.value === v)?.count ?? 0;
@@ -88,6 +90,7 @@ export function AutomationsPage({ currentPath, onNavigate }: { currentPath: stri
         rowOf={(a) => rowOf(a, {
           base,
           nameOf,
+          stars,
           go: onNavigate,
           run: (one) => setDoing({ kind: "run", a: one }),
           look: (one) => setDoing({ kind: "look", list: [one] }),

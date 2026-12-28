@@ -35,6 +35,9 @@ type SearchQuery struct {
 type Scored struct {
 	Record Record
 	Score  float64
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // defaultSearchLimit bounds a search that states no limit.
@@ -210,6 +213,7 @@ func fuse(vector, lexical []Scored, limit int) []Scored {
 			lex = lexicalPresent
 		}
 		hit.Score = semanticWeight*(hit.Score+1)/2 + (1-semanticWeight)*lex
+		hit.MeaningOnly = !matched[id]
 		byID[id] = hit
 	}
 

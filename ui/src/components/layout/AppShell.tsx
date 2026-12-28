@@ -34,7 +34,7 @@ import { PortalPages } from "./PortalPages";
 import { AdminOnlyNotice, PageNotFound } from "./RouteFallbacks";
 import { SectionGate } from "./SectionGate";
 import { TopBar } from "./TopBar";
-import { usePanel } from "./usePanel";
+import { usePanel, useWayToFavorites } from "./usePanel";
 
 /** The section a route is in, or administration for those who have it. */
 function sectionOf(route: string, sections: PortalSection[], isAdmin: boolean): string | undefined {
@@ -122,6 +122,7 @@ export function AppShell() {
   // Not on a development server, where each page is hundreds of small files.
   useEffect(() => (import.meta.env.PROD ? fetchPagesAhead(isAdmin) : undefined), [isAdmin]);
 
+  const toPage = useWayToFavorites(currentPath, navigate, panel);
   const { close } = panel;
   const go = useCallback((path: string) => {
     close();
@@ -152,7 +153,7 @@ export function AppShell() {
         <OfflineNotice />
         <BuildNotice />
         <UnverifiedNotice />
-        <Page currentPath={currentPath} route={route} redirecting={redirecting} navigate={navigate} goBack={goBack} beside={besideOf(panel, panelOf(section))} about={about} />
+        <Page currentPath={currentPath} route={route} redirecting={redirecting} navigate={toPage} goBack={goBack} beside={besideOf(panel, panelOf(section))} about={about} />
       </div>
       {phone && <PhoneBar sections={sections} at={currentPath} badges={badges} open={panel.over} onOpen={panel.toggle} onGo={go} onSearch={() => setFinding(true)} />}
       <FloatingPanel title={panel.over && panelTitle(panel.over, section)} wide={panel.over === "all"} bare={bare} onClose={close} onBack={from ? () => panel.step(from, null) : undefined}>

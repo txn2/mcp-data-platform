@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -195,6 +196,35 @@ func TestThePartsOfAPage(t *testing.T) {
 	refused(t, s.get(t, "/list?only=numbers"), http.StatusBadRequest, "only is rows or counts")
 }
 
+// In the list by upload a row stands for the files of one upload, and its
+// number is asked for apart. A file only shared with the reader is by itself.
+func TestListByUpload(t *testing.T) {
+	links(t, nil)
+	s := newSite(t, ann())
+	s.reads(3)
+	s.mock.ExpectQuery(`seen.library FROM resources`).WillReturnRows(sqlmock.NewRows([]string{"id", "by", "scope", "scope_id", "path", "at", "told"}).
+		AddRow("a", "bob@example.com", "global", "", "photos", day, true).
+		AddRow("b", "bob@example.com", "global", "", "photos", day.Add(-time.Minute), true).
+		AddRow("c", "bob@example.com", "user", "u-bob", "photos", day.Add(-time.Minute), false).
+		AddRow("d", "bob@example.com", "global", "", "photos", day.Add(-oneUpload), true))
+	s.mock.ExpectQuery(`u.place`).WillReturnRows(sqlmock.NewRows([]string{"place", "n"}).AddRow(1, 2))
+	s.mock.ExpectQuery(`WITH ORDINALITY|resources.filename`).WillReturnRows(one(one(sqlmock.NewRows(fileColumns), "c", resource.ScopeUser, "u-bob", sharing{by: "bob@example.com", may: "viewer"}), "a", resource.ScopeGlobal, "", sharing{}))
+	page := into[Page](t, s.get(t, "/list?group=uploads&sort=-changed&per_page=2"))
+	require.Len(t, page.Items, 2)
+	assert.Equal(t, &Upload{Files: 2}, page.Items[0].Upload)
+	assert.Nil(t, page.Items[1].Upload)
+	assert.True(t, page.Capped)
+	assert.Equal(t, 3, page.Total)
+}
+
+func TestListByUploadFails(t *testing.T) {
+	links(t, nil)
+	s := newSite(t, ann())
+	s.reads(1)
+	s.mock.ExpectQuery(`seen.library FROM resources`).WillReturnError(errors.New("secret of the database"))
+	refused(t, s.get(t, "/list?group=uploads&sort=-changed"), http.StatusInternalServerError, "could not be read")
+}
+
 func TestListRefusals(t *testing.T) {
 	links(t, nil)
 	s := newSite(t, ann())
@@ -204,12 +234,16 @@ func TestListRefusals(t *testing.T) {
 		"sort=color":                            "this list has no order",
 		"q=" + strings.Repeat("a", maxSearch+1): "more than 500 characters",
 		"attr=a.b:is:c":                         "no attributes to filter by",
+		"group=days":                            "group is uploads",
+		"group=uploads":                         "group=uploads needs sort=-changed",
+		"group=uploads&sort=-changed&page=2":    "answers the first page alone",
 	} {
 		refused(t, s.get(t, "/list?"+q), http.StatusBadRequest, says)
 		refused(t, s.get(t, "/mine/place?"+q), http.StatusBadRequest, says)
 	}
 	s.caller = boss()
-	refused(t, s.get(t, "/list?f.unopened=90d"), http.StatusBadRequest, "f.unopened is 30d")
+	// The rows alone: beside the numbers, whichever is read first says why.
+	refused(t, s.get(t, "/list?f.unopened=90d&only=rows"), http.StatusBadRequest, "f.unopened is 30d")
 	for _, library := range []string{"nowhere", "persona:finance", "colleagues", "user:"} {
 		s = newSite(t, ann())
 		for range 2 {

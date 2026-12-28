@@ -44,6 +44,8 @@ export interface RowDoing {
   nameOf: (email: string) => string;
   onAgain: () => void;
   addToProject: (app: AppRow) => void;
+  /** The star of one, by its name. */
+  stars: (name: string) => Pick<ListRow, "starred" | "onStar">;
 }
 
 /** Where one thing to know about an application is put right. */
@@ -62,6 +64,7 @@ export function rowOf({ app, under }: Shown, doing: RowDoing): ListRow {
     name: app.name,
     href: inBase(pageOf(app.id)),
     onOpen: () => doing.go(pageOf(app.id)),
+    ...doing.stars(app.name),
     under: app.description,
     line: [first && `${sayNote(first)}${others.length ? ` and ${others.length} more` : ""}`, sayRelease(app.current_release), doing.nameOf(app.owner_email), sayRead(app)].filter(Boolean),
     actions: [opening(app, doing), [{ id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: () => doing.addToProject(app) }]],

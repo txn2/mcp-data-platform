@@ -3,7 +3,7 @@ import { ArrowRight, Ban, CircleDashed, GitBranch, Package, TriangleAlert, type 
 import type { SiteNote, SiteRow } from "@/api/sites/siteList";
 import { cn } from "@/lib/utils";
 import { plural } from "@/lib/values";
-import { toSite } from "../words";
+import { bareAddress, toSite } from "../words";
 
 // What is different about a site, in words, and the page where it is put right.
 
@@ -31,6 +31,14 @@ const WORDS: Record<SiteNote["kind"], (note: SiteNote, site: SiteRow) => Said> =
 export const saidOf = (site: SiteRow): Said[] => site.status.map((n) => WORDS[n.kind](n, site)).map((s) => ({ ...s, to: toSite(site.name, s.to) }));
 export const UP_TO_DATE = "Up to date";
 export const sayStatus = (site: SiteRow) => saidOf(site).map((s) => s.text).join(", ") || UP_TO_DATE;
+
+/** Where one line has to do: the most serious one, and how many more there are. */
+export function firstNote([first, ...more]: Said[]): Said | undefined {
+  return first && more.length > 0 ? { ...first, text: `${first.text} and ${more.length} more` } : first;
+}
+
+export const NO_ADDRESS = "No public address yet";
+export const sayAddress = (site: SiteRow) => (site.address ? bareAddress(site.address) : NO_ADDRESS);
 
 export const FILTER_WORDS: Record<string, string> = {
   domain: "Domain problem", offline: "Offline", redirect: "Redirects", new: "Nothing published yet", branch: "Branch of another site", not_live: "Not in prod yet", behind: "prod is behind", up_to_date: UP_TO_DATE,

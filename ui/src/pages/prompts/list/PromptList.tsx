@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { BookOpen, Folder, FolderPlus, MessageSquareText } from "lucide-react";
 
+import { useStars } from "@/api/portal/hooks/library";
 import { useListViews } from "@/api/portal/hooks/listViews";
 import { useNames } from "@/api/portal/hooks/names";
 import { usePromptGroups } from "@/api/prompts/collections";
@@ -105,6 +106,7 @@ export function PromptList({ own, currentPath, onNavigate, tabs, action }: Props
   const chosen = useChosen(list.rows);
   const ownViews = useListViews("prompts", views);
   const [doing, setDoing] = useState<Doing | null>(null);
+  const stars = useStars("prompt");
 
   return (
     <>
@@ -119,7 +121,7 @@ export function PromptList({ own, currentPath, onNavigate, tabs, action }: Props
         startSort={{ key: "name", dir: "asc" }}
         wraps
         columns={columns}
-        rowOf={(p) => promptRow(p, { ...naming, used, both, about, onNavigate, onMove: () => setDoing({ what: "move", rows: [p] }), onAdd: () => setDoing({ what: "project", rows: [p] }) })}
+        rowOf={(p) => promptRow(p, { ...naming, stars, used, both, about, onNavigate, onMove: () => setDoing({ what: "move", rows: [p] }), onAdd: () => setDoing({ what: "project", rows: [p] }) })}
         searchLabel="Search all prompts"
         views={ownViews}
         layouts={ordered ? <Order own={own} /> : undefined}

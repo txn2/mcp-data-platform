@@ -29,6 +29,9 @@ func (q SearchQuery) EffectiveLimit() int { return clampSearchLimit(q.Limit) }
 type ScoredPage struct {
 	Page  Page    `json:"page"`
 	Score float64 `json:"score"`
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // Searcher ranks knowledge pages by relevance to a query. It is a
@@ -151,7 +154,7 @@ func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([
 			"FROM %[6]s WHERE (%[1]s OR %[4]s) AND %[7]s), %[8]s, "+
 			"matched AS (SELECT id, lexical, COALESCE(dense, 0) AS dense, CASE WHEN lexical = 1 AND %[17]s THEN %[18]s END AS named FROM (SELECT id, title, dense, "+
 			"GREATEST(CASE WHEN %[5]s IS NOT NULL THEN %[9]s END, CASE WHEN dense IS NOT NULL THEN %[10]s END) AS lexical FROM worded OFFSET 0) p WHERE %[11]s) "+
-			"SELECT %[12]s, %[13]s AS score "+
+			"SELECT %[12]s, %[13]s AS score, lexical IS NOT NULL AS worded "+
 			"FROM (SELECT COALESCE(v.page_id, w.id) AS page_id, near, lexical, named FROM "+
 			"(SELECT page_id, 1 - MIN(distance) AS near FROM (%[14]s) c GROUP BY page_id) v "+
 			"FULL JOIN (SELECT id, lexical, named, ROW_NUMBER() OVER (ORDER BY lexical DESC, named DESC NULLS LAST, dense DESC, id) AS place FROM matched) w "+
@@ -164,8 +167,8 @@ func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([
 	return s.scored(ctx, "hybrid", query, append(args, scopeArgs...))
 }
 
-// scored runs a ranking whose rows are a page's columns and its score, best
-// first. kind names the ranking in an error.
+// scored runs a ranking whose rows are a page's columns, its score and whether
+// the query's words count in its text, best first. kind names the ranking in an error.
 func (s *postgresStore) scored(ctx context.Context, kind, query string, args []any) ([]ScoredPage, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -180,14 +183,15 @@ func (s *postgresStore) scored(ctx context.Context, kind, query string, args []a
 			tagsJSON  []byte
 			deletedAt sql.NullTime
 			score     float64
+			worded    bool
 		)
-		if err := rows.Scan(append(scanDest(&page, &tagsJSON, &deletedAt), &score)...); err != nil {
+		if err := rows.Scan(append(scanDest(&page, &tagsJSON, &deletedAt), &score, &worded)...); err != nil {
 			return nil, fmt.Errorf("scanning a ranked knowledge page (%s): %w", kind, err)
 		}
 		if err := finishScannedPage(&page, tagsJSON, deletedAt); err != nil {
 			return nil, err
 		}
-		out = append(out, ScoredPage{Page: page, Score: score})
+		out = append(out, ScoredPage{Page: page, Score: score, MeaningOnly: !worded})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading ranked knowledge pages (%s): %w", kind, err)
@@ -215,7 +219,7 @@ func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32,
 	// parameterized placeholder ($1) and the vendor scope binds only $2; limit is
 	// a sanitized int. No user input is concatenated.
 	query := fmt.Sprintf(
-		"SELECT %s, %s AS cos "+
+		"SELECT %s, %s AS cos, FALSE AS worded "+
 			"FROM portal_knowledge_pages WHERE deleted_at IS NULL AND "+OrdinaryPages+"%s AND id IN (%s) "+
 			"ORDER BY cos DESC LIMIT %d",
 		pageColumns, bestChunkScore, scope, nearestChunks("page_id", effective), effective)
@@ -233,7 +237,7 @@ func (s *postgresStore) searchPagesLexical(ctx context.Context, q SearchQuery) (
 	// text is a parameterized placeholder ($1) and the vendor scope binds only
 	// $2; limit and the normalization bitmask are sanitized ints.
 	query := fmt.Sprintf(
-		"SELECT %[1]s, 0.25 * ts_rank_cd(%[2]s, %[4]s, %[5]d) + 0.75 * ts_rank_cd(%[3]s, %[4]s, %[5]d) AS lex_rank "+
+		"SELECT %[1]s, 0.25 * ts_rank_cd(%[2]s, %[4]s, %[5]d) + 0.75 * ts_rank_cd(%[3]s, %[4]s, %[5]d) AS lex_rank, TRUE AS worded "+
 			"FROM %[6]s WHERE deleted_at IS NULL AND "+OrdinaryPages+"%[7]s AND %[2]s @@ %[4]s ORDER BY lex_rank DESC LIMIT %[8]d",
 		pageColumns, ftsExpr, headlineWords, ftsQueryLexical, lexRankNormalization, pagesTable, scope, q.EffectiveLimit())
 	return s.scored(ctx, "lexical", query, append([]any{q.QueryText}, scopeArgs...))

@@ -42,6 +42,9 @@ type written struct {
 	// project has the first page it was made with, and retitled one whose first
 	// page a person gave another title.
 	project, retitled string
+	// named is that the release already named the first page after its project
+	// (#3590, v1.200.0-rc3), so that the upgrade has nothing to rename.
+	named bool
 }
 
 // write makes one of each thing a deployment keeps, through the tools and
@@ -68,6 +71,7 @@ func write(c *client, mark string) written {
 	})
 	w.project = text(c.call("manage_project", map[string]any{"command": "create", "name": "Harbor " + mark}), "id")
 	w.retitled = text(c.call("manage_project", map[string]any{"command": "create", "name": "Pier " + mark}), "id")
+	w.named = text(firstPage(c, w.project), "title") == "About Harbor "+mark
 	c.rest(http.MethodPut, "/api/v1/portal/knowledge-pages/"+text(firstPage(c, w.retitled), "id"), map[string]any{
 		"title": "Start here " + mark, "body": "start " + mark, "tags": []string{},
 	})
@@ -97,6 +101,9 @@ func (w written) namesFirstPages(c *client) {
 	page := firstPage(c, w.project)
 	if got, want := text(page, "title"), "About Harbor "+w.mark; got != want {
 		t.Errorf("the first page of a project is titled %q, want %q", got, want)
+	}
+	if w.named {
+		return
 	}
 	versions := c.rest(http.MethodGet, "/api/v1/portal/projects/"+w.project+"/pages/"+text(page, "id")+"/versions/list", nil)
 	if said := fmt.Sprint(versions); !strings.Contains(said, "platform") || !strings.Contains(said, "Named after the project") {

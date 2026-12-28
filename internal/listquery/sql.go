@@ -65,6 +65,9 @@ type SQL struct {
 	Filters map[string]Filter
 	// Sorts are the expressions a person can order by.
 	Sorts map[string]string
+	// First, when it is set, is an expression that stands before every order: the
+	// items it holds for come first.
+	First sq.Sqlizer
 	// Default is the order without one being chosen, and Tie the unique column
 	// that keeps an item from standing on two pages.
 	Default, Tie string
@@ -222,6 +225,9 @@ func (l SQL) Rows(req Request, columns ...string) (sq.SelectBuilder, error) {
 		return sq.SelectBuilder{}, err
 	}
 	q := l.from(build().Select(columns...)).Where(where)
+	if l.First != nil {
+		q = q.OrderByClause(sq.ConcatExpr("(", l.First, ") DESC"))
+	}
 	switch by, chosen := l.Sorts[req.Sort]; {
 	case chosen && req.Desc:
 		q = q.OrderBy(by + " DESC NULLS LAST")
@@ -236,7 +242,7 @@ func (l SQL) Rows(req Request, columns ...string) (sq.SelectBuilder, error) {
 	if l.Tie != "" {
 		q = q.OrderBy(l.Tie)
 	}
-	return q.Limit(uint64(max(req.PerPage, 0))).Offset(uint64(max(req.offset(), 0))), nil
+	return q.Limit(uint64(max(req.PerPage+req.past, 0))).Offset(uint64(max(req.offset(), 0))), nil
 }
 
 // Count reads what the list says beside its rows: how many match, how many

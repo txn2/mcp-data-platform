@@ -424,6 +424,10 @@ export interface SearchHit extends AttributeHit {
   source: string;
   ref: string;
   score: number;
+  /** How it matched the words: by its name, by some of its name, by its text, or by its meaning alone. */
+  match?: "name" | "name_part" | "text" | "meaning";
+  /** Its place among the results of every source, 1 the best. A server before v1.200.0 sends neither. */
+  rank?: number;
   status?: string;
   entity_urns?: string[];
   dimension?: string;

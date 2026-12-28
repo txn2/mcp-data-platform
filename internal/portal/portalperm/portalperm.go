@@ -58,13 +58,14 @@ const (
 // can open (#2724), and the views shared with their persona or address,
 // which run over what they can open (#2505), and what is waiting on them,
 // whose every source applies their areas (#2907), and taking back what they
-// did themselves (#3307). Every other portal route, one
+// did themselves (#3307), and the one list of what is shared with them, which
+// leaves out prompts for them (#3661). Every other portal route, one
 // added later included, is refused them.
 var externalAllowed = map[string]bool{
 	"me": true, "assets": true, "collections": true, "shared-with-me": true, "shared-collections": true,
 	"shared-sites": true, "threads": true, "worklist": true, "feedback": true, "notification-prefs": true,
 	"notifications": true, "recents": true, "favorites": true, "views": true, "waiting": true,
-	"undo": true,
+	"undo": true, "shared-items": true,
 }
 
 // externalFiles are the routes of Resources a person of an external persona

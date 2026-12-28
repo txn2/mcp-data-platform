@@ -1,4 +1,4 @@
-import { BookA, BookOpen, Cable, Database, FileText, FolderOpen, History, LayoutGrid, Lightbulb, MessageSquare, MessageSquareText, PhoneCall, Rows3, SquareFunction, Sparkles, Waypoints, Zap, Search, type LucideIcon } from "lucide-react";
+import { BookA, BookOpen, Boxes, Cable, Database, FileText, FolderKanban, FolderOpen, Globe, History, LayoutGrid, Lightbulb, MessageSquare, MessageSquareText, PhoneCall, Rows3, SquareFunction, Sparkles, Waypoints, Zap, Search, type LucideIcon } from "lucide-react";
 import type { AttributeKind } from "@/api/portal/hooks/attributes";
 import type { SearchHit } from "@/api/portal/types";
 import { KINDS } from "@/components/attributes/attributeFormat";
@@ -55,4 +55,11 @@ export const LIBRARY_KINDS = {
   asset: { one: "Asset", icon: LayoutGrid },
   collection: { one: "Collection", icon: FolderOpen },
   view: { one: "Saved view", icon: Rows3 },
+  project: { one: "Project", icon: FolderKanban },
+  page: { one: "Knowledge page", icon: BookOpen },
+  file: { one: "File", icon: FileText },
+  prompt: { one: "Prompt", icon: MessageSquareText },
+  automation: { one: "Automation", icon: Zap },
+  application: { one: "Application", icon: Boxes },
+  site: { one: "Site", icon: Globe },
 } as const;

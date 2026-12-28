@@ -17,9 +17,19 @@ export function hitHref(hit: SearchHit, isAdmin: boolean): string | undefined {
 
 export const hitKey = (hit: SearchHit) => `${hit.source}:${hit.dimension ?? ""}:${hit.ref}`;
 
-/** Results of every kind as one list, the best first. */
+/** Results of every kind as one list, in the order the server gave them (#3589). One without ranks stays as it arrived. */
 export function bestFirst(found: SearchResponse | undefined): SearchHit[] {
-  return (found?.groups ?? []).flatMap((g) => g.hits).sort((a, b) => b.score - a.score);
+  return (found?.groups ?? []).flatMap((g) => g.hits).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+}
+
+const BEST = 3;
+/** What nobody gave a name. It is a best match only when nothing better matches. */
+const UNNAMED = new Set(["memory", "calls", "sessions"]);
+
+/** How many of the first results are the best matches. */
+export function bestCount(hits: SearchHit[]): number {
+  const unnamed = hits.findIndex((h) => UNNAMED.has(h.source));
+  return unnamed > 0 ? Math.min(unnamed, BEST) : BEST;
 }
 
 /** How many match but belong to something the reader cannot open. */

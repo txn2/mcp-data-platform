@@ -30,7 +30,7 @@ const PAGES: MockList<KnowledgePageRow & { body: string }> = {
     open_feedback: (p) => (p.open_feedback ? ["yes"] : []), changed_by: (p) => [p.updated_by || "portal"],
   },
   times: { updated: (p) => p.updated_at },
-  sorts: { title: by((p) => p.title), updated: by((p) => p.updated_at), open_feedback: (a, b) => a.open_feedback - b.open_feedback, from: by((p) => p.from), changed_by: by((p) => p.updated_by) },
+  sorts: { title: by((p) => p.title), updated: by((p) => p.updated_at), created: by((p) => pageAt(p.id)?.created_at ?? ""), open_feedback: (a, b) => a.open_feedback - b.open_feedback, from: by((p) => p.from), changed_by: by((p) => p.updated_by) },
   order: (a, b) => b.updated_at.localeCompare(a.updated_at),
   labels: { from: fromLabel, project: (v) => livePages().flatMap((p) => rowOf(p).projects).find((x) => x.id === v)?.name ?? "" },
 };

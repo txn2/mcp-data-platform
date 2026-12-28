@@ -6,6 +6,8 @@ import { useSecretList } from "@/api/applications/secrets";
 import type { ApplicationDetail } from "@/api/applications/types";
 import { useVariables } from "@/api/applications/variables";
 import { useName } from "@/api/portal/hooks/names";
+import { RecordOpen } from "@/components/library/RecordOpen";
+import { StarOf } from "@/components/library/StarOf";
 import { DetailPage, type DetailTab } from "@/components/ui/detail";
 import { Loading } from "@/components/ui/say";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -123,9 +125,11 @@ function Whole({ detail, ...props }: Props & { detail: ApplicationDetail }) {
   const status = statusOf(detail, failedIn);
   return (
     <>
+      <RecordOpen kind="application" id={a.name} />
       <DetailPage
         {...frameOf(props)}
         name={a.name}
+        marks={<StarOf kind="application" id={a.name} />}
         status={status}
         line={<>{status.word !== NEVER && <span>{sayWhereItRuns(a.environments)}</span>}<span>Owner: {owner}</span></>}
         actions={<HeaderActions {...page} />}

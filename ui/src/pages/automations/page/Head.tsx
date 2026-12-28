@@ -1,10 +1,12 @@
 import { Ban, BookOpen, Copy, FolderPlus, Link2, Pencil, Play, Trash2, TriangleAlert, User } from "lucide-react";
 
+import { StarOf } from "@/components/library/StarOf";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { ActionMenu, type Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { copyLink } from "@/lib/copyLink";
 import { sayCount, sayWhen } from "@/lib/values";
+import { HOME } from "../routes";
 import { inText, titleOf } from "../words";
 import type { One } from "./useOne";
 import { asksValues, cannotStart } from "./standing";
@@ -49,6 +51,7 @@ export function Head({ one, onSwitch }: { one: One; onSwitch: (on: boolean) => v
       backLabel="Automations"
       onBack={() => go(base)}
       title={titleOf(row)}
+      marks={base === HOME && <StarOf kind="automation" id={row.id} />}
       subtitle={
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Standing row={row} />

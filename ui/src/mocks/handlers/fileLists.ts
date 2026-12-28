@@ -5,7 +5,7 @@ import { holding } from "../data/attributeStore";
 import { ago, assetProjects, ME } from "../data/assetStore";
 import { addressOf, allFiles, COLLEAGUES, fileNamed, foldersOf, inLibrary, isShared, libraryOf, mockLibraries, openFiles, opened, OUTSIDERS, rowOfFile, scopeOf, shareRow, trashed, under } from "../data/fileStore";
 import { isAdmin } from "../data/siteStore";
-import { mockList, mockPlace, type MockList } from "../serverList";
+import { mockList, mockPlace, rowsAlone, type MockList } from "../serverList";
 import { bulkAnswer, problem } from "./answers";
 import { mockUndo } from "./shared";
 
@@ -29,7 +29,11 @@ const files: MockList<FileRow> = {
     kind: (r) => [r.kind],
     tag: (r) => r.tags,
     person: (r) => [r.uploader_email],
-    project: (r) => (r.projects.length ? r.projects.flatMap((p) => [p.id, `only:${p.id}`]) : ["none"]),
+    project: (r) => {
+      // A file of a project's own library is one of its files without a link.
+      const ids = [...new Set([...r.projects.map((p) => p.id), ...(r.library.startsWith("project:") ? [r.library.slice(8)] : [])])];
+      return ids.length ? ids.flatMap((id) => [id, `only:${id}`]) : ["none"];
+    },
     may: (r) => [r.may_change ? "change" : "read"],
     shared_by: (r) => (r.shared ? [r.shared.by] : []),
     new: (r) => (r.new ? ["yes"] : []),
@@ -75,6 +79,19 @@ function rowsFor(request: Request): FileRow[] {
 const listFor = (request: Request): MockList<FileRow> =>
   (new URL(request.url).searchParams.get("library") === "shared" ? { ...files, order: (a, b) => (b.shared?.at ?? "").localeCompare(a.shared?.at ?? "") } : files);
 
+const HOUR = 3_600_000;
+
+/** What one person put into one folder within an hour is one row. A file that is only shared does not tell its folder, and stays by itself. */
+function byUpload(files: FileRow[], perPage: number) {
+  const rows: FileRow[] = [];
+  for (const f of files) {
+    const into = rows.find((r) => r.library !== "shared" && r.library === f.library && r.path === f.path && r.changed_by === f.changed_by && Date.parse(r.updated_at) - Date.parse(f.updated_at) < HOUR);
+    if (into) into.upload = { files: (into.upload?.files ?? 1) + 1 };
+    else rows.push({ ...f });
+  }
+  return HttpResponse.json({ ...rowsAlone(rows, 1, perPage), removed_filters: [] });
+}
+
 async function answer(request: Request) {
   const url = new URL(request.url);
   const known = (v: string) => v === "none" || assetProjects.some((p) => p.id === v.replace("only:", ""));
@@ -84,12 +101,19 @@ async function answer(request: Request) {
     url.searchParams.delete("f.project");
     asked.filter(known).forEach((v) => url.searchParams.append("f.project", v));
   }
+  const perPage = url.searchParams.get("per_page") ?? "50";
+  if (url.searchParams.get("group") === "uploads") {
+    if (url.searchParams.get("sort") !== "-changed") return problem(400, "group=uploads needs sort=-changed");
+    url.searchParams.set("per_page", "100000");
+  }
   const library = url.searchParams.get("library") ?? "";
   if ((library === "colleagues" && !isAdmin()) || (/^(persona|project):/.test(library) && !mockLibraries().some((l) => l.library === library))) return problem(404, "this library is not there, or you cannot open it");
   const res = mockList(new Request(url), rowsFor(request), listFor(request), { removed_filters: removed });
   if (!res.ok) return res;
-  const body = (await res.json()) as { filters: Record<string, { value: string }[]> };
-  body.filters.project = body.filters.project!.filter((v) => !v.value.startsWith("only:") || asked.includes(v.value));
+  const body = (await res.json()) as { items: FileRow[]; filters: Record<string, { value: string }[]> };
+  if (url.searchParams.get("group") === "uploads") return byUpload(body.items, Number(perPage));
+  if (!body.filters.project) return HttpResponse.json(body);
+  body.filters.project = body.filters.project.filter((v) => !v.value.startsWith("only:") || asked.includes(v.value));
   return HttpResponse.json(body);
 }
 

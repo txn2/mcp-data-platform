@@ -5,6 +5,7 @@ import { authHeaders } from "@/api/portal/client";
 import type { FileApprovalState } from "@/api/portal/hooks/approvals";
 import { contentUrlOfFile } from "@/api/portal/hooks/filePage";
 import { markOpened } from "@/api/portal/hooks/fileActions";
+import { useAgainRecents } from "@/api/portal/hooks/library";
 import { useChangeTrash } from "@/api/portal/hooks/trash";
 import { useItemUses } from "@/api/portal/hooks/whoCanOpen";
 import { useExpandedView } from "@/components/assetviewer/useExpandedView";
@@ -39,8 +40,9 @@ export function FilePage({ id, base = "/resources", currentPath, onNavigate }: P
   const file = thing?.file;
   useNamedPage("Resources", file && { name: file.display_name });
   const there = Boolean(file);
+  const again = useAgainRecents();
   // Left unsaid when it does not arrive: the file is only marked as new for longer.
-  useEffect(() => { if (there) markOpened(id).catch(() => {}); }, [there, id]);
+  useEffect(() => { if (there) markOpened(id).then(again, () => {}); }, [there, id, again]);
   if (gone !== null) return <InTrash id={id} name={gone} onBack={() => setGone(null)} onList={() => onNavigate(base)} />;
   if (thing) return <><MarkReadAbout id={id} /><Shown key={id} thing={thing} currentPath={currentPath} onNavigate={onNavigate} onGone={() => setGone(thing.file.display_name)} /></>;
   if ([403, 404].includes(statusOf(read.error) ?? 0)) return <Closed id={id} onNavigate={onNavigate} />;

@@ -42,7 +42,7 @@ export function open(address: string, ...first: HttpHandler[]) {
 }
 
 /** Requests that send a body and only read. */
-const READS = /\/users\/names$/;
+const READS = /\/(users\/names|recents)$/;
 
 /** What was changed on the server, in order. */
 export const changes = (sent: ReturnType<typeof open>) => sent.filter((s) => s.method !== "GET" && !READS.test(s.path)).map((s) => ({ ...s, path: decodeURIComponent(s.path.replace(/^\/api\/v1\/(portal|admin)/, "")) }));

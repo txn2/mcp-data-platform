@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { BookOpen, FolderPlus, Pencil, Plus, Search, Trash2, Undo2, Waypoints } from "lucide-react";
 
+import { useStars } from "@/api/portal/hooks/library";
 import { useListViews } from "@/api/portal/hooks/listViews";
 import { useFilterGroups } from "@/api/portal/hooks/attributes";
 import { usePagesList, type KnowledgePageRow, type PagesExtras } from "@/api/portal/hooks/pages";
@@ -123,6 +124,7 @@ export function PagesPage({ currentPath, onNavigate }: KnowledgePageProps) {
   const search = /\?[^#]*/.exec(currentPath)?.[0] ?? "";
   const columns = useMemo(() => [...columnsOf(list, state), ...termColumns<KnowledgePageRow>(groups, "knowledge_page")], [list, state, groups]);
 
+  const stars = useStars("page");
   const rowOf = (page: KnowledgePageRow): ListRow => {
     const path = pagePath(page.id, search);
     const own = page.from === "here";
@@ -131,6 +133,7 @@ export function PagesPage({ currentPath, onNavigate }: KnowledgePageProps) {
       name: page.title,
       href: inBase(path),
       onOpen: () => onNavigate(path),
+      ...stars(page.id),
       under: page.passage ? afterTitle(page.passage, page.title) : page.summary,
       line: lineOf(page, page.updated_by ? authorOf(page, list.nameOf(page.updated_by)) : ""),
       actions: [

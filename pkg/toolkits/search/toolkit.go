@@ -113,7 +113,7 @@ var searchSchema = json.RawMessage(`{
   "properties": {
     "intent": {
       "type": "string",
-      "description": "Your query: a natural-language description of what you are looking for, across every source you can access: the technical catalog, the governance vocabulary (glossary terms, tags, domains), context documents, canonical knowledge pages (business/domain ontology), your memory, captured insights, your feedback, saved assets, uploaded reference material (resources), prompts, managed scripts, the queries and API calls you have already run (calls), the sessions you ran them in (sessions), API endpoints, connections, and the platform's own tools (tools: the tool for an action you name). Ranked by relevance and grouped by source. Provide intent, entity_urns, or both."
+      "description": "Your query: a natural-language description of what you are looking for, across every source you can access: the technical catalog, the governance vocabulary (glossary terms, tags, domains), context documents, canonical knowledge pages (business/domain ontology), your memory, captured insights, your feedback, saved assets, uploaded reference material (resources), prompts, managed scripts, the queries and API calls you have already run (calls), the sessions you ran them in (sessions), API endpoints, connections, and the platform's own tools (tools: the tool for an action you name). Ranked by how each matches and grouped by source. Provide intent, entity_urns, or both."
     },
     "context": {
       "type": "string",
@@ -325,7 +325,8 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"captured insights, your feedback, saved assets, uploaded reference material, prompts, API endpoints, " +
 			"connections, and the platform's own tools) and returns results grouped by source with a coverage " +
 			"summary, so you see the full shape of the answer space instead of tunneling into the first tool " +
-			"that comes to mind. For example 'how do we calculate churn' or 'customer retention'. When the intent is " +
+			"that comes to mind. What is named for the query comes first, then what mentions it, then what is close in " +
+			"meaning: match says which a result is (name, name_part, text, meaning), and rank is its place among all results. For example 'how do we calculate churn' or 'customer retention'. When the intent is " +
 			"an action ('publish a static site', 'share an asset', 'register a table'), the tools source names the " +
 			"tool that does it, with an example call. A question " +
 			"about what a business term MEANS answers itself here: the governance source returns the glossary " +
@@ -417,6 +418,7 @@ func (t *Toolkit) handleSearch(ctx context.Context, _ *mcp.CallToolRequest, inpu
 	ctx, op := opsobs.Start(ctx, opsobs.OpSearchQuery)
 	res, err := t.router.Search(ctx, knowledge.Query{
 		Intent:     searchText,
+		Asked:      input.Intent,
 		EntityURNs: input.EntityURNs,
 		Status:     strings.TrimSpace(input.Status),
 		Sources:    input.Sources,

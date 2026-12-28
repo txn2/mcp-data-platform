@@ -196,7 +196,8 @@ export interface WorkPatch {
 }
 
 const POLL_SECONDS = 15;
-const WORK = ["work"] as const;
+/** The key of everything about epics and work items. */
+export const WORK = ["work"] as const;
 const boardKey = (project: string) => [...WORK, project, "board"] as const;
 const gone = (e: unknown) => (e as { status?: number }).status === 404;
 const twice = (n: number, e: unknown) => n < 2 && !gone(e);

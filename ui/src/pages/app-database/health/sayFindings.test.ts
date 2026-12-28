@@ -54,7 +54,7 @@ describe("what is fine", () => {
   it("leaves out what has a finding, what could not be read and what was not compared", () => {
     const fine = fineOf({ ...calm(), findings: [finding({})], errors: [{ section: "tables", error: "refused" }], drift: null });
     expect(fine).not.toContain("Enough free connections");
-    expect(fine).not.toContain("Dead rows are within the limits");
+    expect(fine).not.toContain("The database removes dead rows in time");
     expect(fine).not.toContain("Database structure is as in the migrations");
     expect(fine).toHaveLength(5);
   });

@@ -91,7 +91,7 @@ export function lastDays(count: number, days: HealthDay[], today = new Date()): 
 const deadestOf = (found: (HealthDay | undefined)[]) => shortName([...found].reverse().find((d) => d?.dead_table)?.dead_table);
 
 /** One of the three, drawn. */
-function DaysChart({ shown, days, limit }: { shown: Shown; days: ReturnType<typeof useHealthDays>; limit?: number }) {
+function DaysChart({ shown, days }: { shown: Shown; days: ReturnType<typeof useHealthDays> }) {
   const { sub, series, of, format } = LINES[shown];
   const { moments, found } = lastDays(DAYS, days.data ?? []);
   const values: Measured[] = found.map((d) => (d ? of(d) : null));
@@ -108,7 +108,6 @@ function DaysChart({ shown, days, limit }: { shown: Shown; days: ReturnType<type
       series={[{ name: series, tone: 1, values, overall: last }]}
       format={format}
       {...(shown === "size" && { axis: formatBytesAxis, scale: byteTicks })}
-      limit={shown === "dead" && limit ? { value: limit, label: `Warning: ${limit}%` } : undefined}
       missingWhy="The portal was not running, or the database did not respond."
       loading={!days.data && !days.isError}
       failed={days.isError}
@@ -123,11 +122,10 @@ const CHOICES = (Object.keys(LINES) as Shown[]).map((value) => ({ value, label: 
 export function HealthChart({ name }: { name: string }) {
   const [shown, setShown] = useState<Shown>("size");
   const days = useHealthDays(name, DAYS);
-  const limit = useAppDBHealthSettings().data?.dead_tuple_percent.warning;
   return (
     <div className="grid min-w-0 content-start gap-2">
       <SegmentedControl<Shown> label="Chart" value={shown} onChange={setShown} className="max-w-full justify-self-start" options={CHOICES} />
-      {days.data?.length === 0 ? <p className="rounded-lg border bg-card px-3.5 py-3">No data yet. The first values appear within 5 minutes.</p> : <DaysChart key={shown} shown={shown} days={days} limit={limit} />}
+      {days.data?.length === 0 ? <p className="rounded-lg border bg-card px-3.5 py-3">No data yet. The first values appear within 5 minutes.</p> : <DaysChart key={shown} shown={shown} days={days} />}
     </div>
   );
 }

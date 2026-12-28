@@ -45,7 +45,7 @@ func expectEmptyCollections(mock sqlmock.Sqlmock) {
 		WillReturnRows(sqlmock.NewRows([]string{"asset_id", "id", "name"}))
 }
 
-func rankedRows() *sqlmock.Rows { return sqlmock.NewRows([]string{"id", "score", "total"}) }
+func rankedRows() *sqlmock.Rows { return sqlmock.NewRows([]string{"id", "score", "worded", "total"}) }
 
 // A ranked page is read in rank order through the listing, which returns rows
 // in its own order; each row keeps its score.
@@ -56,7 +56,7 @@ func TestSearchReach_ReadsThePageInRankOrder(t *testing.T) {
 	store := &postgresAssetStore{db: db}
 
 	mock.ExpectQuery("WITH c AS MATERIALIZED").
-		WillReturnRows(rankedRows().AddRow("a2", 0.9, 7).AddRow("a1", 0.6, 7))
+		WillReturnRows(rankedRows().AddRow("a2", 0.9, true, 7).AddRow("a1", 0.6, true, 7))
 	// Two reads follow, the page's rows and their collections: the ranking has
 	// counted already (#3188), and sqlmock fails a statement nobody expects.
 	rows := sqlmock.NewRows(assetSearchCols)
@@ -111,7 +111,7 @@ func TestSearchAssets_RanksAnOwnersAssetsAndReportsErrors(t *testing.T) {
 	})
 	require.Error(t, err)
 
-	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("a1", 0.5, 1))
+	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("a1", 0.5, true, 1))
 	mock.ExpectQuery("FROM portal_assets").WillReturnError(assert.AnError)
 	_, err = store.SearchAssets(context.Background(), portaldomain.AssetSearchQuery{
 		QueryText: "revenue", Owner: portaldomain.NewAssetOwner("u1", ""),
@@ -168,7 +168,7 @@ func TestSearchCollections_RanksAndReadsThroughTheListing(t *testing.T) {
 	defer db.Close() //nolint:errcheck // test cleanup
 	store := &postgresCollectionStore{db: db}
 
-	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("c1", 0.8, 1))
+	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("c1", 0.8, true, 1))
 	now := time.Now()
 	mock.ExpectQuery("FROM portal_collections").WillReturnRows(sqlmock.NewRows([]string{
 		"id", "owner_id", "owner_email", "name", "description", "thumbnail_s3_key", "config", "created_at", "updated_at", "deleted_at",
@@ -204,7 +204,7 @@ func TestSearchCollections_AFailedReadOfThePageFailsTheSearch(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = db.Close() })
-		mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("c1", 0.8, 1))
+		mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("c1", 0.8, true, 1))
 		rows := mock.ExpectQuery("FROM portal_collections")
 		if tags {
 			rows.WillReturnRows(sqlmock.NewRows([]string{

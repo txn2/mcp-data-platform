@@ -3,6 +3,7 @@
 package filelist
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -63,6 +66,54 @@ func TestTheFirstPageOfAllFilesIsFast_RealDB(t *testing.T) {
 		for _, words := range []string{"part-39", "zeppelin"} {
 			testdb.Within(t, time.Second, who+", folders with "+words, func() error {
 				_, err := s.Folders(t.Context(), c, Place{}, words)
+				return err
+			})
+		}
+	}
+
+	// An upload of 5,000 files is one row, and the others are still there.
+	_, err := db.ExecContext(t.Context(), `INSERT INTO resources (id, scope, scope_id, path, filename, display_name, description, mime_type, size_bytes, s3_key, uri, uploader_sub, uploader_email, updated_at)
+		SELECT 'up' || i, 'persona', 'lib8', 'photos', i || '.jpg', 'Photo ' || i, '', 'image/jpeg', i, 'up' || i, 'mcp://resources/up' || i, 'u-ann', 'ann@example.com', NOW() + i * INTERVAL '0.5 seconds' FROM generate_series(1, 5000) i`)
+	require.NoError(t, err)
+	byUpload := Asked{Request: listquery.Request{Sort: "changed", Desc: true, Page: 1, PerPage: 20}, ByUpload: true}
+	for who, c := range map[string]Caller{"administrator": admin, "member": member} {
+		testdb.Within(t, 300*time.Millisecond, who+", by upload", func() error {
+			page, err := s.List(t.Context(), c, byUpload)
+			if err == nil {
+				assert.Len(t, page.Items, 20)
+				assert.True(t, page.Capped)
+				assert.Equal(t, &Upload{Files: 5000}, page.Items[0].Upload)
+			}
+			return err
+		})
+	}
+	for name, req := range map[string]listquery.Request{"largest": {Sort: "size", Desc: true}, "tables": {Sort: "changed", Desc: true, Filters: map[string][]string{"group": {"tables"}}}} {
+		req.Page, req.PerPage = 1, 5
+		testdb.Within(t, 300*time.Millisecond, "administrator, "+name+", on Home", func() error {
+			_, err := s.List(t.Context(), admin, Asked{Request: req, Only: Rows})
+			return err
+		})
+	}
+	// A project with a library of 3,400 files, and one that only has two links.
+	_, err = db.ExecContext(t.Context(), `INSERT INTO projects (id, name, created_by) VALUES ('lib1', 'Large', 'x'), ('few', 'Few', 'x')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO project_links (project_id, kind, item_id, linked_by) VALUES ('few', 'resource', 'f8', 'x'), ('few', 'resource', 'f18', 'x')`)
+	require.NoError(t, err)
+	linkfilter.InstallTrees(func(context.Context) ([][]project.Ref, error) {
+		return [][]project.Ref{{{ID: "lib1", Name: "Large"}}, {{ID: "few", Name: "Few"}}}, nil
+	})
+	t.Cleanup(func() { linkfilter.InstallTrees(nil) })
+	for id, c := range map[string]Caller{"lib1": admin, "few": member} {
+		for how, in := range map[string]Asked{
+			"by upload": {ByUpload: true, Request: listquery.Request{Sort: "changed", Desc: true}},
+			"by name":   {Only: Rows, Request: listquery.Request{Sort: "name"}},
+		} {
+			in.Page, in.PerPage, in.Filters = 1, 5, map[string][]string{linkfilter.ProjectFilter: {id}}
+			testdb.Within(t, 300*time.Millisecond, "the project "+id+" on Home, "+how, func() error {
+				page, err := s.List(t.Context(), c, in)
+				if err == nil {
+					assert.NotEmpty(t, page.Items)
+				}
 				return err
 			})
 		}

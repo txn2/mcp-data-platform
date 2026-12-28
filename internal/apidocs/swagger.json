@@ -10016,7 +10016,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads the database's own statistics views now: server version and extensions, table and index sizes, row estimates, dead tuples and the last vacuum and analyze of each table, unused, duplicate and invalid indexes, transaction id age, connections against max_connections, long-running and idle-in-transaction sessions, blocking lock chains, the cache hit ratio, replication lag, and the application's statements pg_stat_statements ranks first when it is installed (the platform's own statements left out, and those of other roles whose text the connection cannot read counted in hidden_other_roles). status (healthy, warning, critical) and findings judge the report against the health settings by the rule the alerts are posted by: a finding past an alert threshold carries its level and the threshold, and advice no alert is posted for (an unused or duplicate index, a blocked session, a long-running statement) is level info. A finding is told by its kind and its numbers; title and detail are one way to say it. The structure that differs from the migrations is a finding from the last comparison (drift, with when it was made), not compared again here. blocking names the sessions others wait for (holders), and may_stop is whether the platform may stop a session, which it may for the connection's own roles in this database. Session and statement text can repeat a literal and is served here alone: it is never stored, logged or sent in an alert. A section the database refused is listed under errors and the rest of the report stands.",
+                "description": "Reads the database's own statistics views now: server version and extensions, table and index sizes, row estimates, dead tuples and the last vacuum and analyze of each table, unused, duplicate and invalid indexes, transaction id age, connections against max_connections, long-running and idle-in-transaction sessions, blocking lock chains, the cache hit ratio, replication lag, and the application's statements pg_stat_statements ranks first when it is installed (the platform's own statements left out, and those of other roles whose text the connection cannot read counted in hidden_other_roles). status (healthy, warning, critical) and findings judge the report against the health settings by the rule the alerts are posted by: a finding past an alert threshold carries its level and the threshold, and advice no alert is posted for (an unused or duplicate index, a blocked session, a long-running statement) is level info. A table's dead rows are a finding when autovacuum is behind on it: 1,000 rows or more, 10 MiB or more of dead rows, and none removed over the readings of five autovacuum rounds (#3642). A finding is told by its kind and its numbers; title and detail are one way to say it. The structure that differs from the migrations is a finding from the last comparison (drift, with when it was made), not compared again here. blocking names the sessions others wait for (holders), and may_stop is whether the platform may stop a session, which it may for the connection's own roles in this database. Session and statement text can repeat a literal and is served here alone: it is never stored, logged or sent in an alert. A section the database refused is listed under errors and the rest of the report stands.",
                 "produces": [
                     "application/json"
                 ],
@@ -37653,6 +37653,12 @@
                         "description": "Every asset; administrators only",
                         "name": "everyone",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "rows: without the numbers beside the filters and size_bytes; total is as far as this page, and capped is set when more follow",
+                        "name": "only",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -41915,6 +41921,96 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/calendar": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The open work items and epics that are due between two days, both included and at most six weeks apart, and the planned runs of the caller's automations (#3657). Kinds: work is assigned to the caller, team is the other open work items, epic the open epics, and run the runs still to come of automations that run once a day or less. Work is that of the active projects the caller is on, or of the one named by project when they can open it; project_gone says that they cannot. A due date is the same day everywhere; a run is on the day it has in tz. late=true adds the caller's own work that was due before from. Without the Automations section there are no runs and kinds leaves run out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "What has a day",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The first day, such as 2026-11-30",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, such as 2027-01-10",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "work, team, epic, run; work and epic without it",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "A project's id",
+                        "name": "project",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for your own late work from before the first day too",
+                        "name": "late",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone the days of runs are in; UTC without it",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/calendar.Calendar"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -46775,7 +46871,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The assets, collections and saved views (#2505) the caller starred, newest first, that they can still open (#2504). Favorites are private to the caller and grant nothing.",
+                "description": "What the caller starred, the last added first or by name, that they can still open (#2504): every kind GET /portal/recents lists but files (#3654). Favorites are private to the caller and grant nothing.",
                 "produces": [
                     "application/json"
                 ],
@@ -46784,6 +46880,22 @@
                 ],
                 "summary": "List my favorites",
                 "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only these kinds: project, asset, collection, view, page, prompt, automation, application, site",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "added (default) or name",
+                        "name": "sort",
+                        "in": "query"
+                    },
                     {
                         "type": "integer",
                         "description": "Entries (default 20, at most 200)",
@@ -46796,6 +46908,61 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/libraryapi.ItemsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/favorites/ids": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The ids of every item of one kind the caller starred, for a page or a list that shows a star beside each (#3654). An application and a site have their name as the id. Of a kind other than asset, collection and view, one the caller can no longer open is left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Library"
+                ],
+                "summary": "List which items of a kind I starred",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "project, asset, collection, view, page, prompt, automation, application or site",
+                        "name": "kind",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/libraryapi.StarredResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "401": {
@@ -46817,7 +46984,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds an asset, collection or saved view (#2505) the caller can open to their favorites (#2504). Starring grants nothing and is private to the caller; an item the caller cannot open answers 404.",
+                "description": "Adds an item the caller can open to their favorites (#2504), of any kind but a file (#3654). Starring grants nothing and is private to the caller; an item the caller cannot open answers 404, as one that does not exist does.",
                 "tags": [
                     "Library"
                 ],
@@ -46825,14 +46992,14 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "asset, collection or view",
+                        "description": "project, asset, collection, view, page, prompt, automation, application or site",
                         "name": "kind",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Item id",
+                        "description": "Item id; the name of an application or a site",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -46873,14 +47040,14 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "asset, collection or view",
+                        "description": "project, asset, collection, view, page, prompt, automation, application or site",
                         "name": "kind",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Item id",
+                        "description": "Item id; the name of an application or a site",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -48099,6 +48266,12 @@
                         "type": "string",
                         "description": "title, updated, created, open_feedback, from or changed_by; a leading minus turns it around",
                         "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "rows: without the numbers beside the filters; total is as far as this page, and capped is set when more follow",
+                        "name": "only",
                         "in": "query"
                     },
                     {
@@ -51213,6 +51386,169 @@
                 }
             }
         },
+        "/portal/me/home": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The widgets of the caller's Home in reading order, with the settings that differ from the default. A person who changed nothing has version 0 and no widgets, and gets the default of the installed release. A widget or a setting this release does not know is left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Read how you arranged Home",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/homelayout.Arrangement"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the caller's arrangement with at most 24 widgets. version is the one it is based on, 0 for a person who has none; when Home was changed since then, nothing is saved and the answer is 409. A widget, a setting or a value the portal does not have is refused, and a setting that equals its default is not kept.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Save how you arranged Home",
+                "parameters": [
+                    {
+                        "description": "The widgets in reading order, and the version they are based on",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/homelayout.Arrangement"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/homelayout.Arrangement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes the caller's arrangement. version is the one the caller saw; when Home was changed since then, nothing is deleted and the answer is 409. Without an arrangement there is nothing to do.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Go back to the default Home",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "The version the caller saw",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/homelayout.Arrangement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/me/notify-to": {
             "put": {
                 "security": [
@@ -52868,7 +53204,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "name, led, role, late, open, people, key, updated, purpose or a:<group>.<attribute>; a leading minus for the other direction",
+                        "description": "name, led, role, late, open, people, key, updated, opened (when the caller last opened it, those never opened last, the last changed first), purpose or a:<group>.<attribute>; a leading minus for the other direction",
                         "name": "sort",
                         "in": "query"
                     },
@@ -57273,6 +57609,12 @@
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "true leaves out prompts that are off, replaced, outdated or waiting for approval, and those an administrator only administers",
+                        "name": "usable",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Words of the name, description, tags or text",
                         "name": "q",
@@ -57370,7 +57712,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "name, status, runs, last_run, owner, for, collection, changed, tags; with - in front the other way round",
+                        "description": "name, status, runs, last_run, owner, for, collection, changed, tags; with - in front the other way round. Where runs are not recorded, runs is the order of changed",
                         "name": "sort",
                         "in": "query"
                     },
@@ -59018,7 +59360,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The assets, collections and saved views (#2505) the caller opened in the portal, newest first, that they can still open (#2504). An item whose share was revoked is left out, with no placeholder or count.",
+                "description": "What the caller opened in the portal, newest first, that they can still open (#2504): projects, assets, collections, saved views, knowledge pages (page), files, prompts, automations, applications and sites (#3654). kind chooses some of them before the number of entries is counted. An application and a site have their name as the id. Each item says what its kind's row shows, such as the open and late Work items of a project. An item whose access ended is left out, with no placeholder or count.",
                 "produces": [
                     "application/json"
                 ],
@@ -59027,6 +59369,16 @@
                 ],
                 "summary": "List what I opened recently",
                 "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only these kinds: project, asset, collection, view, page, file, prompt, automation, application, site",
+                        "name": "kind",
+                        "in": "query"
+                    },
                     {
                         "type": "integer",
                         "description": "Entries (default 20, at most 200)",
@@ -59039,6 +59391,12 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/libraryapi.ItemsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "401": {
@@ -59058,7 +59416,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The portal reports each asset and collection page a person opens, which is what Recent and the Unused counts read (#2504, #2509). An item the caller cannot open answers 404 and records nothing.",
+                "description": "The portal reports each page of an item a person opens, of any kind GET /portal/recents lists, which is what Recently opened and the Unused counts read (#2504, #2509, #3654). An item the caller cannot open answers 404 and records nothing.",
                 "consumes": [
                     "application/json"
                 ],
@@ -59290,7 +59648,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders, so without path it lists the top level of the library (#3636). Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613).",
+                "description": "The files the caller can open, a page at a time (#3349, #3350, #3351). library and path say where to look, everywhere without them; direct=true leaves out subfolders, so without path it lists the top level of the library (#3636). Every filter works beside every other. q finds words in the name, description, folder and tags, and in the text of the file, those with the words in their name first; found is the text around the words when they are only there. shared says who shared the file with the caller. A file the caller has through a share alone does not say its folder. A project the caller cannot open is left out and named in removed_filters. A library the caller cannot open answers 404. The numbers beside the filters are counted over every file: only=rows answers without them, with total as far as this page and capped when more files follow, and only=counts answers without the files (#3613). group=uploads makes one row of the files that one person put into one folder within an hour, the newest of them with upload saying how many (#3670).",
                 "produces": [
                     "application/json"
                 ],
@@ -59303,6 +59661,12 @@
                         "type": "string",
                         "description": "rows or counts: that part of the answer alone",
                         "name": "only",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "uploads: what one person put into one folder within an hour is one row; answers as only=rows does, with sort=-changed and the first page alone",
+                        "name": "group",
                         "in": "query"
                     },
                     {
@@ -60708,7 +61072,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page of the automations, for the list in the portal. q searches the name, category, tags, projects and owner. Filters, each repeatable: f.show (yours, attention: it cannot run, or its last run failed and nobody has looked at it), f.started_by (schedule, form, endpoint, webhook, data, policy, transform, watch, integration, none, library), f.owner (an address), f.state (working, failed, cannot_run, running, waiting, not_responding, paused, off, outdated, library), f.project (an id, only:<id>, none), f.category and f.tag (empty for none), f.behind_on (a library's name: automations that load an older version of it), f.automation (an id), attr. sort: name, owner, category, updated, created, next_run, last_run, with - for descending. Each filter value comes with its number of automations. Everyone signed in sees every automation.",
+                "description": "A page of the automations, for the list in the portal. q searches the name, category, tags, projects and owner. Filters, each repeatable: f.show (yours, attention: it cannot run, or its last run failed and nobody has looked at it), f.started_by (schedule, form, endpoint, webhook, data, policy, transform, watch, integration, none, library), f.owner (an address), f.state (working, failed, cannot_run, running, waiting, not_responding, paused, off, outdated, library), f.project (an id, only:<id>, none), f.category and f.tag (empty for none), f.behind_on (a library's name: automations that load an older version of it), f.automation (an id), attr. sort: name, owner, category, updated, created, next_run, last_run, with - for descending; next_run puts those with no planned run last. first=attention puts those that need attention before the others, in the same order (#3666). Each filter value comes with its number of automations. Everyone signed in sees every automation.",
                 "produces": [
                     "application/json"
                 ],
@@ -60727,6 +61091,15 @@
                         "type": "string",
                         "description": "Order, such as -last_run",
                         "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "attention"
+                        ],
+                        "type": "string",
+                        "description": "attention: those that need attention before the others",
+                        "name": "first",
                         "in": "query"
                     },
                     {
@@ -66482,6 +66855,76 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/portal.problemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/shared-items": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The assets, collections, files and prompts other people shared with the caller, by address or with a persona they hold, the last shared first (#3661). An item shared more than once is listed once, with its latest share and the most any share allows. What is open to everyone or by a link was not shared with the caller and is not listed, nor is an item whose share ended or was revoked, or that was deleted. new says the caller has not opened it. Files and prompts are listed for a person whose persona opens them, and prompts for nobody from outside.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Library"
+                ],
+                "summary": "What is shared with me",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "asset, collection, file or prompt; repeat for several, all when left out",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only what the caller has not opened",
+                        "name": "unopened",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items (default 20, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shareditems.Items"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -78242,7 +78685,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show, and kinds is that count for each kind; kind keeps the entries of one kind without changing either. unavailable names the kinds that could not be read this time. limit is at most 200.",
+                "description": "Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. limit is at most 200.",
                 "produces": [
                     "application/json"
                 ],
@@ -78252,8 +78695,12 @@
                 "summary": "What is waiting on you",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "One kind: approval, access_request, feedback, mention, validation or insight",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "approval, access_request, feedback, mention, validation or insight; repeat for several",
                         "name": "kind",
                         "in": "query"
                     },
@@ -90335,6 +90782,50 @@
                 }
             }
         },
+        "appdbhealth.DeadTable": {
+            "type": "object",
+            "properties": {
+                "behind_ratio": {
+                    "description": "BehindRatio is the lowest share of dead rows the table had over the\nreadings since autovacuum should have removed them, none of them having\nbeen removed. It is what the thresholds are held to, and 0 for a table\nautovacuum keeps up with.",
+                    "type": "number",
+                    "example": 0.5
+                },
+                "dead": {
+                    "type": "integer",
+                    "example": 410000
+                },
+                "last_autovacuum": {
+                    "description": "LastAutovacuum is empty when autovacuum never finished the table.",
+                    "type": "string",
+                    "example": "2026-12-27T09:15:00Z"
+                },
+                "live": {
+                    "type": "integer",
+                    "example": 400000
+                },
+                "replaced": {
+                    "description": "Replaced counts the rows updated or deleted, and Vacuums the times the\ntable was vacuumed, by hand or by autovacuum, since the statistics began.",
+                    "type": "integer",
+                    "example": 9000000
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 209715200
+                },
+                "table": {
+                    "type": "string",
+                    "example": "public.sessions"
+                },
+                "unjudged": {
+                    "description": "Unjudged is that the readings do not go back far enough to say.",
+                    "type": "boolean"
+                },
+                "vacuums": {
+                    "type": "integer",
+                    "example": 31
+                }
+            }
+        },
         "appdbhealth.DriftState": {
             "type": "object",
             "properties": {
@@ -90847,6 +91338,9 @@
         "appdbwatch.Sample": {
             "type": "object",
             "properties": {
+                "behind_after_seconds": {
+                    "type": "number"
+                },
                 "blocked": {
                     "type": "integer"
                 },
@@ -90855,6 +91349,13 @@
                 },
                 "connections": {
                     "type": "integer"
+                },
+                "dead_tables": {
+                    "description": "DeadTables are the tables whose dead rows take space worth looking at,\njudged against the readings before (#3642), and null when the tables\ncould not be read. BehindAfterSeconds is how long dead rows stay before\nautovacuum is behind.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/appdbhealth.DeadTable"
+                    }
                 },
                 "drift": {
                     "description": "Drift is the check of each schema the platform keeps migrations for.",
@@ -90893,7 +91394,7 @@
                     "type": "integer"
                 },
                 "max_dead_ratio": {
-                    "description": "MaxDeadRatio is the highest dead tuple ratio of a table holding at\nleast MinTuplesForRatio rows, and MaxDeadTable that table.",
+                    "description": "MaxDeadRatio is the highest dead tuple ratio of a table holding at\nleast MinTuplesForRatio rows, and MaxDeadTable that table. They are what\nwas measured, for the history and the gauge; no alert is judged on them.",
                     "type": "number"
                 },
                 "max_dead_table": {
@@ -90933,7 +91434,7 @@
                     ]
                 },
                 "dead_tuple_percent": {
-                    "description": "DeadTuplePercent is the highest dead tuple share of a table holding\n1,000 rows or more.",
+                    "description": "DeadTuplePercent is the dead tuple share of a table that autovacuum is\nbehind on (#3642): one of 1,000 rows or more, with 10 MiB or more of dead\nrows, that none were removed from for five of autovacuum's rounds.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/levelalert.Thresholds"
@@ -91000,7 +91501,7 @@
                     ]
                 },
                 "dead_tuple_percent": {
-                    "description": "DeadTuplePercent is the highest dead tuple share of a table holding\n1,000 rows or more.",
+                    "description": "DeadTuplePercent is the dead tuple share of a table that autovacuum is\nbehind on (#3642): one of 1,000 rows or more, with 10 MiB or more of dead\nrows, that none were removed from for five of autovacuum's rounds.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/levelalert.Thresholds"
@@ -99243,6 +99744,93 @@
                 },
                 "reason": {
                     "type": "string"
+                }
+            }
+        },
+        "calendar.Calendar": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "example": "2026-11-30"
+                },
+                "items": {
+                    "description": "Items are in the order of their days, those of one day by kind.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/calendar.Item"
+                    }
+                },
+                "kinds": {
+                    "description": "Kinds are the kinds the caller can ask for: run needs the Automations\nsection.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "work",
+                        "team",
+                        "epic",
+                        "run"
+                    ]
+                },
+                "project_gone": {
+                    "description": "ProjectGone is that the project asked for is gone or not the caller's to\nopen. Nothing is listed then.",
+                    "type": "boolean"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2027-01-10"
+                }
+            }
+        },
+        "calendar.Item": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "description": "At is when a run starts.",
+                    "type": "string"
+                },
+                "day": {
+                    "description": "Day is the due date, which is the same in every time zone, or the day of\na run in the zone that was asked for.",
+                    "type": "string",
+                    "example": "2026-12-27"
+                },
+                "id": {
+                    "description": "ID is the page of a work item or an epic, or the automation that runs.",
+                    "type": "string",
+                    "example": "kp_01HK7R8Z"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "work",
+                        "team",
+                        "epic",
+                        "run"
+                    ],
+                    "example": "work"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Order the shelves"
+                },
+                "person": {
+                    "description": "Person is who a work item is assigned to, or who owns an epic.",
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "project": {
+                    "description": "Project is where a work item or an epic belongs.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/project.Ref"
+                        }
+                    ]
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "HAR-14"
                 }
             }
         },
@@ -111648,6 +112236,14 @@
                     "description": "UpdatedAt is the version a change is based on (If-Match).",
                     "type": "string"
                 },
+                "upload": {
+                    "description": "Upload is set in the list by upload, on a row that stands for several\nfiles: this one is the newest of them.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/filelist.Upload"
+                        }
+                    ]
+                },
                 "uploader_email": {
                     "type": "string",
                     "example": "jordan@example.com"
@@ -111682,6 +112278,16 @@
                 "persona": {
                     "type": "string",
                     "example": "analyst"
+                }
+            }
+        },
+        "filelist.Upload": {
+            "type": "object",
+            "properties": {
+                "files": {
+                    "description": "Files is how many, the file of the row among them.",
+                    "type": "integer",
+                    "example": 42
                 }
             }
         },
@@ -114064,6 +114670,53 @@
                 },
                 "y": {
                     "type": "number"
+                }
+            }
+        },
+        "homelayout.Arrangement": {
+            "type": "object",
+            "properties": {
+                "version": {
+                    "description": "Version names this arrangement: a save says which one it is based on. It\nis 0 while the person has none of their own.",
+                    "type": "integer",
+                    "example": 42
+                },
+                "widgets": {
+                    "description": "Widgets are in reading order. There are none at version 0, where the\nportal shows the default, and none in a Home whose widgets were all removed.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/homelayout.Widget"
+                    }
+                }
+            }
+        },
+        "homelayout.Widget": {
+            "type": "object",
+            "properties": {
+                "column": {
+                    "description": "Column is where it begins, from 0, where Home has six columns.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "kind": {
+                    "description": "Kind is one of the widgets the portal has.",
+                    "type": "string",
+                    "example": "projects"
+                },
+                "settings": {
+                    "description": "Settings are those that differ from the default.",
+                    "type": "object"
+                },
+                "width": {
+                    "description": "Width is 2 for a third, 3 for half, 4 for two thirds and 6 for all of it.",
+                    "type": "integer",
+                    "enum": [
+                        2,
+                        3,
+                        4,
+                        6
+                    ],
+                    "example": 2
                 }
             }
         },
@@ -117240,6 +117893,11 @@
         "library.Item": {
             "type": "object",
             "properties": {
+                "address": {
+                    "description": "Address is where visitors reach a site.",
+                    "type": "string",
+                    "example": "https://stores.example.com"
+                },
                 "assets": {
                     "description": "Assets is how many assets a collection holds (#3305), nil for the\nother kinds.",
                     "type": "integer",
@@ -117249,9 +117907,30 @@
                     "description": "At is when the person last opened the item (recents) or starred it\n(favorites).",
                     "type": "string"
                 },
+                "available_to": {
+                    "description": "AvailableTo is who has a prompt: everyone, the people of some personas,\nwhom it was shared with, or its owner alone.",
+                    "type": "string",
+                    "enum": [
+                        "everyone",
+                        "personas",
+                        "shared",
+                        "owner"
+                    ],
+                    "example": "everyone"
+                },
+                "changed_by": {
+                    "description": "ChangedBy is who last changed a knowledge page.",
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
                 "content_type": {
                     "type": "string",
                     "example": "text/html"
+                },
+                "environment": {
+                    "description": "Environment is the last environment of an application, and Release what\nit runs, 0 for nothing yet.",
+                    "type": "string",
+                    "example": "prod"
                 },
                 "id": {
                     "type": "string",
@@ -117265,13 +117944,76 @@
                     ],
                     "example": "asset"
                 },
+                "last_run": {
+                    "description": "LastRun is how an automation's last finished run ended.",
+                    "type": "string",
+                    "enum": [
+                        "succeeded",
+                        "failed"
+                    ],
+                    "example": "succeeded"
+                },
+                "late_items": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "lead_email": {
+                    "description": "LeadEmail is a project's first Lead, or LeadPersona the persona that is.",
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "lead_persona": {
+                    "type": "string",
+                    "example": "Analyst"
+                },
+                "library": {
+                    "description": "Library, LibraryName and Path are where a file is, in the words of\nGET /resources/list, and SizeBytes how large it is.",
+                    "type": "string",
+                    "example": "project:prj_01"
+                },
+                "library_name": {
+                    "type": "string",
+                    "example": "Harbor Street"
+                },
                 "name": {
                     "type": "string",
                     "example": "Q3 revenue by region"
                 },
+                "open_items": {
+                    "description": "OpenItems and LateItems are the unfinished Work items of a project, and\nthose of them past their day.",
+                    "type": "integer",
+                    "example": 14
+                },
                 "owner_email": {
                     "type": "string",
                     "example": "jane@example.com"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "maps"
+                },
+                "personas": {
+                    "description": "Personas is what people call the personas a prompt is for.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Analyst"
+                    ]
+                },
+                "release": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "runs": {
+                    "description": "Runs is how often a prompt was run, where runs are recorded.",
+                    "type": "integer",
+                    "example": 212
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 57344
                 },
                 "updated_at": {
                     "description": "UpdatedAt is when the item last changed, which Home shows under its name\nbeside whose it is (#2734).",
@@ -117284,12 +118026,26 @@
             "enum": [
                 "asset",
                 "collection",
-                "view"
+                "view",
+                "project",
+                "page",
+                "file",
+                "prompt",
+                "automation",
+                "application",
+                "site"
             ],
             "x-enum-varnames": [
                 "KindAsset",
                 "KindCollection",
-                "KindView"
+                "KindView",
+                "KindProject",
+                "KindPage",
+                "KindFile",
+                "KindPrompt",
+                "KindAutomation",
+                "KindApplication",
+                "KindSite"
             ]
         },
         "library.TrashItem": {
@@ -117407,6 +118163,20 @@
                 "kind": {
                     "type": "string",
                     "example": "asset"
+                }
+            }
+        },
+        "libraryapi.StarredResponse": {
+            "type": "object",
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "prj_01"
+                    ]
                 }
             }
         },
@@ -124981,6 +125751,17 @@
                         "type": "string"
                     }
                 },
+                "match": {
+                    "description": "Match is how the hit matched the query: name, name_part, text or meaning.\nRank is its place among the hits of every group, 1 the best: the order the\nportal shows them in.",
+                    "type": "string",
+                    "enum": [
+                        "name",
+                        "name_part",
+                        "text",
+                        "meaning"
+                    ],
+                    "example": "name"
+                },
                 "matched": {
                     "description": "Matched is how an item matched by its attributes, and PortalURL where\nit opens.",
                     "type": "array",
@@ -124995,6 +125776,10 @@
                 "portal_url": {
                     "type": "string",
                     "example": "/portal/sites/acme-web"
+                },
+                "rank": {
+                    "type": "integer",
+                    "example": 1
                 },
                 "ref": {
                     "type": "string"
@@ -139961,6 +140746,65 @@
                 }
             }
         },
+        "shareditems.Item": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "asset_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "asset",
+                        "collection",
+                        "file",
+                        "prompt"
+                    ],
+                    "example": "asset"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Staffing plan, January"
+                },
+                "new": {
+                    "description": "New is that the caller has not opened it.",
+                    "type": "boolean"
+                },
+                "permission": {
+                    "description": "Permission is the most any share lets the caller do with it.",
+                    "enum": [
+                        "viewer",
+                        "editor"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portaldomain.SharePermission"
+                        }
+                    ],
+                    "example": "viewer"
+                },
+                "shared_at": {
+                    "type": "string"
+                },
+                "shared_by": {
+                    "description": "SharedBy is the address of who shared it.",
+                    "type": "string",
+                    "example": "priya@example.com"
+                }
+            }
+        },
+        "shareditems.Items": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/shareditems.Item"
+                    }
+                }
+            }
+        },
         "sharelink.LinkRequest": {
             "type": "object",
             "properties": {
@@ -153819,7 +154663,7 @@
                     "example": 0
                 },
                 "total": {
-                    "description": "Total counts everything waiting, whatever kind was asked for.",
+                    "description": "Total counts everything waiting, whatever one kind was asked for, or\nwhat waits of the kinds when several were (#3655).",
                     "type": "integer",
                     "example": 6
                 },

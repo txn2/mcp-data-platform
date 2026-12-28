@@ -93,6 +93,8 @@ type Asked struct {
 	listquery.Request
 	// Attributes is the condition of the filters by attribute, nil without any.
 	Attributes sq.Sqlizer
+	// OnlyRows leaves out the numbers beside the filters and the size of all.
+	OnlyRows bool
 }
 
 // Fields are the filters and orders c can use.
@@ -113,6 +115,12 @@ func (s *Store) List(ctx context.Context, c Caller, in Asked) (*Page, error) {
 		return nil, err
 	}
 	out := &Page{Items: []Row{}, Removed: ask.removed}
+	if in.OnlyRows {
+		req := ask.req.PastPage()
+		rows, err := s.rows(ctx, c, ask.list, req)
+		out.Items, out.Counts = listquery.Cut(rows, req)
+		return out, err
+	}
 	var byProject []listquery.Value
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() (err error) { out.Items, err = s.rows(gctx, c, ask.list, ask.req); return err })

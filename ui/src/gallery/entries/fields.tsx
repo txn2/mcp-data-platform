@@ -10,6 +10,7 @@ import { DurationField, NumberField, SizeField } from "@/components/ui/quantity-
 import { OnceValue, SecretField } from "@/components/ui/secret-field";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TextAreaField, TextField } from "@/components/ui/text-field";
+import { TickLine } from "@/components/ui/tick-line";
 import { LONG_NAME, LONG_WORD, type GalleryEntry } from "../types";
 
 /** Holds a field's value, as its page would. */
@@ -67,15 +68,28 @@ function Taking() {
   return <div className="w-full max-w-md"><SwitchField label="Take requests" help="Works at once. All requests are refused while this is off." value={on} busy={busy} onChange={change} /></div>;
 }
 
+function Ticks() {
+  const [on, setOn] = useState(["Assets"]);
+  return (
+    <div className="grid w-full max-w-xs gap-2">
+      {["Assets", "Files", "Prompts"].map((l) => (
+        <TickLine key={l} label={l} checked={on.includes(l)} onTurn={(v) => setOn(v ? [...on, l] : on.filter((x) => x !== l))} />
+      ))}
+      <TickLine label="Name" note="always shown" checked disabled />
+    </div>
+  );
+}
+
 export const fields: GalleryEntry = {
   id: "fields",
   title: "Form fields",
-  covers: ["form", "form-fold", "field", "text-field", "quantity-field", "choice-field", "date-field", "secret-field", "input", "textarea", "select"],
+  covers: ["form", "form-fold", "field", "text-field", "quantity-field", "choice-field", "date-field", "secret-field", "input", "textarea", "select", "tick-line"],
   use: "Every value a person enters. The help under the label says what to enter and what will happen. An error appears on leaving the field and gives a value that would work.",
   avoid: "What the platform holds many of, such as people, connections or tables, is chosen with a picker. A switch works at once, so in a form with a Save button use a checkbox.",
   specimens: [
     { name: "A whole form", show: () => <Whole /> },
     { name: "A long editor", show: () => <Editor /> },
+    { name: "Boxes that work at once", show: () => <Ticks /> },
     {
       name: "Text",
       show: () => (

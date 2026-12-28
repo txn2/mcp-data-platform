@@ -20,6 +20,9 @@ const attrPrefix = "a:"
 // filterLed is the filter and the order by who leads a project.
 const filterLed = "led"
 
+// sortOpened is the order by when the reader last opened a project.
+const sortOpened = "opened"
+
 // Column is an attribute the list can be filtered and sorted by.
 type Column struct {
 	// Name is the filter and the order: f.a:<group>.<attribute>.
@@ -334,14 +337,15 @@ func memory(cols []*Column, rows []Row) table {
 			},
 		},
 		Sorts: map[string]func(a, b Row) int{
-			"name":    func(a, b Row) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) },
-			filterLed: func(a, b Row) int { return strings.Compare(firstLead(a), firstLead(b)) },
-			"role":    func(a, b Row) int { return strings.Compare(a.Role, b.Role) },
-			"late":    func(a, b Row) int { return cmp.Compare(a.Late, b.Late) },
-			"open":    func(a, b Row) int { return cmp.Compare(a.Open, b.Open) },
-			"people":  func(a, b Row) int { return cmp.Compare(a.People, b.People) },
-			"key":     func(a, b Row) int { return strings.Compare(a.Key, b.Key) },
-			"updated": func(a, b Row) int { return a.UpdatedAt.Compare(b.UpdatedAt) },
+			"name":     func(a, b Row) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) },
+			filterLed:  func(a, b Row) int { return strings.Compare(firstLead(a), firstLead(b)) },
+			"role":     func(a, b Row) int { return strings.Compare(a.Role, b.Role) },
+			"late":     func(a, b Row) int { return cmp.Compare(a.Late, b.Late) },
+			"open":     func(a, b Row) int { return cmp.Compare(a.Open, b.Open) },
+			"people":   func(a, b Row) int { return cmp.Compare(a.People, b.People) },
+			"key":      func(a, b Row) int { return strings.Compare(a.Key, b.Key) },
+			"updated":  func(a, b Row) int { return a.UpdatedAt.Compare(b.UpdatedAt) },
+			sortOpened: compareOpened(false),
 			"purpose": func(a, b Row) int {
 				return strings.Compare(strings.ToLower(a.Description), strings.ToLower(b.Description))
 			},
@@ -363,6 +367,7 @@ func memory(cols []*Column, rows []Row) table {
 // a value, so every project holding the same value is found by it.
 func (t table) reading(req *listquery.Request) table {
 	t.Filters, t.Sorts = maps.Clone(t.Filters), maps.Clone(t.Sorts)
+	t.Sorts[sortOpened] = compareOpened(req.Desc)
 	for _, c := range t.cols {
 		if req.Desc {
 			t.Sorts[c.Name] = c.compareDown
@@ -379,6 +384,22 @@ func (t table) reading(req *listquery.Request) table {
 		t.Filters[c.Name] = func(r Row) []string { return c.values(&r, chosen) }
 	}
 	return t
+}
+
+// compareOpened orders by when the reader opened a project. Those never opened
+// are last in both directions, the last changed of them first: down is the
+// order that is turned around afterwards.
+func compareOpened(down bool) func(a, b Row) int {
+	turn := 1
+	if down {
+		turn = -1
+	}
+	return func(a, b Row) int {
+		if !a.opened.IsZero() && !b.opened.IsZero() {
+			return a.opened.Compare(b.opened)
+		}
+		return turn * cmp.Or(cmp.Compare(boolRank(a.opened.IsZero()), boolRank(b.opened.IsZero())), b.UpdatedAt.Compare(a.UpdatedAt))
+	}
 }
 
 func (l Lead) key() string {

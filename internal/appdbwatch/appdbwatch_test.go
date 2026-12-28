@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/appdbdrift"
+	"github.com/txn2/mcp-data-platform/internal/appdbhealth"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
@@ -170,7 +171,10 @@ func TestSettings(t *testing.T) {
 func TestFindings(t *testing.T) {
 	s := Sample{
 		TransactionIDAge: 1_200_000_000, Connections: 96, MaxConnections: 100, IdleInTransaction: 2,
-		LongestIdleSeconds: 400, InvalidIndexes: 1, MaxDeadRatio: 0.6, MaxDeadTable: "public.orders",
+		LongestIdleSeconds: 400, InvalidIndexes: 1, MaxDeadRatio: 0.6, MaxDeadTable: "public.other", BehindAfterSeconds: 300,
+		DeadTables: []appdbhealth.DeadTable{{
+			Table: "public.orders", Live: 400_000, Dead: 600_000, SizeBytes: 300 << 20, BehindRatio: 0.55, LastAutovacuum: "2026-11-02T09:15:00Z",
+		}},
 		Reachable: true, DriftObjects: 7, DriftUnchecked: 1,
 		Drift: []appdbdrift.Result{{Schema: "public", Checked: true, Differences: []appdbdrift.Difference{
 			{Kind: "column", Object: "orders.a", Change: "added"},
@@ -183,11 +187,14 @@ func TestFindings(t *testing.T) {
 		}}, {Schema: "app", Checked: false, Reason: "the ledger disagrees"}},
 	}
 	got := map[string]levelalert.Level{}
-	var drift levelalert.Finding
-	for _, f := range Findings("shop", s, Defaults(), "https://p/x") {
+	var drift, dead levelalert.Finding
+	for _, f := range Findings("shop", s, Defaults(), Notice{Link: "https://p/x", Now: now}) {
 		got[strings.TrimPrefix(f.Key, "appdb:shop:")] = f.Level
 		if strings.HasSuffix(f.Key, ConditionDrift+":public") {
 			drift = f
+		}
+		if strings.HasSuffix(f.Key, ConditionDeadTuples) {
+			dead = f
 		}
 		assert.Equal(t, "https://p/x", f.Link)
 	}
@@ -196,12 +203,19 @@ func TestFindings(t *testing.T) {
 		ConditionConnections: levelalert.Critical, ConditionInvalidIndexes: levelalert.Warning,
 		ConditionDeadTuples: levelalert.Critical, ConditionDrift + ":public": levelalert.Warning,
 	}, got, "an unchecked schema raises nothing and hides nothing")
+	assert.Equal(t, "Application database shop: 60% of public.orders's rows are dead", dead.Title)
+	for _, said := range []string{
+		"600,000 dead and 400,000 live rows and takes 300 MiB", "Autovacuum last ran on it on November 2 at 9:15 AM UTC.",
+		"not removed for at least 5 minutes", "The critical threshold is 50.",
+	} {
+		assert.Contains(t, dead.Body, said)
+	}
 	assert.Contains(t, drift.Body, "column public.orders.a added")
 	assert.Contains(t, drift.Body, "and 2 more")
 	assert.Empty(t, Findings("shop", Sample{
 		Reachable: true, DriftUnchecked: 1,
 		Drift: []appdbdrift.Result{{Schema: "app", Reason: "x"}},
-	}, Defaults(), ""), "an unchecked schema is not drift")
+	}, Defaults(), Notice{}), "an unchecked schema is not drift")
 	assert.Equal(t, "1", trim(1))
 	assert.Equal(t, "0.50", trim(0.5))
 }

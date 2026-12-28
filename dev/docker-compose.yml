@@ -562,6 +562,7 @@ services:
   # token and channel id the acceptance run reads.
   mattermost:
     image: mattermost/mattermost-preview@sha256:8a16d7d7fb50cfdb59cdec644eeb8c67c6b714033a8b432c3fbe404108883d1c
+    platform: linux/amd64 # the image has no other, and an arm64 machine runs it emulated
     container_name: acme-dev-mattermost
     ports:
       - "127.0.0.1:${DEV_MATTERMOST_PORT:-8065}:8065"

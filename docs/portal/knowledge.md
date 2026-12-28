@@ -31,7 +31,7 @@ Results stand under their kind, and one kind can be shown alone. The page says h
 
 ## Pages
 
-The list shows every page you can read, with where it comes from, its tags, its open feedback and who changed it last. It is searched, filtered and sorted, and a page opens at `/portal/knowledge/pages/<id>`; the page's slug works there as well.
+The list shows every page you can read, with where it comes from, its tags, its open feedback and who changed it last. It is searched, filtered and sorted, and a page opens at `/portal/knowledge/pages/<id>`; the page's slug works there as well. **Knowledge** on [Home](home.md) shows the pages that changed last (#3669). It leaves out built-in pages and those of vendors unless you include them, because an update changes many of them at once.
 
 A page says where its text comes from, who changed it and when, and who confirmed since that it is still right. A page that nobody changed or confirmed for a long time says so, and whoever may write can confirm it with one button. Beside the text stand its tags, its projects, its attributes, what it refers to, the pages that mention it and the insights it was written from.
 

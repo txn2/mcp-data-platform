@@ -39,15 +39,16 @@ func hit(src, ref, text string, score float64) knowledge.Hit {
 
 func router() *knowledge.Router {
 	term := hit(knowledge.SourceGovernance, "t1", "Glossary term: Return\nGoods a customer brings back.", 2)
-	term.Reference = "mcp:glossary_term:return"
+	term.Reference, term.Names = "mcp:glossary_term:return", []string{"Return"}
 	tag := hit(knowledge.SourceGovernance, "g1", "Tag: returns", 1)
-	tag.Reference = "mcp:tag:returns"
+	tag.Reference, tag.Names = "mcp:tag:returns", []string{"returns"}
 	insight := hit(knowledge.SourceInsights, "i1", "Returns double after a holiday. Seen in three years.", 1)
 	insight.EntityURNs, insight.CapturedBy, insight.Status = []string{orders}, "sam@example.com", "approved"
+	rules := hit(knowledge.SourceKnowledgePages, "p1", "Shop rules\nWhat we take back.", 5)
+	named := hit(knowledge.SourceKnowledgePages, "p2", "A return without a receipt", 1)
+	rules.Names, named.Names = []string{"Shop rules"}, []string{"A return without a receipt"}
 	return knowledge.NewRouter(nil, nil,
-		source{name: knowledge.SourceKnowledgePages, hits: []knowledge.Hit{
-			hit(knowledge.SourceKnowledgePages, "p1", "Shop rules\nWhat we take back.", 5), hit(knowledge.SourceKnowledgePages, "p2", "A return without a receipt", 1),
-		}},
+		source{name: knowledge.SourceKnowledgePages, hits: []knowledge.Hit{rules, named}},
 		source{name: knowledge.SourceGovernance, hits: []knowledge.Hit{term, tag}},
 		source{name: knowledge.SourceInsights, hits: []knowledge.Hit{insight}},
 		source{name: knowledge.SourceCatalog, err: errors.New("down")},
@@ -76,10 +77,10 @@ func TestSearchAnswersOneOrderForEveryKind(t *testing.T) {
 		names = append(names, it.Kind+": "+it.Name)
 	}
 	assert.Equal(t, []string{
-		"term: Return", "insight: Returns double after a holiday", "tag: returns", "page: A return without a receipt", "page: Shop rules",
-	}, names, "names that hold the word come before a better score without it")
+		"term: Return", "page: A return without a receipt", "tag: returns", "page: Shop rules", "insight: Returns double after a holiday",
+	}, names, "the router's order: what is named for the word first, pages before tags, then what only says it (#3589)")
 	assert.Equal(t, "Goods a customer brings back.", out.Items[0].Text)
-	insight := out.Items[1]
+	insight := out.Items[4]
 	assert.Equal(t, "Seen in three years.", insight.Text)
 	assert.Equal(t, []Table{{Reference: orders, Name: "orders"}}, insight.Tables)
 	assert.Equal(t, "sam@example.com", insight.By)

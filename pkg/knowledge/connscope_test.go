@@ -136,7 +136,7 @@ func TestAllocate_WithheldOnlySourceStillReported(t *testing.T) {
 	groups, cov := allocate([]sourceResult{
 		{source: "memory", hits: []Hit{{Source: "memory", Ref: "m1", Score: 1}}},
 		{source: "catalog", withheld: 3},
-	}, 10)
+	}, matcher{}, 10)
 
 	require.Len(t, groups, 1)
 	assert.Equal(t, "memory", groups[0].Source)

@@ -40,14 +40,15 @@ export interface AppRow {
 /** Everything about applications. A change to one of them makes its own part of it out of date. */
 export const APPLICATIONS = ["applications"] as const;
 export const LIST_KEY = [...APPLICATIONS, "list"] as const;
-const PATH = "/application-list";
-const COUNTS_AGAIN = 2_000;
+export const LIST_PATH = "/application-list";
+/** How soon the list is read again while an application is being counted. */
+export const COUNTS_AGAIN = 2_000;
 
 /** The list does not wait for an application that is slow to count: it asks again while one is being counted. */
 export function useApplicationList(state: ListState, perPage?: number) {
   return useServerList<AppRow, { reading: number }>({
     queryKey: LIST_KEY,
-    path: PATH,
+    path: LIST_PATH,
     state,
     perPage,
     people: ["owner"],
@@ -57,7 +58,7 @@ export function useApplicationList(state: ListState, perPage?: number) {
 
 /** Searches applications by name, for a field that picks one. */
 export const findApplications = (text: string, more: Record<string, string> = {}) =>
-  apiFetch<ServerList<AppRow>>(`${PATH}?${new URLSearchParams({ ...(text ? { q: text } : {}), per_page: "20", ...more })}`);
+  apiFetch<ServerList<AppRow>>(`${LIST_PATH}?${new URLSearchParams({ ...(text ? { q: text } : {}), per_page: "20", ...more })}`);
 
 /** Whether a name is free, asked while it is typed. */
 export function useNameAvailable(name: string, on = true) {

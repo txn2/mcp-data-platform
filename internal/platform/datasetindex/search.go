@@ -126,7 +126,7 @@ func collectHybrid(rows *sql.Rows, words []string, limit int) ([]knowledge.Catal
 		if err := rows.Scan(&h.URN, &h.Name, &h.Description, &columns, &vecScore, &lexMatch); err != nil {
 			return nil, fmt.Errorf("datasetindex: scanning hybrid row: %w", err)
 		}
-		h.Score = fuseHybridScore(vecScore, lexMatch)
+		h.Score, h.MeaningOnly = fuseHybridScore(vecScore, lexMatch), !lexMatch
 		h.Columns = matchedColumns(columns, words)
 		if prev, ok := byURN[h.URN]; !ok || h.Score > prev.Score {
 			byURN[h.URN] = h

@@ -245,3 +245,31 @@ func TestAnAdministratorOffTheTeamIsNamedSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Store openings"}, names(page))
 }
+
+// TestTheListByWhenItWasOpened (#3663): the last opened first, then those the
+// reader never opened with the last changed first, whichever way it is turned.
+func TestTheListByWhenItWasOpened(t *testing.T) {
+	at := func(hour int) time.Time { return time.Date(2026, 12, 24, hour, 0, 0, 0, time.UTC) }
+	l := lister()
+	asked := 0
+	l.Opened = func(_ context.Context, a project.Actor) (map[string]time.Time, error) {
+		asked++
+		assert.Equal(t, priya, a.Email)
+		return map[string]time.Time{"prj_harbor": at(9), "prj_open": at(7), "prj_secret": at(11)}, nil
+	}
+	list := func(query string) []string {
+		page, err := l.List(t.Context(), project.Actor{Email: priya}, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/list?"+query, http.NoBody))
+		require.NoError(t, err)
+		return names(page)
+	}
+	assert.Equal(t, []string{"Harbor Street", "Store openings", "Old Mill", "Customer survey"}, list("sort=-opened"))
+	assert.Equal(t, []string{"Store openings", "Harbor Street", "Old Mill", "Customer survey"}, list("sort=opened"))
+	assert.Equal(t, []string{"Harbor Street", "Store openings"}, list("sort=-opened&f.status=active&per_page=2"), "ordered before the page is cut")
+	assert.Equal(t, 3, asked)
+	list("sort=name")
+	assert.Equal(t, 3, asked, "read for this order alone")
+
+	l.Opened = func(context.Context, project.Actor) (map[string]time.Time, error) { return nil, assert.AnError }
+	_, err := l.List(t.Context(), project.Actor{Email: priya}, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/list?sort=-opened", http.NoBody))
+	require.ErrorIs(t, err, assert.AnError)
+}

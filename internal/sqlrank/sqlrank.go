@@ -59,7 +59,8 @@ const lexRankNormalization = 1 | 32
 // telling related text from unrelated. The candidates are materialized and
 // scored by exact distance, because an HNSW scan filters after its
 // nearest-neighbor step and a narrow reach would keep few or none of the rows
-// it returned. Rows come back as (id, score, total). A candidate without an
+// it returned. Rows come back as (id, score, worded, total), worded being
+// whether the row's words count (Words.Counts). A candidate without an
 // embedding is ranked by ftsquery.Waiting when its name holds every word, and by
 // its words alone otherwise.
 //
@@ -94,15 +95,15 @@ func BuildRanked(r Ranking) (query string, args []any) {
 	// ints. No caller text reaches the statement.
 	query = fmt.Sprintf(
 		"WITH c AS MATERIALIZED (%s)%s "+
-			"SELECT c.id, %s AS score, COUNT(*) OVER () AS total FROM %s WHERE %s "+
+			"SELECT c.id, %s AS score, %s AS worded, COUNT(*) OVER () AS total FROM %s WHERE %s "+
 			"ORDER BY score DESC, %sc.name, c.id LIMIT %d OFFSET %d",
-		p.candidates, p.with, p.score, p.from, p.keep, prefer, limit, offset)
+		p.candidates, p.with, p.score, p.worded, p.from, p.keep, prefer, limit, offset)
 	return query, args
 }
 
 // parts are the pieces of a ranked statement one mode renders.
 type parts struct {
-	candidates, with, from, score, keep string
+	candidates, with, from, score, worded, keep string
 }
 
 const (
@@ -144,6 +145,7 @@ func hybridParts(r Ranking, text, prefix, preferred string, vec int) parts {
 		// of them is listed for its meaning alone.
 		counts = "c.prefixed"
 	}
+	p.worded = counts
 	p.score = Blend("c.semantic", "CASE WHEN "+counts+" THEN c.lexical ELSE 0 END")
 	p.keep = fmt.Sprintf("%s OR %g * c.semantic >= %g", counts, opranking.SemanticWeight, opranking.ScoreFloor)
 	return p
@@ -152,7 +154,7 @@ func hybridParts(r Ranking, text, prefix, preferred string, vec int) parts {
 // lexicalParts ranks by words alone: any word, best covered first, or for a
 // Prefix ranking every word, whole words above prefixes.
 func lexicalParts(r Ranking, text, prefix string) parts {
-	p := parts{candidates: r.Candidates, from: "c"}
+	p := parts{candidates: r.Candidates, from: "c", worded: "TRUE"}
 	if prefix == "" {
 		tsq := ftsquery.AnyWord(text)
 		p.score = fmt.Sprintf("ts_rank_cd(c.%s, %s, %d)", r.FTS, tsq, lexRankNormalization)
@@ -168,18 +170,20 @@ func lexicalParts(r Ranking, text, prefix string) parts {
 	return p
 }
 
-// Ranked is one ranked page: ids in rank order, each one's score, and how
+// Ranked is one ranked page: ids in rank order, each one's score, which were
+// found by their meaning alone, their text without the query's words, and how
 // many results there are in all.
 type Ranked struct {
-	IDs    []string
-	Scores map[string]float64
-	Total  int
+	IDs         []string
+	Scores      map[string]float64
+	MeaningOnly map[string]bool
+	Total       int
 }
 
 // Rank runs a ranked statement.
 func Rank(ctx context.Context, db *sql.DB, r Ranking) (Ranked, error) {
 	query, args := BuildRanked(r)
-	out := Ranked{Scores: map[string]float64{}}
+	out := Ranked{Scores: map[string]float64{}, MeaningOnly: map[string]bool{}}
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return out, fmt.Errorf("ranking: %w", err)
@@ -187,14 +191,15 @@ func Rank(ctx context.Context, db *sql.DB, r Ranking) (Ranked, error) {
 	defer rows.Close() //nolint:errcheck // best-effort cleanup after read-only query
 	for rows.Next() {
 		var (
-			id    string
-			score float64
+			id     string
+			score  float64
+			worded bool
 		)
-		if err := rows.Scan(&id, &score, &out.Total); err != nil {
+		if err := rows.Scan(&id, &score, &worded, &out.Total); err != nil {
 			return out, fmt.Errorf("scanning ranked row: %w", err)
 		}
 		out.IDs = append(out.IDs, id)
-		out.Scores[id] = score
+		out.Scores[id], out.MeaningOnly[id] = score, !worded
 	}
 	if err := rows.Err(); err != nil {
 		return out, fmt.Errorf("iterating ranked rows: %w", err)

@@ -1649,6 +1649,11 @@ still answers the fires of today, of this week and of three months, each row's
 capped at 500 with `fire_count` and `truncated`, and lists a schedule the server
 cannot parse under `unreadable` with the reason.
 
+The automations themselves are listed by `GET /api/v1/portal/scripts/list`. With
+`sort=next_run` those without a planned run are last. `first=attention` puts the
+ones that cannot run, or whose last run failed and nobody has looked at, before
+the others in any order, before the page is cut.
+
 ### Overlap, misfires, and what a schedule guarantees
 
 **One fire, one run, however many replicas.** Every worker replica materializes

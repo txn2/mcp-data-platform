@@ -100,7 +100,7 @@ func assemble(db *sql.DB, sender levelalert.Sender, base string, zone *time.Loca
 	svc := appdbwatch.New(appdbwatch.Deps{
 		DB: db, Settings: appdbwatch.NewSettingsStore(db), Migrations: store,
 		Engine: levelalert.New(levelalert.NewPostgresStore(db), sender).In(zone),
-		Kit:    watchKit(all), PageURL: pageURL(base),
+		Kit:    watchKit(all), PageURL: pageURL(base), Zone: zone,
 	})
 	return svc, appdbapi.Config{DB: db, Store: store, Watch: svc, Kit: apiKit(all)}
 }
@@ -152,8 +152,7 @@ func live(all func() []registry.Toolkit) *postgreskit.Toolkit {
 // Install gives each postgres toolkit what manage_schema's status and
 // describe add (#2406, #2409): status reports the schema's drift, and
 // describe the findings a build can act on (an index never scanned, indexes
-// that index the same thing, a table whose dead tuples pass the dead tuple
-// threshold). Neither carries statement text.
+// that index the same thing, a table autovacuum is behind on). Neither carries statement text.
 func Install(toolkits []registry.Toolkit, store appdbdrift.Migrations, svc *appdbwatch.Service) {
 	for _, tk := range toolkits {
 		if pg, ok := tk.(*postgreskit.Toolkit); ok {
@@ -169,17 +168,10 @@ func driftCheck(pg *postgreskit.Toolkit, store appdbdrift.Migrations) func(ctx c
 	}
 }
 
-// findings is what manage_schema describe adds, judged on the dead tuple
-// warning the health settings hold.
+// findings is what manage_schema describe adds. Dead rows are judged by the
+// rule and the warning the alerts are.
 func findings(q appdbhealth.Querier, svc *appdbwatch.Service) func(ctx context.Context, connection, schema string, d *postgreskit.Description) any {
 	return func(ctx context.Context, connection, schema string, _ *postgreskit.Description) any {
-		ratio := appdbwatch.DefaultDeadTuplePercent.Warning
-		if view, err := svc.Settings(ctx); err == nil && view.DeadTuplePercent.Warning > 0 {
-			ratio = view.DeadTuplePercent.Warning
-		}
-		return appdbhealth.Findings(ctx, q, connection, schema, ratio/percent)
+		return appdbhealth.Findings(ctx, q, connection, schema, func(r *appdbhealth.Report) []appdbhealth.DeadTable { return svc.Behind(ctx, r) })
 	}
 }
-
-// percent scales a percent setting to a ratio.
-const percent = 100

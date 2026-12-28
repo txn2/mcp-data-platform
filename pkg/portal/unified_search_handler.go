@@ -65,10 +65,15 @@ type SearchGroup struct {
 // SearchHit is one matched record. The JSON shape matches the MCP search tool's
 // hit so the portal and agent surfaces render identical results.
 type SearchHit struct {
-	Text       string   `json:"text"`
-	Source     string   `json:"source"`
-	Ref        string   `json:"ref"`
-	Score      float64  `json:"score"`
+	Text   string  `json:"text"`
+	Source string  `json:"source"`
+	Ref    string  `json:"ref"`
+	Score  float64 `json:"score"`
+	// Match is how the hit matched the query: name, name_part, text or meaning.
+	// Rank is its place among the hits of every group, 1 the best: the order the
+	// portal shows them in.
+	Match      string   `json:"match,omitempty" enums:"name,name_part,text,meaning" example:"name"`
+	Rank       int      `json:"rank,omitempty" example:"1"`
 	Status     string   `json:"status,omitempty"`
 	EntityURNs []string `json:"entity_urns,omitempty"`
 	Dimension  string   `json:"dimension,omitempty"`

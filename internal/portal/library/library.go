@@ -1,10 +1,11 @@
 // Package library is a person's way back to their work in the portal (#2504,
-// #2509): the assets and collections they starred, what they opened recently,
-// what they deleted, what nobody opens, and which of their assets look alike.
+// #2509): what they starred, what they opened recently, what they deleted,
+// what nobody opens, and which of their assets look alike.
 //
 // Nothing here grants anything. Every read that names an item someone else
-// may own joins it to that item under the portal's reach rule
-// (internal/portal/reachstore), so a starred or opened item the person can no
+// may own holds it to the rule of that item's section: assets, collections
+// and views in the statement (internal/portal/reachstore), the other kinds
+// through an Opener (#3654). A starred or opened item the person can no
 // longer open is simply absent: no name, no count, no placeholder. The
 // listings that are an owner's to see (trash, unused, possible duplicates)
 // read only the owner's rows unless the caller is an administrator asking for
@@ -16,26 +17,54 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
-	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
-	"github.com/txn2/mcp-data-platform/internal/portal/views"
 )
 
-// Kind is what a library entry names: an asset, a collection or a saved view.
+// Kind is what a library entry names, such as an asset or a project.
 type Kind string
 
 // The kinds a favorite and an open name. A trash entry names an asset or a
-// collection; a deleted view is gone.
+// collection; a deleted view is gone. A file is opened and not starred (#3654).
 const (
-	KindAsset      Kind = "asset"
-	KindCollection Kind = "collection"
-	KindView       Kind = "view"
+	KindAsset       Kind = "asset"
+	KindCollection  Kind = "collection"
+	KindView        Kind = "view"
+	KindProject     Kind = "project"
+	KindPage        Kind = "page"
+	KindFile        Kind = "file"
+	KindPrompt      Kind = "prompt"
+	KindAutomation  Kind = "automation"
+	KindApplication Kind = "application"
+	KindSite        Kind = "site"
 )
+
+// Kinds is every kind a person opens.
+var Kinds = []Kind{KindProject, KindAsset, KindCollection, KindView, KindPage, KindFile, KindPrompt, KindAutomation, KindApplication, KindSite}
+
+// assetKinds are the kinds whose rule is part of the statement, and the ones
+// manage_asset lists.
+var assetKinds = []Kind{KindAsset, KindCollection, KindView}
+
+// Starred reports whether an item of the kind can be starred.
+func (k Kind) Starred() bool { return k != KindFile }
+
+// stored is the kind as the tables name it, which is how a project's links do.
+func (k Kind) stored() string {
+	switch k {
+	case KindPage:
+		return "knowledge_page"
+	case KindFile:
+		return "resource"
+	default:
+		return string(k)
+	}
+}
 
 // ParseKind reads the kind of a trash entry from a request, reporting whether
 // it is one: an asset or a collection.
@@ -49,12 +78,9 @@ func ParseKind(s string) (Kind, bool) {
 }
 
 // ParseEntryKind reads the kind of a favorite or an open from a request,
-// reporting whether it is one: an asset, a collection or a view (#2505).
+// reporting whether it is one of Kinds.
 func ParseEntryKind(s string) (Kind, bool) {
-	if Kind(s) == KindView {
-		return KindView, true
-	}
-	return ParseKind(s)
+	return Kind(s), slices.Contains(Kinds, Kind(s))
 }
 
 // Limits on the lists a person reads.
@@ -89,6 +115,7 @@ type Item struct {
 	// Assets is how many assets a collection holds (#3305), nil for the
 	// other kinds.
 	Assets *int `json:"assets,omitempty" example:"9"`
+	Facts
 }
 
 // Store reads and writes a person's library.
@@ -130,7 +157,7 @@ func (s *Store) RecordOpen(ctx context.Context, userID string, kind Kind, id str
 	if userID == "" {
 		return ErrNoUser
 	}
-	if _, err := s.db.ExecContext(ctx, recordOpenQuery, userID, string(kind), id); err != nil {
+	if _, err := s.db.ExecContext(ctx, recordOpenQuery, userID, kind.stored(), id); err != nil {
 		return fmt.Errorf("recording an open: %w", err)
 	}
 	return nil
@@ -164,7 +191,7 @@ func (s *Store) exec(ctx context.Context, query, what, userID string, item ref) 
 	if userID == "" {
 		return ErrNoUser
 	}
-	if _, err := s.db.ExecContext(ctx, query, userID, string(item.kind), item.id); err != nil {
+	if _, err := s.db.ExecContext(ctx, query, userID, item.kind.stored(), item.id); err != nil {
 		return fmt.Errorf("library: %s: %w", what, err)
 	}
 	return nil
@@ -173,7 +200,7 @@ func (s *Store) exec(ctx context.Context, query, what, userID string, item ref) 
 // Starred is the ids of the items of one kind the person starred, those they
 // can no longer open included: it marks rows already listed for them.
 func (s *Store) Starred(ctx context.Context, userID string, kind Kind) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT target_id FROM portal_favorites WHERE user_id = $1 AND target_type = $2`, userID, string(kind))
+	rows, err := s.db.QueryContext(ctx, `SELECT target_id FROM portal_favorites WHERE user_id = $1 AND target_type = $2`, userID, kind.stored())
 	if err != nil {
 		return nil, fmt.Errorf("reading stars: %w", err)
 	}
@@ -192,84 +219,16 @@ func (s *Store) Starred(ctx context.Context, userID string, kind Kind) (map[stri
 	return out, nil
 }
 
-// Recents lists the items the person opened, newest first, that they can
-// still open.
+// Recents lists the assets, collections and views the person opened, newest
+// first, that they can still open.
 func (s *Store) Recents(ctx context.Context, userID string, reach *portaldomain.Reach, limit int) ([]Item, error) {
-	return s.items(ctx, perPerson{"portal_opens", "last_opened_at"}, userID, reach, limit)
+	return s.items(ctx, person{opens, userID, reach}, Query{Kinds: assetKinds, Limit: limit}, nil)
 }
 
-// Favorites lists the items the person starred, newest first, that they can
-// still open.
+// Favorites lists the assets, collections and views the person starred, newest
+// first, that they can still open.
 func (s *Store) Favorites(ctx context.Context, userID string, reach *portaldomain.Reach, limit int) ([]Item, error) {
-	return s.items(ctx, perPerson{"portal_favorites", "created_at"}, userID, reach, limit)
-}
-
-// items reads one of the two per-person tables joined to the assets and
-// collections it names, each under the reach.
-// perPerson is one of the two per-person tables and the column it is
-// ordered by.
-type perPerson struct {
-	table, at string
-}
-
-func (s *Store) items(ctx context.Context, src perPerson, userID string, reach *portaldomain.Reach, limit int) ([]Item, error) {
-	if userID == "" || !reach.Identified() {
-		return []Item{}, nil
-	}
-	all := *reach
-	all.Scope = portaldomain.ScopeAll
-	query, args, err := buildItems(src.table, src.at, userID, &all, ClampLimit(limit))
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("reading the library: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := []Item{}
-	for rows.Next() {
-		var it Item
-		var kind string
-		if err := rows.Scan(&kind, &it.ID, &it.Name, &it.ContentType, &it.OwnerEmail, &it.At, &it.UpdatedAt, &it.Assets); err != nil {
-			return nil, fmt.Errorf("scanning a library entry: %w", err)
-		}
-		it.Kind = Kind(kind)
-		out = append(out, it)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading the library: %w", err)
-	}
-	return out, nil
-}
-
-// buildItems renders the union of a person's asset and collection entries in
-// table, each joined to its item under the reach, newest first.
-func buildItems(table, at, userID string, reach *portaldomain.Reach, limit int) (query string, args []any, err error) {
-	assets := sq.Select("'asset'", "portal_assets.id", "portal_assets.name",
-		"portal_assets.content_type", "portal_assets.owner_email", "e."+at+" AS at", "portal_assets.updated_at", "NULL::bigint").
-		From(table + " e").
-		Join("portal_assets ON portal_assets.id = e.target_id").
-		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindAsset)}).
-		Where("portal_assets.deleted_at IS NULL").
-		Where(opened(reach, reachstore.AssetPredicate))
-	colls := sq.Select("'collection'", "portal_collections.id", "portal_collections.name",
-		"''", "portal_collections.owner_email", "e."+at+" AS at", "portal_collections.updated_at",
-		`(SELECT count(DISTINCT ci.asset_id) FROM portal_collection_sections cs JOIN portal_collection_items ci ON ci.section_id = cs.id
-			JOIN portal_assets ia ON ia.id = ci.asset_id AND ia.deleted_at IS NULL WHERE cs.collection_id = portal_collections.id)`).
-		From(table + " e").
-		Join("portal_collections ON portal_collections.id = e.target_id").
-		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindCollection)}).
-		Where("portal_collections.deleted_at IS NULL").
-		Where(opened(reach, reachstore.CollectionPredicate))
-	// A view is listed while it is shared with the person (#2505).
-	saved := sq.Select("'view'", "portal_views.id", "portal_views.name",
-		"''", "portal_views.owner_email", "e."+at+" AS at", "portal_views.updated_at", "NULL::bigint").
-		From(table + " e").
-		Join("portal_views ON portal_views.id = e.target_id").
-		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindView)}).
-		Where(views.VisiblePredicate(reach))
-	return union("ORDER BY at DESC LIMIT ?", []any{limit}, assets, colls, saved)
+	return s.items(ctx, person{stars, userID, reach}, Query{Kinds: assetKinds, Limit: limit}, nil)
 }
 
 // opened is what the person can still open: an administrator everything, others
@@ -279,6 +238,17 @@ func opened(reach *portaldomain.Reach, within func(*portaldomain.Reach) sq.Sqliz
 		return sq.Expr("TRUE")
 	}
 	return within(reach)
+}
+
+// UserKey is the identifier a person's favorites, opens and dismissals are
+// recorded under: their user id, or their address, lowercased, when the
+// credential carried no id. The portal and the asset toolkit both key by it,
+// so an agent lists the recents the portal recorded.
+func UserKey(userID, email string) string {
+	if id := strings.TrimSpace(userID); id != "" {
+		return id
+	}
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
 // union renders parts as one UNION ALL followed by tail, numbered for
@@ -298,15 +268,4 @@ func union(tail string, tailArgs []any, parts ...sq.SelectBuilder) (query string
 		return "", nil, fmt.Errorf("numbering a library query: %w", err)
 	}
 	return query, append(args, tailArgs...), nil
-}
-
-// UserKey is the identifier a person's favorites, opens and dismissals are
-// recorded under: their user id, or their address, lowercased, when the
-// credential carried no id. The portal and the asset toolkit both key by it,
-// so an agent lists the recents the portal recorded.
-func UserKey(userID, email string) string {
-	if id := strings.TrimSpace(userID); id != "" {
-		return id
-	}
-	return strings.ToLower(strings.TrimSpace(email))
 }

@@ -236,6 +236,9 @@ func (q AssetSearchQuery) EffectiveLimit() int { return clampSearchLimit(q.Limit
 type ScoredAsset struct {
 	Asset Asset   `json:"asset"`
 	Score float64 `json:"score"`
+	// MeaningOnly is true for one found by its meaning alone, whose text does
+	// not hold the query's words.
+	MeaningOnly bool `json:"-"`
 }
 
 // AssetSearcher ranks the caller's assets by relevance to a query. It is a

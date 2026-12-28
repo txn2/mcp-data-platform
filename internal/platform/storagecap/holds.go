@@ -35,6 +35,7 @@ var holds = map[string]string{
 	"form_":                     "Forms",
 	"gateway_":                  "Connections",
 	"graphql_":                  "GraphQL connections",
+	"home_arrangements":         "How people arranged Home",
 	"identity_":                 "Sign-in identities",
 	"index_jobs":                "Search indexing queue",
 	"integration_":              "Data from integrations",

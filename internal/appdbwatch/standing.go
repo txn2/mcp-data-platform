@@ -20,7 +20,7 @@ func statusOf(sum appdbhealth.Summary, drift int, s Settings) string {
 		s.IdleInTransactionSeconds.Of(sum.LongestIdleSeconds),
 		s.ConnectionsPercent.Of(sum.ConnectionShare() * percent),
 		s.InvalidIndexes.Of(float64(sum.InvalidIndexes)),
-		s.DeadTuplePercent.Of(sum.MaxDeadRatio * percent),
+		s.DeadTuplePercent.Of(behindPercent(sum)),
 		s.DriftObjects.Of(float64(drift)),
 	} {
 		switch lvl {

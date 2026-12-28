@@ -14,7 +14,8 @@ import (
 // session, index or table past it, then the advice no alert is posted for.
 // The status is the most severe alert level, or healthy: it is the level the
 // alert engine posts for the same numbers, so the card and the alerts agree.
-// It writes Status and Findings into r.
+// JudgeDead comes first: without it no table has dead rows to judge. It writes
+// Status and Findings into r.
 func Assess(r *appdbhealth.Report, s Settings) {
 	out := []appdbhealth.Problem{}
 	out = append(out, idleProblems(r, s.IdleInTransactionSeconds)...)
@@ -100,20 +101,19 @@ func invalidProblems(r *appdbhealth.Report, t levelalert.Thresholds) []appdbheal
 	return out
 }
 
+// deadProblems is the tables autovacuum is behind on, as JudgeDead found them.
+// The level is of what the readings held to, and the value the share now.
 func deadProblems(r *appdbhealth.Report, t levelalert.Thresholds) []appdbhealth.Problem {
 	out := []appdbhealth.Problem{}
-	for _, tb := range r.Tables {
-		if tb.LiveTuples+tb.DeadTuples < appdbhealth.MinTuplesForRatio {
-			continue
-		}
-		p, ok := judged(t, tb.DeadRatio*percent)
+	for _, tb := range r.Dead {
+		p, ok := judged(t, tb.BehindRatio*percent)
 		if !ok {
 			continue
 		}
-		p.Kind, p.Table = appdbhealth.ProblemDeadTuples, qualified(tb.Schema, tb.Name)
-		p.Title = fmt.Sprintf("%.0f%% of %s's rows are dead", tb.DeadRatio*percent, tb.Name)
-		p.Detail = "Rows are updated or deleted faster than autovacuum reclaims them, so the table and its indexes grow. " +
-			alertAt(p, trim(p.Threshold)+"%")
+		p.Kind, p.Table, p.Value, p.SizeBytes = appdbhealth.ProblemDeadTuples, tb.Table, tb.Ratio()*percent, tb.SizeBytes
+		p.Title = fmt.Sprintf("%.0f%% of %s's rows are dead", tb.Ratio()*percent, tb.Table[strings.LastIndex(tb.Table, ".")+1:])
+		p.Detail = fmt.Sprintf("Rows are updated or deleted faster than autovacuum reclaims them, so the table and its indexes grow. "+
+			"They were not removed for at least %s. ", Duration(r.BehindAfter().Seconds())) + alertAt(p, trim(p.Threshold)+"%")
 		out = append(out, p)
 	}
 	return out

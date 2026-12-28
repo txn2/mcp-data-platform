@@ -84,7 +84,7 @@ export function AdminPanel({ at, onGo }: { at: string; onGo: (path: string) => v
 /** Everything the reader starred, newest first. */
 export function FavoritesPanel({ at, onGo }: { at: string; onGo: (path: string) => void }) {
   const [find, setFind] = useState("");
-  const { data, isPending, isError, refetch } = useFavorites(200);
+  const { data, isPending, isError, refetch } = useFavorites({ limit: 200 });
   if (isPending) return <Waiting what="your favorites" />;
   if (isError) return <NotLoaded small what="Your favorites" onRetry={() => void refetch()} />;
   if (data.length === 0) {

@@ -44,6 +44,9 @@ type CatalogIndexHit struct {
 	// words are in.
 	Columns []string
 	Score   float64
+	// MeaningOnly is true for a dataset found by its meaning alone, whose text
+	// does not hold the query's words.
+	MeaningOnly bool
 }
 
 // CatalogIndexSearcher ranks the platform's own index of catalog dataset text
@@ -176,6 +179,8 @@ func (p *CatalogProvider) searchByEntity(ctx context.Context, q Query, seen map[
 type catalogCandidate struct {
 	urn  string
 	text string
+	// name is the entity's name, and match how it matched when the arm knows.
+	name, match string
 }
 
 // searchByText returns catalog entities relevant to the intent, minus those
@@ -230,6 +235,8 @@ func (p *CatalogProvider) searchByText(ctx context.Context, q Query, seen map[st
 			Source:     SourceCatalog,
 			Ref:        candidates[i].urn,
 			Score:      positionalScore(i, n),
+			Match:      candidates[i].match,
+			Names:      tableNames(candidates[i].name),
 			EntityURNs: []string{candidates[i].urn},
 			// A catalog dataset is cited by its reference verbatim.
 			Reference: candidates[i].urn,
@@ -330,8 +337,10 @@ func (p *CatalogProvider) indexCandidates(ctx context.Context, q Query) []catalo
 			continue
 		}
 		out = append(out, catalogCandidate{
-			urn:  hits[i].URN,
-			text: strings.Join(append([]string{catalogSnippet(hits[i].Name, hits[i].Description)}, hits[i].Columns...), "\n"),
+			urn:   hits[i].URN,
+			text:  strings.Join(append([]string{catalogSnippet(hits[i].Name, hits[i].Description)}, hits[i].Columns...), "\n"),
+			name:  hits[i].Name,
+			match: matchedBy(hits[i].MeaningOnly),
 		})
 	}
 	return out
@@ -351,7 +360,7 @@ func (p *CatalogProvider) catalogCandidates(ctx context.Context, q Query) ([]cat
 	}
 	out := make([]catalogCandidate, 0, len(results))
 	for i := range results {
-		out = append(out, catalogCandidate{urn: results[i].URN, text: catalogHitText(results[i])})
+		out = append(out, catalogCandidate{urn: results[i].URN, text: catalogHitText(results[i]), name: results[i].Name})
 	}
 	return out, nil
 }
@@ -371,6 +380,11 @@ func positionalScore(i, n int) float64 {
 		return entityMatchScore
 	}
 	return float64(n-i) / float64(n)
+}
+
+// tableNames are what a person calls a dataset: its path, and the table alone.
+func tableNames(path string) []string {
+	return []string{path, path[strings.LastIndex(path, ".")+1:]}
 }
 
 // catalogHitText renders a search-ranked catalog entity as a knowledge snippet:

@@ -132,3 +132,35 @@ func TestTheListOfTheAdministration_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"opening"}, names(ask(t, s, admin, true, "q=store+managers")))
 	assert.Equal(t, map[string]int{forOwner: 2, forPeople: 1, forEveryone: 2, "store": 1}, values(all, "for"))
 }
+
+func TestThePromptsForUseToday_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	seed(t, db)
+	run(t, db, `INSERT INTO prompts (id, name, display_name, description, content, scope, personas, owner_email, source, status, enabled) VALUES
+		('00000000-0000-0000-0000-000000000011', 'off', 'Off', '', 'x', 'personal', '{}', 'priya@example.com', 'operator', 'draft', FALSE),
+		('00000000-0000-0000-0000-000000000012', 'outdated', 'Outdated', '', 'x', 'global', '{}', 'priya@example.com', 'operator', 'deprecated', TRUE),
+		('00000000-0000-0000-0000-000000000013', 'replaced', 'Replaced', '', 'x', 'global', '{}', 'priya@example.com', 'operator', 'superseded', TRUE)`)
+	s := &Store{DB: db, Runs: true}
+	priya, jordan := Viewer{Email: "priya@example.com", Persona: "analyst"}, Viewer{Email: "jordan@example.com", Persona: "store"}
+
+	assert.Equal(t, []string{"outdated", "replaced", "stock", "weekly"}, names(ask(t, s, priya, false, "show=mine&sort=name")))
+	page := ask(t, s, priya, false, "usable=true&sort=-runs&per_page=3")
+	assert.Equal(t, 4, page.Total, "monthly has a new text that waits, and is used with the old one")
+	assert.Len(t, page.Items, 3)
+	assert.Equal(t, []string{"stock", "weekly"}, names(ask(t, s, priya, false, "usable=true&show=mine")))
+	assert.Equal(t, []string{"portal-help", "monthly"}, names(ask(t, s, priya, false, "usable=true&show=library")))
+	assert.Equal(t, []string{"opening", "secret"}, names(ask(t, s, jordan, false, "usable=true&show=mine")), "stock waits for an administrator")
+
+	run(t, db, `UPDATE prompts SET updated_at = NOW() - INTERVAL '1 day' * right(id::text, 2)::int`)
+	unlogged := ask(t, &Store{DB: db}, priya, false, "usable=true&sort=-runs")
+	assert.Equal(t, []string{"weekly", "stock", "monthly", "portal-help"}, names(unlogged), "the last changed first where runs are not recorded")
+	assert.False(t, unlogged.UseKnown)
+
+	priya.Everything = true
+	assert.Equal(t, 9, ask(t, s, priya, false, "").Total)
+	assert.Equal(t, 4, ask(t, s, priya, false, "usable=true").Total, "an administrator has no more for use than anyone else")
+
+	_, err := ReadAsked(httptest.NewRequest("GET", "/x?usable=no", nil), false, true)
+	var refused *listquery.RefusedError
+	require.ErrorAs(t, err, &refused)
+}

@@ -21,7 +21,7 @@ func SQLSamples() map[string]string {
 		if err != nil {
 			return err
 		}
-		s := scope{email: "ann@example.com", projects: projects, attrs: sq.Expr("TRUE")}
+		s := scope{email: "ann@example.com", projects: projects, attrs: sq.Expr("TRUE"), attentionFirst: true}
 		_, err = s.rows(ctx, db, s.list().SampleRequest())
 		return err
 	})

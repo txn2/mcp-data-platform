@@ -55,7 +55,7 @@ const SAY: Record<FindingKind, Say> = {
   }),
   dead_tuples: (f) => ({
     title: `${percent(f.value)} of the rows of ${shortName(f.table)} are dead rows`,
-    text: `Dead rows are changed or deleted rows that still use disk space. They are created faster than the database removes them, so the table grows and becomes slower.${from(f, percent)}`,
+    text: `Dead rows are changed or deleted rows that still use disk space. The database has not removed them for several minutes, so the table grows and becomes slower.${from(f, percent)}`,
     to: "maintenance",
   }),
   long_running: (f) => ({ title: `A query has been running for ${spell(f.value)}`, text: "It holds its locks until it finishes." }),
@@ -105,7 +105,7 @@ const FINE: [text: string, section: string, kinds: FindingKind[]][] = [
   ["All indexes are in use", "indexes", ["unused_index"]],
   ["No blocked sessions", "blocking", ["blocking"]],
   ["No stuck or long-running sessions", "sessions", ["idle_in_transaction", "long_running"]],
-  ["Dead rows are within the limits", "tables", ["dead_tuples"]],
+  ["The database removes dead rows in time", "tables", ["dead_tuples"]],
   ["Enough free connections", "connections", ["connections"]],
   ["Transaction ID age is low", "server", ["transaction_id_age"]],
   ["The structure matches the migrations", "drift", ["drift"]],

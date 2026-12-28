@@ -52,8 +52,14 @@ It answers `data` (each entry's `kind`, `id`, `title`, `asked_by`, `about`,
 `since`, `link`, and `record`, the source's own record), `total`, which is the
 one count the bar, the tab and Home show, and `unavailable`, the kinds that
 could not be read. A person of an external persona reaches it too, and every
-source applies their areas. Home's **Waiting for you** part lists the newest
-entries from the same route and links to the rest.
+source applies their areas.
+
+`kind` keeps the entries of one kind (`approval`, `access_request`, `feedback`,
+`mention`, `validation` or `insight`) and leaves `total` and `kinds`, the count of
+each kind, as they are. Given several times, `total`, `kinds` and `unavailable`
+are of those kinds alone (#3655). The **Waiting for you** widget of
+[Home](home.md) reads it so, with the kinds chosen in its settings, and links to
+the rest.
 
 A link in an approval email opens the request on its own page,
 `/portal/approvals/<id>`, which its approver can open whatever their portal

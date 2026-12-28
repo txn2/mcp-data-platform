@@ -117,7 +117,7 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 		"/api/v1/portal/me", "/api/v1/portal/assets/a1", "/api/v1/portal/collections/c1", "/api/v1/portal/shared-with-me",
 		"/api/v1/portal/shared-collections", "/api/v1/portal/threads", "/api/v1/portal/worklist", "/api/v1/portal/feedback",
 		"/api/v1/portal/notification-prefs", "/api/v1/portal/notifications",
-		"/api/v1/portal/recents", "/api/v1/portal/favorites", "/api/v1/portal/shared-sites",
+		"/api/v1/portal/recents", "/api/v1/portal/favorites", "/api/v1/portal/shared-sites", "/api/v1/portal/shared-items",
 		"/api/v1/portal/resources/list", "/api/v1/portal/resources/r1/ended-share", "/api/v1/portal/resources/r1/access-request",
 		// #2505: the views shared with their persona or address.
 		"/api/v1/portal/views", "/api/v1/portal/views/v1/run",
@@ -141,7 +141,7 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 		"/api/v1/portal/calls", "/api/v1/portal/sessions", "/api/v1/portal/events/e1", "/api/v1/portal/activity/overview",
 		"/api/v1/portal/access-requests", "/api/v1/portal/share-personas", "/api/v1/portal/resources/r1/producers",
 		"/api/v1/portal/approvals/apr_1", "/api/v1/portal/approvals/apr_1/calls",
-		"/api/v1/portal/a-route-added-later",
+		"/api/v1/portal/calendar", "/api/v1/portal/a-route-added-later",
 	} {
 		assert.Equal(t, AreaExternal, Refused(ext, http.MethodGet, path), path)
 		assert.NotEqual(t, AreaExternal, Refused(persona.FullPortalAccess(), http.MethodGet, path), path)

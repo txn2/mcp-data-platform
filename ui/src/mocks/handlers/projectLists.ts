@@ -105,6 +105,16 @@ const by = (of: (r: ProjectRow) => string | number) => (a: ProjectRow, b: Projec
   return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
 };
 
+/** When the reader last opened each project. The ones left out they never opened. */
+const OPENED: Record<string, string> = { prj_report: "2026-12-27T09:00:00Z", prj_web: "2026-12-26T15:00:00Z" };
+
+/** The last opened first or last. Those never opened stay behind them, the last changed first. */
+const byOpened = (down: boolean) => (a: ProjectRow, b: ProjectRow): number => {
+  const [x, y] = [OPENED[a.id], OPENED[b.id]];
+  if (x && y) return x.localeCompare(y);
+  return (down ? -1 : 1) * (Number(!x) - Number(!y) || b.updated_at.localeCompare(a.updated_at));
+};
+
 function listOf(rows: ProjectRow[], attributes: ListedAttribute[], asked: URLSearchParams): MockList<ProjectRow> {
   const chosen = (name: string) => asked.getAll(`f.${name}`);
   return {
@@ -119,7 +129,7 @@ function listOf(rows: ProjectRow[], attributes: ListedAttribute[], asked: URLSea
     },
     sorts: {
       name: by((p) => p.name), led: by((p) => p.leads[0]?.name ?? ""), role: by((p) => p.role), late: by((p) => p.late), open: by((p) => p.open),
-      people: by((p) => p.people), key: by((p) => p.key), updated: by((p) => p.updated_at), purpose: by((p) => p.description),
+      people: by((p) => p.people), key: by((p) => p.key), updated: by((p) => p.updated_at), purpose: by((p) => p.description), opened: byOpened(asked.get("sort") === "-opened"),
       ...Object.fromEntries(attributes.map((a) => [a.name, by((p) => valuesOf(p, a.name)[0]!)])),
     },
     labels: { led: (v) => nameOf(v) ?? v, parent: (v) => rows.find((r) => r.id === v)?.name ?? v },

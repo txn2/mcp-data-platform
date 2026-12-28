@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import { usePrompt } from "@/api/prompts/prompts";
 import type { PromptDetail } from "@/api/prompts/types";
+import { RecordOpen } from "@/components/library/RecordOpen";
+import { StarOf } from "@/components/library/StarOf";
 import { DetailPage, type DetailPageProps } from "@/components/ui/detail";
 import { Note } from "@/components/ui/say";
 import { usePlaceName } from "@/lib/goBack";
@@ -41,9 +43,11 @@ function Whole({ prompt: p, home, frame, onNavigate }: { prompt: PromptDetail; h
   const copy = useCopyAsAsset(p);
   return (
     <>
+      {home === "/prompts" && <RecordOpen kind="prompt" id={p.id} />}
       <DetailPage
         {...frame}
         {...standingOf(p, personaOf)}
+        marks={home === "/prompts" && <StarOf kind="prompt" id={p.id} />}
         actions={<PromptActions prompt={p} home={home} set={setDoing} onCopy={copy.save} onNavigate={onNavigate} />}
         notice={<>
           <Notices prompt={p} personaOf={personaOf} onNavigate={onNavigate} onTakeBack={() => setDoing("take-back")} onOffer={() => setDoing("offer")} />

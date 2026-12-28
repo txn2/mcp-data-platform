@@ -349,6 +349,8 @@ func TestSearchCatalogIndexHybridFusesAndDedups(t *testing.T) {
 	assert.Greater(t, hits[0].Score, hits[1].Score)
 	// alpha*((0.9+1)/2) + (1-alpha)*1 with alpha = 0.6.
 	assert.InDelta(t, 0.97, hits[0].Score, 0.0001)
+	assert.False(t, hits[0].MeaningOnly)
+	assert.True(t, hits[1].MeaningOnly, "found by its meaning alone (#3589)")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

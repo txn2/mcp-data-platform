@@ -10,6 +10,8 @@ A prompt is a task you wrote down once: your AI assistant runs it by its name. *
 
 Both lists are in the groups of their **collections**, or in one list. The search looks through all prompts you can open, by what you mean and not only by the words you type. The filters are collection, status, owner, who it is for, how much it is used, project, tag and attributes, and what you chose stays in the address. **Copy run instruction** is in the menu of each row.
 
+**Prompts** on [Home](home.md) lists the ones you can use now, the most used first (#3665). It leaves out prompts that are turned off, outdated or replaced, and your own while they wait for an administrator (`usable=true` on `GET /api/v1/portal/prompts/list`). Without an audit log nothing counts the runs, and the prompts are then in the order of their last change.
+
 ![Prompt library](../images/screenshots/light/user-prompts-library-light.webp#only-light)![Prompt library](../images/screenshots/dark/user-prompts-library-dark.webp#only-dark)
 
 The **Collections** tab makes, changes and deletes collections. Anyone can make one; only the person who made it or an administrator can change or delete it. Deleting a collection keeps its prompts, which are then in no collection.
