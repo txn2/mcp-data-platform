@@ -59,7 +59,9 @@ describe("My work on Home (#3656)", () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 27, 12), toFake: ["Date"] });
     try {
       const mine = items.filter((x) => x.assignee === "sarah.chen@example.com" && x.state !== "closed" && !x.archived_at);
-      ["2026-12-28", "2027-01-02", "2027-11-02"].forEach((due, i) => (mine[i]!.due = due));
+      // The others have dates counted from today, which may be one of these.
+      const due = ["2026-12-28", "2027-01-02", "2027-11-02"];
+      mine.forEach((x, i) => (x.due = due[i]));
       await show({ show: "all", n: 20 });
       for (const said of ["Tomorrow", "Jan 2", "Nov 2, 2027"]) expect(screen.getByText(said)).toBeInTheDocument();
     } finally {

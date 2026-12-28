@@ -31,7 +31,7 @@ func (s *Service) JudgeDead(ctx context.Context, r *appdbhealth.Report, every ti
 	if !r.FindDead() {
 		return nil
 	}
-	at := s.d.Now().UTC()
+	at := s.now()
 	earlier, err := s.readings(ctx, r.Connection, at.Add(-r.BehindAfter()-lookBackIntervals*every), at)
 	if err != nil {
 		return err

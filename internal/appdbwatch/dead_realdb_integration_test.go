@@ -46,7 +46,10 @@ func newDeadRig(t *testing.T) *deadRig {
 	s := Defaults()
 	s.Recipients = notification.Routing{Channels: []string{"ops"}}
 	require.NoError(t, settings.Set(ctx, s, "t"))
-	rig := &deadRig{t: t, db: db, alerts: &sent{}, clock: time.Now().UTC(), interval: s.Interval()}
+	// A clock finer than what PostgreSQL keeps, which rounds this one up: a
+	// sample then stands a moment after the time it was taken at.
+	clock := time.Now().UTC().Truncate(time.Microsecond).Add(700 * time.Nanosecond)
+	rig := &deadRig{t: t, db: db, alerts: &sent{}, clock: clock, interval: s.Interval()}
 	rig.svc = New(Deps{
 		DB: db.Platform, Settings: settings, Migrations: migrationstore.New(db.Platform),
 		Engine: levelalert.New(levelalert.NewPostgresStore(db.Platform), rig.alerts),

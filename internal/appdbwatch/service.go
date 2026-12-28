@@ -166,6 +166,10 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings, author string) e
 	return nil
 }
 
+// now is the time as PostgreSQL keeps it, to the microsecond. A finer one is
+// rounded when it is stored, and a sample could then stand after its own time.
+func (s *Service) now() time.Time { return s.d.Now().UTC().Truncate(time.Microsecond) }
+
 // Pass is one iteration: sample every application database, keep the
 // samples, drop the history past the settings' period, and evaluate the
 // alerts. A pass within most of the interval of the last one is skipped:
@@ -187,7 +191,7 @@ func (s *Service) Pass(ctx context.Context) error {
 	if kit == nil {
 		return bgloop.ErrSkipped
 	}
-	now := s.d.Now().UTC()
+	now := s.now()
 	conns := kit.ListConnections()
 	samples := s.sampleAll(ctx, kit, conns, settings)
 	findings, unjudged := []levelalert.Finding{}, []string{}
