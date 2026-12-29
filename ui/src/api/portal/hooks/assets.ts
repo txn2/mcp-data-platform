@@ -5,9 +5,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { contentLoad } from "@/components/renderers/registry";
-import { fetchContentText } from "@/lib/contentFetch";
-import { apiFetch, apiFetchRaw } from "../client";
+import { apiFetch } from "../client";
 import {
   nextOffset,
   flattenPages,
@@ -110,31 +108,6 @@ export function useAsset(id: string) {
     queryKey: ["asset", id],
     queryFn: () => apiFetch<AssetResponse>(`/assets/${id}`),
     enabled: !!id,
-  });
-}
-
-/** What useAssetContent needs to know about an asset before it reads the bytes. */
-export type AssetContentShape = Pick<Asset, "size_bytes" | "content_type" | "name">;
-
-/**
- * useAssetContent reads an asset's content as text, once its record says the
- * content is worth reading: the registry's contentLoad answers `fetch`, which
- * holds every inline family to its own limit (#1874) and leaves a family whose
- * renderer reads the endpoint itself to that renderer (#1833).
- *
- * It waits for the record. Reading before the size was known meant the limit
- * never applied to the first load, which fetched every large asset whole, and a
- * Parquet file of any size with it.
- *
- * A read that produces no body fails with a ContentFetchError naming the
- * status, which the viewer shows rather than a loading state.
- */
-export function useAssetContent(id: string, asset?: AssetContentShape) {
-  const fetches = asset != null && contentLoad(asset.content_type, asset.size_bytes, asset.name) === "fetch";
-  return useQuery({
-    queryKey: ["asset-content", id],
-    queryFn: () => fetchContentText(() => apiFetchRaw(`/assets/${id}/content`)),
-    enabled: !!id && fetches,
   });
 }
 

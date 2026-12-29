@@ -3,7 +3,7 @@ import { ArrowRight, CircleCheck, Download, FileCode, FileSpreadsheet, TriangleA
 
 import { useVersionContent, versionContentUrl, type FileVersion, type StoredFile } from "@/api/portal/hooks/fileVersions";
 import { ContentRenderer } from "@/components/renderers/ContentRenderer";
-import { exceedsInlineLimit, rendersFromURL, resolveRenderer } from "@/components/renderers/registry";
+import { exceedsSourceLimit, rendersFromURL, resolveRenderer } from "@/components/renderers/registry";
 import { Button, IconButton } from "@/components/ui/button";
 import { ComparedLines, PlaceSteps, usePlace } from "@/components/ui/compare";
 import { ShowAs } from "@/components/ui/document-parts";
@@ -107,7 +107,7 @@ function Compared(props: ComparedProps) {
   const pair = [from, to].map((n) => versions.find((v) => v.version === n));
   if (resolveRenderer({ contentType, fileName: file.name }).kind === "image") return <Pictures file={file} pair={pair} />;
   if (!comparable(contentType, file.name)) return <Apart {...props} />;
-  if (pair.some((v) => v && exceedsInlineLimit(v.content_type, v.size_bytes, file.name))) {
+  if (pair.some((v) => v && exceedsSourceLimit(v.content_type, v.size_bytes, file.name))) {
     return <Apart {...props} title="Too large to compare here" text="Download both files to compare them." />;
   }
   return <Texts {...props} />;

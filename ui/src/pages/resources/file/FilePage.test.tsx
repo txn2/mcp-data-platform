@@ -181,4 +181,14 @@ describe("A file that does not open", () => {
     fireEvent.click(again);
     expect(await screen.findByRole("heading", { level: 1, name: "SQL Style Guide" })).toBeTruthy();
   });
+
+  // A page is shown up to 32 MB and edited up to 2 MB (#3704).
+  it("shows a page of 3 MB, and says why its text cannot be edited", async () => {
+    Object.assign(fileNamed(TEXT)!, { mime_type: "text/html", filename: "stores.html", size_bytes: 3 * 1024 * 1024 });
+    open(TEXT);
+    expect(await screen.findByTitle("HTML Preview")).toBeInTheDocument();
+    const edit = screen.getByRole("button", { name: /^Edit (text|HTML)$/ });
+    expect(edit).toHaveAttribute("aria-disabled", "true");
+    expect(edit).toHaveAccessibleDescription("This file is 3 MB. Files up to 2 MB can be edited here.");
+  });
 });

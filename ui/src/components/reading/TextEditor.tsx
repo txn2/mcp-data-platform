@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { changedSince, type ChangedSince } from "@/api/changes";
 import { useName } from "@/api/portal/hooks/names";
 import { VersionCompareText } from "@/components/reading/VersionCompareText";
-import { exceedsInlineLimit } from "@/components/renderers/registry";
+import { exceedsEditLimit } from "@/components/renderers/registry";
 import { CodeFile } from "@/components/ui/code-file";
 import { TextField } from "@/components/ui/text-field";
 import { toast } from "@/lib/toast";
@@ -60,7 +60,7 @@ function useWhoSaved(first: ChangedSince | null): string {
  * the change, and without losing either text when somebody saved first.
  */
 export function TextEditor<V extends number | string>({ textKey, url, name, title, contentType, sizeBytes, version, mostWhy, about, whenBroken, onSave, onDownload, onClose }: Props<V>) {
-  const large = exceedsInlineLimit(contentType, sizeBytes, name);
+  const large = exceedsEditLimit(sizeBytes);
   // Read once: what somebody else saves meanwhile must not change the text under the cursor.
   const [from] = useState(version);
   const read = useText([...textKey, "edited", from], url, !large);

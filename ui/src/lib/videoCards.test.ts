@@ -31,6 +31,12 @@ describe("withVideoCards", () => {
     expect(withVideoCards(odd)).toBe(odd);
   });
 
+  it("draws each player of several, and keeps what stands between them", () => {
+    const player = (id: string) => `<iframe src="https://www.youtube.com/embed/${id}"></iframe>`;
+    const out = withVideoCards(`<p>a</p>${player("M7lc1UVf-VE")}<p>b</p><iframe src="/x"></iframe>${player("dQw4w9WgXcQ")}<p>c</p>`);
+    expect(out.replace(/<button.*?<\/button>/g, "#").replace(/<script>.*<\/script>/, "")).toBe('<p>a</p>#<p>b</p><iframe src="/x"></iframe>#<p>c</p>');
+  });
+
   it("does not let an attribute break out of the card's markup", () => {
     const out = withVideoCards(
       `<iframe class='x" onclick="alert(1)' title='a"b' src="https://www.youtube.com/embed/M7lc1UVf-VE"></iframe>`,

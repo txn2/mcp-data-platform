@@ -15,6 +15,8 @@
  * link and in the tile, so a deck looks the same everywhere it is shown.
  */
 
+import { firstInHead, openTag } from "./htmlTag";
+
 /** The message a card posts to the page it is framed in. */
 export const OPEN_VIDEO_MESSAGE = "mcp:open-video";
 
@@ -22,9 +24,17 @@ export const OPEN_VIDEO_MESSAGE = "mcp:open-video";
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/;
 const VIMEO_ID = /^\d{1,12}$/;
 
-/** A YouTube or Vimeo player iframe, with the address its src names. */
-const PLAYER_IFRAME =
-  /<iframe\b[^>]*?\bsrc\s*=\s*(["'])\s*(?:https?:)?\/\/(?:www\.)?(youtube(?:-nocookie)?\.com\/embed\/|player\.vimeo\.com\/video\/)([A-Za-z0-9_-]+)[^"']*\1[^>]*>(?:\s*<\/iframe\s*>)?/gi;
+/** The address a YouTube or Vimeo player iframe's src names, read from its tag. */
+const PLAYER_SRC =
+  /\bsrc\s*=\s*(["'])\s*(?:https?:)?\/\/(?:www\.)?(youtube(?:-nocookie)?\.com\/embed\/|player\.vimeo\.com\/video\/)([A-Za-z0-9_-]+)[^"']*\1/i;
+
+const FRAME_CLOSE = /\s*<\/iframe\s*>/iy;
+
+/** Where an iframe's element ends: after its closing tag when that follows at once. */
+function frameEnd(content: string, end: number): number {
+  FRAME_CLOSE.lastIndex = end;
+  return FRAME_CLOSE.test(content) ? FRAME_CLOSE.lastIndex : end;
+}
 
 /** An attribute value of the iframe, read to keep the card the player's size. */
 function attr(tag: string, name: string): string {
@@ -83,14 +93,18 @@ const CARD_SCRIPT =
  */
 export function withVideoCards(content: string): string {
   if (!/youtube|vimeo/i.test(content)) return content;
-  let carded = false;
-  const out = content.replace(PLAYER_IFRAME, (tag: string, _q: string, kind: string, id: string) => {
-    const video = videoOf(kind.toLowerCase(), id);
-    if (!video) return tag;
-    carded = true;
-    return card(tag, video);
-  });
-  if (!carded) return content;
+  const parts: string[] = [];
+  let done = 0;
+  for (let at = openTag(content, "iframe"); at; at = openTag(content, "iframe", at.end)) {
+    const tag = content.slice(at.start, at.end);
+    const player = PLAYER_SRC.exec(tag);
+    const video = player && videoOf(player[2]!.toLowerCase(), player[3]!);
+    if (!video) continue;
+    parts.push(content.slice(done, at.start), card(tag, video));
+    done = frameEnd(content, at.end);
+  }
+  if (done === 0) return content;
+  const out = parts.join("") + content.slice(done);
   return /<\/body\s*>/i.test(out) ? out.replace(/<\/body\s*>/i, `${CARD_SCRIPT}</body>`) : out + CARD_SCRIPT;
 }
 
@@ -131,11 +145,5 @@ export function embedPolicy(hosts: readonly string[]): string {
  */
 export function withEmbedPolicy(content: string, hosts: readonly string[]): string {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${embedPolicy(hosts)}">`;
-  const head = /<head\b[^>]*>/i.exec(content);
-  if (head) return content.slice(0, head.index + head[0].length) + meta + content.slice(head.index + head[0].length);
-  const html = /<html\b[^>]*>/i.exec(content);
-  if (html) return content.slice(0, html.index + html[0].length) + `<head>${meta}</head>` + content.slice(html.index + html[0].length);
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(content);
-  if (doctype) return content.slice(0, doctype[0].length) + meta + content.slice(doctype[0].length);
-  return meta + content;
+  return firstInHead(content, meta);
 }

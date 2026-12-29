@@ -24,6 +24,18 @@ describe("AssetPreviewModal", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("draws a page of 31 MB, and offers one of 33 MB as a download (#3704)", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("<p>Stores</p>", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const { unmount } = open(31 * 1024 * 1024, "text/html");
+    expect(await screen.findByTitle("HTML Preview")).toBeInTheDocument();
+    unmount();
+    fetchMock.mockClear();
+    open(33 * 1024 * 1024, "text/html");
+    expect(screen.getByText(/Up to 32 MB can be shown/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("offers a CSV past its family's limit as a download without requesting it", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

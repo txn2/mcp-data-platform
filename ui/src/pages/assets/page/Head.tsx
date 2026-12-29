@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Eye, FolderKan
 import { useNames } from "@/api/portal/hooks/names";
 import { HeadLabel } from "@/components/reading/ReadingHead";
 import type { DocAction } from "@/components/renderers/docActions";
+import { whyNotEdited } from "@/components/renderers/registry";
 import { FeedbackButton } from "@/components/feedback/FeedbackButton";
 import { SharedPageLink } from "@/components/share/SharedPageLink";
 import { ActionMenu, type Action } from "@/components/ui/action-menu";
@@ -140,7 +141,7 @@ function changes({ thing, text, onText, onDo }: MenuProps): Action[] {
   const { can, mayVerify, mayUnverify, released, asset } = thing;
   return [
     ...(can ? [line("about", "Edit name, description, tags…", Pencil, () => onDo("about"))] : []),
-    ...(can && text ? [line("text", editText(text), Pencil, onText)] : []),
+    ...(can && text ? [line("text", editText(text), Pencil, onText, whyNotEdited(asset.size_bytes))] : []),
     ...(can ? [line("status", "Set status…", Tag, () => onDo("status"))] : []),
     ...(mayVerify ? [line("verify", asset.verification ? "Verify again…" : "Verify…", SearchCheck, () => onDo("verify"))] : []),
     ...(mayUnverify ? [line("unverify", "Remove verification", ShieldOff, () => onDo("unverify"))] : []),

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ContentRenderer } from "@/components/renderers/ContentRenderer";
@@ -73,6 +73,7 @@ export function SharedContent({ file, name, source, controlsSlot, noDownload }: 
 }) {
   const large = !!file.text && exceedsInlineLimit(file.contentType, file.sizeBytes, name);
   const { text, failed, retry } = useText(file, !large);
+  const follower = useMemo(() => ({ links: contentAssetLinks(text ?? ""), open: (id: string) => window.location.assign(portalAssetHref(id)) }), [text]);
   if (large) {
     return <TooLargeToShow size={file.sizeBytes} limit={resolveRenderer({ contentType: file.contentType, fileName: name }).inlineLimit ?? 0} />;
   }
@@ -80,7 +81,7 @@ export function SharedContent({ file, name, source, controlsSlot, noDownload }: 
   if (file.text && text === undefined) return <ViewerOpening />;
   const { kind } = resolveRenderer({ contentType: file.contentType, fileName: name, content: text });
   return (
-    <AssetLinkContext.Provider value={{ links: contentAssetLinks(text ?? ""), open: (id) => window.location.assign(portalAssetHref(id)) }}>
+    <AssetLinkContext.Provider value={follower}>
       <ViewerIn fill download={noDownload ? "place" : "viewer"} file={{ url: file.url, name }}>
         <Arriving>{view(kind)}</Arriving>
       </ViewerIn>
