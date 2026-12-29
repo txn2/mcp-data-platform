@@ -398,7 +398,7 @@ def page_findings(base: str, files: list[str]) -> list[str]:
     pages = [f for f in files if f.startswith(PAGES_DIR) and f.endswith(".md")]
     if not pages:
         return []
-    added = added_lines(base)
+    added, exempt = added_lines(base), exempt_texts()
     out: list[str] = []
     for rel in acceptance_files():
         if rel in added and added[rel] is None:
@@ -410,7 +410,7 @@ def page_findings(base: str, files: list[str]) -> list[str]:
                 continue
             was, now = base_text(base, page), work_text(page)
             for lineno, literal in literals(src):
-                if len(literal) < 4 or lineno in (added.get(rel) or ()):
+                if len(literal) < 4 or literal in exempt or lineno in (added.get(rel) or ()):
                     continue
                 if literal in was and literal not in now:
                     out.append(f'  {rel}:{lineno}: "{shorten(literal)}" is read from {page}, which no longer has it')

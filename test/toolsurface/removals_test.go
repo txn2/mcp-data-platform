@@ -111,20 +111,37 @@ v1.195.0 | route GET /a | GET /b
 	require.NoError(t, err)
 	require.Len(t, list, 4)
 
-	assert.Empty(t, Unlisted([]string{"tool old", "tool-value t action=x"}, list, "v1.194.0", ToolKinds))
+	assert.Empty(t, Unlisted([]string{"tool old", "tool-value t action=x"}, list, "v1.194.0", ToolKinds, nil))
 	assert.Equal(t, []string{
 		"listed as removed, and still there: tool-value t action=x",
 		"removed since v1.194.0 and not listed: tool other",
-	}, Unlisted([]string{"tool old", "tool other"}, list, "v1.194.0", ToolKinds))
+	}, Unlisted([]string{"tool old", "tool other"}, list, "v1.194.0", ToolKinds, nil))
 	assert.Equal(t, []string{"removed since v1.195.0 and not listed: tool old"},
-		Unlisted([]string{"tool old"}, list, "v1.195.0", ToolKinds), "a past release's line excuses nothing now")
-	assert.Empty(t, Unlisted(nil, list, "v1.196.0-rc1", ToolKinds), "a candidate comes after the releases before it")
-	assert.Empty(t, Unlisted([]string{"route GET /a"}, list, "v1.194.0", SourceKinds))
+		Unlisted([]string{"tool old"}, list, "v1.195.0", ToolKinds, nil), "a past release's line excuses nothing now")
+	assert.Empty(t, Unlisted(nil, list, "v1.196.0-rc1", ToolKinds, nil), "a candidate comes after the releases before it")
+	assert.Empty(t, Unlisted([]string{"route GET /a"}, list, "v1.194.0", SourceKinds, nil))
 
 	for _, bad := range []string{"v1.2.3 | tool x", "v1.2 | tool x | y", "1.2.3 | tool x | y", "v1.2.x | tool x | y", "v1.2.3 | gadget x | y", "v1.2.3 | tool x |"} {
 		_, err := ParseList(bad)
 		require.Error(t, err, bad)
 	}
+}
+
+// An upgrade that skips releases meets lines for what they added and took away
+// again: the release it starts from never had it, and the new one does not take it.
+func TestUnlisted_AcrossReleases(t *testing.T) {
+	list, err := ParseList(`v1.196.0 | tool brief | new
+v1.196.0 | tool-value t action=doing | todo
+v1.196.0 | tool-parameter t extra | none
+v1.196.0 | tool-required t name | was guessed
+v1.196.0 | tool-value t tags[]=x | y
+`)
+	require.NoError(t, err)
+	is := toolsOf(t, toolWith("t", `{"required":["name"],"properties":{"name":{},"action":{"enum":["todo"]},"tags":{"items":{"enum":["y"]}}}}`))
+	assert.Empty(t, Unlisted(nil, list, "v1.194.0", ToolKinds, is.StillTakes))
+
+	is = toolsOf(t, toolWith("brief", `{}`), toolWith("t", `{"properties":{"name":{},"extra":{},"action":{"enum":["doing"]},"tags":{"items":{}}}}`))
+	assert.Len(t, Unlisted(nil, list, "v1.194.0", ToolKinds, is.StillTakes), len(list), "each of them is still taken")
 }
 
 // The checked-in list is read by a release, so it has to parse on every change.

@@ -40,7 +40,7 @@ func TestNothingIsRemovedUnlisted(t *testing.T) {
 	is, err := OfSwagger(now)
 	require.NoError(t, err)
 	found := append(RouteRemovals(was, is), configKeysGone(t, base)...)
-	for _, wrong := range Unlisted(found, list, base, SourceKinds) {
+	for _, wrong := range Unlisted(found, list, base, SourceKinds, nil) {
 		t.Error(wrong)
 	}
 	t.Logf("%d routes of %s compared; %d removals", len(was), base, len(found))
