@@ -478,11 +478,13 @@ to size the memory-enrichment budget (`enrichment.memory_context_budget_bytes`).
 **Audit drops**: `audit_events_dropped_total{reason}` counts audit events lost
 by the audit writer: queue-full drops (`queue_full`), writes that failed
 (`write_failed`) and writes abandoned at the per-write timeout or at shutdown
-(`timeout`). Audit writes run through a single background goroutine
-with a per-write timeout, so a stalled database sheds audit load instead of
-blocking tool calls or leaking goroutines; a growing counter means the store
-cannot keep up and rows are being lost by design (audit delivery is
-best-effort). Alert on `rate(audit_events_dropped_total[5m]) > 0`.
+(`timeout`). Audit writes run through a single background goroutine in batches
+of up to 200 (#3700). A burst that fills the queue slows its callers down
+instead of losing events, and a write is tried again for up to a minute while
+the database restarts, so a growing counter means the store is stalled, out of
+reach for longer than that, or refusing events. The log says how many were lost,
+one `audit: events lost` line per 30 seconds. `audit_write_duration_seconds`
+times one write, which is one batch. Alert on `rate(audit_events_dropped_total[5m]) > 0`.
 
 **Database connection pools** are reported at scrape time from each
 managed `*sql.DB`'s `Stats()`. The platform shares one pool, registered

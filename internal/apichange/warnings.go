@@ -333,16 +333,32 @@ const callerSQL = `INSERT INTO api_operation_callers (connection, operation, scr
 // addressed. The audit write's outcome is what is returned.
 func (c *Callers) Log(ctx context.Context, event audit.Event) error {
 	err := c.inner.Log(ctx, event)
+	c.record(ctx, event)
+	return err
+}
+
+// LogBatch writes the events. Follow records the operation of each (#3700).
+func (c *Callers) LogBatch(ctx context.Context, events []audit.Event) error {
+	return audit.LogBatch(ctx, c.inner, events)
+}
+
+// Follow records the operation of an event LogBatch wrote.
+func (c *Callers) Follow(ctx context.Context, event audit.Event) {
+	audit.Follow(ctx, c.inner, event)
+	c.record(ctx, event)
+}
+
+func (c *Callers) record(ctx context.Context, event audit.Event) {
 	if !apiTools[event.ToolName] || !strings.HasPrefix(event.UserID, script.PrincipalPrefix) ||
 		event.Connection == "" || event.SessionID == "" || c.key == nil {
-		return err
+		return
 	}
 	method, _ := event.Parameters["method"].(string)
 	path, _ := event.Parameters["path"].(string)
 	opID, _ := event.Parameters["operation_id"].(string)
 	op := c.key(ctx, event.Connection, method, path, opID)
 	if op == "" || !c.w.due("caller\x00"+event.Connection+"\x00"+op+"\x00"+event.SessionID, callerEvery) {
-		return err
+		return
 	}
 	conn, session := event.Connection, event.SessionID
 	c.w.write(ctx, func(ctx context.Context) error {
@@ -351,7 +367,6 @@ func (c *Callers) Log(ctx context.Context, event audit.Event) error {
 		}
 		return nil
 	})
-	return err
 }
 
 // Query passes through to the audit store.

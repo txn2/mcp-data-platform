@@ -774,3 +774,28 @@ func TestRecorderAddsTheOperationDatasetToAnAPICall(t *testing.T) {
 		t.Errorf("the builder was asked %d times (%v), want once per call with a resource target", len(asked), asked)
 	}
 }
+
+// TestRecorderCatalogsABatchOnceItIsWritten: a batch that is written again
+// after an error is cataloged once, by the Follow of each of its events (#3700).
+func TestRecorderCatalogsABatchOnceItIsWritten(t *testing.T) {
+	inner, store := &fakeAudit{}, &fakeStore{}
+	r := NewRecorder(inner, store, testURN, Exclusion{})
+	events := []audit.Event{
+		{ID: "evt_1", ToolName: "trino_query", Success: true, Parameters: map[string]any{"sql": "SELECT 1"}},
+		{ID: "evt_2", ToolName: "manage_resource", Success: true},
+	}
+	for range 2 {
+		if err := audit.LogBatch(context.Background(), r, events); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.inserted) != 0 {
+		t.Fatalf("a batch was cataloged before its writer said it is written: %+v", store.inserted)
+	}
+	for _, e := range events {
+		audit.Follow(context.Background(), r, e)
+	}
+	if len(store.inserted) != 1 || store.inserted[0].EventID != "evt_1" {
+		t.Errorf("cataloged = %+v, want evt_1 once", store.inserted)
+	}
+}

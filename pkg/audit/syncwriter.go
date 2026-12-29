@@ -2,8 +2,6 @@ package audit
 
 import (
 	"context"
-	"log/slog"
-	"sync/atomic"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/observability"
@@ -32,7 +30,7 @@ type SyncWriter struct {
 	logger       Logger
 	writeTimeout time.Duration
 	metrics      *observability.Metrics
-	lost         atomic.Int64
+	losses       losses
 
 	baseCtx    context.Context
 	baseCancel context.CancelFunc
@@ -69,6 +67,7 @@ func NewSyncWriter(logger Logger, opts ...SyncOption) *SyncWriter {
 	for _, opt := range opts {
 		opt(w)
 	}
+	w.losses.metrics = w.metrics
 	return w
 }
 
@@ -87,14 +86,7 @@ func (w *SyncWriter) Log(_ context.Context, e Event) error {
 	reason := writeLossReason(ctx, err)
 	w.metrics.RecordAuditWrite(ctx, writeResult(reason), time.Since(start))
 	if err != nil {
-		n := w.lost.Add(1)
-		w.metrics.RecordAuditEventDropped(context.Background(), reason)
-		slog.Error("audit: sync write failed, event lost",
-			"error", err,
-			"tool", e.ToolName,
-			"request_id", e.RequestID,
-			"dropped_total", n,
-		)
+		w.losses.add([]Event{e}, reason, err)
 	}
 	return nil
 }
@@ -106,11 +98,12 @@ func (w *SyncWriter) Log(_ context.Context, e Event) error {
 // sync and async writers uniformly (pkg/middleware auditFlusher). Idempotent.
 func (w *SyncWriter) Close(_ context.Context) error {
 	w.baseCancel()
+	w.losses.flush()
 	return nil
 }
 
 // Lost returns the cumulative number of events lost to a failed or abandoned
 // synchronous write.
 func (w *SyncWriter) Lost() int64 {
-	return w.lost.Load()
+	return w.losses.total.Load()
 }

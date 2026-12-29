@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,15 +20,27 @@ const (
 
 	// DefaultAsyncWriteTimeout bounds a single store write. The store must
 	// honor context cancellation (the PostgreSQL store's ExecContext
-	// does); a write that exceeds this deadline is abandoned and the
-	// writer proceeds to the next event.
+	// does); a write that exceeds this deadline is abandoned.
 	DefaultAsyncWriteTimeout = 5 * time.Second
+
+	// DefaultAsyncMaxWait is the longest one Log call waits for room in a full
+	// queue before its event is dropped.
+	DefaultAsyncMaxWait = 5 * time.Second
+
+	// DefaultAsyncStallAfter is how long the store may record nothing before a
+	// full queue is taken for a stalled store. From then on no Log call waits,
+	// however many there are, until the store records again.
+	DefaultAsyncStallAfter = 2 * time.Second
 )
 
 // AsyncWriter decouples audit emission from storage latency. Events are queued
-// on a bounded channel and written by a single goroutine with a per-write
-// timeout. When the queue is full the event is dropped and counted; audit
-// delivery is best-effort by design.
+// on a bounded channel and written by a single goroutine, many at a time when
+// the logger is a BatchLogger (#3700).
+//
+// When the queue is full, Log waits for room for as long as the store keeps
+// recording, and at most DefaultAsyncMaxWait, so a burst slows its callers down
+// and loses nothing. A stalled store ends the waiting for every caller at once;
+// events are then dropped and counted, because delivery is best-effort.
 //
 // The single-goroutine design is the bound: no matter how many concurrent tool
 // calls enqueue or how long the store stalls, exactly one write goroutine
@@ -38,17 +49,29 @@ const (
 // store (issue #884).
 type AsyncWriter struct {
 	logger       Logger
+	batch        BatchLogger // logger, when it takes batches
 	queue        chan queued
 	writeTimeout time.Duration
+	retryFor     time.Duration
+	maxWait      time.Duration
+	stallAfter   time.Duration
 	metrics      *observability.Metrics
 
+	// began is when the writer was made, and progress how long after it the
+	// store last recorded an event of the batch it has now, or was given that
+	// batch. It is resting while the store has none.
+	began    time.Time
+	progress atomic.Int64
+
 	// mu guards closed and serializes the queue close against concurrent
-	// enqueues. Log takes it for reading and holds it across the
-	// non-blocking send so Close (write lock) cannot close the channel
-	// mid-send; this is what makes close(queue) safe without a
-	// send-on-closed-channel panic.
-	mu     sync.RWMutex
-	closed bool
+	// enqueues. Log takes it for reading and holds it across the send so
+	// Close (write lock) cannot close the channel mid-send; this is what
+	// makes close(queue) safe without a send-on-closed-channel panic.
+	// closing ends the waits of the calls that hold it.
+	mu        sync.RWMutex
+	closed    bool
+	closing   chan struct{}
+	closeOnce sync.Once
 
 	// baseCtx is the parent of every per-write timeout context. Close
 	// cancels it once its own deadline passes, so any write in flight (or
@@ -60,9 +83,13 @@ type AsyncWriter struct {
 	baseCtx    context.Context
 	baseCancel context.CancelFunc
 
-	dropped atomic.Int64
-	done    chan struct{}
+	losses losses
+	done   chan struct{}
 }
+
+// resting is AsyncWriter.progress while the store is owed nothing, so a burst
+// that fills the queue before the writer wakes is not taken for a stall.
+const resting = -1
 
 // queued is one item on the writer's queue: either an event to store or a
 // flush barrier. The barrier travels the same channel as the events so the
@@ -96,6 +123,30 @@ func WithWriteTimeout(d time.Duration) AsyncOption {
 	}
 }
 
+// WithRetryFor sets how long a batch is tried again while the store is not
+// available. Non-positive values are ignored so the default stands.
+func WithRetryFor(d time.Duration) AsyncOption {
+	return func(w *AsyncWriter) {
+		if d > 0 {
+			w.retryFor = d
+		}
+	}
+}
+
+// WithBackpressure sets how long one Log call waits for room in a full queue,
+// and how long the store may record nothing before no call waits. Non-positive
+// values are ignored so the defaults stand.
+func WithBackpressure(maxWait, stallAfter time.Duration) AsyncOption {
+	return func(w *AsyncWriter) {
+		if maxWait > 0 {
+			w.maxWait = maxWait
+		}
+		if stallAfter > 0 {
+			w.stallAfter = stallAfter
+		}
+	}
+}
+
 // WithMetrics attaches the observability recorder used to count dropped events.
 // A nil recorder is accepted; observability.Metrics is itself nil-safe, so the
 // writer works unchanged in deployments without metrics wired.
@@ -109,8 +160,15 @@ func NewAsyncWriter(logger Logger, opts ...AsyncOption) *AsyncWriter {
 	w := &AsyncWriter{
 		logger:       logger,
 		writeTimeout: DefaultAsyncWriteTimeout,
+		retryFor:     DefaultAsyncRetryFor,
+		maxWait:      DefaultAsyncMaxWait,
+		stallAfter:   DefaultAsyncStallAfter,
+		began:        time.Now(),
+		closing:      make(chan struct{}),
 		done:         make(chan struct{}),
 	}
+	w.batch, _ = logger.(BatchLogger)
+	w.progress.Store(resting)
 	w.baseCtx, w.baseCancel = context.WithCancel(context.Background())
 	for _, opt := range opts {
 		opt(w)
@@ -118,66 +176,132 @@ func NewAsyncWriter(logger Logger, opts ...AsyncOption) *AsyncWriter {
 	if w.queue == nil {
 		w.queue = make(chan queued, DefaultAsyncQueueCapacity)
 	}
+	w.losses.metrics = w.metrics
 	w.metrics.RegisterAuditQueueDepth(w.QueueDepth)
 	go w.run()
 	return w
 }
 
-// run drains the queue until it is closed, writing each event with a bounded
-// per-write timeout. Exactly one instance runs per writer. Reaching a flush
-// barrier releases the Flush caller waiting on it: everything queued ahead of
-// the barrier has been written by then.
+// run drains the queue until it is closed. Exactly one instance runs per
+// writer. Reaching a flush barrier releases the Flush caller waiting on it:
+// everything queued ahead of the barrier has been written by then.
 func (w *AsyncWriter) run() {
 	defer close(w.done)
+	defer w.losses.flush()
+	recording := true
 	for it := range w.queue {
-		if it.barrier != nil {
-			close(it.barrier)
-			continue
+		events, barrier := w.collect(it)
+		if len(events) > 0 {
+			// A store that recorded the last events is given its time from
+			// here; one that did not is still stalled.
+			if recording {
+				w.progressed()
+			}
+			if recording = w.write(events); recording {
+				w.progress.Store(resting)
+			}
 		}
-		w.write(it.event)
+		if barrier != nil {
+			close(barrier)
+		}
 	}
 }
 
-// write persists one event, abandoning the attempt when the per-write timeout
-// elapses or Close cancels baseCtx (the store must honor context
-// cancellation). A failed or abandoned write is counted as a lost event and
-// logged; audit is best-effort and must never wedge the drain loop.
-func (w *AsyncWriter) write(e Event) {
+// collect takes what is queued behind first into one batch, up to a flush
+// barrier.
+func (w *AsyncWriter) collect(first queued) (events []Event, barrier chan struct{}) {
+	limit := 1
+	if w.batch != nil {
+		limit = maxBatch
+	}
+	for it := first; ; {
+		if it.barrier != nil {
+			return events, it.barrier
+		}
+		events = append(events, it.event)
+		if len(events) == limit {
+			return events, nil
+		}
+		var open bool
+		select {
+		case it, open = <-w.queue:
+			if !open {
+				return events, nil
+			}
+		default:
+			return events, nil
+		}
+	}
+}
+
+// write persists events and reports whether the store recorded any. A logger
+// that takes no batch gets one event, once: only a BatchLogger says that
+// recording an event again is safe.
+func (w *AsyncWriter) write(events []Event) bool {
+	if w.batch != nil {
+		return w.writeBatch(events)
+	}
 	ctx, cancel := context.WithTimeout(w.baseCtx, w.writeTimeout)
 	defer cancel()
 	start := time.Now()
-	err := w.logger.Log(ctx, e)
+	err := w.logger.Log(ctx, events[0])
 	reason := writeLossReason(ctx, err)
 	w.metrics.RecordAuditWrite(ctx, writeResult(reason), time.Since(start))
 	if err != nil {
-		n := w.countLoss(reason)
-		slog.Error("audit: async write failed, event lost",
-			"error", err,
-			"tool", e.ToolName,
-			"request_id", e.RequestID,
-			"dropped_total", n,
-		)
+		w.losses.add(events, reason, err)
+		return false
 	}
+	w.progressed()
+	return true
 }
 
-// Log enqueues e without blocking. When the queue is full (or the writer is
-// closing) the event is dropped, counted, and logged; the caller is never
-// blocked or failed. The returned error is always nil — audit delivery is
-// best-effort — but the signature satisfies the Logger contract so an
-// AsyncWriter can wrap any Logger transparently.
+func (w *AsyncWriter) progressed() { w.progress.Store(int64(time.Since(w.began))) }
+
+// Log enqueues e. In a full queue it waits for room (see AsyncWriter); an event
+// that finds none is dropped, counted and logged. The caller is never failed:
+// the returned error is always nil, and the signature satisfies the Logger
+// contract so an AsyncWriter can wrap any Logger transparently.
 func (w *AsyncWriter) Log(_ context.Context, e Event) error {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	if w.closed {
-		w.recordDrop(e)
-		return nil
-	}
-	select {
-	case w.queue <- queued{event: e}:
-	default:
-		w.recordDrop(e)
+	if w.closed || !w.enqueue(queued{event: e}) {
+		w.losses.add([]Event{e}, observability.AuditDropQueueFull, nil)
 	}
 	return nil
+}
+
+// enqueue puts it on the queue, waiting for room while the store records.
+func (w *AsyncWriter) enqueue(it queued) bool {
+	select {
+	case w.queue <- it:
+		return true
+	default:
+	}
+	until := time.Now().Add(w.maxWait)
+	left := func() time.Duration { return min(w.untilStalled(), time.Until(until)) }
+	for wait := left(); wait > 0; wait = left() {
+		timer := time.NewTimer(wait)
+		select {
+		case w.queue <- it:
+			timer.Stop()
+			return true
+		case <-w.closing:
+			timer.Stop()
+			return false
+		case <-timer.C:
+		}
+	}
+	return false
+}
+
+// untilStalled is how long the store has left to record something before it is
+// taken for stalled; nothing left means it is.
+func (w *AsyncWriter) untilStalled() time.Duration {
+	at := w.progress.Load()
+	if at == resting {
+		return w.stallAfter
+	}
+	return w.stallAfter - (time.Since(w.began) - time.Duration(at))
 }
 
 // Flush returns once every event enqueued before the call has been written to
@@ -215,16 +339,6 @@ func (w *AsyncWriter) Flush(ctx context.Context) error {
 	}
 }
 
-// countLoss increments the lost-event counter and its metric, returning the
-// new cumulative total. Shared by the queue-full drop path and the
-// failed/abandoned write path so audit_events_dropped_total reflects every
-// lost event, not just queue overflow.
-func (w *AsyncWriter) countLoss(reason string) int64 {
-	n := w.dropped.Add(1)
-	w.metrics.RecordAuditEventDropped(context.Background(), reason)
-	return n
-}
-
 // writeLossReason classifies a store write's error as the drop reason it
 // becomes: an attempt the deadline or Close cut off is a timeout, any other
 // error a failed write. Empty for a write that succeeded.
@@ -255,21 +369,10 @@ func writeResult(reason string) string {
 	}
 }
 
-// recordDrop counts one event dropped because the queue was full (or the writer
-// was closing) and logs it once.
-func (w *AsyncWriter) recordDrop(e Event) {
-	n := w.countLoss(observability.AuditDropQueueFull)
-	slog.Error("audit: event dropped, queue full",
-		"tool", e.ToolName,
-		"request_id", e.RequestID,
-		"dropped_total", n,
-	)
-}
-
 // Dropped returns the cumulative number of lost events: queue-full drops plus
-// writes that failed or were abandoned at the per-write timeout.
+// writes that failed or were abandoned.
 func (w *AsyncWriter) Dropped() int64 {
-	return w.dropped.Load()
+	return w.losses.total.Load()
 }
 
 // QueueDepth returns the number of events currently queued, the value
@@ -284,8 +387,9 @@ func (w *AsyncWriter) QueueDepth() int {
 // events still queued, baseCtx is canceled so the drain goroutine abandons the
 // backlog immediately instead of writing into a store the caller is about to
 // close; the abandoned events are counted as lost. Close is idempotent and safe
-// to call concurrently with Log.
+// to call concurrently with Log; a Log call waiting for room gives up.
 func (w *AsyncWriter) Close(ctx context.Context) error {
+	w.closeOnce.Do(func() { close(w.closing) })
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()

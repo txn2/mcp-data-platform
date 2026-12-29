@@ -88,8 +88,8 @@ const (
 	// writer — queue-full drops plus writes that failed or were abandoned
 	// at the per-write timeout (issue #884). Exposed name:
 	// audit_events_dropped_total. A non-zero, growing value means the audit
-	// store cannot keep up with tool-call volume and rows are being lost by
-	// design (audit delivery is best-effort).
+	// store is stalled, out of reach or refusing events, and rows are being lost
+	// (async audit delivery is best-effort).
 	instAuditEventsDropped = "audit_events_dropped"
 
 	// instRateLimited counts authenticated tools/call requests refused by the

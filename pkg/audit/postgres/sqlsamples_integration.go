@@ -3,6 +3,7 @@
 package postgres
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -87,6 +88,9 @@ func SQLSamples() map[string]string {
 			UserID: "u-1", EventKind: "mcp_tool_call",
 		}
 		add("buildBreakdownQuery/"+string(dim), func() (string, []any, error) { return buildBreakdownQuery(f) })
+	}
+	for rows, onConflict := range map[int]string{1: keepRow, 3: keepEnding} {
+		out[fmt.Sprintf("buildInsert/%d", rows)] = buildInsert(rows, onConflict)
 	}
 	for _, x := range laterIndexes {
 		out["without/"+x.name] = x.without()

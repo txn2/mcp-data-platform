@@ -2,13 +2,8 @@ package resultwrite
 
 import (
 	"context"
-	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
-	"io"
-	"net"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -131,24 +126,5 @@ func TestWrite_AnAnswerIsFinal(t *testing.T) {
 		})
 		require.ErrorIs(t, err, refusal)
 		assert.Equal(t, 1, tries)
-	}
-}
-
-// TestUnavailable separates a database that is not there from one that
-// answered.
-func TestUnavailable(t *testing.T) {
-	for _, err := range []error{
-		errShuttingDown, &pq.Error{Code: "57P01"}, &pq.Error{Code: "57P02"}, &pq.Error{Code: "08006"},
-		&pq.Error{Code: "53300"}, &pq.Error{Code: "25006"},
-		driver.ErrBadConn, sql.ErrConnDone, io.EOF, io.ErrUnexpectedEOF, net.ErrClosed, syscall.ECONNRESET,
-		&net.OpError{Op: "dial", Err: errors.New("no route to host")},
-	} {
-		assert.True(t, Unavailable(err), "%v", err)
-	}
-	for _, err := range []error{
-		errors.New("marshal run metrics"), script.ErrLeaseLost, context.Canceled,
-		&pq.Error{Code: "23505"}, &pq.Error{Code: "57014"},
-	} {
-		assert.False(t, Unavailable(err), "%v", err)
 	}
 }

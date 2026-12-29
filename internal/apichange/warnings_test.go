@@ -271,3 +271,22 @@ func TestPruneCallers(t *testing.T) {
 	mock.ExpectExec("DELETE FROM api_operation_callers").WillReturnError(errDown)
 	require.ErrorIs(t, PruneCallers(t.Context(), db), errDown)
 }
+
+// TestCallers_RecordsTheOperationsOfABatch: the events of a batch are written
+// together, and the operation of each is recorded by its Follow (#3700).
+func TestCallers_RecordsTheOperationsOfABatch(t *testing.T) {
+	db, mock := mockDB(t)
+	inner := &innerLog{}
+	c := NewCallers(inner, db, func(_ context.Context, _, _, _, op string) string { return op })
+	event := audit.Event{
+		ToolName: "api_invoke_endpoint", UserID: "script:nightly", Connection: "vendor", SessionID: "dpx_run1",
+		Parameters: map[string]any{"operation_id": "listPets"},
+	}
+	require.NoError(t, audit.LogBatch(t.Context(), c, []audit.Event{event, event}))
+	settle(c.w)
+	require.Len(t, inner.events, 2)
+	mock.ExpectExec(regexp.QuoteMeta(callerSQL)).WithArgs("vendor", "listPets", "dpx_run1").WillReturnResult(sqlmock.NewResult(0, 1))
+	audit.Follow(t.Context(), c, event)
+	settle(c.w)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

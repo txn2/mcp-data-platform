@@ -990,8 +990,9 @@ type RulesConfig struct {
 // the store. See AuditConfig.Delivery.
 const (
 	// AuditDeliveryAsync (the default) enqueues each event on the bounded async
-	// writer: the tool call is never blocked, but a sustained store outage sheds
-	// events (counted by audit_events_dropped_total).
+	// writer: the tool call waits only while a burst has filled the queue, for a
+	// bounded time, but a sustained store outage sheds events (counted by
+	// audit_events_dropped_total).
 	AuditDeliveryAsync = "async"
 
 	// AuditDeliverySync writes each event on the request goroutine with a

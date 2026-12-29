@@ -102,7 +102,8 @@ func applyParamPolicy(params map[string]any, policy auditParamPolicy) map[string
 // The middleware itself spawns no goroutine (issue #884, which replaced a
 // per-call detached goroutine that grew without bound under a stalled store);
 // how Log behaves depends on the configured delivery mode. With the default
-// async writer (pkg/audit.AsyncWriter) Log enqueues and returns immediately.
+// async writer (pkg/audit.AsyncWriter) Log enqueues and returns; while a burst
+// has filled the queue it waits for room, for a bounded time (#3700).
 // With the sync writer (audit.delivery: sync) Log performs the store write
 // inline, so it blocks the tool call for up to the per-write timeout — this is
 // the intended backpressure of the durable mode. Either writer bounds the write
