@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,11 +14,13 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcetext"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -173,6 +176,23 @@ type manageResourceInput struct {
 	// DryRun plans a folder's move and Confirm moves one a site serves (#3570).
 	DryRun  bool   `json:"dry_run,omitempty"`
 	Confirm string `json:"confirm,omitempty"`
+
+	// The arguments of the actions on a file's text (#3692), the editing
+	// grammar's.
+	Edits        []textpatch.Edit `json:"edits,omitempty"`
+	BaseVersion  int              `json:"base_version,omitempty"`
+	Verbose      bool             `json:"verbose,omitempty"`
+	Find         string           `json:"find,omitempty"`
+	Pattern      string           `json:"pattern,omitempty"`
+	Section      string           `json:"section,omitempty"`
+	Selector     string           `json:"selector,omitempty"`
+	Occurrence   string           `json:"occurrence,omitempty"`
+	LineStart    int              `json:"line_start,omitempty"`
+	LineEnd      int              `json:"line_end,omitempty"`
+	ContextBytes int              `json:"context_bytes,omitempty"`
+	ContextLines *int             `json:"context_lines,omitempty"`
+	FromVersion  int              `json:"from_version,omitempty"`
+	ToVersion    int              `json:"to_version,omitempty"`
 }
 
 // namesTimes reports whether the call says when sites show the file.
@@ -227,13 +247,20 @@ type resourceOutput struct {
 
 // handleManageResource dispatches a manage_resource call.
 func (t *Toolkit) handleManageResource(
-	ctx context.Context, _ *mcp.CallToolRequest, input manageResourceInput,
+	ctx context.Context, req *mcp.CallToolRequest, input manageResourceInput,
 ) (*mcp.CallToolResult, any, error) {
 	if t.resourceWriter == nil {
 		return toolkit.ErrorResult(resourceWriteUnavailable), nil, nil
 	}
 	if resolveOwnerID(ctx) == anonymousUserName {
 		return toolkit.ErrorResult(resourceIdentityRequired), nil, nil
+	}
+	if resourcetext.Is(input.Action) {
+		var raw json.RawMessage
+		if req != nil && req.Params != nil {
+			raw = req.Params.Arguments
+		}
+		return t.handleResourceContent(ctx, input, raw)
 	}
 	// Said rather than ignored: a caller told its write succeeded would think
 	// the file is hidden.
@@ -266,7 +293,7 @@ func (t *Toolkit) handleManageResource(
 		return t.handleDownloadLink(ctx, input)
 	default:
 		return toolkit.ErrorResult(fmt.Sprintf(
-			"invalid action %q: must be one of: create, replace_content, update, copy, move, get, list, delete, extract, upload_link, download_link",
+			"invalid action %q: must be one of: create, replace_content, update, copy, move, get, list, delete, extract, upload_link, download_link, outline, locate, get_content, stats, diff, patch",
 			input.Action)), nil, nil
 	}
 }

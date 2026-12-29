@@ -48,7 +48,7 @@ type Guide struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 	// Truncated is true when the file goes on past what is shown; read the rest
-	// with manage_asset get_content.
+	// with get_content.
 	Truncated bool   `json:"truncated,omitempty"`
 	Note      string `json:"note"`
 }
@@ -74,7 +74,7 @@ func readGuide(ctx context.Context, svc *sitesvc.Service, actor sitesvc.Actor, s
 			cut--
 		}
 		data, g.Truncated = data[:cut], true
-		g.Note += " It continues past what is shown: read the whole file with manage_asset get_content."
+		g.Note += " It continues past what is shown: read the whole file with manage_site get_content."
 	}
 	g.Content = string(data)
 	return g

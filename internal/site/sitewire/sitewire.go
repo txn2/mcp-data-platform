@@ -116,8 +116,6 @@ type Runtime struct {
 	Teams *siteteam.Service
 	// Branches starts, compares, releases and closes branches of a site (#2893).
 	Branches *sitebranch.Service
-	// Content answers manage_asset's content actions for a site reference.
-	Content *sitetool.Content
 	// Exports files a release's zip in a library (#3093), for manage_site
 	// export and the portal's Download release; nil with no library.
 	Exports *sitetool.Exports

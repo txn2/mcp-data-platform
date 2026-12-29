@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/retiredcall"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -73,10 +74,7 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 		return nil, &sitesvc.RefusedError{Msg: "this deployment captures no pages"}
 	}
 	if in.Paths != nil {
-		return t.captureMany(ctx, actor, in)
-	}
-	if in.Pictures != nil && !*in.Pictures {
-		return nil, &sitesvc.RefusedError{Msg: "pictures: false is for a capture of paths; name the page in paths"}
+		return nil, &sitesvc.RefusedError{Msg: retiredcall.Combination(ToolName, CmdCapture, "paths")}
 	}
 	dest := in.Resource
 	if dest != nil {
@@ -89,8 +87,8 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 		return nil, err
 	}
 	got, err := t.Captures.Capture(ctx, actor, sitecapture.Request{
-		Site: in.Site, Environment: in.Environment, Path: in.Path, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage, Look: in.Look,
-		AllowWrites: in.AllowWrites,
+		Site: in.Site, Environment: in.Environment, Path: in.Path, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage,
+		Look: sitecapture.Look{Options: in.Options},
 	})
 	if err != nil {
 		return nil, err
@@ -108,44 +106,6 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 		out.Resources = filed
 	}
 	return out, nil
-}
-
-// captureMany draws several pages in one call (#3245).
-func (t *Tool) captureMany(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
-	switch {
-	case in.Path != "":
-		return nil, &sitesvc.RefusedError{Msg: "path and paths together: send the pages in paths alone"}
-	case in.Resource != nil:
-		return nil, &sitesvc.RefusedError{Msg: "resource files the picture of one page; capture one path to file it"}
-	}
-	return t.Captures.CaptureMany(ctx, actor, sitecapture.ManyRequest{
-		Site: in.Site, Environment: in.Environment, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage, Look: in.Look,
-		AllowWrites: in.AllowWrites,
-		Paths:       in.Paths, NoPictures: in.Pictures != nil && !*in.Pictures,
-	})
-}
-
-// manyResult is a capture of several pages: what was found, then, unless
-// pictures is false, each picture after a line naming its path and size.
-func manyResult(m *sitecapture.Many) *mcp.CallToolResult {
-	res, _, _ := jsonResult(m)
-	if !m.Pictures {
-		return res
-	}
-	labels := m.Labels()
-	n := 0
-	for _, got := range m.Results {
-		if got == nil {
-			continue
-		}
-		for _, p := range images(got) {
-			res.Content = append(res.Content,
-				&mcp.TextContent{Text: fmt.Sprintf("Picture %d: %s", n+1, labels[n])},
-				&mcp.ImageContent{Data: p.image, MIMEType: p.contentType})
-			n++
-		}
-	}
-	return res
 }
 
 // file files each picture at dest, the ones after the first under its name
@@ -217,20 +177,13 @@ func captureResult(c captured, body any) *mcp.CallToolResult {
 
 // captureSchema adds capture's arguments to the tool's.
 func captureSchema(props map[string]any) {
-	props["path"] = map[string]any{keyType: typString, keyDesc: "capture: the page's path, with its query and fragment if it has them (\"/blog/launch/\", or \"/app#/orders/42\" for a screen a page routes by its fragment; default \"/\"). Several pages in one call: paths."}
-	sizes := []string{sitecapture.SizePhone, sitecapture.SizeTablet, sitecapture.SizeDesktop}
-	props["size"] = map[string]any{
-		keyType: typString, keyEnum: sizes,
-		keyDesc: "capture: the screen, phone (390 px wide), tablet (820 px) or desktop (1280 px, the default).",
-	}
+	props["path"] = map[string]any{keyType: typString, keyDesc: "capture: the page's path, with its query and fragment if it has them (\"/blog/launch/\", or \"/app#/orders/42\" for a screen a page routes by its fragment; default \"/\")."}
 	props["sizes"] = map[string]any{
-		keyType: "array", "minItems": 1, "maxItems": len(sizes), "items": map[string]any{keyType: typString, keyEnum: sizes},
-		keyDesc: "capture, in place of size: several screens in one call, one picture of each ([\"phone\", \"desktop\"]).",
+		keyType: "array", "minItems": 1, "maxItems": sitecapture.MaxSizes, "items": map[string]any{keyType: typString, "pattern": sitecapture.SizePattern},
+		keyDesc: fmt.Sprintf("capture, in place of size: up to %d screens in one call, one picture of each ([\"phone\", \"1100x800\"]).", sitecapture.MaxSizes),
 	}
 	props["full_page"] = map[string]any{keyType: typBool, keyDesc: fmt.Sprintf("capture: the whole page in place of its first screen. A page longer than %d px comes as several pictures, at most %d in all, each with the y it starts at. Not with clip or clip_selector.", sitecapture.PartHeight, sitecapture.MaxPictures)}
-	sitecapture.LookSchema(props, "capture: ")
-	props["pictures"] = map[string]any{keyType: typBool, keyDesc: "capture with paths and accessibility: true: false returns each page's accessibility totals and problems with no picture (default true). Each page still counts against your captures a minute."}
-	props["allow_writes"] = map[string]any{keyType: typBool, keyDesc: "capture on dev only: the page's writes to its own application endpoints run as you (a form's save writes its row), and those to /endpoints/<name> at the platform's address as a visitor's, where the endpoint's allowed_origins lists the dev address; each is listed in writes with its status, every other write is still refused. A submission made this way is stored as a real one, so fill values the person can find and remove. The answer's drawn_at is the address the page was drawn at, and settled is false for a page still busy at the deadline, drawn as it stood."}
+	sitecapture.OptionsSchema(props, "capture: ")
 	var resource map[string]any
 	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource)
 	resource[keyDesc] = "capture: also file the picture as a managed resource, to hand to a person; you must be able to write to the folder."

@@ -474,9 +474,10 @@ func ExportedMessage(r *toolkit.ResourceLanding) string {
 // exportSchema adds export's arguments to the tool's; path is capture's too.
 func exportSchema(props map[string]any) {
 	if p, ok := props["path"].(map[string]any); ok {
-		p[keyDesc] = fmt.Sprint(p[keyDesc]) + " export: the folder in your library to file the zip in (default exports/sites/<site>)."
+		p[keyDesc] = fmt.Sprint(p[keyDesc]) + " export: the folder in your library to file the zip in (default exports/sites/<site>). " +
+			"outline, locate, get_content, stats, diff, patch: a file from the site's root (\"docs/index.html\"), a folder ending in /, or every file when left out."
 	}
-	props["rendered"] = map[string]any{keyType: typBool, keyDesc: "export: true (the default) zips the pages the release serves, " +
+	props["rendered"] = map[string]any{keyType: typBool, keyDesc: "outline, locate, get_content, stats, diff: true reads what the environment serves, such as a generated page, in place of the source; diff then compares one page. export: true (the default) zips the pages the release serves, " +
 		"false its source files (templates, layouts, _data), which publish with archive takes back as the same release. Only people who can edit the site export it."}
 	props["filename"] = map[string]any{keyType: typString, keyDesc: "export: the zip's name (default <site>-<release>.zip, -source for the source); a name already taken is refused."}
 }

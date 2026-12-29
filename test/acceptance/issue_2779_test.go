@@ -9,18 +9,18 @@ import (
 )
 
 // Acceptance for #2779: a compiled site with no _layouts serves neither
-// _includes/ nor _data/, both still read through manage_asset; and a
+// _includes/ nor _data/, both still read through manage_site; and a
 // library stylesheet a component imports by URL in external mode becomes an
 // @import of the entry's stylesheet, with no stylesheet left as a module
 // import in the JavaScript.
 //
 // Wire forms: manage_site takes command, site and note as strings and files as
-// a list of {path, content} objects whose content is utf-8 text; manage_asset
-// takes action and asset_id as strings. A request to a site is an HTTP GET
+// a list of {path, content} objects whose content is utf-8 text; manage_site
+// takes command and path as strings. A request to a site is an HTTP GET
 // naming the hostname in Host. No tool parameter changed its schema.
 
 // Criterion 1: _includes/README.md and _data/x.json are not served, and read
-// back through manage_asset.
+// back through manage_site.
 func TestIssue2779_LiquidFoldersAreNeverServed(t *testing.T) {
 	c := connect(t)
 	files := append(compiled2774(buildFile2774),
@@ -35,7 +35,7 @@ func TestIssue2779_LiquidFoldersAreNeverServed(t *testing.T) {
 		}
 	}
 	for path, want := range map[string]string{"_includes/README.md": "notes for agents 2779", "_data/x.json": `"record"`} {
-		got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref(path)})
+		got := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": path})
 		if s, _ := got["content"].(string); !strings.Contains(s, want) {
 			t.Errorf("%s does not read back through manage_asset: %v", path, got["content"])
 		}

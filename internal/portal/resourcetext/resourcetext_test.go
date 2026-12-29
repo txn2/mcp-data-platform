@@ -114,18 +114,16 @@ func (f *fixture) call(t *testing.T, claims resource.Claims, req Request) (out m
 
 var raise = []textpatch.Edit{{Find: `"beta": false`, Replace: `"beta": true`}}
 
-func TestNames(t *testing.T) {
-	for _, ref := range []string{"mcp:resource:abc", " mcp://user/u1/config/a.json", "mcp://global/a.csv"} {
-		assert.True(t, Names(ref), ref)
-	}
-	for _, ref := range []string{"", "a1b2", "mcp:asset:a1", "mcp:site:docs/prod", "mcp://user/u1/"} {
-		assert.False(t, Names(ref), ref)
-	}
+func TestActionsAndWhatTheyRead(t *testing.T) {
+	assert.True(t, Is(ActionPatch))
+	assert.False(t, Is("update"))
+	assert.Equal(t, []string{"action", "reference"}, Reads(ActionStats))
+	assert.Contains(t, Reads(ActionPatch), "base_version")
 }
 
 func TestPatchWritesTheNextVersion(t *testing.T) {
 	f := newFixture()
-	out, refusal := f.call(t, owner, Request{Action: ActionPatch, AssetID: "mcp:resource:res1", BaseVersion: 2, Edits: raise, ChangeSummary: "1 edit via patch"})
+	out, refusal := f.call(t, owner, Request{Action: ActionPatch, Reference: "mcp:resource:res1", BaseVersion: 2, Edits: raise, ChangeSummary: "1 edit via patch"})
 	require.Empty(t, refusal)
 	assert.Equal(t, []string{strings.Replace(flags, `"beta": false`, `"beta": true`, 1)}, f.written, "only the anchored text changes")
 	assert.InDelta(t, 3, out["version"], 0)
@@ -138,25 +136,25 @@ func TestPatchWritesTheNextVersion(t *testing.T) {
 
 func TestPatchRefusals(t *testing.T) {
 	f := newFixture()
-	_, refusal := f.call(t, owner, Request{Action: ActionPatch, AssetID: "mcp:resource:res1", BaseVersion: 1, Edits: raise})
+	_, refusal := f.call(t, owner, Request{Action: ActionPatch, Reference: "mcp:resource:res1", BaseVersion: 1, Edits: raise})
 	assert.Contains(t, refusal, textpatch.CodeStaleBase)
 
-	out, refusal := f.call(t, owner, Request{Action: ActionPatch, AssetID: "mcp:resource:res1", DryRun: true, Edits: raise})
+	out, refusal := f.call(t, owner, Request{Action: ActionPatch, Reference: "mcp:resource:res1", DryRun: true, Edits: raise})
 	require.Empty(t, refusal)
 	assert.Equal(t, true, out["dry_run"])
 
-	_, refusal = f.call(t, owner, Request{Action: ActionPatch, AssetID: "mcp:resource:res1", Edits: []textpatch.Edit{{Find: "no such anchor", Replace: "x"}}})
+	_, refusal = f.call(t, owner, Request{Action: ActionPatch, Reference: "mcp:resource:res1", Edits: []textpatch.Edit{{Find: "no such anchor", Replace: "x"}}})
 	assert.Contains(t, refusal, "no such anchor")
 	assert.NotContains(t, refusal, "far_away", "a failed anchor never repeats the file")
 
 	reader := resource.Claims{Sub: "someone-else"}
-	_, refusal = f.call(t, reader, Request{Action: ActionPatch, AssetID: "mcp:resource:res1", Edits: raise})
+	_, refusal = f.call(t, reader, Request{Action: ActionPatch, Reference: "mcp:resource:res1", Edits: raise})
 	assert.Contains(t, refusal, "can read this file but not change it")
-	_, refusal = f.call(t, reader, Request{Action: ActionLocate, AssetID: "mcp:resource:res1", Find: "beta"})
+	_, refusal = f.call(t, reader, Request{Action: ActionLocate, Reference: "mcp:resource:res1", Find: "beta"})
 	assert.Empty(t, refusal, "reading needs no write right")
 
 	f.failNext = true
-	_, refusal = f.call(t, owner, Request{Action: ActionPatch, AssetID: "mcp:resource:res1", Edits: raise})
+	_, refusal = f.call(t, owner, Request{Action: ActionPatch, Reference: "mcp:resource:res1", Edits: raise})
 	assert.Contains(t, refusal, "cannot replace")
 	assert.Empty(t, f.written, "nothing refused was written")
 }
@@ -164,62 +162,62 @@ func TestPatchRefusals(t *testing.T) {
 func TestUnreadableFiles(t *testing.T) {
 	f := newFixture()
 	f.texts.textErr = errors.New("file mcp://user/user1/config/logo.png is not UTF-8 text")
-	_, refusal := f.call(t, owner, Request{Action: ActionPatch, AssetID: "mcp:resource:res1", Edits: raise})
+	_, refusal := f.call(t, owner, Request{Action: ActionPatch, Reference: "mcp:resource:res1", Edits: raise})
 	assert.Contains(t, refusal, textpatch.CodeNotText)
 	assert.Contains(t, refusal, "not UTF-8 text")
 
 	f.texts.textErr = nil
 	f.texts.versions[2] = "a\x00b"
-	_, refusal = f.call(t, owner, Request{Action: ActionStats, AssetID: "mcp:resource:res1"})
+	_, refusal = f.call(t, owner, Request{Action: ActionStats, Reference: "mcp:resource:res1"})
 	assert.Contains(t, refusal, "NUL")
 
 	f.texts.headErr = errors.New("versions unreadable")
-	_, refusal = f.call(t, owner, Request{Action: ActionStats, AssetID: "mcp:resource:res1"})
+	_, refusal = f.call(t, owner, Request{Action: ActionStats, Reference: "mcp:resource:res1"})
 	assert.Contains(t, refusal, "versions unreadable")
 
 	f.find.getErr = errors.New("no")
-	_, refusal = f.call(t, owner, Request{Action: ActionStats, AssetID: "mcp:resource:res1"})
+	_, refusal = f.call(t, owner, Request{Action: ActionStats, Reference: "mcp:resource:res1"})
 	assert.Contains(t, refusal, resourcebatch.NotVisible)
 }
 
 func TestReads(t *testing.T) {
 	f := newFixture()
-	out, refusal := f.call(t, owner, Request{Action: ActionLocate, AssetID: "mcp:resource:res1", Find: `"dark_mode"`})
+	out, refusal := f.call(t, owner, Request{Action: ActionLocate, Reference: "mcp:resource:res1", Find: `"dark_mode"`})
 	require.Empty(t, refusal)
 	assert.Contains(t, fmt.Sprint(out["matches"]), "line:3")
 
-	out, refusal = f.call(t, owner, Request{Action: ActionGetContent, AssetID: "mcp:resource:res1", LineStart: 2, LineEnd: 2})
+	out, refusal = f.call(t, owner, Request{Action: ActionGetContent, Reference: "mcp:resource:res1", LineStart: 2, LineEnd: 2})
 	require.Empty(t, refusal)
 	assert.Contains(t, out["content"], `"beta": false`)
 	assert.NotContains(t, out["content"], "dark_mode")
 	assert.InDelta(t, 2, out["version"], 0)
 
 	for _, action := range []string{ActionOutline, ActionStats} {
-		out, refusal = f.call(t, owner, Request{Action: action, AssetID: "mcp://user/user1/config/feature-flags.json"})
+		out, refusal = f.call(t, owner, Request{Action: action, Reference: "mcp://user/user1/config/feature-flags.json"})
 		require.Empty(t, refusal)
 		assert.Equal(t, "res1", out["resource_id"], "by its address")
 	}
 
-	_, refusal = f.call(t, owner, Request{Action: ActionLocate, AssetID: "mcp:resource:res1", Pattern: "("})
+	_, refusal = f.call(t, owner, Request{Action: ActionLocate, Reference: "mcp:resource:res1", Pattern: "("})
 	assert.NotEmpty(t, refusal)
-	_, refusal = f.call(t, owner, Request{Action: "update", AssetID: "mcp:resource:res1"})
-	assert.Contains(t, refusal, "manage_resource does the rest")
+	_, refusal = f.call(t, owner, Request{Action: "update", Reference: "mcp:resource:res1"})
+	assert.Contains(t, refusal, "is not an action on a file")
 }
 
 func TestDiff(t *testing.T) {
 	f := newFixture()
-	out, refusal := f.call(t, owner, Request{Action: ActionDiff, AssetID: "mcp:resource:res1"})
+	out, refusal := f.call(t, owner, Request{Action: ActionDiff, Reference: "mcp:resource:res1"})
 	require.Empty(t, refusal)
 	assert.InDelta(t, 1, out["from_version"], 0)
 	assert.Contains(t, out["diff"], "+  \"beta\": false,")
 
-	_, refusal = f.call(t, owner, Request{Action: ActionDiff, AssetID: "mcp:resource:res1", ToVersion: 9})
+	_, refusal = f.call(t, owner, Request{Action: ActionDiff, Reference: "mcp:resource:res1", ToVersion: 9})
 	assert.Contains(t, refusal, "versions 1 to 2")
 
 	delete(f.texts.versions, 1)
-	_, refusal = f.call(t, owner, Request{Action: ActionDiff, AssetID: "mcp:resource:res1"})
+	_, refusal = f.call(t, owner, Request{Action: ActionDiff, Reference: "mcp:resource:res1"})
 	assert.Contains(t, refusal, "no longer kept")
 	f.texts.textErr = errors.New("gone")
-	_, refusal = f.call(t, owner, Request{Action: ActionDiff, AssetID: "mcp:resource:res1"})
+	_, refusal = f.call(t, owner, Request{Action: ActionDiff, Reference: "mcp:resource:res1"})
 	assert.NotEmpty(t, refusal)
 }

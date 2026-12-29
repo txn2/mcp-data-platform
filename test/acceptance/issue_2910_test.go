@@ -40,7 +40,7 @@ func teamSite2910(t *testing.T, role string) (site *site2604, project string) {
 // grant reaches (#2592).
 func opens2910(t *testing.T, c *client, site string) bool {
 	t.Helper()
-	res, _, err := c.callRaw("manage_asset", map[string]any{"action": "get_content", "asset_id": "mcp:site:" + site + "/dev/index.html"})
+	res, _, err := c.callRaw("manage_site", map[string]any{"command": "get_content", "site": site, "path": "index.html"})
 	if err != nil {
 		t.Fatal(err)
 	}

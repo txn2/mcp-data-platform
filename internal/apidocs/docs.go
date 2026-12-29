@@ -4374,7 +4374,10 @@ const docTemplate = `{
                 ],
                 "description": "Streams an asset's PNG thumbnail without owner restriction. The\ndark variant falls back to the light image for content types\nthat carry their own colors and store only one.",
                 "produces": [
-                    "image/png"
+                    "image/png",
+                    "image/webp",
+                    "image/jpeg",
+                    "image/gif"
                 ],
                 "tags": [
                     "Portal Assets"
@@ -40580,7 +40583,10 @@ const docTemplate = `{
                 ],
                 "description": "Downloads the asset's PNG thumbnail image. The dark variant\nfalls back to the light/default thumbnail when none was drawn.",
                 "produces": [
-                    "image/png"
+                    "image/png",
+                    "image/webp",
+                    "image/jpeg",
+                    "image/gif"
                 ],
                 "tags": [
                     "Assets"
@@ -46147,7 +46153,10 @@ const docTemplate = `{
                 ],
                 "description": "Downloads the collection's PNG thumbnail image. The dark variant is the mosaic of the members' dark tiles, and is the light mosaic for a collection composed before it had one.",
                 "produces": [
-                    "image/png"
+                    "image/png",
+                    "image/webp",
+                    "image/jpeg",
+                    "image/gif"
                 ],
                 "tags": [
                     "Collections"
@@ -70823,7 +70832,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds is drawn as it stood, with settled false. The page's application endpoints run with every write refused unless allow_writes is set on the site's default environment, dev: then its writes to its own application's endpoints run as the caller, those to /endpoints/\u003cname\u003e at the platform's address run as a visitor's where the endpoint's allowed_origins lists the environment's address, and writes lists each with its method, endpoint and status; a form submitted this way stores a real submission. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px), desktop (1280 px, the default) or a width and height such as 1100x800; sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds is drawn as it stood, with settled false. The page's application endpoints run with every write refused. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -81437,7 +81446,10 @@ const docTemplate = `{
                 ],
                 "description": "Serve the PNG the platform drew for a resource. Reading a tile is the authority to read the resource; a resource with no tile answers 404, which is what tells a card to draw its content-type icon instead.",
                 "produces": [
-                    "image/png"
+                    "image/png",
+                    "image/webp",
+                    "image/jpeg",
+                    "image/gif"
                 ],
                 "tags": [
                     "Resources"
@@ -101092,10 +101104,6 @@ const docTemplate = `{
                     "description": "Accessibility runs the accessibility rule set on the page as drawn,\nafter its steps (#3076).",
                     "type": "boolean"
                 },
-                "allow_writes": {
-                    "description": "AllowWrites runs the page's writes to its own application endpoints\nas the caller (#3113), and those to an endpoint at the platform's\naddress as a visitor's (#3186), on the site's default environment only.",
-                    "type": "boolean"
-                },
                 "clip": {
                     "$ref": "#/definitions/headless.Rect"
                 },
@@ -101283,13 +101291,6 @@ const docTemplate = `{
                     "description": "Width and Height are the picture's, in pixels.",
                     "type": "integer",
                     "example": 390
-                },
-                "writes": {
-                    "description": "Writes is each write the page made with allow_writes (#3113): the\nendpoint and the status it answered, at every size drawn; [] without\nallow_writes, when every write is refused.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/tilepage.Write"
-                    }
                 }
             }
         },
@@ -142771,13 +142772,6 @@ const docTemplate = `{
                     "description": "Width and Height are the picture's, in pixels.",
                     "type": "integer",
                     "example": 390
-                },
-                "writes": {
-                    "description": "Writes is each write the page made with allow_writes (#3113): the\nendpoint and the status it answered, at every size drawn; [] without\nallow_writes, when every write is refused.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/tilepage.Write"
-                    }
                 }
             }
         },
@@ -151182,23 +151176,6 @@ const docTemplate = `{
                 },
                 "thread_id": {
                     "type": "string"
-                }
-            }
-        },
-        "tilepage.Write": {
-            "type": "object",
-            "properties": {
-                "endpoint": {
-                    "type": "string",
-                    "example": "/endpoints/save-preferences"
-                },
-                "method": {
-                    "type": "string",
-                    "example": "POST"
-                },
-                "status": {
-                    "type": "integer",
-                    "example": 200
                 }
             }
         },

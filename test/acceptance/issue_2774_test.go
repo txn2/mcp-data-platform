@@ -12,15 +12,15 @@ import (
 // source in the site. A _build.json at the release root compiles each entry it
 // names, with the local modules it imports, into one ES module beside it at
 // publish; bare imports resolve only through its imports map to https URLs at
-// an exact version; the source is read and patched through manage_asset and
+// an exact version; the source is read and patched through manage_site and
 // never served; a compile error refuses the release naming the file, line and
 // column; remote "external" reads nothing from the network and remote
 // "bundle" loads nothing from a CDN; a release without _build.json is
 // published as it always was; and the tile renderer draws a compiled site.
 //
 // Wire forms: manage_site takes command, site and note as strings and files as
-// a list of {path, content} objects whose content is utf-8 text; manage_asset
-// takes action and asset_id as strings, dry_run as a boolean and edits as a
+// a list of {path, content} objects whose content is utf-8 text; manage_site
+// takes command and path as strings, dry_run as a boolean and edits as a
 // list of {find, replace} objects; a request to a site is an HTTP GET naming
 // the hostname in Host; the tile route takes the site and environment in its
 // path. No tool parameter changed its schema.
@@ -82,8 +82,8 @@ func (s *siteClient) served2774(t *testing.T, path, want string) pageResponse {
 // devRelease is the release dev serves.
 func devRelease2774(t *testing.T, c *client, s *siteClient) int {
 	t.Helper()
-	got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("Table.tsx")})
-	return number2588(got["version"])
+	got := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "Table.tsx"})
+	return number2588(got["release"])
 }
 
 // Criterion 1: the site publishes, /app.js is served as JavaScript holding the
@@ -115,7 +115,7 @@ func TestIssue2774_ACompiledSiteServesItsOutputAndNoSource(t *testing.T) {
 			t.Errorf("%s served text written only in the source", path)
 		}
 	}
-	got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("Table.tsx")})
+	got := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "Table.tsx"})
 	if got["content"] != table2774 {
 		t.Errorf("Table.tsx does not read back as its source: %v", got["content"])
 	}
@@ -126,15 +126,15 @@ func TestIssue2774_ACompiledSiteServesItsOutputAndNoSource(t *testing.T) {
 func TestIssue2774_APatchRecompilesAndADryRunNamesTheOutput(t *testing.T) {
 	c := connect(t)
 	s := publish2774(t, c, compiled2774(buildFile2774))
-	dry := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("Table.tsx"), "dry_run": true, "edits": editOf(`"cell:"`, `"patched:"`)})
+	dry := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "Table.tsx", "dry_run": true, "edits": editOf(`"cell:"`, `"patched:"`)})
 	if dry["dry_run"] != true || number2588(dry["outputs_changed"]) != 1 {
 		t.Fatalf("the dry run: %v", dry)
 	}
 	if v := devRelease2774(t, c, s); v != 1 {
 		t.Fatalf("the dry run moved dev to release %d", v)
 	}
-	patched := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("Table.tsx"), "edits": editOf(`"cell:"`, `"patched:"`)})
-	if number2588(patched["version"]) != 2 {
+	patched := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "Table.tsx", "edits": editOf(`"cell:"`, `"patched:"`)})
+	if number2588(patched["release"]) != 2 {
 		t.Fatalf("the patch: %v", patched)
 	}
 	s.promote2592(t)
@@ -148,7 +148,7 @@ func TestIssue2774_APatchRecompilesAndADryRunNamesTheOutput(t *testing.T) {
 func TestIssue2774_ASyntaxErrorIsRefusedNamingTheFileLineAndColumn(t *testing.T) {
 	c := connect(t)
 	s := publish2774(t, c, compiled2774(buildFile2774))
-	msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("Table.tsx"), "edits": editOf("return <table>", "return <table>>{")})
+	msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "Table.tsx", "edits": editOf("return <table>", "return <table>>{")})
 	if !strings.Contains(msg, "Table.tsx:3:") {
 		t.Errorf("the refusal does not name Table.tsx, line 3 and a column: %s", msg)
 	}

@@ -13,7 +13,7 @@ import (
 // create naming a path the site holds is refused and writes nothing; a dry
 // run lists the created file beside the edited ones.
 //
-// Wire forms: manage_asset patch takes action, asset_id and change_summary as
+// Wire forms: manage_site patch takes command, site, path and note as
 // strings, dry_run as a JSON boolean and files as a JSON array of objects
 // whose path and content are strings, create a boolean and edits an array of
 // objects of find and replace strings.
@@ -41,7 +41,7 @@ func site2978(t *testing.T, c *client) *siteClient {
 func TestIssue2978_OnePatchCreatesTheIncludeAndEditsThePages(t *testing.T) {
 	c := connect(t)
 	s := site2978(t, c)
-	dry := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref(""), "files": files2978(), "dry_run": true})
+	dry := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "file_edits": files2978(), "dry_run": true})
 	listed := asJSON(dry["files"])
 	for _, p := range []string{"_includes/banner.html", "index.html", "about.html"} {
 		if !strings.Contains(listed, p) {
@@ -52,12 +52,12 @@ func TestIssue2978_OnePatchCreatesTheIncludeAndEditsThePages(t *testing.T) {
 		t.Errorf("the dry run does not mark the created file: %s", listed)
 	}
 	before := len(releases2588(t, c, s))
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref(""), "files": files2978(), "change_summary": "Banner"})
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "file_edits": files2978(), "note": "Banner"})
 	if n := len(releases2588(t, c, s)); n != before+1 {
 		t.Errorf("the patch wrote %d releases, want one", n-before)
 	}
 	for _, p := range []string{"_includes/banner.html", "index.html", "about.html"} {
-		got := asString(c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref(p)})["content"])
+		got := asString(c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": p})["content"])
 		if !strings.Contains(got, "banner") {
 			t.Errorf("%s in the new release: %s", p, got)
 		}
@@ -70,16 +70,16 @@ func TestIssue2978_ACreateOfAnExistingPathIsRefused(t *testing.T) {
 	c := connect(t)
 	s := site2978(t, c)
 	before := len(releases2588(t, c, s))
-	text := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref(""), "files": []any{
+	text := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "file_edits": []any{
 		map[string]any{"path": "about.html", "create": true, "content": "<p>replaced</p>"},
 	}})
-	if !strings.Contains(text, "already exists") {
+	if !strings.Contains(text, "already exists, so it is not created") {
 		t.Errorf("a create of an existing path: %s", text)
 	}
 	if n := len(releases2588(t, c, s)); n != before {
 		t.Errorf("a refused create wrote a release")
 	}
-	if got := asString(c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("about.html")})["content"]); strings.Contains(got, "replaced") {
+	if got := asString(c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "about.html"})["content"]); strings.Contains(got, "replaced") {
 		t.Errorf("the refused create replaced the file: %s", got)
 	}
 }

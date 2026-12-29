@@ -12,7 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/releasefiles"
-	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
@@ -246,7 +246,7 @@ func TestPatchFile_LeavesNothingBehindWhenItCannotApply(t *testing.T) {
 		"a dry run":                       {req: PatchRequest{Ref: homeRef, Edits: edit("$99", "$89"), DryRun: true}},
 		"a binary file":                   {req: PatchRequest{Ref: site.Ref{Site: "marketing", Environment: site.EnvDev, Path: "logo.png"}, Edits: edit("a", "b")}, code: textpatch.CodeNotText},
 		"a file the release lacks":        {req: PatchRequest{Ref: site.Ref{Site: "marketing", Environment: site.EnvDev, Path: "no.html"}, Edits: edit("a", "b")}, want: `no file "no.html"`},
-		"a whole tree":                    {req: PatchRequest{Ref: treeRef, Edits: edit("a", "b")}, want: "names a tree"},
+		"a whole tree":                    {req: PatchRequest{Ref: treeRef, Edits: edit("a", "b")}, want: "names a folder or the whole site"},
 		"a hidden path":                   {req: PatchRequest{Ref: site.Ref{Site: "marketing", Environment: site.EnvDev, Path: ".env"}, Edits: edit("a", "b")}, want: "dotted segment"},
 		"a parent reference":              {req: PatchRequest{Ref: site.Ref{Site: "marketing", Environment: site.EnvDev, Path: "a/../../b"}, Edits: edit("a", "b")}, want: "relative and clean"},
 		"another environment":             {req: PatchRequest{Ref: site.Ref{Site: "marketing", Environment: "stage", Path: "index.html"}, Edits: edit("a", "b")}, want: "read-only"},
@@ -341,7 +341,7 @@ func TestContentAccess(t *testing.T) {
 
 			_, readErr := svc.ReadFile(ctx, tt.actor, homeRef)
 			_, treeErr := svc.Tree(ctx, tt.actor, treeRef, 0, 0)
-			_, findErr := svc.LocateTree(ctx, tt.actor, treeRef, textpatch.LocateQuery{Find: "about"}, sitetree.Page{Offset: 0, Release: 0})
+			_, findErr := svc.LocateTree(ctx, tt.actor, treeRef, textpatch.LocateQuery{Find: "about"}, sitepatch.Page{Offset: 0, Release: 0})
 			_, diffErr := svc.Diff(ctx, tt.actor, homeRef, 0, 1)
 			_, writeErr := svc.PatchFile(ctx, tt.actor, PatchRequest{Ref: homeRef, Edits: edit("$99", "$89"), DryRun: true})
 
@@ -447,7 +447,7 @@ func TestLocateTree(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := seeded(t)
 
-	got, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "$99"}, sitetree.Page{Offset: 0, Release: 0})
+	got, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "$99"}, sitepatch.Page{Offset: 0, Release: 0})
 	require.NoError(t, err)
 	require.Len(t, got.Files, 1)
 	assert.Equal(t, "index.html", got.Files[0].Path)
@@ -455,19 +455,19 @@ func TestLocateTree(t *testing.T) {
 	assert.Equal(t, 3, got.FilesScanned, "the two pages and the redirect map")
 	assert.Equal(t, 1, got.FilesSkipped, "the image")
 
-	none, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "absent words"}, sitetree.Page{Offset: 0, Release: 0})
+	none, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "absent words"}, sitepatch.Page{Offset: 0, Release: 0})
 	require.NoError(t, err)
 	assert.NotNil(t, none.Files)
 	assert.Empty(t, none.Files)
 
-	cut, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<", Limit: 1}, sitetree.Page{Offset: 0, Release: 0})
+	cut, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<", Limit: 1}, sitepatch.Page{Offset: 0, Release: 0})
 	require.NoError(t, err)
 	assert.True(t, cut.Truncated, "a limit that cuts the list says so")
 
-	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "x", Section: "Intro"}, sitetree.Page{Offset: 0, Release: 0})
+	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "x", Section: "Intro"}, sitepatch.Page{Offset: 0, Release: 0})
 	require.ErrorContains(t, err, "need one file")
 
-	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{}, sitetree.Page{Offset: 0, Release: 0})
+	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{}, sitepatch.Page{Offset: 0, Release: 0})
 	require.Error(t, err, "neither find nor pattern")
 }
 
@@ -476,7 +476,7 @@ func TestLocateTree_AFilePastTheSearchBoundIsCountedNotRead(t *testing.T) {
 	svc, store, _ := seeded(t)
 	store.releases[siteID][0].Files = append(store.releases[siteID][0].Files,
 		site.File{Path: "zhuge.html", SHA256: "not-stored", ContentType: "text/html", Size: maxSearchBytes + 1})
-	got, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "$99"}, sitetree.Page{Offset: 0, Release: 0})
+	got, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "$99"}, sitepatch.Page{Offset: 0, Release: 0})
 	require.NoError(t, err)
 	assert.Equal(t, 2, got.FilesSkipped, "the image and the oversized page")
 	assert.Equal(t, 1, got.Count)
@@ -551,7 +551,7 @@ func TestReadFailuresAreReported(t *testing.T) {
 		}
 		_, err := svc.ReadFile(ctx, owner, homeRef)
 		require.ErrorContains(t, err, "reading index.html")
-		got, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "$99"}, sitetree.Page{Offset: 0, Release: 0})
+		got, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Find: "$99"}, sitepatch.Page{Offset: 0, Release: 0})
 		require.NoError(t, err, "one unreadable file must not lose the search")
 		assert.Equal(t, 3, got.FilesSkipped, "the two pages and the image were not searched")
 		assert.Equal(t, 1, got.FilesScanned, "the redirect map needs no object")
@@ -611,7 +611,7 @@ func TestPatchFile_HeadersFilePatchesTheRules(t *testing.T) {
 func TestLocateTree_PagesWithAnOffset(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := seeded(t)
-	all, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<"}, sitetree.Page{Offset: 0, Release: 0})
+	all, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<"}, sitepatch.Page{Offset: 0, Release: 0})
 	require.NoError(t, err)
 	total := 0
 	for _, f := range all.Files {
@@ -621,7 +621,7 @@ func TestLocateTree_PagesWithAnOffset(t *testing.T) {
 
 	seen, offset := 0, 0
 	for range total {
-		page, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<", Limit: 2}, sitetree.Page{Offset: offset, Release: all.Release})
+		page, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<", Limit: 2}, sitepatch.Page{Offset: offset, Release: all.Release})
 		require.NoError(t, err)
 		for _, f := range page.Files {
 			seen += len(f.Matches)
@@ -636,9 +636,9 @@ func TestLocateTree_PagesWithAnOffset(t *testing.T) {
 	}
 	assert.Equal(t, total, seen, "the pages hold every match once")
 
-	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<"}, sitetree.Page{Offset: -1, Release: 0})
+	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<"}, sitepatch.Page{Offset: -1, Release: 0})
 	require.ErrorContains(t, err, "offset")
-	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<"}, sitetree.Page{Offset: 0, Release: 999})
+	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<"}, sitepatch.Page{Offset: 0, Release: 999})
 	require.Error(t, err, "a release the environment never had is not read in its place")
 }
 
@@ -647,13 +647,13 @@ func TestLocateTree_PagesWithAnOffset(t *testing.T) {
 func TestLocateTree_PagesThroughOneFile(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := seeded(t)
-	all, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "[a-z]", Limit: 5000}, sitetree.Page{})
+	all, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "[a-z]", Limit: 5000}, sitepatch.Page{})
 	require.NoError(t, err)
 	require.False(t, all.Truncated)
 	require.Greater(t, all.Files[0].Count, 5, "the first file alone fills several pages")
 	seen, offset := 0, 0
 	for range all.Count {
-		page, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "[a-z]", Limit: 2}, sitetree.Page{Offset: offset, Release: all.Release})
+		page, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "[a-z]", Limit: 2}, sitepatch.Page{Offset: offset, Release: all.Release})
 		require.NoError(t, err)
 		for _, f := range page.Files {
 			seen += len(f.Matches)

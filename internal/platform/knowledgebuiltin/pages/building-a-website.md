@@ -52,7 +52,7 @@ manage_site command=publish site=gala note="First version" files=[
 ```
 
 Give the person dev's address and stop: they promote it. To change a page, patch it
-(`manage_asset action=patch asset_id=mcp:site:gala/dev/index.html`).
+(`manage_site command=patch site=gala path=index.html`).
 
 **Grow** when the same header is in every file: move it into a layout.
 

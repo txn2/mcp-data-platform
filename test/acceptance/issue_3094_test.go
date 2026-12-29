@@ -131,7 +131,7 @@ func TestIssue3094_ContentPagesAreListedFromContentNotRemoved(t *testing.T) {
 	if n := fmt.Sprint(release["number"]); n != "2" {
 		t.Errorf("the publish after the dry run made release %s, want 2: the dry run stored a release", n)
 	}
-	served, _ := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": "mcp:site:" + s.name + "/dev/" + address3094(7), "rendered": true})["content"].(string)
+	served, _ := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": address3094(7), "rendered": true})["content"].(string)
 	if !strings.Contains(served, fmt.Sprintf("%s 07", title3094)) {
 		t.Errorf("dev does not serve the post from its record after the publish: %s", served)
 	}

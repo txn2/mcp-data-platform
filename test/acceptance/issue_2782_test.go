@@ -14,8 +14,8 @@ import (
 // in that session do not; and a site without one behaves as before.
 //
 // Wire forms: manage_site takes command, site and note as strings and files as
-// a list of {path, content} objects whose content is utf-8 text; manage_asset
-// takes action and asset_id as strings. A request to a site is an HTTP GET
+// a list of {path, content} objects whose content is utf-8 text; manage_site
+// takes command and path as strings. A request to a site is an HTTP GET
 // naming the hostname in Host. No tool parameter changed its schema.
 
 const guide2782 = "# How this site is built\nguide-body-2782: entries are app.tsx; settings live in src/settings.ts.\n"
@@ -64,18 +64,18 @@ func TestIssue2782_TheGuideIsHandedToTheAgent(t *testing.T) {
 	}
 
 	fresh := connect(t)
-	first := fresh.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("app.tsx")})
+	first := fresh.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "app.tsx"})
 	if g := guideOf2782(first); g != guide2782 {
 		t.Errorf("the first read in a session does not carry the guide: %v", first["site_guide"])
 	}
-	second := fresh.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("Table.tsx")})
+	second := fresh.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "Table.tsx"})
 	if _, again := second["site_guide"]; again {
 		t.Errorf("a later read in the same session repeats the guide")
 	}
 
 	bare := publish2774(t, owner, compiled2774(buildFile2774))
 	other := connect(t)
-	if got := other.call("manage_asset", map[string]any{"action": "get_content", "asset_id": bare.ref("app.tsx")}); got["site_guide"] != nil {
+	if got := other.call("manage_site", map[string]any{"command": "get_content", "site": bare.name, "path": "app.tsx"}); got["site_guide"] != nil {
 		t.Errorf("a site without a guide carries one: %v", got["site_guide"])
 	}
 	if got := owner.call("manage_site", map[string]any{"command": "get", "site": bare.name}); got["site_guide"] != nil {

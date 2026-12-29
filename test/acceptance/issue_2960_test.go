@@ -13,7 +13,7 @@ import (
 //
 // Wire forms: manage_site publish takes files as a JSON array of objects whose
 // path and content are strings, dry_run as a boolean and base as a number;
-// manage_asset patch takes edits as a JSON array of objects.
+// manage_site patch takes edits as a JSON array of objects.
 
 const (
 	layout2960 = "<main>{{ content }}</main>"
@@ -58,7 +58,7 @@ func TestIssue2960_APublishWarnsOfWhatResolvesToNothing(t *testing.T) {
 	}
 
 	// A patch that leaves them warns again, and one that fixes them does not.
-	patched := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": (&siteClient{name: s.name}).ref("index.html"), "edits": editOf("<p>", "<p>Hi")})
+	patched := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("<p>", "<p>Hi")})
 	if len(listOf(patched, "warnings")) != 2 {
 		t.Errorf("a patch: %v", patched)
 	}

@@ -96,7 +96,7 @@ func (d Deps) take(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req := sitecapture.Request{
-		Site: s.Site.ID, Environment: r.PathValue("name"), Path: in.Path, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage, Look: in.Look, AllowWrites: in.AllowWrites,
+		Site: s.Site.ID, Environment: r.PathValue("name"), Path: in.Path, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage, Look: in.Look,
 	}
 	if err := req.Check(); err != nil {
 		d.Refuse(w, r, err)

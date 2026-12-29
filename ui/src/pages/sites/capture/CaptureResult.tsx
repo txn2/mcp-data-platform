@@ -16,7 +16,7 @@ import { PageLink } from "../parts";
 import { quoted, wordsOf, type Navigate } from "../words";
 import { formOf, sizeWord, type CaptureForm } from "./captureForm";
 import { EarlierPictures } from "./EarlierPictures";
-import { AccessibilityFound, Files, Saved, Warnings } from "./Findings";
+import { AccessibilityFound, Files, Warnings } from "./Findings";
 import { PagePicture, type Picking } from "./PagePicture";
 
 const FOLDER = "captures";
@@ -131,7 +131,6 @@ function Problems({ site, capture: c, view, clean, marked, onShow, onAgain }: { 
       <Warnings capture={c} view={view} signIn={account?.needed === true && !account.signed_in} />
       <Files capture={c} view={view} />
       {view.accessibility && <AccessibilityFound key={view.size} found={view.accessibility} shown={marked} onShow={onShow} onAgain={onAgain} />}
-      <Saved capture={c} />
       {clean && !view.accessibility && <p className="flex items-center gap-1.5 text-ok"><CircleCheck aria-hidden className="size-3.5" />All files of the page loaded</p>}
     </>
   );

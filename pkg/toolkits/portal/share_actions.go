@@ -58,22 +58,12 @@ type shareView struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
-// handleShare grants access to an asset or a collection, to a person, to
-// several people, to a persona, or as a link (#1280, #3187).
+// handleShare grants access to an asset, to a person, to a persona, or as a
+// link (#1280).
 func (t *Toolkit) handleShare(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	if refusal := refuseRecipients(input); refusal != "" {
-		return toolkit.ErrorResult(refusal), nil, nil
-	}
 	item, denial := t.loadSharedItem(ctx, input)
 	if denial != nil {
 		return denial, nil, nil
-	}
-	if input.Recipients != nil {
-		out := t.shareWithEach(ctx, item, input)
-		if len(out.Shared) == 0 {
-			return toolkit.ErrorResult(fmt.Sprintf("the %s was shared with nobody: %s", item.kind(), out.reason())), nil, nil
-		}
-		return toolkit.JSONResultTyped(out)
 	}
 	out, refused := t.shareItem(ctx, item, input)
 	if refused != nil {
@@ -84,7 +74,7 @@ func (t *Toolkit) handleShare(ctx context.Context, input manageAssetInput) (*mcp
 
 // shareItem makes one share of an item: its owner, or an editor the owner lets
 // share an asset (#2940), whom the portal's share route answers, as it answers
-// for every collection.
+// for a persona.
 //
 // The share itself is built by portaldomain.BuildShare, the same constructor
 // the REST share routes use, so what a permission, an access mode and an
@@ -157,7 +147,7 @@ func (t *Toolkit) shareAnswer(item sharedItem, share portal.Share, granted asset
 	return out
 }
 
-// handleListShares reports the shares that open an asset or a collection now:
+// handleListShares reports the shares that open an asset now:
 // all of them to its owner, and to an editor who may share an asset the people
 // and groups, as the portal answers them.
 func (t *Toolkit) handleListShares(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
@@ -214,7 +204,7 @@ func (t *Toolkit) handleRevokeShare(ctx context.Context, input manageAssetInput)
 	if input.ShareID == "" {
 		return t.revokeFrom(ctx, input)
 	}
-	if input.Recipient != "" || input.Persona != "" || input.Recipients != nil {
+	if input.Recipient != "" || input.Persona != "" {
 		return toolkit.ErrorResult("name the share with share_id, or whose access ends with recipient or persona, not both"), nil, nil
 	}
 
@@ -255,7 +245,7 @@ type revokedShareOutput struct {
 
 func shareNotFound() *mcp.CallToolResult {
 	return middleware.NotFoundResult("share not found",
-		"Call manage_asset action=list_shares with the asset_id or collection_id to see its shares.")
+		"Call manage_asset action=list_shares with the asset_id to see its shares.")
 }
 
 // shareIdentityRequired is the refusal an unauthenticated caller gets. Sharing

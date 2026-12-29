@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/editdist"
+	"github.com/txn2/mcp-data-platform/internal/retiredcall"
 )
 
 // argumentReport is what a call's arguments got wrong against a tool's
@@ -56,7 +57,7 @@ func describeArguments(tool string, schema map[string]any, rawArgs json.RawMessa
 			}
 			continue
 		}
-		if m := mismatch(name, prop, args[name]); m != "" {
+		if m := mismatchOrRetired(tool, name, prop, args[name]); m != "" {
 			r.mismatches = append(r.mismatches, m)
 		}
 	}
@@ -113,6 +114,16 @@ func acceptedParameters(props map[string]any, required map[string]bool) []string
 		out = append(out, desc+")")
 	}
 	return out
+}
+
+// mismatchOrRetired is mismatch, saying first what replaced a command the tool had.
+func mismatchOrRetired(tool, name string, prop map[string]any, value any) string {
+	m := mismatch(name, prop, value)
+	command, _ := value.(string)
+	if instead := retiredcall.Value(tool, name, command); m != "" && instead != "" {
+		return fmt.Sprintf("%s no longer takes %s %q: %s.", tool, name, command, instead)
+	}
+	return m
 }
 
 // mismatch describes a value the property's declared type or enum does not

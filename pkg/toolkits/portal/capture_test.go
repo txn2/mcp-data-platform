@@ -149,7 +149,7 @@ func TestCapture_Refusals(t *testing.T) {
 
 	stub.status = http.StatusOK
 	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Size: "watch"})
-	assert.Contains(t, resultText(t, res), "size is phone, tablet or desktop")
+	assert.Contains(t, resultText(t, res), "size is phone, tablet, desktop or a width and height")
 
 	stub.answer = strings.Repeat("x", maxCaptureDocument+1)
 	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID})
@@ -193,7 +193,7 @@ func TestCapture_FilesThePictureAsAResource(t *testing.T) {
 	// A name defaults to the asset's, with the format's extension.
 	look := lookFormat("webp")
 	look.OutputWidth = 600
-	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Look: look, Resource: &toolkit.ResourceDestination{Path: "cards"}})
+	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Options: look, Resource: &toolkit.ResourceDestination{Path: "cards"}})
 	require.False(t, res.IsError, resultText(t, res))
 	assert.Equal(t, "Launch page.webp", l.dest.Filename)
 	assert.Equal(t, "webp", d.pages[len(d.pages)-1].Format)

@@ -450,3 +450,12 @@ func TestScriptCodeReadsBackAsSaved(t *testing.T) {
 		assert.Contains(t, got, `mcp:resource:r1\"  # acme:resource:r2`, name)
 	}
 }
+
+func TestKindOf(t *testing.T) {
+	for in, want := range map[string]string{
+		"mcp:site:docs/dev": Site, "mcp:resource:r1": Resource, "mcp:asset:": Asset, "mcp://global/a.csv": URIPrefix,
+		"": "", "a1": "", "mcp:other:x": "",
+	} {
+		assert.Equal(t, want, KindOf(in), in)
+	}
+}

@@ -36,7 +36,6 @@ export interface CaptureAsk {
   keep_scroll?: boolean;
   loaded?: boolean;
   accessibility?: boolean;
-  allow_writes?: boolean;
 }
 
 export type Impact = "critical" | "serious" | "moderate" | "minor";
@@ -92,7 +91,6 @@ export interface CaptureFound extends CaptureView {
   not_found: boolean;
   failed: { url: string; status?: number; reason?: string }[];
   notes: string[];
-  writes: { method: string; endpoint: string; status: number }[];
   settled: boolean;
   drawn_at: string;
   pictures?: CaptureView[];

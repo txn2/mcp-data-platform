@@ -45,7 +45,7 @@ function draw(s: MockSite, env: string, a: CaptureAsk, at = new Date().toISOStri
   const missing = !pages.includes(a.path.split(/[?#]/)[0]!);
   const screens = screensOf(a);
   const found: CaptureFound = {
-    ...foundOn(a, screens[0]![1]), status: missing ? 404 : 200, not_found: missing, settled: true, notes: [], drawn_at: `https://${s.name}${a.path}`, writes: a.allow_writes ? [{ method: "POST", endpoint: "/endpoints/contact-us", status: 200 }] : [],
+    ...foundOn(a, screens[0]![1]), status: missing ? 404 : 200, not_found: missing, settled: true, notes: [], drawn_at: `https://${s.name}${a.path}`,
     failed: a.path === "/stores/" ? [{ url: "/img/map-tiles.png", status: 404 }] : [], loaded: a.loaded ? { files: [a.path, "/css/site.css", "/img/hero.png"].map((url) => ({ url, status: 200 })), total: 3 } : undefined, pictures: a.sizes ? screens.map(([size, w]) => ({ size, ...foundOn(a, w) })) : undefined,
   };
   return {

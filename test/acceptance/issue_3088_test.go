@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// Acceptance for #3088: manage_asset's content actions work on a text file in
-// the resource library, named by its mcp:resource:<id> reference or its
+// Acceptance for #3088: manage_resource's content actions (manage_asset's until
+// #3692) work on a text file in the library, named by its mcp:resource:<id> reference or its
 // mcp:// address. A patch writes the file's next version through the write
 // replace_content makes, so the version history shows it and can restore the
 // one before, and a table registered over the file reads the new rows. A stale
@@ -25,7 +25,7 @@ import (
 // so; and a refusal names the anchor it could not find and never repeats the
 // file's content beyond the window the caller asked for.
 //
-// Wire forms: manage_asset takes action, asset_id (a reference string and an
+// Wire forms: manage_resource takes action, reference (a reference string and an
 // mcp:// address string, both sent), find and change_summary as strings;
 // edits as a JSON array of {find, replace} objects; base_version, line_start,
 // line_end and context_lines as JSON numbers; dry_run as a JSON boolean sent
@@ -122,8 +122,8 @@ func TestIssue3088_APatchWritesTheNextVersion(t *testing.T) {
 	if len(f.body) < 30_000 {
 		t.Fatalf("the fixture is %d bytes, not about 30 KB", len(f.body))
 	}
-	res, text, err := c.callRaw("manage_asset", map[string]any{
-		"action": "patch", "asset_id": f.ref, "base_version": 1, "change_summary": "Raise the threshold.",
+	res, text, err := c.callRaw("manage_resource", map[string]any{
+		"action": "patch", "reference": f.ref, "base_version": 1, "change_summary": "Raise the threshold.",
 		"edits": editOf(`"threshold": 10,`, `"threshold": 20,`),
 	})
 	if err != nil || res.IsError {
@@ -159,11 +159,11 @@ func TestIssue3088_APatchWritesTheNextVersion(t *testing.T) {
 func TestIssue3088_AStaleBaseIsRefused(t *testing.T) {
 	c := connect(t)
 	f := create3088(t, c, "", "stale-"+unique1579()+".json", "application/json", json3088())
-	msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": f.uri, "base_version": 7, "edits": editOf(`"threshold": 10,`, `"threshold": 30,`)})
+	msg := refused2588(t, c, map[string]any{"action": "patch", "reference": f.uri, "base_version": 7, "edits": editOf(`"threshold": 10,`, `"threshold": 30,`)})
 	if !strings.Contains(msg, "PATCH_STALE_BASE") {
 		t.Errorf("a stale base_version was refused with %q", msg)
 	}
-	dry := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": f.ref, "dry_run": true, "edits": editOf(`"threshold": 10,`, `"threshold": 30,`)})
+	dry := c.call("manage_resource", map[string]any{"action": "patch", "reference": f.ref, "dry_run": true, "edits": editOf(`"threshold": 10,`, `"threshold": 30,`)})
 	if dry["dry_run"] != true {
 		t.Errorf("the dry run answered %v", dry)
 	}
@@ -180,12 +180,12 @@ func TestIssue3088_AStaleBaseIsRefused(t *testing.T) {
 func TestIssue3088_LocateAndReadALineRange(t *testing.T) {
 	c := connect(t)
 	f := create3088(t, c, "", "lines-"+unique1579()+".json", "application/json", json3088())
-	found := c.call("manage_asset", map[string]any{"action": "locate", "asset_id": f.uri, "find": `"region": "north-007"`, "context_lines": 0})
+	found := c.call("manage_resource", map[string]any{"action": "locate", "reference": f.uri, "find": `"region": "north-007"`, "context_lines": 0})
 	matches := listOf(found, "matches")
 	if len(matches) == 0 || asInt(matches[0]["line"]) != 11 {
 		t.Fatalf("locate answered %.600s; want the first match on line 11", asJSON(found))
 	}
-	got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": f.ref, "line_start": 2, "line_end": 3})
+	got := c.call("manage_resource", map[string]any{"action": "get_content", "reference": f.ref, "line_start": 2, "line_end": 3})
 	want := strings.Join(strings.Split(f.body, "\n")[1:3], "\n")
 	if content := strings.TrimSuffix(asString(got["content"]), "\n"); content != want {
 		t.Errorf("get_content lines 2-3 answered %q, want %q", content, want)
@@ -202,13 +202,13 @@ func TestIssue3088_AReaderCannotPatch(t *testing.T) {
 	admin := connect(t)
 	f := create3088(t, admin, "global", "shared-"+unique1579()+".json", "application/json", json3088())
 	reader := connectAs(t, devOwnerAPIKey)
-	if found := reader.call("manage_asset", map[string]any{"action": "locate", "asset_id": f.ref, "find": "threshold"}); len(listOf(found, "matches")) == 0 {
+	if found := reader.call("manage_resource", map[string]any{"action": "locate", "reference": f.ref, "find": "threshold"}); len(listOf(found, "matches")) == 0 {
 		t.Errorf("a reader's locate found nothing: %v", found)
 	}
-	if got := reader.call("manage_asset", map[string]any{"action": "get_content", "asset_id": f.uri, "line_start": 1, "line_end": 2}); !strings.Contains(asString(got["content"]), "threshold") {
+	if got := reader.call("manage_resource", map[string]any{"action": "get_content", "reference": f.uri, "line_start": 1, "line_end": 2}); !strings.Contains(asString(got["content"]), "threshold") {
 		t.Errorf("a reader's get_content answered %v", got)
 	}
-	msg := refused2588(t, reader, map[string]any{"action": "patch", "asset_id": f.ref, "edits": editOf(`"threshold": 10,`, `"threshold": 99,`)})
+	msg := refused2588(t, reader, map[string]any{"action": "patch", "reference": f.ref, "edits": editOf(`"threshold": 10,`, `"threshold": 99,`)})
 	if !strings.Contains(msg, "cannot be patched") || strings.Contains(msg, far3088) {
 		t.Errorf("a reader's patch was refused with %q", msg)
 	}
@@ -222,7 +222,7 @@ func TestIssue3088_AReaderCannotPatch(t *testing.T) {
 func TestIssue3088_ARefusalNamesTheAnchorOnly(t *testing.T) {
 	c := connect(t)
 	f := create3088(t, c, "", "anchor-"+unique1579()+".json", "application/json", json3088())
-	msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": f.ref, "edits": editOf("no-such-anchor-3088", "x")})
+	msg := refused2588(t, c, map[string]any{"action": "patch", "reference": f.ref, "edits": editOf("no-such-anchor-3088", "x")})
 	if !strings.Contains(msg, "no-such-anchor-3088") || strings.Contains(msg, far3088) || strings.Contains(msg, "north-049") {
 		t.Errorf("the refusal of a missing anchor: %q", msg)
 	}
@@ -236,7 +236,7 @@ func TestIssue3088_APatchedCSVIsQueried(t *testing.T) {
 	f := create3088(t, c, "", "units-"+stamp+".csv", "text/csv", "region,units\nnorth,10\nsouth,20\n")
 	registered := register1577(t, c, f.ref, "acc3088_"+stamp, nil)
 	table := asString(registered["query_table"])
-	out := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": f.ref, "edits": editOf("south,20\n", "south,20\neast,30\n")})
+	out := c.call("manage_resource", map[string]any{"action": "patch", "reference": f.ref, "edits": editOf("south,20\n", "south,20\neast,30\n")})
 	if asInt(out["version"]) < 2 {
 		t.Fatalf("the patch answered %v", out)
 	}
@@ -260,7 +260,7 @@ func TestIssue3088_APatchInAServedFolderSaysSo(t *testing.T) {
 	admin.call("manage_site", map[string]any{"command": "update", "site": s.name, "media": []map[string]any{
 		{"prefix": "/files/", "scope": "global", "folder": folder},
 	}})
-	out := admin.call("manage_asset", map[string]any{"action": "patch", "asset_id": f.ref, "edits": editOf(`"threshold": 10,`, `"threshold": 11,`)})
+	out := admin.call("manage_resource", map[string]any{"action": "patch", "reference": f.ref, "edits": editOf(`"threshold": 10,`, `"threshold": 11,`)})
 	if !strings.Contains(asString(out["message"]), "A site serves this folder") {
 		t.Errorf("a patch in a served folder does not say so: %v", out["message"])
 	}

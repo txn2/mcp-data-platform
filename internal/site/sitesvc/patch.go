@@ -135,7 +135,7 @@ func (s *Service) refuseRendered(ctx context.Context, tree *sourceTree, ref site
 	}
 	switch {
 	case from != "":
-		return refused("%q is what release %d renders, so it is not edited: edit its source, mcp:site:%s/%s/%s, without rendered", name, tree.rel.Number, ref.Site, ref.Environment, from)
+		return refused("%q is what release %d renders, so it is not edited: edit its source, %s, without rendered", name, tree.rel.Number, from)
 	case ref.Rendered:
 		return refused("%q is what release %d renders, so it is not edited: edit the source it is rendered from, without rendered", name, tree.rel.Number)
 	}

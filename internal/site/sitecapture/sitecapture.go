@@ -5,20 +5,20 @@
 // network, and as the person asking: what it shows them is what the
 // environment's own address shows them. Its application endpoints run with
 // every write refused (scriptsession.WithNoWrites), since the page's scripts
-// call them without the person having pressed anything, unless the person
-// allows them on dev (Request.AllowWrites). Someone the
+// call them without the person having pressed anything. Someone the
 // environment does not open for is told the site does not exist.
 package sitecapture
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,7 +42,11 @@ const (
 )
 
 // SizeRefusal is the answer to a size there is none of.
-const SizeRefusal = "size is phone, tablet or desktop"
+var SizeRefusal = fmt.Sprintf("size is phone, tablet, desktop or a width and height in CSS pixels, such as 1100x800: %d to %d wide and %d to %d tall",
+	MinWidth, MaxWidth, MinHeight, MaxHeight)
+
+// SizePattern is every form a size takes, as a JSON schema's pattern.
+const SizePattern = "^(phone|tablet|desktop|[0-9]{3,4}x[0-9]{3,4})$"
 
 const (
 	desktopWidth, desktopHeight = 1280, 800
@@ -55,6 +59,8 @@ const (
 	// MaxPictures is how many pictures one capture returns, whatever it
 	// draws: a full page's parts, at every size asked for.
 	MaxPictures = 20
+	// MaxSizes is how many sizes one capture draws.
+	MaxSizes = 3
 	// maxPath bounds the path asked for.
 	maxPath = 2048
 	// DrawTimeout is how long a page is given to settle at each size. A page
@@ -74,7 +80,8 @@ type Request struct {
 	Environment string
 	// Path is the page's path, query and fragment, "/" when empty.
 	Path string
-	// Size is SizePhone, SizeTablet or SizeDesktop, desktop when empty.
+	// Size is SizePhone, SizeTablet, SizeDesktop or a width and height such as
+	// "1100x800" (#3693), desktop when empty.
 	Size string
 	// Sizes, in place of Size, draws the page once at each (#3006).
 	Sizes []string
@@ -83,20 +90,11 @@ type Request struct {
 	FullPage bool
 	// Look is how the page is drawn beyond its screen (#3029).
 	Look Look
-	// AllowWrites runs the page's writes to its environment's own
-	// application endpoints as the caller (#3113), and those to an endpoint at
-	// the platform's address as a visitor's (#3186). Only on the site's
-	// default environment, dev.
-	AllowWrites bool
 	// Places lists what is on the page and where (#3385).
 	Places bool
 	// Stage, when set, is told what the capture does as it gets there: one of
 	// headless's stages, each once however many sizes are drawn.
 	Stage func(stage string)
-
-	// counted is a page CaptureMany has already counted against the person's
-	// minute (#3245).
-	counted bool
 }
 
 // Result is a captured page.
@@ -134,10 +132,6 @@ type Result struct {
 	// for an environment with no address, drawn at a host of the renderer's
 	// own.
 	DrawnAt string `json:"drawn_at" example:"https://city-news--dev.pages.example.com/blog/launch/"`
-	// Writes is each write the page made with allow_writes (#3113): the
-	// endpoint and the status it answered, at every size drawn; [] without
-	// allow_writes, when every write is refused.
-	Writes []tilepage.Write `json:"writes"`
 	// ScrollX and ScrollY are where the page's steps left it scrolled, in
 	// CSS pixels (#3075): where it is drawn with keep_scroll, and where it
 	// was before being put back without.
@@ -258,7 +252,7 @@ func ScreenOf(size string, width, height int) (v tilepage.View, name string, err
 	case width != 0:
 		v, name = tilepage.View{Width: width, Height: desktopHeight, Phone: width <= tabletWidth}, fmt.Sprintf("%dpx", width)
 	case !ok:
-		return v, "", refused(SizeRefusal)
+		return v, "", refused("%s", SizeRefusal)
 	}
 	if height != 0 {
 		v.Height = height
@@ -278,8 +272,26 @@ func Screen(size string) (v tilepage.View, name string, ok bool) {
 	case SizeTablet:
 		return tilepage.View{Width: tabletWidth, Height: tabletHeight, Phone: true}, SizeTablet, true
 	}
-	return v, "", false
+	return measured(size)
 }
+
+// measured is the viewport of a size written as its width and height,
+// "1100x800" (#3693); false for one written otherwise or out of bounds.
+func measured(size string) (v tilepage.View, name string, ok bool) {
+	if !sizeForm.MatchString(size) {
+		return v, "", false
+	}
+	w, h, _ := strings.Cut(size, "x")
+	width, werr := strconv.Atoi(w)
+	height, herr := strconv.Atoi(h)
+	if werr != nil || herr != nil || width < MinWidth || width > MaxWidth || height < MinHeight || height > MaxHeight {
+		return v, "", false
+	}
+	return tilepage.View{Width: width, Height: height, Phone: width <= tabletWidth}, size, true
+}
+
+// sizeForm is a size as measured reads it.
+var sizeForm = regexp.MustCompile(`^[1-9]\d{2,3}x[1-9]\d{2,3}$`)
 
 // Who is who a capture is counted against: the caller's subject, else their
 // address.
@@ -334,7 +346,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
-	if err := req.check(); err != nil {
+	if err := req.Look.Check(); err != nil {
 		return nil, err
 	}
 	views, err := viewsOf(req)
@@ -346,7 +358,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
-	ctx, writes, err := s.signedInWriting(ctx, &as, route, req.AllowWrites)
+	ctx, err = s.signedIn(ctx, &as, route)
 	if err != nil {
 		return nil, err
 	}
@@ -354,17 +366,17 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if with == nil || pages == nil {
 		return nil, refused(noRenderer)
 	}
-	done, err := s.gated(ctx, actor, req)
+	done, err := Gated(ctx, s.gate, Who(ctx, actor.Email))
 	if err != nil {
 		return nil, err
 	}
 	defer done()
 	ctx = scriptsession.WithNoWrites(ctx)
-	out := &Result{Site: as.site.Name, Environment: as.env, Release: route.Release.Number, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}, Settled: true, Writes: []tilepage.Write{}}
+	out := &Result{Site: as.site.Name, Environment: as.env, Release: route.Release.Number, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}, Settled: true}
 	d := drawing{with: with, pages: pages, viewer: as.viewer, route: route, look: req.Look, places: req.Places}
 	for i, v := range views {
 		d.stage = stageOf(req.Stage, i == 0, i == len(views)-1)
-		v.Origin, v.Writes = origin, writes
+		v.Origin = origin
 		shot, host, err := d.at(ctx, v)
 		if err != nil {
 			return nil, err
@@ -372,7 +384,9 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 		out.read(shot, v, len(views) > 1)
 		out.DrawnAt = drawnAt(host, v.Address)
 	}
-	out.finish(writes)
+	if out.DrawnAt == "" {
+		out.Notes = append(out.Notes, NoAddressNote)
+	}
 	if len(req.Sizes) == 0 && len(out.Pictures) == 1 {
 		out.Pictures = nil
 	}
@@ -397,36 +411,11 @@ func stageOf(tell func(string), first, last bool) func(string) {
 // Check refuses a request that no page can be drawn for, before a job is
 // started for it (#3385).
 func (r Request) Check() error {
-	if err := r.check(); err != nil {
+	if err := r.Look.Check(); err != nil {
 		return err
 	}
 	_, err := viewsOf(r)
 	return err
-}
-
-// check refuses what no capture of the request can draw: its look, and
-// allow_writes off the site's default environment, dev (#3113), before
-// anything is read.
-func (r Request) check() error {
-	if env := cmp.Or(r.Environment, site.EnvDev); r.AllowWrites && env != site.EnvDev {
-		return refused("allow_writes is accepted only on the site's default environment, %s; %s is not it, so its pages write nothing.", site.EnvDev, env)
-	}
-	return r.Look.Check()
-}
-
-// signedInWriting is signedIn, and with allow_writes what runs the page's
-// writes (#3113), nil without it: only for someone signed in to the platform
-// whom the environment opens for, as whom each write runs, under the
-// capture's context before its refusal of writes.
-func (s *Service) signedInWriting(ctx context.Context, as *seen, route *site.Route, allow bool) (context.Context, *tilepage.Writes, error) {
-	ctx, err := s.signedIn(ctx, as, route)
-	switch {
-	case err != nil || !allow:
-		return ctx, nil, err
-	case as.viewer == nil:
-		return ctx, nil, refused("allow_writes runs the page's writes as you, signed in to the platform, and %s is drawn as nobody signed in there.", as.env)
-	}
-	return ctx, &tilepage.Writes{Ctx: ctx}, nil
 }
 
 // drawnAt is the address a page was drawn at, "" when it was drawn at a host
@@ -441,21 +430,6 @@ func drawnAt(host, address string) string {
 // NoAddressNote is what a capture says of an environment with no address
 // (#3126).
 const NoAddressNote = "This environment has no address, so the page was drawn at a host of the renderer's own: drawn_at is empty, and the page's location is not a visitor's."
-
-// finish adds what the whole capture says: that the environment has no
-// address, and the writes the page made.
-func (r *Result) finish(writes *tilepage.Writes) {
-	if r.DrawnAt == "" {
-		r.Notes = append(r.Notes, NoAddressNote)
-	}
-	if writes == nil {
-		return
-	}
-	r.Writes = writes.Made()
-	if len(r.Writes) == 0 {
-		r.Notes = append(r.Notes, "The page made no write.")
-	}
-}
 
 // drawing is one capture's page: what draws it, and for whom.
 type drawing struct {
@@ -610,11 +584,14 @@ func screensOf(req Request) ([]sized, error) {
 	for _, name := range req.Sizes {
 		v, size, err := ScreenOf(name, 0, req.Look.Height)
 		if err != nil || name == "" {
-			return nil, refused("sizes lists one or more of phone, tablet and desktop")
+			return nil, refused("each entry of sizes is one size: %s", SizeRefusal)
 		}
 		if !slices.ContainsFunc(out, func(s sized) bool { return s.size == size }) {
 			out = append(out, sized{View: v, size: size})
 		}
+	}
+	if len(out) > MaxSizes {
+		return nil, refused("sizes lists at most %d sizes; this call lists %d", MaxSizes, len(out))
 	}
 	return out, nil
 }

@@ -99,7 +99,7 @@ func folders3256(st map[string]any) string {
 
 func file3256(t *testing.T, s *site2604, path string) string {
 	t.Helper()
-	got := connectAs(t, s.key).call("manage_asset", map[string]any{"action": "get_content", "asset_id": "mcp:site:" + s.name + "/dev/" + path})
+	got := connectAs(t, s.key).call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": path})
 	return fmt.Sprint(got["content"])
 }
 
@@ -183,7 +183,7 @@ func TestIssue3256_FromPicksTheEnvironment(t *testing.T) {
 	if got := file3256(t, s, "ref.html"); !strings.Contains(got, "by reference") {
 		t.Errorf("a file by reference: %s", got)
 	}
-	if res, text, err := connectAs(t, keyOwner2604).callRaw("manage_asset", map[string]any{"action": "get_content", "asset_id": "mcp:site:" + s.name + "/dev/css/site.css"}); err != nil || !res.IsError {
+	if res, text, err := connectAs(t, keyOwner2604).callRaw("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "css/site.css"}); err != nil || !res.IsError {
 		t.Errorf("a file left out is there: %v %s", err, text)
 	}
 	for _, from := range []string{"stage", "empty"} {

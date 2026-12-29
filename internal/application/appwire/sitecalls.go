@@ -10,15 +10,15 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appdiagram"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
-	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
 // sitePages is the site service, as a diagram reads a site's pages.
 type sitePages interface {
 	EnvironmentOwner(ctx context.Context, name, environment string) (string, error)
-	LocateTree(ctx context.Context, actor sitesvc.Actor, ref site.Ref, q textpatch.LocateQuery, page sitetree.Page) (*sitetree.TreeMatches, error)
+	LocateTree(ctx context.Context, actor sitesvc.Actor, ref site.Ref, q textpatch.LocateQuery, page sitepatch.Page) (*sitepatch.TreeMatches, error)
 }
 
 // siteCalls reads which endpoints the pages of a site's release call (#3374),
@@ -57,7 +57,7 @@ func (c *siteCalls) of(ctx context.Context, actor application.Actor, partID stri
 	ctx, cancel := context.WithTimeout(ctx, siteReadTime)
 	defer cancel()
 	found, err := c.pages.LocateTree(ctx, sitesvc.Actor{Email: actor.Email, Admin: actor.Admin}, site.Ref{Site: name, Environment: env},
-		textpatch.LocateQuery{Find: "/endpoints/", Limit: siteMatches, ContextBytes: siteContext}, sitetree.Page{Release: release})
+		textpatch.LocateQuery{Find: "/endpoints/", Limit: siteMatches, ContextBytes: siteContext}, sitepatch.Page{Release: release})
 	if err != nil {
 		return nil, false
 	}

@@ -15,7 +15,7 @@ import (
 // blocks, and count stays the number of occurrences. An asset, a script, a
 // prompt and a site folder answer alike, and a block never spans two files.
 //
-// Wire forms: manage_asset locate takes action, asset_id and find as JSON
+// Wire forms: manage_site locate takes command, site, path and find as JSON
 // strings and context_lines, limit and offset as JSON numbers; patch takes
 // edits as a JSON array of {find, replace} objects. manage_script and
 // manage_prompt take command, name and find as JSON strings and context_lines
@@ -164,8 +164,8 @@ func TestIssue3239_ASiteFolderPagesByBlock(t *testing.T) {
 	}})
 	got, offset := []string{}, 0
 	for range 10 {
-		out := c.call("manage_asset", map[string]any{
-			"action": "locate", "asset_id": s.ref(""), "find": "x", "context_lines": 0, "limit": 2, "offset": offset,
+		out := c.call("manage_site", map[string]any{
+			"command": "locate", "site": s.name, "find": "x", "context_lines": 0, "limit": 2, "offset": offset,
 		})
 		if asInt(out["count"]) != 10 {
 			t.Errorf("count at offset %d is %v; want the 10 occurrences", offset, out["count"])
@@ -201,13 +201,14 @@ func TestIssue3239_ACallerWithNoAccessGetsNoLine(t *testing.T) {
 	owner.call("manage_site", map[string]any{"command": "publish", "site": site, "note": "3239", "files": []map[string]any{
 		{"path": "index.html", "content": "<p>near " + secret + "</p>\n<p>x</p>\n"},
 	}})
-	tree := (&siteClient{c: owner, name: site}).ref("")
-	for _, ref := range []string{id, tree} {
-		args := map[string]any{"action": "locate", "asset_id": ref, "find": "x", "context_lines": 5}
-		if mine := asJSON(owner.call("manage_asset", args)); !strings.Contains(mine, secret) {
+	for ref, args := range map[string]map[string]any{
+		id: {"action": "locate", "asset_id": id}, site: {"command": "locate", "site": site},
+	} {
+		args["find"], args["context_lines"] = "x", 5
+		if mine := asJSON(owner.call(contentTool(args), args)); !strings.Contains(mine, secret) {
 			t.Fatalf("%s: the owner's locate holds no planted line: %.300s", ref, mine)
 		}
-		res, text, err := other.callRaw("manage_asset", args)
+		res, text, err := other.callRaw(contentTool(args), args)
 		if err != nil {
 			t.Fatal(err)
 		}

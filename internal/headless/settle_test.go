@@ -2,7 +2,6 @@ package headless
 
 import (
 	"context"
-	"encoding/base64"
 	"net/http"
 	"net/url"
 	"strings"
@@ -85,49 +84,8 @@ func TestShot_APageIsLoadedAtItsHost(t *testing.T) {
 	assert.Equal(t, "shop.example.com", pageHost(Page{Host: "shop.example.com"}))
 }
 
-// TestAnswer_AWriteGoesToWrite holds #3113 and #3186: a page with Write has a
-// write answered by it, with its body and whether it is on the page's own
-// origin; Write's refusal and a body the browser did not hand over are
-// refused as every write is.
-func TestAnswer_AWriteGoesToWrite(t *testing.T) {
-	rs, fb := harness(t, nil, nil)
-	var gotMethod, gotPath, gotBody string
-	var gotOwn bool
-	rs.page.Write = func(method string, u *url.URL, own bool, _ http.Header, body []byte) (File, bool) {
-		gotOwn = own
-		gotMethod, gotPath, gotBody = method, u.Path, string(body)
-		if u.Path == "/endpoints/nope" {
-			return File{}, false
-		}
-		return File{Status: http.StatusCreated, Body: []byte(`{"ok":true}`), ContentType: "application/json"}, true
-	}
-	rs.answer(event("page1", "Fetch.requestPaused", map[string]any{"requestId": "w1", "request": map[string]any{
-		"url": "https://t-0.render.invalid/endpoints/save", "method": "POST", "hasPostData": true,
-		"postDataEntries": []map[string]string{{"bytes": base64.StdEncoding.EncodeToString([]byte(`{"theme":`))}, {"bytes": base64.StdEncoding.EncodeToString([]byte(`"dark"}`))}},
-	}}))
-	c := find(t, fb.recorded(), "Fetch.fulfillRequest", "page1")
-	assert.Equal(t, float64(http.StatusCreated), c.Params["responseCode"])
-	assert.JSONEq(t, `{"ok":true}`, decodedBody(t, c))
-	assert.Equal(t, []string{"POST", "/endpoints/save", `{"theme":"dark"}`}, []string{gotMethod, gotPath, gotBody})
-	assert.True(t, gotOwn)
-
-	rs2, fb2 := harness(t, nil, nil)
-	rs2.page.Write = rs.page.Write
-	rs2.answer(paused("w2", "POST", "https://t-0.render.invalid/endpoints/nope", nil))
-	assert.Equal(t, float64(http.StatusMethodNotAllowed), find(t, fb2.recorded(), "Fetch.fulfillRequest", "page1").Params["responseCode"], "declined by Write")
-	rs2.answer(paused("w3", "POST", "https://other.example.com/endpoints/nope", nil))
-	assert.False(t, gotOwn, "another host is offered as not the page's own")
-	assert.Equal(t, "BlockedByClient", find(t, fb2.recorded(), "Fetch.failRequest", "page1").Params["errorReason"])
-	gotPath = ""
-	rs2.answer(event("page1", "Fetch.requestPaused", map[string]any{"requestId": "w4", "request": map[string]any{
-		"url": "https://t-0.render.invalid/endpoints/save", "method": "POST", "hasPostData": true,
-	}}))
-	assert.Empty(t, gotPath, "a body not handed over is refused")
-}
-
 // TestAnswer_APreflightGoesToPreflight holds #3186: what a browser asks
-// another origin before a request is answered by Preflight, never by Write,
-// whether or not the page may write; declined, it is refused as every write
+// another origin before a request is answered by Preflight; declined, it is refused as every write
 // is. It is no file the page loaded, and one refused says why in the failed
 // list.
 func TestAnswer_APreflightGoesToPreflight(t *testing.T) {
@@ -135,10 +93,6 @@ func TestAnswer_APreflightGoesToPreflight(t *testing.T) {
 	asking := map[string]string{"Origin": "https://shop.example.com", "access-control-request-method": "POST"}
 	rs, fb := harness(t, nil, nil)
 	rs.drawn = &drawn{asks: map[pausedAt]ask{}, seen: map[string]bool{}, failed: []FailedFile{}, loaded: &Loaded{Files: []LoadedFile{}}, loadedSeen: map[string]bool{}}
-	rs.page.Write = func(string, *url.URL, bool, http.Header, []byte) (File, bool) {
-		t.Error("a preflight was offered to Write")
-		return File{}, false
-	}
 	rs.page.Preflight = func(u *url.URL, h http.Header) (File, bool) {
 		assert.Equal(t, "https://shop.example.com", h.Get("Origin"))
 		switch u.Path {
@@ -164,27 +118,10 @@ func TestAnswer_APreflightGoesToPreflight(t *testing.T) {
 
 	// An OPTIONS a page's script sends is a write like any other, and one on
 	// the page's own origin is no preflight of another's.
-	rs.page.Write = nil
 	rs.answer(paused("p4", "OPTIONS", platform+"join", nil))
 	rs.answer(paused("p5", "OPTIONS", "https://"+rs.host+"/endpoints/join", asking))
 	_, failed = rs.drawn.report()
 	assert.Len(t, failed, 4)
-}
-
-func TestPausedRequestBody(t *testing.T) {
-	var p pausedRequest
-	p.Request.PostData = "a=1"
-	b, ok := p.body()
-	assert.True(t, ok)
-	assert.Equal(t, "a=1", string(b))
-	p.Request.PostData = strings.Repeat("x", MaxWriteBody+1)
-	_, ok = p.body()
-	assert.False(t, ok)
-	p.Request.PostDataEntries = []struct {
-		Bytes string `json:"bytes"`
-	}{{Bytes: "!!"}}
-	_, ok = p.body()
-	assert.False(t, ok, "an entry that is not base64")
 }
 
 // A Ready wrapped in AfterLoad is evaluated inside the wait for the load

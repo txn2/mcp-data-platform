@@ -20,12 +20,13 @@ import (
 // choosing, drawn where its steps leave the page, saying how far down that
 // is, and listing the files it loaded with no token in their addresses.
 //
-// Wire forms: manage_site capture and manage_asset capture take width and
-// height as integers, keep_scroll and loaded as the booleans true and false
-// and left out, size as a string and sizes as an array of strings, and steps
-// as a list of objects ({"click": "#foot"}); each is sent as literal
-// tools/call params. POST /api/v1/portal/sites/{site}/environments/{environment}/capture
-// takes path as a string and width as an integer in a JSON body.
+// Wire forms: manage_site capture and manage_asset capture take size as a
+// string, a name or a width and height ("1100x800", #3693), sizes as an array of
+// strings, loaded as the booleans true and false and left out, and steps as a
+// list of objects ({"click": "#foot"}); each is sent as literal tools/call
+// params. POST /api/v1/portal/sites/{site}/environments/{environment}/capture
+// takes path as a string, width and height as integers and keep_scroll as the
+// booleans true and false and left out in a JSON body.
 
 // siteCapture3075 is manage_site capture with every picture it returns.
 func siteCapture3075(t *testing.T, c *client, args map[string]any) (captured2980, string) {
@@ -61,24 +62,20 @@ func TestIssue3075_ASidebarAppearsFromItsBreakpoint(t *testing.T) {
 	for _, c := range []struct {
 		width, height int
 		side          bool
-	}{{1100, 0, true}, {1099, 0, false}, {1100, 600, true}} {
-		args := map[string]any{"site": s.name, "width": c.width}
-		if c.height > 0 {
-			args["height"] = c.height
-		}
-		got, refusal := siteCapture3075(t, owner, args)
+	}{{1100, 800, true}, {1099, 800, false}, {1100, 600, true}} {
+		size := fmt.Sprintf("%dx%d", c.width, c.height)
+		got, refusal := siteCapture3075(t, owner, map[string]any{"site": s.name, "size": size})
 		if refusal != "" {
 			t.Fatalf("width %d: %s", c.width, refusal)
 		}
 		img := got.pics[0]
-		wantHeight := map[bool]int{true: c.height, false: 800}[c.height > 0]
-		if img.Bounds().Dx() != c.width || img.Bounds().Dy() != wantHeight {
+		if img.Bounds().Dx() != c.width || img.Bounds().Dy() != c.height {
 			t.Errorf("width %d height %d: the picture is %v", c.width, c.height, img.Bounds())
 		}
 		if green3075(img, 50, 100) != c.side {
 			t.Errorf("width %d: the sidebar shown is %v, want %v", c.width, !c.side, c.side)
 		}
-		if got.out["size"] != fmt.Sprintf("%dpx", c.width) {
+		if got.out["size"] != size {
 			t.Errorf("width %d: the size is said as %v", c.width, got.out["size"])
 		}
 	}
@@ -115,8 +112,8 @@ func dataImage3075(t *testing.T, v any) image.Image {
 }
 
 // TestIssue3075_AScreenOutOfBoundsIsRefusedNamingItsLimits: a width or a
-// height out of bounds is refused naming the bounds, and a width with a size
-// naming both, on a site and on an asset.
+// height out of bounds is refused naming the bounds, on a site and on an asset,
+// and size with sizes naming both.
 func TestIssue3075_AScreenOutOfBoundsIsRefusedNamingItsLimits(t *testing.T) {
 	s := site3075(t, "acc3075-bounds-", map[string]any{"path": "index.html", "content": breakpoint3075})
 	owner := connectAs(t, keyOwner2604)
@@ -125,11 +122,10 @@ func TestIssue3075_AScreenOutOfBoundsIsRefusedNamingItsLimits(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{map[string]any{"width": 319}, "from 320 to 2560"},
-		{map[string]any{"width": 2561}, "from 320 to 2560"},
-		{map[string]any{"width": 1100, "height": 479}, "from 480 to 2000"},
-		{map[string]any{"width": 1100, "height": 2001}, "from 480 to 2000"},
-		{map[string]any{"width": 1100, "size": "phone"}, "give size or width, not both"},
+		{map[string]any{"size": "319x800"}, "320 to 2560 wide"},
+		{map[string]any{"size": "2561x800"}, "320 to 2560 wide"},
+		{map[string]any{"size": "1100x479"}, "480 to 2000 tall"},
+		{map[string]any{"size": "1100x2001"}, "480 to 2000 tall"},
 	} {
 		site := map[string]any{"site": s.name}
 		for k, v := range c.args {
@@ -146,8 +142,8 @@ func TestIssue3075_AScreenOutOfBoundsIsRefusedNamingItsLimits(t *testing.T) {
 			t.Errorf("manage_asset %v: refused %q, want it to say %q", c.args, refusal, c.want)
 		}
 	}
-	if _, refusal := siteCapture3075(t, owner, map[string]any{"site": s.name, "width": 1100, "sizes": []any{"phone"}}); !strings.Contains(refusal, "give sizes or width, not both") {
-		t.Errorf("width with sizes: %q", refusal)
+	if _, refusal := siteCapture3075(t, owner, map[string]any{"site": s.name, "size": "1100x800", "sizes": []any{"phone"}}); !strings.Contains(refusal, "give size or sizes, not both") {
+		t.Errorf("size with sizes: %q", refusal)
 	}
 }
 
@@ -169,18 +165,16 @@ func TestIssue3075_KeepScrollDrawsWhereTheStepsLeaveThePage(t *testing.T) {
 		keep any
 		foot bool
 	}{{true, true}, {false, false}, {nil, false}} {
-		args := map[string]any{"site": s.name, "size": "desktop", "steps": click}
+		body := map[string]any{"path": "/", "size": "desktop", "steps": click}
 		if c.keep != nil {
-			args["keep_scroll"] = c.keep
+			body["keep_scroll"] = c.keep
 		}
-		got, refusal := siteCapture3075(t, owner, args)
-		if refusal != "" {
-			t.Fatalf("keep_scroll %v: %s", c.keep, refusal)
+		status, out := rest2559(t, keyOwner2604, http.MethodPost, s.path("/environments/dev/capture"), body)
+		want2559(t, "capturing after a click", status, http.StatusOK, out)
+		if y, _ := out["scroll_y"].(float64); y <= 0 {
+			t.Errorf("keep_scroll %v: scroll_y is %v, want where the click left the page", c.keep, out["scroll_y"])
 		}
-		if y, _ := got.out["scroll_y"].(float64); y <= 0 {
-			t.Errorf("keep_scroll %v: scroll_y is %v, want where the click left the page", c.keep, got.out["scroll_y"])
-		}
-		if green3075(got.pics[0], 640, 400) != c.foot {
+		if green3075(dataImage3075(t, out["image"]), 640, 400) != c.foot {
 			t.Errorf("keep_scroll %v: the picture shows the foot %v, want %v", c.keep, !c.foot, c.foot)
 		}
 	}

@@ -38,7 +38,7 @@ import (
 // repeated miss here answers the same 404.
 //
 // Wire forms: manage_resource's action, reference, path, content, content_type
-// and visible_from are strings and force a boolean; manage_asset get_content's
+// and visible_from are strings and force a boolean; manage_resource get_content's
 // asset_id is a string; manage_site update's media is a
 // list of objects of strings; each admits one JSON form and is sent in it. A
 // request to a site is an HTTP GET or HEAD naming the hostname in Host, its path
@@ -219,7 +219,7 @@ func pairs3568(t *testing.T, c *client, out map[string]any) map[string]string {
 	}
 	ref := asString(file["reference"])
 	issue1879Cleanup(t, c, ref)
-	body := asString(c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": ref})["content"])
+	body := asString(c.call("manage_resource", map[string]any{"action": "get_content", "reference": ref})["content"])
 	rows, err := csv.NewReader(strings.NewReader(body)).ReadAll()
 	if err != nil || len(rows) == 0 || !slices.Equal(rows[0], []string{"member", "address"}) {
 		t.Fatalf("the file of renamed members does not read as member,address: %v %.200s", err, body)

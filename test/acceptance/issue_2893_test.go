@@ -19,7 +19,7 @@ import (
 // Wire forms: manage_site takes command, site, name, description, branch_of,
 // from (prod, dev and empty), note, to and environment as strings, release and
 // base as JSON numbers and files as a list of {path, content} objects, and
-// manage_asset patch takes asset_id as a string and edits as a list of {find,
+// manage_site patch takes path as a string and edits as a list of {find,
 // replace} objects, all literal tools/call params. No parameter this change adds admits a second
 // form. The portal's routes take JSON objects: POST .../branches {name,
 // description, from}, POST .../branch/redirects {redirects: [{page, to}]},
@@ -467,8 +467,8 @@ func takesNothing2893(t *testing.T, b *site2604) {
 	} {
 		refused2893(t, b.key, args, readOnly)
 	}
-	res, text, err := connectAs(t, b.key).callRaw("manage_asset", map[string]any{
-		"action": "patch", "asset_id": "mcp:site:" + b.name + "/dev/about.html", "edits": []map[string]any{{"find": "About", "replace": "Late"}},
+	res, text, err := connectAs(t, b.key).callRaw("manage_site", map[string]any{
+		"command": "patch", "site": b.name, "path": "about.html", "edits": []map[string]any{{"find": "About", "replace": "Late"}},
 	})
 	if err != nil || !res.IsError || !strings.Contains(text, readOnly) {
 		t.Errorf("a patch of a branch that ended: err=%v %s", err, text)

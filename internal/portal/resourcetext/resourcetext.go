@@ -1,5 +1,5 @@
-// Package resourcetext is manage_asset's content actions on a text file in the
-// resource library (#3088): patch, locate, get_content, outline, stats and
+// Package resourcetext is manage_resource's actions on the text of a file in the
+// resource library (#3088, #3692): patch, locate, get_content, outline, stats and
 // diff on a file named by its mcp:resource:<id> reference or its mcp://
 // address. A read needs the right to read the file, a patch the right to
 // replace its content (resource.CanModifyResource, the rule replace_content
@@ -39,6 +39,24 @@ const (
 	fieldMessage = "message"
 )
 
+// reads is what each action takes beside the action and the reference.
+var reads = map[string][]string{
+	ActionOutline: nil,
+	ActionStats:   nil,
+	ActionLocate:  {"find", "pattern", "section", "selector", "occurrence", "context_bytes", "context_lines", "limit"},
+	ActionGetContent: {
+		"section", "selector", "occurrence", "line_start", "line_end",
+	},
+	ActionDiff:  {"from_version", "to_version"},
+	ActionPatch: {textpatch.FieldEdits, "base_version", "dry_run", "verbose", "change_summary"},
+}
+
+// Is reports whether action is one on the text of a file.
+func Is(action string) bool { _, ok := reads[action]; return ok }
+
+// Reads is every argument action takes.
+func Reads(action string) []string { return append([]string{"action", "reference"}, reads[action]...) }
+
 // Texts reads a managed resource's text (scriptsrc.Reader): the version its
 // current content was recorded as, and one version's bytes as UTF-8 text of at
 // most limit bytes.
@@ -47,12 +65,12 @@ type Texts interface {
 	Text(ctx context.Context, res *resource.Resource, version int, limit int64) (string, error)
 }
 
-// Request is the manage_asset arguments a content action reads.
+// Request is the arguments a content action reads.
 type Request struct {
-	Action, AssetID string
-	Edits           []textpatch.Edit
-	BaseVersion     int
-	DryRun, Verbose bool
+	Action, Reference string
+	Edits             []textpatch.Edit
+	BaseVersion       int
+	DryRun, Verbose   bool
 	// ChangeSummary is the summary the version is recorded with.
 	ChangeSummary                           string
 	Find, Pattern, Section, Selector        string
@@ -83,13 +101,7 @@ type Service struct {
 	Revise func(ctx context.Context, res *resource.Resource, body, summary string) (Revision, *mcp.CallToolResult)
 }
 
-// Names reports whether an asset_id argument names a managed resource.
-func Names(assetID string) bool {
-	ref := refscheme.Canon(strings.TrimSpace(assetID))
-	return strings.HasPrefix(ref, refscheme.Resource) || refscheme.IsResourceAddress(ref)
-}
-
-// Handle answers one content action on the file req.AssetID names.
+// Handle answers one content action on the file req.Reference names.
 func (s Service) Handle(ctx context.Context, claims resource.Claims, req Request) *mcp.CallToolResult {
 	switch req.Action {
 	case ActionPatch:
@@ -99,8 +111,7 @@ func (s Service) Handle(ctx context.Context, claims resource.Claims, req Request
 	case ActionGetContent, ActionLocate, ActionOutline, ActionStats:
 		return s.read(ctx, claims, req)
 	}
-	return toolkit.ErrorResult(fmt.Sprintf("action %q does not apply to a managed resource here: manage_asset takes "+
-		"patch, locate, get_content, outline, stats and diff on a resource; manage_resource does the rest", req.Action))
+	return toolkit.ErrorResult(fmt.Sprintf("%q is not an action on a file's text", req.Action))
 }
 
 // text is a file the caller may read, its current version and its text.
@@ -152,7 +163,7 @@ func identity(res *resource.Resource, version int) map[string]any {
 
 // read answers get_content, locate, outline and stats on the current text.
 func (s Service) read(ctx context.Context, claims resource.Claims, req Request) *mcp.CallToolResult {
-	t, errResult := s.load(ctx, claims, req.AssetID)
+	t, errResult := s.load(ctx, claims, req.Reference)
 	if errResult != nil {
 		return errResult
 	}
@@ -187,13 +198,13 @@ func (s Service) read(ctx context.Context, claims resource.Claims, req Request) 
 // patch applies anchored edits to the file's text and records the result as
 // its next version.
 func (s Service) patch(ctx context.Context, claims resource.Claims, req Request) *mcp.CallToolResult {
-	t, errResult := s.load(ctx, claims, req.AssetID)
+	t, errResult := s.load(ctx, claims, req.Reference)
 	if errResult != nil {
 		return errResult
 	}
 	if !resource.CanModifyResource(claims, t.res) {
 		return middleware.UnauthorizedResult("you can read this file but not change it, so it cannot be patched",
-			"Ask for write access to its folder, or copy it with manage_resource action=copy and patch the copy.")
+			"Ask for write access to its folder, or copy it with action=copy and patch the copy.")
 	}
 	if req.BaseVersion > 0 && req.BaseVersion != t.version {
 		return patchmcp.ErrorResult(textpatch.StaleBaseError(req.BaseVersion, t.version))
@@ -228,7 +239,7 @@ func (s Service) patch(ctx context.Context, claims resource.Claims, req Request)
 // diff compares two recorded versions of the file. from_version defaults to
 // the one before to_version, and to_version to the current one.
 func (s Service) diff(ctx context.Context, claims resource.Claims, req Request) *mcp.CallToolResult {
-	t, errResult := s.load(ctx, claims, req.AssetID)
+	t, errResult := s.load(ctx, claims, req.Reference)
 	if errResult != nil {
 		return errResult
 	}

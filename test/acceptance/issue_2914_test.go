@@ -40,7 +40,7 @@ func crawl2914(t *testing.T, c *client, url string) (s *siteClient, got map[stri
 	t.Helper()
 	s = newSite2518(t, c)
 	got = c.call("manage_site", map[string]any{"command": "crawl", "site": s.name, "environment": "dev", "url": url})
-	return s, got, asJSON(c.call("manage_asset", map[string]any{"action": "outline", "asset_id": s.ref("")})["files"])
+	return s, got, asJSON(c.call("manage_site", map[string]any{"command": "outline", "site": s.name})["files"])
 }
 
 func TestIssue2914_TwoAddressesOfOneFileAreStoredOnce(t *testing.T) {
@@ -70,7 +70,7 @@ func TestIssue2914_TwoAddressesOfOneFileAreStoredOnce(t *testing.T) {
 	if !strings.Contains(skipped, "/news/index.html") || strings.Contains(skipped, "/about/") {
 		t.Errorf("only the copy that differs is skipped: %s", skipped)
 	}
-	body := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("news/index.html")})["content"]
+	body := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "news/index.html"})["content"]
 	if body != "<h1>first</h1>" {
 		t.Errorf("the first copy is the one kept: %v", body)
 	}
@@ -121,7 +121,7 @@ func TestIssue2914_AFileAPageLoadsIsBroughtWithItsQueryOrRedirect(t *testing.T) 
 	if skipped := asJSON(got["skipped"]); !strings.Contains(skipped, "/gone.png") || !strings.Contains(skipped, "404") {
 		t.Errorf("a file that cannot be fetched is named with its reason: %s", skipped)
 	}
-	rules := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("_redirects")})["content"].(string)
+	rules := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "_redirects"})["content"].(string)
 	if !strings.Contains(rules, "/old /new") || strings.Contains(rules, "logo") {
 		t.Errorf("only a page becomes a rule: %s", rules)
 	}

@@ -74,19 +74,6 @@ function LoadedFiles({ files, total }: { files: { url: string }[]; total?: numbe
   );
 }
 
-export function Saved({ capture }: { capture: Capture }) {
-  if (!capture.asked.allow_writes) return null;
-  const writes = capture.found?.writes ?? [];
-  if (writes.length === 0) return <Part title="Saved data"><p className="text-muted-foreground">The page did not save anything.</p></Part>;
-  const good = (status: number) => status < 400;
-  return (
-    <Part title="Saved data">
-      <ul>{writes.map((w, i) => { const Sign = good(w.status) ? CircleCheck : CircleX; return <li key={i} className="flex items-center gap-2 border-b py-1.5 last:border-b-0"><Sign aria-hidden className={cn("size-3.75 shrink-0", good(w.status) ? "text-ok" : "text-destructive")} /><span className="min-w-0 flex-1 wrap-anywhere">{w.endpoint}</span><span className="text-muted-foreground">{good(w.status) ? "Saved" : `Rejected (${w.status})`}</span></li>; })}</ul>
-      {writes.some((w) => good(w.status)) && <p className="text-muted-foreground">This data was saved in {capture.environment}. Delete it if you do not need it.</p>}
-    </Part>
-  );
-}
-
 function counts({ by_impact, total, problems }: Accessibility): string {
   if (total > problems.length) return `${sayCount(total)} problems. The ${problems.length} most serious are listed.`;
   return `${plural(total, "problem")}: ${LEVELS.filter((k) => by_impact[k]).map((k) => `${by_impact[k]} ${LEVEL[k].word.toLowerCase()}`).join(", ")}.`;

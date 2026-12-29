@@ -46,40 +46,7 @@ type pausedRequest struct {
 		URL     string            `json:"url"`
 		Method  string            `json:"method"`
 		Headers map[string]string `json:"headers"`
-		// The body of a write (#3113): its entries when the browser gives
-		// them, base64, else postData as text. hasPostData with neither is a
-		// body the browser did not hand over.
-		PostData        string `json:"postData"`
-		HasPostData     bool   `json:"hasPostData"`
-		PostDataEntries []struct {
-			Bytes string `json:"bytes"`
-		} `json:"postDataEntries"`
 	} `json:"request"`
-}
-
-// MaxWriteBody bounds the body of a write a page makes that Write is asked to
-// answer (#3113).
-const MaxWriteBody = 1 << 20
-
-// body is the paused request's body, false when it is larger than
-// MaxWriteBody or was not handed over.
-func (p pausedRequest) body() ([]byte, bool) {
-	r := p.Request
-	if len(r.PostDataEntries) == 0 {
-		if r.HasPostData && r.PostData == "" {
-			return nil, false
-		}
-		return []byte(r.PostData), len(r.PostData) <= MaxWriteBody
-	}
-	var out []byte
-	for _, e := range r.PostDataEntries {
-		b, err := base64.StdEncoding.DecodeString(e.Bytes)
-		if err != nil || len(out)+len(b) > MaxWriteBody {
-			return nil, false
-		}
-		out = append(out, b...)
-	}
-	return out, true
 }
 
 // answer resolves one paused request: a file of the page's own origin, a
@@ -102,7 +69,7 @@ func (rs *render) answer(m message) {
 		return
 	}
 	if !reads(p.Request.Method) {
-		rs.answerWrite(ctx, pausedAt{m.SessionID, p.RequestID}, p, u)
+		rs.answerChange(ctx, pausedAt{m.SessionID, p.RequestID}, p, u)
 		return
 	}
 	// A file is read and sent within the process's answer budget (#2721):
@@ -179,51 +146,25 @@ func (p pausedRequest) preflight() bool {
 	return p.Request.Method == http.MethodOptions && headerValue(p.Request.Headers, "Access-Control-Request-Method") != ""
 }
 
-// answerWrite answers a write through Page.Write when it takes it (#3113),
-// and a preflight through Page.Preflight (#3186); refused otherwise, as every
-// write was before.
-func (rs *render) answerWrite(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) {
-	if !rs.writeThrough(ctx, at, p, u) {
+// answerChange answers a request that is no read: a preflight for another
+// origin through Page.Preflight (#3186), and anything else, a preflight it
+// declines included, as every write is refused.
+func (rs *render) answerChange(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) {
+	f, ok := File{}, false
+	if p.preflight() && !strings.EqualFold(u.Host, rs.host) && rs.page.Preflight != nil {
+		f, ok = rs.page.Preflight(u, requestHeader(p.Request.Headers))
+	}
+	if !ok {
 		rs.refuseWrite(ctx, at, p.Request.Method, u)
-	}
-}
-
-// askPage is the page's answer to a write or a preflight, false for one it
-// declines: a page with no Write, a body that was not handed over or is too
-// large, and a write Write declines.
-func (rs *render) askPage(p pausedRequest, u *url.URL) (File, bool) {
-	own, header := strings.EqualFold(u.Host, rs.host), requestHeader(p.Request.Headers)
-	if p.preflight() {
-		if own || rs.page.Preflight == nil {
-			return File{}, false
-		}
-		return rs.page.Preflight(u, header)
-	}
-	if rs.page.Write == nil {
-		return File{}, false
-	}
-	body, ok := p.body()
-	if !ok {
-		return File{}, false
-	}
-	return rs.page.Write(p.Request.Method, u, own, header, body)
-}
-
-// writeThrough answers a write or a preflight as the page does, and reports
-// whether it did.
-func (rs *render) writeThrough(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) bool {
-	f, ok := rs.askPage(p, u)
-	if !ok {
-		return false
+		return
 	}
 	b, err := rs.r.take(ctx)
 	if err != nil {
 		rs.fail(ctx, at.session, at.requestID)
-		return true
+		return
 	}
 	defer b.release()
 	rs.fulfill(ctx, b, at.session, at.requestID, ownReply(f))
-	return true
 }
 
 // WriteRefused is why a request that would change something was not sent: a

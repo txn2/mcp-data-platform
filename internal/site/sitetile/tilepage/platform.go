@@ -27,7 +27,6 @@ const DeclinedReason = "not loaded by a capture: only form pages and endpoint re
 // for one signed-in person and is never reached.
 const (
 	botCheckScript     = "/botcheck/solver.js"
-	botCheckChallenge  = "/botcheck/challenge"
 	formsPrefix        = "/forms/"
 	formsPreview       = "/forms/_preview/"
 	endpointsPrefix    = "/endpoints/"
@@ -53,7 +52,7 @@ var viewerParams = []string{epform.ViewerParam, epform.EndpointViewerParam}
 // CaptureRoutes is what a page drawn on demand (a capture, never a tile or a
 // PDF) reaches at the platform's own address (#3074): Public's routes, a
 // form's page and an endpoint read, each answered in process with every write
-// refused, and an endpoint a page may write to when its writes run (Submit,
+// refused, and what a browser asks an endpoint before a request (Preflight,
 // #3186). Anything else there is answered 404 with DeclinedReason.
 type CaptureRoutes struct {
 	// Routes is the platform's assembled routes.

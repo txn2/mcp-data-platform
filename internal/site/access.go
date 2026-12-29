@@ -13,7 +13,7 @@ const (
 	// the site.
 	LevelManage = "manage"
 	// LevelView opens the site's own address and reads the files it serves now
-	// through manage_asset. It changes nothing and sees no earlier release.
+	// through manage_site. It changes nothing and sees no earlier release.
 	LevelView = "view"
 )
 

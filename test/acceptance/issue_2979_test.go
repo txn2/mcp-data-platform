@@ -14,7 +14,7 @@ import (
 // other 29 with no file repeated; an offset call naming a version that is no
 // longer current reads that version, never the current one.
 //
-// Wire forms: manage_asset locate takes action, asset_id and find as strings
+// Wire forms: manage_site locate takes command, site, path and find as strings
 // and limit, offset and version as JSON numbers.
 
 func site2979(t *testing.T, c *client) *siteClient {
@@ -30,18 +30,18 @@ func site2979(t *testing.T, c *client) *siteClient {
 }
 
 func locate2979(c *client, s *siteClient, offset, version int) map[string]any {
-	args := map[string]any{"action": "locate", "asset_id": s.ref(""), "find": "needle", "limit": 20}
+	args := map[string]any{"command": "locate", "site": s.name, "find": "needle", "limit": 20}
 	if offset > 0 {
-		args["offset"], args["version"] = offset, version
+		args["offset"], args["release"] = offset, version
 	}
-	return c.call("manage_asset", args)
+	return c.call("manage_site", args)
 }
 
 func TestIssue2979_ALocatePagesPastItsLimit(t *testing.T) {
 	c := connect(t)
 	s := site2979(t, c)
 	first := locate2979(c, s, 0, 0)
-	version := number2588(first["version"])
+	version := number2588(first["release"])
 	if len(listOf(first, "files")) != 20 || first["truncated"] != true || number2588(first["next_offset"]) != 20 {
 		t.Fatalf("the first page: %.400s", asJSON(first))
 	}
@@ -77,12 +77,12 @@ func TestIssue2979_AnOffsetReadsTheVersionItNames(t *testing.T) {
 	c := connect(t)
 	s := site2979(t, c)
 	first := locate2979(c, s, 0, 0)
-	version := number2588(first["version"])
+	version := number2588(first["release"])
 	// A newer release removes every match after the first ten.
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref(""), "path_pattern": "pages/p[2-4]*.html", "edits": editOf("needle", "thread")})
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path_pattern": "pages/p[2-4]*.html", "edits": editOf("needle", "thread")})
 	page := locate2979(c, s, 20, version)
-	if number2588(page["version"]) != version {
-		t.Errorf("the offset call read version %v, want %d", page["version"], version)
+	if number2588(page["release"]) != version {
+		t.Errorf("the offset call read version %v, want %d", page["release"], version)
 	}
 	if !strings.Contains(asJSON(page["files"]), "pages/p20.html") {
 		t.Errorf("the offset call did not read the release it names: %.400s", asJSON(page["files"]))

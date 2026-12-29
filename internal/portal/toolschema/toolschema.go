@@ -8,12 +8,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetcapture"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
-	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -48,6 +48,15 @@ func withProperties(base json.RawMessage, more ...func(props map[string]any)) js
 		panic(fmt.Sprintf("portal: a tool schema does not re-marshal: %v", err))
 	}
 	return merged
+}
+
+// Names is the arguments a schema publishes.
+func Names(schema json.RawMessage) []string {
+	var parsed struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	_ = json.Unmarshal(schema, &parsed)
+	return slices.Sorted(maps.Keys(parsed.Properties))
 }
 
 // WithRefCap returns schema with its references property stating limit, in
@@ -140,14 +149,10 @@ var SaveAsset = json.RawMessage(`{
 // ManageAsset is the JSON Schema for the manage_asset tool input: the
 // asset and collection arguments below, plus the shared content-editing grammar
 // spliced in from pkg/textpatch so it reads identically on manage_prompt.
-var ManageAsset = withPatchProperties(manageAssetBase, withFileEdits, withProjectFilter, withCapture)
+var ManageAsset = withPatchProperties(manageAssetBase, withProjectFilter, withCapture)
 
 // withCapture adds capture's arguments (#2980).
 func withCapture(props map[string]any) {
-	props["size"] = map[string]any{
-		schemaType: schemaString, "enum": []string{sitecapture.SizePhone, sitecapture.SizeTablet, sitecapture.SizeDesktop},
-		schemaDescription: "capture: the screen, phone (390 px wide), tablet (820 px) or desktop (1280 px, the default).",
-	}
 	props["full_page"] = map[string]any{
 		schemaType:        "boolean",
 		schemaDescription: fmt.Sprintf("capture: the whole page in place of its first screen. A page longer than %d px comes as several pictures, at most %d, each with the y it starts at. Not with slide, clip or clip_selector.", sitecapture.PartHeight, sitecapture.MaxPictures),
@@ -159,8 +164,8 @@ func withCapture(props map[string]any) {
 		},
 		schemaDescription: fmt.Sprintf("capture of a slide deck: the slide to draw, counted from 1 (default the first), or \"all\" for one picture per slide, at most %d. A page that is no deck is drawn once.", assetcapture.MaxSlides),
 	}
-	// Capture's color scheme, clip, picture size and steps (#3029).
-	sitecapture.LookSchema(props, "capture: ")
+	// Capture's screen, clip, picture size and steps (#3029).
+	sitecapture.OptionsSchema(props, "capture: ")
 	// format is capture's picture format and export's file format (#3001).
 	props["format"] = map[string]any{
 		schemaType: schemaString, "enum": []string{sitecapture.FormatPNG, sitecapture.FormatJPEG, sitecapture.FormatWebP, ExportHTML, ExportPDF},
@@ -178,26 +183,19 @@ func withProjectFilter(props map[string]any) {
 	maps.Copy(props, linkfilter.Properties("update, update_collection", "assets or collections (list, list_collections)"))
 }
 
+// withFileText adds the shared editing grammar to manage_resource (#3692), whose
+// dry_run is also a folder move's.
+func withFileText(props map[string]any) {
+	for name, prop := range textpatch.PropertiesMap() {
+		if props[name] == nil {
+			props[name] = prop
+		}
+	}
+}
+
 // withFileFilter is withProjectFilter for manage_resource.
 func withFileFilter(props map[string]any) {
 	maps.Copy(props, linkfilter.Properties("update (a file by reference, or a folder by path with no reference)", "files (list)"))
-}
-
-// withFileEdits adds the files argument, whose edits are the patch grammar's.
-func withFileEdits(props map[string]any) {
-	props["files"] = map[string]any{
-		schemaType: "array", "minItems": 1, "maxItems": sitepatch.MaxFiles,
-		schemaDescription: "Several files of a site, each with edits of its own, patched in one release (patch action, in place of edits): asset_id names the site, mcp:site:<site>/<environment>, or a folder of it. An entry with create: true and content adds a new file in the same release, refused when the path already exists. Either every edit of every file resolves or nothing is written.",
-		schemaItems: map[string]any{
-			schemaType: "object", "additionalProperties": false, "required": []string{"path"},
-			"properties": map[string]any{
-				"path":               map[string]any{schemaType: schemaString, schemaDescription: "The file's path from the site's root."},
-				textpatch.FieldEdits: textpatch.PropertiesMap()[textpatch.FieldEdits],
-				"create":             map[string]any{schemaType: "boolean", schemaDescription: "Add this path as a new file with content, in place of edits. A path the site already holds is refused."},
-				"content":            map[string]any{schemaType: schemaString, schemaDescription: "The whole content of a file create adds."},
-			},
-		},
-	}
 }
 
 // The file formats manage_asset action=export takes (#3001).
@@ -223,20 +221,12 @@ var manageAssetBase = json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "add_to_collection", "remove_from_collection", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify", "publish_version", "unpublish", "list_views", "run_view", "capture", "export"],
-      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections (each collection with its sections and how many items each holds), get_collection, update_collection, delete_collection, set_sections (replaces the whole section list), add_to_collection and remove_from_collection (collection_id, section_title and asset_ids: add files the assets into that one section, making it at the end when there is none by that title and skipping an asset already in it; remove takes them out; every other section and item stays as it was, and the result lists applied and skipped with why). Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Views: list_views, run_view (view_id, limit, offset). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). Published version: publish_version (asset_id, optional version; the newest when omitted) makes that version the one readers are served while you keep editing, unpublish serves the newest to everyone again. Look at it: capture (asset_id, optional size, slide and version) draws an HTML asset as the portal shows it to you and returns the picture with the files that did not load, a reference the asset does not declare among them; a slide deck draws one slide or each; color_scheme, clip_selector or clip, output_width, format, quality and steps (fill, click, wait_for) draw it dark, cropped, at a width and format, or after acting on it. Share it outside the portal: export (asset_id, format pdf or html, optional version and resource) files the asset as a PDF the platform prints or as one self-contained HTML file, as the portal's PDF and Download buttons make them for you, and returns the managed resource and a short-lived download link; a script reaches it through platform.call. (Human feedback on assets is handled by the separate manage_feedback tool.)"
+      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify", "publish_version", "unpublish", "list_views", "run_view", "capture", "export"],
+      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections (each collection with its sections and how many items each holds), get_collection, update_collection, delete_collection, set_sections (replaces the whole section list, which is how a collection is filled). Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Views: list_views, run_view (view_id, limit, offset). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). Published version: publish_version (asset_id, optional version; the newest when omitted) makes that version the one readers are served while you keep editing, unpublish serves the newest to everyone again. Look at it: capture (asset_id, optional size, slide and version) draws an HTML asset as the portal shows it to you and returns the picture with the files that did not load, a reference the asset does not declare among them; a slide deck draws one slide or each; clip_selector or clip, output_width, format, quality and steps (fill, click, wait_for) draw it cropped, at a width and format, or after acting on it. Share it outside the portal: export (asset_id, format pdf or html, optional version and resource) files the asset as a PDF the platform prints or as one self-contained HTML file, as the portal's PDF and Download buttons make them for you, and returns the managed resource and a short-lived download link; a script reaches it through platform.call. (Human feedback on assets is handled by the separate manage_feedback tool.)"
     },
     "asset_id": {
       "type": "string",
-      "description": "Asset ID (required for get, update, delete, list_versions, revert, provenance, share, list_shares, verify, unverify, get_content, outline, locate, stats, diff, patch, capture). The content actions (get_content, outline, locate, stats, diff, patch) also take a site's files by reference: mcp:site:<site>/<environment>/<path> for one file, a path ending in / for a folder, or mcp:site:<site>/<environment> for the whole tree. get_content of a folder or the whole tree returns every text file whole, in path order and from one release, as many as one answer holds: truncated says more remain, read with next_offset as offset and the version it names. On a site file version is the release number, and patch needs manage access to the site and lands only on the default environment, as a new release derived from the current one; promote it with manage_site to reach any other environment. They take a text file in the resource library too, by its mcp:resource:<id> reference or mcp:// uri; on it version is the file's version, and patch records the next one."
-    },
-    "rendered": {
-      "type": "boolean",
-      "description": "For a site whose pages are rendered at publish: get_content, outline, locate and stats read what the environment serves, such as a generated page or sitemap.xml, instead of the source, and diff compares one page as two releases serve it (from_version, to_version). Read-only: patch edits the source."
-    },
-    "path_pattern": {
-      "type": "string",
-      "description": "Which of a site's files a patch of a folder edits, or a get_content of a folder returns: *.html is every HTML file in any folder, blog/**/*.md every Markdown file under blog. Omit it for every text file the reference names. In a patch, a file no edit matches is left as it is; an edit that matches no file at all refuses the call."
+      "description": "Asset ID (required for get, update, delete, list_versions, revert, provenance, share, list_shares, verify, unverify, get_content, outline, locate, stats, diff, patch, capture)."
     },
     "permanent": {
       "type": "boolean",
@@ -244,7 +234,7 @@ var manageAssetBase = json.RawMessage(`{
     },
     "asset_ids": {
       "type": "array",
-      "description": "Several assets at once, in place of asset_id (update, delete, share and revoke_share actions, and the assets add_to_collection and remove_from_collection file or take out; at most 500): an agent tidying a library tags, sets the status of, shares or deletes many assets in one call. Each asset is acted on as its own call would be, with its own permission check, and nothing changes on an asset you may not act on. The result lists applied and skipped, each skipped asset with why; one you cannot open, or that does not exist, reads \"not found or no access\". A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email.",
+      "description": "Several assets at once, in place of asset_id (update, delete, share and revoke_share actions; at most 500): an agent tidying a library tags, sets the status of, shares or deletes many assets in one call. Each asset is acted on as its own call would be, with its own permission check, and nothing changes on an asset you may not act on. The result lists applied and skipped, each skipped asset with why; one you cannot open, or that does not exist, reads \"not found or no access\". A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email.",
       "items": {"type": "string"},
       "minItems": 1,
       "maxItems": 500
@@ -282,14 +272,7 @@ var manageAssetBase = json.RawMessage(`{
     },
     "recipient": {
       "type": "string",
-      "description": "Who to share the asset or collection with (share action): an email address, or a person's name resolved against the platform's user directory. A name that matches nobody, or more than one person, is reported with the candidates and no share is created. Omit it to create a link instead of addressing a person. For revoke_share, in place of share_id: whose own shares of the asset_id, asset_ids or collection_id end; links stay."
-    },
-    "recipients": {
-      "type": "array",
-      "description": "Several people at once, in place of recipient (share action): each is resolved and shared with as its own call would be, and the result lists shared and skipped, each skipped one with why.",
-      "items": {"type": "string"},
-      "minItems": 1,
-      "maxItems": 50
+      "description": "Who to share the asset with (share action): an email address, or a person's name resolved against the platform's user directory. A name that matches nobody, or more than one person, is reported with the candidates and no share is created. Omit it to create a link instead of addressing a person. For revoke_share, in place of share_id: whose own shares of the asset_id or asset_ids end; links stay."
     },
     "persona": {
       "type": "string",
@@ -315,7 +298,7 @@ var manageAssetBase = json.RawMessage(`{
     },
     "share_id": {
       "type": "string",
-      "description": "Share ID to revoke (required for revoke_share, unless recipient or persona says whose access ends), of an asset or a collection. list_shares shows the shares."
+      "description": "Share ID to revoke (required for revoke_share, unless recipient or persona says whose access ends). list_shares shows the shares."
     },
     "content": {
       "type": ["string", "object", "array"],
@@ -385,15 +368,11 @@ var manageAssetBase = json.RawMessage(`{
     },
     "version": {
       "type": "integer",
-      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content, locate, outline and stats the version to read, the one you are served when omitted: a version you are not served or the asset no longer keeps is refused, naming the ones you can read; of a site folder or tree the release the previous answer named, to go on reading the same one; for capture and export the version drawn or exported, the one you are served when omitted)"
+      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content, locate, outline and stats the version to read, the one you are served when omitted: a version you are not served or the asset no longer keeps is refused, naming the ones you can read; for capture and export the version drawn or exported, the one you are served when omitted)"
     },
     "collection_id": {
       "type": "string",
-      "description": "Collection ID (required for get_collection, update_collection, delete_collection, set_sections, add_to_collection, remove_from_collection; for share, list_shares and revoke_share by person, the collection in place of asset_id)"
-    },
-    "section_title": {
-      "type": "string",
-      "description": "For add_to_collection and remove_from_collection: the title of the section the assets go in or come out of, matched without regard to case. add_to_collection makes it at the end of the collection when there is none by that title."
+      "description": "Collection ID (required for get_collection, update_collection, delete_collection, set_sections)"
     },
     "view_id": {
       "type": "string",
@@ -409,7 +388,7 @@ var manageAssetBase = json.RawMessage(`{
     },
     "offset": {
       "type": "integer",
-      "description": "Offset for paginated results (list, search, list_collections), captures to skip counting back from the newest (provenance), or the next_offset of the previous answer (get_content and locate of a site folder or tree)"
+      "description": "Offset for paginated results (list, search, list_collections), or captures to skip counting back from the newest (provenance)"
     },
     "sections": {
       "type": "array",
@@ -632,12 +611,12 @@ var ManageResource = withProperties(json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["create", "replace_content", "update", "copy", "move", "get", "list", "delete", "extract", "upload_link", "download_link"],
-      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, unless it is the top level, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address, or several with references or filenames, up to 1,000, or a folder at any count, for one link to a zip of them, up to the zip size in Admin > Settings > Resources; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content; to change part of a text file, manage_asset patch edits it in place by its reference), put a stored file somewhere else (copy: reference names the file, and path, scope and filename where the copy goes; move: reference, and path, scope or both, keeping its id, history and references; both take several files with references, or filenames in folder, up to 500. A move with folder and no filenames or references moves the folder itself, with every file and folder in it, to the library scope and scope_id name and the path given, in one step or not at all: call it with dry_run=true first), change an existing one's display_name, description, tags, index or attributes without touching its content (update; given a path and no reference, update sets the folder's description and attributes instead; the description is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), move a file to Trash, or several named by references or filenames in one call, where a person can restore them in the portal for 30 days unless the platform keeps them longer or shorter (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
+      "enum": ["create", "replace_content", "update", "copy", "move", "get", "list", "delete", "extract", "upload_link", "download_link", "outline", "locate", "get_content", "stats", "diff", "patch"],
+      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, unless it is the top level, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address, or several with references or filenames, up to 1,000, or a folder at any count, for one link to a zip of them, up to the zip size in Admin > Settings > Resources; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content; to change part of a text file, use patch), put a stored file somewhere else (copy: reference names the file, and path, scope and filename where the copy goes; move: reference, and path, scope or both, keeping its id, history and references; both take several files with references, or filenames in folder, up to 500. A move with folder and no filenames or references moves the folder itself, with every file and folder in it, to the library scope and scope_id name and the path given, in one step or not at all: call it with dry_run=true first), change an existing one's display_name, description, tags, index or attributes without touching its content (update; given a path and no reference, update sets the folder's description and attributes instead; the description is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), move a file to Trash, or several named by references or filenames in one call, where a person can restore them in the portal for 30 days unless the platform keeps them longer or shorter (delete), write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract), or read and edit the text of one file by its reference (outline, locate, get_content, stats, diff, patch: anchored edits recorded as its next version). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
     },
     "reference": {
       "type": "string",
-      "description": "The managed resource to act on, named by its mcp:resource:<id> reference or its mcp:// address, either as a search hit, a fetch document or a create reported it; an address the file was moved away from still finds it. Required for replace_content, update, copy and move (a move of a folder takes folder instead), and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to scope + path + filename; pass one or the other, and pass it verbatim."
+      "description": "The managed resource to act on, named by its mcp:resource:<id> reference or its mcp:// address, either as a search hit, a fetch document or a create reported it; an address the file was moved away from still finds it. Required for replace_content, update, copy, move, outline, locate, get_content, stats, diff and patch (a move of a folder takes folder instead), and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to scope + path + filename; pass one or the other, and pass it verbatim."
     },
     "size_bytes": {
       "type": "integer",
@@ -709,7 +688,7 @@ var ManageResource = withProperties(json.RawMessage(`{
     },
     "dry_run": {
       "type": "boolean",
-      "description": "For a move of a folder: move nothing, and answer what the move would do. The answer gives the number of files and their size, the names already taken where it goes (one refuses the whole move), the sites that serve files of the folder and would stop, and who can open the files now and after."
+      "description": "For a patch: resolve every edit and return the same report and diff, writing nothing. For a move of a folder: move nothing, and answer what the move would do. The answer gives the number of files and their size, the names already taken where it goes (one refuses the whole move), the sites that serve files of the folder and would stop, and who can open the files now and after."
     },
     "confirm": {
       "type": "string",
@@ -721,7 +700,7 @@ var ManageResource = withProperties(json.RawMessage(`{
     },
     "limit": {
       "type": "integer",
-      "description": "How many files one page of a listing holds (list). Defaults to 100, which is also the largest page; narrow by path rather than asking for more."
+      "description": "How many matches a locate reports (default 20), or how many files one page of a listing holds (list). Defaults to 100, which is also the largest page; narrow by path rather than asking for more."
     },
     "offset": {
       "type": "integer",
@@ -787,7 +766,7 @@ var ManageResource = withProperties(json.RawMessage(`{
     },
     "change_summary": {
       "type": "string",
-      "description": "Why the content changed (replace_content, and an extract that records a member as the next version of a file). It is what the file's version history shows beside this revision, so a person reading the history sees the reason without having to find the run that made it."
+      "description": "Why the content changed (replace_content, patch, and an extract that records a member as the next version of a file). It is what the file's version history shows beside this revision, so a person reading the history sees the reason without having to find the run that made it."
     },
     "visible_from": {
       "type": "string",
@@ -798,4 +777,4 @@ var ManageResource = withProperties(json.RawMessage(`{
       "description": "When sites stop showing the file (create, update), read as visible_from is; it must be after visible_from. An empty string clears it."
     }
   }
-}`), withFileFilter)
+}`), withFileFilter, withFileText)

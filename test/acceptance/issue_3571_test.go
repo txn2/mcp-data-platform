@@ -26,7 +26,7 @@ import (
 //     and a changed space inside <pre> is a difference;
 //   - path_pattern and change limit the list and not the counts, and following
 //     the paging reads every changed path once;
-//   - manage_asset diff with rendered true returns one page's diff;
+//   - manage_site diff with rendered true returns one page's diff;
 //   - a release removed by the release limit is refused, naming it;
 //   - a branch's release is compared before anything is released;
 //   - a site of 2,000 pages is compared within one call;
@@ -45,7 +45,7 @@ import (
 // Wire forms: manage_site compare takes site, from, to, path_pattern and change
 // as strings and limit and offset as integers; from and to hold a release number
 // as a string ("2"), an environment ("dev"), or a branch's ("<branch>/dev"), and
-// each is sent. manage_asset diff takes asset_id as a string, rendered as a
+// each is sent. manage_site diff takes path as a string, rendered as a
 // boolean and from_version and to_version as integers. The routes take the same
 // in the query, change repeated.
 
@@ -243,26 +243,25 @@ func TestIssue3571_TheListIsNarrowedAndReadOnce(t *testing.T) {
 func TestIssue3571_OnePagesDiff(t *testing.T) {
 	s := layoutSite3571(t)
 	c := connectAs(t, s.key)
-	ref := "mcp:site:" + s.name + "/dev/about/index.html"
 	for what, args := range map[string]map[string]any{"named": {"from_version": 2, "to_version": 3}, "left out": {}} {
-		args["action"], args["asset_id"], args["rendered"] = "diff", ref, true
-		got := c.call("manage_asset", args)
+		args["command"], args["site"], args["path"], args["rendered"] = "diff", s.name, "about/index.html", true
+		got := c.call("manage_site", args)
 		diff := asString(got["diff"])
 		if got["change"] != "different" || asInt(got["from_version"]) != 2 || asInt(got["to_version"]) != 3 ||
 			!strings.Contains(diff, "-<footer>Open daily</footer>\n+<footer>Open weekly</footer>") || strings.Contains(diff, "{%") {
 			t.Errorf("%s: the page's diff is %v", what, got)
 		}
 	}
-	if got := c.call("manage_asset", map[string]any{"action": "diff", "asset_id": ref, "rendered": true, "from_version": 1, "to_version": 2}); got["change"] != "whitespace" || !strings.Contains(asString(got["diff"]), "+    <main>") {
+	if got := c.call("manage_site", map[string]any{"command": "diff", "site": s.name, "path": "about/index.html", "rendered": true, "from_version": 1, "to_version": 2}); got["change"] != "whitespace" || !strings.Contains(asString(got["diff"]), "+    <main>") {
 		t.Errorf("an indented page's diff is %v", got)
 	}
 	// Without rendered it is the source's, as before.
-	src := c.call("manage_asset", map[string]any{"action": "diff", "asset_id": "mcp:site:" + s.name + "/dev/_includes/footer.html", "from_version": 2, "to_version": 3})
+	src := c.call("manage_site", map[string]any{"command": "diff", "site": s.name, "path": "_includes/footer.html", "from_version": 2, "to_version": 3})
 	if !strings.Contains(asString(src["diff"]), "+<footer>Open weekly</footer>") {
 		t.Errorf("the source's diff is %v", src)
 	}
-	res, text, err := c.callRaw("manage_asset", map[string]any{"action": "diff", "asset_id": "mcp:site:" + s.name + "/dev", "rendered": true})
-	if err != nil || !res.IsError || !strings.Contains(text, "manage_site compare") {
+	res, text, err := c.callRaw("manage_site", map[string]any{"command": "diff", "site": s.name, "rendered": true})
+	if err != nil || !res.IsError || !strings.Contains(text, "compare lists every page") {
 		t.Errorf("a rendered diff of a whole site answers %v %s", err, text)
 	}
 }
@@ -280,7 +279,7 @@ func TestIssue3571_ARemovedReleaseIsRefusedByName(t *testing.T) {
 	if status != http.StatusUnprocessableEntity || !strings.Contains(asString(got["_raw"]), want) {
 		t.Errorf("the portal answers %d %v", status, got["_raw"])
 	}
-	res, text, err := connectAs(t, s.key).callRaw("manage_asset", map[string]any{"action": "diff", "asset_id": "mcp:site:" + s.name + "/dev/index.html", "rendered": true, "from_version": 1})
+	res, text, err := connectAs(t, s.key).callRaw("manage_site", map[string]any{"command": "diff", "site": s.name, "path": "index.html", "rendered": true, "from_version": 1})
 	if err != nil || !res.IsError || !strings.Contains(text, want) {
 		t.Errorf("a page's diff answers %v %s", err, text)
 	}
@@ -376,12 +375,12 @@ func TestIssue3571_PageTextIsForWhoCanReadBothSides(t *testing.T) {
 	peer := connectAs(t, keyPeer2604)
 	ask := func(from, to string) []string {
 		args := map[string]any{"command": "compare", "site": s.name, "from": from, "to": to}
-		page := map[string]any{"action": "diff", "asset_id": "mcp:site:" + s.name + "/stage/index.html", "rendered": true}
+		page := map[string]any{"command": "diff", "site": s.name, "environment": "stage", "path": "index.html", "rendered": true}
 		_, list, err := peer.callRaw("manage_site", args)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, diff, err := peer.callRaw("manage_asset", page)
+		_, diff, err := peer.callRaw("manage_site", page)
 		if err != nil {
 			t.Fatal(err)
 		}

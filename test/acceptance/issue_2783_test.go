@@ -18,7 +18,7 @@ import (
 // Wire forms: manage_site takes command, site and note as strings, base and
 // release as numbers, dry_run as a boolean, and files as a list of {path,
 // content} objects whose content is utf-8 text; _build.json's budgets values
-// are sizes written as strings ("1KB"). manage_asset takes action and
+// are sizes written as strings ("1KB"). manage_site takes action and
 // asset_id as strings and edits as a list of {find, replace} objects.
 
 const heavy2783 = `export const heavy = "` + "heavy-2783-" + `" + "x".repeat(1);
@@ -85,11 +85,13 @@ func TestIssue2783_APublishReportsWhatEachEntryCompiledTo(t *testing.T) {
 func TestIssue2783_APatchShowsTheChangeAndADryRunWritesNothing(t *testing.T) {
 	c := connect(t)
 	s := publish2774(t, c, compiled2774(buildFile2774))
-	dry := c.call("manage_site", map[string]any{"command": "publish", "site": s.name, "note": "dry", "base": 1, "dry_run": true,
+	dry := c.call("manage_site", map[string]any{
+		"command": "publish", "site": s.name, "note": "dry", "base": 1, "dry_run": true,
 		"files": []map[string]any{
 			{"path": "heavy.ts", "content": heavy2783},
 			{"path": "app.tsx", "content": `import { heavy, table } from "./heavy.ts";` + "\n" + app2774 + "console.log(heavy, table);\n"},
-		}})
+		},
+	})
 	if js := output2783(report2783(t, dry, "app.tsx"), "app.js"); js == nil || !strings.Contains(js["change"].(string), "(+") {
 		t.Errorf("the dry run does not show app.js growing: %v", js)
 	}
@@ -97,8 +99,10 @@ func TestIssue2783_APatchShowsTheChangeAndADryRunWritesNothing(t *testing.T) {
 		t.Errorf("a dry run wrote a release: %v", rels)
 	}
 	c.call("manage_site", map[string]any{"command": "publish", "site": s.name, "note": "heavy file", "base": 1, "files": []map[string]any{{"path": "heavy.ts", "content": heavy2783}}})
-	patched := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("app.tsx"),
-		"edits": editOf(`import { Table } from "./Table.tsx";`, `import { Table } from "./Table.tsx";`+"\n"+`import { heavy, table } from "./heavy.ts";`+"\n"+`console.log(heavy, table);`)})
+	patched := c.call("manage_site", map[string]any{
+		"command": "patch", "site": s.name, "path": "app.tsx",
+		"edits": editOf(`import { Table } from "./Table.tsx";`, `import { Table } from "./Table.tsx";`+"\n"+`import { heavy, table } from "./heavy.ts";`+"\n"+`console.log(heavy, table);`),
+	})
 	js := output2783(report2783(t, patched, "app.tsx"), "app.js")
 	if js == nil || !strings.Contains(js["change"].(string), "app.js") || !strings.Contains(js["change"].(string), "(+") {
 		t.Errorf("the patch does not show app.js's change: %v", js)

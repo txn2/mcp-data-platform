@@ -145,7 +145,7 @@ func TestCapture_ADeck(t *testing.T) {
 func TestCapture_Refusals(t *testing.T) {
 	ctx := context.Background()
 	_, err := service(&fakeDrawer{}).Capture(ctx, Request{Size: "watch"})
-	assert.EqualError(t, err, "size is phone, tablet or desktop")
+	assert.EqualError(t, err, sitecapture.SizeRefusal)
 	_, err = service(&fakeDrawer{}).Capture(ctx, Request{Slide: -1})
 	assert.ErrorContains(t, err, "counted from 1")
 	_, err = New().Capture(ctx, Request{})
@@ -180,7 +180,7 @@ func TestWithCaptureStep(t *testing.T) {
 
 func TestCapture_DrawsEachPictureAsItsLookAsks(t *testing.T) {
 	d := &fakeDrawer{slides: 2}
-	look := sitecapture.Look{ColorScheme: sitecapture.SchemeDark, Format: sitecapture.FormatJPEG, Quality: 50, ClipSelector: ".chart"}
+	look := sitecapture.Look{Format: sitecapture.FormatJPEG, Quality: 50, ClipSelector: ".chart", ColorScheme: sitecapture.SchemeDark}
 	_, err := service(d).Capture(context.Background(), Request{Document: []byte(page), All: true, Look: look})
 	require.NoError(t, err)
 	require.Len(t, d.pages, 2)
@@ -189,7 +189,7 @@ func TestCapture_DrawsEachPictureAsItsLookAsks(t *testing.T) {
 		assert.Equal(t, []any{".chart", sitecapture.FormatJPEG, 50}, []any{p.ClipSelector, p.Format, p.Quality})
 	}
 
-	_, err = service(&fakeDrawer{}).Capture(context.Background(), Request{Look: sitecapture.Look{Format: "bmp"}})
+	_, err = service(&fakeDrawer{}).Capture(context.Background(), Request{Look: sitecapture.Look{Options: sitecapture.Options{Format: "bmp"}}})
 	assert.EqualError(t, err, "format is png, jpeg or webp")
 	_, err = service(&fakeDrawer{err: &headless.PageError{Msg: `clip_selector ".chart" matches no element on the page`}}).Capture(context.Background(), Request{})
 	assert.EqualError(t, err, `clip_selector ".chart" matches no element on the page`)
@@ -235,8 +235,8 @@ func TestCapture_AFullPage(t *testing.T) {
 
 	for want, req := range map[string]Request{
 		"give full_page or slide, not both":         {Slide: 2},
-		"give full_page or clip, not both":          {Look: sitecapture.Look{Clip: &headless.Rect{Width: 1, Height: 1}}},
-		"give full_page or clip_selector, not both": {Look: sitecapture.Look{ClipSelector: ".hero"}},
+		"give full_page or clip, not both":          {Look: sitecapture.Look{Options: sitecapture.Options{Clip: &headless.Rect{Width: 1, Height: 1}}}},
+		"give full_page or clip_selector, not both": {Look: sitecapture.Look{Options: sitecapture.Options{ClipSelector: ".hero"}}},
 	} {
 		d := &fakeDrawer{}
 		req.FullPage = true
@@ -304,7 +304,7 @@ func TestCapture_LoadsTheFormsItEmbeds(t *testing.T) {
 func TestCapture_AtAWidthWithWhatThePageReports(t *testing.T) {
 	a := &headless.Accessibility{Problems: []headless.Problem{}, Total: 0, ByImpact: map[string]int{}}
 	d := &fakeDrawer{report: headless.Shot{ScrollY: 40, Loaded: &headless.Loaded{Files: []headless.LoadedFile{}}, Accessibility: a}}
-	got, err := service(d).Capture(context.Background(), Request{Document: []byte(page), Look: sitecapture.Look{Width: 1100, Height: 700, KeepScroll: true, Loaded: true, Accessibility: true}, Who: "pat"})
+	got, err := service(d).Capture(context.Background(), Request{Document: []byte(page), Look: sitecapture.Look{Options: sitecapture.Options{Loaded: true, Accessibility: true}, Width: 1100, Height: 700, KeepScroll: true}, Who: "pat"})
 	require.NoError(t, err)
 	assert.Equal(t, "1100px", got.Size)
 	assert.Equal(t, []int{1100, 700}, []int{d.pages[0].Width, d.pages[0].Height})

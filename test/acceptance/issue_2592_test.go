@@ -10,11 +10,11 @@ import (
 )
 
 // Acceptance for #2592: a site with a _layouts folder is rendered when it is
-// published, and manage_asset edits its source.
+// published, and manage_site edits its source.
 //
 // Wire forms: manage_site takes command, site, note, from and to as strings,
 // base as an integer and files as a list of objects whose content is utf-8 text
-// and whose delete is a boolean. manage_asset takes action and asset_id as
+// and whose delete is a boolean. manage_site takes command and path as
 // strings, base_version as an integer, dry_run as a boolean and edits as a list
 // of objects whose find and replace are strings. A request to a site is an HTTP
 // GET naming the hostname in Host. Front matter is YAML; records are JSON, YAML
@@ -97,13 +97,13 @@ func TestIssue2592_ManagersReadSourceAndViewersReadWhatIsServed(t *testing.T) {
 	peer := connectAs(t, keyDirector2559)
 	owner.call("manage_site", map[string]any{"command": "grant", "site": s.name, "email": emailDirector2559, "level": "view"})
 
-	source := owner.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("_layouts/base.html")})
+	source := owner.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "_layouts/base.html"})
 	if source["content"] != layout2592 {
 		t.Fatalf("someone who manages reads source: %v", source)
 	}
-	refused2588(t, peer, map[string]any{"action": "get_content", "asset_id": s.ref("_layouts/base.html")})
-	refused2588(t, peer, map[string]any{"action": "get_content", "asset_id": s.ref("_data/products/anvil.json")})
-	served := peer.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("products/anvil/index.html")})
+	refused2588(t, peer, map[string]any{"command": "get_content", "site": s.name, "path": "_layouts/base.html"})
+	refused2588(t, peer, map[string]any{"command": "get_content", "site": s.name, "path": "_data/products/anvil.json"})
+	served := peer.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "products/anvil/index.html"})
 	if !strings.Contains(fmt.Sprint(served["content"]), "<h2>Anvil</h2>") {
 		t.Errorf("view reads what is served: %v", served)
 	}
@@ -113,7 +113,7 @@ func TestIssue2592_ChangingALayoutUpdatesEveryPageInOneRelease(t *testing.T) {
 	c := connect(t)
 	s := rendered2592(t, c)
 	before := len(releases2588(t, c, s))
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("_layouts/base.html"), "edits": editOf("<nav>", "<nav class=\"new\">")})
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "_layouts/base.html", "edits": editOf("<nav>", "<nav class=\"new\">")})
 	if got := len(releases2588(t, c, s)); got != before+1 {
 		t.Fatalf("one edit, one release: %d then %d", before, got)
 	}
@@ -126,7 +126,7 @@ func TestIssue2592_ChangingALayoutUpdatesEveryPageInOneRelease(t *testing.T) {
 func TestIssue2592_ChangingOneRecordChangesOnlyWhatReadsIt(t *testing.T) {
 	c := connect(t)
 	s := rendered2592(t, c)
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("_data/products/anvil.json"), "edits": editOf("Anvil", "Hammer")})
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "_data/products/anvil.json", "edits": editOf("Anvil", "Hammer")})
 	s.promote2592(t)
 	s.serves2592(t, "/products/anvil/", "<h2>Hammer</h2>")
 	s.serves2592(t, "/", "<li>Hammer</li>")
@@ -137,7 +137,7 @@ func TestIssue2592_ATemplateErrorRefusesTheReleaseAndNamesTheFile(t *testing.T) 
 	c := connect(t)
 	s := rendered2592(t, c)
 	before := len(releases2588(t, c, s))
-	msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("{{ page.title }}", "{% if %}")})
+	msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("{{ page.title }}", "{% if %}")})
 	if !strings.Contains(msg, "index.html") {
 		t.Errorf("the refusal must name the file: %s", msg)
 	}
@@ -153,11 +153,11 @@ func TestIssue2592_ADryRunRendersAndWritesNothing(t *testing.T) {
 	c := connect(t)
 	s := rendered2592(t, c)
 	before := len(releases2588(t, c, s))
-	dry := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("_layouts/base.html"), "dry_run": true, "edits": editOf("<nav>", "<nav id=\"x\">")})
+	dry := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "_layouts/base.html", "dry_run": true, "edits": editOf("<nav>", "<nav id=\"x\">")})
 	if dry["dry_run"] != true || number2588(dry["outputs_changed"]) == 0 {
 		t.Errorf("a dry run reports what would change: %v", dry)
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("_layouts/base.html"), "dry_run": true, "edits": editOf("{{ content }}", "{% for %}")}); !strings.Contains(msg, "_layouts/base.html") {
+	if msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "_layouts/base.html", "dry_run": true, "edits": editOf("{{ content }}", "{% for %}")}); !strings.Contains(msg, "_layouts/base.html") {
 		t.Errorf("a dry run reports a template error: %s", msg)
 	}
 	if got := len(releases2588(t, c, s)); got != before {
@@ -217,7 +217,7 @@ func TestIssue2592_SixThousandPagesFromOneLayoutAndOneTemplate(t *testing.T) {
 	s.promote2592(t)
 	s.serves2592(t, "/products/p5999/", "Product 5999")
 
-	patched := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("_data/products/p42.json"), "edits": editOf("Product 42", "Renamed")})
+	patched := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "_data/products/p42.json", "edits": editOf("Product 42", "Renamed")})
 	if len(fmt.Sprint(patched)) > 2048 {
 		t.Errorf("a one-line patch answered with %d bytes", len(fmt.Sprint(patched)))
 	}

@@ -65,7 +65,7 @@ func (s *Summary) nameRenamed(ctx context.Context, x Call, renamed []RenamedMemb
 		if filed, err := fileRenamed(ctx, x, renamed); err == nil {
 			s.RenamedFile = filed
 			return fmt.Sprintf(" renamed_file is a CSV file in your own library with the path and the address of each of the %d "+
-				"renamed; read it with manage_asset action=get_content and asset_id=%s.", len(renamed), filed.Reference) + mounted
+				"renamed; read it with manage_resource action=get_content and reference=%s.", len(renamed), filed.Reference) + mounted
 		}
 	}
 	s.RenamedMembers = renamed

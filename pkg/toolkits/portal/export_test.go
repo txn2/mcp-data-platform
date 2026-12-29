@@ -55,7 +55,7 @@ func TestExport_FilesWhatThePortalsRouteServesAsTheCaller(t *testing.T) {
 	stub := &portalStub{status: http.StatusOK, answer: "%PDF-1.7 Launch"}
 	tk, l, d := exportToolkit(t, "text/html", stub)
 
-	res := callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionExport, AssetID: shareAssetID, Look: lookFormat(exportPDF)})
+	res := callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionExport, AssetID: shareAssetID, Options: lookFormat(exportPDF)})
 	require.False(t, res.IsError, resultText(t, res))
 	assert.Equal(t, "/api/v1/portal/assets/"+shareAssetID+"/pdf", stub.path, "printed by the portal's own PDF route")
 	assert.Equal(t, ownerID, stub.caller.UserID, "as the caller")
@@ -76,7 +76,7 @@ func TestExport_FilesWhatThePortalsRouteServesAsTheCaller(t *testing.T) {
 	stub.header = map[string]string{standaloneNotices: notices}
 	res = callManage(ownerCaller(), t, tk, manageAssetInput{
 		Action: actionExport, AssetID: shareAssetID, Version: 3,
-		Look: lookFormat("HTML"), Resource: &toolkit.ResourceDestination{Scope: "global", Path: "reports", Filename: "sales.html"},
+		Options: lookFormat("HTML"), Resource: &toolkit.ResourceDestination{Scope: "global", Path: "reports", Filename: "sales.html"},
 	})
 	require.False(t, res.IsError, resultText(t, res))
 	assert.Equal(t, "/api/v1/portal/assets/"+shareAssetID+"/versions/3/standalone", stub.path)
@@ -92,7 +92,7 @@ func TestExport_FilesWhatThePortalsRouteServesAsTheCaller(t *testing.T) {
 func TestExport_Refusals(t *testing.T) {
 	stub := &portalStub{status: http.StatusOK, answer: "x"}
 	tk, l, _ := exportToolkit(t, "text/html", stub)
-	pdf := captureArgs{Look: lookFormat(exportPDF)}
+	pdf := captureArgs{Options: lookFormat(exportPDF)}
 
 	assert.Contains(t, resultText(t, callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionExport, AssetID: shareAssetID})), "format is required for export")
 	assert.Contains(t, resultText(t, callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionExport, captureArgs: pdf})), "asset_id is required")
@@ -125,7 +125,7 @@ func TestExport_Refusals(t *testing.T) {
 	}
 
 	stub.status, stub.answer = http.StatusConflict, `{"error":"platform_data","reasons":["It reads a data file while it renders."]}`
-	html := captureArgs{Look: lookFormat(exportHTML)}
+	html := captureArgs{Options: lookFormat(exportHTML)}
 	assert.Contains(t, resultText(t, callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionExport, AssetID: shareAssetID, captureArgs: html})), "cannot be written as one file: It reads a data file while it renders.")
 
 	stub.status, stub.answer = http.StatusOK, strings.Repeat("x", maxExportBytes+1)
@@ -173,6 +173,6 @@ func TestExportHelpers(t *testing.T) {
 }
 
 // lookFormat is a look naming only a format, which export reads.
-func lookFormat(format string) sitecapture.Look {
-	return sitecapture.Look{Format: format}
+func lookFormat(format string) sitecapture.Options {
+	return sitecapture.Options{Format: format}
 }

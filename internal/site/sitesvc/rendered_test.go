@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -37,7 +38,7 @@ func TestContent_RenderedReadsWhatIsServed(t *testing.T) {
 	assert.Contains(t, names, "p/a/index.html")
 	assert.NotContains(t, names, layoutPath)
 
-	found, err := svc.LocateTree(ctx, owner, renderedAt(""), textpatch.LocateQuery{Find: "Anvil"}, sitetree.Page{Offset: 0, Release: 0})
+	found, err := svc.LocateTree(ctx, owner, renderedAt(""), textpatch.LocateQuery{Find: "Anvil"}, sitepatch.Page{Offset: 0, Release: 0})
 	require.NoError(t, err)
 	assert.Equal(t, 1, found.Count)
 
@@ -61,9 +62,9 @@ func TestPatch_RenderedIsRefusedNamingItsSource(t *testing.T) {
 		_, err := svc.PatchFile(ctx, owner, PatchRequest{Ref: ref, Edits: edit("Anvil", "Hammer")})
 		return err
 	}
-	require.ErrorContains(t, patch(renderedAt("p/a/index.html")), "mcp:site:marketing/dev/product.html")
-	require.ErrorContains(t, patch(refAt("p/a/index.html")), "mcp:site:marketing/dev/product.html", "with or without rendered")
-	require.ErrorContains(t, patch(renderedAt("logo.png")), "mcp:site:marketing/dev/logo.png", "a file served as it is")
+	require.ErrorContains(t, patch(renderedAt("p/a/index.html")), "edit its source, product.html")
+	require.ErrorContains(t, patch(refAt("p/a/index.html")), "edit its source, product.html", "with or without rendered")
+	require.ErrorContains(t, patch(renderedAt("logo.png")), "edit its source, logo.png", "a file served as it is")
 	require.ErrorContains(t, patch(renderedAt("nothing.html")), "edit the source it is rendered from")
 	require.ErrorContains(t, patch(refAt("nothing.html")), "has no file")
 	assert.Len(t, store.releases[siteID], 1)
@@ -110,7 +111,7 @@ func TestContent_RenderedReadsTheContentRenderServed(t *testing.T) {
 	list, err := svc.Tree(ctx, owner, renderedAt(""), 0, 0)
 	require.NoError(t, err)
 	assert.Contains(t, paths(list.Files), "blog/index.html")
-	found, err := svc.LocateTree(ctx, owner, renderedAt(""), textpatch.LocateQuery{Find: "Launch"}, sitetree.Page{})
+	found, err := svc.LocateTree(ctx, owner, renderedAt(""), textpatch.LocateQuery{Find: "Launch"}, sitepatch.Page{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, found.Count)
 

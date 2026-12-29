@@ -297,54 +297,51 @@ answer carries a `note`.
 
 ### Changing a site
 
-Do not resend a site to change it. `manage_asset` reads and edits a site's files
-in place, with the same content actions it has for an asset. The reference names
-what to work on:
+Do not resend a site to change it. `manage_site` reads and edits its files in place.
+`path` names what to work on, in `environment` (`dev` when left out):
 
-| Reference | What it names |
+| `path` | What it names |
 |---|---|
-| `mcp:site:marketing/dev/pricing/index.html` | one file, as that environment serves it |
-| `mcp:site:marketing/dev/docs/` | the files in a folder |
-| `mcp:site:marketing/dev` | the whole tree |
+| `pricing/index.html` | one file, by its path from the site's root |
+| `docs/` | the files in a folder |
+| left out | every file of the site |
 
 ```
-manage_asset action=outline asset_id=mcp:site:marketing/dev
-manage_asset action=locate  asset_id=mcp:site:marketing/dev find="From $99"
-manage_asset action=patch   asset_id=mcp:site:marketing/dev/pricing/index.html
-             base_version=41 change_summary="Fix the pricing headline"
-             edits=[{"find":"From $99","replace":"From $89"}]
-manage_site  command=promote site=marketing from=dev to=prod
+manage_site command=outline site=marketing
+manage_site command=locate  site=marketing find="From $99"
+manage_site command=patch   site=marketing path=pricing/index.html
+            base_version=41 note="Fix the pricing headline"
+            edits=[{"find":"From $99","replace":"From $89"}]
+manage_site command=promote site=marketing from=dev to=prod
 ```
 
-| `manage_asset` | On a site file |
+| Argument | What it is |
 |---|---|
-| `version` | the release number |
-| `base_version` | the release you read; a moved one is refused and nothing is written |
-| `patch` | a new release derived from the current one, with `dev` moved to it |
-| `change_summary` | the release note |
-| `dry_run` | reports the diff and creates no release |
-| `from_version`, `to_version` | two release numbers |
+| `base_version` | patch: the release you read; a moved one is refused and nothing is written |
+| `note` | patch: what the release is for |
+| `dry_run` | patch: reports the diff and creates no release |
+| `from_version`, `to_version` | diff: two release numbers |
+| `release` | locate, get_content: with `offset`, the release the answer before named |
 
-`outline` on a tree or folder lists its files, with `limit` and `offset`.
-`locate` on one searches every text file and reports `files_scanned` and
-`files_skipped`. `diff` on one names the files changed, added and removed; on a
-file it is a unified diff. `share`, `delete` and the other asset actions do not
-apply: a site's sharing and lifecycle are `manage_site`'s.
+`outline` on a folder or the whole site lists its files, with `limit` and `offset`; on
+a file, its headings. `locate` on one searches every text file, those `path_pattern`
+matches when it is given, and reports `files_scanned` and `files_skipped`; its first
+page names every file with a match and how many it has, in `matching_files`. `diff` on
+one names the files changed, added and removed; on a file it is a unified diff.
 
 Edits land only on `dev`, and `promote` moves the result to any other environment.
 So a change spread over several patches reaches people in one step. Every other
-environment can be read here and not changed. Patching needs manage access and a
-persona that holds `manage_site`, and earlier releases need manage.
+environment can be read here and not changed. Patching and earlier releases need manage access.
 
 One `patch` edits several files and makes one release, or none. The same edits
 across a folder, or the whole site, narrowed with `path_pattern`; or different
 edits for named files:
 
 ```
-manage_asset action=patch asset_id=mcp:site:marketing/dev path_pattern=*.html dry_run=true
+manage_site command=patch site=marketing path_pattern=*.html dry_run=true
   edits=[{"find":"</head>","replace":"<meta name=\"robots\" content=\"all\"></head>"}]
-manage_asset action=patch asset_id=mcp:site:marketing/dev
-  files=[{"path":"index.html","edits":[...]},{"path":"css/site.css","edits":[...]}]
+manage_site command=patch site=marketing
+  file_edits=[{"path":"index.html","edits":[...]},{"path":"css/site.css","edits":[...]}]
 ```
 
 Across a folder a file with no match is left alone and counted; a file you name
@@ -405,7 +402,7 @@ Add `per_page: 20` for paged lists: `paginator` has `items`, `page`, `per_page`,
 uses `{{ paginator.page }}`. A sitemap or feed is an ordinary `.xml` or `.json` page
 looping over `site.data.<collection>`, `site.pages` or `site.tags`.
 
-The source is what you edit: `mcp:site:` references address `_layouts/`, records and
+The source is what you edit: `path` names `_layouts/`, records and
 page templates, and the output follows in the same release. A patch re-renders only
 what read the file you changed, and `dry_run` reports the output paths it would add,
 change and remove (`outputs`, with the total in `outputs_changed`) and any
@@ -485,7 +482,7 @@ file. A `.js` file may hold JSX. An import that leaves the site is refused. Sour
 never served: the `.ts`, `.tsx`, `.jsx` files, every entry (a `.js` entry too), `_build.json`, a project's package and
 tooling files at the root (`package.json`, the lockfiles, `tsconfig*.json`,
 `*.config.{js,ts,mjs,cjs,mts,cts}`, `.nvmrc`, `.eslintrc*`, `.prettierrc*`) and what
-`exclude` names. They read and patch through `manage_asset` like any source file.
+`exclude` names. They read and patch like any source file.
 `.npmrc` is refused at publish: it often holds a registry token. A file in the release
 at an output's path (an `app.js` beside `app.tsx`, or anything under `_chunks/`)
 refuses the publish, naming both, including when a publish with `base` adds the file
@@ -664,8 +661,8 @@ manage_site command=create name=harbor-events copy_of=harbor from=prod
 `AGENTS.md` at a site's root is the site's guide for whoever works on it next: how it
 is built, where its settings live, which libraries are pinned and why, what not to
 touch. It is never served, whatever else the site holds, and it is versioned with the
-release. `manage_site get` returns it, and the first `manage_asset` read or patch, or
-`manage_site publish`, on a site in a session carries it in the result as
+release. `manage_site get` returns it, and the first `manage_site` read of its files, patch or
+publish on a site in a session carries it in the result as
 `site_guide`. Read it before you change the site, and keep it current when you change
 how the site is built, what it loads or where its settings live.
 
@@ -979,7 +976,7 @@ one calling prod, to the site release the source ran with that release.
 An `_application` file at a release's root declares the application it is a
 front end of and the contract versions it works with,
 `{"application": "store", "contract": ">=2 <4"}`. It is kept on the release, not
-served, and reads back through `manage_asset` like `_redirects`. A promote into an
+served, and reads back like `_redirects`. A promote into an
 environment that is a part of that application is refused when the range
 excludes the application's contract.
 

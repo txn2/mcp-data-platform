@@ -168,12 +168,12 @@ func TestCapture_Refusals(t *testing.T) {
 		req  Request
 		want string
 	}{
-		{req: Request{Size: "watch"}, want: "size is phone, tablet or desktop"},
+		{req: Request{Size: "watch"}, want: SizeRefusal},
 		{req: Request{Size: SizePhone, Sizes: []string{SizeTablet}}, want: "give size or sizes, not both"},
-		{req: Request{Sizes: []string{SizePhone, "watch"}}, want: "sizes lists one or more of phone, tablet and desktop"},
-		{req: Request{Sizes: []string{""}}, want: "sizes lists one or more of phone, tablet and desktop"},
-		{req: Request{FullPage: true, Look: Look{Clip: &headless.Rect{Width: 1, Height: 1}}}, want: "give full_page or clip, not both"},
-		{req: Request{FullPage: true, Look: Look{ClipSelector: ".hero"}}, want: "give full_page or clip_selector, not both"},
+		{req: Request{Sizes: []string{SizePhone, "watch"}}, want: "each entry of sizes is one size: " + SizeRefusal},
+		{req: Request{Sizes: []string{""}}, want: "each entry of sizes is one size: " + SizeRefusal},
+		{req: Request{FullPage: true, Look: Look{Options: Options{Clip: &headless.Rect{Width: 1, Height: 1}}}}, want: "give full_page or clip, not both"},
+		{req: Request{FullPage: true, Look: Look{Options: Options{ClipSelector: ".hero"}}}, want: "give full_page or clip_selector, not both"},
 		{req: Request{Path: "//other.example/"}, want: "path is a path"},
 		{req: Request{Path: "https://other.example/"}, want: "path is a path"},
 		{req: Request{Path: "about"}, want: "path is a path"},

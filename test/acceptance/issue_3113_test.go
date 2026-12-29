@@ -3,40 +3,33 @@
 package acceptance
 
 import (
-	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"net/url"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
 
-// Acceptance for #3113: manage_site capture with allow_writes on the site's
-// default environment, dev, lets the page's writes to its own application's
-// endpoints run as the caller, and lists each write with its endpoint and
-// status; every other write is still refused. The threat model: a write runs
-// only as the person capturing, only to an endpoint of the environment's own
-// application, which they could call themselves, and is audited as their
-// call; prod writes nothing; the list carries no request body, so what a page
-// sends (a fill step's text included) is never in the answer.
+// Acceptance for #3113 as #3693 left it: a page being captured writes nothing,
+// on dev as anywhere: not to its own application's endpoint, not to the
+// platform's address and not to another application's endpoint, through the tool
+// and through the portal. What a form does is tested by calling its endpoint
+// with manage_script handler_call and by a person who submits it.
 //
-// Wire forms: manage_site capture takes site, environment and path as
-// strings, allow_writes as a boolean (sent true, false and left out) and
-// steps as a list of objects in both forms ({"click": "#save"} and
-// {"action": "wait_for", "selector": "#done"}). handler_set kind=endpoint
-// takes methods as an array of strings; manage_application takes command,
-// application, kind, part_id and release_mode as strings. The page's writes
-// are POSTs of a JSON object.
+// Wire forms: manage_site capture takes site and path as strings and steps as a
+// list of objects in both forms ({"click": "#save"} and {"action": "wait_for",
+// "selector": "#done"}); the portal's capture route takes the same in a JSON
+// body. handler_set kind=endpoint takes methods as an array of strings;
+// manage_application takes command, application, kind, part_id and release_mode
+// as strings. The page's writes are POSTs of a JSON object.
 
 const owner3113 = "asset.owner@example.com"
 
 // site3113 is an application's site on dev whose Save button posts a note
-// to its own endpoint, which sends the note on to the API fixture, and tries
-// two writes it must not make: one to the platform's address and one to
-// another application's endpoint. Each paints a band: green when the write
-// went as it should, red otherwise.
+// to its own endpoint, which would send the note on to the API fixture, and
+// tries two more writes: one to the platform's address and one to another
+// application's endpoint. The first band turns green when its save is answered,
+// the others when theirs is not.
 type site3113 struct {
 	app        *app2696
 	site, ep   string
@@ -125,89 +118,36 @@ var steps3113 = [][]map[string]any{
 	{{"action": "click", "selector": "#save"}, {"action": "wait_for", "selector": "#done"}},
 }
 
-// TestIssue3113_ASaveOnDevWritesAndIsListed: with allow_writes the page's
-// save runs as the caller, reaches the API, and is listed with its endpoint
-// and status; the writes to the platform's address and to another
-// application's endpoint are refused; the note the page sent is nowhere in
-// the answer.
-func TestIssue3113_ASaveOnDevWritesAndIsListed(t *testing.T) {
+// TestIssue3113_NothingIsWrittenOnDev: the page's save is refused in both forms
+// a step takes and through the portal, the API receives nothing, no endpoint
+// runs a POST, and no answer lists writes.
+func TestIssue3113_NothingIsWrittenOnDev(t *testing.T) {
 	s := newSite3113(t)
 	for i, steps := range steps3113 {
-		got, bands, refusal := s.capture3113(t, map[string]any{"allow_writes": true}, steps)
+		got, bands, refusal := s.capture3113(t, map[string]any{}, steps)
 		if refusal != "" {
 			t.Fatalf("steps form %d: %s", i+1, refusal)
 		}
-		if strings.Join(bands, ",") != "green,green,green" {
-			t.Errorf("steps form %d: own save, platform write, other application: %v", i+1, bands)
+		if strings.HasPrefix(bands[0], "green") || bands[1] != "green" || bands[2] != "green" {
+			t.Errorf("steps form %d: a write went through: %v", i+1, bands)
 		}
-		var writes []map[string]any
-		raw, _ := json.Marshal(got.out["writes"])
-		_ = json.Unmarshal(raw, &writes)
-		own := 0
-		for _, w := range writes {
-			if w["endpoint"] == "/endpoints/"+s.ep+"/" && w["method"] == "POST" && w["status"] == float64(200) {
-				own++
-			}
-			if strings.Contains(asString(w["endpoint"]), s.other) && w["status"] == float64(200) {
-				t.Errorf("another application's endpoint answered a write: %v", w)
-			}
+		if _, listed := got.out["writes"]; listed {
+			t.Errorf("steps form %d: the answer lists writes: %v", i+1, got.out["writes"])
 		}
-		if own == 0 {
-			t.Errorf("steps form %d: the save is not listed: %s", i+1, raw)
-		}
-		answer, _ := json.Marshal(got.out)
-		for form, v := range map[string]string{
-			"as written": s.secret, "base64": base64.StdEncoding.EncodeToString([]byte(s.secret)), "hex": hex.EncodeToString([]byte(s.secret)),
-			"url-escaped": url.QueryEscape(s.secret), "json-escaped": strings.Trim(asJSON(s.secret), `"`),
-		} {
-			if strings.Contains(string(answer), v) {
-				t.Errorf("the note the page sent is in the answer, %s", form)
-			}
+		if !strings.Contains(got.failed(), "a page being captured makes no POST request") && !strings.Contains(got.failed(), "writes nothing") {
+			t.Errorf("steps form %d: the refused save is not said: %s", i+1, got.failed())
 		}
 	}
-	waitFor(t, "the saves at the API", func() (bool, string) {
-		n := fixtureReceived(t, s.since, s.trace)
-		return n >= len(steps3113), fmt.Sprintf("%d requests", n)
-	})
-	var asCaller, other int
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && asCaller < len(steps3113); time.Sleep(time.Second) {
-		_ = devDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE tool_name = $1 AND timestamp >= $2
-			AND parameters->>'caller' = $3`, "endpoint:"+s.ep, s.since, owner3113).Scan(&asCaller)
-	}
-	_ = devDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE tool_name = $1 AND timestamp >= $2`, "endpoint:"+s.other, s.since).Scan(&other)
-	if asCaller < len(steps3113) || other != 0 {
-		t.Errorf("the saves are audited as the caller %d times; the other application's endpoint ran %d times", asCaller, other)
-	}
-}
-
-// TestIssue3113_WithoutAllowWritesNothingIsWritten: allow_writes false or
-// left out refuses the save as today, and the API receives nothing.
-func TestIssue3113_WithoutAllowWritesNothingIsWritten(t *testing.T) {
-	s := newSite3113(t)
-	for _, args := range []map[string]any{{"allow_writes": false}, {}} {
-		got, bands, refusal := s.capture3113(t, args, steps3113[0])
-		if refusal != "" {
-			t.Fatal(refusal)
-		}
-		if strings.HasPrefix(bands[0], "green") || asJSON(got.out["writes"]) != "[]" {
-			t.Errorf("%v: the save went through: %v %s", args, bands, asJSON(got.out["writes"]))
-		}
-	}
+	site := &site2604{name: s.site, key: keyOwner2604}
+	status, out := rest2559(t, keyOwner2604, http.MethodPost, site.path("/environments/dev/capture"), map[string]any{"path": "/", "steps": steps3113[0]})
+	want2559(t, "capturing in the portal", status, http.StatusOK, out)
 	time.Sleep(2 * time.Second) // the fixture's log is read once; a write would have reached it already
 	if n := fixtureReceived(t, s.since, s.trace); n != 0 {
-		t.Errorf("the API received %d saves from captures that write nothing", n)
+		t.Errorf("the API received %d saves from captures", n)
 	}
-}
-
-// TestIssue3113_ProdIsRefused: allow_writes on prod is refused naming the
-// rule, nothing is drawn and nothing written.
-func TestIssue3113_ProdIsRefused(t *testing.T) {
-	s := newSite3113(t)
-	_, _, refusal := s.capture3113(t, map[string]any{"allow_writes": true, "environment": "prod"}, steps3113[0])
-	if !strings.Contains(refusal, "only on the site's default environment, dev") {
-		t.Errorf("allow_writes on prod: %q", refusal)
-	}
-	if n := fixtureReceived(t, s.since, s.trace); n != 0 {
-		t.Errorf("the API received %d saves", n)
+	var posts int
+	if err := devDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE tool_name = ANY(ARRAY[$1, $2]) AND timestamp >= $3
+		AND parameters->>'method' = 'POST' AND (parameters->>'status')::int < 400`, "endpoint:"+s.ep, "endpoint:"+s.other, s.since).Scan(&posts); err != nil || posts != 0 {
+		t.Errorf("%d POSTs of the captures ran: %v", posts, err)
 	}
 }

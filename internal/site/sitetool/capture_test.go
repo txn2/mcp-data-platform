@@ -19,7 +19,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -115,12 +114,12 @@ func TestCapture(t *testing.T) {
 	assert.Equal(t, "about.jpg", file.dest.Filename, "a large picture is a JPEG, and is named as one")
 
 	cam.contentType = "image/webp"
-	in.Look = sitecapture.Look{Format: sitecapture.FormatWebP, OutputWidth: 400, ColorScheme: sitecapture.SchemeDark}
+	in.Options = sitecapture.Options{Format: sitecapture.FormatWebP, OutputWidth: 400}
 	_, _, err = f.tool.Handle(admin(), in)
 	require.NoError(t, err)
 	assert.Equal(t, "about.webp", file.dest.Filename, "a picture is filed under its format's extension")
-	assert.Equal(t, []any{sitecapture.FormatWebP, 400, true}, []any{cam.last.Format, cam.last.OutputWidth, cam.last.Dark})
-	in.Look = sitecapture.Look{}
+	assert.Equal(t, []any{sitecapture.FormatWebP, 400}, []any{cam.last.Format, cam.last.OutputWidth})
+	in.Options = sitecapture.Options{}
 
 	file.fail = errors.New("disk full")
 	assert.Contains(t, refusal(t, f, admin(), in), "captured and not filed")
@@ -131,22 +130,17 @@ func TestCapture(t *testing.T) {
 	assert.Equal(t, drawn, cam.drawn, "a picture that cannot be filed is never drawn")
 	file.refuse, in.Resource = nil, nil
 
-	// allow_writes reaches the capture, and is refused off dev (#3113).
-	in.AllowWrites, in.Environment = true, site.EnvProd
-	assert.Contains(t, refusal(t, f, admin(), in), "only on the site's default environment")
-	in.Environment = ""
-	assert.Contains(t, refusal(t, f, admin(), in), "as nobody signed in there", "a caller with no identity writes nothing")
-	signed := admin()
-	pc := middleware.GetPlatformContext(signed)
-	pc.UserID = "sub-admin"
-	res, _, err = f.tool.Handle(signed, in)
+	res, _, err = f.tool.Handle(admin(), in)
 	require.NoError(t, err)
 	said, ok = res.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
-	assert.Contains(t, said.Text, `"writes":[]`)
+	assert.NotContains(t, said.Text, `"writes"`, "a capture never lets a page write (#3693)")
 	assert.Contains(t, said.Text, `"settled":true`)
 	assert.Contains(t, said.Text, `"drawn_at"`)
-	in.AllowWrites = false
+
+	in.Paths = PathList{"/", "/guides/"}
+	assert.Contains(t, refusal(t, f, admin(), in), `capture no longer takes "paths"`)
+	in.Paths = nil
 
 	in.Site = "nosuch"
 	assert.Contains(t, refusal(t, f, admin(), in), "no such site")
@@ -193,51 +187,6 @@ func TestPictureName_TakesTheFormatsExtension(t *testing.T) {
 	} {
 		assert.Equal(t, c.want, pictureName(c.name, c.contentType), c.name+" as "+c.contentType)
 	}
-}
-
-// TestCapture_SeveralPaths holds #3245 through the tool: each picture comes
-// after a line naming its path and size, pictures false returns none, and
-// path with paths, resource with paths and pictures false on one path are
-// refused.
-func TestCapture_SeveralPaths(t *testing.T) {
-	capturegate.Shared().SetPerMinute(math.MaxInt)
-	t.Cleanup(func() { capturegate.Shared().SetPerMinute(0) })
-	f := newFixture()
-	createSite(t, f)
-	cam := &camera{contentType: "image/png"}
-	f.tool.Captures = sitecapture.New(f.tool.Service, cam)
-	f.tool.Captures.Bind(cam, func(context.Context, *site.Route, *epform.Viewer, tilepage.View) headless.Page {
-		return headless.Page{}
-	})
-	in := Input{Command: CmdCapture, Site: siteName, Paths: PathList{"/", "/guides/"}, Sizes: []string{sitecapture.SizePhone, sitecapture.SizeDesktop}}
-	res, _, err := f.tool.Handle(admin(), in)
-	require.NoError(t, err)
-	require.Len(t, res.Content, 9, "what was found, then a label and a picture for each path and size")
-	label, ok := res.Content[3].(*mcp.TextContent)
-	require.True(t, ok)
-	assert.Equal(t, "Picture 2: / at desktop", label.Text)
-	label, ok = res.Content[7].(*mcp.TextContent)
-	require.True(t, ok)
-	assert.Equal(t, "Picture 4: /guides/ at desktop", label.Text)
-
-	off := false
-	in.Pictures, in.Look = &off, sitecapture.Look{Accessibility: true}
-	res, _, err = f.tool.Handle(admin(), in)
-	require.NoError(t, err)
-	require.Len(t, res.Content, 1, "no picture")
-	said, ok := res.Content[0].(*mcp.TextContent)
-	require.True(t, ok)
-	assert.Contains(t, said.Text, `"pages":[`)
-	assert.Contains(t, said.Text, `"pictures":false`)
-
-	both := in
-	both.Path = "/"
-	assert.Contains(t, refusal(t, f, admin(), both), "path and paths together")
-	filed := in
-	filed.Resource = &toolkit.ResourceDestination{Path: "pictures", Filename: "x.png"}
-	assert.Contains(t, refusal(t, f, admin(), filed), "resource files the picture of one page")
-	one := Input{Command: CmdCapture, Site: siteName, Path: "/", Pictures: &off}
-	assert.Contains(t, refusal(t, f, admin(), one), "pictures: false is for a capture of paths")
 }
 
 // TestPathList_ReadsAListOrAStringHoldingOne: paths sent as a JSON array and

@@ -22,6 +22,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 )
 
+// auditCopy is the operation a copy into a branch is recorded as in the audit
+// log. Only the portal makes one (#3693).
+const auditCopy = "branch_copy"
+
 // maxBody bounds a request body: redirects for 500 pages.
 const maxBody = 4 << 20
 
@@ -394,7 +398,7 @@ func (d Deps) copyIn(w http.ResponseWriter, r *http.Request) {
 	}
 	done, err := d.Branches.Copy(r.Context(), c.Actor, sitebranch.CopyRequest{Branch: ref(r), Paths: in.Paths, AllUnchanged: in.AllUnchanged, Replace: in.Replace})
 	params := map[string]any{paramSite: ref(r), "paths": len(in.Paths), "all_unchanged": in.AllUnchanged, "replace": in.Replace}
-	record(r, c, write{sitetool.CmdBranchCopy, params, factsOf(done, err)}, err)
+	record(r, c, write{auditCopy, params, factsOf(done, err)}, err)
 	if err != nil {
 		d.fail(w, r, err)
 		return

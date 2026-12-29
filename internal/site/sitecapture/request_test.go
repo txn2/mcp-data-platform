@@ -6,13 +6,12 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/txn2/mcp-data-platform/internal/headless"
-	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
 // A capture that cannot be made is refused before it starts (#3385).
 func TestRequestCheck(t *testing.T) {
 	assert.NoError(t, Request{Sizes: []string{SizePhone, SizeDesktop}}.Check())
-	assert.ErrorContains(t, Request{Environment: site.EnvProd, AllowWrites: true}.Check(), "allow_writes")
+	assert.ErrorContains(t, Request{Size: "1100x100"}.Check(), "480 to 2000 tall")
 	assert.Error(t, Request{Size: "poster"}.Check())
 }
 

@@ -56,6 +56,21 @@ var Kinds = []string{
 // Of is the canonical reference of a kind and the rest of it.
 func Of(kind, rest string) string { return Prefix + kind + ":" + rest }
 
+// KindOf is the start of a reference or a resource address that says what it
+// names (mcp:site:, mcp://), "" for a text that is neither.
+func KindOf(s string) string {
+	ref := Canon(s)
+	if IsResourceAddress(ref) {
+		return URIPrefix
+	}
+	for _, kind := range Kinds {
+		if start := Prefix + kind + ":"; strings.HasPrefix(ref, start) {
+			return start
+		}
+	}
+	return ""
+}
+
 // reserved are schemes with another meaning, which a deployment may not use.
 var reserved = []string{"http", "https", "file", "data", "javascript", "mailto", "urn", "ftp", "ws", "wss", "blob", "about", "schema", "glossary", "availability"}
 

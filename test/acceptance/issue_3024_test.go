@@ -16,7 +16,7 @@ import (
 //
 // Wire forms: manage_site takes command, site and note as JSON strings and
 // files as a list of objects whose path and content are strings, and media as
-// a list of objects whose content is a boolean; manage_asset takes action,
+// a list of objects whose content is a boolean; manage_site takes action,
 // asset_id and find as JSON strings and rendered as a JSON boolean; fetch
 // takes reference and purpose as strings. A record is a JSON file uploaded to
 // POST /api/v1/resources. No parameter this change touches admits a second
@@ -79,16 +79,15 @@ func TestIssue3024_ARenderedReadIsWhatTheEnvironmentServes(t *testing.T) {
 	s.publicDomain(t, "stage")
 	shows2955(t, s, "/blog/", "<li>Launch day</li>")
 
-	ref := "mcp:site:" + s.name + "/stage/blog/index.html"
-	got, _ := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": ref, "rendered": true})["content"].(string)
+	got, _ := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "environment": "stage", "path": "blog/index.html", "rendered": true})["content"].(string)
 	if !strings.Contains(got, "<li>Launch day</li>") || !strings.Contains(got, "Latest 2026") {
 		t.Errorf("the rendered read is not the page the environment serves: %s", got)
 	}
-	found := asJSON(c.call("manage_asset", map[string]any{"action": "locate", "asset_id": "mcp:site:" + s.name + "/stage", "find": "Launch day", "rendered": true})["files"])
+	found := asJSON(c.call("manage_site", map[string]any{"command": "locate", "site": s.name, "environment": "stage", "find": "Launch day", "rendered": true})["files"])
 	if !strings.Contains(found, "blog/index.html") {
 		t.Errorf("locate over the rendered files does not find the record's page: %s", found)
 	}
-	if source, _ := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": ref})["content"].(string); strings.Contains(source, "Launch day") {
+	if source, _ := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "environment": "stage", "path": "blog/index.html"})["content"].(string); strings.Contains(source, "Launch day") {
 		t.Errorf("a read without rendered reads the source, as before: %s", source)
 	}
 }

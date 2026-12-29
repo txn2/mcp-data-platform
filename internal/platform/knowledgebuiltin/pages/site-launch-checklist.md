@@ -229,7 +229,7 @@ files (`favicon.ico`, `icon.svg`, `apple-touch-icon.png`, `icon-192.png`,
 | Item | How | Check |
 |---|---|---|
 | Favicon | `favicon.ico` (32 × 32) and `icon.svg` at the root, both linked | The tab shows it in a capture of the page at desktop width |
-| Touch icon | `apple-touch-icon.png`, 180 × 180, no transparency | `manage_asset action=get_content rendered=true` shows the link |
+| Touch icon | `apple-touch-icon.png`, 180 × 180, no transparency | `manage_site command=get_content rendered=true` shows the link |
 | Web manifest | `site.webmanifest` with the 192 and 512 icons | Read it back by its address on `dev` |
 | Theme color | `<meta name="theme-color">` in the layout | In the rendered HTML |
 
@@ -240,7 +240,7 @@ color, drawn as an SVG, is the placeholder until then.
 
 | Item | How | Check |
 |---|---|---|
-| A title and description on every page | Front matter or the record, read by the layout | `manage_asset action=get_content rendered=true` on each kind of page |
+| A title and description on every page | Front matter or the record, read by the layout | `manage_site command=get_content rendered=true` on each kind of page |
 | Open Graph and card tags | The layout; the image absolute, 1200 × 630, under 1 MB | The same, then a link preview tool after it is public |
 | Canonical | `{{ origin }}{{ page.url }}` in the layout; `robots: noindex` in front matter instead, for a page search should leave out such as `404.html` | Each kind of page names itself, on the public domain |
 | `sitemap.xml` | Rendered from the content records, absolute addresses | Read it by its address; every page people should find is in it |
@@ -262,12 +262,9 @@ and `size=desktop` (contrast and hidden elements change with the layout), and
 with `steps` that open the menu and any dialog, since a closed menu is not
 checked. Fix until it reports none.
 
-Check up to 10 pages in one call, with no pictures:
-`manage_site command=capture site=<site> paths=["/", "/guides/", "/search/"]
-sizes=["phone", "desktop"] accessibility=true pictures=false`. Each page and size
-has its totals and its own problems, and a problem on several pages (usually a
-shared template) is listed once in `repeated_problems` with the pages it is on:
-fix it once. Each page counts against your captures a minute.
+`sizes=["phone", "desktop"]` draws one page at both in one call, each with its totals
+and its own problems. A problem on several pages is usually in a shared template: fix
+it once. Each call counts against your captures a minute.
 
 What a rule checks and you fix:
 
@@ -309,19 +306,18 @@ Tell them so; do not report the site as accessible on a rule set alone.
 
 ## Forms
 
-- Send a real submission through every form on `dev` and read it back where the
-  submissions are stored, before the person promotes.
+- Every form is submitted on `dev` and read back where the submissions are stored,
+  before the person promotes.
 - A form anyone can send takes a bot check, and its endpoint a per-address
   limit (mcp:knowledge_page:platform-building-a-website).
 - A platform form framed on the site needs the site's public origin in the
   binding's `allowed_origins`; check the form draws in a capture of the page.
-- Check a form's save through the real page on `dev`: `manage_site
-  command=capture allow_writes=true` with steps that fill and click it runs the
-  page's writes to its own endpoints as you, and `writes` lists each with its
-  status. A form that posts to `/endpoints/<name>` at the platform's address is
-  sent as a visitor's, once the endpoint's `allowed_origins` lists the `dev`
-  address. Either way the submission is stored as a real one: fill in values
-  the person can find and remove, and tell them.
+- Test a form's endpoint with `manage_script command=handler_call`: send what the
+  page sends, and read back what the endpoint answered and stored. A page being
+  captured writes nothing, so a capture shows that the form draws, not that it saves.
+  Then have the person submit the form once on `dev`, as a visitor does; the
+  endpoint's `allowed_origins` must list the `dev` address. Both submissions are stored
+  as real ones: use values the person can find and remove.
 - Tell the person who receives each submission and where they find it.
 
 ## Serving
@@ -333,7 +329,7 @@ Tell them so; do not report the site as accessible on a rule set alone.
 | Headers | `_headers`, from the list mcp:knowledge_page:platform-pages-and-sites gives (`Content-Security-Policy`, `Permissions-Policy`, `Referrer-Policy`, the cross-origin policies, `X-Frame-Options`); everything else is the platform's | Read a page's answer on `dev` |
 | Moved pages | `_redirects`, one line each | Each old address answers the redirect |
 | Images sized for the web | Every size made once (mcp:knowledge_page:platform-fast-sites) | `manage_site command=capture loaded=true` at phone and desktop lists the file each picture chose |
-| The page at every width | `width` on a capture, either side of each breakpoint the CSS uses | The layout changes where it should and nothing runs off the screen |
+| The page at every width | `size=1099x800` and `size=1100x800` on a capture, either side of each breakpoint the CSS uses | The layout changes where it should and nothing runs off the screen |
 
 ## Before the promote
 
