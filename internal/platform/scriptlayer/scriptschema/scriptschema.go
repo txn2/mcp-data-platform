@@ -102,7 +102,7 @@ func Manage(commands []string) any {
 			keyType: valArray, keyItems: map[string]any{keyType: valString},
 			keyDescription: "Free-form tags. On list they narrow the result to the scripts carrying any of them.",
 		},
-		"enabled": map[string]any{keyType: valBoolean, keyDescription: "Whether the script is available."},
+		"enabled": map[string]any{keyType: valBoolean, keyDescription: "For update and patch: whether the script is available. For handler_set: whether the handler is on; one that is there keeps what it has when this is left out, and a new one is on."},
 		"exclusive": map[string]any{keyType: []string{valString, valBoolean}, keyEnum: []any{"off", "refuse", "queue", true, false}, keyDescription: "Set with update: whether the script's runs may overlap, whatever starts them. " +
 			"refuse: while a run is pending or running, a scheduled fire is recorded as skipped_overlap naming that run, and run_script and a portal run are refused naming it, with nothing queued. " +
 			"queue: another run is accepted and stays pending until no other run of the script is running, then runs; use it to start several runs by hand against an upstream that takes one request at a time. " +

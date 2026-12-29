@@ -18,7 +18,7 @@ import (
 // so the source rule decides: an administrator any source, anyone else only
 // the source made for a form whose script they own. Inside an application a
 // script holds one handler for each source and environment (#3255): setting
-// one again for the same source and environment turns that one on, and a
+// one again for the same source and environment answers that one, and a
 // handler named by id with another environment moves there unless one is
 // there already. With no environment named, the one handler for the source
 // is meant when there is exactly one, else the last environment's.
@@ -46,7 +46,7 @@ func (s *Service) setWebhook(ctx context.Context, req SetRequest) (map[string]an
 }
 
 // addWebhook is handler_set naming no handler: the one the script holds for
-// the source in env turned on, or a new one.
+// the source in env, on or off as req says or as it was, or a new one.
 func (s *Service) addWebhook(ctx context.Context, req SetRequest, held []scriptevents.Handler, env string) (map[string]any, error) {
 	sc := req.Script
 	existing := webhookFor(held, req.EventSource, env, req.Environment != "")
@@ -59,13 +59,13 @@ func (s *Service) addWebhook(ctx context.Context, req SetRequest, held []scripte
 	if existing == nil && len(held) >= MaxPerKind {
 		return nil, fmt.Errorf("script %s already has %d webhook handlers, the most a script may hold: %w", sc.Name, len(held), ErrNotAllowed)
 	}
-	w, created, err := s.Webhooks.AddHandler(ctx, sc.ID, req.EventSource, env, req.Email)
+	w, created, err := s.Webhooks.AddHandler(ctx, scriptevents.NewHandler{ScriptID: sc.ID, Source: req.EventSource, Environment: env, Actor: req.Email, Enabled: req.Enabled})
 	if err != nil {
 		return nil, storeErr(err)
 	}
-	message := fmt.Sprintf("%s already runs for source %s; the handler is on.", sc.Name, w.Source)
+	message := fmt.Sprintf("%s already runs for source %s; the handler is %s.", sc.Name, w.Source, onOrOff(w.Enabled))
 	if created {
-		message = fmt.Sprintf("Each event source %s stores enqueues one run of %s, reading run.event.", w.Source, sc.Name)
+		message = fmt.Sprintf("Each event source %s stores enqueues one run of %s, reading run.event.", w.Source, sc.Name) + offNote(w.Enabled)
 	}
 	message = strings.TrimSpace(message + " " + s.environmentNote(ctx, sc, w.Environment))
 	return webhookOut(sc, w, message), nil
@@ -79,6 +79,13 @@ func (s *Service) setNamedWebhook(ctx context.Context, req SetRequest, held []sc
 		if err := s.checkEventRun(ctx, sc, w.Environment); err != nil {
 			return nil, err
 		}
+		if req.Enabled != nil && *req.Enabled != w.Enabled {
+			if err := s.Webhooks.EnableHandler(ctx, w.ID, *req.Enabled, req.Email); err != nil {
+				return nil, storeOr(err)
+			}
+			w.Enabled = *req.Enabled
+			return webhookOut(sc, w, fmt.Sprintf("Webhook handler %s is now %s.", w.ID, onOrOff(w.Enabled))), nil
+		}
 		return webhookOut(sc, w, fmt.Sprintf("Webhook handler %s already runs %s for source %s; nothing changed.",
 			w.ID, sc.Name, w.Source)), nil
 	}
@@ -88,7 +95,7 @@ func (s *Service) setNamedWebhook(ctx context.Context, req SetRequest, held []sc
 	if other := webhookFor(held, w.Source, env, true); other != nil {
 		return nil, takenError(req.Environment, w.Source)
 	}
-	if err := s.moveWebhook(ctx, &w, env, req.Environment, req.Email); err != nil {
+	if err := s.moveWebhook(ctx, &w, env, req); err != nil {
 		return nil, err
 	}
 	message := fmt.Sprintf("Webhook handler %s now runs %s for source %s in %s.", w.ID, sc.Name, w.Source, req.Environment)
@@ -254,26 +261,44 @@ func webhookFields(sc *script.Script, w scriptevents.Handler) map[string]any {
 // webhookEnvironments sets the environment a webhook handler's runs execute
 // in (scriptevents.PostgresStore).
 type webhookEnvironments interface {
-	SetHandlerEnvironment(ctx context.Context, id, env, actor string) error
+	SetHandlerEnvironment(ctx context.Context, id, env, actor string, enabled *bool) error
 }
 
-// moveWebhook points w at env, the environment named as label (#2696),
-// refused when the script already has a handler for w's source there
+// moveWebhook points w at env, the environment req names (#2696), and turns it
+// on or off when req says so, refused when the script already has a handler for w's source there
 // (#3255).
-func (s *Service) moveWebhook(ctx context.Context, w *scriptevents.Handler, env, label, actor string) error {
+func (s *Service) moveWebhook(ctx context.Context, w *scriptevents.Handler, env string, req SetRequest) error {
 	we, ok := s.Webhooks.(webhookEnvironments)
 	if !ok {
 		return fmt.Errorf("this deployment's webhook handlers run in no environment: %w", ErrInvalid)
 	}
-	err := we.SetHandlerEnvironment(ctx, w.ID, env, actor)
+	err := we.SetHandlerEnvironment(ctx, w.ID, env, req.Email, req.Enabled)
 	if errors.Is(err, scriptevents.ErrHandlerTaken) {
-		return takenError(label, w.Source)
+		return takenError(req.Environment, w.Source)
 	}
 	if err != nil {
 		return storeErr(err)
 	}
 	w.Environment = env
+	if req.Enabled != nil {
+		w.Enabled = *req.Enabled
+	}
 	return nil
+}
+
+func onOrOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+// offNote is what an answer about a new handler adds when it was set turned off.
+func offNote(on bool) string {
+	if on {
+		return ""
+	}
+	return " It is off, and starts nothing until it is turned on with handler_enable."
 }
 
 // errNoSources is a deployment with no webhook sources.

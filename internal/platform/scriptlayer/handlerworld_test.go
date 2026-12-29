@@ -146,17 +146,19 @@ type memWebhooks struct {
 	seq  int
 }
 
-func (m *memWebhooks) AddHandler(_ context.Context, scriptID, source, environment, actor string) (scriptevents.Handler, bool, error) {
+func (m *memWebhooks) AddHandler(_ context.Context, n scriptevents.NewHandler) (scriptevents.Handler, bool, error) {
 	for id, x := range m.byID {
-		if x.ScriptID == scriptID && x.Source == source && x.Environment == environment {
-			x.Enabled = true
+		if x.ScriptID == n.ScriptID && x.Source == n.Source && x.Environment == n.Environment {
+			if n.Enabled != nil {
+				x.Enabled = *n.Enabled
+			}
 			m.byID[id] = x
 			return x, false, nil
 		}
 	}
 	m.seq++
 	x := scriptevents.Handler{
-		ID: fmt.Sprintf("wh_%d", m.seq), ScriptID: scriptID, Source: source, Environment: environment, Enabled: true, CreatedBy: actor, UpdatedBy: actor,
+		ID: fmt.Sprintf("wh_%d", m.seq), ScriptID: n.ScriptID, Source: n.Source, Environment: n.Environment, Enabled: n.Enabled == nil || *n.Enabled, CreatedBy: n.Actor, UpdatedBy: n.Actor,
 		CreatedAt: time.Unix(int64(m.seq), 0),
 	}
 	m.byID[x.ID] = x

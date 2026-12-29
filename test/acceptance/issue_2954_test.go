@@ -280,7 +280,7 @@ func newCMS2954(t *testing.T) *cms2954 {
 		t.Fatalf("saving the image connection: HTTP %d", status)
 	}
 	src := strings.ReplaceAll(m.names(guideBlock2954(t, "python")), `schemas = ["harbor"]`, `schemas = ["`+schema+`"]`)
-	if saved := admin.call("manage_script", map[string]any{"command": "create", "name": m.api, "source": src, "description": "Acceptance 2954: the endpoint", "application": app}); saved["status"] == nil || saved["id"] == nil {
+	if saved := admin.call("manage_script", map[string]any{"command": "create", "name": m.api, "source": src, "description": "Acceptance 2954: the endpoint"}); saved["status"] == nil || saved["id"] == nil {
 		t.Fatalf("saving the guide's script: %v", saved)
 	}
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": app, "kind": "script", "part_id": scriptID2540(admin, m.api)})

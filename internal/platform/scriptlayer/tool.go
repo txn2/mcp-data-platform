@@ -11,12 +11,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptcontract"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptreads"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptschema"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/several"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
-	"github.com/txn2/mcp-data-platform/internal/removedvalue"
 	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -55,18 +55,19 @@ const (
 
 // JSON field names shared between the schema and result maps.
 const (
-	fieldName     = "name"
-	fieldStatus   = "status"
-	fieldVersion  = "version"
-	fieldSource   = "source"
-	fieldMessage  = "message"
-	fieldCount    = "count"
-	fieldOwner    = "owner_email"
-	fieldCategory = "category"
-	fieldTags     = "tags"
-	fieldLibrary  = "library"
-	fieldHandlers = "handlers"
-	fieldCommand  = "command"
+	fieldName        = "name"
+	fieldStatus      = "status"
+	fieldVersion     = "version"
+	fieldSource      = "source"
+	fieldMessage     = "message"
+	fieldCount       = "count"
+	fieldOwner       = "owner_email"
+	fieldCategory    = "category"
+	fieldTags        = "tags"
+	fieldLibrary     = "library"
+	fieldHandlers    = "handlers"
+	fieldCommand     = "command"
+	fieldStateAction = "state_action"
 )
 
 // manageScriptInput is the input schema for the manage_script tool. Every field
@@ -208,9 +209,7 @@ func (h *Handle) RegisterTool(server *mcp.Server) {
 		return
 	}
 	h.server = server
-	for command, replacement := range handlercmd.Removed {
-		removedvalue.Register(ToolNameManageScript, fieldCommand, command, replacement+" (#2441)")
-	}
+	handlercmd.RegisterRemoved(ToolNameManageScript, fieldCommand)
 
 	toolkit.AddTool(server, &mcp.Tool{
 		Name:        ToolNameManageScript,
@@ -221,12 +220,31 @@ func (h *Handle) RegisterTool(server *mcp.Server) {
 		// overwrite one.
 		Annotations: toolkit.WriteAnnotations(true),
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+		if refused := h.refuseSent(ctx, req, input); refused != nil {
+			return refused, nil, nil
+		}
 		if input.Command == cmdUpdate && input.RenameTo != "" {
 			return h.rename(ctx, req, input), nil, nil
 		}
 		return h.handleManageScript(ctx, input)
 	})
 	h.registerRunScript(server)
+}
+
+// refuseSent refuses a call by what was sent: one that a run may never make,
+// told first since dropping an argument does not make it possible, then one with
+// an argument its command does not read (#3688).
+func (h *Handle) refuseSent(ctx context.Context, req *mcp.CallToolRequest, input manageScriptInput) *mcp.CallToolResult {
+	if _, known := h.commands()[input.Command]; !known {
+		return nil
+	}
+	if refused := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: input.Command, fieldStateAction: input.StateAction}); refused != nil {
+		return refused
+	}
+	if refusal := scriptreads.Refusal(input.Command, req.Params.Arguments); refusal != "" {
+		return errorResult(refusal)
+	}
+	return nil
 }
 
 // commandHandler handles one manage_script command.
@@ -269,8 +287,8 @@ func (h *Handle) commands() map[string]commandHandler {
 		handlercmd.Delete:      h.handleHandlerDelete,
 		handlercmd.Test:        h.handleHandlerTest,
 		handlercmd.Environment: h.handleHandlerEnvironment,
-		epcall.Command:         h.handleHandlerCall,
-		epcmd.CmdFormPreview:   h.handleFormPreview,
+		handlercmd.Call:        h.handleHandlerCall,
+		handlercmd.FormPreview: h.handleFormPreview,
 	}
 }
 
@@ -283,7 +301,7 @@ func (h *Handle) handleManageScript(ctx context.Context, input manageScriptInput
 	if !ok {
 		return errorResult(fmt.Sprintf("unknown command: %s", input.Command)), nil, nil
 	}
-	if errResult := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: input.Command, "state_action": input.StateAction}); errResult != nil {
+	if errResult := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: input.Command, fieldStateAction: input.StateAction}); errResult != nil {
 		return errResult, nil, nil
 	}
 	if sourceRefCommands[input.Command] {

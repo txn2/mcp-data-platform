@@ -120,6 +120,9 @@ type Request struct {
 	// Unapproved opens a form no version of which is approved without
 	// approving one: it answers nobody with no session until one is.
 	Unapproved bool
+	// Enabled turns the binding on or off as it is set: nil keeps it, and a new
+	// one is on (#3688).
+	Enabled *bool
 	// Limit is how many bindings a listing returns, bounded by the store.
 	Limit int
 	// Opener is who opens a form_preview, with the identity its drafts run
@@ -229,7 +232,7 @@ func (h *Handler) Set(ctx context.Context, req Request) (map[string]any, error) 
 		AllowedOrigins: in.AllowedOrigins, RateLimit: in.RateLimit, CallerRateLimit: in.CallerRateLimit,
 		Actor: req.Actor, ResponseMode: in.ResponseMode, PageCDNs: in.PageCDNs,
 		PageFrameOrigins: in.PageFrameOrigins, PageConnectOrigins: in.PageConnectOrigins, PageFormOrigins: in.PageFormOrigins,
-		IPRateLimit: in.IPRateLimit,
+		IPRateLimit: in.IPRateLimit, Enabled: req.Enabled,
 	}, time.Now())
 	if err != nil {
 		return nil, err

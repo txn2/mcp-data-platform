@@ -61,7 +61,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/script"
-	portalkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
@@ -271,11 +270,6 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 		// asking confirmed there (#3006).
 		rt.Captures.People = id
 	}
-	if rt != nil && deps.BindSiteContent != nil {
-		deps.BindSiteContent(&sitetool.Content{Service: rt.Service, Compare: rt.Compare, ToolAllowed: func(name string) bool {
-			return deps.Personas.ToolAllowed(name, ToolManageSite)
-		}})
-	}
 	return rt, nil
 }
 
@@ -430,9 +424,7 @@ type Deps struct {
 	Daily                notification.DailyAt
 	PortalURL            string
 	Toolkits             *registry.Registry
-	// BindSiteContent hands manage_asset what answers a site reference.
-	BindSiteContent func(portalkit.SiteContent)
-	// Personas says which personas hold manage_site (#2588) and, with
+	// Personas says which personas hold a tool and, with
 	// Users, who a persona a run-failure alert names reaches (#2909).
 	Personas *persona.Registry
 	Users    user.Store

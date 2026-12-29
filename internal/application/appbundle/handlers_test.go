@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -167,7 +168,6 @@ func TestImport_AHandlerThatCannotBeSetRefuses(t *testing.T) {
 		"a schedule read":   {bundle: data, fault: func(f *handlerFaults) { f.listSchedules = errDown }, want: "reading the schedules of script shop-api"},
 		"a schedule":        {bundle: string(bad), want: "the schedule of script shop-api"},
 		"a webhook source":  {bundle: data, fault: func(f *handlerFaults) { f.addHandler = errDown }, want: "running script shop-api for webhook source orders-hook"},
-		"turning one off":   {bundle: data, fault: func(f *handlerFaults) { f.enable = errDown }, want: "turning handler"},
 		"an endpoint taken": {bundle: data, want: "binding script shop-api to endpoint shop"},
 	}
 	for name, tc := range cases {

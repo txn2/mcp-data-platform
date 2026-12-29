@@ -31,7 +31,7 @@ func TestRealDB_RemovingAnEnvironmentRemovesOnlyItsWebhookHandlers(t *testing.T)
 	require.NoError(t, s.AddPart(ctx, app.ID, application.Part{Kind: application.KindScript, ID: api.ID, AddedBy: owner}))
 	add := func(scriptID, env string) scriptevents.Handler {
 		t.Helper()
-		h, _, err := events.AddHandler(ctx, scriptID, "orders", env, owner)
+		h, _, err := events.AddHandler(ctx, scriptevents.NewHandler{ScriptID: scriptID, Source: "orders", Environment: env, Actor: owner})
 		require.NoError(t, err)
 		return h
 	}

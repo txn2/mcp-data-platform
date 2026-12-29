@@ -61,7 +61,7 @@ func TestRealDB_ASourceChangeDropsTheBindings(t *testing.T) {
 	}
 	add := func(scriptID, source string) Handler {
 		t.Helper()
-		w, created, err := events.AddHandler(ctx, scriptID, source, "", "jane@example.com")
+		w, created, err := events.AddHandler(ctx, NewHandler{ScriptID: scriptID, Source: source, Actor: "jane@example.com"})
 		require.NoError(t, err)
 		require.True(t, created)
 		heardIt("binding " + source)
@@ -81,16 +81,22 @@ func TestRealDB_ASourceChangeDropsTheBindings(t *testing.T) {
 	ids, _ = forIDs(ctx, b, "esp")
 	assert.Equal(t, []string{sc.ID}, ids, "one script runs for a second source")
 
-	again, created, err := events.AddHandler(ctx, sc.ID, "shop", "", "admin@example.com")
+	again, created, err := events.AddHandler(ctx, NewHandler{ScriptID: sc.ID, Source: "shop", Actor: "admin@example.com"})
 	require.NoError(t, err)
 	assert.False(t, created, "binding a source the script holds answers its handler")
 	assert.Equal(t, shop.ID, again.ID)
 	heardIt("binding shop again")
+	for _, step := range []struct{ asked, want *bool }{{new(false), new(false)}, {nil, new(false)}, {new(true), new(true)}, {nil, new(true)}} {
+		again, _, err = events.AddHandler(ctx, NewHandler{ScriptID: sc.ID, Source: "shop", Actor: "admin@example.com", Enabled: step.asked})
+		require.NoError(t, err)
+		assert.Equal(t, *step.want, again.Enabled, "on or off as asked, and as it was when nothing was asked (#3688)")
+		heardIt("setting whether shop is on")
+	}
 
 	// A second handler for the same source in another environment is its
 	// own row and its own binding; moving it onto the first's is refused
 	// (#3255).
-	dev, created, err := events.AddHandler(ctx, sc.ID, "shop", "dev", "admin@example.com")
+	dev, created, err := events.AddHandler(ctx, NewHandler{ScriptID: sc.ID, Source: "shop", Environment: "dev", Actor: "admin@example.com"})
 	require.NoError(t, err)
 	assert.True(t, created, "a handler for shop in dev is a second handler")
 	assert.NotEqual(t, shop.ID, dev.ID)
@@ -99,7 +105,7 @@ func TestRealDB_ASourceChangeDropsTheBindings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, bs, Bound{ScriptID: sc.ID, Environment: "dev"})
 	assert.Contains(t, bs, Bound{ScriptID: sc.ID})
-	require.ErrorIs(t, events.SetHandlerEnvironment(ctx, dev.ID, "", "admin@example.com"), ErrHandlerTaken)
+	require.ErrorIs(t, events.SetHandlerEnvironment(ctx, dev.ID, "", "admin@example.com", nil), ErrHandlerTaken)
 	require.NoError(t, events.DeleteHandler(ctx, dev.ID))
 	heardIt("deleting the dev handler")
 

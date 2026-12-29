@@ -59,7 +59,7 @@ func (h *Handle) handleHandlerSet(ctx context.Context, input manageScriptInput) 
 		Endpoint: input.Input, TimeoutSeconds: input.TimeoutSeconds,
 		Cron: input.Cron, Timezone: input.Timezone, Args: input.Args, EndsOn: input.EndsOn, Environment: input.Environment,
 		File: input.File, Approvers: input.Approvers,
-		Call: input.Patch(input.Connection), Approve: input.Approve, Version: input.Version,
+		Call: input.Patch(input.Connection), Approve: input.Approve, Version: input.Version, Enabled: input.Enabled,
 	}
 	if input.EventSource != nil {
 		req.EventSource = *input.EventSource

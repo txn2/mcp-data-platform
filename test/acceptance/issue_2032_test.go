@@ -88,7 +88,7 @@ func saved2032(t *testing.T, c *client, label, source string) string {
 func run2032(t *testing.T, c *client, name string) map[string]any {
 	t.Helper()
 	run := c.call("run_script", map[string]any{"name": name, "wait_seconds": 120})
-	return c.call("manage_script", map[string]any{"command": "get_run", "name": name, "run_id": run["run_id"]})
+	return c.call("manage_script", map[string]any{"command": "get_run", "run_id": run["run_id"]})
 }
 
 func TestIssue2032_ARunEndedByAnUnreachableSourceIsTheUpstreams(t *testing.T) {

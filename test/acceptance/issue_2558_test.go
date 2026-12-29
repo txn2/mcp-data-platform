@@ -184,7 +184,7 @@ func newStore2558(t *testing.T, ipLimit int) *store2558 {
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "script", "part_id": scriptID2540(admin, s.mail)})
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "source", "part_id": s.source})
 
-	if saved := admin.call("manage_script", map[string]any{"command": "create", "name": s.catalog, "source": s.names(fence2558(t, "python", "FOLDER = ")), "description": "Acceptance #2558: the store's catalog", "application": s.app}); saved["id"] == nil {
+	if saved := admin.call("manage_script", map[string]any{"command": "create", "name": s.catalog, "source": s.names(fence2558(t, "python", "FOLDER = ")), "description": "Acceptance #2558: the store's catalog"}); saved["id"] == nil {
 		t.Fatalf("saving the catalog script: %v", saved)
 	}
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "script", "part_id": scriptID2540(admin, s.catalog)})

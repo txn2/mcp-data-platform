@@ -37,7 +37,8 @@ func handlerID(t *testing.T, out map[string]any) string {
 
 // A script in an application holds one webhook handler for each source and
 // environment (#3255): dev and prod are two handlers, the last environment
-// is kept as "" under either spelling, and setting one again turns it on.
+// is kept as "" under either spelling, and setting one again leaves it on or
+// off as it is.
 func TestWebhook_OneHandlerPerSourceAndEnvironment(t *testing.T) {
 	ctx := context.Background()
 	svc, w := webhookWorld(t)
@@ -58,7 +59,7 @@ func TestWebhook_OneHandlerPerSourceAndEnvironment(t *testing.T) {
 	back, err := setWebhook(ctx, svc, w, hook{"", "orders", "dev"})
 	require.NoError(t, err)
 	assert.Equal(t, handlerID(t, dev), handlerID(t, back))
-	assert.True(t, w.webhooks.byID[handlerID(t, dev)].Enabled, "setting it again turns it on")
+	assert.False(t, w.webhooks.byID[handlerID(t, dev)].Enabled, "setting it again leaves it off")
 	assert.Len(t, w.webhooks.byID, 2)
 }
 
