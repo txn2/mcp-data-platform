@@ -30,6 +30,12 @@ const listQuery = "*"
 // rather than by this.
 const pageSize = 200
 
+// maxRepeatedPages is how many pages in a row may hold nothing new before the
+// lister is taken for one that ignores Offset. A dataset added ahead of the
+// offset moves what was read onto the next page, and the one after it goes on or
+// is empty.
+const maxRepeatedPages = 3
+
 // Source implements indexjobs.Source for the catalog-datasets kind. The unit is
 // the whole corpus, so LoadItems both enumerates the catalog and materializes
 // the mirror the ranking reads; see the package doc for why the corpus is one
@@ -126,13 +132,16 @@ func (s *Source) enumerate(ctx context.Context) ([]Entry, error) {
 // than requested, so treating a short page as the end truncates the corpus at
 // the first response (#1231).
 //
-// A page that carries no URN the enumeration has not already seen ends it as an
-// error, not as a result: a lister that ignores Offset would otherwise return
+// maxRepeatedPages in a row that carry no URN the enumeration has not already
+// seen end it as an error, not as a result: a lister that ignores Offset would otherwise return
 // the same rows forever, and stopping successfully would hand LoadItems a corpus
 // that is short through no decision of its own, which the Sink's atomic replace
 // would then prune the rest of the mirror down to. An excluded dataset counts as
-// seen, so a page made entirely of them is progress, not a stall.
+// seen, so a page made entirely of them is progress, not a stall. One repeated
+// page is what a scan adding datasets meanwhile leaves, and failing on it left a
+// new installation without its index.
 func (s *Source) enumerateKind(ctx context.Context, kind string, out []Entry, seen map[string]bool) ([]Entry, error) {
+	repeated := 0
 	for offset := 0; len(out) < s.maxEntries; {
 		results, err := s.lister.SearchTables(ctx, semantic.SearchFilter{
 			Query: listQuery, Platform: kind, Limit: pageSize, Offset: offset,
@@ -145,10 +154,14 @@ func (s *Source) enumerateKind(ctx context.Context, kind string, out []Entry, se
 		}
 		var fresh int
 		out, fresh = s.appendUnseen(out, seen, results)
-		if fresh == 0 {
+		repeated++
+		if fresh > 0 {
+			repeated = 0
+		}
+		if repeated == maxRepeatedPages {
 			return nil, fmt.Errorf(
-				"catalogSource: enumerate stalled at %s offset %d: a page of %d rows held no dataset that was not already read, so the catalog is repeating rows or returning them without a URN (indexed %d)",
-				kind, offset, len(results), len(out))
+				"catalogSource: enumerate stalled at %s offset %d: %d pages in a row held no dataset that was not already read, so the catalog is repeating rows or returning them without a URN (indexed %d)",
+				kind, offset, repeated, len(out))
 		}
 		offset += len(results)
 	}
