@@ -67,3 +67,33 @@ def test_other():
 	assert.Equal(t, map[string]int{"run_script": 1}, RunRefused(calling(`platform.call("run_script")`)))
 	assert.Empty(t, RunRefused("def ("))
 }
+
+// TestCheck_ACallNoLongerTakenIsRefused holds #3692: a save is refused a call a
+// tool stopped taking, with the call that replaces it, also in a script that
+// made it before.
+func TestCheck_ACallNoLongerTakenIsRefused(t *testing.T) {
+	for call, want := range map[string]string{
+		`platform.call("manage_asset", {"action": "patch", "asset_id": "mcp:site:docs/dev/a.html", "edits": []})`:    "manage_site command=patch with site=docs, environment=dev, path=a.html",
+		`platform.call("manage_asset", {"action": "get_content", "asset_id": "mcp:site:" + run.params["site"]})`:     "manage_site command=get_content with site, environment and path",
+		`platform.call("manage_asset", {"action": "patch", "asset_id": ("mcp:resource:%s" % run.params["id"])})`:     "manage_resource action=patch",
+		`platform.call("manage_asset", args = {"action": "locate", "asset_id": "mcp:site:{}/dev".format("docs")})`:   "manage_site command=locate",
+		`platform.call("manage_asset", {"action": "patch", "asset_id": run.params["id"], "path_pattern": "*.html"})`: "path_pattern",
+		"ref = \"mcp:resource:r1\"\n    platform.call(\"manage_asset\", {\"action\": \"stats\", \"asset_id\": ref})": "manage_resource action=stats with reference=mcp:resource:r1",
+	} {
+		saved := calling(call)
+		res := CheckEdit(saved, saved)
+		require.Len(t, res.Refused, 1, call)
+		assert.Equal(t, RuleRetiredCall, res.Refused[0].Rule)
+		assert.Contains(t, res.Refused[0].Hint, want, call)
+	}
+	for _, call := range []string{
+		`platform.call("manage_asset", {"action": "patch", "asset_id": "mcp:asset:a1", "edits": []})`,
+		`platform.call("manage_asset", {"action": "patch", "asset_id": run.params["id"], "edits": []})`,
+		`platform.call("manage_asset", {"action": "patch", "asset_id": run.params["prefix"] + "x"})`,
+		`platform.call("manage_asset", dict(action = "list"))`,
+		`platform.call("manage_site", {"command": "patch", "site": "docs", "path_pattern": "*.html"})`,
+		`platform.call("manage_resource", {"action": "patch", "reference": "mcp:resource:r1"})`,
+	} {
+		assert.Empty(t, Check(calling(call)).Refused, call)
+	}
+}

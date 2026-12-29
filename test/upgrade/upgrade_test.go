@@ -233,6 +233,60 @@ func (k program) isItself(p *platform) {
 	}
 }
 
+// retiredCaller is a script saved on the release before that makes a call this
+// tree no longer takes; its name is "" when that release already refused it.
+type retiredCaller struct{ name, source string }
+
+// savesRetiredCall saves one that reads a site's file through manage_asset
+// (#3692), and checks that the query the v1.200.1 notes carry names it on that
+// release's database.
+func savesRetiredCall(c *client) retiredCaller {
+	t := c.p.stack.t
+	t.Helper()
+	k := retiredCaller{name: "upgrade-reads-a-site", source: `def main():
+    """Reads a site's first page."""
+    got = platform.call("manage_asset", {"action": "get_content", "asset_id": "mcp:site:docs/dev/index.html"})
+    platform.result({"content": got["content"]})
+
+def test_the_page_is_read():
+    """The page's text is the result."""
+    testing.answer("manage_asset", {"action": "get_content"}, {"content": "home"})
+    main()
+    assert.eq(testing.outputs().result["content"], "home")
+`}
+	saved, err := c.try(t.Context(), "manage_script", map[string]any{"command": "create", "name": k.name, "description": "Upgrade test.", "source": k.source})
+	if err != nil && strings.Contains(err.Error(), "call-no-longer-taken") {
+		return retiredCaller{}
+	}
+	if err != nil || text(saved, "status") != "created" {
+		t.Fatalf("%s did not save the script that reads a site: %v %v", c.p.container, err, saved)
+	}
+	query, err := os.ReadFile("testdata/v1.200.1-affected.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := c.p.stack.docker("exec", c.p.stack.name+"-postgres", "psql", "-U", "platform", "-Atc", string(query))
+	if !strings.Contains(named, "script|"+k.name+"|") || !strings.Contains(named, "mcp:site:") {
+		t.Errorf("the notes' query does not name the script that reads a site: %q", named)
+	}
+	return k
+}
+
+// isRefused saves the script again, which is refused with the call to use.
+func (k retiredCaller) isRefused(c *client) {
+	t := c.p.stack.t
+	t.Helper()
+	if k.name == "" {
+		return
+	}
+	saved, err := c.try(t.Context(), "manage_script", map[string]any{
+		"command": "update", "name": k.name, "source": k.source + "\n# Read again.\n", "change_summary": "A comment.", "user_agreed": true,
+	})
+	if said := fmt.Sprint(err, saved); !strings.Contains(said, "manage_site command=get_content") || text(saved, "status") == "updated" {
+		t.Errorf("saving a script that reads a site through manage_asset answered %s", said)
+	}
+}
+
 // TestUpgrade stops the last release and starts this tree's build on its
 // database and configuration (#2715): everything the old one stored reads
 // back, its schedule still fires, its stored secret still works and is
@@ -246,6 +300,7 @@ func TestUpgrade(t *testing.T) {
 	w := write(c, "before")
 	w.readBack(c)
 	program := newProgram(c)
+	caller := savesRetiredCall(c)
 	was := surface(c)
 	old.stop()
 
@@ -256,6 +311,7 @@ func TestUpgrade(t *testing.T) {
 	w.namesFirstPages(c)
 	write(c, "after").readBack(c)
 	program.isItself(next)
+	caller.isRefused(c)
 
 	is := surface(c)
 	for name := range toolsurface.Annotations {
@@ -271,7 +327,7 @@ func TestUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, wrong := range toolsurface.Unlisted(toolsurface.ToolRemovals(was, is), list, tag, toolsurface.ToolKinds) {
+	for _, wrong := range toolsurface.Unlisted(toolsurface.ToolRemovals(was, is), list, tag, toolsurface.ToolKinds, is.StillTakes) {
 		t.Error(wrong)
 	}
 	if strings.Contains(next.logs(), "unrecognized_keys") {

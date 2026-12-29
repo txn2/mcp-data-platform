@@ -119,7 +119,7 @@ func Apply(ctx context.Context, tree Tree, req Request) (*Result, error) {
 func targets(tree Tree, req Request, out *Result) ([]*file, error) {
 	switch {
 	case len(req.Named) > 0 && (len(req.Edits) > 0 || req.PathPattern != ""):
-		return nil, bad("send files, each with its own edits, or edits for the files of a folder, not both")
+		return nil, bad("send file_edits, each with its own edits, or edits for the files of a folder, not both")
 	case len(req.Named) > 0:
 		return namedFiles(tree, req)
 	case len(req.Edits) == 0:
@@ -174,7 +174,7 @@ func namedFiles(tree Tree, req Request) ([]*file, error) {
 		case err != nil:
 			return nil, bad("%v", err)
 		case !strings.HasPrefix(name, req.Folder):
-			return nil, bad("%q is outside %q, which the reference names; a path is from the site's root", name, req.Folder)
+			return nil, bad("%q is outside %q, the folder path names; a path is from the site's root", name, req.Folder)
 		case seen[name]:
 			return nil, bad("%q is listed twice; give it one list of edits", name)
 		}

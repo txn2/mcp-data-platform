@@ -1376,7 +1376,7 @@ func (h *Handler) requireManageableAsset(w http.ResponseWriter, r *http.Request)
 // @Description  Downloads the asset's PNG thumbnail image. The dark variant
 // @Description  falls back to the light/default thumbnail when none was drawn.
 // @Tags         Assets
-// @Produce      png
+// @Produce      png,image/webp,jpeg,gif
 // @Param        id       path   string  true   "Asset ID"
 // @Param        variant  query  string  false  "Thumbnail variant"  Enums(light, dark)
 // @Success      200  {file}  binary
@@ -1438,8 +1438,8 @@ func (h *Handler) getThumbnail(w http.ResponseWriter, r *http.Request) {
 	// caller's browser cache and nowhere a second caller can reach.
 	blobserve.CachePrivate(w, time.Hour)
 	blobserve.Serve(w, r, blobserve.Options{
-		Name:        asset.ID + ".png",
-		ContentType: mimeTypePNG,
+		Name:        asset.ID + contenttype.Extension(contenttype.OfTile(data)),
+		ContentType: contenttype.OfTile(data),
 		ModTime:     asset.UpdatedAt,
 		Data:        data,
 	})

@@ -391,7 +391,6 @@ var actionTools = map[string]actionRule{
 	), writes: set(
 		"update", "delete", "revert", "patch", "share", "revoke_share",
 		"create_collection", "update_collection", "delete_collection", "set_sections",
-		"add_to_collection", "remove_from_collection",
 		"restore", "verify", "unverify", "publish_version", "unpublish",
 		// export files the asset as a managed resource (#3001).
 		"export",
@@ -402,8 +401,10 @@ var actionTools = map[string]actionRule{
 	// a folder. extract writes a file per archive member.
 	// manage_resource: download_link stores nothing (a signed link; a single
 	// download is recorded when it is fetched, not when it is made, #2847).
-	"manage_resource": {arg: "action", reads: set("get", "list", "download_link"), writes: set(
-		"create", "replace_content", "update", "copy", "move", "delete", "extract", "upload_link",
+	"manage_resource": {arg: "action", reads: set("get", "list", "download_link",
+		// The text of a file (#3692).
+		"outline", "locate", "get_content", "stats", "diff"), writes: set(
+		"create", "replace_content", "patch", "update", "copy", "move", "delete", "extract", "upload_link",
 	)},
 	// manage_feedback: create, reply, resolve, the two validation verbs,
 	// edit and delete of one message (#2514), and a report to the platform's
@@ -457,7 +458,9 @@ var actionTools = map[string]actionRule{
 			"check_paths",
 			// What changed in what two releases serve (#3571).
 			"compare",
-		), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch", "branch_copy",
+			// The text of a site's files (#3692).
+			"outline", "locate", "get_content", "stats", "diff",
+		), writes: set("create", "update", "delete", "set_environment", "publish", "patch", "promote", "rollback", "release_branch", "close_branch",
 			"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture", "export"),
 		// domains lists; with hostname it checks that domain's certificate
 		// again and stores what it found (#3114).

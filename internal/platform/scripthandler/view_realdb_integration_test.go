@@ -27,7 +27,7 @@ func TestRealDB_AHandlerListSaysWhatStartedNoRun(t *testing.T) {
 	sched, err := script.BuildSchedule(sc, nil, script.ScheduleRequest{CronSpec: "@daily", Timezone: "UTC", Actor: "jane@example.com"}, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, scripts.SetSchedule(ctx, sched))
-	w, _, err := events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
+	w, _, err := events.AddHandler(ctx, scriptevents.NewHandler{ScriptID: sc.ID, Source: "shop", Actor: "jane@example.com"})
 	require.NoError(t, err)
 	at := time.Now().UTC().Truncate(time.Millisecond)
 	require.NoError(t, events.RecordNotRun(ctx, "shop", scriptevents.Bound{ScriptID: sc.ID}, scriptevents.NotRun{Count: 2, EventID: "ev2", ReceivedAt: at, Reason: "the script is disabled"}))
@@ -53,7 +53,7 @@ func TestRealDB_AHandlerListSaysWhatStartedNoRun(t *testing.T) {
 
 	// A second handler for shop in dev is its own row, naming its
 	// environment, and keeps nothing of the first's (#3255).
-	dev, created, err := events.AddHandler(ctx, sc.ID, "shop", "dev", "jane@example.com")
+	dev, created, err := events.AddHandler(ctx, scriptevents.NewHandler{ScriptID: sc.ID, Source: "shop", Environment: "dev", Actor: "jane@example.com"})
 	require.NoError(t, err)
 	require.True(t, created)
 	got, err := v.Get(ctx, dev.ID)

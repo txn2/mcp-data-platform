@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/removedvalue"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 )
 
@@ -44,12 +45,14 @@ const (
 	// Environment points a schedule, webhook or data handler at the application
 	// environment its runs execute in (#2696).
 	Environment = "handler_environment"
+	// Call sends an endpoint one request (#3171), and FormPreview opens an
+	// endpoint form's preview.
+	Call        = epcall.Command
+	FormPreview = epcmd.CmdFormPreview
 )
 
-// Commands is every handler command, in the order the schema lists them,
-// with handler_call, which sends an endpoint one request (#3171), and
-// form_preview, which opens an endpoint form's preview.
-var Commands = []string{Set, List, Get, Enable, Disable, Delete, Test, Environment, epcall.Command, epcmd.CmdFormPreview}
+// Commands is every handler command, in the order the schema lists them.
+var Commands = []string{Set, List, Get, Enable, Disable, Delete, Test, Environment, Call, FormPreview}
 
 // Removed are the commands the handler commands replaced, with what replaces
 // each: a call to one is refused naming it, and none is an alias.
@@ -62,6 +65,14 @@ var Removed = map[string]string{
 	"schedule_list":    "handler_list with kind=schedule",
 	"schedule_enable":  "handler_enable with the handler's id",
 	"schedule_disable": "handler_disable with the handler's id",
+}
+
+// RegisterRemoved has a call of tool that names a replaced command in field
+// refused with what replaces it.
+func RegisterRemoved(tool, field string) {
+	for command, replacement := range Removed {
+		removedvalue.Register(tool, field, command, replacement+" (#2441)")
+	}
 }
 
 // Target is the part of manage_script's input the handler commands read

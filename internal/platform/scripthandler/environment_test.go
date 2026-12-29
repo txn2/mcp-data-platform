@@ -44,7 +44,7 @@ func (e envs) EnvironmentNames(_ context.Context, scriptID string) ([]string, er
 // webhookEnvs is the world's webhooks, able to set a handler's environment.
 type webhookEnvs struct{ *webhooks }
 
-func (h webhookEnvs) SetHandlerEnvironment(_ context.Context, id, env, _ string) error {
+func (h webhookEnvs) SetHandlerEnvironment(_ context.Context, id, env, _ string, enabled *bool) error {
 	x := h.byID[id]
 	for otherID, o := range h.byID {
 		if otherID != id && o.ScriptID == x.ScriptID && o.Source == x.Source && o.Environment == env {
@@ -52,6 +52,9 @@ func (h webhookEnvs) SetHandlerEnvironment(_ context.Context, id, env, _ string)
 		}
 	}
 	x.Environment = env
+	if enabled != nil {
+		x.Enabled = *enabled
+	}
 	h.byID[id] = x
 	return nil
 }

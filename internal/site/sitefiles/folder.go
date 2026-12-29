@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
@@ -228,7 +229,7 @@ func (s *Service) Search(ctx context.Context, actor sitesvc.Actor, ref site.Ref,
 	}
 	none := 0
 	got, err := s.Sites.LocateTree(ctx, actor, ref, textpatch.LocateQuery{Pattern: "(?i)" + regexp.QuoteMeta(query), ContextLines: &none, Limit: foundLines},
-		sitetree.Page{Offset: max(offset, 0), Release: w.Release.Number})
+		sitepatch.Page{Offset: max(offset, 0), Release: w.Release.Number})
 	if err != nil {
 		return nil, err
 	}

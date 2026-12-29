@@ -420,7 +420,7 @@ func (h *Handler) followTables(ctx context.Context, id string, version int) []st
 // @Description  dark variant falls back to the light image for content types
 // @Description  that carry their own colors and store only one.
 // @Tags         Portal Assets
-// @Produce      png
+// @Produce      png,image/webp,jpeg,gif
 // @Param        id       path   string  true   "Asset ID"
 // @Param        variant  query  string  false  "Thumbnail variant"  Enums(light, dark)
 // @Success      200  {file}  binary
@@ -472,8 +472,8 @@ func (h *Handler) getAdminThumbnail(w http.ResponseWriter, r *http.Request) {
 	// cache's to hand on.
 	blobserve.CachePrivate(w, thumbnailCacheMaxAge)
 	blobserve.Serve(w, r, blobserve.Options{
-		Name:        asset.ID + ".png",
-		ContentType: mimeTypePNG,
+		Name:        asset.ID + contenttype.Extension(contenttype.OfTile(data)),
+		ContentType: contenttype.OfTile(data),
 		ModTime:     asset.UpdatedAt,
 		Data:        data,
 	})

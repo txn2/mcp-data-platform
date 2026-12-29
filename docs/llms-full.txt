@@ -2433,11 +2433,11 @@ Save-time hints (#2508): the response also carries, when there are any, `existin
 
 List, retrieve, update, delete, share, or relevance-search saved assets (and manage collections). Ownership is enforced for changes: users can only modify or share their own assets; list and search cover what the caller can open (#2500). Human feedback on assets is handled by the separate `manage_feedback` tool.
 
-**capture** (#2980): Draws an HTML asset (a page or a slide deck) in the platform's renderer as the caller sees it, and returns the pictures with what did not load, so an agent can look at what it made. The caller must be able to open the asset, and is refused exactly as `get` refuses them; `version` draws an older version they can open. The document is read through the content route the viewer reads, then drawn in the renderer that draws thumbnails: it reaches the platform's served runtimes, declared references and basemaps and nothing else of the platform, so no endpoint runs and nothing is written, and any other host goes through the renderer's egress guard. Each picture names the slide, its size and the page's size, whether the page is wider than the screen, and each load that failed with its reason; an `mcp://` or `mcp:asset:` reference the document names without declaring it is listed as failed, `not declared`. A deck at `slide` past its last slide is refused; `slide` on a page that is not a deck draws it once and says so. `full_page` draws the whole page (#3066), loading the images below the fold: one longer than 5,000 px comes as several pictures, each with the `y` it starts at and ending where the next begins, at most 20, and past those `cut_off` is true and a note says where the capture stopped. It is refused with `slide`, `clip` or `clip_selector`. Nothing is stored. It counts against the same captures a minute as `manage_site capture` (ten unless `sites.captures_per_minute` says otherwise), drawn one at a time on each replica. Parameters: `size` (`phone` 390 by 844 CSS pixels, or `desktop` 1280 by 800, the default), `slide` (an integer, its digits as a string, or `"all"` for one picture per slide, at most 20), `version`. It also takes the arguments `manage_site capture` takes for drawing a page another way (#3029): `color_scheme` (`light` or `dark`), `clip_selector` or `clip` (not both), `output_width` (16 to 4,000), `format` (`png`, `jpeg` or `webp`), `quality` (1 to 100) and `steps` (at most ten of `click`, `wait_for` and `fill`); the portal's Capture takes them as `POST .../capture` does. `resource` (#3131) files the one picture as a managed resource, named after the asset with its format's extension by default; the same address again writes the file's next version. A capture of several pictures (`slide=all`, `full_page`) is refused a resource. From a script, a capture with `resource` is a write, so a draft refuses it unless it allows writes.
+**capture** (#2980): Draws an HTML asset (a page or a slide deck) in the platform's renderer as the caller sees it, and returns the pictures with what did not load, so an agent can look at what it made. The caller must be able to open the asset, and is refused exactly as `get` refuses them; `version` draws an older version they can open. The document is read through the content route the viewer reads, then drawn in the renderer that draws thumbnails: it reaches the platform's served runtimes, declared references and basemaps and nothing else of the platform, so no endpoint runs and nothing is written, and any other host goes through the renderer's egress guard. Each picture names the slide, its size and the page's size, whether the page is wider than the screen, and each load that failed with its reason; an `mcp://` or `mcp:asset:` reference the document names without declaring it is listed as failed, `not declared`. A deck at `slide` past its last slide is refused; `slide` on a page that is not a deck draws it once and says so. `full_page` draws the whole page (#3066), loading the images below the fold: one longer than 5,000 px comes as several pictures, each with the `y` it starts at and ending where the next begins, at most 20, and past those `cut_off` is true and a note says where the capture stopped. It is refused with `slide`, `clip` or `clip_selector`. Nothing is stored. It counts against the same captures a minute as `manage_site capture` (ten unless `sites.captures_per_minute` says otherwise), drawn one at a time on each replica. Parameters: `size` (`phone` 390 by 844 CSS pixels, `tablet` 820 by 1180, `desktop` 1280 by 800, the default, or a width and height such as `1100x800`, 320 to 2560 by 480 to 2000, #3693), `slide` (an integer, its digits as a string, or `"all"` for one picture per slide, at most 20), `version`, and those `manage_site capture` takes for drawing a page another way (#3029): `clip_selector` or `clip` (not both), `output_width` (16 to 4,000), `format` (`png`, `jpeg` or `webp`), `quality` (1 to 100) and `steps` (at most ten of `click`, `wait_for` and `fill`). `resource` (#3131) files the one picture as a managed resource, named after the asset with its format's extension by default; the same address again writes the file's next version. A capture of several pictures (`slide=all`, `full_page`) is refused a resource. From a script, a capture with `resource` is a write, so a draft refuses it unless it allows writes.
 
 **export** (#3001): makes the two files the viewer makes, `format=pdf` (what **Export PDF** downloads) or `format=html` (what **Download** builds), read through the same routes as the caller, so the same people may export, the same persona switch applies (a persona whose portal Download is off is refused), and only the references the asset declares and the caller could load through it are inlined. The file is filed as a managed resource, in the caller's own library under `exports/` unless `resource` names a folder they can write to, and the answer gives its reference and a short-lived download link, so a scheduled report can mail its own PDF (`platform.call("manage_asset", {action: "export", asset_id, format: "pdf"})` and the reference to `notify`). `version` exports that version. A deployment with no renderer refuses `pdf` and says so; `html` still works.
 
-**add_to_collection / remove_from_collection** (#3017): file assets into one section without resending the collection. Both take `collection_id`, `section_title` and `asset_ids`. `add_to_collection` adds the assets at the end of the section with that title (matched without regard to case), making the section at the end of the collection when there is none; `remove_from_collection` takes them out of that section. Every other section and item stays as it was, and the answer lists what was `applied` and what was `skipped`, each with why: an asset already in the section, one not in it, or one the caller cannot open, since a collection's share opens every asset it holds. Both are the owner's or an administrator's, as `set_sections` is, and both keep the limits a section has. `list_collections` reports each collection's sections with how many items each holds, and `item_count` for the whole, so a collection holding items never reads as an empty one; `get_collection` returns the items themselves.
+**set_sections** (#3017, #3693): files assets into a collection and takes them out. It takes `collection_id` and `sections`, the collection's whole list, each section with its `title` and `items` of `{asset_id}`: read them with `get_collection`, change the list and send it back, since a section left out is removed. It is the owner's or an administrator's. `list_collections` reports each collection's sections with how many items each holds, and `item_count` for the whole, so a collection holding items never reads as an empty one; `get_collection` returns the items themselves.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -2459,8 +2459,7 @@ List, retrieve, update, delete, share, or relevance-search saved assets (and man
 | `sources` | array | No | session window | The calls behind a content edit (update and patch), as `call_id` values or `mcp:call:<id>` references. Recorded as a new capture beside the ones earlier versions carry |
 | `query` | string | Conditional | - | Free-text relevance query (required for search) |
 | `limit` | integer | No | 50 | Max results for list (max 200); ranked search defaults to 20 (max 100) |
-| `recipient` | string | No | - | Who to share with (share): an email address, or a name resolved against the user directory. Omit for a link share. For revoke_share, whose own shares end, with `asset_id`, `asset_ids` or `collection_id` in place of `share_id` (#3187) |
-| `recipients` | array | No | - | Several people in place of `recipient` (share), at most 50. Each is shared with as its own call would; the answer lists `shared` and `skipped`, with why |
+| `recipient` | string | No | - | Who to share with (share): an email address, or a name resolved against the user directory. Omit for a link share. For revoke_share, whose own shares end, with `asset_id` or `asset_ids` in place of `share_id` (#3187) |
 | `persona` | string | No | - | Share with a persona in place of a person (share), or end a persona's own share (revoke_share) |
 | `permission` | string | No | viewer | `viewer` or `editor` (share). A link share is always viewer |
 | `access_mode` | string | No | authenticated | Who a link share admits (share, no recipient): `authenticated` or `public` |
@@ -2499,11 +2498,11 @@ Omitting `recipient` mints a link. `access_mode: authenticated` (the default) op
 
 `list_shares` returns the shares that currently grant access to an asset or a collection — a revoked or expired share is not one of them, decided by the same liveness rule the public viewer gate applies — each with its recipient, permission, access mode, view URL, expiry and access count. `revoke_share` ends one by `share_id`, and its token stops opening the asset immediately. Sharing again changes the share, of a collection too (#2947, #3187). A person or persona with a live share of the asset keeps one: sharing with them again changes its permission, and the answer's `outcome` is `created`, `changed` (with `was`) or `unchanged`. A call that states no `permission` never lowers one, an unchanged share notifies nobody, and where an asset already holds several shares with one person, changing one changes them all. The portal's Share dialog, its API and a bulk share follow the same rule. What a revoke leaves. The answer to a revoke says what still lets them open the asset, in `message` and as `still_opens`: another share, a persona's, a link, or a collection, named only to someone who can open it. It says access has ended only when it has. Who shares (#2940). The owner and administrators do everything here. An asset's editors can add people and personas who can view it, and remove the ones they added; they cannot grant editing, make a link, or change a share, or remove one the owner made or raised to editing. The owner turns that off with Editors can share in the Share dialog (`GET` and `PUT /api/v1/portal/assets/{id}/sharing`, `{"editors_share": false}`); it is on until they do. `list_shares` shows an editor who has access without links or tokens, and each share names who added it. An unauthenticated caller is refused outright.
 
-**An asset or a collection** (#3187). `share` and `list_shares` take `asset_id` or `collection_id`, with the same arguments and the same answer, and `revoke_share` takes a share of either. A collection's share opens every asset in it. Every collection call is answered by the portal's own routes, so who may share one is one decision: its owner or an administrator, and never an editor of it. A collection the caller cannot open reads `not found or no access`, as one that does not exist does.
+**A collection** is shared in the portal, from **Share** on its page (#3693): its owner or an administrator shares it, never an editor of it, and its share opens every asset in it. `get_collection` opens one for whoever it is shared with, and `revoke_share` ends one of its shares by `share_id`. A call of `share`, `list_shares` or `revoke_share` that names `collection_id` is refused.
 
-**Several people.** `recipients` takes up to 50 addresses or names in place of `recipient`. Each is resolved, shared with and told as its own call would be: one name that matches nobody, or more than one person, is listed in `skipped` with the candidates, and the others are still shared with. With `asset_ids` as well, at most 500 shares are made in one call.
+**Several people.** One call shares with one person or one persona. Share with a persona to reach a group, or make one call for each person; `asset_ids` shares up to 500 assets with one of them in a call.
 
-**Ending a person's access without a share id** (#3187). `revoke_share` with `recipient` or `persona`, and one of `asset_id`, `asset_ids` (up to 500) or `collection_id`, ends every share addressed to that person or persona on those items. Links are left alone. The answer lists `applied`, each item with the `share_ids` that ended and what `still_opens` it to them, and `skipped`, each with why: an asset the caller cannot open, one whose sharing they may not change, or one that was not shared with them directly. A name that matches nobody, or more than one person, ends nothing.
+**Ending a person's access without a share id** (#3187). `revoke_share` with `recipient` or `persona`, and `asset_id` or `asset_ids` (up to 500), ends every share addressed to that person or persona on those items. Links are left alone. The answer lists `applied`, each item with the `share_ids` that ended and what `still_opens` it to them, and `skipped`, each with why: an asset the caller cannot open, one whose sharing they may not change, or one that was not shared with them directly. A name that matches nobody, or more than one person, ends nothing.
 
 **What a revoke leaves.** The answer to a revoke says what still lets them open the asset or the collection, in `message` and as `still_opens`: another share, a persona's, a link, or a collection, named only to someone who can open it. It says access has ended only when it has.
 
@@ -2525,7 +2524,9 @@ Integration: an asset patch goes through the same version write path as a full c
 
 Every verb is text-only: a PDF, image, or other binary target is refused with `PATCH_NOT_TEXT` via `contenttype.IsTextual`, the platform's single detection seam. Error codes, all carrying the standard `{code, category, message, hint}` envelope: `PATCH_NO_MATCH`, `PATCH_AMBIGUOUS`, `PATCH_STALE_BASE`, `PATCH_NOT_TEXT`, `PATCH_TOO_LARGE`, `PATCH_SECTION_NOT_FOUND`, `PATCH_BAD_PATTERN`, `PATCH_BAD_EDIT`, `PATCH_BAD_SELECTOR` (the selector does not parse), `PATCH_NO_STRUCTURE` (the content type has no addressable structure), and `PATCH_UNRESOLVED_MARKUP` (the markup could not be resolved into a reliable element tree).
 
-**Editing a resource in place.** A text file in the resource library (valid UTF-8 with no NUL byte, at most `portal.max_content_size`) takes the same six content actions, named by its `mcp:resource:<id>` reference or its `mcp://` address in `asset_id` (#3088). Changing one value in a large JSON or CSV file is a `patch` whose arguments are the size of the change, not a `replace_content` carrying the whole file. Reading (`locate`, `get_content`, `outline`, `stats`, `diff`) needs the right to read the file; `patch` needs the right to replace its content, the rule `replace_content` writes under (its uploader, or someone who can write its folder), so a person who can only read a file can find a line in it and is refused a patch. A patch is recorded through the write `replace_content` makes: it becomes the file's next version in its version history, restorable there, keeps the file's id, address and filename, and moves every following table registered over the file onto it, reported in `table_changes`. `base_version` is the file's version as the last read reported it; a stale one is refused with `PATCH_STALE_BASE` and nothing written. A file in a folder a site serves says so in the answer. A file that is not text is refused with `PATCH_NOT_TEXT` and the `download_link` to fetch it instead. The other `manage_asset` actions do not apply to a resource and say so.
+**What `manage_site` refuses.** An argument `manage_site` does not have is refused by name, with what replaced it when it had one before (#3693); until v1.200.1 it was ignored.
+
+**Editing a resource in place.** A text file in the resource library (valid UTF-8 with no NUL byte, at most `portal.max_content_size`) takes the same six content actions on `manage_resource`, named by its `mcp:resource:<id>` reference or its `mcp://` address in `reference` (#3088, #3692). Changing one value in a large JSON or CSV file is a `patch` whose arguments are the size of the change, not a `replace_content` carrying the whole file. Reading (`locate`, `get_content`, `outline`, `stats`, `diff`) needs the right to read the file; `patch` needs the right to replace its content, the rule `replace_content` writes under (its uploader, or someone who can write its folder), so a person who can only read a file can find a line in it and is refused a patch. A patch is recorded through the write `replace_content` makes: it becomes the file's next version in its version history, restorable there, keeps the file's id, address and filename, and moves every following table registered over the file onto it, reported in `table_changes`. `base_version` is the file's version as the last read reported it; a stale one is refused with `PATCH_STALE_BASE` and nothing written. A file in a folder a site serves says so in the answer. A file that is not text is refused with `PATCH_NOT_TEXT` and the `download_link` to fetch it instead. An argument these actions do not read is refused by name.
 
 ### manage_resource (create, replace_content, get, list, delete, extract)
 
@@ -3266,7 +3267,7 @@ Features:
 - **Rows or pictures**: As rows, with the columns you choose and in the order you put them, or as pictures. The choice is kept in the address and in a saved view.
 - **Preview**: **Preview** on a row opens the asset beside the list, with **Previous** and **Next** to go through the list, without leaving it.
 - **Views**: **Save view…** keeps the search, filters, order and layout under a name, on the **Views** tab. A view always shows the assets that match now. Share one with people or a persona; each person sees only the assets they can already open.
-- **Pictures in light and dark**: Previews are drawn in both light and dark variants, and the list shows the one matching your active theme. Markdown, CSV, TSV, JSON, NDJSON, plain text and the code families (YAML, XML, SQL, Python, JavaScript, CSS) are drawn on the platform's own background in each scheme. HTML and JSX are drawn with the renderer set to each color scheme, so a document with its own `prefers-color-scheme: dark` styles has a dark preview that matches how it opens; a document without them looks the same in both. SVG, PDFs and raster images are drawn as stored, and a single preview is used in both modes. An SVG or image preview keeps its transparency and is shown on a checkerboard, as in the viewer, so white and black artwork are both visible (#1991). The same preview follows the asset everywhere you meet it while signed in: a collection, an administrator's view of a collection someone else owns, and the picker you add assets from. Public shares always use the light variant. Previews are stored at 800×600, twice the size a card shows them at, so they stay sharp on high-density displays.
+- **Pictures in light and dark**: Previews are drawn in both light and dark variants, and the list shows the one matching your active theme. Markdown, CSV, TSV, JSON, NDJSON, plain text and the code families (YAML, XML, SQL, Python, JavaScript, CSS) are drawn on the platform's own background in each scheme. HTML and JSX are drawn with the renderer set to each color scheme, so a document with its own `prefers-color-scheme: dark` styles has a dark preview that matches how it opens; a document without them looks the same in both. SVG, PDFs and raster images are drawn as stored, and a single preview is used in both modes. An SVG or image preview keeps its transparency and is shown on a checkerboard, as in the viewer, so white and black artwork are both visible (#1991). The same preview follows the asset everywhere you meet it while signed in: a collection, an administrator's view of a collection someone else owns, and the picker you add assets from. Public shares always use the light variant. Previews are stored as WebP (PNG for HTML and JSX) at 800×600, twice the size a card shows them at, so they stay sharp on high-density displays.
 - **How a preview is made**: The platform draws every preview itself, in a headless Chrome that runs beside it (see [Thumbnail renderer](docs/server/configuration.md#thumbnails)). The browser paints the asset through the same renderers the viewer uses, so the preview is what the viewer shows: the same fonts, colours, transforms and shadows. Nothing runs in your tab, and nobody has to open the asset for it to get a preview; one a [managed script](docs/scripts/running.md) rewrites on a schedule gets a current preview within seconds of the write. **Anything the viewer renders as a document gets a preview** — HTML, JSX, SVG, markdown, CSV, TSV, JSON, NDJSON, plain text, and the code families the viewer lays out (YAML, XML, SQL, Python, JavaScript, CSS) — and a raster image is scaled to cover the tile, for the formats a browser can decode (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO). **A PDF shows its first page**, rasterized on the tile itself and scaled to cover it, so a folder of them is told apart by what the documents say rather than by their filenames. Since #1783 the viewer draws a PDF with the same library, so the tile and the page a reader opens are rendered by one engine. Audio, video and Office documents (an Excel workbook, a Word document, a presentation) keep their content-type icon, as does any asset over 1 MB (the deployment's `thumbnails.max_source_bytes`; the asset then reports `thumbnail_skipped`, and **Preview image** on its page says it is too large) — or, over 32 MB (`thumbnails.large_source_bytes`), for the families whose preview is drawn from part of the file: a PDF, because only its first page is decoded and one scanned page already passes the smaller bound, and a CSV or TSV, whose preview is its header row and first rows and is drawn from the head of the file alone. That list is the same one [managed resources](docs/portal/resources.md#thumbnails) are drawn under.
 - **A preview after the asset changes**: Rewriting an asset does not take its preview away. The card keeps showing the last one drawn, which is an image of an earlier version of the document, until the new one lands a few seconds later; the asset records which version its preview came from. An asset that has never had a preview shows the placeholder icon for its content type.
 - **A preview of an asset that uses a file**: An asset whose content names a [managed resource or another asset](docs/server/asset-references.md) is drawn with those references resolved, exactly as it renders on its page. A document in which a referenced file did not load is not stored as a preview; **Preview image** says so instead.
@@ -3570,7 +3571,7 @@ A collection holds [attributes](docs/server/attributes.md) of its own, set in th
 
 ### Filing assets from an agent
 
-`manage_asset` files assets into one section without resending the collection (#3017). `add_to_collection` takes `collection_id`, `section_title` and `asset_ids`, and adds the assets at the end of the section with that title (matched without regard to case), making the section at the end of the collection when there is none. `remove_from_collection` takes the same and takes the assets out of that section. Every other section and item stays as it was, and the answer lists what was `applied` and what was `skipped`, each with why: an asset already in the section, one not in it, or one the caller cannot open, since a collection's share opens every asset it holds. Both are the owner's or an administrator's, as `set_sections` is, and both keep the limits a section has. `list_collections` reports each collection's sections with how many items each holds, and `item_count` for the whole, so a collection holding items never reads as empty; `get_collection` returns the items themselves.
+`manage_asset set_sections` files assets into a collection and takes them out (#3017, #3693). It takes `collection_id` and `sections`, the collection's whole list, each section with its `title` and `items` of `{asset_id}`: an agent reads them with `get_collection`, changes the list and sends it back, since a section left out is removed. It is the owner's or an administrator's. `list_collections` reports each collection's sections with how many items each holds, and `item_count` for the whole, so a collection holding items never reads as empty; `get_collection` returns the items themselves.
 
 Collection API endpoints:
 - CRUD: POST/GET/PUT/DELETE `/api/v1/portal/collections[/{id}]`
@@ -3886,7 +3887,7 @@ A file and a folder each hold [attributes](docs/server/attributes.md), such as a
 
 #### Thumbnails
 
-A resource's tile is a **PNG the platform draws**, in the headless Chrome that runs beside it (see [Thumbnail renderer](docs/server/configuration.md#thumbnails)), and stores beside the resource's own object. The browser paints the file through the same renderers the viewer uses, so the tile is what the viewer shows. Nobody has to open the library for a file to get one: a new or replaced file is drawn within seconds. Portal assets are drawn the same way.
+A resource's tile is a **picture the platform draws**, in the headless Chrome that runs beside it (see [Thumbnail renderer](docs/server/configuration.md#thumbnails)), and stores beside the resource's own object. The browser paints the file through the same renderers the viewer uses, so the tile is what the viewer shows. Nobody has to open the library for a file to get one: a new or replaced file is drawn within seconds. Portal assets are drawn the same way. A tile is stored as WebP (PNG for HTML and JSX), and an image whose own file is smaller than its tile is its own tile, so an image's tile never takes more storage than the image (#3672).
 
 **Anything the viewer renders as a document gets a tile**: markdown, CSV, TSV, JSON, NDJSON, plain text, HTML, JSX, SVG, and the code families the viewer lays out — YAML, XML, SQL, Python, JavaScript and CSS. A raster image is **scaled to cover** the tile rather than displayed at full size, for the formats a browser can decode: PNG, JPEG, GIF, WebP, AVIF, BMP and ICO. A TIFF, HEIC or PSD is never tried, because no browser decodes it. A type is matched whole, by its media type with any parameters removed, or by a `+json` or `+xml` structured suffix, and any other `text/` type is drawn as plain text. An Excel workbook, a Word document, a presentation, an OpenDocument file and an archive keep their content-type icon: each is a zip container, and before #1882 the Office types were matched on the "xml" inside their names and drawn as the text of their zip bytes. Tiles drawn that way were removed when the platform upgraded. Files are drawn twice so the library looks right in both colour schemes, and the tile shows the one matching the colour scheme you are in: everything drawn onto the platform's own page is drawn on its light and dark background, and HTML and JSX are drawn with the renderer set to each colour scheme, so a document's own `prefers-color-scheme` styles decide how its dark tile looks. SVG, a PDF page and a raster image are drawn as stored and keep a single image, used in both. **An SVG or an image keeps its transparency** (#1991). Its transparent areas stay transparent in the tile, and every list and card shows it on the same checkerboard the image viewer uses, so a white logo made for a dark background is visible in both colour schemes rather than a blank white rectangle. Tiles drawn before this were drawn again when the platform upgraded. Tiles are stored at 800×600, twice the size a card shows them at.
 
@@ -6630,6 +6631,8 @@ The legacy `connection_instances.config.openapi_spec` JSONB key is no longer rea
 ### Persisted operation embeddings + job queue
 
 Semantic and hybrid ranking modes on `api_discover` need a vector per operation. The toolkit stores these in PostgreSQL: migration `000044_api_catalog_operation_embeddings` creates `api_catalog_operation_embeddings(catalog_id, spec_name, operation_id, text_hash, embedding vector(768), model, dim, created_at, updated_at)` with `ON DELETE CASCADE` from `api_catalog_specs`. Embedding work runs through the shared, source-kind-agnostic job queue `pkg/indexjobs` (migration `000051_index_jobs`): `index_jobs(id, source_kind, source_id, trigger_kind, status, attempts, last_error, next_run_at, worker_id, lease_expires_at, items_done, ...)` with a partial unique index on `(source_kind, source_id) WHERE status IN ('pending','running')` that makes producer enqueues idempotent. api-catalog work uses `source_kind = 'api_catalog'` and a `source_id` that packs `(catalog_id, spec_name)`. The earlier per-toolkit `api_catalog_embedding_jobs` table (migration 000045) is dropped by migration 000052; its rows were transient queue state. The **vector** table is untouched, so spec deletion still cascades to its vectors. Each consumer plugs in a `Source` (what text to embed for a `source_id`) and a `Sink` (where vectors live + per-kind gap detection); the framework owns the queue, the text-hash dedup, batched provider calls, and the reaper/reconciler. Every DB-backed consumer also has a producer path: `indexjobs.Producer` is a late-bound, nil-safe write-path seam a store holds and the queue Binds once it is assembled, so creating or editing an indexable row (knowledge page, portal asset, collection, prompt, resource) enqueues that row's own `write` job after the write commits (#1256). The enqueue is best-effort (a queue error is logged, never surfaced to the originating write) and idempotent through the partial unique index, and it fires only when the write moved the kind's indexed text — the same condition under which the store clears the row's vector — so the invalidation and the enqueue cannot disagree. A deployment with no queue (no database, or no configured embedding provider) leaves every producer unbound and the reconciler as the only path, exactly as before.
+
+A search of API or GraphQL operations embeds its query once and ranks every connection with that vector, in a fixed order, so two equal searches give the same operations in the same order (#3684). A connection that could not be ranked by meaning is ranked by words, and the log says how many were.
 
 Four components run alongside the admin server:
 
@@ -9944,11 +9947,11 @@ and XML as attachments, and byte ranges, so a video seeks without the file being
 read whole. `_redirects` and `_headers` answer their rendered text, and a path
 outside the tree is refused.
 
-`manage_asset get_content` on a folder (`mcp:site:my-site/dev/posts/`) or a whole site
-returns every text file in it, whole and in path order, from one release (#2963).
+`manage_site get_content` on a folder (`path` ending in `/`, such as `posts/`) or a whole site
+(no `path`) returns every text file in it, whole and in path order, from one release (#2963).
 `path_pattern` narrows them. An answer holds what the caller's does: an agent's result
 budget, and 4 MiB for a script. When files remain, `truncated` is true, and calling
-again with `offset` (its `next_offset`) and `version` continues on the same release,
+again with `offset` (its `next_offset`) and `release` continues on the same release,
 whatever was published since. A binary file, or one too large to return whole, is
 listed in `skipped` with the reason.
 
@@ -10003,7 +10006,10 @@ manage_site command=capture site=city-news environment=dev path=/blog/launch/ si
 It returns the picture, the files that did not load, and whether the page is wider
 than the screen. `size` is `phone` (390 by 844 pixels), `tablet` (820 by 1,180) or
 `desktop` (1,280 by 800, the default); a phone and a tablet are drawn as touch
-screens. `height` draws any of them taller or shorter (#3228). `resource` files the picture in a folder the caller can write to. A path the
+screens. A width and height in CSS pixels, `size=1100x800`, draws a screen of any
+other size, 320 to 2,560 wide and 480 to 2,000 tall (#3693): one 820 wide or less is
+drawn as a touch screen, and one outside those limits is refused, naming them.
+`resource` files the picture in a folder the caller can write to. A path the
 site does not have draws its Not found page and says so. `path` keeps its query and fragment (#3005): `path=/app#/orders/42` loads
 `/app` and hands `#/orders/42` to the page's own script, so a single-page
 application's inner screens are captured. A fragment that names a part of the page
@@ -10019,8 +10025,9 @@ kept only where `resource` files it.
 
 Each call counts as one capture, however many pictures it returns:
 
-- `sizes` (#3006), in place of `size`, draws the page once at each screen listed:
-  `sizes=["phone", "desktop"]` returns two pictures.
+- `sizes` (#3006), in place of `size`, draws the page once at each screen listed, at
+  most three, each a name or a width and height: `sizes=["phone", "1100x800"]` returns
+  two pictures.
 - `full_page` draws the whole page, with the images below the fold loaded. A page
   longer than 5,000 pixels comes as several pictures (#3066), each starting where the
   one before it ends, and at most 20 in a call, so 100,000 pixels down at one size.
@@ -10061,29 +10068,14 @@ loops are stopped, the picture is taken, `settled` is `false` and a note says so
 (#3112). CSS animations and SVG SMIL animations are paused at their start or end
 before every picture.
 
-On the site's default environment, `dev`, `allow_writes: true` lets the page's
-writes to its own application's endpoints (`/endpoints/<name>` on the page's
-address) run as the person capturing, as their own call there would run, and audited
-as their endpoint call (#3113): a step that clicks a form's save writes the row the
-endpoint writes. `writes` lists each write with its `method`, `endpoint` and
-`status`, never what it sent; it is `[]` without `allow_writes`.
-
-A write to `/endpoints/<name>` at the platform's own address, which is where the form
-of a site in no application posts, is made as a visitor's browser makes it (#3186):
-as no one, also when an administrator captures, with the environment's address as its
-`Origin`. The endpoint's `allowed_origins` decide, so a write to an endpoint that does
-not list the `dev` address is not made and its entry in `failed` says the endpoint does
-not answer requests from there. Its bot check, rate limits and body limit apply, and an
-`authenticated` endpoint answers as it answers someone not signed in. `writes` lists
-it beside the others; what the browser asks the endpoint first (a preflight) is not a
-write and is not listed. **The submission is a real one**: a form keeps one table for
-every address that posts to it. Fill in values the person can find and remove, such as
-an address at `example.com`, and tell them it was sent.
-
-Every other write is still refused: one to another host, to any other path at the
-platform's address, to an endpoint under `/environments/`, from a frame of another
-site, or to another application's endpoint on the page's own address. `allow_writes` on any other environment is refused, and a
-capture drawn as nobody signed in to the platform is refused it too.
+A page being captured writes nothing, on `dev` as anywhere (#3693). A write to its own
+application's endpoint, to `/endpoints/<name>` at the platform's address, to another
+host or from a frame is refused, and `failed` lists it with why. What the browser asks
+an endpoint before such a write (a preflight) is answered as a visitor's browser is
+answered, so an endpoint whose `allowed_origins` does not list the environment's address
+says so (#3186). To check a form, call its endpoint with
+[`manage_script handler_call`](tools.md), which sends the request and answers what the
+endpoint did, and have a person submit the form on `dev`.
 
 A page at the platform's own address loads what a visitor's browser loads there
 (#3074): a form's page (`/forms/<form>`) and a GET or HEAD of an endpoint
@@ -10136,21 +10128,17 @@ A capture takes, beside `path`, `size` or `sizes`, and `full_page` (#3029):
 
 | Argument | What it does |
 |---|---|
-| `color_scheme` | `light` (the default) or `dark`: the page is drawn with `prefers-color-scheme: dark` |
 | `clip_selector` | Crops the picture to the first element matching a CSS selector, `.hero`. A selector that matches nothing is refused, naming it |
 | `clip` | Crops the picture to a region of the page, `{"x": 0, "y": 400, "width": 600, "height": 300}` in CSS pixels. Give `clip` or `clip_selector`, not both |
 | `output_width` | The picture's width in pixels (16 to 4,000), scaled with its proportions kept |
 | `format` | `png` (the default), `jpeg` or `webp` |
 | `quality` | 1 to 100 for `jpeg` and `webp` (default 80) |
-| `width` | A screen of any width, in place of `size` (#3075), from 320 to 2,560 CSS pixels and 800 tall unless `height` says otherwise. A width of 820 or less is drawn as a touch screen. Giving `width` with `size` or `sizes` is refused, naming both |
-| `height` | The screen's height in CSS pixels, 480 to 2,000 (#3228), with `size`, with `sizes` (every screen gets it), with `width`, or alone, which draws a desktop that tall. The size keeps everything else it means: a phone is drawn as a phone |
-| `keep_scroll` | `true` draws the screen where the steps left the page, after a click on a link to a section near its foot; by default the picture is the screen the page was at before the steps. `scroll_x` and `scroll_y` always say where the steps left it |
 | `loaded` | `true` lists the files the page loaded, each once with its status, at most 200 with a `total`, and the file each picture on the screen chose from its `srcset` (`images`, at most 50). Query values are left out and a reference's or signed address's token is shown as `…`, so no token reaches the answer, the audit row or a log |
 | `accessibility` | `true` runs the accessibility rules (axe-core 4.14.1, MPL-2.0) on the page as drawn, after the steps and the picture, at each size. Each problem gives its `rule`, `impact`, `help`, the number of `elements` and at most three CSS `selectors`; at most 100 problems, the most serious first, with `total` and `by_impact`. The rules run apart from the page's own scripts, so a Content-Security-Policy does not stop them, and no field's value is included. When they cannot run, `error` says so and the picture is still returned |
 | `steps` | At most ten things done on the page, in order, before the picture: `{"click": "#open-menu"}`, `{"wait_for": ".menu"}` (waits up to ten seconds), `{"fill": "#search", "value": "orders"}`. Each is also written `{"action": "click", "selector": "#open-menu"}` |
 
 ```
-manage_site command=capture site=city-news path=/ color_scheme=dark clip_selector=.hero output_width=400 format=webp resource={"path":"cards","filename":"hero.webp"}
+manage_site command=capture site=city-news path=/ clip_selector=.hero output_width=400 format=webp resource={"path":"cards","filename":"hero.webp"}
 ```
 
 When `resource` is given the picture is filed in the format and at the size asked,
@@ -10159,8 +10147,12 @@ capture's time limit, naming the step and its selector. The text a `fill` step t
 is the caller's own: it is not stored, logged, kept in the call's audit row or
 repeated in an error. Steps run on a page the caller may already capture, with the
 same refusal of every write, so they reach nothing the capture did not.
+`scroll_x` and `scroll_y` say where the steps left the page.
 `manage_asset action=capture` takes the same arguments, and `full_page`, for an HTML
-asset, and the portal's Capture takes them as `POST .../capture` does. Its `resource`
+asset. The portal's Capture takes them as `POST .../capture` does, with `width` and
+`height` (#3075, #3228), `color_scheme` (`dark` draws the page with
+`prefers-color-scheme: dark`) and `keep_scroll` (`true` draws the screen where the steps
+left the page) besides. The asset capture's `resource`
 (#3131) files the one picture there, named after the asset with its format's
 extension by default; the same address again writes the file's next version. A
 capture of several pictures (`slide=all`, `full_page`) is refused a resource. From a
@@ -10171,26 +10163,6 @@ In the portal, **Take a screenshot** offers a phone, a tablet, a desktop, all
 three or another width with an optional height, and asks for the files loaded and for
 accessibility problems. The problems are listed beside the picture, their selectors
 shown as text.
-
-### Several pages in one call
-
-`manage_site capture` takes `paths`, a list of at most 10 pages, in place of `path`
-(#3245): `paths=["/", "/guides/", "/search/"] sizes=["phone", "desktop"]` draws each
-page at each size. `path` and `paths` together are refused, and so is a list longer
-than 10, naming the bound; `paths` is a JSON list, and a string holding one is read as
-that list. The answer has one entry in `pages` for each path and size, with its
-`status` (a 404 is in its own entry and the others are complete), `settled`, and with
-`accessibility: true` the page's totals by impact and the problems found on that path
-alone; a problem found on more than one path is listed once in `repeated_problems`,
-with the paths it is on. Each picture follows a line naming its path and size
-(`Picture 2: / at desktop`). `pictures: false` with `accessibility: true` returns the
-entries with no picture. A page that cannot be drawn says so in its entry's `error`,
-and the others are drawn. Every page counts against the person's captures a minute
-(`sites.captures_per_minute`, 10 by default) before the first is drawn, an
-accessibility check with no picture as much as a capture, since it holds the
-browser as long; a call with no room for all its pages is refused whole, saying when
-to try again. `resource` and `full_page` are for one page and are not taken with
-`paths`.
 
 ## Response headers
 
@@ -10204,7 +10176,7 @@ release lacks answers the 404 page.
 A release may carry a `_headers` file (#2557). Like `_redirects` it is read into
 the release rather than served, it travels with the release, so a rollback
 restores the headers that release declared, and it reads and edits like any file
-(`manage_asset` on `mcp:site:<site>/dev/_headers`). A path line starts a block, in
+(`manage_site patch` with `path` `_headers`). A path line starts a block, in
 the form a redirect's `from` takes (`/*` matches everything beneath), and each
 indented `Name: value` line under it is a header every answer under that path
 carries:
@@ -10356,12 +10328,26 @@ later with no change.
 
 ### Changing a site in place
 
-An agent changes a site with the tools it already has. `manage_asset`'s content
-actions (`outline`, `locate`, `get_content`, `stats`, `diff`, `patch`) take
-`mcp:site:<site>/<environment>/<path>` for one file, a path ending in `/` for a
-folder, and `mcp:site:<site>/<environment>` for the whole tree. `version` is the
-release number, and `base_version` is refused when `dev` has moved past it, with
-nothing written. `patch` writes a new release derived from the current one. One patch edits up to 500 files in one release, all or nothing (#2948): `edits` with a folder or tree reference, narrowed by `path_pattern`, or `files` of `{path, edits}`. An entry of `files` with `create: true` and its whole `content` adds a file in the same release as the edits (#2978); a create naming a path the release holds is refused and nothing is written, and `dry_run` lists a created file marked `created`.
+An argument `manage_site` does not have is refused by name, with what replaced it when it had one before (#3693); until v1.200.1 it was ignored.
+
+An agent reads and changes a site's files with `manage_site` alone (#3692):
+`outline`, `locate`, `get_content`, `stats`, `diff` and `patch` take `site`,
+`environment` (`dev` when left out) and `path`, a file's path from the site's root, a
+folder's ending in `/`, or no path for every file. An answer names the `release` it
+read. `base_version` is the release the edits were made against, and is refused when
+`dev` has moved past it, with nothing written. `patch` writes a new release derived
+from the current one, with `note` as what it is for. An argument a command does not
+read is refused by name and nothing is done.
+One patch edits up to 500 files in one release, all or nothing (#2948): `edits`
+with a folder or the whole tree, narrowed by `path_pattern`, or `file_edits`, each with
+a `path` and its own `edits`. Across a folder, files with no match are skipped and
+counted; a named file must match; an ambiguous match refuses the call naming every
+file that failed; `dry_run` reports the matches and `base_version` refuses the
+whole call once dev has moved. An entry of `file_edits` with `create: true` and its whole
+`content` adds a file in the same release as the edits (#2978), such as an include the
+edited pages start to use; a create naming a path the release already holds is refused
+and nothing is written, so a create never replaces a file. `dry_run` lists a created
+file beside the edited ones, marked `created`.
 `manage_site publish` with `base` overlays that release: files sent are added or
 replaced, an entry with `delete: true` removes a path, and the rest carries over.
 
@@ -10383,9 +10369,10 @@ change to any other environment, so a change made in several patches reaches peo
 in one step. A publish, overlay or patch aimed at any other environment is refused:
 "environment "prod" is read-only: publish, patch and edits change dev, and a release
 reaches prod by promote". A build pipeline publishes to `dev` and promotes. Patching
-needs manage access and a persona that holds `manage_site`, because `manage_asset`
-would otherwise reach further than `manage_site` does. `diff` and earlier releases
-need manage.
+needs manage access, and every one of these commands a persona that holds
+`manage_site`. `diff` and earlier releases need manage. `manage_asset` acts on assets
+only: a site's file named in its `asset_id` is refused, with the `manage_site` command
+to use.
 
 A derived release stores only what differs from its parent, plus a removal row for
 each deleted path, and `Files` reads the whole set by walking the chain. Every
@@ -10395,9 +10382,14 @@ over the whole set, so a rollback is provably the same files. A file set is list
 with `limit` and `offset`, and a search across a tree reports what it scanned and
 skipped, so a search that could not reach a file does not read as a clean result.
 A `locate` across a folder or tree that stops at its `limit` answers `truncated`, a
-`next_offset` and the `version` it read (#2979): the same call with that `offset` and
-`version` returns the next matches of that release, so the pages of one search never
-mix releases, and a release that is no longer current is still read.
+`next_offset` and the `release` it read (#2979): the same call with that `offset` and
+`release` returns the next matches of that release, so the pages of one search never
+mix releases, and a release that is no longer current is still read. `path_pattern`
+decides which files a `locate` reads (#3689): `count`, `files_scanned` and the pages
+cover those alone, `docs/**/*.md` being every Markdown file under `docs`. The first page
+also names every file with a match in `matching_files`, in path order with each one's
+`count`, up to 200 of the `matching_files_total`, so the files a `patch` with the same
+pattern and text would change are known from one call.
 
 ### Rendering
 
@@ -10423,22 +10415,21 @@ served exactly as published.
 `blank` and `empty` are Liquid's keywords as Shopify defines them (#3009): `x == blank` holds for an unset value, `nil`, `false`, an empty or all-space string and an empty list or map; `x == empty` for an empty string, list or map; either side may be the keyword, in `if`, `elsif` and `unless`, and in included and rendered templates. `manage_site capture` keeps a path's query and fragment (#3005): `/app#/orders/42` hands the fragment to the page's own script, never to what serves the page. A media folder holding no file yet is mounted by someone who may write to it, by the upload rule (#3007).
 
 A rendered release holds two trees: the output, which is all the gateway reads, and
-the source, which is what `mcp:site:` references address and what someone who manages
+the source, which is what the content commands read and what someone who manages
 the site reads. Someone the site is shared with reads the output. Source is unservable because
 it is not in the tree that is served. The record of what each output read is stored
 with the release, and a patch re-renders only the outputs that read a changed file;
 a change to a layout renders every page using it, in one release.
 
-`manage_asset` with `rendered: true` reads the output instead (#2920):
-`get_content`, `outline`, `locate` and `stats` on
-`mcp:site:<site>/<environment>/<path>` answer with what the environment serves, for
+`rendered: true` reads the output instead (#2920): `get_content`, `outline`, `locate`
+and `stats` answer with what the environment serves, for
 anyone who may read its source. On an environment with content folders that is
 the release rendered with the environment's records, content pages included, the
 same files a visitor gets (#3024), not what the publish wrote. `diff` with
 `rendered: true` is one page's whole change as two releases serve it (#3571):
 `from_version` and `to_version` (the release it was made from, and what the environment
 serves, when left out). See [Comparing what two releases
-serve](#comparing-what-two-releases-serve). It is read-only: a `patch` of a rendered file is
+serve](#comparing-what-two-releases-serve). `patch` takes no `rendered`, and one of a rendered file is
 refused naming the source it comes from. A publish or patch with `dry_run` lists the
 outputs it would add, change and remove (`outputs`, up to 100 paths in all, with
 `outputs_changed` the total). On a site with content folders the dry run also renders
@@ -10503,7 +10494,7 @@ so the release loads nothing from a CDN. `sourcemap: true` writes `app.js.map`,
 which holds the source text and is served; see `sourcemap` below for `"private"`.
 
 The `.ts`, `.tsx`, `.jsx`, `.mts` and `.cts` files and `_build.json` are source:
-they are stored as `text/plain`, read and patch through `manage_asset`, and are
+they are stored as `text/plain`, read and patch through `manage_site`, and are
 never served. So are a project's package and tooling files at the root of a
 release with `_build.json` (`package.json`, `package-lock.json`, `pnpm-lock.yaml`,
 `pnpm-workspace.yaml`, `yarn.lock`, `tsconfig*.json`, `*.config.{js,ts,mjs,cjs,mts,cts}`,
@@ -10566,8 +10557,8 @@ A dry run of an environment's first publish reports `release: null` (#2817).
 Type checks (#2793), read only by the site's managers since their errors quote the release's source: `"typecheck": {"tsconfig": "tsconfig.json"}` in `_build.json` (tsconfig a `.json` path in the site, default `tsconfig.json`) has each release type-checked after it publishes, a check and never a gate; `manage_site publish` reports the queued check as `typecheck: {id, status}`. Checks run one at a time per replica from `site_typechecks` (migration 000268), in a worker process (the binary run as `mcp-data-platform typecheck-worker`) running TypeScript 7's `@typescript/typescript-wasip1-wasm` `7.1.0-dev.20261030.1` under wazero with `sites.typecheck.memory_limit` (default a quarter of the container's memory limit, 512 MiB to 3 GiB, 3 GiB when none can be read, with a startup warning when the worker, the limit plus 512 MiB, could take more than half the container, #2828) and `timeout` (default 5m), laying the compiler and the release out under `sites.typecheck.dir` (default the temporary directory; an image with no `/tmp` names a volume, and a check that cannot write there fails naming the setting; the laid-out compiler, about 54 MiB, stays once a check has run, each check's files are removed when it ends, no compilation cache is kept on disk unless `sites.typecheck.compile_cache: true` keeps the compiled compiler, about 177 MiB, under `dir/compile-cache` between checks (read in under a second, where compiling it takes about 7 seconds of a fast core and about 100 seconds at a 0.5 CPU limit, holding the replica's CPU limit for the whole check; removed at a start with the setting off; a cache that cannot be read or written never fails a check; it is machine code the worker runs, so `dir` must be writable by the platform alone, #2833), and a volume of its own is advised since an emptyDir past its sizeLimit evicts the pod); the project is mounted at `/project` so a tsconfig `include` may name a file, and a crashed compiler is reported with its panic text (#2830); deleting a site deletes its checks and state (migration 000269); the compiler is fetched from `sites.typecheck.registry` (default the npm registry), verified against its pinned sha512 integrity and cached in the portal bucket under `sites/_typecheck`. Dependency types come from `package-lock.json`, `pnpm-lock.yaml` or a Yarn 1 `yarn.lock`: each package verified against the lockfile's integrity, only `package.json` and `.d.ts`/`.d.mts`/`.d.cts` kept, no install script run, fetched through the egress guard with no redirects, cached by integrity so a second check fetches nothing; a package without a SHA-256 or stronger integrity hash (SHA-1 alone does not count) or an `https` tarball is listed `unverifiable`; a Yarn 2+ lockfile fails the check. Each environment keeps its `.tsbuildinfo` (`site_typecheck_state`). Statuses: `queued`, `running`, `clean`, `errors` (diagnostics with file, line, column, category, code, message, at most 1,000, a diagnostic about the project rather than a file, such as TS18003 for an `include` matching no file, having an empty file and line and column 0, #2834, and `missing`: packages TS2307 could not find), `over_limit`, `unsupported` (no tsconfig at the path, or `compilerOptions.baseUrl`, which TypeScript 7 no longer reads), `failed` (a compiler that exited without a diagnostic is quoted, up to 4 KiB, #2834). Each check reports `duration_ms` and `compile_ms`, the part spent compiling the compiler before it read a file, and logs both in `site type check finished` (#2833). `manage_site build_report` carries the newest check as `typecheck`; `manage_site typecheck` queues it again; portal routes `GET /api/v1/portal/sites/{site}/typechecks`, `GET`/`POST /api/v1/portal/sites/{site}/releases/{number}/typecheck`. `sites.typecheck.enabled` (default on) and a portal bucket are required.
 
 `AGENTS.md` at a site's root is the site's guide (#2782): `manage_site get` returns it
-(up to 32 KiB, noting when it goes on), and the first `manage_asset` read or patch, or
-`manage_site publish`, on a site in an MCP session carries it as `site_guide`, once per
+(up to 32 KiB, noting when it goes on), and the first `manage_site` read of its files, patch or
+publish on a site in an MCP session carries it as `site_guide`, once per
 session and site on each replica.
 
 The portal's Files tab marks such a site Compiled and opens its TypeScript in the
@@ -10606,7 +10597,7 @@ site and release it started from.
 |---|---|---|
 | Start | **New branch…** in the site's menu | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
 | Compare | The branch's **Release this branch** tab | `branch_check` |
-| Copy the original's changes | **Copy here**, **Compare…** or **Copy N files here** in step 1 of that tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
+| Copy the original's changes | **Copy here**, **Compare…** or **Copy N files here** in step 1 of that tab | A person does this on that tab; `publish` with `base` writes a file into the branch |
 | Release | **Release into `<original>`…** in step 3 of that tab | `release_branch`, with `release` and `note` |
 | End without releasing | **Close branch…** | `close_branch` |
 
@@ -10630,11 +10621,10 @@ what `prod` serves, or `dev` when nothing was promoted.
 - *Changes*: the files the original changed, added or removed since the branch
   started, and for each whether the branch changed it too, left it as it was, or does not
   have it. Releasing replaces these files with the branch's, so copy any change worth
-  keeping into the branch first: `branch_copy` (#3083) puts the original's current
-  version of the files named in `paths`, or of every file the branch left unchanged with
-  `all_unchanged`, into the branch's `dev` as one release, and removes the ones the
-  original removed. A file the branch changed too is refused unless `replace` is sent,
-  and a path the original did not change is refused with nothing written. It needs
+  keeping into the branch first. **Copy here** on that tab (#3083) puts the original's
+  current version of a file, or of every file the branch left unchanged, into the
+  branch's `dev` as one release, and removes the ones the original removed. A file the
+  branch changed too is copied only once the person agrees to replace it. Copying needs
   manage access to both sites and writes only to the branch's `dev`. An open branch's
   page lists its steps: a release of its own, the original's changes not carried over,
   the missing pages, the release into the original and the promote there. Work in the original's `dev` that is not promoted is
@@ -10817,7 +10807,7 @@ The answer holds page text, so it takes what reading the site's files takes, on 
 sides: any release for the people who manage the site, and for anyone else only what an
 environment they can open serves now.
 
-`manage_asset action=diff` with `rendered: true` is one page's whole change. In the portal,
+`manage_site diff` with `rendered: true` is one page's whole change. In the portal,
 a release's page shows the counts, the pages in three groups (**Different**, **Added or
 removed** and **Whitespace only**) and **View change** for one page, to the people who
 manage the site; anyone else who opens it sees the paths that changed.
@@ -11067,7 +11057,6 @@ it.
 | `check_paths` | What a request for each path gets from an `environment` (default `dev`), by the routing it serves (its release or content pages, `_redirects`, mounted folders and not-found page), with no page fetched (#3150). `paths` (up to 5,000; a URL counts as its path) or `paths_ref`, a text resource with one path per line (blank lines and `#` lines skipped). Answers `checked`, `counts` by result (`page`, `file`, `redirect`, `not_found`, `endpoint`, `offline`, `unreadable`, `invalid`) and `not_pages`: each path that is not a page with its `status`, a redirect's `target` and `from` (`release`, `rewrite` or `media`). For whoever can see the environment; a private source map answers `not_found` to someone who does not manage the site |
 | `compare` | What changed in the pages two releases or environments serve (#3571): `from` and `to`, each a release number (`"12"`), an environment (`"prod"`) or a branch's (`"<branch>/dev"`); `to` is `dev` and `from` the release `to` was made from when left out. `path_pattern` and `change` narrow the list, `limit` (1 to 200, default 25) and `offset` page it. See [Comparing what two releases serve](#comparing-what-two-releases-serve) |
 | `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
-| `branch_copy` | Copies the original's changes into a branch's `dev` as one release (#3083): `paths`, or `all_unchanged: true` for every file the branch did not change, and `replace: true` for a file the branch changed too. A path the original did not change is refused. Needs manage access to both sites |
 | `release_branch` | Releases a branch into its original's `dev`: `release` (default the one the branch's `dev` serves) and `note`. The branch is read-only after |
 | `close_branch` | Ends a branch without releasing it. It is read-only after, and the original is not changed |
 | `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
@@ -11079,14 +11068,15 @@ it.
 | `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `domains` lists every domain with its certificate (see Certificates); with `hostname` it checks that domain's certificate again and answers it, at most once a minute. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path` or `paths` (at most 10, #3245), `pictures`, `size` or `sizes`, `full_page`, `resource`, `allow_writes` (dev only), and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes` (a name or `1100x800`), `full_page`, `resource`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's type check again (`environment` default `dev`, `release` default the one it serves); `build_report` carries the newest check under `typecheck` |
 | `export` | Files a zip of a release in the caller's library and answers its `reference` and `download_link`: `environment` or `release`, `rendered` (default `true`; `false` for the source), `path`, `filename`. Needs edit access. See [Exporting a release](#exporting-a-release) |
 | `get`, `list`, `releases`, `deployments` | Read, of the environments the caller can open (see [Who may do what](#who-may-do-what)). Of a site they can open nothing of, `get` answers the name and the owner to ask, and the others that there is no such site; `releases` takes `limit` (default 20, at most 200) and `offset`, answering `total` and each release's `served_by`; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` is the sites the caller manages or can open an environment of; it takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
+| `outline`, `locate`, `get_content`, `stats`, `diff` | Read the text of a site's files: `path` names a file, a folder ending in `/`, or nothing for every file; `rendered` reads what is served. Who may read an environment is as for `get`; `diff` needs manage (see [Changing a site in place](#changing-a-site-in-place)) |
+| `patch` | Anchored edits of one file (`edits`), of a folder's (`path_pattern`), or of files named one by one (`file_edits`, which also adds new ones), as one release of `dev`. Needs manage |
 
 `default`, the old name of `dev`, is read as `dev` wherever an environment is named
-for one minor release, and the answer carries a `note` saying so. A reference
-`mcp:site:<site>/default/...` reads as `mcp:site:<site>/dev/...`, and an application
+for one minor release, and the answer carries a `note` saying so. An application
 part `<site>/default` is added as `<site>/dev`.
 
 
@@ -11260,11 +11250,11 @@ and XML as attachments, and byte ranges, so a video seeks without the file being
 read whole. `_redirects` and `_headers` answer their rendered text, and a path
 outside the tree is refused.
 
-`manage_asset get_content` on a folder (`mcp:site:my-site/dev/posts/`) or a whole site
-returns every text file in it, whole and in path order, from one release (#2963).
+`manage_site get_content` on a folder (`path` ending in `/`, such as `posts/`) or a whole site
+(no `path`) returns every text file in it, whole and in path order, from one release (#2963).
 `path_pattern` narrows them. An answer holds what the caller's does: an agent's result
 budget, and 4 MiB for a script. When files remain, `truncated` is true, and calling
-again with `offset` (its `next_offset`) and `version` continues on the same release,
+again with `offset` (its `next_offset`) and `release` continues on the same release,
 whatever was published since. A binary file, or one too large to return whole, is
 listed in `skipped` with the reason.
 
@@ -11326,8 +11316,9 @@ says so.
 
 Each call counts as one capture, however many pictures it returns:
 
-- `sizes` (#3006), in place of `size`, draws the page once at each screen listed:
-  `sizes=["phone", "desktop"]` returns two pictures.
+- `sizes` (#3006), in place of `size`, draws the page once at each screen listed, at
+  most three, each a name or a width and height: `sizes=["phone", "1100x800"]` returns
+  two pictures.
 - `full_page` draws the whole page, with the images below the fold loaded. A page
   longer than 5,000 pixels comes as several pictures (#3066), each starting where the
   one before it ends, and at most 20 in a call, so 100,000 pixels down at one size.
@@ -11368,29 +11359,14 @@ loops are stopped, the picture is taken, `settled` is `false` and a note says so
 (#3112). CSS animations and SVG SMIL animations are paused at their start or end
 before every picture.
 
-On the site's default environment, `dev`, `allow_writes: true` lets the page's
-writes to its own application's endpoints (`/endpoints/<name>` on the page's
-address) run as the person capturing, as their own call there would run, and audited
-as their endpoint call (#3113): a step that clicks a form's save writes the row the
-endpoint writes. `writes` lists each write with its `method`, `endpoint` and
-`status`, never what it sent; it is `[]` without `allow_writes`.
-
-A write to `/endpoints/<name>` at the platform's own address, which is where the form
-of a site in no application posts, is made as a visitor's browser makes it (#3186):
-as no one, also when an administrator captures, with the environment's address as its
-`Origin`. The endpoint's `allowed_origins` decide, so a write to an endpoint that does
-not list the `dev` address is not made and its entry in `failed` says the endpoint does
-not answer requests from there. Its bot check, rate limits and body limit apply, and an
-`authenticated` endpoint answers as it answers someone not signed in. `writes` lists
-it beside the others; what the browser asks the endpoint first (a preflight) is not a
-write and is not listed. **The submission is a real one**: a form keeps one table for
-every address that posts to it. Fill in values the person can find and remove, such as
-an address at `example.com`, and tell them it was sent.
-
-Every other write is still refused: one to another host, to any other path at the
-platform's address, to an endpoint under `/environments/`, from a frame of another
-site, or to another application's endpoint on the page's own address. `allow_writes` on any other environment is refused, and a
-capture drawn as nobody signed in to the platform is refused it too.
+A page being captured writes nothing, on `dev` as anywhere (#3693). A write to its own
+application's endpoint, to `/endpoints/<name>` at the platform's address, to another
+host or from a frame is refused, and `failed` lists it with why. What the browser asks
+an endpoint before such a write (a preflight) is answered as a visitor's browser is
+answered, so an endpoint whose `allowed_origins` does not list the environment's address
+says so (#3186). To check a form, call its endpoint with
+[`manage_script handler_call`](tools.md), which sends the request and answers what the
+endpoint did, and have a person submit the form on `dev`.
 
 A page at the platform's own address loads what a visitor's browser loads there
 (#3074): a form's page (`/forms/<form>`) and a GET or HEAD of an endpoint
@@ -11443,21 +11419,17 @@ A capture takes, beside `path`, `size` or `sizes`, and `full_page` (#3029):
 
 | Argument | What it does |
 |---|---|
-| `color_scheme` | `light` (the default) or `dark`: the page is drawn with `prefers-color-scheme: dark` |
 | `clip_selector` | Crops the picture to the first element matching a CSS selector, `.hero`. A selector that matches nothing is refused, naming it |
 | `clip` | Crops the picture to a region of the page, `{"x": 0, "y": 400, "width": 600, "height": 300}` in CSS pixels. Give `clip` or `clip_selector`, not both |
 | `output_width` | The picture's width in pixels (16 to 4,000), scaled with its proportions kept |
 | `format` | `png` (the default), `jpeg` or `webp` |
 | `quality` | 1 to 100 for `jpeg` and `webp` (default 80) |
-| `width` | A screen of any width, in place of `size` (#3075), from 320 to 2,560 CSS pixels and 800 tall unless `height` says otherwise. A width of 820 or less is drawn as a touch screen. Giving `width` with `size` or `sizes` is refused, naming both |
-| `height` | The screen's height in CSS pixels, 480 to 2,000 (#3228), with `size`, with `sizes` (every screen gets it), with `width`, or alone, which draws a desktop that tall. The size keeps everything else it means: a phone is drawn as a phone |
-| `keep_scroll` | `true` draws the screen where the steps left the page, after a click on a link to a section near its foot; by default the picture is the screen the page was at before the steps. `scroll_x` and `scroll_y` always say where the steps left it |
 | `loaded` | `true` lists the files the page loaded, each once with its status, at most 200 with a `total`, and the file each picture on the screen chose from its `srcset` (`images`, at most 50). Query values are left out and a reference's or signed address's token is shown as `…`, so no token reaches the answer, the audit row or a log |
 | `accessibility` | `true` runs the accessibility rules (axe-core 4.14.1, MPL-2.0) on the page as drawn, after the steps and the picture, at each size. Each problem gives its `rule`, `impact`, `help`, the number of `elements` and at most three CSS `selectors`; at most 100 problems, the most serious first, with `total` and `by_impact`. The rules run apart from the page's own scripts, so a Content-Security-Policy does not stop them, and no field's value is included. When they cannot run, `error` says so and the picture is still returned |
 | `steps` | At most ten things done on the page, in order, before the picture: `{"click": "#open-menu"}`, `{"wait_for": ".menu"}` (waits up to ten seconds), `{"fill": "#search", "value": "orders"}`. Each is also written `{"action": "click", "selector": "#open-menu"}` |
 
 ```
-manage_site command=capture site=city-news path=/ color_scheme=dark clip_selector=.hero output_width=400 format=webp resource={"path":"cards","filename":"hero.webp"}
+manage_site command=capture site=city-news path=/ clip_selector=.hero output_width=400 format=webp resource={"path":"cards","filename":"hero.webp"}
 ```
 
 When `resource` is given the picture is filed in the format and at the size asked,
@@ -11466,8 +11438,12 @@ capture's time limit, naming the step and its selector. The text a `fill` step t
 is the caller's own: it is not stored, logged, kept in the call's audit row or
 repeated in an error. Steps run on a page the caller may already capture, with the
 same refusal of every write, so they reach nothing the capture did not.
+`scroll_x` and `scroll_y` say where the steps left the page.
 `manage_asset action=capture` takes the same arguments, and `full_page`, for an HTML
-asset, and the portal's Capture takes them as `POST .../capture` does. Its `resource`
+asset. The portal's Capture takes them as `POST .../capture` does, with `width` and
+`height` (#3075, #3228), `color_scheme` (`dark` draws the page with
+`prefers-color-scheme: dark`) and `keep_scroll` (`true` draws the screen where the steps
+left the page) besides. The asset capture's `resource`
 (#3131) files the one picture there, named after the asset with its format's
 extension by default; the same address again writes the file's next version. A
 capture of several pictures (`slide=all`, `full_page`) is refused a resource. From a
@@ -11479,32 +11455,12 @@ three or another width with an optional height, and asks for the files loaded an
 accessibility problems. The problems are listed beside the picture, their selectors
 shown as text.
 
-### Several pages in one call
-
-`manage_site capture` takes `paths`, a list of at most 10 pages, in place of `path`
-(#3245): `paths=["/", "/guides/", "/search/"] sizes=["phone", "desktop"]` draws each
-page at each size. `path` and `paths` together are refused, and so is a list longer
-than 10, naming the bound; `paths` is a JSON list, and a string holding one is read as
-that list. The answer has one entry in `pages` for each path and size, with its
-`status` (a 404 is in its own entry and the others are complete), `settled`, and with
-`accessibility: true` the page's totals by impact and the problems found on that path
-alone; a problem found on more than one path is listed once in `repeated_problems`,
-with the paths it is on. Each picture follows a line naming its path and size
-(`Picture 2: / at desktop`). `pictures: false` with `accessibility: true` returns the
-entries with no picture. A page that cannot be drawn says so in its entry's `error`,
-and the others are drawn. Every page counts against the person's captures a minute
-(`sites.captures_per_minute`, 10 by default) before the first is drawn, an
-accessibility check with no picture as much as a capture, since it holds the
-browser as long; a call with no room for all its pages is refused whole, saying when
-to try again. `resource` and `full_page` are for one page and are not taken with
-`paths`.
-
 ## Response headers
 
 A `_redirects` rule with status 200 is a rewrite (#2558): the path is answered in place, with status 200, by the file of this site the target names (`/* /index.html 200` for a single-page application); the target is a local path, a file the release holds still answers itself first, and a rewrite to a missing file answers the 404 page. Endpoints a site environment that is a part of an application calls on the site's address read and set the application's cookies as on the application's own address. A release may carry a `_headers` file (#2557). Like `_redirects` it is read into
 the release rather than served, it travels with the release, so a rollback
 restores the headers that release declared, and it reads and edits like any file
-(`manage_asset` on `mcp:site:<site>/dev/_headers`). A path line starts a block, in
+(`manage_site patch` with `path` `_headers`). A path line starts a block, in
 the form a redirect's `from` takes (`/*` matches everything beneath), and each
 indented `Name: value` line under it is a header every answer under that path
 carries:
@@ -11641,12 +11597,26 @@ later with no change.
 
 ### Changing a site in place
 
-An agent changes a site with the tools it already has. `manage_asset`'s content
-actions (`outline`, `locate`, `get_content`, `stats`, `diff`, `patch`) take
-`mcp:site:<site>/<environment>/<path>` for one file, a path ending in `/` for a
-folder, and `mcp:site:<site>/<environment>` for the whole tree. `version` is the
-release number, and `base_version` is refused when `dev` has moved past it, with
-nothing written. `patch` writes a new release derived from the current one. One patch edits up to 500 files in one release, all or nothing (#2948): `edits` with a folder or tree reference, narrowed by `path_pattern`, or `files` of `{path, edits}`. An entry of `files` with `create: true` and its whole `content` adds a file in the same release as the edits (#2978); a create naming a path the release holds is refused and nothing is written, and `dry_run` lists a created file marked `created`.
+An argument `manage_site` does not have is refused by name, with what replaced it when it had one before (#3693); until v1.200.1 it was ignored.
+
+An agent reads and changes a site's files with `manage_site` alone (#3692):
+`outline`, `locate`, `get_content`, `stats`, `diff` and `patch` take `site`,
+`environment` (`dev` when left out) and `path`, a file's path from the site's root, a
+folder's ending in `/`, or no path for every file. An answer names the `release` it
+read. `base_version` is the release the edits were made against, and is refused when
+`dev` has moved past it, with nothing written. `patch` writes a new release derived
+from the current one, with `note` as what it is for. An argument a command does not
+read is refused by name and nothing is done.
+One patch edits up to 500 files in one release, all or nothing (#2948): `edits`
+with a folder or the whole tree, narrowed by `path_pattern`, or `file_edits`, each with
+a `path` and its own `edits`. Across a folder, files with no match are skipped and
+counted; a named file must match; an ambiguous match refuses the call naming every
+file that failed; `dry_run` reports the matches and `base_version` refuses the
+whole call once dev has moved. An entry of `file_edits` with `create: true` and its whole
+`content` adds a file in the same release as the edits (#2978), such as an include the
+edited pages start to use; a create naming a path the release already holds is refused
+and nothing is written, so a create never replaces a file. `dry_run` lists a created
+file beside the edited ones, marked `created`.
 `manage_site publish` with `base` overlays that release: files sent are added or
 replaced, an entry with `delete: true` removes a path, and the rest carries over.
 
@@ -11668,9 +11638,10 @@ change to any other environment, so a change made in several patches reaches peo
 in one step. A publish, overlay or patch aimed at any other environment is refused:
 "environment "prod" is read-only: publish, patch and edits change dev, and a release
 reaches prod by promote". A build pipeline publishes to `dev` and promotes. Patching
-needs manage access and a persona that holds `manage_site`, because `manage_asset`
-would otherwise reach further than `manage_site` does. `diff` and earlier releases
-need manage.
+needs manage access, and every one of these commands a persona that holds
+`manage_site`. `diff` and earlier releases need manage. `manage_asset` acts on assets
+only: a site's file named in its `asset_id` is refused, with the `manage_site` command
+to use.
 
 A derived release stores only what differs from its parent, plus a removal row for
 each deleted path, and `Files` reads the whole set by walking the chain. Every
@@ -11680,9 +11651,14 @@ over the whole set, so a rollback is provably the same files. A file set is list
 with `limit` and `offset`, and a search across a tree reports what it scanned and
 skipped, so a search that could not reach a file does not read as a clean result.
 A `locate` across a folder or tree that stops at its `limit` answers `truncated`, a
-`next_offset` and the `version` it read (#2979): the same call with that `offset` and
-`version` returns the next matches of that release, so the pages of one search never
-mix releases, and a release that is no longer current is still read.
+`next_offset` and the `release` it read (#2979): the same call with that `offset` and
+`release` returns the next matches of that release, so the pages of one search never
+mix releases, and a release that is no longer current is still read. `path_pattern`
+decides which files a `locate` reads (#3689): `count`, `files_scanned` and the pages
+cover those alone, `docs/**/*.md` being every Markdown file under `docs`. The first page
+also names every file with a match in `matching_files`, in path order with each one's
+`count`, up to 200 of the `matching_files_total`, so the files a `patch` with the same
+pattern and text would change are known from one call.
 
 ### Rendering
 
@@ -11706,22 +11682,21 @@ who manage the site. A site with no `_layouts/` folder is
 served exactly as published.
 
 A rendered release holds two trees: the output, which is all the gateway reads, and
-the source, which is what `mcp:site:` references address and what someone who manages
+the source, which is what the content commands read and what someone who manages
 the site reads. Someone the site is shared with reads the output. Source is unservable because
 it is not in the tree that is served. The record of what each output read is stored
 with the release, and a patch re-renders only the outputs that read a changed file;
 a change to a layout renders every page using it, in one release.
 
-`manage_asset` with `rendered: true` reads the output instead (#2920):
-`get_content`, `outline`, `locate` and `stats` on
-`mcp:site:<site>/<environment>/<path>` answer with what the environment serves, for
+`rendered: true` reads the output instead (#2920): `get_content`, `outline`, `locate`
+and `stats` answer with what the environment serves, for
 anyone who may read its source. On an environment with content folders that is
 the release rendered with the environment's records, content pages included, the
 same files a visitor gets (#3024), not what the publish wrote. `diff` with
 `rendered: true` is one page's whole change as two releases serve it (#3571):
 `from_version` and `to_version` (the release it was made from, and what the environment
 serves, when left out). See [Comparing what two releases
-serve](#comparing-what-two-releases-serve). It is read-only: a `patch` of a rendered file is
+serve](#comparing-what-two-releases-serve). `patch` takes no `rendered`, and one of a rendered file is
 refused naming the source it comes from. A publish or patch with `dry_run` lists the
 outputs it would add, change and remove (`outputs`, up to 100 paths in all, with
 `outputs_changed` the total). On a site with content folders the dry run also renders
@@ -11786,7 +11761,7 @@ so the release loads nothing from a CDN. `sourcemap: true` writes `app.js.map`,
 which holds the source text and is served; see `sourcemap` below for `"private"`.
 
 The `.ts`, `.tsx`, `.jsx`, `.mts` and `.cts` files and `_build.json` are source:
-they are stored as `text/plain`, read and patch through `manage_asset`, and are
+they are stored as `text/plain`, read and patch through `manage_site`, and are
 never served. So are a project's package and tooling files at the root of a
 release with `_build.json` (`package.json`, `package-lock.json`, `pnpm-lock.yaml`,
 `pnpm-workspace.yaml`, `yarn.lock`, `tsconfig*.json`, `*.config.{js,ts,mjs,cjs,mts,cts}`,
@@ -11849,8 +11824,8 @@ A dry run of an environment's first publish reports `release: null` (#2817).
 Type checks (#2793), read only by the site's managers since their errors quote the release's source: `"typecheck": {"tsconfig": "tsconfig.json"}` in `_build.json` (tsconfig a `.json` path in the site, default `tsconfig.json`) has each release type-checked after it publishes, a check and never a gate; `manage_site publish` reports the queued check as `typecheck: {id, status}`. Checks run one at a time per replica from `site_typechecks` (migration 000268), in a worker process (the binary run as `mcp-data-platform typecheck-worker`) running TypeScript 7's `@typescript/typescript-wasip1-wasm` `7.1.0-dev.20261030.1` under wazero with `sites.typecheck.memory_limit` (default a quarter of the container's memory limit, 512 MiB to 3 GiB, 3 GiB when none can be read, with a startup warning when the worker, the limit plus 512 MiB, could take more than half the container, #2828) and `timeout` (default 5m), laying the compiler and the release out under `sites.typecheck.dir` (default the temporary directory; an image with no `/tmp` names a volume, and a check that cannot write there fails naming the setting; the laid-out compiler, about 54 MiB, stays once a check has run, each check's files are removed when it ends, no compilation cache is kept on disk unless `sites.typecheck.compile_cache: true` keeps the compiled compiler, about 177 MiB, under `dir/compile-cache` between checks (read in under a second, where compiling it takes about 7 seconds of a fast core and about 100 seconds at a 0.5 CPU limit, holding the replica's CPU limit for the whole check; removed at a start with the setting off; a cache that cannot be read or written never fails a check; it is machine code the worker runs, so `dir` must be writable by the platform alone, #2833), and a volume of its own is advised since an emptyDir past its sizeLimit evicts the pod); the project is mounted at `/project` so a tsconfig `include` may name a file, and a crashed compiler is reported with its panic text (#2830); deleting a site deletes its checks and state (migration 000269); the compiler is fetched from `sites.typecheck.registry` (default the npm registry), verified against its pinned sha512 integrity and cached in the portal bucket under `sites/_typecheck`. Dependency types come from `package-lock.json`, `pnpm-lock.yaml` or a Yarn 1 `yarn.lock`: each package verified against the lockfile's integrity, only `package.json` and `.d.ts`/`.d.mts`/`.d.cts` kept, no install script run, fetched through the egress guard with no redirects, cached by integrity so a second check fetches nothing; a package without a SHA-256 or stronger integrity hash (SHA-1 alone does not count) or an `https` tarball is listed `unverifiable`; a Yarn 2+ lockfile fails the check. Each environment keeps its `.tsbuildinfo` (`site_typecheck_state`). Statuses: `queued`, `running`, `clean`, `errors` (diagnostics with file, line, column, category, code, message, at most 1,000, a diagnostic about the project rather than a file, such as TS18003 for an `include` matching no file, having an empty file and line and column 0, #2834, and `missing`: packages TS2307 could not find), `over_limit`, `unsupported` (no tsconfig at the path, or `compilerOptions.baseUrl`, which TypeScript 7 no longer reads), `failed` (a compiler that exited without a diagnostic is quoted, up to 4 KiB, #2834). Each check reports `duration_ms` and `compile_ms`, the part spent compiling the compiler before it read a file, and logs both in `site type check finished` (#2833). `manage_site build_report` carries the newest check as `typecheck`; `manage_site typecheck` queues it again; portal routes `GET /api/v1/portal/sites/{site}/typechecks`, `GET`/`POST /api/v1/portal/sites/{site}/releases/{number}/typecheck`. `sites.typecheck.enabled` (default on) and a portal bucket are required.
 
 `AGENTS.md` at a site's root is the site's guide (#2782): `manage_site get` returns it
-(up to 32 KiB, noting when it goes on), and the first `manage_asset` read or patch, or
-`manage_site publish`, on a site in an MCP session carries it as `site_guide`, once per
+(up to 32 KiB, noting when it goes on), and the first `manage_site` read of its files, patch or
+publish on a site in an MCP session carries it as `site_guide`, once per
 session and site on each replica.
 
 The portal's Files tab marks such a site Compiled and opens its TypeScript in the
@@ -11889,7 +11864,7 @@ site and release it started from.
 |---|---|---|
 | Start | **New branch…** in the site's menu | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
 | Compare | The branch's **Release this branch** tab | `branch_check` |
-| Copy the original's changes | **Copy here**, **Compare…** or **Copy N files here** in step 1 of that tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
+| Copy the original's changes | **Copy here**, **Compare…** or **Copy N files here** in step 1 of that tab | A person does this on that tab; `publish` with `base` writes a file into the branch |
 | Release | **Release into `<original>`…** in step 3 of that tab | `release_branch`, with `release` and `note` |
 | End without releasing | **Close branch…** | `close_branch` |
 
@@ -11913,11 +11888,10 @@ what `prod` serves, or `dev` when nothing was promoted.
 - *Changes*: the files the original changed, added or removed since the branch
   started, and for each whether the branch changed it too, left it as it was, or does not
   have it. Releasing replaces these files with the branch's, so copy any change worth
-  keeping into the branch first: `branch_copy` (#3083) puts the original's current
-  version of the files named in `paths`, or of every file the branch left unchanged with
-  `all_unchanged`, into the branch's `dev` as one release, and removes the ones the
-  original removed. A file the branch changed too is refused unless `replace` is sent,
-  and a path the original did not change is refused with nothing written. It needs
+  keeping into the branch first. **Copy here** on that tab (#3083) puts the original's
+  current version of a file, or of every file the branch left unchanged, into the
+  branch's `dev` as one release, and removes the ones the original removed. A file the
+  branch changed too is copied only once the person agrees to replace it. Copying needs
   manage access to both sites and writes only to the branch's `dev`. An open branch's
   page lists its steps: a release of its own, the original's changes not carried over,
   the missing pages, the release into the original and the promote there. Work in the original's `dev` that is not promoted is
@@ -12100,7 +12074,7 @@ The answer holds page text, so it takes what reading the site's files takes, on 
 sides: any release for the people who manage the site, and for anyone else only what an
 environment they can open serves now.
 
-`manage_asset action=diff` with `rendered: true` is one page's whole change. In the portal,
+`manage_site diff` with `rendered: true` is one page's whole change. In the portal,
 a release's page shows the counts, the pages in three groups (**Different**, **Added or
 removed** and **Whitespace only**) and **View change** for one page, to the people who
 manage the site; anyone else who opens it sees the paths that changed.
@@ -12275,14 +12249,15 @@ is left out.
 | `revoke` | `email` or `persona` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `domains` lists every domain with its certificate (see Certificates); with `hostname` it checks that domain's certificate again and answers it, at most once a minute. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path` or `paths` (at most 10, #3245), `pictures`, `size` or `sizes`, `full_page`, `resource`, `allow_writes` (dev only), and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes` (a name or `1100x800`), `full_page`, `resource`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's type check again (`environment` default `dev`, `release` default the one it serves); `build_report` carries the newest check under `typecheck` |
 | `export` | Files a zip of a release in the caller's library and answers its `reference` and `download_link`: `environment` or `release`, `rendered` (default `true`; `false` for the source), `path`, `filename`. Needs edit access. See [Exporting a release](#exporting-a-release) |
 | `get`, `list`, `releases`, `deployments` | Read, of the environments the caller can open (see [Who may do what](#who-may-do-what)). Of a site they can open nothing of, `get` answers the name and the owner to ask, and the others that there is no such site; `releases` takes `limit` (default 20, at most 200) and `offset`, answering `total` and each release's `served_by`; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, and `traffic`, the last 24 hours for the site and per environment. `list` is the sites the caller manages or can open an environment of; it takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
+| `outline`, `locate`, `get_content`, `stats`, `diff` | Read the text of a site's files: `path` names a file, a folder ending in `/`, or nothing for every file; `rendered` reads what is served. Who may read an environment is as for `get`; `diff` needs manage (see [Changing a site in place](#changing-a-site-in-place)) |
+| `patch` | Anchored edits of one file (`edits`), of a folder's (`path_pattern`), or of files named one by one (`file_edits`, which also adds new ones), as one release of `dev`. Needs manage |
 
 `default`, the old name of `dev`, is read as `dev` wherever an environment is named
-for one minor release, and the answer carries a `note` saying so. A reference
-`mcp:site:<site>/default/...` reads as `mcp:site:<site>/dev/...`, and an application
+for one minor release, and the answer carries a `note` saying so. An application
 part `<site>/default` is added as `<site>/dev`.
 
 ## Portal routes
@@ -12293,7 +12268,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites the caller manages or can open an environment of that `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658). Tiles are drawn by the tile worker from the release's own files read in process, nothing fetched from any hostname, kept in site_tiles (migration 000253) under the release they are of and redrawn when it changes. A tile waits for the fonts and the images in its 1280x960 frame only, never one below the fold (lazy or not), an off-canvas slide or a content-visibility section (#2677); a page that misses the render deadline is the release's failure recorded on its first attempt, carried on the Sites list as the environment's tile_failure and shown as "Can't draw" with the reason; only a renderer that stops answering is retried (#2664) |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
-| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, allow_writes?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, `drawn_at`, `settled` and `writes`, and `pictures`, each with its own `image`, when there are several |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, `drawn_at` and `settled`, and `pictures`, each with its own `image`, when there are several |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/capture-account` | The application account the caller's captures are drawn as (#3006): `{needed, confirmed, email, name, issuer, confirmed_at?, signed_in, address}`, `address` being where to sign in and confirm it |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}/capture-account` | Forgets the account the caller confirmed |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
@@ -12323,7 +12298,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/compare-pages?from=&to=&change=&path_pattern=&limit=&offset=` | What `manage_site compare` answers (#3571); `change` may be repeated. `403` for someone who cannot read both sides, `422` for a release the release limit removed |
 | `GET /api/v1/portal/sites/{site}/compare-pages/diff?from=&to=&path=` | One path's unified `diff` as each side serves it, with its `change`; `truncated` past 256 KB |
 | `GET /api/v1/resources/{id}/site-addresses` | Where sites serve a file (#3568): `addresses`, each `site`, `environment` and `address`, for the environments the caller can open, and `others`, true when it also answers where they cannot. `404` for a file they cannot read |
-| `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: what `branch_copy` does; answers `{branch, original, original_release, release, copied, removed, address}` |
+| `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: copies the files the original changed into the branch's `dev` as one release: those in `paths`, or every one the branch did not change with `all_unchanged`, a file the branch changed too only with `replace`; answers `{branch, original, original_release, release, copied, removed, address}` |
 | `POST /api/v1/portal/sites/{site}/branch/redirects` | `{redirects: [{page, to}]}`, at most 500: publishes them into the branch's `dev` |
 | `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |
 | `POST /api/v1/portal/sites/{site}/branch/release` | `{release?, note?}`: releases the branch into its original's `dev` |

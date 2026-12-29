@@ -10,7 +10,7 @@ import (
 )
 
 // Acceptance for #3083: the files the original changed since a branch started
-// are copied into the branch's dev, one call making one release; a file the
+// are copied into the branch's dev, one copy making one release; a file the
 // branch changed too is refused by name unless the call replaces it; a path
 // the original did not change is refused with nothing written; and the
 // branch's next release into the original keeps the copied changes. The threat
@@ -18,12 +18,11 @@ import (
 // the original's pages is refused with no file named, and it writes the
 // branch's dev only.
 //
-// Wire forms: manage_site branch_copy takes site as a string, paths as a list
-// of strings, all_unchanged and replace as JSON booleans, all literal
-// tools/call params; publish takes files as a list of {path, content,
-// encoding} objects, with encoding base64 for the image. No parameter this
-// change adds admits a second form. The portal's route takes a JSON object:
-// POST .../branch/copy {paths, all_unchanged, replace}.
+// Wire forms: a person copies on the branch's Release tab, whose route takes a
+// JSON object: POST .../branch/copy {paths, all_unchanged, replace}, paths a
+// list of strings and the others booleans; manage_site no longer copies
+// (#3693). publish takes files as a list of {path, content, encoding} objects,
+// with encoding base64 for the image, as literal tools/call params.
 
 // image3083 is a small binary file, a PNG's signature and a few bytes that are
 // not text.
@@ -56,19 +55,36 @@ func heres3083(t *testing.T, key string, b *site2604) map[string]string {
 	return out
 }
 
-// Criterion 1: one call of branch_copy leaves the branch's dev with the
+// copy3083 is a person's copy on the branch's Release tab.
+func copy3083(t *testing.T, b *site2604, key string, body map[string]any) map[string]any {
+	t.Helper()
+	status, got := b.rest(t, key, http.MethodPost, "/branch/copy", body)
+	want2559(t, "copying from the original", status, http.StatusOK, got)
+	return got
+}
+
+// refusedCopy3083 is a copy refused with a reason.
+func refusedCopy3083(t *testing.T, b *site2604, key string, body map[string]any, want string) {
+	t.Helper()
+	status, got := b.rest(t, key, http.MethodPost, "/branch/copy", body)
+	if raw := asString(got["_raw"]); succeeded(status) || !strings.Contains(raw, want) {
+		t.Errorf("the copy %v answered %d %s, want it refused saying %q", body, status, raw, want)
+	}
+}
+
+// Criterion 1: one copy leaves the branch's dev with the
 // changed page, the added image and the page removed, as one release;
 // branch_check reports each as the same in both; the image is byte for byte the
 // original's; and the audit row names both sites.
-func TestIssue3083_OneCallCarriesTheOriginalsChanges(t *testing.T) {
+func TestIssue3083_OneCopyCarriesTheOriginalsChanges(t *testing.T) {
 	s, b := changedSince3083(t)
 	before := s.release2617(t, "dev")
-	done := connectAs(t, s.key).call("manage_site", map[string]any{"command": "branch_copy", "site": b.name, "all_unchanged": true})
+	done := copy3083(t, b, s.key, map[string]any{"all_unchanged": true})
 	if asInt(done["release"]) != 2 || done["original"] != s.name || asJSON(done["copied"]) != `["about.html","img/team.png"]` || asJSON(done["removed"]) != `["team/index.html"]` {
-		t.Fatalf("branch_copy: %v", done)
+		t.Fatalf("the copy: %v", done)
 	}
 	if got := b.release2617(t, "dev"); got != 2 {
-		t.Errorf("one call made the branch's dev serve release %d, want 2", got)
+		t.Errorf("one copy made the branch's dev serve release %d, want 2", got)
 	}
 	for path, here := range heres3083(t, s.key, b) {
 		if here != "same" {
@@ -95,7 +111,7 @@ func TestIssue3083_OneCallCarriesTheOriginalsChanges(t *testing.T) {
 	if got := b.release2617(t, "prod"); got != 0 {
 		t.Errorf("the copy reached the branch's prod: release %d", got)
 	}
-	audited2893(t, "branch_copy", s, b, "mcp")
+	audited2893(t, "branch_copy", s, b, "portal")
 }
 
 // Criterion 2: a page changed on both sides is refused by name with nothing
@@ -107,13 +123,13 @@ func TestIssue3083_ChangedOnBothSidesIsRefusedByName(t *testing.T) {
 	if got := heres3083(t, s.key, b)["about.html"]; got != "changed" {
 		t.Fatalf("about.html changed on both sides reads %q", got)
 	}
-	refused2893(t, s.key, map[string]any{"command": "branch_copy", "site": b.name, "paths": []string{"about.html", "img/team.png"}}, "about.html was changed in this branch too")
+	refusedCopy3083(t, b, s.key, map[string]any{"paths": []string{"about.html", "img/team.png"}}, "about.html was changed in this branch too")
 	if got := b.release2617(t, "dev"); got != 2 {
 		t.Errorf("a refused copy wrote release %d of the branch", got)
 	}
-	done := c.call("manage_site", map[string]any{"command": "branch_copy", "site": b.name, "paths": []string{"about.html"}, "replace": true})
+	done := copy3083(t, b, s.key, map[string]any{"paths": []string{"about.html"}, "replace": true})
 	if asJSON(done["copied"]) != `["about.html"]` || asInt(done["release"]) != 3 {
-		t.Fatalf("branch_copy with replace: %v", done)
+		t.Fatalf("the copy with replace: %v", done)
 	}
 	if body, _ := read2590(t, b, s.key, "about.html"); !strings.Contains(body, "about us, 2026") {
 		t.Errorf("about.html was not replaced with the original's: %q", body)
@@ -127,8 +143,8 @@ func TestIssue3083_ChangedOnBothSidesIsRefusedByName(t *testing.T) {
 // written.
 func TestIssue3083_APathTheOriginalDidNotChangeIsRefused(t *testing.T) {
 	s, b := changedSince3083(t)
-	refused2893(t, s.key, map[string]any{"command": "branch_copy", "site": b.name, "paths": []string{"css/site.css"}}, "did not change css/site.css since this branch started")
-	refused2893(t, s.key, map[string]any{"command": "branch_copy", "site": b.name, "paths": []string{"about.html"}, "all_unchanged": true}, "not both")
+	refusedCopy3083(t, b, s.key, map[string]any{"paths": []string{"css/site.css"}}, "did not change css/site.css since this branch started")
+	refusedCopy3083(t, b, s.key, map[string]any{"paths": []string{"about.html"}, "all_unchanged": true}, "not both")
 	if got := b.release2617(t, "dev"); got != 1 {
 		t.Errorf("a refused copy wrote release %d of the branch", got)
 	}
@@ -139,7 +155,7 @@ func TestIssue3083_APathTheOriginalDidNotChangeIsRefused(t *testing.T) {
 func TestIssue3083_TheNextReleaseKeepsTheCopy(t *testing.T) {
 	s, b := changedSince3083(t)
 	c := connectAs(t, s.key)
-	c.call("manage_site", map[string]any{"command": "branch_copy", "site": b.name, "all_unchanged": true})
+	copy3083(t, b, s.key, map[string]any{"all_unchanged": true})
 	c.call("manage_site", map[string]any{"command": "publish", "site": b.name, "base": 2, "files": files2893(map[string]string{"index.html": "<h1>redesign</h1>"})})
 	done := c.call("manage_site", map[string]any{"command": "release_branch", "site": b.name})
 	if done["status"] != "released" {
@@ -158,28 +174,24 @@ func TestIssue3083_TheNextReleaseKeepsTheCopy(t *testing.T) {
 	if img.body != string(image3083) {
 		t.Errorf("the original's release lost the image it added: %q", img.body)
 	}
-	refused2893(t, s.key, map[string]any{"command": "branch_copy", "site": b.name, "all_unchanged": true}, "read-only")
+	refusedCopy3083(t, b, s.key, map[string]any{"all_unchanged": true}, "read-only")
 }
 
 // The threat model: someone who manages the branch and can only open the
-// original's pages is refused through manage_site and the portal, and neither
-// answer names a file the original changed; nothing is written.
+// original's pages is refused, and the answer names no file the
+// original changed; nothing is written.
 func TestIssue3083_OpeningTheOriginalIsNotEnough(t *testing.T) {
 	s, b := changedSince3083(t)
 	s.share(t, s.key, map[string]any{"email": emailPeer2604, "level": "view"})
 	b.share(t, s.key, map[string]any{"email": emailPeer2604, "level": "manage"})
-	res, text, err := connectAs(t, keyPeer2604).callRaw("manage_site", map[string]any{"command": "branch_copy", "site": b.name, "all_unchanged": true})
-	if err != nil || !res.IsError || !strings.Contains(text, "needs manage access") {
-		t.Fatalf("someone who opens the original copied from it: err=%v %s", err, text)
-	}
 	status, got := b.rest(t, keyPeer2604, http.MethodPost, "/branch/copy", map[string]any{"paths": []string{"about.html"}})
 	raw, _ := got["_raw"].(string)
 	if status != http.StatusForbidden || !strings.Contains(raw, "needs manage access") {
 		t.Errorf("the portal answered %d %s", status, raw)
 	}
 	for _, path := range []string{"about.html", "img/team.png", "team/index.html"} {
-		if strings.Contains(text, path) || strings.Contains(raw, path) {
-			t.Errorf("a refusal names %s: %s %s", path, text, raw)
+		if strings.Contains(raw, path) {
+			t.Errorf("the refusal names %s: %s", path, raw)
 		}
 	}
 	if got := b.release2617(t, "dev"); got != 1 {

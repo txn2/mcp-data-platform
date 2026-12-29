@@ -59,7 +59,7 @@ def main():
 `
 	id, name := script1906(t, c, "tile", v1)
 	first := awaitTile1909(t, c, id, "")
-	if len(first) < 8 || first[1:4] != "PNG" {
+	if len(first) < 8 || !isPicture([]byte(first)) {
 		t.Fatalf("the tile is not a PNG: %q", first[:min(len(first), 8)])
 	}
 	if status, dark := tile1909(c, id, "dark"); status != http.StatusOK || dark == first {

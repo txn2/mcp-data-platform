@@ -41,7 +41,7 @@ func TestIssue2916_AOneWordPatchOfALongLineIsSmall(t *testing.T) {
 		args map[string]any
 	}{
 		{"manage_asset", map[string]any{"action": "patch", "asset_id": asset}},
-		{"manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("index.html")}},
+		{"manage_site", map[string]any{"command": "patch", "site": s.name, "path": "index.html"}},
 		{"manage_prompt", map[string]any{"command": "patch", "name": prompt}},
 	} {
 		target.args["edits"] = editOf("needle", "thread")

@@ -99,8 +99,10 @@ func TestIssue2785_TheGeneratedMapRendersWithOneReact(t *testing.T) {
 	}
 	raw, _ := json.Marshal(imports)
 	build := `{"entries":["app.tsx"],"imports":` + string(raw) + `}`
-	admin.call("manage_site", map[string]any{"command": "publish", "site": s.name, "note": "generated", "base": 1,
-		"files": []map[string]any{{"path": "_build.json", "content": build}}})
+	admin.call("manage_site", map[string]any{
+		"command": "publish", "site": s.name, "note": "generated", "base": 1,
+		"files": []map[string]any{{"path": "_build.json", "content": build}},
+	})
 	a := &app2747{site: s}
 	shot := a.drawnRelease(t, 2)
 	if r, g, b := centre2747(t, shot); g < 140 || r > 60 || b > 60 {
@@ -158,7 +160,7 @@ func TestIssue2785_ProjectFilesAreSourceOnlyWithABuildFile(t *testing.T) {
 			t.Errorf("%s answered %d with a build file", path, r.status)
 		}
 	}
-	if got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("e2e/README.md")}); got["content"] != "end-to-end notes 2785" {
+	if got := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "e2e/README.md"}); got["content"] != "end-to-end notes 2785" {
 		t.Errorf("e2e/README.md does not read back: %v", got["content"])
 	}
 
@@ -166,8 +168,10 @@ func TestIssue2785_ProjectFilesAreSourceOnlyWithABuildFile(t *testing.T) {
 	if r := plain.served2774(t, "/package.json", "admin-2785"); r.status != http.StatusOK {
 		t.Errorf("without a build file package.json answered %d", r.status)
 	}
-	res, text, err := c.callRaw("manage_site", map[string]any{"command": "publish", "site": plain.name, "note": "npmrc", "base": 1,
-		"files": []map[string]any{{"path": ".npmrc", "content": "//registry.npmjs.org/:_authToken=npm_secret_2785"}}})
+	res, text, err := c.callRaw("manage_site", map[string]any{
+		"command": "publish", "site": plain.name, "note": "npmrc", "base": 1,
+		"files": []map[string]any{{"path": ".npmrc", "content": "//registry.npmjs.org/:_authToken=npm_secret_2785"}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

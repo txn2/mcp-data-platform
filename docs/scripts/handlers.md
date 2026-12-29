@@ -126,6 +126,20 @@ webhook handler's source, a data event handler's file), `enabled`, `created_by` 
 for a schedule, webhook or data event handler of an application's script the `environment` it runs in
 (absent for the last), with `count` and `total`.
 
+`handler_set` takes `enabled`. A new handler is on unless `enabled` is `false`:
+one set off is stored off and starts nothing until it is turned on. On a handler
+that is there, `enabled` turns it on or off in the same write as the settings
+sent with it, or alone when `handler` and `enabled` are all that is sent.
+Without `enabled` a handler stays on or off as it is, also when a webhook source
+or a file is added a second time.
+
+An argument that the command of a call does not read is refused, naming the
+argument and the commands that take it, and nothing is done:
+
+```text
+handler_set does not take dry_run, which is for patch, run_draft, test and validate. Nothing was done: send the call again without it.
+```
+
 `handler_delete` removes an endpoint handler with its failed and refused
 requests; `/endpoints/<name>` answers nothing from then on, and a form's webhook
 source and the submissions in it stay. A webhook or data event handler's deletion leaves

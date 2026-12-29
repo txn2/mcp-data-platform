@@ -14,7 +14,7 @@ import (
 // anchor, replaces exactly that occurrence. Without context_lines locate
 // answers as before.
 //
-// Wire forms: manage_asset locate takes action, asset_id and find as JSON
+// Wire forms: manage_site locate takes command, site, path and find as JSON
 // strings and context_lines as a JSON number, 0 included (a zero is sent,
 // not left out); patch takes edits as a JSON array of objects with find and
 // replace strings. manage_prompt and manage_script locate take command,
@@ -80,7 +80,7 @@ func assertWholeLines3011(t *testing.T, f map[string]any) {
 func TestIssue3011_ZeroLinesOnASiteFolderIsTheWholeLineAndPatchesIt(t *testing.T) {
 	c := connect(t)
 	s := site3011(t, c)
-	found := c.call("manage_asset", map[string]any{"action": "locate", "asset_id": s.ref(""), "find": "old term", "context_lines": 0})
+	found := c.call("manage_site", map[string]any{"command": "locate", "site": s.name, "find": "old term", "context_lines": 0})
 	files := listOf(found, "files")
 	if len(files) != 2 {
 		t.Fatalf("locate found %d files; want a.html and b.html: %.600s", len(files), asJSON(found))
@@ -90,15 +90,15 @@ func TestIssue3011_ZeroLinesOnASiteFolderIsTheWholeLineAndPatchesIt(t *testing.T
 	}
 
 	// The line, copied whole, is a patch anchor for that occurrence alone.
-	c.call("manage_asset", map[string]any{
-		"action": "patch", "asset_id": s.ref("a.html"),
+	c.call("manage_site", map[string]any{
+		"command": "patch", "site": s.name, "path": "a.html",
 		"edits": editOf("<p>The old term is defined here.</p>", "<p>The new term is defined here.</p>"),
 	})
-	got, _ := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("a.html")})["content"].(string)
+	got, _ := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "a.html"})["content"].(string)
 	if !strings.Contains(got, "The new term is defined here.") || !strings.Contains(got, "See the old term list.") {
 		t.Errorf("after the patch a.html reads:\n%s", got)
 	}
-	other, _ := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("b.html")})["content"].(string)
+	other, _ := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "b.html"})["content"].(string)
 	if other != doc3011 {
 		t.Errorf("the patch of a.html changed b.html:\n%s", other)
 	}
@@ -107,7 +107,7 @@ func TestIssue3011_ZeroLinesOnASiteFolderIsTheWholeLineAndPatchesIt(t *testing.T
 func TestIssue3011_TwoLinesAreTheTwoBeforeAndAfter(t *testing.T) {
 	c := connect(t)
 	s := site3011(t, c)
-	found := c.call("manage_asset", map[string]any{"action": "locate", "asset_id": s.ref("a.html"), "find": "defined here", "context_lines": 2})
+	found := c.call("manage_site", map[string]any{"command": "locate", "site": s.name, "path": "a.html", "find": "defined here", "context_lines": 2})
 	matches := listOf(found, "matches")
 	if len(matches) != 1 {
 		t.Fatalf("locate in a.html: %.600s", asJSON(found))
@@ -121,13 +121,13 @@ func TestIssue3011_TwoLinesAreTheTwoBeforeAndAfter(t *testing.T) {
 func TestIssue3011_WithoutContextLinesLocateIsUnchanged(t *testing.T) {
 	c := connect(t)
 	s := site3011(t, c)
-	found := c.call("manage_asset", map[string]any{"action": "locate", "asset_id": s.ref("a.html"), "find": "old term"})
+	found := c.call("manage_site", map[string]any{"command": "locate", "site": s.name, "path": "a.html", "find": "old term"})
 	for _, m := range listOf(found, "matches") {
 		if asString(m["context"]) == "" || m["lines"] != nil {
 			t.Errorf("a match without context_lines: %v; want the byte window and no lines", m)
 		}
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "locate", "asset_id": s.ref("a.html"), "find": "old term", "context_lines": 11}); !strings.Contains(msg, "context_lines") {
+	if msg := refused2588(t, c, map[string]any{"command": "locate", "site": s.name, "path": "a.html", "find": "old term", "context_lines": 11}); !strings.Contains(msg, "context_lines") {
 		t.Errorf("context_lines 11: %s; want a refusal naming it", msg)
 	}
 }

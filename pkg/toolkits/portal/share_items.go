@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -19,8 +18,8 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
-// The sharing actions on a collection, on several recipients, and by person
-// rather than by share id (#3187). Who may share an item, and what a share of
+// The sharing actions by person rather than by share id, and on a collection's
+// share named by its id (#3187). Who may share an item, and what a share of
 // it does, is the portal's answer to its own routes for every collection, so
 // nothing here decides it a second time.
 
@@ -29,12 +28,6 @@ const (
 	shareKindAsset      = "asset"
 	shareKindCollection = "collection"
 )
-
-// maxRecipients is the most people one share names.
-const maxRecipients = 50
-
-// errAssetAndCollection refuses a call naming both kinds of item.
-const errAssetAndCollection = "name one asset_id or one collection_id, not both"
 
 // sharedItem is the asset or collection a sharing action is about.
 type sharedItem struct {
@@ -80,12 +73,10 @@ type itemIDs struct {
 // caller who can open it, or is the refusal.
 func (t *Toolkit) loadSharedItem(ctx context.Context, input manageAssetInput) (sharedItem, *mcp.CallToolResult) {
 	switch {
-	case input.AssetID != "" && input.CollectionID != "":
-		return sharedItem{}, toolkit.ErrorResult(errAssetAndCollection)
 	case input.CollectionID != "":
 		return t.loadSharedCollection(ctx, input.CollectionID)
 	case input.AssetID == "":
-		return sharedItem{}, toolkit.ErrorResult("asset_id is required for " + input.Action + " action, or collection_id for a collection")
+		return sharedItem{}, toolkit.ErrorResult("asset_id is required for " + input.Action + " action")
 	}
 	asset, owner, denial := t.loadSharedAsset(ctx, input.AssetID, input.Action)
 	return sharedItem{asset: asset, owner: owner}, denial
@@ -165,81 +156,6 @@ func (t *Toolkit) activeShares(ctx context.Context, item sharedItem) ([]portal.S
 	return live, nil
 }
 
-// --- several recipients -----------------------------------------------------
-
-// skippedRecipient is somebody an item was not shared with, and why.
-type skippedRecipient struct {
-	Recipient string `json:"recipient"`
-	Reason    string `json:"reason"`
-}
-
-// shareManyOutput is the answer to a share with several recipients.
-type shareManyOutput struct {
-	itemIDs
-	Shared  []shareOutput      `json:"shared"`
-	Skipped []skippedRecipient `json:"skipped"`
-	Message string             `json:"message"`
-}
-
-// refuseRecipients is why a share's recipients cannot be taken, "" when they
-// can. A list that is there but empty is refused rather than read as no
-// recipient, which would make a link anyone signed in can open.
-func refuseRecipients(input manageAssetInput) string {
-	switch {
-	case input.Recipients == nil:
-		return ""
-	case input.Recipient != "" || input.Persona != "":
-		return "name the people with recipients, one person with recipient or a persona with persona, not more than one of them"
-	case len(input.Recipients) == 0:
-		return "recipients is empty; name at least one person, or omit it to create a link"
-	case len(input.Recipients) > maxRecipients:
-		return fmt.Sprintf("at most %d recipients per call; this one names %d", maxRecipients, len(input.Recipients))
-	case len(input.AssetIDs)*len(input.Recipients) > assetbulk.MaxAssets:
-		return fmt.Sprintf("at most %d shares per call; %d assets with %d recipients is more",
-			assetbulk.MaxAssets, len(input.AssetIDs), len(input.Recipients))
-	}
-	return ""
-}
-
-// shareWithEach shares an item with each recipient, as its own call would.
-func (t *Toolkit) shareWithEach(ctx context.Context, item sharedItem, input manageAssetInput) shareManyOutput {
-	out := shareManyOutput{itemIDs: item.ids(), Shared: []shareOutput{}, Skipped: []skippedRecipient{}}
-	for _, recipient := range input.Recipients {
-		one := input
-		one.Recipient, one.Recipients = recipient, nil
-		if recipient == "" {
-			one.Recipient = " " // blank, which is refused, and not the absence that makes a link
-		}
-		shared, refused := t.shareItem(ctx, item, one)
-		if refused != nil {
-			out.Skipped = append(out.Skipped, skippedRecipient{Recipient: recipient, Reason: assetbulk.Reason(refused)})
-			continue
-		}
-		out.Shared = append(out.Shared, shared)
-	}
-	out.Message = fmt.Sprintf("Shared the %s with %d of %d people.", item.kind(), len(out.Shared), len(input.Recipients))
-	if len(out.Skipped) > 0 {
-		out.Message += " Each skipped one says why."
-	}
-	return out
-}
-
-// reason says whom an asset of a bulk share was not shared with, "" when it
-// was with everyone.
-func (o shareManyOutput) reason() string {
-	if len(o.Skipped) == 0 {
-		return ""
-	}
-	var parts []string
-	if len(o.Shared) > 0 {
-		parts = append(parts, fmt.Sprintf("shared with %d of %d people", len(o.Shared), len(o.Shared)+len(o.Skipped)))
-	}
-	for _, s := range o.Skipped {
-		parts = append(parts, fmt.Sprintf("not with %q: %s", s.Recipient, s.Reason))
-	}
-	return strings.Join(parts, "; ")
-}
-
 // --- revoke by person or persona --------------------------------------------
 
 // revokedItem is an item a person's or persona's shares of it ended on.
@@ -269,21 +185,13 @@ type revokeOutput struct {
 
 // revokeRefusal is why a revoke by person or persona cannot be taken.
 func revokeRefusal(input manageAssetInput, assetIDs []string) string {
-	named := 0
-	for _, given := range []bool{input.AssetID != "", len(assetIDs) > 0, input.CollectionID != ""} {
-		if given {
-			named++
-		}
-	}
 	switch {
-	case input.Recipients != nil:
-		return "revoke_share takes one recipient or one persona; recipients is for share"
 	case input.Recipient == "" && input.Persona == "":
-		return "share_id is required for revoke_share action, or recipient or persona with asset_id, asset_ids or collection_id"
+		return "share_id is required for revoke_share action, or recipient or persona with asset_id or asset_ids"
 	case input.Recipient != "" && input.Persona != "":
 		return errPersonaAndRecipient
-	case named != 1:
-		return "say whose access ends on what: one of asset_id, asset_ids or collection_id"
+	case (input.AssetID != "") == (len(assetIDs) > 0):
+		return "say whose access ends on what: one of asset_id or asset_ids"
 	case len(assetIDs) > assetbulk.MaxAssets:
 		return fmt.Sprintf("at most %d assets per call; this one names %d", assetbulk.MaxAssets, len(assetIDs))
 	}

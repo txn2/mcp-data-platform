@@ -1,5 +1,6 @@
 # Texts an acceptance criterion asserts that the platform composes at run time,
-# so no production literal holds them (scripts/acceptance-copy-check.py).
+# so no production literal holds them (scripts/acceptance-copy-check.py), or
+# that a criterion holds for another reason than the text the diff removed.
 # One per line: the text, a tab, and why it is composed.
 manage_resource action=create	internal/toolwrite names a call as tool + " " + arg + "=" + verb (toolwrite.go), the refused_write.call issue 1664 asserts
 Nothing was deleted	internal/portal/resourcebatch composes the refusal as the reason + ". Nothing was " + done (resourcebatch.go), the delete refusal issue 3081 asserts
@@ -10,3 +11,5 @@ tags of 	pkg/toolkits/knowledge names the place of a newer edit as "the " + aspe
 Address	the field of a recipient in Mailpit's answer, which issue 2906 reads
 the connection	the name issue 3249 gives one of the places it searches for a secret
 Description of 	internal/configlog/changewords composes the name of a changed description as "Description of " + the tool (things.go), which issue 3447 asserts
+action	the argument name in the manage_resource calls of issue 3085's own setup; the launch checklist it opens names manage_site calls, which take command
+not found or no access	internal/bulkroute.ReasonHidden, which the skipped items of issue 3187 answer; the schema of manage_asset quoted it for the collections it no longer shares

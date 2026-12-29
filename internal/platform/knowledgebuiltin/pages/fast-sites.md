@@ -88,7 +88,7 @@ private can then take that long to show.
 
 1. Open the dev address on a phone-sized screen (375 pixels). Nothing scrolls
    sideways, and nothing moves as it loads.
-2. Read the HTML itself (`manage_asset action=get_content rendered=true`): the text a
+2. Read the HTML itself (`manage_site command=get_content rendered=true`): the text a
    visitor wants is there.
 3. Look at what loads: under 100 KB of script, under 500 KB in all for the first
    screen, no image wider than twice what it is drawn at.

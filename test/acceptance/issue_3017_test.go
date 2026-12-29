@@ -8,16 +8,14 @@ import (
 	"testing"
 )
 
-// Acceptance for #3017: manage_asset add_to_collection and
-// remove_from_collection file assets into one section of a collection, or
-// take them out, leaving the rest as it was, and list_collections reports
-// what a collection holds.
+// Acceptance for #3017: manage_asset files assets into a section of a
+// collection and takes them out, and list_collections reports what a
+// collection holds. set_sections does both, sent the whole list, since #3693.
 //
-// Wire forms: manage_asset takes action, collection_id, section_title, name
-// and description as strings and asset_ids as a JSON array of strings, the
-// one form its schema admits for each, and set_sections takes sections as a
-// JSON array of objects, sent as literal tools/call params; the portal's
-// collection page reads GET /api/v1/portal/collections/{id}.
+// Wire forms: manage_asset takes action, collection_id, name and description
+// as strings, and set_sections takes sections as a JSON array of objects, sent
+// as literal tools/call params; the portal's collection page reads GET
+// /api/v1/portal/collections/{id}.
 
 // fixture3017 is a collection holding one section, "Existing", of one asset,
 // and three more assets to file.
@@ -47,11 +45,26 @@ func fixture3017(t *testing.T, c *client) (coll, kept string, assets []string) {
 	t.Cleanup(func() {
 		_, _, _ = c.callRaw("manage_asset", map[string]any{"action": "delete_collection", "collection_id": coll})
 	})
-	c.call("manage_asset", map[string]any{
-		"action": "set_sections", "collection_id": coll,
-		"sections": []any{map[string]any{"title": "Existing", "items": []any{map[string]any{"asset_id": kept}}}},
-	})
+	fill3017(c, coll, []string{kept}, nil)
 	return coll, kept, assets
+}
+
+// fill3017 sends the collection's whole list of sections: "Existing", and
+// "Findings" when it holds anything.
+func fill3017(c *client, coll string, existing, findings []string) {
+	c.t.Helper()
+	section := func(title string, ids []string) map[string]any {
+		items := []any{}
+		for _, id := range ids {
+			items = append(items, map[string]any{"asset_id": id})
+		}
+		return map[string]any{"title": title, "items": items}
+	}
+	sections := []any{section("Existing", existing)}
+	if len(findings) > 0 {
+		sections = append(sections, section("Findings", findings))
+	}
+	c.call("manage_asset", map[string]any{"action": "set_sections", "collection_id": coll, "sections": sections})
 }
 
 // sections3017 is the collection's sections as the portal page reads them:
@@ -73,49 +86,26 @@ func sections3017(t *testing.T, c *client, coll string) map[string][]string {
 	return got
 }
 
-// TestIssue3017_AddFilesANewSectionAndKeepsTheRest: three assets added under
-// a new title make that section, the existing section keeps its item, the
-// portal shows both, and an asset already in the section is skipped with
-// that reason.
+// TestIssue3017_AddFilesANewSectionAndKeepsTheRest: three assets sent under a
+// new title beside the section there was make that section, and the portal shows
+// both.
 func TestIssue3017_AddFilesANewSectionAndKeepsTheRest(t *testing.T) {
 	c := connect(t)
 	coll, kept, assets := fixture3017(t, c)
-	out := c.call("manage_asset", map[string]any{
-		"action": "add_to_collection", "collection_id": coll, "section_title": "Findings",
-		"asset_ids": []any{assets[0], assets[1], assets[2]},
-	})
-	if applied, _ := out["applied"].([]any); len(applied) != 3 {
-		t.Fatalf("add applied %v: %v", out["applied"], out)
-	}
+	fill3017(c, coll, []string{kept}, assets)
 	got := sections3017(t, c, coll)
 	if fmt.Sprint(got["Findings"]) != fmt.Sprint(assets) || fmt.Sprint(got["Existing"]) != fmt.Sprint([]string{kept}) {
 		t.Errorf("the portal shows %v", got)
 	}
-
-	again := c.call("manage_asset", map[string]any{
-		"action": "add_to_collection", "collection_id": coll, "section_title": "Findings", "asset_ids": []any{assets[0]},
-	})
-	skipped := listOf(again, "skipped")
-	if len(skipped) != 1 || skipped[0]["asset_id"] != assets[0] || skipped[0]["reason"] != "already in this section" {
-		t.Errorf("adding an asset already there: %v", again)
-	}
-	if fmt.Sprint(sections3017(t, c, coll)["Findings"]) != fmt.Sprint(assets) {
-		t.Error("the section changed on a skipped add")
-	}
 }
 
-// TestIssue3017_RemoveTakesOutOnlyTheNamedAssets: removing one asset leaves
-// the section's others and every other section as they were.
+// TestIssue3017_RemoveTakesOutOnlyTheNamedAssets: the list sent again without
+// one asset leaves the section's others and every other section as they were.
 func TestIssue3017_RemoveTakesOutOnlyTheNamedAssets(t *testing.T) {
 	c := connect(t)
 	coll, kept, assets := fixture3017(t, c)
-	c.call("manage_asset", map[string]any{
-		"action": "add_to_collection", "collection_id": coll, "section_title": "Findings",
-		"asset_ids": []any{assets[0], assets[1], assets[2]},
-	})
-	c.call("manage_asset", map[string]any{
-		"action": "remove_from_collection", "collection_id": coll, "section_title": "Findings", "asset_ids": []any{assets[1]},
-	})
+	fill3017(c, coll, []string{kept}, assets)
+	fill3017(c, coll, []string{kept}, []string{assets[0], assets[2]})
 	got := sections3017(t, c, coll)
 	if fmt.Sprint(got["Findings"]) != fmt.Sprint([]string{assets[0], assets[2]}) || fmt.Sprint(got["Existing"]) != fmt.Sprint([]string{kept}) {
 		t.Errorf("after the remove the portal shows %v", got)
@@ -127,10 +117,8 @@ func TestIssue3017_RemoveTakesOutOnlyTheNamedAssets(t *testing.T) {
 // empty list.
 func TestIssue3017_ListReportsWhatACollectionHolds(t *testing.T) {
 	c := connect(t)
-	coll, _, assets := fixture3017(t, c)
-	c.call("manage_asset", map[string]any{
-		"action": "add_to_collection", "collection_id": coll, "section_title": "Findings", "asset_ids": []any{assets[0], assets[1]},
-	})
+	coll, kept, assets := fixture3017(t, c)
+	fill3017(c, coll, []string{kept}, assets[:2])
 	for _, col := range listOf(c.call("manage_asset", map[string]any{"action": "list_collections"}), "collections") {
 		if col["id"] != coll {
 			continue

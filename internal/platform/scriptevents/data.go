@@ -88,18 +88,21 @@ const (
 	// answers what comes next and nothing that is already there.
 	headSQL = `COALESCE((SELECT f.version FROM stored_files f WHERE f.kind = h.file_kind AND f.file_id = h.file_id), 0)`
 
-	addDataSQL = `INSERT INTO script_data_handlers AS h (script_id, file_kind, file_id, approvers, environment, seen_version, created_by, updated_by)
-	SELECT $1, $2, $3, $4, $5, COALESCE((SELECT f.version FROM stored_files f WHERE f.kind = $2 AND f.file_id = $3), 0), $6, $6
+	addDataSQL = `INSERT INTO script_data_handlers AS h (script_id, file_kind, file_id, approvers, environment, seen_version, created_by, updated_by, enabled)
+	SELECT $1, $2, $3, $4, $5, COALESCE((SELECT f.version FROM stored_files f WHERE f.kind = $2 AND f.file_id = $3), 0), $6, $6, COALESCE($7, TRUE)
 	ON CONFLICT (script_id, file_kind, file_id) DO UPDATE
 	   SET approvers = EXCLUDED.approvers, updated_by = EXCLUDED.updated_by, updated_at = NOW(),
 	       environment = CASE WHEN EXCLUDED.environment = '' THEN h.environment ELSE EXCLUDED.environment END,
-	       seen_version = CASE WHEN h.enabled THEN h.seen_version ELSE EXCLUDED.seen_version END, enabled = TRUE
+	       seen_version = CASE WHEN h.enabled THEN h.seen_version ELSE EXCLUDED.seen_version END, enabled = COALESCE($7, h.enabled)
 	RETURNING h.id, (xmax = 0)`
 	enableDataSQL = `UPDATE script_data_handlers h
 	   SET enabled = $2, updated_by = $3, updated_at = NOW(),
 	       seen_version = CASE WHEN $2 AND NOT h.enabled THEN ` + headSQL + ` ELSE h.seen_version END
 	 WHERE h.id = $1`
-	changeDataSQL = `UPDATE script_data_handlers SET approvers = $2, environment = $3, updated_by = $4, updated_at = NOW() WHERE id = $1`
+	changeDataSQL = `UPDATE script_data_handlers h
+	   SET approvers = $2, environment = $3, updated_by = $4, updated_at = NOW(), enabled = COALESCE($5, h.enabled),
+	       seen_version = CASE WHEN $5 AND NOT h.enabled THEN ` + headSQL + ` ELSE h.seen_version END
+	 WHERE h.id = $1`
 	deleteDataSQL = `DELETE FROM script_data_handlers WHERE id = $1`
 )
 
@@ -153,10 +156,11 @@ func named(approvers []string) any { return pq.Array(append([]string{}, approver
 
 // AddDataHandler has h's script run for each new version of h's file, or
 // changes the handler that already does: its approvers, its environment when h
-// names one, and on when it was off. created reports a new handler.
-func (s *PostgresStore) AddDataHandler(ctx context.Context, h *DataHandler, actor string) (added DataHandler, created bool, err error) {
+// names one. enabled turns it on or off: nil leaves one that is there as it is,
+// and a new one is on (#3688). created reports a new handler.
+func (s *PostgresStore) AddDataHandler(ctx context.Context, h *DataHandler, actor string, enabled *bool) (added DataHandler, created bool, err error) {
 	var id string
-	if err := s.db.QueryRowContext(ctx, addDataSQL, h.ScriptID, h.FileKind, h.FileID, named(h.Approvers), h.Environment, actor).
+	if err := s.db.QueryRowContext(ctx, addDataSQL, h.ScriptID, h.FileKind, h.FileID, named(h.Approvers), h.Environment, actor, enabled).
 		Scan(&id, &created); err != nil {
 		return DataHandler{}, false, fmt.Errorf("adding a data event handler: %w", err)
 	}
@@ -201,9 +205,10 @@ func (s *PostgresStore) EnableDataHandler(ctx context.Context, id string, enable
 }
 
 // ChangeDataHandler sets a data event handler's approvers and environment to
-// h's, and leaves it on or off as it was.
-func (s *PostgresStore) ChangeDataHandler(ctx context.Context, h *DataHandler, actor string) error {
-	return s.changeData(ctx, changeDataSQL, h.ID, named(h.Approvers), h.Environment, actor)
+// h's, and turns it on or off as enabled says; nil leaves it. One turned on
+// begins with the next version, as EnableDataHandler has it.
+func (s *PostgresStore) ChangeDataHandler(ctx context.Context, h *DataHandler, actor string, enabled *bool) error {
+	return s.changeData(ctx, changeDataSQL, h.ID, named(h.Approvers), h.Environment, actor, enabled)
 }
 
 // DeleteDataHandler removes one data event handler. The runs it started keep

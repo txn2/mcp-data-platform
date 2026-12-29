@@ -260,9 +260,6 @@ func (h *Handle) handleState(ctx context.Context, input manageScriptInput) (*mcp
 	case stateActionGet:
 		return h.stateGet(ctx, sc)
 	case stateActionSet, stateActionClear:
-		if errResult := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: cmdState, "state_action": action}); errResult != nil {
-			return errResult, nil, nil
-		}
 		return h.stateWrite(ctx, sc, action, input.State)
 	default:
 		return errorResult(fmt.Sprintf("unknown state_action %q: use get, set or clear", action)), nil, nil

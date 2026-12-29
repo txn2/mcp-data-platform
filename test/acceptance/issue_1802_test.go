@@ -7,12 +7,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
-	"image/png"
 	"mime/multipart"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/rasterfit"
 )
 
 // Issue #1802: a CSV over 1 MB gets a thumbnail.
@@ -194,7 +195,7 @@ func tile1802(t *testing.T, c *client, path string) image.Image {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("GET %s: status %d: %s", path, res.StatusCode, buf.Bytes())
 	}
-	img, err := png.Decode(bytes.NewReader(buf.Bytes()))
+	img, err := rasterfit.Decode(buf.Bytes())
 	if err != nil {
 		t.Fatalf("the stored tile at %s is not a PNG: %v", path, err)
 	}

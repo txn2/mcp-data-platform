@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
@@ -191,6 +192,9 @@ type SetRequest struct {
 	// script needs it approved: nil keeps a handler's.
 	File      string
 	Approvers *[]string
+	// Enabled turns the handler on or off in the write that sets it: nil keeps
+	// a handler's, and a new one is on (#3688).
+	Enabled *bool
 	// Environment is the application environment a schedule's, webhook or data
 	// event handler's runs execute in (#2696): empty keeps a handler's, and a
 	// new one runs in the last.
@@ -226,6 +230,9 @@ func (s *Service) Set(ctx context.Context, req SetRequest) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
+	if req.Handler != "" && req.Enabled != nil && req.onlyEnabled() {
+		return s.Enable(ctx, req.Handler, *req.Enabled, req.Caller)
+	}
 	switch k.Name {
 	case KindIntegration:
 		return nil, errIntegration("chosen")
@@ -240,6 +247,16 @@ func (s *Service) Set(ctx context.Context, req SetRequest) (map[string]any, erro
 		return s.setData(ctx, req)
 	}
 	return s.setWebhook(ctx, req)
+}
+
+// onlyEnabled reports whether req names nothing to change but whether its
+// handler is on, so that the settings it leaves out are not asked for.
+func (req SetRequest) onlyEnabled() bool {
+	return reflect.ValueOf(SetRequest{
+		Endpoint: req.Endpoint, TimeoutSeconds: req.TimeoutSeconds, Cron: req.Cron, Timezone: req.Timezone, Args: req.Args, EndsOn: req.EndsOn,
+		EventSource: req.EventSource, File: req.File, Approvers: req.Approvers, Environment: req.Environment,
+		Call: req.Call, Approve: req.Approve, Version: req.Version,
+	}).IsZero()
 }
 
 // checkSet is req's kind once the caller may set it: the script is named,
@@ -694,5 +711,5 @@ func (s *Service) move(ctx context.Context, h Handler, sc *script.Script, env st
 	if err != nil {
 		return err
 	}
-	return s.moveWebhook(ctx, &w, normal, env, c.Email)
+	return s.moveWebhook(ctx, &w, normal, SetRequest{Caller: c, Environment: env})
 }

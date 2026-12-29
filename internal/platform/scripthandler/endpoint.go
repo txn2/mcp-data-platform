@@ -24,7 +24,7 @@ func (s *Service) setEndpoint(ctx context.Context, req SetRequest) (map[string]a
 	}
 	r := endpointRequest(req.Script, req.Caller)
 	r.Input, r.TimeoutSeconds, r.Binding, r.Version = req.Endpoint, req.TimeoutSeconds, req.Handler, req.Version
-	r.Unapproved = req.Unapproved
+	r.Unapproved, r.Enabled = req.Unapproved, req.Enabled
 	var err error
 	if r.Serves, err = s.ServedVersion(ctx, req.Script); err != nil {
 		return nil, err

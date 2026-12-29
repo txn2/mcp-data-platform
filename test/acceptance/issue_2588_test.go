@@ -11,12 +11,11 @@ import (
 )
 
 // Acceptance for #2588: an agent reads and edits a site's files through
-// manage_asset, and publishes an overlay with manage_site, with no new tool.
+// manage_site (manage_asset until #3692), and publishes an overlay with it.
 //
-// Wire forms: manage_asset takes action, asset_id, find, pattern,
-// change_summary as strings, base_version, from_version, to_version, limit and
+// Wire forms: manage_site takes command, site, environment, path, find, note as strings, base_version, from_version, to_version, limit and
 // offset as integers, dry_run as a boolean and edits as a list of objects whose
-// find and replace are strings. manage_site takes command, site, note, from and
+// find and replace are strings, from and
 // to as strings, base and release as integers, and files as a list of objects
 // whose content is utf-8 or base64 text and whose delete is a boolean. A request
 // to a site is an HTTP GET naming the hostname in Host.
@@ -51,15 +50,27 @@ func editOf(find, replace string) []map[string]any {
 	return []map[string]any{{"find": find, "replace": replace}}
 }
 
-// refused2588 is a manage_asset call the platform refuses, and its text.
+// contentTool is the tool a content call is for: manage_site names its operation
+// by command, manage_resource its file by reference (#3692).
+func contentTool(args map[string]any) string {
+	switch {
+	case args["command"] != nil:
+		return "manage_site"
+	case args["reference"] != nil:
+		return "manage_resource"
+	}
+	return "manage_asset"
+}
+
+// refused2588 is a call on content the platform refuses, and its text.
 func refused2588(t *testing.T, c *client, args map[string]any) string {
 	t.Helper()
-	res, text, err := c.callRaw("manage_asset", args)
+	res, text, err := c.callRaw(contentTool(args), args)
 	if err != nil {
-		t.Fatalf("manage_asset: transport error: %v", err)
+		t.Fatalf("%s: transport error: %v", contentTool(args), err)
 	}
 	if !res.IsError {
-		t.Fatalf("manage_asset %v was not refused: %s", args["action"], text)
+		t.Fatalf("%s %v was not refused: %s", contentTool(args), args, text)
 	}
 	return text
 }
@@ -80,11 +91,11 @@ func TestIssue2588_AnAgentFindsTheLineChangesItAndPromotes(t *testing.T) {
 	c := connect(t)
 	s := site2588(t, c)
 
-	tree := c.call("manage_asset", map[string]any{"action": "outline", "asset_id": s.ref("")})
+	tree := c.call("manage_site", map[string]any{"command": "outline", "site": s.name})
 	if number2588(tree["total"]) != 4 {
 		t.Fatalf("outline of the tree: %v", tree)
 	}
-	found := c.call("manage_asset", map[string]any{"action": "locate", "asset_id": s.ref(""), "find": "$99"})
+	found := c.call("manage_site", map[string]any{"command": "locate", "site": s.name, "find": "$99"})
 	files, _ := found["files"].([]any)
 	if len(files) != 1 || !strings.Contains(fmt.Sprint(files[0]), "index.html") {
 		t.Fatalf("locate across the tree: %v", found)
@@ -92,16 +103,16 @@ func TestIssue2588_AnAgentFindsTheLineChangesItAndPromotes(t *testing.T) {
 	if number2588(found["files_scanned"]) != 3 || number2588(found["files_skipped"]) != 1 {
 		t.Errorf("locate must say what it did not search: %v", found)
 	}
-	content := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("index.html")})
-	if content["content"] != home2588 || number2588(content["version"]) != 1 {
+	content := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "index.html"})
+	if content["content"] != home2588 || number2588(content["release"]) != 1 {
 		t.Fatalf("get_content: %v", content)
 	}
 
-	patched := c.call("manage_asset", map[string]any{
-		"action": "patch", "asset_id": s.ref("index.html"), "base_version": 1,
-		"change_summary": "Fix the pricing headline", "edits": editOf("$99", "$89"),
+	patched := c.call("manage_site", map[string]any{
+		"command": "patch", "site": s.name, "path": "index.html", "base_version": 1,
+		"note": "Fix the pricing headline", "edits": editOf("$99", "$89"),
 	})
-	if number2588(patched["version"]) != 2 {
+	if number2588(patched["release"]) != 2 {
 		t.Fatalf("patch: %v", patched)
 	}
 	if len(fmt.Sprint(patched)) > 2048 {
@@ -111,12 +122,12 @@ func TestIssue2588_AnAgentFindsTheLineChangesItAndPromotes(t *testing.T) {
 		t.Errorf("the answer carries the body: %v", patched)
 	}
 
-	diff := c.call("manage_asset", map[string]any{"action": "diff", "asset_id": s.ref("")})
+	diff := c.call("manage_site", map[string]any{"command": "diff", "site": s.name})
 	changed, _ := diff["changed"].([]any)
 	if len(changed) != 1 || changed[0] != "index.html" {
 		t.Errorf("the tree's diff must name only the file changed: %v", diff)
 	}
-	fileDiff := c.call("manage_asset", map[string]any{"action": "diff", "asset_id": s.ref("index.html"), "from_version": 1, "to_version": 2})
+	fileDiff := c.call("manage_site", map[string]any{"command": "diff", "site": s.name, "path": "index.html", "from_version": 1, "to_version": 2})
 	if !strings.Contains(fmt.Sprint(fileDiff["diff"]), "+<html><body><h1>Pricing from $89") {
 		t.Errorf("the file's diff: %v", fileDiff)
 	}
@@ -145,17 +156,17 @@ func TestIssue2588_AnAgentFindsTheLineChangesItAndPromotes(t *testing.T) {
 func TestIssue2588_AFailedAnchorAStaleBaseAndADryRunMoveNothing(t *testing.T) {
 	c := connect(t)
 	s := site2588(t, c)
-	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("no such words", "x")}); !strings.Contains(msg, "PATCH_NO_MATCH") {
+	if msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("no such words", "x")}); !strings.Contains(msg, "PATCH_NO_MATCH") {
 		t.Errorf("a failed anchor: %s", msg)
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "base_version": 9, "edits": editOf("$99", "$89")}); !strings.Contains(msg, "PATCH_STALE_BASE") {
+	if msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "index.html", "base_version": 9, "edits": editOf("$99", "$89")}); !strings.Contains(msg, "PATCH_STALE_BASE") {
 		t.Errorf("a stale base: %s", msg)
 	}
-	dry := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "dry_run": true, "edits": editOf("$99", "$89")})
-	if dry["dry_run"] != true || !strings.Contains(fmt.Sprint(dry["diff"]), "$89") || number2588(dry["version"]) != 1 {
+	dry := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "index.html", "dry_run": true, "edits": editOf("$99", "$89")})
+	if dry["dry_run"] != true || !strings.Contains(fmt.Sprint(dry["diff"]), "$89") || number2588(dry["release"]) != 1 {
 		t.Errorf("a dry run reports the change: %v", dry)
 	}
-	if same := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("$99", "$99")}); same["unchanged"] != true {
+	if same := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("$99", "$99")}); same["unchanged"] != true {
 		t.Errorf("an edit that changes nothing: %v", same)
 	}
 	if rels := releases2588(t, c, s); len(rels) != 1 {
@@ -166,11 +177,11 @@ func TestIssue2588_AFailedAnchorAStaleBaseAndADryRunMoveNothing(t *testing.T) {
 func TestIssue2588_TwoEditsFromOneBaseCannotBothLand(t *testing.T) {
 	c := connect(t)
 	s := site2588(t, c)
-	first := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "base_version": 1, "edits": editOf("$99", "$89")})
-	if number2588(first["version"]) != 2 {
+	first := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "index.html", "base_version": 1, "edits": editOf("$99", "$89")})
+	if number2588(first["release"]) != 2 {
 		t.Fatalf("the first edit: %v", first)
 	}
-	msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("about/index.html"), "base_version": 1, "edits": editOf("about", "About")})
+	msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "about/index.html", "base_version": 1, "edits": editOf("about", "About")})
 	if !strings.Contains(msg, "PATCH_STALE_BASE") {
 		t.Errorf("the second edit read an older release: %s", msg)
 	}
@@ -187,7 +198,7 @@ func TestIssue2588_APublishWithABaseOverlaysAndRollbackRestoresTheManifest(t *te
 		{"path": "added.bin", "content": base64.StdEncoding.EncodeToString([]byte{9, 8, 7}), "encoding": "base64"},
 		{"path": "about/index.html", "delete": true},
 	}})
-	tree := c.call("manage_asset", map[string]any{"action": "outline", "asset_id": s.ref("")})
+	tree := c.call("manage_site", map[string]any{"command": "outline", "site": s.name})
 	listed := fmt.Sprint(tree["files"])
 	for _, want := range []string{"added.html", "added.bin", "index.html", "logo.bin"} {
 		if !strings.Contains(listed, want) {
@@ -198,8 +209,8 @@ func TestIssue2588_APublishWithABaseOverlaysAndRollbackRestoresTheManifest(t *te
 		t.Errorf("a deleted file is still there: %s", listed)
 	}
 	c.call("manage_site", map[string]any{"command": "rollback", "site": s.name, "environment": "dev", "release": 1})
-	again := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("about/index.html")})
-	if again["content"] != about2588 || number2588(again["version"]) != 1 {
+	again := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "about/index.html"})
+	if again["content"] != about2588 || number2588(again["release"]) != 1 {
 		t.Errorf("rolling back must restore the deleted file: %v", again)
 	}
 	if after := releases2588(t, c, s)[1].(map[string]any)["manifest_sha256"]; after != before {
@@ -221,15 +232,13 @@ func TestIssue2588_OnlyTheWorkingEnvironmentTakesEdits(t *testing.T) {
 	c := connect(t)
 	s := site2588(t, c)
 	c.call("manage_site", map[string]any{"command": "promote", "site": s.name, "from": "dev", "to": "stage"})
-	dev := "mcp:site:" + s.name + "/stage/index.html"
-	prod := "mcp:site:" + s.name + "/prod/index.html"
-	if got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": dev}); got["content"] != home2588 {
+	if got := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "environment": "stage", "path": "index.html"}); got["content"] != home2588 {
 		t.Errorf("another environment still reads: %v", got)
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": dev, "edits": editOf("$99", "$1")}); !strings.Contains(msg, "read-only") {
+	if msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "environment": "stage", "path": "index.html", "edits": editOf("$99", "$1")}); !strings.Contains(msg, "read-only") {
 		t.Errorf("a public environment: %s", msg)
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": prod, "edits": editOf("$99", "$1")}); !strings.Contains(msg, "read-only") && !strings.Contains(msg, "requires approval") {
+	if msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "environment": "prod", "path": "index.html", "edits": editOf("$99", "$1")}); !strings.Contains(msg, "read-only") && !strings.Contains(msg, "requires approval") {
 		t.Errorf("an environment that requires approval: %s", msg)
 	}
 	res, text, err := c.callRaw("manage_site", map[string]any{"command": "publish", "site": s.name, "environment": "stage", "base": 1, "files": []map[string]any{{"path": "index.html", "content": "<h1>x</h1>"}}})
@@ -248,8 +257,8 @@ func TestIssue2588_WhoMayReadAndWhoMayChange(t *testing.T) {
 
 	// With no access: refused the same for a file that exists and one that does
 	// not, and the refusal holds none of the file.
-	exists := refused2588(t, peer, map[string]any{"action": "get_content", "asset_id": s.ref("index.html")})
-	missing := refused2588(t, peer, map[string]any{"action": "get_content", "asset_id": s.ref("nothing-here.html")})
+	exists := refused2588(t, peer, map[string]any{"command": "get_content", "site": s.name, "path": "index.html"})
+	missing := refused2588(t, peer, map[string]any{"command": "get_content", "site": s.name, "path": "nothing-here.html"})
 	// The second refusal in a session also says how to report one.
 	exists, _, _ = strings.Cut(exists, " If the platform cannot")
 	missing, _, _ = strings.Cut(missing, " If the platform cannot")
@@ -257,11 +266,11 @@ func TestIssue2588_WhoMayReadAndWhoMayChange(t *testing.T) {
 		t.Errorf("a refusal must not say whether a file exists:\n%s\n%s", exists, missing)
 	}
 	for _, action := range []map[string]any{
-		{"action": "outline", "asset_id": s.ref("")},
-		{"action": "locate", "asset_id": s.ref(""), "find": marker2588},
-		{"action": "stats", "asset_id": s.ref("index.html")},
-		{"action": "diff", "asset_id": s.ref(""), "from_version": 1, "to_version": 1},
-		{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("$99", "$1")},
+		{"command": "outline", "site": s.name},
+		{"command": "locate", "site": s.name, "find": marker2588},
+		{"command": "stats", "site": s.name, "path": "index.html"},
+		{"command": "diff", "site": s.name, "from_version": 1, "to_version": 1},
+		{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("$99", "$1")},
 	} {
 		if msg := refused2588(t, peer, action); strings.Contains(msg, marker2588) || strings.Contains(msg, "index.html") {
 			t.Errorf("%v repeats the site's content in its refusal: %s", action["action"], msg)
@@ -271,15 +280,15 @@ func TestIssue2588_WhoMayReadAndWhoMayChange(t *testing.T) {
 	// With view: current files read; history and writes stay with those who
 	// manage.
 	owner.call("manage_site", map[string]any{"command": "grant", "site": s.name, "email": emailDirector2559, "level": "view"})
-	if got := peer.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("index.html")}); got["content"] != home2588 {
+	if got := peer.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "index.html"}); got["content"] != home2588 {
 		t.Errorf("view reads the current file: %v", got)
 	}
-	refused2588(t, peer, map[string]any{"action": "diff", "asset_id": s.ref("index.html"), "from_version": 1, "to_version": 1})
-	refused2588(t, peer, map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("$99", "$1")})
+	refused2588(t, peer, map[string]any{"command": "diff", "site": s.name, "path": "index.html", "from_version": 1, "to_version": 1})
+	refused2588(t, peer, map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("$99", "$1")})
 
 	// With manage: a change, attributed to them.
 	owner.call("manage_site", map[string]any{"command": "grant", "site": s.name, "email": emailDirector2559, "level": "manage"})
-	peer.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("$99", "$89")})
+	peer.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("$99", "$89")})
 	newest, _ := releases2588(t, owner, s)[0].(map[string]any)
 	if newest["created_by"] != emailDirector2559 {
 		t.Errorf("the release must be attributed to whoever made it: %v", newest)
@@ -299,7 +308,7 @@ func TestIssue2588_APersonaDeniedManageSiteCannotChangeASiteThroughManageAsset(t
 	}
 	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/personas/"+persona, http.NoBody) })
 	denied := issue2089Key(t, admin, "acc-2588-"+unique1579(), role)
-	msg := refused2588(t, denied, map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("$99", "$1")})
+	msg := refused2588(t, denied, map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("$99", "$1")})
 	if !strings.Contains(msg, "manage_site") {
 		t.Errorf("the refusal must name the tool the persona lacks: %s", msg)
 	}
@@ -312,20 +321,20 @@ func TestIssue2588_AHiddenPathAndAFolderReferenceAreRefusedOrScoped(t *testing.T
 	c := connect(t)
 	s := site2588(t, c)
 	for _, path := range []string{".env", "a/../../b", ".git/config"} {
-		msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref(path), "edits": editOf("a", "b")})
+		msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": path, "edits": editOf("a", "b")})
 		if !strings.Contains(msg, "dotted segment") && !strings.Contains(msg, "relative and clean") {
 			t.Errorf("%s: %s", path, msg)
 		}
 	}
-	folder := c.call("manage_asset", map[string]any{"action": "outline", "asset_id": s.ref("about/")})
+	folder := c.call("manage_site", map[string]any{"command": "outline", "site": s.name, "path": "about/"})
 	if number2588(folder["total"]) != 1 {
 		t.Errorf("a folder reference lists only that folder: %v", folder)
 	}
-	tree := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("about/")})
+	tree := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "about/"})
 	if files, _ := tree["files"].([]any); len(files) != 1 { // a folder's files are read in one call (#2963)
 		t.Errorf("get_content on a folder reads only that folder: %v", tree)
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("logo.bin"), "edits": editOf("a", "b")}); !strings.Contains(msg, "PATCH_NOT_TEXT") {
+	if msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "logo.bin", "edits": editOf("a", "b")}); !strings.Contains(msg, "PATCH_NOT_TEXT") {
 		t.Errorf("a binary file: %s", msg)
 	}
 }
@@ -333,15 +342,15 @@ func TestIssue2588_AHiddenPathAndAFolderReferenceAreRefusedOrScoped(t *testing.T
 func TestIssue2588_TheRedirectMapReadsAndPatchesAsAFile(t *testing.T) {
 	c := connect(t)
 	s := site2588(t, c)
-	got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("_redirects")})
+	got := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "_redirects"})
 	if got["content"] != "/old /new 302\n" {
 		t.Fatalf("the rendered map: %v", got)
 	}
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("_redirects"), "edits": editOf("/new", "/newer")})
-	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("_redirects"), "edits": editOf("302", "999")}); !strings.Contains(msg, "_redirects") {
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "_redirects", "edits": editOf("/new", "/newer")})
+	if msg := refused2588(t, c, map[string]any{"command": "patch", "site": s.name, "path": "_redirects", "edits": editOf("302", "999")}); !strings.Contains(msg, "_redirects") {
 		t.Errorf("a map that does not parse: %s", msg)
 	}
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("index.html"), "edits": editOf("$99", "$89")})
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "index.html", "edits": editOf("$99", "$89")})
 	c.call("manage_site", map[string]any{"command": "promote", "site": s.name, "from": "dev", "to": "stage"})
 	r := pollUntil2518(t, func() (pageResponse, bool) {
 		r := onHost(t, s.preview("stage"), http.MethodGet, "/old", nil, "")
@@ -356,7 +365,7 @@ func TestIssue2588_ActionsWithNoMeaningOnASiteFileSaySo(t *testing.T) {
 	c := connect(t)
 	s := site2588(t, c)
 	for _, action := range []string{"share", "delete", "update", "revert", "get", "list_versions"} {
-		if msg := refused2588(t, c, map[string]any{"action": action, "asset_id": s.ref("index.html")}); !strings.Contains(msg, "does not apply to a site file") {
+		if msg := refused2588(t, c, map[string]any{"action": action, "asset_id": s.ref("index.html")}); !strings.Contains(msg, "use manage_site") {
 			t.Errorf("%s: %s", action, msg)
 		}
 	}
@@ -372,14 +381,14 @@ func TestIssue2588_APatchOnALargeSiteIsTheSizeOfTheEdit(t *testing.T) {
 	}
 	c.call("manage_site", map[string]any{"command": "publish", "site": s.name, "files": files})
 
-	patched := c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("p/1500/index.html"), "edits": editOf("page 1500", "page fifteen hundred")})
+	patched := c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "p/1500/index.html", "edits": editOf("page 1500", "page fifteen hundred")})
 	if len(fmt.Sprint(patched)) > 2048 {
 		t.Errorf("the answer to a one-line patch is %d bytes", len(fmt.Sprint(patched)))
 	}
 	if rels := releases2588(t, c, s); len(rels) != 2 || number2588(rels[0].(map[string]any)["file_count"]) != pages {
 		t.Fatalf("the derived release still holds every file: %v", rels[0])
 	}
-	if got := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("p/2999/index.html")}); got["content"] != "<h1>page 2999</h1>\n" {
+	if got := c.call("manage_site", map[string]any{"command": "get_content", "site": s.name, "path": "p/2999/index.html"}); got["content"] != "<h1>page 2999</h1>\n" {
 		t.Errorf("a file the patch left alone: %v", got)
 	}
 }
@@ -392,17 +401,17 @@ func TestIssue2588_TheToolsTeachIt(t *testing.T) {
 		case "manage_site":
 			site = tool.Description
 		case "manage_asset":
-			asset = tool.Description + fmt.Sprint(tool.InputSchema)
+			asset = tool.Description + asJSON(tool.InputSchema)
 		}
 	}
-	if !strings.Contains(site, "mcp:site:") || !strings.Contains(site, "base") {
+	if !strings.Contains(site, "file_edits") || !strings.Contains(site, "base") {
 		t.Errorf("manage_site must teach the edit path: %s", site)
 	}
-	if !strings.Contains(asset, "mcp:site:") {
-		t.Errorf("manage_asset must name the reference form: %s", asset)
+	if strings.Contains(asset, "mcp:site:") {
+		t.Errorf("manage_asset must not name a site's files (#3692): %s", asset)
 	}
 	page := c.call("fetch", map[string]any{"reference": "mcp:knowledge_page:platform-pages-and-sites", "purpose": "Reading how a site is changed in place to check the guidance teaches it."})
-	if text := fmt.Sprint(page); !strings.Contains(text, "mcp:site:") || !strings.Contains(text, "manage_asset") {
+	if text := fmt.Sprint(page); !strings.Contains(text, "file_edits") || !strings.Contains(text, "locate") {
 		t.Errorf("the knowledge page must teach it: %.400s", text)
 	}
 }

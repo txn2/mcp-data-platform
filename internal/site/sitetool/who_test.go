@@ -15,14 +15,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepaths"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
-	portalkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 )
 
 // asked is one call of a command about a site of a name.
 func asked(command, name string) Input {
 	in := Input{Command: command, Site: name}
 	switch command {
-	case CmdGet, CmdReleases, CmdDeployments, CmdDelete, CmdImports, CmdBuildReport, CmdTypecheck, CmdExport, CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch:
+	case CmdGet, CmdReleases, CmdDeployments, CmdDelete, CmdImports, CmdBuildReport, CmdTypecheck, CmdExport, CmdBranchCheck, CmdReleaseBranch, CmdCloseBranch:
 	case CmdUpdate:
 		in.Description = "x"
 	case CmdEnvironment, CmdRemoveEnvironment:
@@ -194,11 +193,10 @@ func TestWhoMayAsk_Domains(t *testing.T) {
 // same rule.
 func TestWhoMayAsk_Content(t *testing.T) {
 	f := private(t)
-	c := &Content{Service: f.tool.Service, Compare: f.tool.Compare, ToolAllowed: func(string) bool { return true }}
 	joe := ctxAs("joe@example.com", false, "")
-	for _, action := range []string{actionGetContent, actionLocate, actionPatch, actionDiff} {
+	for _, action := range []string{CmdGetContent, CmdLocate, CmdPatch, CmdDiff} {
 		read := func(name string) string {
-			return contentRefusal(t, c, joe, portalkit.SiteContentInput{Action: action, Target: site.RefPrefix + name + "/prod/" + indexName, Edits: editsOf(t, "content", "x")})
+			return contentRefused(t, f.tool, joe, Input{Command: action, Site: name, Environment: site.EnvProd, Path: indexName, Find: "content", Edits: editsOf(t, "content", "x")})
 		}
 		assert.Equal(t, strings.ReplaceAll(read("nowhere"), "nowhere", siteName), read(siteName), action)
 	}

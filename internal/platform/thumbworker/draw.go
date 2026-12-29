@@ -18,8 +18,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
-const tileContentType = "image/png"
-
 // errTileTooLarge is a render that returned more than a tile can be.
 var errTileTooLarge = errors.New("the drawn tile is larger than a tile can be")
 
@@ -59,13 +57,14 @@ func (w *Worker) drawVariants(ctx context.Context, t target, variants []string) 
 			recordDocumentFailure(ctx)
 			return stored, why, nil
 		}
-		png, err := w.render(ctx, w.tilePage(src))
+		tile, err := w.render(ctx, w.tilePage(src))
 		if why, unfinished := renderOutcome(ctx, err); why != "" || unfinished != nil {
 			return stored, why, unfinished
 		}
+		tile = thumbtypes.Smallest(tile, t.src.content, t.src.contentType)
 		key := t.keyFor(v)
 		sctx, cancel := context.WithTimeout(ctx, storageTimeout)
-		err = t.blobs.PutObject(sctx, t.bucket, key, png, tileContentType)
+		err = t.blobs.PutObject(sctx, t.bucket, key, tile, contenttype.OfTile(tile))
 		cancel()
 		if err != nil {
 			return stored, "", fmt.Errorf("storing the tile: %w", err)
@@ -335,13 +334,13 @@ var errNoMemberTile = errors.New("none of the member tiles its mosaic is compose
 // returns the renderer's refusal, which is the mosaic's, or why the attempt
 // did not finish.
 func (w *Worker) storeMosaic(ctx context.Context, id, variant string, tiles [][]byte) (reason string, unfinished error) {
-	png, err := w.render(ctx, mosaicPage(tiles))
+	tile, err := w.render(ctx, mosaicPage(tiles))
 	if why, unfinished := renderOutcome(ctx, err); why != "" || unfinished != nil {
 		return why, unfinished
 	}
 	key := portaldomain.CollectionThumbnailKey(w.deps.CollectionPrefix, id, variant)
 	sctx, cancel := context.WithTimeout(ctx, storageTimeout)
-	err = w.deps.AssetBlobs.PutObject(sctx, w.deps.CollectionBucket, key, png, tileContentType)
+	err = w.deps.AssetBlobs.PutObject(sctx, w.deps.CollectionBucket, key, tile, contenttype.OfTile(tile))
 	cancel()
 	if err != nil {
 		return "", fmt.Errorf("storing the mosaic: %w", err)

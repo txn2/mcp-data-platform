@@ -304,6 +304,7 @@ internal/calltransform	shared
 internal/capturegate	shared
 internal/catalogfake	shared
 internal/cfgmap	shared
+internal/cmdargs	shared
 internal/configlog	shared
 internal/configlog/changemade	shared
 internal/configlog/changewords	shared
@@ -407,6 +408,7 @@ internal/releasepolicy	shared
 internal/removedvalue	shared
 internal/reqlog	shared
 internal/requestbody	shared
+internal/retiredcall	shared
 internal/routescan	shared
 internal/schemaref	shared
 internal/scratchcatalog	shared

@@ -9,7 +9,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"image"
-	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -21,6 +20,8 @@ import (
 	"time"
 
 	_ "github.com/lib/pq" // the lock criterion holds the fetch lock from a session of its own
+
+	"github.com/txn2/mcp-data-platform/internal/rasterfit"
 )
 
 // Issue #2068: a map is an HTML asset drawn on a map runtime and a street
@@ -432,7 +433,7 @@ func issue2068Tile(t *testing.T, c *client, assetID, variant string) image.Image
 	for {
 		status, raw := issue2068Do(t, baseURL(), http.MethodGet, "/api/v1/portal/assets/"+assetID+"/thumbnail?variant="+variant, nil)
 		if status == http.StatusOK {
-			img, err := png.Decode(bytes.NewReader(raw))
+			img, err := rasterfit.Decode(raw)
 			if err != nil {
 				t.Fatalf("the %s tile is not a PNG: %v", variant, err)
 			}

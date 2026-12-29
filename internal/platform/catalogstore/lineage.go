@@ -1,9 +1,11 @@
 package catalogstore
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/lib/pq"
 
@@ -69,87 +71,37 @@ VALUES ($1, $2, $3, $4, $5, NOW())
 ON CONFLICT (source_ref, target_ref, writer_kind, writer_ref) DO UPDATE SET
     written_by = EXCLUDED.written_by, written_at = EXCLUDED.written_at`
 
+// replaceEdge records a statement in the place of the ones that wrote the same
+// edge before it. Each statement is a writer of its own, so keeping them all
+// would add a row to every edge each time a table is rebuilt (#3686).
+const replaceEdge = `
+WITH earlier AS (
+    DELETE FROM catalog_lineage WHERE source_ref = $1 AND target_ref = $2 AND writer_kind = $3 AND writer_ref <> $4
+)` + insertEdge
+
 // AddEdges records lineage edges in one transaction. An edge from a dataset
 // to itself says nothing and is skipped.
 func (s *Store) AddEdges(ctx context.Context, edges []catalog.Edge) error {
+	// In one order, so that two statements over the same tables cannot each
+	// hold a row the other waits for.
+	edges = slices.Clone(edges)
+	slices.SortFunc(edges, func(a, b catalog.Edge) int {
+		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Target, b.Target))
+	})
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, e := range edges {
 			if e.Source == e.Target {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, insertEdge,
+			query := insertEdge
+			if e.WriterKind == catalog.WriterSQL {
+				query = replaceEdge
+			}
+			if _, err := tx.ExecContext(ctx, query,
 				e.Source, e.Target, string(e.WriterKind), e.WriterRef, e.WrittenBy); err != nil {
 				return fmt.Errorf("recording edge %s -> %s: %w", e.Source, e.Target, err)
 			}
 		}
 		return nil
 	})
-}
-
-// walkUpstream follows edges from targets to their sources. The path column
-// stops a cycle from being walked again, and each edge is reported at the
-// shallowest depth it was reached.
-const walkUpstream = `
-WITH RECURSIVE walk (source_ref, target_ref, writer_kind, writer_ref, written_by, written_at, depth, seen) AS (
-    SELECT source_ref, target_ref, writer_kind, writer_ref, written_by, written_at, 1,
-           ARRAY[target_ref, source_ref]
-    FROM catalog_lineage WHERE target_ref = $1
-  UNION ALL
-    SELECT l.source_ref, l.target_ref, l.writer_kind, l.writer_ref, l.written_by, l.written_at, w.depth + 1,
-           w.seen || l.source_ref
-    FROM catalog_lineage l JOIN walk w ON l.target_ref = w.source_ref
-    WHERE w.depth < $2 AND NOT (l.source_ref = ANY(w.seen))
-)
-SELECT DISTINCT ON (source_ref, target_ref, writer_kind, writer_ref)
-       source_ref, target_ref, writer_kind, writer_ref, written_by, written_at, depth
-FROM walk ORDER BY source_ref, target_ref, writer_kind, writer_ref, depth`
-
-// walkDownstream follows edges from sources to their targets.
-const walkDownstream = `
-WITH RECURSIVE walk (source_ref, target_ref, writer_kind, writer_ref, written_by, written_at, depth, seen) AS (
-    SELECT source_ref, target_ref, writer_kind, writer_ref, written_by, written_at, 1,
-           ARRAY[source_ref, target_ref]
-    FROM catalog_lineage WHERE source_ref = $1
-  UNION ALL
-    SELECT l.source_ref, l.target_ref, l.writer_kind, l.writer_ref, l.written_by, l.written_at, w.depth + 1,
-           w.seen || l.target_ref
-    FROM catalog_lineage l JOIN walk w ON l.source_ref = w.target_ref
-    WHERE w.depth < $2 AND NOT (l.target_ref = ANY(w.seen))
-)
-SELECT DISTINCT ON (source_ref, target_ref, writer_kind, writer_ref)
-       source_ref, target_ref, writer_kind, writer_ref, written_by, written_at, depth
-FROM walk ORDER BY source_ref, target_ref, writer_kind, writer_ref, depth`
-
-// Lineage walks the edges from ref in one direction.
-func (s *Store) Lineage(ctx context.Context, ref string, direction catalog.Direction, maxDepth int) ([]catalog.Hop, error) {
-	query := walkUpstream
-	switch direction {
-	case catalog.Upstream:
-	case catalog.Downstream:
-		query = walkDownstream
-	default:
-		return nil, fmt.Errorf("unknown lineage direction %q", direction)
-	}
-	if maxDepth < 1 {
-		maxDepth = 1
-	}
-	rows, err := s.db.QueryContext(ctx, query, ref, maxDepth)
-	if err != nil {
-		return nil, fmt.Errorf("walking lineage: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := make([]catalog.Hop, 0)
-	for rows.Next() {
-		var h catalog.Hop
-		var kind string
-		if err := rows.Scan(&h.Source, &h.Target, &kind, &h.WriterRef, &h.WrittenBy, &h.WrittenAt, &h.Depth); err != nil {
-			return nil, fmt.Errorf("scanning lineage: %w", err)
-		}
-		h.WriterKind = catalog.WriterKind(kind)
-		out = append(out, h)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("walking lineage: %w", err)
-	}
-	return out, nil
 }

@@ -124,7 +124,6 @@ func TestDrawScript_TheFlowGraphLightAndDark(t *testing.T) {
 	assert.Equal(t, "start", g.Structure.Nodes[0].Kind)
 	assert.Equal(t, ScriptRenderer, scripts.claimedAs)
 	assert.Equal(t, ScriptRenderer, scripts.recordedAs)
-	assert.Greater(t, ScriptRenderer, Renderer)
 }
 
 // A version that does not parse is recorded as not drawable, with the parse

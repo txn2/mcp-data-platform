@@ -9,8 +9,8 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
-	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
@@ -27,12 +27,12 @@ func (*pagesOfTest) EnvironmentOwner(_ context.Context, name, _ string) (string,
 	return "Dana@example.com", nil
 }
 
-func (p *pagesOfTest) LocateTree(_ context.Context, _ sitesvc.Actor, _ site.Ref, _ textpatch.LocateQuery, page sitetree.Page) (*sitetree.TreeMatches, error) {
+func (p *pagesOfTest) LocateTree(_ context.Context, _ sitesvc.Actor, _ site.Ref, _ textpatch.LocateQuery, page sitepatch.Page) (*sitepatch.TreeMatches, error) {
 	p.reads++
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &sitetree.TreeMatches{Release: page.Release, Files: []sitetree.FileMatches{
+	return &sitepatch.TreeMatches{Release: page.Release, Files: []sitepatch.FileMatches{
 		{Path: "index.html", Matches: []textpatch.Match{{Context: `fetch("/endpoints/orders")`}, {Context: `fetch("/endpoints/orders/1")`}}},
 	}}, nil
 }

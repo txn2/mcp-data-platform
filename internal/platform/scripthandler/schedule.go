@@ -30,7 +30,7 @@ func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]a
 	}
 	prev := heldSchedule(held, req.Handler)
 	sched, err := script.BuildSchedule(sc, prev, script.ScheduleRequest{
-		CronSpec: req.Cron, Timezone: req.Timezone, Params: req.Args, Actor: req.Email, EndsOn: req.EndsOn,
+		CronSpec: req.Cron, Timezone: req.Timezone, Params: req.Args, Actor: req.Email, EndsOn: req.EndsOn, Enabled: req.Enabled,
 	}, s.Now())
 	if err != nil {
 		return nil, invalid(err)

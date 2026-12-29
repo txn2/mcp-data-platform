@@ -53,7 +53,7 @@ func TestIssue2003_AFailedRunCommitsItsLastCheckpoint(t *testing.T) {
 	if state := state2003(owner, name); state["through"] != float64(2) {
 		t.Errorf("the script's state is %v, want the last checkpoint {through: 2}", state)
 	}
-	got := owner.call("manage_script", map[string]any{"command": "get_run", "name": name, "run_id": run["run_id"], "include_state": "full"})
+	got := owner.call("manage_script", map[string]any{"command": "get_run", "run_id": run["run_id"], "include_state": "full"})
 	if got["state_checkpoint"] != true {
 		t.Errorf("get_run does not mark the saved state as the checkpoint: %v", got)
 	}
@@ -83,7 +83,7 @@ func TestIssue2003_ASaveStateReplacesTheCheckpointOnSuccess(t *testing.T) {
 	if state := state2003(owner, name); state["through"] != float64(9) {
 		t.Errorf("the script's state is %v, want the save_state {through: 9}", state)
 	}
-	got := owner.call("manage_script", map[string]any{"command": "get_run", "name": name, "run_id": run["run_id"]})
+	got := owner.call("manage_script", map[string]any{"command": "get_run", "run_id": run["run_id"]})
 	if _, marked := got["state_checkpoint"]; marked {
 		t.Errorf("a save_state is reported as a checkpoint: %v", got)
 	}

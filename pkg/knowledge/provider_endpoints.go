@@ -28,9 +28,10 @@ type EndpointCandidate struct {
 // EndpointSearcher ranks API operations across the connections of one API
 // gateway toolkit, applying that toolkit's per-connection route policy so a
 // caller never sees an operation their persona could not invoke. The platform
-// wires one EndpointSearcher per apigateway toolkit.
+// wires one EndpointSearcher per apigateway toolkit. queryVec is the intent's
+// embedding, computed once by the router and empty when there is none (#3684).
 type EndpointSearcher interface {
-	SearchEndpoints(ctx context.Context, intent string, limit int) ([]EndpointCandidate, error)
+	SearchEndpoints(ctx context.Context, intent string, queryVec []float32, limit int) ([]EndpointCandidate, error)
 }
 
 // EndpointsProvider exposes API endpoints to the router as a relevance search,
@@ -81,7 +82,7 @@ func (p *EndpointsProvider) Search(ctx context.Context, q Query) ([]Hit, error) 
 
 	var cands []EndpointCandidate
 	for _, s := range p.searchers {
-		got, err := s.SearchEndpoints(ctx, q.Intent, q.Limit)
+		got, err := s.SearchEndpoints(ctx, q.Intent, q.Embedding, q.Limit)
 		if err != nil {
 			slog.Warn("endpoint searcher failed", "error", err)
 			continue

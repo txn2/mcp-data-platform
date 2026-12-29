@@ -13,10 +13,10 @@ import (
 // DataEvents keeps data event handlers (scriptevents.PostgresStore).
 type DataEvents interface {
 	StoredFile(ctx context.Context, ref string) (scriptevents.StoredFile, bool, error)
-	AddDataHandler(ctx context.Context, h *scriptevents.DataHandler, actor string) (scriptevents.DataHandler, bool, error)
+	AddDataHandler(ctx context.Context, h *scriptevents.DataHandler, actor string, enabled *bool) (scriptevents.DataHandler, bool, error)
 	DataHandlerByID(ctx context.Context, id string) (scriptevents.DataHandler, error)
 	DataHandlers(ctx context.Context, scriptID string) ([]scriptevents.DataHandler, error)
-	ChangeDataHandler(ctx context.Context, h *scriptevents.DataHandler, actor string) error
+	ChangeDataHandler(ctx context.Context, h *scriptevents.DataHandler, actor string, enabled *bool) error
 	EnableDataHandler(ctx context.Context, id string, enabled bool, actor string) error
 	DeleteDataHandler(ctx context.Context, id string) error
 }
@@ -100,7 +100,7 @@ func (s *Service) wantedData(ctx context.Context, req SetRequest, named *scripte
 // one added or turned on.
 func (s *Service) saveData(ctx context.Context, req SetRequest, change bool, want *scriptevents.DataHandler) (map[string]any, error) {
 	if change {
-		if err := s.Data.ChangeDataHandler(ctx, want, req.Email); err != nil {
+		if err := s.Data.ChangeDataHandler(ctx, want, req.Email, req.Enabled); err != nil {
 			return nil, storeOr(err)
 		}
 		got, err := s.Data.DataHandlerByID(ctx, want.ID)
@@ -109,14 +109,14 @@ func (s *Service) saveData(ctx context.Context, req SetRequest, change bool, wan
 		}
 		return s.dataOut(ctx, req, got, fmt.Sprintf("Data event handler %s is saved.", got.ID)), nil
 	}
-	got, created, err := s.Data.AddDataHandler(ctx, want, req.Email)
+	got, created, err := s.Data.AddDataHandler(ctx, want, req.Email, req.Enabled)
 	if err != nil {
 		return nil, storeErr(err)
 	}
-	message := fmt.Sprintf("%s already runs for %s; the handler is on.", req.Script.Name, got.File)
+	message := fmt.Sprintf("%s already runs for %s; the handler is %s.", req.Script.Name, got.File, onOrOff(got.Enabled))
 	if created {
 		message = fmt.Sprintf("Each new version of %s runs %s once, with the version on run.data. The versions it has now start nothing.",
-			got.File, req.Script.Name)
+			got.File, req.Script.Name) + offNote(got.Enabled)
 	}
 	return s.dataOut(ctx, req, got, message), nil
 }
@@ -269,7 +269,7 @@ func (s *Service) moveData(ctx context.Context, id, env, actor string) error {
 		return storeOr(err)
 	}
 	d.Environment = env
-	if err := s.Data.ChangeDataHandler(ctx, &d, actor); err != nil {
+	if err := s.Data.ChangeDataHandler(ctx, &d, actor, nil); err != nil {
 		return storeOr(err)
 	}
 	return nil

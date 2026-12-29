@@ -1,11 +1,14 @@
 package apigateway
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"log/slog"
 	"math"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -172,7 +175,7 @@ func TestSearchOperations_EmptyQueryReturnsNil(t *testing.T) {
 		cfg:        Config{ConnectionName: "api"},
 		operations: []OperationSummary{{OperationID: "a", Method: "GET", Path: "/a"}},
 	}}
-	if got := tk.SearchOperations(context.Background(), "   ", 10); got != nil {
+	if got := tk.SearchOperations(context.Background(), "   ", nil, 10); got != nil {
 		t.Errorf("empty query should return nil, got %+v", got)
 	}
 }
@@ -189,7 +192,7 @@ func TestSearchOperations_LexicalFallbackScoresAndTags(t *testing.T) {
 			{OperationID: "get-user", Method: "GET", Path: "/users/{id}", Summary: "Fetch user"},
 		},
 	}}
-	got := tk.SearchOperations(context.Background(), "orders", 10)
+	got := tk.SearchOperations(context.Background(), "orders", nil, 10)
 	if len(got) == 0 {
 		t.Fatal("expected lexical-matched operations")
 	}
@@ -226,7 +229,7 @@ func TestSearchOperations_RoutePolicyScopesResults(t *testing.T) {
 		return true, ""
 	}))
 
-	got := tk.SearchOperations(context.Background(), "orders", 10)
+	got := tk.SearchOperations(context.Background(), "orders", nil, 10)
 	for _, r := range got {
 		if r.Operation.Method == "DELETE" {
 			t.Errorf("LEAK: route policy denied DELETE /orders/{id} but search returned it: %+v", r)
@@ -973,5 +976,46 @@ func TestRankWithMode_EmptyQueryIsUnscored(t *testing.T) {
 			t.Errorf("row %d carries score=%v lexical_match=%v; an unranked list has neither",
 				i, op.Score, op.LexicalMatch)
 		}
+	}
+}
+
+// A search over many connections ranks each with the vector it was given and
+// embeds nothing itself, in one order however often it is asked (#3684).
+func TestSearchOperations_UsesTheGivenVectorInAFixedOrder(t *testing.T) {
+	tk := New("primary")
+	embedder := newTrackingEmbedder()
+	tk.SetEmbeddingProvider(embedder)
+	tk.connections = map[string]*conn{}
+	for i := range 50 {
+		name := fmt.Sprintf("api-%02d", i)
+		tk.connections[name] = &conn{
+			cfg:          Config{ConnectionName: name},
+			operations:   []OperationSummary{{OperationID: "place", Method: "POST", Path: "/place", Summary: "Place one"}},
+			embedVectors: map[embedKey][]float32{{OperationID: "place"}: {1, 0, 0, 0}},
+		}
+	}
+	tk.connections["api-07"].embedVectors = nil
+
+	var logged bytes.Buffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(was) })
+	first := tk.SearchOperations(context.Background(), "buy something", []float32{1, 0, 0, 0}, 10)
+	if n := embedder.singleCalls.Load() + embedder.batchCalls.Load(); n != 0 {
+		t.Fatalf("the search embedded %d times with a vector in hand", n)
+	}
+	if len(first) != 49 || first[0].Connection != "api-00" || first[48].Connection != "api-49" {
+		t.Fatalf("got %d operations, want one of each indexed connection in name order", len(first))
+	}
+	for range 10 {
+		if again := tk.SearchOperations(context.Background(), "buy something", []float32{1, 0, 0, 0}, 10); !reflect.DeepEqual(first, again) {
+			t.Fatalf("two equal searches differ: %v and %v", first, again)
+		}
+	}
+	if got := logged.String(); !strings.Contains(got, "api-07") || strings.Contains(got, "api-08") {
+		t.Errorf("the log does not name the one connection ranked by words: %s", got)
+	}
+	if byWords := tk.SearchOperations(context.Background(), "place", nil, 10); len(byWords) != 50 {
+		t.Errorf("with no vector, %d of 50 connections were ranked by words", len(byWords))
 	}
 }

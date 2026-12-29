@@ -30,5 +30,4 @@ internal/portal/assetcapture	internal/site/sitecapture	Move the capture a page a
 internal/portal/assetcapture	internal/site/sitesvc	Return a refusal type from a shared package in place of the sites service's.
 internal/portal/assetcapture	internal/site/sitetile/tilepage	Move the page a tile is drawn from to a shared package: an asset is drawn through it too.
 internal/portal/toolschema	internal/site/sitecapture	Read the capture sizes and formats from the shared capture package, once it is moved.
-internal/portal/toolschema	internal/site/sitepatch	Move the limit on files one edit reads to the shared patch package.
 pkg/portal	internal/endpoint/epform	Take the form viewer's marker and token from an interface pkg/portal declares, which the endpoints area implements.

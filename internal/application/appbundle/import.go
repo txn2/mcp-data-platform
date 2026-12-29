@@ -680,27 +680,15 @@ func (im *importer) handlers(ctx context.Context, sc *script.Script, h Handlers)
 // (#3255). One no event could start a run for is refused with handler_set's
 // reason (#3193).
 func (im *importer) webhook(ctx context.Context, sc *script.Script, caller scripthandler.Caller, w Webhook) error {
-	out, err := im.Handlers.Set(ctx, scripthandler.SetRequest{
+	_, err := im.Handlers.Set(ctx, scripthandler.SetRequest{
 		Caller: caller, Script: sc, Kind: scripthandler.KindWebhook, EventSource: im.mapped(w.Source),
-		Environment: im.webhookEnvironment(w.Environment),
+		Environment: im.webhookEnvironment(w.Environment), Enabled: &w.Enabled,
 	})
 	switch {
 	case err != nil && !scripthandler.Failed(err):
 		return refused("the webhook handler of script %s for source %s: %v", sc.Name, w.Source, err)
 	case err != nil:
 		return fmt.Errorf("running script %s for webhook source %s: %w", sc.Name, w.Source, err)
-	}
-	return im.setEnabled(ctx, out, w.Enabled, caller)
-}
-
-// setEnabled turns a handler on or off as the bundle holds it.
-func (im *importer) setEnabled(ctx context.Context, out map[string]any, enabled bool, caller scripthandler.Caller) error {
-	if on, ok := out["enabled"].(bool); ok && on == enabled {
-		return nil
-	}
-	id, _ := out["handler"].(string)
-	if _, err := im.Handlers.Enable(ctx, id, enabled, caller); err != nil {
-		return fmt.Errorf("turning handler %s on or off: %w", id, err)
 	}
 	return nil
 }
@@ -726,7 +714,7 @@ func (im *importer) endpoint(ctx context.Context, sc *script.Script, caller scri
 		in.Connection = im.mapped(e.FormConnection)
 	}
 	out, err := im.Handlers.Set(ctx, scripthandler.SetRequest{
-		Caller: caller, Script: sc, Kind: scripthandler.KindEndpoint, Endpoint: in, TimeoutSeconds: e.TimeoutSeconds, Unapproved: true,
+		Caller: caller, Script: sc, Kind: scripthandler.KindEndpoint, Endpoint: in, TimeoutSeconds: e.TimeoutSeconds, Unapproved: true, Enabled: &e.Enabled,
 	})
 	if err != nil {
 		return fmt.Errorf("binding script %s to endpoint %s: %w", sc.Name, e.Name, err)
@@ -737,7 +725,7 @@ func (im *importer) endpoint(ctx context.Context, sc *script.Script, caller scri
 			Script: sc.Name, ScriptID: sc.ID, Endpoint: e.Name, AuthMode: mode, Version: sc.Version, ApprovedVersion: approved,
 		})
 	}
-	return im.setEnabled(ctx, out, e.Enabled, caller)
+	return nil
 }
 
 // schedule gives the script one of the bundle's schedules: in place of the one
@@ -759,15 +747,16 @@ func (im *importer) schedule(ctx context.Context, sc *script.Script, caller scri
 		return fmt.Errorf("reading the schedules of script %s: %w", sc.Name, err)
 	}
 	req.Handler = held
-	out, err := im.Handlers.Set(ctx, req)
-	if err != nil {
+	if held == "" {
+		req.Enabled = new(false)
+	}
+	if _, err := im.Handlers.Set(ctx, req); err != nil {
 		return refused("the schedule of script %s: %v", sc.Name, err)
 	}
-	if held != "" {
-		return nil
+	if held == "" {
+		im.imported.SchedulesOff++
 	}
-	im.imported.SchedulesOff++
-	return im.setEnabled(ctx, out, false, caller)
+	return nil
 }
 
 // environment is env when the application here has an environment of that

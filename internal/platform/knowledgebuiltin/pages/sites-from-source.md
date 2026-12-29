@@ -110,7 +110,7 @@ still is. Two members that would be stored at one address (`Logo.png` and `logo.
 one folder) are refused before anything is written, naming both: rename one, in the
 archive and in the pages. The extract lists what it renamed: `renamed_members` pairs each
 member with its address, and past 100 of them `renamed_file` is a CSV of every pair in
-your library, read with `manage_asset action=get_content`.
+your library, read with `manage_resource action=get_content`.
 
 A media archive reaches Resources the way the source tree does: an upload link
 and one PUT from the shell. Media that is already in a bucket needs no upload and no

@@ -3,11 +3,13 @@ package sitesvc
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
@@ -146,7 +148,7 @@ func (s *Service) openTree(ctx context.Context, actor Actor, ref site.Ref) (*sou
 
 func filePath(ref site.Ref) (string, error) {
 	if !ref.IsFile() {
-		return "", refused("this reference names a tree or a folder; name one file, mcp:site:%s/%s/<path>", ref.Site, ref.Environment)
+		return "", refused("path names a folder or the whole site here; name one file")
 	}
 	name, err := CleanPath(ref.Path)
 	if err != nil {
@@ -229,10 +231,14 @@ func (s *Service) Tree(ctx context.Context, actor Actor, ref site.Ref, offset, l
 // LocateTree searches every text file a tree or folder reference names. It
 // takes a literal or a pattern: a section or selector means nothing across
 // files of different kinds.
-// page says which page of matches to answer (#2979).
-func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q textpatch.LocateQuery, page sitetree.Page) (*sitetree.TreeMatches, error) {
+// page says which files to search and which page of matches to answer (#2979,
+// #3689).
+func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q textpatch.LocateQuery, page sitepatch.Page) (*sitepatch.TreeMatches, error) {
 	if q.Section != "" || q.Selector != "" {
 		return nil, refused("locate across a tree takes find or pattern; section and selector need one file")
+	}
+	if err := sitepatch.CheckPattern(page.PathPattern); err != nil {
+		return nil, err
 	}
 	if page.Offset < 0 {
 		return nil, refused("offset must not be negative")
@@ -244,11 +250,23 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 	if _, err := textpatch.Locate("", q, textpatch.Options{}); err != nil {
 		return nil, err
 	}
-	files := sitetree.Files(tree.rel, tree.files, ref.Path)
+	files := slices.DeleteFunc(sitetree.Files(tree.rel, tree.files, ref.Path), func(f site.File) bool { return !page.Covers(f.Path) })
 	limit := q.Limit
 	q.Limit = page.Reach(limit)
-	found := make([]*sitetree.FileMatches, len(files))
-	var scanned, skipped atomic.Int64
+	found, skipped, err := s.searchFiles(ctx, tree, files, q)
+	if err != nil {
+		return nil, err
+	}
+	out := &sitepatch.TreeMatches{Environment: tree.env.Name, Release: tree.rel.Number, FilesScanned: len(files) - skipped, FilesSkipped: skipped}
+	out.Collect(found, page, limit)
+	return out, nil
+}
+
+// searchFiles is each file's matches, nil for one with none, and how many files
+// hold no text to search.
+func (s *Service) searchFiles(ctx context.Context, tree *sourceTree, files []site.File, q textpatch.LocateQuery) (found []*sitepatch.FileMatches, skipped int, err error) {
+	found = make([]*sitepatch.FileMatches, len(files))
+	var unread atomic.Int64
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(parallelUploads)
 	for i, f := range files {
@@ -258,20 +276,16 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 				return err
 			}
 			if !read {
-				skipped.Add(1)
-				return nil
+				unread.Add(1)
 			}
-			scanned.Add(1)
 			found[i] = match
 			return nil
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return nil, err //nolint:wrapcheck // says which file
+		return nil, 0, err //nolint:wrapcheck // says which file
 	}
-	out := &sitetree.TreeMatches{Environment: tree.env.Name, Release: tree.rel.Number, FilesScanned: int(scanned.Load()), FilesSkipped: int(skipped.Load())}
-	out.CollectFrom(found, page.Offset, limit)
-	return out, nil
+	return found, int(unread.Load()), nil
 }
 
 // treeForLocate opens the tree a reference names at release, or at the release the
@@ -286,7 +300,7 @@ func (s *Service) treeForLocate(ctx context.Context, actor Actor, ref site.Ref, 
 
 // searchFile searches one file. read is false for one it did not reach: not
 // text, past the bound, or unreadable, none of which should lose the rest.
-func (s *Service) searchFile(ctx context.Context, tree *sourceTree, f site.File, q textpatch.LocateQuery) (match *sitetree.FileMatches, read bool, err error) {
+func (s *Service) searchFile(ctx context.Context, tree *sourceTree, f site.File, q textpatch.LocateQuery) (match *sitepatch.FileMatches, read bool, err error) {
 	if !contenttype.IsTextual(f.ContentType) || f.Size > maxSearchBytes {
 		return nil, false, nil
 	}
@@ -301,5 +315,5 @@ func (s *Service) searchFile(ctx context.Context, tree *sourceTree, f site.File,
 	if res.Count == 0 {
 		return nil, true, nil
 	}
-	return &sitetree.FileMatches{Path: f.Path, Count: res.Count, Matches: res.Matches, Truncated: res.Truncated}, true, nil
+	return &sitepatch.FileMatches{Path: f.Path, Count: res.Count, Matches: res.Matches, Truncated: res.Truncated}, true, nil
 }

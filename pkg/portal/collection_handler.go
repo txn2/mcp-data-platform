@@ -624,7 +624,7 @@ func convertSectionInputs(inputs []sectionInput) ([]CollectionSection, error) {
 // @Summary      Get collection thumbnail
 // @Description  Downloads the collection's PNG thumbnail image. The dark variant is the mosaic of the members' dark tiles, and is the light mosaic for a collection composed before it had one.
 // @Tags         Collections
-// @Produce      png
+// @Produce      png,image/webp,jpeg,gif
 // @Param        id  path  string  true  "Collection ID"
 // @Param        variant  query  string  false  "Thumbnail variant"  Enums(light, dark)
 // @Success      200  {file}  binary

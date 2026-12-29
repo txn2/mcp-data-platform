@@ -50,18 +50,30 @@ const (
 	keyEnum        = "enum"
 )
 
-// Look is how a captured page is drawn beyond its screen (#3029): its color
-// scheme, the part of it in the picture, the picture's width and format, and
-// what is done on the page first. The zero Look draws what a capture drew
-// before it.
-type Look struct {
-	ColorScheme  string         `json:"color_scheme,omitempty"`
+// Options is what a capture tool takes beyond the screens it draws (#3029):
+// the part of the page in the picture, the picture's width and format, what
+// is done on the page first and what is reported beside the picture. The zero
+// Options draws the page's first screen.
+type Options struct {
 	ClipSelector string         `json:"clip_selector,omitempty"`
 	Clip         *headless.Rect `json:"clip,omitempty"`
 	OutputWidth  int            `json:"output_width,omitempty"`
 	Format       string         `json:"format,omitempty"`
 	Quality      int            `json:"quality,omitempty"`
 	Steps        []Step         `json:"steps,omitempty"`
+	// Loaded lists the files the page loaded and the file each image on the
+	// screen chose (#3075).
+	Loaded bool `json:"loaded,omitempty"`
+	// Accessibility runs the accessibility rule set on the page as drawn,
+	// after its steps (#3076).
+	Accessibility bool `json:"accessibility,omitempty"`
+}
+
+// Look is how a captured page is drawn beyond a named screen: the tools'
+// Options, and what only the portal's capture page sets.
+type Look struct {
+	Options
+	ColorScheme string `json:"color_scheme,omitempty"`
 	// Width, in place of a size, is the width of the screen the page is
 	// drawn at in CSS pixels (#3075). Height is its height, with a width or a
 	// size (#3228): the size's own when it is not given, and a desktop's for
@@ -71,12 +83,6 @@ type Look struct {
 	// KeepScroll draws the screen where the page is after the steps
 	// (#3075).
 	KeepScroll bool `json:"keep_scroll,omitempty"`
-	// Loaded lists the files the page loaded and the file each image on the
-	// screen chose (#3075).
-	Loaded bool `json:"loaded,omitempty"`
-	// Accessibility runs the accessibility rule set on the page as drawn,
-	// after its steps (#3076).
-	Accessibility bool `json:"accessibility,omitempty"`
 }
 
 // Step is one thing done on the page before its picture: {"click": "#open"},
@@ -299,11 +305,14 @@ func Extension(contentType string) string {
 	return ""
 }
 
-// LookSchema adds a look's arguments to a tool's input schema, each described
-// as for prefix ("capture: ").
-func LookSchema(props map[string]any, prefix string) {
+// OptionsSchema adds size and the arguments of Options to a tool's input
+// schema, each described as for prefix ("capture: ").
+func OptionsSchema(props map[string]any, prefix string) {
 	str, integer, num, obj, arr, boolean := "string", "integer", "number", "object", "array", "boolean"
-	props["color_scheme"] = map[string]any{keyType: str, keyEnum: []string{SchemeLight, SchemeDark}, keyDescription: prefix + "the color scheme the page is drawn in, light (the default) or dark (prefers-color-scheme: dark)."}
+	props["size"] = map[string]any{
+		keyType: str, "pattern": SizePattern,
+		keyDescription: prefix + fmt.Sprintf("the screen: phone (390x844), tablet (820x1180), desktop (1280x800, the default), or its width and height in CSS pixels, \"1100x800\" (%d to %d by %d to %d).", MinWidth, MaxWidth, MinHeight, MaxHeight),
+	}
 	props["clip_selector"] = map[string]any{keyType: str, keyDescription: prefix + "crop the picture to the first element matching this CSS selector (\".hero\"). Refused when nothing matches."}
 	props["clip"] = map[string]any{
 		keyType: obj, keyDescription: prefix + "crop the picture to a region of the page in CSS pixels. Give clip or clip_selector, not both.",
@@ -316,14 +325,11 @@ func LookSchema(props map[string]any, prefix string) {
 	props["output_width"] = map[string]any{keyType: integer, "minimum": minOutputWidth, "maximum": maxOutputWidth, keyDescription: prefix + "the picture's width in pixels; it is scaled to it, keeping its proportions."}
 	props["format"] = map[string]any{keyType: str, keyEnum: []string{FormatPNG, FormatJPEG, FormatWebP}, keyDescription: prefix + "the picture's format, png (the default), jpeg or webp."}
 	props["quality"] = map[string]any{keyType: integer, "minimum": 1, "maximum": maxQuality, keyDescription: prefix + "quality for jpeg or webp, 1 to 100 (default 80)."}
-	props["width"] = map[string]any{keyType: integer, keyDescription: prefix + fmt.Sprintf("the screen's width in CSS pixels, %d to %d, in place of size or sizes:", MinWidth, MaxWidth) + " draw a layout on either side of a breakpoint (1099 and 1100). output_width only scales the picture."}
-	props["height"] = map[string]any{keyType: integer, keyDescription: prefix + fmt.Sprintf("the screen's height in CSS pixels, %d to %d, with width, size or sizes, or alone for a desktop (default: the size's own, 800 with width).", MinHeight, MaxHeight)}
-	props["keep_scroll"] = map[string]any{keyType: boolean, keyDescription: prefix + "draw the screen where the page is after the steps (a click on an in-page link, a Back to top) instead of where it was before them. scroll_y always says where the steps left it."}
 	props["loaded"] = map[string]any{keyType: boolean, keyDescription: prefix + "also list every file the page loaded with its status, and the file each image on the screen chose from its srcset (at most 200 files and 50 images, with totals). Query values and reference tokens are left out of each address."}
 	props["accessibility"] = map[string]any{keyType: boolean, keyDescription: prefix + "also run the accessibility rules (axe-core) on the page as drawn, after its steps, at each size: each problem with its rule, impact, a one-line explanation, how many elements it affects and selectors for the first three; at most 100, with totals by impact. Adds a few seconds."}
 	props["steps"] = map[string]any{
 		keyType: arr, "maxItems": MaxSteps,
-		keyDescription: fmt.Sprintf("%sthings done on the page, in order, before the picture (at most %d): {\"click\": \"#open-menu\"}, {\"wait_for\": \".menu\"} (waits up to %d seconds for it to be shown), {\"fill\": \"#search\", \"value\": \"orders\"}. A fill's value is never stored or logged. Writes the page tries are refused unless the capture allows them.", prefix, MaxSteps, int(headless.StepWait.Seconds())),
+		keyDescription: fmt.Sprintf("%sthings done on the page, in order, before the picture (at most %d): {\"click\": \"#open-menu\"}, {\"wait_for\": \".menu\"} (waits up to %d seconds for it to be shown), {\"fill\": \"#search\", \"value\": \"orders\"}. A fill's value is never stored or logged. Every write the page tries is refused.", prefix, MaxSteps, int(headless.StepWait.Seconds())),
 		"items": map[string]any{
 			keyType: obj,
 			"properties": map[string]any{

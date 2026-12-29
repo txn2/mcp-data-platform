@@ -15,8 +15,8 @@ import (
 // the file, line and key.
 //
 // Wire forms: manage_site takes command, site and note as strings and files as
-// a list of {path, content} objects whose content is utf-8 text; manage_asset
-// takes action and asset_id as strings and edits as a list of {find, replace}
+// a list of {path, content} objects whose content is utf-8 text; manage_site
+// takes command and path as strings and edits as a list of {find, replace}
 // objects; _build.json's imports values are strings and define values are
 // JSON scalars (a boolean and a string here). No tool parameter changed its
 // schema.
@@ -48,7 +48,7 @@ func TestIssue2781_ALocalPrefixAndDefineCompile(t *testing.T) {
 	if !strings.Contains(js, "/api-2781") || strings.Contains(js, "dev-only-branch-2781") || strings.Contains(js, "import.meta.env") {
 		t.Errorf("define was not applied, or the DEV branch survived minify:\n%s", js)
 	}
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("src/lib/x.ts"), "edits": editOf("from-src-lib-2781", "changed-src-lib-2781")})
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "src/lib/x.ts", "edits": editOf("from-src-lib-2781", "changed-src-lib-2781")})
 	s.promote2592(t)
 	s.served2774(t, "/app.js", "changed-src-lib-2781")
 }

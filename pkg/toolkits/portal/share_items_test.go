@@ -71,106 +71,6 @@ func list(t *testing.T, out map[string]any, key string) []map[string]any {
 	return rows
 }
 
-// A collection is shared with several people in one call, listed, changed in
-// place and taken back by person, all through the portal's routes (#3187).
-func TestShareCollectionWithSeveral(t *testing.T) {
-	shares := &recordingShareStore{}
-	tk := itemsToolkit(t, shares)
-	ctx := ownerCallerCtx()
-
-	out, text := manageItem(ctx, t, tk, manageAssetInput{Action: actionShare, CollectionID: sharedCollectionID, Recipients: []string{"Lee Park", sam, "John", ""}})
-	require.NotNil(t, out, text)
-	assert.Equal(t, sharedCollectionID, out["collection_id"])
-	assert.NotContains(t, out, "asset_id")
-	shared := list(t, out, "shared")
-	require.Len(t, shared, 2)
-	assert.Equal(t, lee, shared[0]["shared_with"])
-	assert.Equal(t, "created", shared[0]["outcome"])
-	assert.Equal(t, true, shared[0]["notified"])
-	skipped := list(t, out, "skipped")
-	require.Len(t, skipped, 2)
-	assert.Equal(t, "John", skipped[0]["recipient"])
-	assert.Contains(t, skipped[0]["reason"], "john.baker@example.com")
-	assert.Contains(t, skipped[0]["reason"], "john.smith@example.com")
-	assert.Contains(t, skipped[1]["reason"], "blank")
-	assert.Equal(t, "Shared the collection with 2 of 4 people. Each skipped one says why.", out[fieldMessage])
-	require.Len(t, shares.shares, 2, "a name that is nobody's makes no share, and no link")
-
-	out, text = manageItem(ctx, t, tk, manageAssetInput{Action: actionListShares, CollectionID: sharedCollectionID})
-	require.NotNil(t, out, text)
-	assert.EqualValues(t, 2, out[fieldTotal])
-
-	out, text = manageItem(ctx, t, tk, manageAssetInput{Action: actionShare, CollectionID: sharedCollectionID, Recipient: lee, Permission: "editor"})
-	require.NotNil(t, out, text)
-	assert.Equal(t, "changed", out["outcome"])
-	assert.Equal(t, "viewer", out["was"])
-	assert.Equal(t, sharedCollectionID, out["collection_id"])
-	require.Len(t, shares.shares, 2, "one share a person")
-
-	out, text = manageItem(ctx, t, tk, manageAssetInput{Action: actionRevokeShare, CollectionID: sharedCollectionID, Recipient: lee})
-	require.NotNil(t, out, text)
-	assert.Equal(t, lee, out["revoked_from"])
-	applied := list(t, out, "applied")
-	require.Len(t, applied, 1)
-	assert.Equal(t, sharedCollectionID, applied[0]["collection_id"])
-	assert.Equal(t, []any{shares.shares[0].ID}, applied[0]["share_ids"])
-	assert.Equal(t, []any{}, applied[0]["still_opens"])
-	assert.Contains(t, out[fieldMessage], "They no longer have access")
-	assert.True(t, shares.shares[0].Revoked)
-	assert.False(t, shares.shares[1].Revoked)
-
-	out, text = manageItem(ctx, t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: shares.shares[1].ID})
-	require.NotNil(t, out, text)
-	assert.Equal(t, sharedCollectionID, out["collection_id"])
-	assert.True(t, shares.shares[1].Revoked)
-}
-
-// A link to a collection says what it opens.
-func TestShareCollectionLink(t *testing.T) {
-	shares := &recordingShareStore{}
-	tk := itemsToolkit(t, shares)
-	out, text := manageItem(ownerCallerCtx(), t, tk, manageAssetInput{Action: actionShare, CollectionID: sharedCollectionID, AccessMode: "public", ExpiresIn: "24h"})
-	require.NotNil(t, out, text)
-	assert.Contains(t, out[fieldMessage], "can open the collection")
-	out, text = manageItem(ownerCallerCtx(), t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: shares.shares[0].ID})
-	require.NotNil(t, out, text)
-	assert.Equal(t, "Revoked the link. It no longer opens the collection.", out[fieldMessage])
-}
-
-// Somebody a collection is shared with to edit may not share it, read who it
-// is shared with or take a share away, and somebody it is not shared with is
-// told only that it is not there.
-func TestCollectionSharingIsItsOwners(t *testing.T) {
-	calls := []manageAssetInput{
-		{Action: actionShare, CollectionID: sharedCollectionID, Recipient: sam},
-		{Action: actionListShares, CollectionID: sharedCollectionID},
-		{Action: actionRevokeShare, CollectionID: sharedCollectionID, Recipient: lee},
-		{Action: actionRevokeShare, ShareID: "lee"},
-	}
-	for _, perm := range []portal.SharePermission{portal.PermissionEditor, ""} {
-		shares := &recordingShareStore{shares: []portal.Share{{ID: "lee", CollectionID: sharedCollectionID, SharedWithEmail: lee}}}
-		shares.collPerm = perm
-		tk := itemsToolkit(t, shares)
-		for _, in := range calls {
-			out, text := manageItem(callerCtx(), t, tk, in)
-			assert.Nil(t, out, "%q %s", perm, in.Action)
-			if perm == "" {
-				assert.Contains(t, text, "not found", in.Action)
-				continue
-			}
-			assert.Contains(t, text, "only the owner", in.Action)
-		}
-		require.Len(t, shares.shares, 1)
-		assert.False(t, shares.shares[0].Revoked)
-	}
-	tk := itemsToolkit(t, &recordingShareStore{})
-	_, missing := manageItem(callerCtx(), t, tk, manageAssetInput{Action: actionListShares, CollectionID: "nope"})
-	_, hidden := manageItem(callerCtx(), t, tk, manageAssetInput{Action: actionListShares, CollectionID: sharedCollectionID})
-	assert.Equal(t, missing, hidden, "one that is not there and one they cannot open read alike")
-	_, text := manageItem(context.Background(), t, tk, manageAssetInput{Action: actionListShares, CollectionID: sharedCollectionID})
-	assert.Contains(t, text, shareIdentityRequired)
-}
-
 // One person comes off several assets in one call: what they held ends, an
 // asset the caller may not manage is skipped with why, and links stay.
 func TestRevokeFromSeveralAssets(t *testing.T) {
@@ -222,31 +122,50 @@ func TestRevokeFromPersona(t *testing.T) {
 	assert.Contains(t, text, "not shared with finance directly")
 }
 
+// A collection's share is ended by its id, by the collection's owner alone.
+func TestRevokeACollectionsShareByID(t *testing.T) {
+	for who, ctx := range map[string]context.Context{"owner": ownerCallerCtx(), "editor": callerCtx()} {
+		shares := &recordingShareStore{shares: []portal.Share{{ID: "lee", CollectionID: sharedCollectionID, SharedWithEmail: lee}, {ID: "link", CollectionID: sharedCollectionID}}}
+		shares.collPerm = portal.PermissionEditor
+		tk := itemsToolkit(t, shares)
+		out, text := manageItem(ctx, t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: "lee"})
+		if who == "editor" {
+			assert.Nil(t, out)
+			assert.Contains(t, text, "only the owner")
+			assert.False(t, shares.shares[0].Revoked)
+			continue
+		}
+		require.NotNil(t, out, text)
+		assert.Equal(t, sharedCollectionID, out["collection_id"])
+		assert.True(t, shares.shares[0].Revoked)
+		out, text = manageItem(ctx, t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: "link"})
+		require.NotNil(t, out, text)
+		assert.Equal(t, "Revoked the link. It no longer opens the collection.", out[fieldMessage])
+	}
+	shares := &recordingShareStore{shares: []portal.Share{{ID: "lee", CollectionID: sharedCollectionID, SharedWithEmail: lee}}}
+	_, text := manageItem(callerCtx(), t, itemsToolkit(t, shares), manageAssetInput{Action: actionRevokeShare, ShareID: "lee"})
+	assert.Contains(t, text, "not found", "one they cannot open reads as one that is not there")
+}
+
 // A call that does not say one thing about one kind of item is refused and
 // changes nothing: an unknown or shared name above all.
 func TestSharingRefusals(t *testing.T) {
-	many := make([]string, maxRecipients+1)
 	ids := make([]string, assetbulk.MaxAssets+1)
 	for i := range ids {
 		ids[i] = strings.Repeat("x", i+1)
 	}
 	for want, in := range map[string]manageAssetInput{
-		"more than one person matches":         {Action: actionRevokeShare, AssetID: "a1", Recipient: "John"},
-		"nobody in the directory matches":      {Action: actionRevokeShare, AssetID: "a1", Recipient: "Nobody Here"},
-		errAssetAndCollection:                  {Action: actionShare, AssetID: "a1", CollectionID: sharedCollectionID, Recipient: lee},
-		"one of asset_id, asset_ids or":        {Action: actionRevokeShare, AssetID: "a1", CollectionID: sharedCollectionID, Recipient: lee},
-		"say whose access ends on what":        {Action: actionRevokeShare, Recipient: lee},
-		errPersonaAndRecipient:                 {Action: actionRevokeShare, AssetID: "a1", Recipient: lee, Persona: "finance"},
-		"share_id is required":                 {Action: actionRevokeShare, AssetID: "a1"},
-		"recipients is for share":              {Action: actionRevokeShare, AssetID: "a1", Recipients: []string{lee}},
-		"not both":                             {Action: actionRevokeShare, ShareID: "s1", Recipient: lee},
-		"at most 500 assets":                   {Action: actionRevokeShare, AssetIDs: ids, Recipient: lee},
-		"recipients is empty":                  {Action: actionShare, AssetID: "a1", Recipients: []string{}},
-		"not more than one of them":            {Action: actionShare, AssetID: "a1", Recipients: []string{sam}, Recipient: lee},
-		"at most 50 recipients":                {Action: actionShare, AssetID: "a1", Recipients: many},
-		"at most 500 shares":                   {Action: actionShare, AssetIDs: ids[:499], Recipients: []string{lee, sam}},
-		"shared with nobody":                   {Action: actionShare, AssetID: "a1", Recipients: []string{"John"}},
-		"or one collection with collection_id": {Action: actionShare, AssetIDs: []string{"a1"}, CollectionID: sharedCollectionID, Recipient: sam},
+		`share no longer takes \"collection_id\"`:        {Action: actionShare, CollectionID: sharedCollectionID, Recipient: lee},
+		`list_shares no longer takes \"collection_id\"`:  {Action: actionListShares, CollectionID: sharedCollectionID},
+		`revoke_share no longer takes \"collection_id\"`: {Action: actionRevokeShare, AssetID: "a1", CollectionID: sharedCollectionID, Recipient: lee},
+		"one of asset_id or asset_ids":                   {Action: actionRevokeShare, AssetID: "a1", AssetIDs: []string{"a2"}, Recipient: lee},
+		"more than one person matches":                   {Action: actionRevokeShare, AssetID: "a1", Recipient: "John"},
+		"nobody in the directory matches":                {Action: actionRevokeShare, AssetID: "a1", Recipient: "Nobody Here"},
+		"say whose access ends on what":                  {Action: actionRevokeShare, Recipient: lee},
+		errPersonaAndRecipient:                           {Action: actionRevokeShare, AssetID: "a1", Recipient: lee, Persona: "finance"},
+		"share_id is required":                           {Action: actionRevokeShare, AssetID: "a1"},
+		"not both":                                       {Action: actionRevokeShare, ShareID: "s1", Recipient: lee},
+		"at most 500 assets":                             {Action: actionRevokeShare, AssetIDs: ids, Recipient: lee},
 	} {
 		shares := &recordingShareStore{shares: []portal.Share{{ID: "s1", AssetID: "a1", SharedWithEmail: "john.smith@example.com"}}}
 		out, text := manageItem(ownerCallerCtx(), t, itemsToolkit(t, shares), in)
@@ -255,25 +174,6 @@ func TestSharingRefusals(t *testing.T) {
 		require.Len(t, shares.shares, 1, want)
 		assert.False(t, shares.shares[0].Revoked, want)
 	}
-}
-
-// Several assets with several people: an asset is applied when everyone got
-// it, and one that did not says whom and why.
-func TestBulkShareWithSeveral(t *testing.T) {
-	shares := &recordingShareStore{}
-	tk := itemsToolkit(t, shares)
-	res := decodeBulk(t, callManage(ownerCallerCtx(), t, tk, manageAssetInput{Action: actionShare, AssetIDs: []string{"a1", "a2"}, Recipients: []string{lee, sam}}))
-	assert.Equal(t, []string{"a1", "a2"}, res.Applied)
-	require.Len(t, shares.shares, 4)
-
-	res = decodeBulk(t, callManage(ownerCallerCtx(), t, tk, manageAssetInput{Action: actionShare, AssetIDs: []string{"a3", "hidden"}, Recipients: []string{lee, "John"}}))
-	assert.Empty(t, res.Applied)
-	require.Len(t, res.Skipped, 2)
-	assert.Contains(t, res.Skipped[0].Reason, `shared with 1 of 2 people; not with "John": more than one person matches`)
-	assert.Equal(t, assetbulk.ReasonHidden, res.Skipped[1].Reason)
-	require.Len(t, shares.shares, 5)
-	assert.Contains(t, tk.shareOneWithEach(ownerCallerCtx(), manageAssetInput{Action: actionShare, AssetID: "gone", Recipients: []string{lee}}), "asset not found",
-		"an asset deleted between the check and the share")
 }
 
 // A store that fails part way says how far it got.
@@ -297,14 +197,6 @@ func TestRevokeStopped(t *testing.T) {
 // What a share or a revoke over several items says counts what happened, and
 // says nothing of what did not.
 func TestSeveralItemsMessages(t *testing.T) {
-	skipped := []skippedRecipient{{Recipient: "Ada", Reason: "no match"}}
-	assert.Empty(t, shareManyOutput{Shared: make([]shareOutput, 2)}.reason())
-	all := itemsToolkit(t, &recordingShareStore{}).shareWithEach(ownerCallerCtx(), sharedItem{collectionID: sharedCollectionID},
-		manageAssetInput{Action: actionShare, Recipients: []string{sam}})
-	assert.Equal(t, "Shared the collection with 1 of 1 people.", all.Message)
-	assert.Equal(t, `not with "Ada": no match`, shareManyOutput{Skipped: skipped}.reason())
-	assert.Equal(t, `shared with 1 of 2 people; not with "Ada": no match`, shareManyOutput{Shared: make([]shareOutput, 1), Skipped: skipped}.reason())
-
 	ended := revokedItem{StillOpens: []string{}}
 	assert.Equal(t, "Revoked the shares with a@example.com on 1 of 1 assets.",
 		revokedFromMessage(revokeOutput{RevokedFrom: "a@example.com", Applied: []revokedItem{ended}}, 1))

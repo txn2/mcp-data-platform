@@ -17,6 +17,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
 )
 
+// scriptTileType is what a script's flow diagram is captured and served as.
+const scriptTileType = "image/png"
+
 // FlowTileType is the content type a script's flow graph reaches the tile page
 // as (#1909). It is no file's type: the page's Tile draws it with the same
 // layout and card drawing the Flow tab uses, fit to the tile. It deliberately
@@ -265,7 +268,7 @@ func (w *Worker) drawSite(ctx context.Context, s sitetile.Work) error {
 	key := sitetile.Key(w.deps.CollectionPrefix, s.SiteID, s.Environment, s.Release)
 	sctx, cancel := context.WithTimeout(ctx, storageTimeout)
 	defer cancel()
-	if err := w.deps.AssetBlobs.PutObject(sctx, w.deps.CollectionBucket, key, png, tileContentType); err != nil {
+	if err := w.deps.AssetBlobs.PutObject(sctx, w.deps.CollectionBucket, key, png, scriptTileType); err != nil {
 		slog.ErrorContext(ctx, "thumbnails: storing a site tile failed", logKeySite, logsan.SanitizeForLog(s.SiteID), logKeyError, logsan.SanitizeForLog(err.Error()))
 		return nil
 	}

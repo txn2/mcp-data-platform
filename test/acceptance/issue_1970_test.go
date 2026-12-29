@@ -149,7 +149,7 @@ func TestIssue1970_ALibraryIsGivenATile(t *testing.T) {
 	id := fmt.Sprint(issue1941CreateLibrary(t, c, lib, issue1970Library)["id"])
 
 	light := awaitTile1909(t, c, id, "")
-	if len(light) < 8 || light[1:4] != "PNG" {
+	if len(light) < 8 || !isPicture([]byte(light)) {
 		t.Fatalf("the tile is not a PNG: %q", light[:min(len(light), 8)])
 	}
 	if status, dark := tile1909(c, id, "dark"); status != http.StatusOK || dark == light {

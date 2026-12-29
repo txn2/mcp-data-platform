@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/pkg/contenttype"
+
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
@@ -23,8 +25,7 @@ const (
 	variantQueryKey     = "variant"
 	// thumbnailContentType is what the tile writer stores and the only thing
 	// this route serves, whatever the target's own type is.
-	thumbnailContentType = "image/png"
-	msgNoThumbnail       = "no thumbnail has been drawn for the referenced file"
+	msgNoThumbnail = "no thumbnail has been drawn for the referenced file"
 )
 
 // wantsThumbnail reports whether this request asks for the reference's tile.
@@ -134,7 +135,7 @@ func tile(
 	}
 	return blobserve.Options{
 		Name:        "thumbnail.png",
-		ContentType: thumbnailContentType,
+		ContentType: contenttype.OfTile(body),
 		ModTime:     t.modTime,
 		Data:        body,
 	}, true

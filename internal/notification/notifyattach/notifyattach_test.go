@@ -1,8 +1,14 @@
 package notifyattach
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/png"
+	"io"
 	"testing"
 	"time"
 
@@ -10,6 +16,15 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
+
+// picture is a small image as encode writes it.
+func picture(encode func(io.Writer, image.Image) error) []byte {
+	var b bytes.Buffer
+	if err := encode(&b, image.NewPaletted(image.Rect(0, 0, 4, 3), color.Palette{color.White, color.Black})); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
 
 type assetsFake map[string]*portaldomain.Asset
 
@@ -56,7 +71,7 @@ func fixture() (l *Loader, assetObjs, resObjs *objectsFake) {
 	assetObjs = &objectsFake{objects: map[string][]byte{
 		"portal/assets/a1/v3/report.md":   []byte("current"),
 		"portal/assets/a1/v2/report.md":   []byte("pinned"),
-		"portal/assets/a1/.thumbnail.png": []byte("tile"),
+		"portal/assets/a1/.thumbnail.png": picture(png.Encode),
 	}}
 	resObjs = &objectsFake{objects: map[string][]byte{"resources/resources/r1/raw.csv": []byte("a,b\n1,2\n")}}
 	deleted := time.Now()
@@ -99,8 +114,24 @@ func TestLoad_AnAssetAtItsCurrentVersion(t *testing.T) {
 func TestLoad_APreviewIsTheLightTile(t *testing.T) {
 	l, _, _ := fixture()
 	f, err := l.Load(context.Background(), notification.Attachment{AssetID: "a1", Preview: true, Name: "Report.png"})
-	if err != nil || string(f.Data) != "tile" || f.ContentType != "image/png" {
+	if err != nil || !bytes.HasPrefix(f.Data, []byte("\x89PNG")) || f.ContentType != "image/png" {
 		t.Fatalf("Load = %+v, %v; want the tile as a png", f, err)
+	}
+}
+
+// A tile stored as another format is attached as a PNG, which every mail
+// program shows (#3672), and one that is no image is not attached.
+func TestLoad_APreviewIsAttachedAsAPNG(t *testing.T) {
+	l, objs, _ := fixture()
+	const tile = "portal/assets/a1/.thumbnail.png"
+	objs.objects[tile] = picture(func(w io.Writer, m image.Image) error { return gif.Encode(w, m, nil) })
+	f, err := l.Load(context.Background(), notification.Attachment{AssetID: "a1", Preview: true, Name: "Report.png"})
+	if err != nil || !bytes.HasPrefix(f.Data, []byte("\x89PNG")) || f.ContentType != "image/png" {
+		t.Fatalf("Load = %+v, %v; want a png", f, err)
+	}
+	objs.objects[tile] = []byte("<html>")
+	if _, err := l.Load(context.Background(), notification.Attachment{AssetID: "a1", Preview: true}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("Load = %v; want ErrUnavailable", err)
 	}
 }
 

@@ -28,9 +28,9 @@ func (f *oneFile) DataHandlers(context.Context, string) ([]scriptevents.DataHand
 	return f.held, nil
 }
 
-func (f *oneFile) AddDataHandler(_ context.Context, h *scriptevents.DataHandler, _ string) (scriptevents.DataHandler, bool, error) {
+func (f *oneFile) AddDataHandler(_ context.Context, h *scriptevents.DataHandler, _ string, enabled *bool) (scriptevents.DataHandler, bool, error) {
 	got := *h
-	got.ID, got.File, got.Enabled = "de_1", "locations.csv", true
+	got.ID, got.File, got.Enabled = "de_1", "locations.csv", enabled == nil || *enabled
 	f.held = append(f.held, got)
 	return got, true, nil
 }

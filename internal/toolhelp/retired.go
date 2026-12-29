@@ -1,6 +1,10 @@
 package toolhelp
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/txn2/mcp-data-platform/internal/retiredcall"
+)
 
 // retired holds the parameters a tool no longer takes, keyed by tool and
 // parameter, each with the sentence that says what replaced it (#2891). A
@@ -21,6 +25,9 @@ func RetireParameter(tool, param, instead string) {
 
 // retiredInstead is what replaced tool's param, "" when it was never retired.
 func retiredInstead(tool, param string) string {
+	if instead := retiredcall.Parameter(tool, param); instead != "" {
+		return instead
+	}
 	v, ok := retired.Load(retiredKey(tool, param))
 	if !ok {
 		return ""

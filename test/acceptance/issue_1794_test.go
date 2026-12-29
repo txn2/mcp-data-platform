@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/png"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/rasterfit"
 )
 
 // Issue #1794: a PDF gets a thumbnail.
@@ -174,7 +175,7 @@ func tile1794(t *testing.T, c *client, path string) image.Image {
 	if status != http.StatusOK {
 		t.Fatalf("GET %s: status %d: %s", path, status, data)
 	}
-	img, err := png.Decode(bytes.NewReader(data))
+	img, err := rasterfit.Decode(data)
 	if err != nil {
 		t.Fatalf("the stored tile at %s is not a PNG: %v", path, err)
 	}
@@ -355,7 +356,7 @@ func TestIssue1794_AReferencedPDFShowsItsTile(t *testing.T) {
 	if tileStatus != http.StatusOK {
 		t.Fatalf("the reference's tile answered %d: %s", tileStatus, data)
 	}
-	img, err := png.Decode(bytes.NewReader(data))
+	img, err := rasterfit.Decode(data)
 	if err != nil {
 		t.Fatalf("the reference's tile is not a PNG: %v", err)
 	}

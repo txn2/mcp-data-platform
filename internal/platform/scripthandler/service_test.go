@@ -523,13 +523,13 @@ func TestWebhookHandlers(t *testing.T) {
 		assert.Len(t, w.webhooks.byID, 2)
 	})
 
-	t.Run("adding a source the script holds turns its handler on", func(t *testing.T) {
+	t.Run("adding a source the script holds answers its handler as it is", func(t *testing.T) {
 		id := idOf(t, contact)
 		again, err := set(jane, "form-contact", "")
 		require.NoError(t, err)
 		assert.Equal(t, id, again["handler"])
-		assert.Equal(t, true, again["enabled"])
-		assert.Equal(t, "daily already runs for source form-contact; the handler is on.", again["message"])
+		assert.Equal(t, false, again["enabled"])
+		assert.Equal(t, "daily already runs for source form-contact; the handler is off.", again["message"])
 		assert.Len(t, w.webhooks.byID, 2)
 	})
 

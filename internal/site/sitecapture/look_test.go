@@ -53,7 +53,7 @@ func TestLook_Check(t *testing.T) {
 		want string
 	}{
 		{Look{}, ""},
-		{Look{ColorScheme: SchemeDark, ClipSelector: ".hero", OutputWidth: 400, Format: FormatWebP, Quality: 70, Steps: []Step{click("#a")}}, ""},
+		{Look{ClipSelector: ".hero", OutputWidth: 400, Format: FormatWebP, Quality: 70, Steps: []Step{click("#a")}, ColorScheme: SchemeDark}, ""},
 		{Look{Clip: &headless.Rect{Width: 10, Height: 10}, Format: FormatJPEG}, ""},
 		{Look{ColorScheme: "sepia"}, "color_scheme is light or dark"},
 		{Look{ClipSelector: ".a", Clip: &headless.Rect{Width: 1, Height: 1}}, "not both"},
@@ -87,10 +87,7 @@ func TestLook_Check(t *testing.T) {
 func TestLook_Apply(t *testing.T) {
 	p := headless.Page{Steps: []headless.Step{{Action: "stale"}}}
 	clip := &headless.Rect{Width: 5, Height: 6}
-	Look{
-		ColorScheme: SchemeDark, Clip: clip, OutputWidth: 100, Format: FormatJPEG, Quality: 9,
-		Steps: []Step{{headless.Step{Action: headless.StepClick, Selector: "#a"}}},
-	}.Apply(&p)
+	Look{Clip: clip, OutputWidth: 100, Format: FormatJPEG, Quality: 9, Steps: []Step{{headless.Step{Action: headless.StepClick, Selector: "#a"}}}, ColorScheme: SchemeDark}.Apply(&p)
 	assert.True(t, p.Dark)
 	assert.Same(t, clip, p.Clip)
 	assert.Equal(t, []any{100, FormatJPEG, 9}, []any{p.OutputWidth, p.Format, p.Quality})
@@ -107,22 +104,48 @@ func TestExtension(t *testing.T) {
 	assert.Empty(t, Extension("text/html"))
 }
 
-func TestLookSchema_NamesEveryArgument(t *testing.T) {
+func TestOptionsSchema_NamesEveryArgument(t *testing.T) {
 	props := map[string]any{}
-	LookSchema(props, "capture: ")
-	for _, k := range []string{"color_scheme", "clip_selector", "clip", "output_width", "format", "quality", "steps"} {
+	OptionsSchema(props, "capture: ")
+	for _, k := range []string{"size", "clip_selector", "clip", "output_width", "format", "quality", "loaded", "accessibility", "steps"} {
 		require.Contains(t, props, k)
 		desc, _ := props[k].(map[string]any)["description"].(string)
 		assert.True(t, strings.HasPrefix(desc, "capture: "), k)
 	}
+	assert.Len(t, props, 9)
+}
+
+// A size is a named screen or a width and height within the limits, and a
+// refusal says them (#3693).
+func TestScreen_ASizeInPixels(t *testing.T) {
+	for size, want := range map[string]tilepage.View{
+		"1100x800": {Width: 1100, Height: 800}, "320x480": {Width: 320, Height: 480, Phone: true}, "2560x2000": {Width: 2560, Height: 2000},
+		"820x700": {Width: 820, Height: 700, Phone: true}, "821x700": {Width: 821, Height: 700},
+	} {
+		v, name, ok := Screen(size)
+		require.True(t, ok, size)
+		assert.Equal(t, want, v, size)
+		assert.Equal(t, size, name)
+		assert.Regexp(t, SizePattern, size)
+	}
+	for _, size := range []string{"319x800", "2561x800", "1100x479", "1100x2001", "1100", "1100x", "x800", "0390x800", "1100X800", "1100x800x2", "-400x800", " 1100x800", "99999x800"} {
+		_, _, err := ScreenOf(size, 0, 0)
+		require.Error(t, err, size)
+		assert.Contains(t, err.Error(), "320 to 2560 wide and 480 to 2000 tall", size)
+	}
+	views, err := screensOf(Request{Sizes: []string{SizePhone, "1100x800", "1100x800"}})
+	require.NoError(t, err)
+	require.Len(t, views, 2, "a size named twice is drawn once")
+	assert.Equal(t, []string{SizePhone, "1100x800"}, []string{views[0].size, views[1].size})
+	_, err = screensOf(Request{Sizes: []string{SizePhone, "1100x100"}})
+	assert.ErrorContains(t, err, "480 to 2000 tall")
+	_, err = screensOf(Request{Sizes: []string{"400x800", "500x800", "600x800", "700x800"}})
+	assert.ErrorContains(t, err, "at most 3 sizes; this call lists 4")
 }
 
 func TestCapture_DrawsThePageAsItsLookAsks(t *testing.T) {
 	f, s := newFakes()
-	look := Look{
-		ColorScheme: SchemeDark, ClipSelector: ".hero", Format: FormatWebP, OutputWidth: 400,
-		Steps: []Step{{headless.Step{Action: headless.StepFill, Selector: "#q", Value: "orders"}}},
-	}
+	look := Look{ClipSelector: ".hero", Format: FormatWebP, OutputWidth: 400, Steps: []Step{{headless.Step{Action: headless.StepFill, Selector: "#q", Value: "orders"}}}, ColorScheme: SchemeDark}
 	_, err := s.Capture(as("x"), pat, Request{Site: "news", Look: look})
 	require.NoError(t, err)
 	require.Len(t, f.drawn, 1)
@@ -131,12 +154,12 @@ func TestCapture_DrawsThePageAsItsLookAsks(t *testing.T) {
 	assert.Equal(t, FormatWebP, f.drawn[0].Format)
 	assert.Equal(t, []headless.Step{{Action: headless.StepFill, Selector: "#q", Value: "orders"}}, f.drawn[0].Steps)
 
-	_, err = s.Capture(as("x"), pat, Request{Site: "news", Look: Look{Format: "gif"}})
+	_, err = s.Capture(as("x"), pat, Request{Site: "news", Look: Look{Options: Options{Format: "gif"}}})
 	assert.Contains(t, refusal(t, err), "format is png")
 	assert.Len(t, f.drawn, 1, "a look that cannot be drawn is refused before the renderer")
 
 	f.err["shot"] = &headless.PageError{Msg: `clip_selector ".hero" matches no element on the page`}
-	_, err = s.Capture(as("x"), pat, Request{Site: "news", Look: Look{ClipSelector: ".hero"}})
+	_, err = s.Capture(as("x"), pat, Request{Site: "news", Look: Look{Options: Options{ClipSelector: ".hero"}}})
 	assert.Equal(t, `clip_selector ".hero" matches no element on the page`, refusal(t, err))
 }
 
@@ -174,27 +197,10 @@ func TestLook_Screen(t *testing.T) {
 
 func TestLook_ApplyReports(t *testing.T) {
 	var p headless.Page
-	Look{KeepScroll: true, Loaded: true, Accessibility: true}.Apply(&p)
+	Look{Loaded: true, Accessibility: true, KeepScroll: true}.Apply(&p)
 	assert.True(t, p.KeepScroll && p.ListLoaded && p.Accessibility)
 	Look{}.Apply(&p)
 	assert.False(t, p.KeepScroll || p.ListLoaded || p.Accessibility)
-}
-
-func TestLookSchema_NamesTheScreenAndReports(t *testing.T) {
-	props := map[string]any{}
-	LookSchema(props, "capture: ")
-	for _, k := range []string{"width", "height", "keep_scroll", "loaded", "accessibility"} {
-		require.Contains(t, props, k)
-	}
-	// The bounds are the handler's to refuse, naming both, so the schema
-	// says them without enforcing them (#3075).
-	for name, bounds := range map[string]string{"width": "320 to 2560", "height": "480 to 2000"} {
-		p, ok := props[name].(map[string]any)
-		require.True(t, ok, name)
-		assert.NotContains(t, p, "minimum", name)
-		assert.NotContains(t, p, "maximum", name)
-		assert.Contains(t, p[keyDescription], bounds, name)
-	}
 }
 
 func TestScreenOf(t *testing.T) {
@@ -237,7 +243,7 @@ func TestCapture_DrawsAtAWidthAndReportsWhatItFound(t *testing.T) {
 		Loaded:        &headless.Loaded{Files: []headless.LoadedFile{{URL: "/", Status: 200}}, Total: 1, Images: []headless.ChosenImage{}},
 		Accessibility: &headless.Accessibility{Problems: []headless.Problem{{Rule: "image-alt", Impact: "serious"}}, Total: 1, ByImpact: map[string]int{"serious": 1}},
 	}
-	got, err := s.Capture(as("x"), pat, Request{Site: "news", Look: Look{Width: 1100, KeepScroll: true, Loaded: true, Accessibility: true}})
+	got, err := s.Capture(as("x"), pat, Request{Site: "news", Look: Look{Options: Options{Loaded: true, Accessibility: true}, Width: 1100, KeepScroll: true}})
 	require.NoError(t, err)
 	require.Len(t, f.views, 1)
 	assert.Equal(t, []int{1100, 800}, []int{f.views[0].Width, f.views[0].Height})
@@ -250,7 +256,7 @@ func TestCapture_DrawsAtAWidthAndReportsWhatItFound(t *testing.T) {
 	assert.Contains(t, got.Notes, "Accessibility: 1 problem.")
 	assert.Empty(t, got.Pictures, "one picture is the answer itself")
 
-	got, err = s.Capture(as("x"), pat, Request{Site: "news", Sizes: []string{SizePhone, SizeDesktop}, Look: Look{Accessibility: true}})
+	got, err = s.Capture(as("x"), pat, Request{Site: "news", Sizes: []string{SizePhone, SizeDesktop}, Look: Look{Options: Options{Accessibility: true}}})
 	require.NoError(t, err)
 	require.Len(t, got.Pictures, 2)
 	for _, p := range got.Pictures {

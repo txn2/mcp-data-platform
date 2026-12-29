@@ -11,7 +11,7 @@ import (
 
 // Acceptance for #3082: nothing a person or an agent reads about a site calls
 // dev its "working copy". The manage_site description, as a real client lists
-// it, tells an agent to edit dev in place with manage_asset and not to
+// it, tells an agent to edit dev in place with manage_site and not to
 // download a site unless the person asks, sends it to the launch checklist
 // before a public domain (#3085), and stays within 10 KiB; the refusals of a
 // domain on dev and of dev taken offline, the note on dev's old name and the
@@ -46,7 +46,7 @@ func TestIssue3082_TheDescriptionSaysToEditDevInPlace(t *testing.T) {
 	d := tool.Description
 	for _, want := range []string{
 		"To change a site, edit dev in place; do not resend it, and do not download it unless the person asks",
-		"manage_asset reads and edits dev's files in place with mcp:site:<site>/dev/<path>",
+		"read and edit the files of an environment (dev when left out) that path names",
 		"Before asking a person to promote to a public domain, go through mcp:knowledge_page:platform-site-launch-checklist",
 		"lands in dev, where changes are made",
 	} {

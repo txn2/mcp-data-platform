@@ -3,23 +3,25 @@
 package acceptance
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 )
 
-// Acceptance for #3187: manage_asset shares, lists and ends the shares of a
-// collection as it does an asset's, shares with several people in one call, and
-// ends a person's or a persona's access by naming them. Sharing a collection
-// again with the same person changes the share they hold, from the tool and from
-// the portal's Share dialog.
+// Acceptance for #3187 as #3693 left it: a collection is shared in the portal's
+// Share dialog, where sharing again with the same person changes the share they
+// hold and only its owner shares it; manage_asset ends a person's access to
+// several assets by naming them, ends a collection's share by its id, and opens
+// a collection for those who open its page.
 //
-// Wire forms: manage_asset share, list_shares and revoke_share take
-// collection_id, asset_id, recipient, persona, permission and share_id as JSON
-// strings, and recipients and asset_ids as JSON arrays of strings, recipients
-// also as an empty array and an array holding an empty string; POST
-// /api/v1/portal/collections/{id}/shares takes shared_with_email and permission
-// as strings.
+// Wire forms: POST /api/v1/portal/collections/{id}/shares takes
+// shared_with_email, shared_with_persona and permission as strings; GET of it
+// answers an array, and DELETE /api/v1/portal/shares/{id} takes no body.
+// manage_asset revoke_share takes share_id and recipient as strings and
+// asset_ids as a JSON array of strings, get_collection takes collection_id as a
+// string, as literal tools/call params.
 
 // shared3187 is a collection of the owner's holding the assets named, and its
 // name, which no other run uses.
@@ -33,10 +35,14 @@ func shared3187(t *testing.T, owner *client, label string, assets ...string) (id
 	return collection1832(t, owner, name, []any{map[string]any{"title": "All", "items": items}}), name
 }
 
-// share3187 is manage_asset share on a collection.
-func (c *client) share3187(collection string, args map[string]any) map[string]any {
+// share3187 is the portal's Share dialog on a collection.
+func (c *client) share3187(collection string, body map[string]any) map[string]any {
 	c.t.Helper()
-	return c.call("manage_asset", with3187("share", map[string]any{"collection_id": collection}, args))
+	status, out := c.rest(http.MethodPost, "/api/v1/portal/collections/"+collection+"/shares", jsonBody(c.t, body))
+	if !succeeded(status) {
+		c.t.Fatalf("sharing with %v in the portal: %d %v", body, status, out)
+	}
+	return out
 }
 
 // with3187 is an action's arguments, the last of two that name one winning.
@@ -65,13 +71,18 @@ func rows3187(t *testing.T, out map[string]any, key string) []map[string]any {
 	return rows
 }
 
-// held3187 is the live shares of a collection with one person, as list_shares
-// answers them.
+// held3187 is the live shares of a collection with one person, as the Share
+// dialog lists them.
 func held3187(t *testing.T, owner *client, collection, email string) []map[string]any {
 	t.Helper()
+	status, _, raw := issue1983Get(t, "/api/v1/portal/collections/"+collection+"/shares", owner.apiKey)
+	var all []map[string]any
+	if err := json.Unmarshal(raw, &all); err != nil || status != http.StatusOK {
+		t.Fatalf("listing the collection's shares: %d %v %s", status, err, raw)
+	}
 	held := []map[string]any{}
-	for _, s := range rows3187(t, owner.call("manage_asset", with3187("list_shares", map[string]any{"collection_id": collection})), "shares") {
-		if s["shared_with"] == email {
+	for _, s := range all {
+		if s["shared_with_email"] == email && s["revoked"] != true {
 			held = append(held, s)
 		}
 	}
@@ -86,9 +97,9 @@ func opens3187(c *client, kind, id string) bool {
 }
 
 // Criterion 1: an owner who is no administrator shares a collection with two
-// people as viewers in one call. Both open it and the assets in it, each is told
-// once, and list_shares shows both.
-func TestIssue3187_OneCallSharesACollectionWithTwoPeople(t *testing.T) {
+// people as viewers. Both open it and the assets in it, each is told once, and
+// the dialog lists both.
+func TestIssue3187_ACollectionIsSharedWithTwoPeople(t *testing.T) {
 	admin := connect(t)
 	owner := newKeyed2907(t, admin, newPersona2290(t, admin, "3187", nil), "3187").c // its own notice allowance
 	peer, viewer := connectAs(t, devPeerAPIKey), connectAs(t, viewerKey2947)
@@ -97,16 +108,13 @@ func TestIssue3187_OneCallSharesACollectionWithTwoPeople(t *testing.T) {
 	if opens3187(peer, "collections", id) || opens3187(viewer, "assets", asset) {
 		t.Fatal("they open it before anyone shared it")
 	}
-	out := owner.share3187(id, map[string]any{"recipients": []string{devPeerEmailAddr, viewerEmail2947}, "permission": "viewer"})
-	if shared := rows3187(t, out, "shared"); len(shared) != 2 || len(rows3187(t, out, "skipped")) != 0 || out["collection_id"] != id {
-		t.Fatalf("sharing with two people: %v", out)
-	}
 	for email, c := range map[string]*client{devPeerEmailAddr: peer, viewerEmail2947: viewer} {
+		owner.share3187(id, map[string]any{"shared_with_email": email, "permission": "viewer"})
 		if !opens3187(c, "collections", id) || !opens3187(c, "assets", asset) {
 			t.Errorf("%s cannot open the collection or the asset in it", email)
 		}
 		if held := held3187(t, owner, id, email); len(held) != 1 || held[0]["permission"] != "viewer" {
-			t.Errorf("list_shares shows %s as %v", email, held)
+			t.Errorf("the dialog lists %s as %v", email, held)
 		}
 		issue1904Await(t, "the notice to "+email, func() bool { return len(issue2876History(t, email, name)) > 0 })
 		if told := issue2876History(t, email, name); len(told) != 1 {
@@ -116,35 +124,14 @@ func TestIssue3187_OneCallSharesACollectionWithTwoPeople(t *testing.T) {
 }
 
 // Criterion 2: sharing again with one of them as an editor leaves one share, an
-// editor's, from the tool and from the portal's Share dialog.
+// editor's.
 func TestIssue3187_SharingACollectionAgainChangesTheShare(t *testing.T) {
 	owner, peer := connectAs(t, devOwnerAPIKey), connectAs(t, devPeerAPIKey)
 	id, _ := shared3187(t, owner, "again")
-	dialog := func(permission string) map[string]any {
-		t.Helper()
-		status, out := owner.rest(http.MethodPost, "/api/v1/portal/collections/"+id+"/shares",
-			jsonBody(t, map[string]any{"shared_with_email": devPeerEmailAddr, "permission": permission}))
-		if !succeeded(status) {
-			t.Fatalf("the portal's share as %s: %d %v", permission, status, out)
-		}
-		return out
-	}
-	tool := func(permission string) map[string]any {
-		t.Helper()
-		return owner.share3187(id, map[string]any{"recipient": devPeerEmailAddr, "permission": permission})
-	}
-	for i, step := range []struct {
-		share               func(string) map[string]any
-		permission, outcome string
-	}{
-		{tool, "viewer", "created"},
-		{tool, "editor", "changed"},
-		{tool, "editor", "unchanged"},
-		{dialog, "viewer", "changed"},
-		{dialog, "editor", "changed"},
-		{dialog, "editor", "unchanged"},
+	for i, step := range []struct{ permission, outcome string }{
+		{"viewer", "created"}, {"editor", "changed"}, {"editor", "unchanged"}, {"viewer", "changed"},
 	} {
-		if out := step.share(step.permission); out["outcome"] != step.outcome {
+		if out := owner.share3187(id, map[string]any{"shared_with_email": devPeerEmailAddr, "permission": step.permission}); out["outcome"] != step.outcome {
 			t.Errorf("step %d, sharing as %s: %v", i, step.permission, out)
 		}
 		if held := held3187(t, owner, id, devPeerEmailAddr); len(held) != 1 || held[0]["permission"] != step.permission {
@@ -169,7 +156,8 @@ func TestIssue3187_OneCallEndsAPersonsAccessToThreeAssets(t *testing.T) {
 	owner.call("manage_asset", with3187("share", map[string]any{"asset_id": ids[0], "access_mode": "public", "expires_in": "24h"}))
 	// Two of the peer's: one the owner only views, one the owner cannot open.
 	theirs, _ := saveReport(t, peer, "3187t")
-	peer.call("manage_asset", with3187("share", map[string]any{"asset_id": theirs, "recipients": []string{devOwnerEmail, viewerEmail2947}, "permission": "viewer"}))
+	peer.share2947(theirs, devOwnerEmail, "viewer")
+	peer.share2947(theirs, viewerEmail2947, "viewer")
 	hidden, _ := saveReport(t, peer, "3187h")
 	peer.share2947(hidden, viewerEmail2947, "viewer")
 
@@ -205,116 +193,66 @@ func TestIssue3187_OneCallEndsAPersonsAccessToThreeAssets(t *testing.T) {
 }
 
 // Criterion 4: revoking a person whose persona also has a share says they can
-// still open it, and revoking the persona ends that.
+// still open it.
 func TestIssue3187_TheirPersonaStillHasTheCollection(t *testing.T) {
 	owner := connectAs(t, devOwnerAPIKey)
 	browserSignIn(t, baseURL(), emailKCAnalyst, passKCAnalyst) // the directory holds their personas from a sign-in
 	id, _ := shared3187(t, owner, "persona")
-	owner.share3187(id, map[string]any{"recipient": emailKCAnalyst})
-	owner.share3187(id, map[string]any{"persona": personaAnalyst2604})
-
-	out := owner.call("manage_asset", with3187("revoke_share", map[string]any{"collection_id": id, "recipient": emailKCAnalyst}))
-	if want := "They still have access: the " + personaAnalyst2604 + " group has access."; !strings.Contains(asString(out["message"]), want) {
-		t.Errorf("their persona has a share, and the answer does not say so: %v", out)
+	owner.share3187(id, map[string]any{"shared_with_email": emailKCAnalyst})
+	owner.share3187(id, map[string]any{"shared_with_persona": personaAnalyst2604})
+	held := held3187(t, owner, id, emailKCAnalyst)
+	if len(held) != 1 {
+		t.Fatalf("their share: %v", held)
 	}
-	applied := rows3187(t, out, "applied")
-	if len(applied) != 1 || applied[0]["collection_id"] != id || len(rows3187(t, applied[0], "still_opens")) != 1 {
-		t.Errorf("what ended, and what is left: %v", applied)
+	out := owner.call("manage_asset", with3187("revoke_share", map[string]any{"share_id": held[0]["id"]}))
+	if want := "the " + personaAnalyst2604 + " group has access"; out["collection_id"] != id || !strings.Contains(asString(out["message"]), want) {
+		t.Errorf("their persona has a share, and the answer does not say so: %v", out)
 	}
 	if held := held3187(t, owner, id, emailKCAnalyst); len(held) != 0 {
 		t.Errorf("their own share stands: %v", held)
 	}
-	out = owner.call("manage_asset", with3187("revoke_share", map[string]any{"collection_id": id, "persona": personaAnalyst2604}))
-	if out["persona"] != personaAnalyst2604 || len(rows3187(t, owner.call("manage_asset", with3187("list_shares", map[string]any{"collection_id": id})), "shares")) != 0 {
-		t.Errorf("revoking the persona: %v", out)
-	}
 }
 
-// Criterion 5: a name among the recipients that matches nobody, and one that
-// matches two people, are reported, the second with the candidates, and the
-// others are shared with. The same names end nothing.
-func TestIssue3187_AnUnknownNameStopsNobodyElse(t *testing.T) {
-	admin, owner := connect(t), connectAs(t, devOwnerAPIKey)
-	shared := "Quorin" + unique1579()
-	people := []string{strings.ToLower(shared) + ".vale@example.org", strings.ToLower(shared) + ".west@example.org"}
-	for i, last := range []string{"Vale", "West"} {
-		if status, out := admin.rest(http.MethodPost, "/api/v1/admin/people", jsonBody(t, map[string]any{
-			"email": people[i], "first_name": shared, "last_name": last,
-		})); !succeeded(status) {
-			t.Fatalf("adding %s to the directory: %d %v", people[i], status, out)
-		}
-		t.Cleanup(func() { _, _ = devDB(t).Exec(`DELETE FROM users WHERE email = $1`, people[i]) })
-	}
-	id, _ := shared3187(t, owner, "names")
-	nobody := "Zzyxwold " + shared + "x"
-	out := owner.share3187(id, map[string]any{"recipients": []string{nobody, devPeerEmailAddr, shared, shared + " West", ""}})
-	ok, skipped := rows3187(t, out, "shared"), rows3187(t, out, "skipped")
-	if len(ok) != 2 || len(skipped) != 3 {
-		t.Fatalf("sharing with five names: %v", out)
-	}
-	if len(held3187(t, owner, id, devPeerEmailAddr)) != 1 || len(held3187(t, owner, id, people[1])) != 1 || len(held3187(t, owner, id, people[0])) != 0 {
-		t.Errorf("who was shared with: %v", ok)
-	}
-	if skipped[0]["recipient"] != nobody || !strings.Contains(asString(skipped[0]["reason"]), "nobody in the directory matches") {
-		t.Errorf("a name nobody has: %v", skipped[0])
-	}
-	for _, email := range people {
-		if !strings.Contains(asString(skipped[1]["reason"]), email) {
-			t.Errorf("a name two people have does not list %s: %v", email, skipped[1])
-		}
-	}
-	for _, name := range []string{nobody, shared} {
-		refused2539(t, owner, "manage_asset", with3187("revoke_share", map[string]any{"collection_id": id, "recipient": name}))
-	}
-	if len(held3187(t, owner, id, people[1])) != 1 {
-		t.Error("a name that matches two people ended a share")
-	}
-	// An empty list is no link to everyone signed in.
-	refused2539(t, owner, "manage_asset", with3187("share", map[string]any{"collection_id": id, "recipients": []string{}}))
-	if n := len(rows3187(t, owner.call("manage_asset", with3187("list_shares", map[string]any{"collection_id": id})), "shares")); n != 2 {
-		t.Errorf("the collection has %d shares, not the two made", n)
-	}
-}
-
-// Criterion 6: an editor of a collection may not share it in the portal, and is
-// refused here, as is a viewer. To somebody with no share of it, it reads as one
-// that does not exist.
+// Criterion 6: an editor of a collection may not share it, list its shares or
+// end one, in the portal or here. To somebody with no share of it, it reads as
+// one that does not exist.
 func TestIssue3187_AnEditorOfACollectionMayNotShareIt(t *testing.T) {
 	owner, editor, other := connectAs(t, devOwnerAPIKey), connectAs(t, devPeerAPIKey), connectAs(t, devIngestAPIKey)
 	id, name := shared3187(t, owner, "editor")
-	owner.share3187(id, map[string]any{"recipient": devPeerEmailAddr, "permission": "editor"})
-	const third = "marcus.johnson@example.com"
-	if status, _ := editor.rest(http.MethodPost, "/api/v1/portal/collections/"+id+"/shares", jsonBody(t, map[string]any{"shared_with_email": third})); status != http.StatusForbidden {
-		t.Errorf("the portal answered the editor %d", status)
-	}
+	owner.share3187(id, map[string]any{"shared_with_email": devPeerEmailAddr, "permission": "editor"})
 	held := held3187(t, owner, id, devPeerEmailAddr)
 	if len(held) != 1 {
 		t.Fatalf("the editor's share: %v", held)
 	}
-	for what, args := range map[string]map[string]any{
-		"share":         with3187("share", map[string]any{"collection_id": id, "recipient": third}),
-		"link":          with3187("share", map[string]any{"collection_id": id, "access_mode": "authenticated"}),
-		"list":          with3187("list_shares", map[string]any{"collection_id": id}),
-		"revoke":        with3187("revoke_share", map[string]any{"collection_id": id, "recipient": devPeerEmailAddr}),
-		"revoke by id":  with3187("revoke_share", map[string]any{"share_id": held[0]["share_id"]}),
-		"both, as well": with3187("share", map[string]any{"collection_id": id, "asset_id": "a1", "recipient": third}),
+	shares, share := "/api/v1/portal/collections/"+id+"/shares", "/api/v1/portal/shares/"+asString(held[0]["id"])
+	for what, status := range map[string]int{
+		"share": statusOf3187(editor, http.MethodPost, shares, map[string]any{"shared_with_email": "marcus.johnson@example.com"}),
+		"list":  statusOf3187(editor, http.MethodGet, shares, nil),
+		"end":   statusOf3187(editor, http.MethodDelete, share, nil),
 	} {
-		refused2539(t, editor, "manage_asset", args)
-		if text := refused2539(t, other, "manage_asset", args); strings.Contains(text, name) {
-			t.Errorf("%s names a collection they cannot open: %s", what, text)
+		if status != http.StatusForbidden {
+			t.Errorf("the portal answered the editor's %s %d", what, status)
 		}
 	}
-	// Nobody is shared with, and the several-people form refuses each.
-	if res, text, err := editor.callRaw("manage_asset", with3187("share", map[string]any{"collection_id": id, "recipients": []string{third}})); err != nil || !res.IsError {
-		t.Errorf("an editor sharing with several: %v %s", err, text)
+	byID := with3187("revoke_share", map[string]any{"share_id": held[0]["id"]})
+	refused2539(t, editor, "manage_asset", byID)
+	if text := refused2539(t, other, "manage_asset", byID); strings.Contains(text, name) {
+		t.Errorf("a refusal names a collection they cannot open: %s", text)
 	}
-	missing := refused2539(t, other, "manage_asset", with3187("share", map[string]any{"collection_id": "no-such-collection", "recipient": third}))
-	if got := refused2539(t, other, "manage_asset", with3187("share", map[string]any{"collection_id": id, "recipient": third})); got != missing || !strings.Contains(got, "not found or no access") {
-		t.Errorf("a collection they cannot open reads %q, and one that is not there %q", got, missing)
+	if now := held3187(t, owner, id, devPeerEmailAddr); len(now) != 1 {
+		t.Errorf("the editor's share after the refusals: %v", now)
 	}
-	if shares := rows3187(t, owner.call("manage_asset", with3187("list_shares", map[string]any{"collection_id": id})), "shares"); len(shares) != 1 {
-		t.Errorf("the collection has %d shares, not the editor's alone", len(shares))
+}
+
+// statusOf3187 is how the portal answers one request.
+func statusOf3187(c *client, method, path string, body map[string]any) int {
+	c.t.Helper()
+	var sent io.Reader = http.NoBody
+	if body != nil {
+		sent = jsonBody(c.t, body)
 	}
+	status, _ := c.rest(method, path, sent)
+	return status
 }
 
 // A collection opens through the tool for those who open its page: its owner
@@ -335,7 +273,7 @@ func TestIssue3187_GetCollectionOpensForWhoItIsSharedWith(t *testing.T) {
 	if got := refusal(get); got != missing || strings.Contains(got, name) {
 		t.Errorf("a collection they cannot open reads %q, and one that is not there %q", got, missing)
 	}
-	owner.share3187(id, map[string]any{"recipient": devPeerEmailAddr})
+	owner.share3187(id, map[string]any{"shared_with_email": devPeerEmailAddr})
 	if got := reader.call("manage_asset", get); got["name"] != name {
 		t.Errorf("a person it is shared with reads %v", got["name"])
 	}

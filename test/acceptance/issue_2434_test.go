@@ -213,8 +213,8 @@ func TestIssue2434_AnOwnerCannotTurnBackOnAnAdministratorsSource(t *testing.T) {
 
 // TestIssue2434_SavingAWebhookHandlerLeavesItOff: a webhook handler turned
 // off stays off when it is saved again, by handler_set naming it and by the
-// portal's change route; turning it on is handler_enable's. Adding the source
-// again, naming no handler, turns it on.
+// portal's change route, and when its source is added again naming no handler
+// (#3688); enabled=true or handler_enable turns it on.
 func TestIssue2434_SavingAWebhookHandlerLeavesItOff(t *testing.T) {
 	admin := connect(t)
 	source := issue2480Source(t, admin)
@@ -237,7 +237,11 @@ func TestIssue2434_SavingAWebhookHandlerLeavesItOff(t *testing.T) {
 	}
 
 	again := admin.webhookSet(name, source)
-	if idOf(again) != id || again["enabled"] != true {
-		t.Fatalf("adding the source again: %v; want handler %s, on", again, id)
+	if idOf(again) != id || again["enabled"] != false {
+		t.Fatalf("adding the source again: %v; want handler %s, still off", again, id)
+	}
+	on := admin.handlerSet(name, "webhook", map[string]any{"event_source": source, "enabled": true})
+	if idOf(on) != id || on["enabled"] != true {
+		t.Fatalf("adding the source again with enabled=true: %v; want handler %s, on", on, id)
 	}
 }

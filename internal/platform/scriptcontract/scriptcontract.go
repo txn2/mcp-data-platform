@@ -343,7 +343,7 @@ WHAT IS AVAILABLE
       the call: validate reads both, and reports a computed one as a gap in
       the tools or the connections the script reaches.
       No run may call run_script; manage_script run_draft or a command that
-      changes a script; manage_site but to read or publish; or
+      changes a script; manage_site but to read, patch or publish; or
       manage_application and manage_approval but to read. A save refuses it.
       To start another script, write a row to an outbox table that a webhook
       source reads, and give it a webhook handler.
@@ -805,7 +805,7 @@ THE LOOP
   body (8 KB in all); truncated says there is more.
   create, update, validate, test and run_draft take source_ref
   (mcp:resource:<id>) for source: file a draft once with manage_resource,
-  edit it by manage_asset patch, then pass source_ref. A refusal lists
+  edit it with its patch, then pass source_ref. A refusal lists
   every gate that refused. A refused create, patch or update is your
   pending change, kept for you alone: command=patch name=<name> edits it, so
   send only the fix, with change_summary and user_agreed once the person

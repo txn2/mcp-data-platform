@@ -89,12 +89,15 @@ var rules = map[string]rule{
 		// compare-and-set.
 		values: map[string]valueRule{"state": {arg: "state_action", values: []string{"set", "clear"}, reason: noAuthoring}},
 	},
-	// Reading, and publish: a build publishes to an environment that needs no
+	// Reading, and publish and patch, which write dev: a build publishes to an environment that needs no
 	// approval. Anything that changes what a public address serves is a
 	// person's.
 	ManageSite: {
-		allowed: []string{cmdGet, cmdList, "releases", "deployments", "domains", "imports", "build_report", "symbolicate", "branch_check", "check_paths", "compare", "publish"},
-		reason:  noSiteMove,
+		allowed: []string{
+			cmdGet, cmdList, "releases", "deployments", "domains", "imports", "build_report", "symbolicate", "branch_check", "check_paths", "compare", "publish",
+			"outline", "locate", "get_content", "stats", "diff", "patch",
+		},
+		reason: noSiteMove,
 	},
 	ManageApplication: {allowed: []string{cmdGet, cmdList, "releases", "identity_providers", "sessions"}, reason: noAppRelease},
 	ManageApproval:    {allowed: []string{cmdList, cmdGet}, reason: noApproval},

@@ -76,7 +76,7 @@ func TestRealDB_AnEventMakesOneRun(t *testing.T) {
 	g := newRig(t)
 	ctx := context.Background()
 	sc, v := g.savedScript(ctx, t, "on-sale")
-	_, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
+	_, _, err := g.events.AddHandler(ctx, NewHandler{ScriptID: sc.ID, Source: "shop", Actor: "jane@example.com"})
 	require.NoError(t, err)
 
 	bound, err := g.events.EventBindings(ctx)
@@ -157,7 +157,7 @@ func TestRealDB_TwoScriptsForOneSourceEachRunOncePerEvent(t *testing.T) {
 	a, va := g.savedScript(ctx, t, "on-sale")
 	b, vb := g.savedScript(ctx, t, "on-sale-audit")
 	for _, sc := range []*script.Script{a, b} {
-		_, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
+		_, _, err := g.events.AddHandler(ctx, NewHandler{ScriptID: sc.ID, Source: "shop", Actor: "jane@example.com"})
 		require.NoError(t, err)
 	}
 	bound, err := g.events.EventBindings(ctx)
@@ -235,7 +235,7 @@ func TestRealDB_AnEventMakesOneRunPerHandler(t *testing.T) {
 	ctx := context.Background()
 	sc, v := g.savedScript(ctx, t, "on-sale")
 	for _, env := range []string{"dev", ""} {
-		_, created, err := g.events.AddHandler(ctx, sc.ID, "shop", env, "jane@example.com")
+		_, created, err := g.events.AddHandler(ctx, NewHandler{ScriptID: sc.ID, Source: "shop", Environment: env, Actor: "jane@example.com"})
 		require.NoError(t, err)
 		require.True(t, created)
 	}

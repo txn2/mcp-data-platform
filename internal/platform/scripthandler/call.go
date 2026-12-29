@@ -64,6 +64,9 @@ func (s *Service) setCall(ctx context.Context, req SetRequest) (map[string]any, 
 	}
 	adding := h.ID == ""
 	req.Call.Apply(h)
+	if req.Enabled != nil {
+		h.Enabled = *req.Enabled
+	}
 	h.Normalize()
 	if err := h.Validate(); err != nil {
 		return nil, invalid(err)

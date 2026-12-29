@@ -341,7 +341,7 @@ func ParseList(text string) ([]Listed, error) {
 			return nil, fmt.Errorf("line %d: want `release | removal | what replaces it`", i+1)
 		}
 		l := Listed{Release: strings.TrimSpace(parts[0]), Removal: strings.TrimSpace(parts[1]), Reason: strings.TrimSpace(parts[2])}
-		kind, _, _ := strings.Cut(l.Removal, " ")
+		kind, _, _ := strings.Cut(l.Removal, partSep)
 		switch {
 		case release(l.Release) == nil:
 			return nil, fmt.Errorf("line %d: %q is not a release vX.Y.Z", i+1, l.Release)
@@ -376,18 +376,20 @@ func release(tag string) []int {
 // and the list, for the kinds read: a removal the list does not name, and a
 // line for a later release that names something still there. Lines of prev and
 // before are the history of releases already made. A candidate has what its
-// final release is to have.
-func Unlisted(found []string, list []Listed, prev string, kinds []string) []string {
+// final release is to have. there says whether what a line names is still taken,
+// so that a line for something added and removed since prev is not at fault; nil
+// is for a prev that is the last release, which had all that is listed after it.
+func Unlisted(found []string, list []Listed, prev string, kinds []string, there func(removal string) bool) []string {
 	var out []string
 	since, _, _ := strings.Cut(prev, "-rc")
 	named := map[string]bool{}
 	for _, l := range list {
-		kind, _, _ := strings.Cut(l.Removal, " ")
+		kind, _, _ := strings.Cut(l.Removal, partSep)
 		if !slices.Contains(kinds, kind) || slices.Compare(release(l.Release), release(since)) <= 0 {
 			continue
 		}
 		named[l.Removal] = true
-		if !slices.Contains(found, l.Removal) {
+		if !slices.Contains(found, l.Removal) && (there == nil || there(l.Removal)) {
 			out = append(out, "listed as removed, and still there: "+l.Removal)
 		}
 	}
@@ -397,4 +399,33 @@ func Unlisted(found []string, list []Listed, prev string, kinds []string) []stri
 		}
 	}
 	return out
+}
+
+// partSep is between the parts of a removal.
+const partSep = " "
+
+// StillTakes reports whether the tools of s take what a removal names: the
+// tool, its parameter, the call without a parameter said to be required, or the
+// value.
+func (s Surface) StillTakes(removal string) bool {
+	kind, rest, _ := strings.Cut(removal, partSep)
+	name, what, _ := strings.Cut(rest, partSep)
+	op, ok := s[name]
+	switch kind {
+	case KindTool:
+		return ok
+	case KindToolParameter:
+		_, ok = op.Parameters[what]
+		return ok
+	case KindToolRequired:
+		return ok && !op.Parameters[what]
+	default:
+		path, value, _ := strings.Cut(what, "=")
+		if values := op.Values[path]; len(values) > 0 {
+			return slices.Contains(values, value)
+		}
+		// A parameter that lists no values takes any.
+		_, ok = op.Parameters[strings.TrimRight(path, "[]")]
+		return ok
+	}
 }

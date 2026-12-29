@@ -9,17 +9,15 @@ import (
 	"testing"
 )
 
-// Acceptance for #3228: a capture's height goes with a named size, with several
-// sizes and with none, on a site, on an asset and through the portal's route:
-// the size gives the width and everything else it means, a desktop when none is
-// named. The limits are what they were, and so is the refusal of a width given
-// with a size.
+// Acceptance for #3228: a person capturing in the portal gives a height with a
+// named size, with several sizes and with none: the size gives the width and
+// everything else it means, a desktop when none is named. A tool names both in
+// one size ("390x1400") since #3693.
 //
-// Wire forms: manage_site capture and manage_asset capture take height and
-// width as integers, size as a string and sizes as an array of strings,
-// full_page as a boolean; each is sent as literal tools/call params. POST
-// /api/v1/portal/sites/{site}/environments/{environment}/capture takes the same
-// in a JSON body.
+// Wire forms: POST
+// /api/v1/portal/sites/{site}/environments/{environment}/capture takes a JSON
+// body with path and size as strings, sizes as an array of strings and height
+// and width as integers.
 
 // touch3228 is a page with no viewport of its own, which a phone and a tablet
 // lay out 980 px wide whatever their screen, and a desktop at its screen's
@@ -41,77 +39,55 @@ func drawn3228(t *testing.T, what string, img image.Image, width, height int, to
 	}
 }
 
-// TestIssue3228_AHeightGoesWithEverySize: two sizes of a site at one height, one
-// size of an asset, and a height alone, through the tools and the portal's
-// route.
+// capture3228 is the portal's capture of the site's home page.
+func capture3228(t *testing.T, s *site2604, body map[string]any) (int, map[string]any) {
+	t.Helper()
+	body["path"] = "/"
+	return rest2559(t, keyOwner2604, http.MethodPost, s.path("/environments/dev/capture"), body)
+}
+
+// TestIssue3228_AHeightGoesWithEverySize: one size, several and none, at a
+// height.
 func TestIssue3228_AHeightGoesWithEverySize(t *testing.T) {
 	s := site3075(t, "acc3228-", map[string]any{"path": "index.html", "content": touch3228})
-	owner := connectAs(t, keyOwner2604)
-	asset := save2980(t, owner, "acc-3228", touch3228)
-
-	got, refusal := siteCapture3075(t, owner, map[string]any{"site": s.name, "sizes": []any{"phone", "tablet"}, "height": 1400})
-	if refusal != "" || len(got.pics) != 2 {
-		t.Fatalf("two sizes at one height: %q %v", refusal, got.out)
+	status, out := capture3228(t, s, map[string]any{"sizes": []string{"phone", "tablet"}, "height": 1400})
+	want2559(t, "two sizes at one height", status, http.StatusOK, out)
+	pics := asList(out["pictures"])
+	if len(pics) != 2 {
+		t.Fatalf("two sizes at one height: %d pictures", len(pics))
 	}
-	drawn3228(t, "a site's phone", got.pics[0], 390, 1400, true)
-	drawn3228(t, "a site's tablet", got.pics[1], 820, 1400, true)
+	drawn3228(t, "the phone", dataImage3075(t, pics[0]["image"]), 390, 1400, true)
+	drawn3228(t, "the tablet", dataImage3075(t, pics[1]["image"]), 820, 1400, true)
 
-	got, refusal = capture2980(t, owner, map[string]any{"asset_id": asset, "size": "phone", "height": 1200})
-	if refusal != "" || len(got.pics) != 1 || got.out["size"] != "phone" {
-		t.Fatalf("an asset's phone: %q %v", refusal, got.out)
+	status, out = capture3228(t, s, map[string]any{"size": "tablet", "height": 1400})
+	want2559(t, "a tablet at a height", status, http.StatusOK, out)
+	drawn3228(t, "one tablet", dataImage3075(t, out["image"]), 820, 1400, true)
+
+	status, out = capture3228(t, s, map[string]any{"height": 900})
+	want2559(t, "a height alone", status, http.StatusOK, out)
+	if out["size"] != "desktop" {
+		t.Errorf("a height alone is drawn as %v", out["size"])
 	}
-	drawn3228(t, "an asset's phone", got.pics[0], 390, 1200, true)
-
-	for tool, capture := range map[string]func() (captured2980, string){
-		"manage_site": func() (captured2980, string) {
-			return siteCapture3075(t, owner, map[string]any{"site": s.name, "height": 900})
-		},
-		"manage_asset": func() (captured2980, string) {
-			return capture2980(t, owner, map[string]any{"asset_id": asset, "height": 900})
-		},
-	} {
-		got, refusal := capture()
-		if refusal != "" || len(got.pics) != 1 || got.out["size"] != "desktop" {
-			t.Fatalf("%s, a height alone: %q %v", tool, refusal, got.out)
-		}
-		drawn3228(t, tool+", a height alone", got.pics[0], 1280, 900, false)
-	}
-
-	status, out := rest2559(t, keyOwner2604, http.MethodPost, s.path("/environments/dev/capture"), map[string]any{"path": "/", "size": "tablet", "height": 1400})
-	want2559(t, "a tablet at a height, in the portal", status, http.StatusOK, out)
-	drawn3228(t, "the portal's tablet", dataImage3075(t, out["image"]), 820, 1400, true)
+	drawn3228(t, "a height alone", dataImage3075(t, out["image"]), 1280, 900, false)
 }
 
 // TestIssue3228_TheLimitsAreAsTheyWere: a height outside them is refused naming
 // both, whatever it is given with, and a width with a size as before.
 func TestIssue3228_TheLimitsAreAsTheyWere(t *testing.T) {
 	s := site3075(t, "acc3228-limits-", map[string]any{"path": "index.html", "content": touch3228})
-	owner := connectAs(t, keyOwner2604)
-	asset := save2980(t, owner, "acc-3228-limits", touch3228)
 	for _, c := range []struct {
-		args map[string]any
-		want []string
+		body map[string]any
+		want string
 	}{
-		{map[string]any{"height": 200}, []string{"480", "2000"}},
-		{map[string]any{"height": 5000}, []string{"480", "2000"}},
-		{map[string]any{"size": "phone", "height": 200}, []string{"480", "2000"}},
-		{map[string]any{"size": "phone", "width": 400}, []string{"give size or width, not both"}},
-		{map[string]any{"size": "phone", "width": 400, "height": 900}, []string{"give size or width, not both"}},
+		{map[string]any{"height": 200}, "from 480 to 2000"},
+		{map[string]any{"height": 5000}, "from 480 to 2000"},
+		{map[string]any{"size": "phone", "height": 200}, "from 480 to 2000"},
+		{map[string]any{"sizes": []string{"phone", "tablet"}, "height": 2001}, "from 480 to 2000"},
+		{map[string]any{"size": "phone", "width": 400}, "give size or width, not both"},
+		{map[string]any{"size": "phone", "width": 400, "height": 900}, "give size or width, not both"},
 	} {
-		site, onAsset := map[string]any{"site": s.name}, map[string]any{"asset_id": asset}
-		for k, v := range c.args {
-			site[k], onAsset[k] = v, v
+		if status, out := capture3228(t, s, c.body); succeeded(status) || !strings.Contains(asString(out["_raw"]), c.want) {
+			t.Errorf("%v: answered %d %v, want it refused saying %q", c.body, status, out["_raw"], c.want)
 		}
-		_, bySite := siteCapture3075(t, owner, site)
-		_, byAsset := capture2980(t, owner, onAsset)
-		for _, want := range c.want {
-			if !strings.Contains(bySite, want) || !strings.Contains(byAsset, want) {
-				t.Errorf("%v: want each refusal to say %q; manage_site %q, manage_asset %q", c.args, want, bySite, byAsset)
-			}
-		}
-	}
-	_, refusal := siteCapture3075(t, owner, map[string]any{"site": s.name, "sizes": []any{"phone", "tablet"}, "height": 2001})
-	if !strings.Contains(refusal, "from 480 to 2000") {
-		t.Errorf("a height out of bounds with sizes: %q", refusal)
 	}
 }

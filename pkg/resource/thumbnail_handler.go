@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/pkg/contenttype"
+
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 )
 
@@ -17,7 +19,6 @@ import (
 const (
 	// thumbnailMIMEType is the only form a tile is stored in. One type means
 	// the serving route needs no stored type of its own.
-	thumbnailMIMEType = "image/png"
 
 	// thumbnailLightFilename and thumbnailDarkFilename are what a capture is
 	// stored as, beside the resource's own object.
@@ -80,7 +81,7 @@ func StoredThumbnailKey(r *Resource, variant string) string {
 // @Summary      Read a resource's thumbnail
 // @Description  Serve the PNG the platform drew for a resource. Reading a tile is the authority to read the resource; a resource with no tile answers 404, which is what tells a card to draw its content-type icon instead.
 // @Tags         Resources
-// @Produce      png
+// @Produce      png,image/webp,jpeg,gif
 // @Param        id       path   string  true   "Resource ID"
 // @Param        variant  query  string  false  "Which tile to serve"  Enums(light, dark)
 // @Success      200  {file}  binary
@@ -120,7 +121,7 @@ func (h *Handler) handleGetThumbnail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	blobserve.Serve(w, r, blobserve.Options{
 		Name:        thumbnailLightFilename,
-		ContentType: thumbnailMIMEType,
+		ContentType: contenttype.OfTile(body),
 		ModTime:     time.Now().UTC(),
 		Data:        body,
 	})

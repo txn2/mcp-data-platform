@@ -414,20 +414,23 @@ type webhooks struct {
 	listErr, readErr, err error
 }
 
-func (h *webhooks) AddHandler(_ context.Context, scriptID, source, environment, actor string) (scriptevents.Handler, bool, error) {
+func (h *webhooks) AddHandler(_ context.Context, n scriptevents.NewHandler) (scriptevents.Handler, bool, error) {
 	if h.err != nil {
 		return scriptevents.Handler{}, false, h.err
 	}
 	for id, x := range h.byID {
-		if x.ScriptID == scriptID && x.Source == source && x.Environment == environment {
-			x.Enabled, x.UpdatedBy = true, actor
+		if x.ScriptID == n.ScriptID && x.Source == n.Source && x.Environment == n.Environment {
+			if n.Enabled != nil {
+				x.Enabled = *n.Enabled
+			}
+			x.UpdatedBy = n.Actor
 			h.byID[id] = x
 			return x, false, nil
 		}
 	}
 	x := scriptevents.Handler{
-		ID: h.w.next("wh"), ScriptID: scriptID, Source: source, Environment: environment, Enabled: true,
-		CreatedBy: actor, UpdatedBy: actor, CreatedAt: h.w.stamp(), UpdatedAt: h.w.stamp(),
+		ID: h.w.next("wh"), ScriptID: n.ScriptID, Source: n.Source, Environment: n.Environment, Enabled: n.Enabled == nil || *n.Enabled,
+		CreatedBy: n.Actor, UpdatedBy: n.Actor, CreatedAt: h.w.stamp(), UpdatedAt: h.w.stamp(),
 	}
 	h.byID[x.ID] = x
 	return x, true, nil

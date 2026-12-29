@@ -24,15 +24,15 @@ import (
 // types is never repeated or stored.
 //
 // Wire forms: manage_site capture takes site and path as strings;
-// color_scheme as the string dark and light and left out; clip_selector as a
-// string; clip as an object of four numbers; output_width and quality as
+// clip_selector as a string; clip as an object of four numbers; output_width and quality as
 // integers; format as the strings png, jpeg and webp; steps as an array of
 // objects in both forms the schema admits, the shorthand ({"click": ".x"},
 // {"fill": "#q", "value": "..."}, {"wait_for": ".y"}) and the long form
 // ({"action": "click", "selector": ".x"}); resource as an object. manage_asset
-// capture takes asset_id as a string with color_scheme, clip_selector and
-// format as strings. POST .../environments/{environment}/capture takes the same
-// options in a JSON body. Each is sent as literal params.
+// capture takes asset_id as a string with clip_selector and format as strings.
+// POST .../environments/{environment}/capture takes the same options in a JSON
+// body, with color_scheme as the string dark and light and left out, which the
+// tools no longer take (#3693). Each is sent as literal params.
 
 // page3029 is white, black in dark mode, with a green hero 600 by 300, a box
 // that turns purple once "orders" is typed in its field, and a blue menu 400
@@ -144,7 +144,6 @@ func near3029(p color.NRGBA, r, g, b uint8) bool {
 // white.
 func TestIssue3029_DarkModeDrawsThePagesDarkStyles(t *testing.T) {
 	s := site3029(t)
-	c := connectAs(t, keyOwner2604)
 	for _, tc := range []struct {
 		scheme string
 		want   color.NRGBA
@@ -153,15 +152,15 @@ func TestIssue3029_DarkModeDrawsThePagesDarkStyles(t *testing.T) {
 		{"light", color.NRGBA{255, 255, 255, 255}},
 		{"", color.NRGBA{255, 255, 255, 255}},
 	} {
-		args := map[string]any{"site": s.name, "path": "/"}
+		body := map[string]any{"path": "/"}
 		if tc.scheme != "" {
-			args["color_scheme"] = tc.scheme
+			body["color_scheme"] = tc.scheme
 		}
-		got, refusal := capture3029(t, c, "manage_site", args)
-		if refusal != "" {
-			t.Fatalf("color_scheme %q: %s", tc.scheme, refusal)
+		status, got := s.rest(t, keyOwner2604, http.MethodPost, "/environments/dev/capture", body)
+		if status != http.StatusOK {
+			t.Fatalf("color_scheme %q: %d %v", tc.scheme, status, got)
 		}
-		if p := got.at(1000, 50); !near3029(p, tc.want.R, tc.want.G, tc.want.B) {
+		if p := (pic3029{img: dataImage3075(t, got["image"])}).at(1000, 50); !near3029(p, tc.want.R, tc.want.G, tc.want.B) {
 			t.Errorf("color_scheme %q: the background is %v", tc.scheme, p)
 		}
 	}
@@ -319,7 +318,8 @@ func TestIssue3029_TheTextAFillTypesReachesNothing(t *testing.T) {
 }
 
 // TestIssue3029_ThePortalAndAnAssetTakeTheSameOptions: the portal's capture
-// route and manage_asset capture draw dark, cropped and in webp.
+// route draws dark, cropped and in webp, and manage_asset capture cropped and in
+// jpeg.
 func TestIssue3029_ThePortalAndAnAssetTakeTheSameOptions(t *testing.T) {
 	s := site3029(t)
 	status, got := s.rest(t, keyOwner2604, http.MethodPost, "/environments/dev/capture", map[string]any{
@@ -343,15 +343,11 @@ func TestIssue3029_ThePortalAndAnAssetTakeTheSameOptions(t *testing.T) {
 
 	c := connectAs(t, keyOwner2892)
 	id := save2980(t, c, "acc-3029-asset", page3029)
-	asset, refusal := capture3029(t, c, "manage_asset", map[string]any{"asset_id": id, "color_scheme": "dark", "clip_selector": ".hero", "format": "jpeg"})
+	asset, refusal := capture3029(t, c, "manage_asset", map[string]any{"asset_id": id, "clip_selector": ".hero", "format": "jpeg"})
 	if refusal != "" {
 		t.Fatalf("the asset capture: %s", refusal)
 	}
 	if w, h := asset.size(); asset.mime != "image/jpeg" || w != 600 || h != 300 {
 		t.Errorf("the asset capture answered %s %dx%d", asset.mime, w, h)
-	}
-	dark, refusal := capture3029(t, c, "manage_asset", map[string]any{"asset_id": id, "color_scheme": "dark"})
-	if refusal != "" || !near3029(dark.at(1000, 50), 0, 0, 0) {
-		t.Errorf("the asset drawn dark: %v %s", dark.at(1000, 50), refusal)
 	}
 }

@@ -1,7 +1,6 @@
 import { useRef } from "react";
 import { Plus, X } from "lucide-react";
 
-import { DEV } from "@/api/sites/site";
 import { Button } from "@/components/ui/button";
 import { CheckField, ListField, RadioField, SegmentField } from "@/components/ui/choice-field";
 import { NumberField } from "@/components/ui/quantity-field";
@@ -29,7 +28,6 @@ export function CaptureOptions(props: OptionsProps) {
         area: <div className="grid gap-3 sm:grid-cols-2">{area("x", "Distance from the left", 0, 10_000)}{area("y", "Distance from the top", 0, 50_000)}{area("width", "Width of the area", 1, 10_000)}{area("height", "Height of the area", 1, 10_000)}</div>,
       }} />
       <CheckField label="List all files loaded by the page" help="Files that do not load are always listed." value={f.loaded} onChange={(loaded) => set({ loaded })} />
-      {environment === DEV && <CheckField label="Allow the page to save data" help="Data, such as an order, is stored in dev. Use test values that you can delete later." value={f.writes} onChange={(writes) => set({ writes })} />}
       <SegmentField label="File format" value={f.format} onChange={(format) => set({ format })} options={[{ value: "png", label: "PNG" }, { value: "jpeg", label: "JPEG" }]} />
       {f.format === "jpeg" && <NumberField label="Quality" required unit="percent" min={1} max={100} help="From 1 to 100. A lower value makes the file smaller." value={f.quality} onChange={(quality) => set({ quality })} />}
       <NumberField label="Output width" unit="pixels" min={16} max={4000} help="From 16 to 4,000. Leave empty to use the screen width." value={f.outputWidth} onChange={(outputWidth) => set({ outputWidth })} />

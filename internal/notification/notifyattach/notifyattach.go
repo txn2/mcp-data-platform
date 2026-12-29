@@ -15,6 +15,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/rasterfit"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -29,6 +30,10 @@ var ErrUnavailable = errors.New("notifyattach: attachment is unavailable")
 
 // previewContentType is the type of an asset's tile image.
 const previewContentType = "image/png"
+
+// previewMaxBytes bounds the memory a tile is decoded into: a drawn one takes
+// 2 MiB, and one that is a copy of its small source can be larger.
+const previewMaxBytes = 96 << 20
 
 // Assets is the portal read an asset attachment needs.
 type Assets interface {
@@ -163,7 +168,15 @@ func (l *Loader) loadPreview(ctx context.Context, att notification.Attachment) (
 	if err != nil || asset == nil || asset.DeletedAt != nil || asset.ThumbnailS3Key == "" {
 		return notification.File{}, fmt.Errorf("preview of asset %s: %w", att.AssetID, ErrUnavailable)
 	}
-	return read(ctx, l.AssetObjects, object{bucket: asset.S3Bucket, key: asset.ThumbnailS3Key, name: att.Name, contentType: previewContentType})
+	f, err := read(ctx, l.AssetObjects, object{bucket: asset.S3Bucket, key: asset.ThumbnailS3Key, name: att.Name, contentType: previewContentType})
+	if err != nil {
+		return f, err
+	}
+	// A tile is stored as a WebP, which some mail programs do not show (#3672).
+	if f.Data, err = rasterfit.PNG(ctx, f.Data, previewMaxBytes); err != nil {
+		return notification.File{}, fmt.Errorf("preview of asset %s: %w", att.AssetID, errors.Join(ErrUnavailable, err))
+	}
+	return f, nil
 }
 
 // loadResource reads a managed resource's current content.

@@ -53,7 +53,7 @@ func TestEndpointSearchers_AdaptsAPIGateways(t *testing.T) {
 		t.Fatalf("expected 1 endpoint searcher for one api toolkit, got %d", len(searchers))
 	}
 	// An empty gateway ranks nothing but must not error.
-	got, err := searchers[0].SearchEndpoints(context.Background(), "anything", 10)
+	got, err := searchers[0].SearchEndpoints(context.Background(), "anything", nil, 10)
 	if err != nil {
 		t.Fatalf("SearchEndpoints error: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestEndpointSearchers_AdaptsGraphQLToolkits(t *testing.T) {
 
 	var candidates []knowledge.EndpointCandidate
 	for _, s := range searchers {
-		got, err := s.SearchEndpoints(context.Background(), "product query", 10)
+		got, err := s.SearchEndpoints(context.Background(), "product query", nil, 10)
 		if err != nil {
 			t.Fatalf("SearchEndpoints error: %v", err)
 		}

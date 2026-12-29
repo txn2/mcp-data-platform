@@ -15,8 +15,8 @@ import (
 // version that does not exist is refused naming it.
 //
 // Wire forms: manage_site takes command, site and note as strings and files as
-// a list of {path, content} objects whose content is utf-8 text; manage_asset
-// takes action and asset_id as strings and edits as a list of {find, replace}
+// a list of {path, content} objects whose content is utf-8 text; manage_site
+// takes command and path as strings and edits as a list of {find, replace}
 // objects; _build.json's tailwind is a string. A request to a site is an HTTP
 // GET naming the hostname in Host. No tool parameter changed its schema.
 
@@ -55,7 +55,7 @@ func TestIssue2780_TailwindCompilesTheUtilitiesTheSourceUses(t *testing.T) {
 		t.Errorf("app.css still imports tailwindcss as written")
 	}
 
-	c.call("manage_asset", map[string]any{"action": "patch", "asset_id": s.ref("app.tsx"), "edits": editOf("p-4 text-brand", "p-4 m-96 text-brand")})
+	c.call("manage_site", map[string]any{"command": "patch", "site": s.name, "path": "app.tsx", "edits": editOf("p-4 text-brand", "p-4 m-96 text-brand")})
 	s.promote2592(t)
 	if css := s.served2774(t, "/app.css", ".m-96").body; !strings.Contains(css, ".p-4") {
 		t.Errorf("the patched release lost a utility:\n%s", css)

@@ -219,7 +219,8 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 		assert.True(t, tried[m[1]], "the kind %s has no case here", m[1])
 	}
 
-	day := regexp.MustCompile(`before \w+ \d+`)
+	// A day of another year is written with its year.
+	day := regexp.MustCompile(`before \w+ \d+(, \d+)?`)
 	for _, c := range cases {
 		category, _ := notification.KindCategory(c.p.Kind)
 		raw, err := json.Marshal(c.p)

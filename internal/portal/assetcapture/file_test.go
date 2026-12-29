@@ -45,7 +45,7 @@ func TestFiling_Destination(t *testing.T) {
 	assert.Equal(t, "Launch page.png", d.Filename)
 	assert.Equal(t, "Capture of Launch page.html", d.DisplayName)
 	assert.NotEmpty(t, d.Description)
-	d, _ = f.Destination(ctx, toolkit.ResourceDestination{Path: "cards"}, Request{Look: sitecapture.Look{Format: sitecapture.FormatWebP}})
+	d, _ = f.Destination(ctx, toolkit.ResourceDestination{Path: "cards"}, Request{Look: sitecapture.Look{Options: sitecapture.Options{Format: sitecapture.FormatWebP}}})
 	assert.Equal(t, "Launch page.webp", d.Filename)
 	d, _ = f.Destination(ctx, toolkit.ResourceDestination{Path: "cards", Filename: "weekly.png"}, Request{})
 	assert.Equal(t, "weekly.png", d.Filename)

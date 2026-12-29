@@ -25,12 +25,11 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
-	"github.com/txn2/mcp-data-platform/internal/portal/resourcetext"
 	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/retiredcall"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
-	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/toolhelp"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -238,11 +237,8 @@ type manageAssetInput struct {
 	CollectionID string               `json:"collection_id,omitempty"`
 	ViewID       string               `json:"view_id,omitempty"`
 	Sections     []sectionInput       `json:"sections,omitempty"`
-	// SectionTitle is the section add_to_collection and
-	// remove_from_collection work on (#3017).
-	SectionTitle string `json:"section_title,omitempty"`
-	Search       string `json:"search,omitempty"`
-	Offset       int    `json:"offset,omitempty"`
+	Search       string               `json:"search,omitempty"`
+	Offset       int                  `json:"offset,omitempty"`
 
 	// Sources are the calls behind a content edit, cited by call id or
 	// mcp:call: reference (#1320). Applies to the update and patch actions.
@@ -263,8 +259,6 @@ type manageAssetInput struct {
 	// directory; leaving it empty asks for a link instead, whose audience is
 	// AccessMode. ShareID selects the share revoke_share ends.
 	Recipient string `json:"recipient,omitempty"`
-	// Recipients names several people in place of Recipient (#3187).
-	Recipients []string `json:"recipients,omitempty"`
 	// Persona addresses a share to a persona instead of a person (#2906):
 	// everyone whose roles resolve to it.
 	Persona string `json:"persona,omitempty"`
@@ -278,25 +272,22 @@ type manageAssetInput struct {
 
 	// Content editing and navigation arguments (#1033). Edits carries the
 	// ordered patch; the rest select what to read or search.
-	Edits         []textpatch.Edit      `json:"edits,omitempty"`
-	PathPattern   string                `json:"path_pattern,omitempty"`
-	Files         []sitepatch.FileEdits `json:"files,omitempty"`
-	BaseVersion   int                   `json:"base_version,omitempty"`
-	DryRun        bool                  `json:"dry_run,omitempty"`
-	Verbose       bool                  `json:"verbose,omitempty"`
-	Rendered      bool                  `json:"rendered,omitempty"`
-	ChangeSummary string                `json:"change_summary,omitempty"`
-	Find          string                `json:"find,omitempty"`
-	Pattern       string                `json:"pattern,omitempty"`
-	Section       string                `json:"section,omitempty"`
-	Selector      string                `json:"selector,omitempty"`
-	Occurrence    string                `json:"occurrence,omitempty"`
-	LineStart     int                   `json:"line_start,omitempty"`
-	LineEnd       int                   `json:"line_end,omitempty"`
-	ContextBytes  int                   `json:"context_bytes,omitempty"`
-	ContextLines  *int                  `json:"context_lines,omitempty"`
-	FromVersion   int                   `json:"from_version,omitempty"`
-	ToVersion     int                   `json:"to_version,omitempty"`
+	Edits         []textpatch.Edit `json:"edits,omitempty"`
+	BaseVersion   int              `json:"base_version,omitempty"`
+	DryRun        bool             `json:"dry_run,omitempty"`
+	Verbose       bool             `json:"verbose,omitempty"`
+	ChangeSummary string           `json:"change_summary,omitempty"`
+	Find          string           `json:"find,omitempty"`
+	Pattern       string           `json:"pattern,omitempty"`
+	Section       string           `json:"section,omitempty"`
+	Selector      string           `json:"selector,omitempty"`
+	Occurrence    string           `json:"occurrence,omitempty"`
+	LineStart     int              `json:"line_start,omitempty"`
+	LineEnd       int              `json:"line_end,omitempty"`
+	ContextBytes  int              `json:"context_bytes,omitempty"`
+	ContextLines  *int             `json:"context_lines,omitempty"`
+	FromVersion   int              `json:"from_version,omitempty"`
+	ToVersion     int              `json:"to_version,omitempty"`
 
 	// Status and StatusNote set the asset's status (update action, #2502).
 	statusArgs
@@ -512,7 +503,6 @@ type Toolkit struct {
 	historyAllowed    func(persona string) bool
 	personasForRoles  func(roles []string) []string
 	externalRoles     func(roles []string) bool
-	siteContent       SiteContent
 	contentFiles      ContentFiles
 	// contentRefs declares the managed resources an asset's content names.
 	// Nil-safe: every method it is called through checks Available first.
@@ -528,7 +518,7 @@ type Toolkit struct {
 	resourceWriter ResourceWriter
 	// downloadLinks mints manage_resource action=download_link's links (#2847).
 	downloadLinks DownloadLinks
-	// resourceTexts reads a resource's text for manage_asset's content
+	// resourceTexts reads a file's text for manage_resource's content
 	// actions on it (#3088).
 	resourceTexts ResourceTexts
 	// exportLander files manage_asset action=export's file as a managed
@@ -690,11 +680,6 @@ const manageToolDescription = "Manages saved assets and collections. " +
 	"Use 'search' with a 'query' to rank your assets by relevance (semantic + " +
 	"keyword) instead of paging the whole list. " +
 	textpatch.VerbsDescription + " " +
-	"The same content actions (get_content, outline, locate, stats, diff, patch) read and edit a site's files: name one with " +
-	"mcp:site:<site>/<environment>/<path>, a folder with a path ending in /, or the whole tree with mcp:site:<site>/<environment>. " +
-	"A patch writes a new release of the site's default environment, which manage_site promote moves on; named on a folder or the whole site, one patch edits many files as one release. " +
-	"They also read and edit a text file in the resource library, named by its mcp:resource:<id> reference or mcp:// uri: " +
-	"a patch needs the right to replace its content and records its next version, as replace_content does. " +
 	"Human feedback on assets is handled by the separate manage_feedback tool."
 
 // manageTableToolDescription is the advertised description of manage_table.
@@ -751,7 +736,7 @@ const manageTableToolDescription = "Makes a stored CSV, JSON-lines or Parquet fi
 const manageResourceToolDescription = "Manages files in the managed resource library, so an agent or a " +
 	"scheduled script can put data where an asset can reference it, find it again by the path it wrote it " +
 	"to, refresh it, and remove it. A file is in a folder (path) or, without one, at the top level of a library. " +
-	"Actions: create, replace_content, update, copy, move, get, list, delete, extract, upload_link, download_link. " +
+	"Actions: create, replace_content, update, copy, move, get, list, delete, extract, upload_link, download_link, and on a file's text outline, locate, get_content, stats, diff, patch. " +
 	"File names are normalized: lowercase, spaces become hyphens, other punctuation is dropped (Team Photo.JPG is " +
 	"filed as team-photo.jpg), from an upload link too. " +
 	"'copy' files a copy of a stored file in another folder or library, inside the platform and at any size, and " +
@@ -774,9 +759,9 @@ const manageResourceToolDescription = "Manages files in the managed resource lib
 	"every asset referencing it serves the new content without being re-saved and every citation and prompt " +
 	"attachment pointing at it keeps resolving. The replacement is recorded in the file's version history " +
 	"with you as its author and the version before it stays restorable. " +
-	"To change part of a text file (a script's source, a CSV, a page), edit it in place with manage_asset " +
-	"patch by its mcp:resource:<id> reference, sending only the anchored edits, and read it with manage_asset " +
-	"locate and get_content; resend the whole file with replace_content only when most of it changes. " +
+	"To change part of a text file (a script's source, a CSV, a page), patch it by reference with anchored edits " +
+	"in place of resending it; 'locate' finds the text to anchor on (find or pattern), 'outline' lists its headings, 'get_content' reads all " +
+	"or part of it, 'stats' its size and 'diff' two of its versions. A patch records the file's next version, and the tables over the file follow. " +
 	"Pass the file as text in 'content', or base64-encoded in 'content_base64' for a binary file such as an " +
 	"image or a PDF. 'content_type' is required for create and is not detected for you: SVG, HTML, JSX and " +
 	"Markdown all read as plain text to a byte sniffer. A replacement keeps the type the resource already " +
@@ -1141,23 +1126,21 @@ func (t *Toolkit) buildActions() map[string]manageActionHandler {
 		actionSetSections:      t.handleSetSections,
 		// #3017: file assets into one section, or take them out, without
 		// resending the collection's sections.
-		actionAddToCollection:      t.handleAddToCollection,
-		actionRemoveFromCollection: t.handleRemoveFromCollection,
-		actionSearch:               t.handleSearch,
-		actionProvenance:           t.handleProvenance,
-		actionPatch:                t.handlePatch,
-		actionLocate:               t.handleLocate,
-		actionGetContent:           t.handleGetContent,
-		actionOutline:              t.handleOutline,
-		actionStats:                t.handleStats,
-		actionDiff:                 t.handleDiff,
-		actionShare:                t.handleShare,
-		actionListShares:           t.handleListShares,
-		actionRevokeShare:          t.handleRevokeShare,
-		actionVerify:               t.handleVerify,
-		actionUnverify:             t.handleUnverify,
-		actionCapture:              t.handleCapture,
-		actionExport:               t.handleExport,
+		actionSearch:      t.handleSearch,
+		actionProvenance:  t.handleProvenance,
+		actionPatch:       t.handlePatch,
+		actionLocate:      t.handleLocate,
+		actionGetContent:  t.handleGetContent,
+		actionOutline:     t.handleOutline,
+		actionStats:       t.handleStats,
+		actionDiff:        t.handleDiff,
+		actionShare:       t.handleShare,
+		actionListShares:  t.handleListShares,
+		actionRevokeShare: t.handleRevokeShare,
+		actionVerify:      t.handleVerify,
+		actionUnverify:    t.handleUnverify,
+		actionCapture:     t.handleCapture,
+		actionExport:      t.handleExport,
 	}
 }
 
@@ -1179,14 +1162,15 @@ func (t *Toolkit) buildFeedbackActions() map[string]feedbackActionHandler {
 
 // handleManageAsset dispatches to the appropriate action handler.
 func (t *Toolkit) handleManageAsset(ctx context.Context, _ *mcp.CallToolRequest, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	if namesSite(input.AssetID) {
-		return t.handleSiteTarget(ctx, input)
+	// A site's file and a file of the resource library have tools of their
+	// own (#3692).
+	if instead := retiredcall.OtherLibrary(input.Action, input.AssetID); instead != "" {
+		return toolkit.ErrorResult(instead + " Nothing was done."), nil, nil
 	}
-	if resourcetext.Names(input.AssetID) {
-		return t.handleResourceTarget(ctx, input)
-	}
-	if len(input.Files) > 0 || input.PathPattern != "" {
-		return toolkit.ErrorResult("files and path_pattern patch a site's files: name the site in asset_id, mcp:site:<site>/<environment>"), nil, nil
+	if input.CollectionID != "" {
+		if instead := retiredcall.Combination(ManageToolName, input.Action, fieldCollectionID); instead != "" {
+			return toolkit.ErrorResult(instead + ". Nothing was done."), nil, nil
+		}
 	}
 	if wantsBulk(input) {
 		return t.handleBulk(ctx, input)

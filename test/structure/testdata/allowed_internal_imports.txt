@@ -855,8 +855,8 @@ internal/application/appwire -> internal/platform/scriptrec
 internal/application/appwire -> internal/platform/scriptstore
 internal/application/appwire -> internal/portal/portaldomain
 internal/application/appwire -> internal/site
+internal/application/appwire -> internal/site/sitepatch
 internal/application/appwire -> internal/site/sitesvc
-internal/application/appwire -> internal/site/sitetree
 internal/application/appwire -> pkg/middleware
 internal/application/appwire -> pkg/registry
 internal/application/appwire -> pkg/resource
@@ -2908,6 +2908,7 @@ internal/notification/notifyalert -> internal/notification/notifyrender
 internal/notification/notifyalert -> pkg/notification
 internal/notification/notifyattach -> internal/filescan
 internal/notification/notifyattach -> internal/portal/portaldomain
+internal/notification/notifyattach -> internal/rasterfit
 internal/notification/notifyattach -> pkg/notification
 internal/notification/notifyattach -> pkg/resource
 internal/notification/notifychannel -> internal/configlog
@@ -2950,6 +2951,7 @@ internal/objectobs -> pkg/observability
 internal/openrun -> internal/runstate
 internal/openrun -> internal/runwait
 internal/openrun -> pkg/script
+internal/opranking -> internal/logsan
 internal/opsobs -> pkg/observability
 internal/outbound -> internal/callargs
 internal/outbound -> internal/connstate
@@ -3815,6 +3817,7 @@ internal/platform/scriptlayer -> internal/platform/scriptlayer/drafted
 internal/platform/scriptlayer -> internal/platform/scriptlayer/handlercmd
 internal/platform/scriptlayer -> internal/platform/scriptlayer/listanswer
 internal/platform/scriptlayer -> internal/platform/scriptlayer/runview
+internal/platform/scriptlayer -> internal/platform/scriptlayer/scriptreads
 internal/platform/scriptlayer -> internal/platform/scriptlayer/scriptschema
 internal/platform/scriptlayer -> internal/platform/scriptlayer/several
 internal/platform/scriptlayer -> internal/platform/scriptlayer/versionview
@@ -3835,7 +3838,6 @@ internal/platform/scriptlayer -> internal/platform/scriptstmt
 internal/platform/scriptlayer -> internal/platform/scriptstore
 internal/platform/scriptlayer -> internal/platform/scripttest
 internal/platform/scriptlayer -> internal/project/linkfilter
-internal/platform/scriptlayer -> internal/removedvalue
 internal/platform/scriptlayer -> internal/runexclusive
 internal/platform/scriptlayer -> internal/runrefusal
 internal/platform/scriptlayer -> internal/runstate
@@ -3861,12 +3863,16 @@ internal/platform/scriptlayer/handlercmd -> internal/endpoint/epcall
 internal/platform/scriptlayer/handlercmd -> internal/endpoint/epcmd
 internal/platform/scriptlayer/handlercmd -> internal/platform/callhandler
 internal/platform/scriptlayer/handlercmd -> internal/platform/scripthandler
+internal/platform/scriptlayer/handlercmd -> internal/removedvalue
 internal/platform/scriptlayer/handlercmd -> internal/runstate
 internal/platform/scriptlayer/listanswer -> pkg/script
 internal/platform/scriptlayer/runview -> internal/platform/runlooked
 internal/platform/scriptlayer/runview -> internal/runstate
 internal/platform/scriptlayer/runview -> internal/runwait
 internal/platform/scriptlayer/runview -> pkg/script
+internal/platform/scriptlayer/scriptreads -> internal/cmdargs
+internal/platform/scriptlayer/scriptreads -> internal/platform/runlooked
+internal/platform/scriptlayer/scriptreads -> internal/platform/scriptlayer/handlercmd
 internal/platform/scriptlayer/scriptschema -> internal/endpoint/epcmd
 internal/platform/scriptlayer/scriptschema -> internal/platform/runlooked
 internal/platform/scriptlayer/scriptschema -> internal/platform/scriptlayer/handlercmd
@@ -3892,6 +3898,8 @@ internal/platform/scriptlib -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptfmt
 internal/platform/scriptlint -> internal/platform/scriptrun
+internal/platform/scriptlint -> internal/refscheme
+internal/platform/scriptlint -> internal/retiredcall
 internal/platform/scriptlint -> internal/runrefusal
 internal/platform/scriptlint -> internal/scriptconst
 internal/platform/scriptlint -> internal/scriptdest
@@ -4191,7 +4199,6 @@ internal/platform/scriptwiring -> pkg/persona
 internal/platform/scriptwiring -> pkg/portal
 internal/platform/scriptwiring -> pkg/registry
 internal/platform/scriptwiring -> pkg/script
-internal/platform/scriptwiring -> pkg/toolkits/portal
 internal/platform/scriptwiring -> pkg/toolkits/postgres
 internal/platform/scriptwiring -> pkg/user
 internal/platform/searchfed -> internal/docread
@@ -4862,7 +4869,6 @@ internal/portal/toolschema -> internal/libscope
 internal/portal/toolschema -> internal/portal/assetcapture
 internal/portal/toolschema -> internal/project/linkfilter
 internal/portal/toolschema -> internal/site/sitecapture
-internal/portal/toolschema -> internal/site/sitepatch
 internal/portal/toolschema -> pkg/textpatch
 internal/portal/toolschema -> pkg/toolkit
 internal/portal/trashapi -> internal/bulkroute
@@ -5091,6 +5097,7 @@ internal/requestbody -> internal/formdata
 internal/requestbody -> internal/refscheme
 internal/requestbody -> internal/storedfile
 internal/requestbody -> pkg/observability
+internal/retiredcall -> internal/refscheme
 internal/savedat -> internal/basedon
 internal/savedat -> pkg/mcpcontext
 internal/schemaref -> internal/platform/scriptlib
@@ -5239,6 +5246,7 @@ internal/site/sitefiles -> internal/basedon
 internal/site/sitefiles -> internal/listquery
 internal/site/sitefiles -> internal/site
 internal/site/sitefiles -> internal/site/sitecrawl
+internal/site/sitefiles -> internal/site/sitepatch
 internal/site/sitefiles -> internal/site/siterefs
 internal/site/sitefiles -> internal/site/siterender
 internal/site/sitefiles -> internal/site/siteshown
@@ -5391,11 +5399,13 @@ internal/site/sitetile/tilepage -> internal/inproc
 internal/site/sitetile/tilepage -> internal/platform/scriptsession
 internal/site/sitetile/tilepage -> internal/site
 internal/site/sitetool -> internal/bucketsource
+internal/site/sitetool -> internal/cmdargs
 internal/site/sitetool -> internal/logsan
 internal/site/sitetool -> internal/persondecide
 internal/site/sitetool -> internal/platform/resourcedownload
 internal/site/sitetool -> internal/project/linkfilter
 internal/site/sitetool -> internal/releasepolicy
+internal/site/sitetool -> internal/retiredcall
 internal/site/sitetool -> internal/runrefusal
 internal/site/sitetool -> internal/site
 internal/site/sitetool -> internal/site/siteaccount
@@ -5416,7 +5426,6 @@ internal/site/sitetool -> internal/site/siterouting
 internal/site/sitetool -> internal/site/sitesvc
 internal/site/sitetool -> internal/site/siteteam
 internal/site/sitetool -> internal/site/sitetraffic
-internal/site/sitetool -> internal/site/sitetree
 internal/site/sitetool -> internal/site/sitetypecheck
 internal/site/sitetool -> internal/wirejson
 internal/site/sitetool -> internal/zipout
@@ -5429,10 +5438,8 @@ internal/site/sitetool -> pkg/searchgate
 internal/site/sitetool -> pkg/textpatch
 internal/site/sitetool -> pkg/textpatch/patchmcp
 internal/site/sitetool -> pkg/toolkit
-internal/site/sitetool -> pkg/toolkits/portal
 internal/site/sitetraffic -> internal/logsan
 internal/site/sitetree -> internal/site
-internal/site/sitetree -> pkg/textpatch
 internal/site/sitetypecheck -> internal/bgloop
 internal/site/sitetypecheck -> internal/egressguard
 internal/site/sitetypecheck -> internal/logsan
@@ -5527,6 +5534,7 @@ internal/toolanswer -> pkg/registry
 internal/toolanswer -> pkg/toolkit
 internal/toolhelp -> internal/editdist
 internal/toolhelp -> internal/feedbackprompt
+internal/toolhelp -> internal/retiredcall
 internal/toolhelp -> internal/toolwrite
 internal/toolhelp -> internal/wirejson
 internal/toolhelp -> pkg/middleware
@@ -6364,6 +6372,7 @@ pkg/toolkits/memory -> pkg/query
 pkg/toolkits/memory -> pkg/registry
 pkg/toolkits/memory -> pkg/semantic
 pkg/toolkits/memory -> pkg/toolkit
+pkg/toolkits/portal -> internal/cmdargs
 pkg/toolkits/portal -> internal/exportasync
 pkg/toolkits/portal -> internal/exporttrunc
 pkg/toolkits/portal -> internal/handlertransport
@@ -6396,10 +6405,9 @@ pkg/toolkits/portal -> internal/portal/views
 pkg/toolkits/portal -> internal/producedby
 pkg/toolkits/portal -> internal/project/linkfilter
 pkg/toolkits/portal -> internal/refscheme
+pkg/toolkits/portal -> internal/retiredcall
 pkg/toolkits/portal -> internal/selfcall
-pkg/toolkits/portal -> internal/site
 pkg/toolkits/portal -> internal/site/sitecapture
-pkg/toolkits/portal -> internal/site/sitepatch
 pkg/toolkits/portal -> internal/sourcecheck
 pkg/toolkits/portal -> internal/toolhelp
 pkg/toolkits/portal -> internal/wirejson

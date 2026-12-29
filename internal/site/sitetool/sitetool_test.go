@@ -844,8 +844,11 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 	covered[CmdExport] = true     // TestExport_*, with a library to file the zip in
 	covered[CmdCheckPaths] = true // TestCheckPaths_*, with a gateway's checker
 	covered[CmdCompare] = true    // TestCompare_*
+	for cmd := range contentReads {
+		covered[cmd] = true // TestContent_*
+	}
 	// TestHandle_Branches, with a store that holds branches.
-	covered[CmdBranchCheck], covered[CmdBranchCopy], covered[CmdReleaseBranch], covered[CmdCloseBranch] = true, true, true, true
+	covered[CmdBranchCheck], covered[CmdReleaseBranch], covered[CmdCloseBranch] = true, true, true
 	for _, cmd := range Commands {
 		assert.True(t, covered[cmd], "command %s was not exercised", cmd)
 	}
@@ -868,12 +871,15 @@ func TestHandle_SitesTurnedOffRefusesEveryCommand(t *testing.T) {
 }
 
 // reads is the commands that change nothing.
-var reads = []string{CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate, CmdBranchCheck, CmdCheckPaths, CmdCompare}
+var reads = []string{
+	CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate, CmdBranchCheck, CmdCheckPaths, CmdCompare,
+	CmdOutline, CmdLocate, CmdGetContent, CmdStats, CmdDiff,
+}
 
 func TestHandle_WritesAreRefusedInsideAScriptRunExceptPublish(t *testing.T) {
 	run := ctxAs(adminEmail, true, middleware.SourceScript)
 	for _, cmd := range Commands {
-		if slices.Contains(reads, cmd) || cmd == CmdPublish {
+		if slices.Contains(reads, cmd) || cmd == CmdPublish || cmd == CmdPatch {
 			continue
 		}
 		t.Run(cmd, func(t *testing.T) {
@@ -894,8 +900,8 @@ func TestHandle_PublishAndReadsAreAllowedInsideAScriptRun(t *testing.T) {
 	assert.Equal(t, site.EnvDev, published["environment"])
 	for _, cmd := range reads {
 		t.Run(cmd, func(t *testing.T) {
-			if cmd == CmdImports || cmd == CmdSymbolicate || cmd == CmdBranchCheck || cmd == CmdCheckPaths || cmd == CmdCompare {
-				// They need a build file, a trace, a branch, a gateway and a second release; what matters is that a run may ask.
+			if cmd == CmdImports || cmd == CmdSymbolicate || cmd == CmdBranchCheck || cmd == CmdCheckPaths || cmd == CmdCompare || cmd == CmdLocate || cmd == CmdDiff {
+				// They need a build file, a trace, a branch, a gateway, a second release and a text; what matters is that a run may ask.
 				assert.NotContains(t, refusal(t, f, run, Input{Command: cmd, Site: siteName}), "inside a script run")
 				return
 			}

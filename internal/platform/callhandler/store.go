@@ -32,7 +32,7 @@ const (
 		RETURNING id, created_at, updated_at`
 	updateSQL = `UPDATE call_handlers SET connection = $2, operations = $3, personas = $4, users = $5, conditions = $6,
 		args = $7, timeout_ms = $8, on_failure = $9, items_path = $10, writes = $11, protected = $12, ord = $13,
-		updated_by = $14, plan = $15, plan_margin = $16, updated_at = NOW()
+		updated_by = $14, plan = $15, plan_margin = $16, enabled = $17, updated_at = NOW()
 		WHERE id = $1 RETURNING updated_at`
 	getSQL       = `SELECT ` + handlerColumns + ` FROM call_handlers WHERE id = $1`
 	byScriptSQL  = `SELECT ` + handlerColumns + ` FROM call_handlers WHERE script_id = $1 ORDER BY kind, ord, created_at`
@@ -91,7 +91,7 @@ func (s *Store) Update(ctx context.Context, h *Handler) error {
 	}
 	row := s.DB.QueryRowContext(ctx, updateSQL, h.ID, h.Connection, pq.Array(h.Operations), pq.Array(h.Personas),
 		pq.Array(h.Users), enc.cond, enc.args, h.TimeoutMS, h.OnFailure, h.ItemsPath, enc.writes, pq.Array(h.Protected), h.Order, h.UpdatedBy,
-		h.Plan, h.PlanMargin)
+		h.Plan, h.PlanMargin, h.Enabled)
 	if err := row.Scan(&h.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound

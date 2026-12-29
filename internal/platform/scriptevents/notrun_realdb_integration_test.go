@@ -24,11 +24,11 @@ func TestRealDB_AHandlerKeepsTheLastEventItStartedNoRunFor(t *testing.T) {
 	g := rig{scripts: scriptstore.New(db), events: NewStore(db)}
 	sc, v := g.savedScript(ctx, t, "on-sale")
 	other, _ := g.savedScript(ctx, t, "on-sale-audit")
-	shop, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
+	shop, _, err := g.events.AddHandler(ctx, NewHandler{ScriptID: sc.ID, Source: "shop", Actor: "jane@example.com"})
 	require.NoError(t, err)
 	assert.Nil(t, shop.NotRun)
 	for _, id := range []string{sc.ID, other.ID} {
-		_, _, err = g.events.AddHandler(ctx, id, "esp", "", "jane@example.com")
+		_, _, err = g.events.AddHandler(ctx, NewHandler{ScriptID: id, Source: "esp", Actor: "jane@example.com"})
 		require.NoError(t, err)
 	}
 

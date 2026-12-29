@@ -72,7 +72,7 @@ func (d *dataRig) save(by, id string) int {
 
 func (d *dataRig) handler(sc *script.Script, kind, id string, approvers ...string) DataHandler {
 	d.t.Helper()
-	h, _, err := d.events.AddDataHandler(context.Background(), &DataHandler{ScriptID: sc.ID, FileKind: kind, FileID: id, Approvers: approvers}, "jane@example.com")
+	h, _, err := d.events.AddDataHandler(context.Background(), &DataHandler{ScriptID: sc.ID, FileKind: kind, FileID: id, Approvers: approvers}, "jane@example.com", nil)
 	require.NoError(d.t, err)
 	return h
 }

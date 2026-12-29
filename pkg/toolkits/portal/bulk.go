@@ -25,9 +25,6 @@ var bulkActions = map[string]bool{actionUpdate: true, actionDelete: true, action
 // wantsBulk reports whether a manage_asset call acts on several assets, or
 // changes one asset's tags by adding or removing rather than replacing them.
 func wantsBulk(input manageAssetInput) bool {
-	if collectionItemActions[input.Action] {
-		return false // they file asset_ids into one section themselves (#3017)
-	}
 	if input.Action == actionRevokeShare {
 		return false // it ends one person's shares of them itself (#3187)
 	}
@@ -85,22 +82,10 @@ func bulkTargets(input manageAssetInput) (ids []string, refusal string) {
 	switch {
 	case !bulkActions[input.Action]:
 		return nil, fmt.Sprintf("asset_ids applies to update, delete, share and revoke_share; %q acts on one asset_id", input.Action)
-	case input.CollectionID != "" && input.Action == actionShare:
-		return nil, "share assets with asset_ids or one collection with collection_id, not both"
 	case len(ids) > assetbulk.MaxAssets:
 		return nil, fmt.Sprintf("at most %d assets per call; this one names %d", assetbulk.MaxAssets, len(ids))
 	}
 	return ids, bulkArgsRefusal(input)
-}
-
-// shareOneWithEach shares one of several assets with each recipient, returning
-// whom it was not shared with and why, "" when it was with everyone.
-func (t *Toolkit) shareOneWithEach(ctx context.Context, one manageAssetInput) string {
-	item, denial := t.loadSharedItem(ctx, one)
-	if denial != nil {
-		return assetbulk.Reason(denial)
-	}
-	return t.shareWithEach(ctx, item, one).reason()
 }
 
 // bulkArgsRefusal refuses the arguments a bulk call cannot carry.
@@ -111,8 +96,6 @@ func bulkArgsRefusal(input manageAssetInput) string {
 		return "content is changed one asset at a time: a call with asset_ids changes name, description, tags, attributes, status, retention, sharing or deletes"
 	case len(input.Tags) > 0 && changesTags:
 		return "pass tags to replace an asset's tags, or add_tags and remove_tags to change them, not both"
-	case input.Action == actionShare:
-		return refuseRecipients(input)
 	}
 	return ""
 }
@@ -131,9 +114,6 @@ func (t *Toolkit) applyOne(ctx context.Context, input manageAssetInput, id strin
 		if one.Tags == nil {
 			one.Tags = []string{}
 		}
-	}
-	if input.Action == actionShare && input.Recipients != nil {
-		return t.shareOneWithEach(ctx, one)
 	}
 	result, _, err := t.actions[input.Action](ctx, one)
 	switch {

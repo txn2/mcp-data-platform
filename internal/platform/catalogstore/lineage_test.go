@@ -57,18 +57,32 @@ func TestAddEdges(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestAddEdges_AStatementTakesThePlaceOfTheOneBefore(t *testing.T) {
+	s, mock := newMock(t)
+	mock.ExpectBegin()
+	mock.ExpectExec("DELETE FROM catalog_lineage .* writer_ref <> \\$4").WithArgs("a", "t", "sql", "call-2", "ana").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("^\\s*INSERT INTO catalog_lineage").WithArgs("b", "t", "script", "mcp:script:1", "ana").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+	require.NoError(t, s.AddEdges(context.Background(), []catalog.Edge{
+		{Source: "b", Target: "t", WriterKind: catalog.WriterScript, WriterRef: "mcp:script:1", WrittenBy: "ana"},
+		{Source: "a", Target: "t", WriterKind: catalog.WriterSQL, WriterRef: "call-2", WrittenBy: "ana"},
+	}), "in the order of the edges, not of the call")
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestLineage(t *testing.T) {
 	ctx := context.Background()
 	s, mock := newMock(t)
-	cols := []string{"source_ref", "target_ref", "writer_kind", "writer_ref", "written_by", "written_at", "depth"}
-	mock.ExpectQuery("WHERE target_ref = \\$1").WithArgs("t", 2).
-		WillReturnRows(sqlmock.NewRows(cols).AddRow("s", "t", "script", "mcp:script:1", "ana", time.Now(), 1))
+	cols := []string{"source_ref", "target_ref", "writer_kind", "writer_ref", "written_by", "written_at"}
+	mock.ExpectQuery("ON l.target_ref = r.ref WHERE").WithArgs("t", 2, maxWritersPerEdge).
+		WillReturnRows(sqlmock.NewRows(cols).AddRow("s", "t", "script", "mcp:script:1", "ana", time.Now()))
 	hops, err := s.Lineage(ctx, "t", catalog.Upstream, 2)
 	require.NoError(t, err)
 	require.Len(t, hops, 1)
 	assert.Equal(t, catalog.WriterScript, hops[0].WriterKind)
+	assert.Equal(t, 1, hops[0].Depth)
 
-	mock.ExpectQuery("WHERE source_ref = \\$1").WithArgs("s", 1).WillReturnRows(sqlmock.NewRows(cols))
+	mock.ExpectQuery("ON l.source_ref = r.ref WHERE").WithArgs("s", 1, maxWritersPerEdge).WillReturnRows(sqlmock.NewRows(cols))
 	hops, err = s.Lineage(ctx, "s", catalog.Downstream, 0)
 	require.NoError(t, err)
 	assert.NotNil(t, hops)
@@ -86,10 +100,33 @@ func TestLineage(t *testing.T) {
 	assert.Error(t, err)
 
 	mock.ExpectQuery("WITH RECURSIVE").WillReturnRows(sqlmock.NewRows(cols).RowError(0, errDB).
-		AddRow("s", "t", "sql", "", "", time.Now(), 1))
+		AddRow("s", "t", "sql", "", "", time.Now()))
 	_, err = s.Lineage(ctx, "s", catalog.Upstream, 1)
 	assert.ErrorIs(t, err, errDB)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestAtDepth(t *testing.T) {
+	edge := func(source, target, writer string) catalog.Edge {
+		return catalog.Edge{Source: source, Target: target, WriterRef: writer}
+	}
+	// c is made from b and from a, a and b from each other, and a from c.
+	edges := []catalog.Edge{edge("a", "b", "1"), edge("a", "b", "2"), edge("a", "c", "1"), edge("b", "a", "1"), edge("b", "c", "1"), edge("c", "a", "1")}
+	at := func(maxDepth int) map[string]int {
+		out := map[string]int{}
+		for _, h := range atDepth(edges, "c", catalog.Upstream, maxDepth) {
+			out[h.Source+">"+h.Target+" "+h.WriterRef] = h.Depth
+		}
+		return out
+	}
+	assert.Equal(t, map[string]int{"a>c 1": 1, "b>c 1": 1}, at(1))
+	assert.Equal(t, map[string]int{"a>c 1": 1, "b>c 1": 1, "a>b 1": 2, "a>b 2": 2, "b>a 1": 2}, at(2), "nothing leads back to c")
+
+	// b is only reached through a, so the edge that leads back to a is no step on.
+	edges = []catalog.Edge{edge("a", "b", "1"), edge("a", "c", "1"), edge("b", "a", "1")}
+	assert.Equal(t, map[string]int{"a>c 1": 1, "b>a 1": 2}, at(3))
+	hops := atDepth([]catalog.Edge{edge("a", "b", "1"), edge("b", "c", "1")}, "a", catalog.Downstream, 2)
+	assert.Equal(t, []int{1, 2}, []int{hops[0].Depth, hops[1].Depth})
 }
 
 func TestMarkDatasetRemoved(t *testing.T) {

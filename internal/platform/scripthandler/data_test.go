@@ -38,7 +38,7 @@ func (d *dataEvents) StoredFile(_ context.Context, ref string) (scriptevents.Sto
 	return f, ok && d.fileErr == nil, d.fileErr
 }
 
-func (d *dataEvents) AddDataHandler(_ context.Context, h *scriptevents.DataHandler, actor string) (scriptevents.DataHandler, bool, error) {
+func (d *dataEvents) AddDataHandler(_ context.Context, h *scriptevents.DataHandler, actor string, enabled *bool) (scriptevents.DataHandler, bool, error) {
 	if d.err != nil {
 		return scriptevents.DataHandler{}, false, d.err
 	}
@@ -49,10 +49,13 @@ func (d *dataEvents) AddDataHandler(_ context.Context, h *scriptevents.DataHandl
 		}
 	}
 	if created {
-		got.ID, got.CreatedBy, got.CreatedAt = d.w.next("de"), actor, d.w.stamp()
+		got.ID, got.CreatedBy, got.CreatedAt, got.Enabled = d.w.next("de"), actor, d.w.stamp(), true
 	}
 	got.File = d.files[got.Reference()].Name
-	got.Approvers, got.Environment, got.Enabled, got.UpdatedBy = h.Approvers, h.Environment, true, actor
+	got.Approvers, got.Environment, got.UpdatedBy = h.Approvers, h.Environment, actor
+	if enabled != nil {
+		got.Enabled = *enabled
+	}
 	d.byID[got.ID] = got
 	return got, created, nil
 }
@@ -79,9 +82,12 @@ func (d *dataEvents) DataHandlers(_ context.Context, scriptID string) ([]scripte
 	return out, d.listErr
 }
 
-func (d *dataEvents) ChangeDataHandler(_ context.Context, h *scriptevents.DataHandler, actor string) error {
+func (d *dataEvents) ChangeDataHandler(_ context.Context, h *scriptevents.DataHandler, actor string, enabled *bool) error {
 	return d.change(h.ID, func(x *scriptevents.DataHandler) {
 		x.Approvers, x.Environment, x.UpdatedBy = h.Approvers, h.Environment, actor
+		if enabled != nil {
+			x.Enabled = *enabled
+		}
 	})
 }
 
@@ -159,15 +165,22 @@ func TestDataHandlers(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{}, out["approvers"], "none is the administrators")
 	})
-	t.Run("adding it again turns it on and keeps what it names", func(t *testing.T) {
+	t.Run("adding it again keeps what it names, and turns it on only when asked", func(t *testing.T) {
 		h := w.data.byID[id]
 		h.Approvers = []string{"lee@example.com"}
 		w.data.byID[id] = h
 		out, err := svc.Set(ctx, setFile(jane, sync, locations))
 		require.NoError(t, err)
 		assert.Equal(t, id, out[fieldHandler])
-		assert.Equal(t, true, out[fieldEnabled])
+		assert.Equal(t, false, out[fieldEnabled])
 		assert.Equal(t, []string{"lee@example.com"}, out["approvers"])
+		assert.Equal(t, "sync already runs for locations.csv; the handler is off.", out["message"])
+
+		req := setFile(jane, sync, locations)
+		req.Enabled = new(true)
+		out, err = svc.Set(ctx, req)
+		require.NoError(t, err)
+		assert.Equal(t, true, out[fieldEnabled])
 		assert.Equal(t, "sync already runs for locations.csv; the handler is on.", out["message"])
 	})
 	t.Run("a handler's file does not change", func(t *testing.T) {

@@ -68,8 +68,8 @@ type graphqlEndpointSearcher struct {
 // them onto knowledge.EndpointCandidate. It never returns an error: the
 // underlying SearchOperations degrades to a lexical fallback rather than
 // failing.
-func (g graphqlEndpointSearcher) SearchEndpoints(ctx context.Context, intent string, limit int) ([]knowledge.EndpointCandidate, error) {
-	ranked := g.tk.SearchOperations(ctx, intent, limit)
+func (g graphqlEndpointSearcher) SearchEndpoints(ctx context.Context, intent string, queryVec []float32, limit int) ([]knowledge.EndpointCandidate, error) {
+	ranked := g.tk.SearchOperations(ctx, intent, queryVec, limit)
 	out := make([]knowledge.EndpointCandidate, 0, len(ranked))
 	for _, r := range ranked {
 		out = append(out, knowledge.EndpointCandidate{
@@ -94,8 +94,8 @@ type apiEndpointSearcher struct {
 // SearchEndpoints ranks operations across the toolkit's connections and maps
 // them onto knowledge.EndpointCandidate. It never returns an error: the
 // underlying SearchOperations degrades to a lexical fallback rather than failing.
-func (a apiEndpointSearcher) SearchEndpoints(ctx context.Context, intent string, limit int) ([]knowledge.EndpointCandidate, error) {
-	ranked := a.tk.SearchOperations(ctx, intent, limit)
+func (a apiEndpointSearcher) SearchEndpoints(ctx context.Context, intent string, queryVec []float32, limit int) ([]knowledge.EndpointCandidate, error) {
+	ranked := a.tk.SearchOperations(ctx, intent, queryVec, limit)
 	out := make([]knowledge.EndpointCandidate, 0, len(ranked))
 	for _, r := range ranked {
 		out = append(out, knowledge.EndpointCandidate{

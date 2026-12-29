@@ -88,7 +88,7 @@ func (p *Provider) inherited(ctx context.Context, d *catalog.Dataset) map[string
 	if len(need) == 0 {
 		return nil
 	}
-	hops, err := p.store.Lineage(ctx, d.Reference, catalog.Upstream, inheritMaxHops)
+	hops, err := p.walk(ctx, d.Reference, catalog.Upstream, inheritMaxHops)
 	if err != nil {
 		slog.WarnContext(ctx, "catalog lineage inheritance: reading lineage failed",
 			"dataset", logsan.SanitizeForLog(d.Reference), "error", logsan.SanitizeForLog(err.Error()))

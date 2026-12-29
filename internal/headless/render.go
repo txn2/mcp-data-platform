@@ -205,8 +205,9 @@ type Page struct {
 	// OutputWidth, when set, is the width of a Shot's picture in pixels: the
 	// picture is scaled to it, keeping its proportions.
 	OutputWidth int
-	// Format is a Shot's picture format, png (the default), jpeg or webp, and
-	// Quality is a lossy format's, 1 to 100 (80 when zero).
+	// Format is the picture's format, png (the default), jpeg or webp, and
+	// Quality is a lossy format's, 1 to 100 (80 when zero). A Render below
+	// scale 1 is a png whatever is asked.
 	Format  string
 	Quality int
 	// KeepScroll draws a Shot's screen where the page is once its Steps are
@@ -236,14 +237,9 @@ type Page struct {
 	// stands, and a Shot reports it as not settled, in place of failing at the
 	// render's own deadline with no picture. Zero waits until ctx ends.
 	SettleWithin time.Duration
-	// Write, when set, is asked to answer a request that would change
-	// something (#3113, #3186), with the request's body; ok false refuses it
-	// as every write is refused without Write. own reports whether u is on
-	// the page's own origin.
-	Write func(method string, u *url.URL, own bool, header http.Header, body []byte) (File, bool)
 	// Preflight, when set, is asked to answer what a browser asks another
 	// origin before a request of the page's (#3186); ok false refuses it. It
-	// changes nothing, so it is asked whether or not Write is set.
+	// changes nothing; the write it is asked for is refused.
 	Preflight func(u *url.URL, header http.Header) (File, bool)
 }
 
@@ -681,31 +677,41 @@ func (rs *render) awaitReady(ctx context.Context, session string) error {
 	return nil
 }
 
-// screenshot captures the viewport as it was painted, and reduces it to the
-// page's scale when that is below the density it was painted at.
+// screenshot captures the viewport as it was painted, in the page's format, or
+// as a PNG reduced to the page's scale when that is below the density it was
+// painted at: the picture is reduced here, and nothing here writes a WebP.
 func (rs *render) screenshot(ctx context.Context, session string) ([]byte, error) {
+	reduced := rs.page.Scale > 0 && rs.page.Scale < 1
+	format := rs.page.format()
+	if reduced {
+		format = formatPNG
+	}
 	var shot struct {
 		Data string `json:"data"`
 	}
-	if err := rs.c.call(ctx, session, "Page.captureScreenshot", map[string]any{
-		"format": "png",
+	params := map[string]any{
+		"format": format,
 		"clip": map[string]any{
 			"x": 0, "y": 0, keyWidth: rs.page.Width, keyHeight: rs.page.Height, "scale": 1,
 		},
-	}, &shot); err != nil {
+	}
+	if format != formatPNG {
+		params["quality"] = rs.page.quality()
+	}
+	if err := rs.c.call(ctx, session, "Page.captureScreenshot", params, &shot); err != nil {
 		return nil, err
 	}
-	png, err := base64.StdEncoding.DecodeString(shot.Data)
+	picture, err := base64.StdEncoding.DecodeString(shot.Data)
 	if err != nil {
 		return nil, fmt.Errorf("headless: decoding the screenshot: %w", err)
 	}
-	if len(png) == 0 {
+	if len(picture) == 0 {
 		return nil, errors.New("headless: the renderer returned an empty screenshot")
 	}
-	if rs.page.Scale <= 0 || rs.page.Scale >= 1 {
-		return png, nil
+	if !reduced {
+		return picture, nil
 	}
-	return scaledown.PNG(png, rs.page.Width, rs.page.Height, rs.page.Scale)
+	return scaledown.PNG(picture, rs.page.Width, rs.page.Height, rs.page.Scale)
 }
 
 // snap evaluates snapAnimations in every frame of every document session, in

@@ -73,8 +73,6 @@ const (
 	CmdBranchCheck   = "branch_check"
 	CmdReleaseBranch = "release_branch"
 	CmdCloseBranch   = "close_branch"
-	// CmdBranchCopy copies the original's changes into a branch (#3083).
-	CmdBranchCopy = "branch_copy"
 )
 
 // Commands is every command, in the order the schema lists them.
@@ -82,7 +80,8 @@ var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdEnvironment, CmdPublish, CmdPromote, CmdRollback,
 	CmdReleases, CmdDeployments, CmdAddDomain, CmdSetDomain, CmdRemoveDomain, CmdDomains, CmdCrawl, CmdGrant, CmdRevoke,
 	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture, CmdExport,
-	CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch, CmdCheckPaths, CmdCompare,
+	CmdBranchCheck, CmdReleaseBranch, CmdCloseBranch, CmdCheckPaths, CmdCompare,
+	CmdOutline, CmdLocate, CmdGetContent, CmdStats, CmdDiff, CmdPatch,
 }
 
 // File is one file handed to publish.
@@ -188,34 +187,26 @@ type Input struct {
 	Sizes    []string                     `json:"sizes,omitempty"`
 	FullPage bool                         `json:"full_page,omitempty"`
 	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
-	// Pictures false returns a capture's accessibility check with no
-	// picture (#3245).
-	Pictures *bool `json:"pictures,omitempty"`
-	// AllowWrites is capture's on dev: the page's writes to its own
-	// application endpoints run as the caller (#3113), and those to an
-	// endpoint at the platform's address as a visitor's (#3186).
-	AllowWrites bool `json:"allow_writes,omitempty"`
 	// BranchOf makes create start a branch of that site, from its prod, dev or
 	// empty (#2893).
 	BranchOf string `json:"branch_of,omitempty"`
 	// CopyOf makes create start a separate site from a copy of that one (#3256).
 	CopyOf string `json:"copy_of,omitempty"`
-	// Paths, AllUnchanged and Replace are what branch_copy copies (#3083);
-	// Paths is also the pages capture draws (#3245).
-	Paths        PathList `json:"paths,omitempty"`
-	AllUnchanged bool     `json:"all_unchanged,omitempty"`
+	// Paths are the ones check_paths checks (#3150).
+	Paths PathList `json:"paths,omitempty"`
 	// PathsRef is check_paths' text resource of paths, one per line (#3150).
 	PathsRef string `json:"paths_ref,omitempty"`
 	// PathPattern and Change narrow compare's list (#3571).
 	PathPattern string `json:"path_pattern,omitempty"`
 	Change      string `json:"change,omitempty"`
-	Replace     bool   `json:"replace,omitempty"`
-	// Look is capture's color scheme, clip, picture format and steps (#3029).
-	sitecapture.Look
+	// Options is capture's clip, picture format, steps and reports (#3029).
+	sitecapture.Options
 	// Rendered and Filename are export's (#3093): the served pages (the
 	// default) or the source, and the zip's name; Path is its folder.
 	Rendered *bool  `json:"rendered,omitempty"`
 	Filename string `json:"filename,omitempty"`
+	// ContentArgs are the content commands' own (#3692).
+	ContentArgs
 }
 
 // Sources reads the files a publish names by reference.
@@ -326,8 +317,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"BRANCHES: a branch is a separate site that starts from another site's files, for a redesign that takes weeks while the original goes on " +
 	"being published to. create with branch_of (the original, which you must manage) and from (prod, the default; dev; or empty) starts one, " +
 	"owned by you, with none of the original's access, domains or application. branch_check lists what the original " +
-	"changed since (releasing replaces those files with the branch's, so copy what must be kept into the branch first: branch_copy with paths, or all_unchanged, " +
-	"puts the original's version into the branch's dev as one release and refuses a file the branch changed too unless replace is true) and the pages it serves " +
+	"changed since (releasing replaces those files with the branch's, so what must be kept is copied into the branch first, by a person on the branch's Release tab or by publish with base) and the pages it serves " +
 	"that the branch has no page or redirect for (add a _redirects line for each). release_branch makes the branch's release a release of the " +
 	"original in the original's dev, and nothing else: prod changes when a person promotes it. A released or closed branch is read-only. " +
 	"A branch cannot be branched. " +
@@ -336,10 +326,11 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options, Referrer-Policy; a release " +
 	"declaring no framing rule is served with frame-ancestors 'self'), a 404.html its not-found page). To change a site, edit dev in place; do not resend it, " +
 	"and do not download it unless the person asks: " +
-	"manage_asset reads and edits dev's files in place with mcp:site:<site>/dev/<path> (outline, locate, get_content, stats, " +
-	"diff, and patch, whose version is the release number), and mcp:site:<site>/dev names the whole tree; publish with base " +
+	"outline (headings, or a folder's files), locate (find or pattern), get_content, stats, diff and patch (anchored edits) read and edit " +
+	"the files of an environment (dev when left out) that path names: a file from the site's root, a folder ending in /, or every file without it. " +
+	"path_pattern narrows a folder; file_edits patches several files and adds new ones in one release. publish with base " +
 	"overlays the release dev serves now. A site with a _layouts folder is rendered at publish (Liquid layouts, includes, " +
-	"_data records, front matter); manage_asset rendered=true reads what it renders. promote serves the release of the environment before the target, rollback returns one to a release it served before; " +
+	"_data records, front matter); rendered true reads what it renders. promote serves the release of the environment before the target, rollback returns one to a release it served before; " +
 	"neither copies a file. set_environment creates, places or changes an environment (after, internal_view, shared_cache_seconds, who_may_release, " +
 	"keep_releases, main true to give it the main address); update with media mounts resource folders at URL prefixes (images and " +
 	"files outside releases, public at a public domain); RELEASES ARE KEPT PER ENVIRONMENT: each keeps its last keep_releases " +
@@ -355,12 +346,12 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"TYPE CHECKS: a site whose _build.json sets \"typecheck\": {\"tsconfig\": \"tsconfig.json\"} has each release type-checked " +
 	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
 	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
-	"phone, tablet or desktop, or sizes for several at once, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
+	"or sizes, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
 	"screen; check phone and desktop before giving the person the dev address. check_paths: what each path gets (page, redirect, not found), unfetched. " +
 	"compare: which pages two releases or environments (from, to) serve differently, with the first differing lines, and which differ in whitespace alone; " +
-	"run it after changing a layout or an include. An environment that signs people " +
-	"in through its application is drawn as the account the person confirmed there; a refusal gives the address to send them to. color_scheme, clip, " +
-	"output_width and steps draw it dark, cropped, sized, or after a click."
+	"run it after changing a layout. An environment that signs people " +
+	"in through its application is drawn as the account the person confirmed there; a refusal gives the address to send them to. clip, " +
+	"output_width and steps draw it cropped, sized, or after a click; the page writes nothing while it is drawn."
 
 // nextGuide is where a new site's builder is sent before the first publish
 // (#2954).
@@ -374,17 +365,21 @@ type created struct {
 }
 
 const (
-	keyType   = "type"
-	keyDesc   = "description"
-	keyEnum   = "enum"
-	keyReq    = "required"
-	keyProps  = "properties"
-	keyItems  = "items"
-	typString = "string"
-	typObject = "object"
-	typArray  = "array"
-	typBool   = "boolean"
-	keySite   = "site"
+	keyType      = "type"
+	keyDesc      = "description"
+	keyEnum      = "enum"
+	keyReq       = "required"
+	keyProps     = "properties"
+	keyItems     = "items"
+	typString    = "string"
+	typObject    = "object"
+	typArray     = "array"
+	typBool      = "boolean"
+	typInteger   = "integer"
+	keyExtra     = "additionalProperties"
+	fieldCommand = "command"
+	fieldContent = "content"
+	keySite      = "site"
 	// keyRemoved names what a remove command took away.
 	keyRemoved = "removed"
 	keyFolder  = "folder"
@@ -394,11 +389,11 @@ const (
 
 func schema() map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{keyType: typString, keyDesc: desc} }
-	num := func(desc string) map[string]any { return map[string]any{keyType: "integer", keyDesc: desc} }
+	num := func(desc string) map[string]any { return map[string]any{keyType: typInteger, keyDesc: desc} }
 	out := map[string]any{
-		keyType: typObject, keyReq: []string{"command"},
+		keyType: typObject, keyReq: []string{fieldCommand}, keyExtra: false,
 		keyProps: map[string]any{
-			"command":     map[string]any{keyType: typString, keyEnum: Commands, keyDesc: "The operation."},
+			fieldCommand:  map[string]any{keyType: typString, keyEnum: Commands, keyDesc: "The operation."},
 			keySite:       str("The site, by name or id (every command but create, list and domains). You read the sites and environments you can open; of any other site, get names its owner, to ask."),
 			"name":        str("create: the site's name, a lowercase slug."),
 			"branch_of":   str("create: start the new site as a branch of this site, by name or id. You must manage it."),
@@ -406,22 +401,13 @@ func schema() map[string]any {
 			keyDesc:       str("create, update: what the site is."),
 			"owner_email": str("update: move the site to another owner."),
 			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; without it, every one you can open."),
-			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it. compare: how many paths, 1 to 200, 25 without it."),
-			"offset":      num("list, releases: how many to skip, newest release first. compare: the next_offset of the answer before."),
+			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it. compare: how many paths, 1 to 200, 25 without it. outline: how many of a folder's files, at most 1,000. locate: how many matches (20 without it)."),
+			"offset":      num("list, releases: how many to skip, newest release first. compare, locate, get_content: the next_offset of the answer before. outline: a folder's files to skip."),
 			"paths": map[string]any{
 				keyType: []string{typArray, typString}, keyItems: map[string]any{keyType: typString},
-				keyDesc: "A list of paths; a string holding a JSON list is read as that list. branch_copy: the files branch_check lists to copy from the original into the branch's dev. check_paths: the paths to check (up to 5,000; a URL counts as its path). " +
-					fmt.Sprintf("capture, in place of path: the pages to draw in one call, at most %d ([\"/\", \"/guides/\", \"/search/\"]), each at every size asked for; each page counts against your captures a minute.", sitecapture.MaxPaths),
+				keyDesc: "check_paths: the paths to check, a list or a string holding a JSON list (up to 5,000; a URL counts as its path).",
 			},
 			"paths_ref": str("check_paths: a text resource (mcp:resource:<id>) of the paths to check, one per line, in place of paths."),
-			"all_unchanged": map[string]any{
-				keyType: typBool,
-				keyDesc: "branch_copy: copy every file branch_check lists that the branch did not change, in place of paths.",
-			},
-			"replace": map[string]any{
-				keyType: typBool,
-				keyDesc: "branch_copy: replace a file the branch changed too with the original's.",
-			},
 			"media": map[string]any{
 				keyType: typArray,
 				keyDesc: "set_environment: the folders this environment serves in place of the site's, each {prefix, scope, scope_id, folder, content} " +
@@ -438,7 +424,7 @@ func schema() map[string]any {
 				keyItems: map[string]any{keyType: typObject, keyReq: []string{keyPrefix}, keyProps: map[string]any{
 					keyPrefix: str("The URL path, \"/media/\"."), keyScope: str(site.Libraries + "."),
 					"scope_id": str("The persona's name, the project's id or the person's subject; none for global."), keyFolder: str("The folder in the library."),
-					"content": map[string]any{keyType: typBool, keyDesc: "true makes the folder's records pages. Each folder directly under it is a collection, read as " +
+					fieldContent: map[string]any{keyType: typBool, keyDesc: "true makes the folder's records pages. Each folder directly under it is a collection, read as " +
 						"site.data.<name>; saving, moving or deleting a record changes the site's pages with no release. Anyone who can write to the folder can then publish to the site. " +
 						"set_environment: for this environment alone; left out it stays as it is, and {prefix, content} changes it for the folder served now."},
 				}},
@@ -462,26 +448,26 @@ func schema() map[string]any {
 			"persona":          str("grant, revoke: a persona in place of email; everyone holding it, read on every request. Always level view."),
 			"environments":     map[string]any{keyType: typArray, keyItems: map[string]any{keyType: typString}, keyDesc: "grant with level view: the private environments it opens; none is every private environment."},
 			"level":            map[string]any{keyType: typString, keyEnum: []string{site.LevelManage, site.LevelView}, keyDesc: "grant: manage publishes, promotes, rolls back, adds domains and shares (internal people only, site-wide); view opens the private environments it names and reads their current files, and changes nothing."},
-			"environment":      str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev. export: the environment whose release is exported. check_paths: the environment checked (dev when left out)."),
+			"environment":      str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev. export: the environment whose release is exported. check_paths: the environment checked (dev when left out). outline, locate, get_content, stats, diff: the environment whose files are read (dev when left out). patch: always dev."),
 			releasepolicy.Key:  map[string]any{keyType: typString, keyEnum: releasepolicy.Choices(), keyDesc: "set_environment: " + releasepolicy.Description},
-			"keep_releases": map[string]any{keyType: []string{"integer", typString}, keyDesc: "set_environment, or add_domain creating an environment: " +
+			"keep_releases": map[string]any{keyType: []string{typInteger, typString}, keyDesc: "set_environment, or add_domain creating an environment: " +
 				"how many releases it keeps, the last N distinct releases it pointed at (0 keeps every one), or \"default\" for the deployment's default. " +
 				"A daily sweep removes every release no environment keeps (one an application release pins or a pending approval names stays), " +
 				"and the files only those releases held: a removed release cannot be rolled back to. Only the owner or an administrator changes it."},
 			"from":       str("create with branch_of or copy_of: whose files the new site starts with, prod (the default) or dev, and for a branch empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out. compare: the earlier side, a release number (\"12\") or an environment (\"prod\"), of a branch \"<branch>/dev\"; the release to was made from when left out."),
 			"to":         str("promote: the environment that moves. compare: the later side, named as from is; dev when left out."),
-			fieldRelease: num("promote: the release you looked at, which must be the one the environment before to serves; when that one serves another by now, nothing is promoted and the answer names both. Without it, what is served now is promoted. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment."),
-			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
-			"verbose": map[string]any{keyType: typBool, keyDesc: "publish: list every redirect and header rule of the release. Without it the answer has how many there are " +
+			fieldRelease: num("promote: the release you looked at, which must be the one the environment before to serves; when that one serves another by now, nothing is promoted and the answer names both. Without it, what is served now is promoted. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment. locate, get_content: with offset, the release the answer before named, to go on reading the same one."),
+			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing. patch: the same, with each edit's report and diff."},
+			"verbose": map[string]any{keyType: typBool, keyDesc: "patch: show a long changed line whole, and the diff of every file. publish: list every redirect and header rule of the release. Without it the answer has how many there are " +
 				"(redirects, headers) and the ones added and removed since the release before."},
 			"stack":  str("symbolicate: a stack trace from the site's minified JavaScript, as the browser printed it; each file:line:column is mapped to the original source through the release's source maps."),
 			"base":   num("publish: overlay this release instead of replacing the file set. It must be the release dev serves now, so read it first; files you do not send carry over."),
-			"note":   str("publish, release_branch: what the release is for."),
+			"note":   str("publish, patch, release_branch: what the release is for."),
 			"reason": str("promote, add_domain and set_domain making a domain public: why, for the approver."),
 			"files": map[string]any{
 				keyType: typArray, keyDesc: "publish: the files, up to the inline size a tool call carries. create with copy_of: files put in place of the copied ones or added to them.",
 				keyItems: map[string]any{keyType: typObject, keyReq: []string{"path"}, keyProps: map[string]any{
-					"path": str("The file's path in the site."), "content": str("Its content. Required unless delete or content_ref is given."),
+					"path": str("The file's path in the site."), fieldContent: str("Its content. Required unless delete or content_ref is given."),
 					"content_ref": str("In place of content: a managed resource whose bytes are the file, mcp:resource:<id> or its mcp:// uri, read as you, under the per-file limit. Publishes it to dev, served to everyone who can open dev."),
 					"encoding":    map[string]any{keyType: typString, keyEnum: []string{"utf-8", "base64"}, keyDesc: "How content is written (default utf-8)."},
 					"delete":      map[string]any{keyType: typBool, keyDesc: "publish with base: remove this path from the release. create with copy_of: leave this path out of the copy."},
@@ -525,7 +511,7 @@ func schema() map[string]any {
 			"keep_path":   map[string]any{keyType: typBool, keyDesc: "set_environment with status redirect: append the request's path and query to redirect_to."},
 			"rename_to":   str("set_environment: rename an environment between dev and prod, alone. Every reference moves; its old <site>--<env> address stops answering and mcp:site:<site>/<old> references stop resolving."),
 			"form_map": map[string]any{
-				keyType: typObject, "additionalProperties": map[string]any{keyType: typString},
+				keyType: typObject, keyExtra: map[string]any{keyType: typString},
 				keyDesc: "crawl: for a page path, the platform form endpoint that replaces its forms.",
 			},
 		},
@@ -533,6 +519,7 @@ func schema() map[string]any {
 	if props, ok := out[keyProps].(map[string]any); ok {
 		captureSchema(props)
 		compareSchema(props)
+		contentSchema(props)
 		exportSchema(props)
 		maps.Copy(props, linkfilter.Properties("update", "sites (list)"))
 		// grant and revoke read project as a project's team (#2910).
@@ -592,12 +579,20 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 	if why := runrefusal.Command(ToolName, in.Command); why != "" && insideRun(ctx) {
 		return errorResult(why)
 	}
+	aliased := canonicalize(&in)
+	actor := actorOf(ctx)
+	if _, reads := contentReads[in.Command]; reads {
+		if req != nil && req.Params != nil {
+			if why := contentRefusal(in.Command, req.Params.Arguments); why != "" {
+				return errorResult(why)
+			}
+		}
+		return t.content(ctx, actor, in), nil, nil
+	}
 	h, ok := t.handlers()[in.Command]
 	if !ok {
 		return errorResult(fmt.Sprintf("unknown command %q", in.Command))
 	}
-	aliased := canonicalize(&in)
-	actor := actorOf(ctx)
 	result := func(v any) *mcp.CallToolResult {
 		shot, pictured := v.(captured)
 		named, _ := v.(auditNamed)
@@ -606,9 +601,6 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 		}
 		if pictured {
 			return captureResult(shot, v)
-		}
-		if many, ok := v.(*sitecapture.Many); ok {
-			return manyResult(many)
 		}
 		res, _, _ := jsonResult(v)
 		return withFacts(res, named)
@@ -662,7 +654,6 @@ func (t *Tool) handlers() map[string]handler {
 		CmdCapture:       t.capture,
 		CmdExport:        t.export,
 		CmdBranchCheck:   t.branchCheck,
-		CmdBranchCopy:    t.branchCopy,
 		CmdReleaseBranch: t.releaseBranch,
 		CmdCloseBranch:   t.closeBranch,
 		CmdCheckPaths:    t.checkPaths,

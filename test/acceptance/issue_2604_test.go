@@ -26,7 +26,7 @@ import (
 // left out). manage_site takes command, site, name, environment, persona, email,
 // level and main_environment as strings, environments as a list of strings,
 // public and main as booleans, and files as a list of
-// objects whose content is utf-8 text. manage_asset takes action, asset_id,
+// objects whose content is utf-8 text. manage_site takes command, site, path,
 // version and edits. A request to a site is an HTTP GET naming the hostname in Host, with
 // and without Cookie and Sec-Fetch-Site; /sites/handoff takes site, host, path
 // and state in its query.
@@ -273,8 +273,8 @@ func TestIssue2604_AgentsCannotTouchWhatPeopleUse(t *testing.T) {
 		if err != nil || !strings.Contains(text, "is read-only") {
 			t.Errorf("an overlay on %s: %v %s", env, err, text)
 		}
-		_, text, err = agent.callRaw("manage_asset", map[string]any{
-			"action": "patch", "asset_id": "mcp:site:" + s.name + "/" + env + "/index.html", "version": 1,
+		_, text, err = agent.callRaw("manage_site", map[string]any{
+			"command": "patch", "site": s.name, "environment": env, "path": "index.html", "base_version": 1,
 			"edits": []map[string]any{{"find": "base", "replace": "patched"}},
 		})
 		if err != nil || !strings.Contains(text, "is read-only") {

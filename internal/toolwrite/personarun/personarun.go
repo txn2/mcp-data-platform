@@ -100,16 +100,16 @@ var tools = map[string]rule{
 	)},
 	"manage_resource": {
 		arg:  argAction,
-		only: words("get list download_link delete"),
+		only: words("get list download_link delete outline locate get_content stats diff"),
 		// What is sent to an upload link becomes a file.
-		starts: words("create replace_content update copy move extract upload_link"),
+		starts: words("create replace_content patch update copy move extract upload_link"),
 	},
 	"manage_asset": {
 		arg: argAction,
 		only: words(
 			"list get list_versions search provenance locate get_content outline stats diff",
 			"list_shares share revoke_share list_collections get_collection create_collection update_collection",
-			"delete_collection set_sections add_to_collection remove_from_collection",
+			"delete_collection set_sections",
 			"list_recents list_favorites list_trash list_views run_view",
 			"delete restore verify unverify publish_version unpublish",
 		),
@@ -135,13 +135,13 @@ var tools = map[string]rule{
 		arg: argCommand,
 		only: words(
 			"get list releases deployments domains imports build_report symbolicate",
-			"branch_check check_paths compare typecheck",
+			"branch_check check_paths compare typecheck outline locate get_content stats diff",
 		),
 		starts: []string{"export"},
 		// A capture calls the endpoints of the page as the person, and signs
 		// in to an application as the account they confirmed there.
 		never: words(
-			"create update delete set_environment publish promote rollback release_branch close_branch branch_copy",
+			"create update delete set_environment publish patch promote rollback release_branch close_branch",
 			"add_domain set_domain remove_domain crawl grant revoke remove_environment capture",
 		),
 		why: whySite,
