@@ -2,6 +2,9 @@ package graphql
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/gqlschema"
@@ -29,7 +32,11 @@ type RankedConnectionOperation struct {
 // Per-connection route policy is applied first, so a federated search
 // never surfaces an operation a scoped graphql_discover call would have
 // hidden.
-func (t *Toolkit) SearchOperations(ctx context.Context, query string, perConnLimit int) []RankedConnectionOperation {
+//
+// queryVec is the query's embedding, which the search has already computed for
+// every source (#3684); empty ranks by words alone. Connections are read in
+// name order, so two equal searches give the same operations in the same order.
+func (t *Toolkit) SearchOperations(ctx context.Context, query string, queryVec []float32, perConnLimit int) []RankedConnectionOperation {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil
@@ -40,23 +47,36 @@ func (t *Toolkit) SearchOperations(ctx context.Context, query string, perConnLim
 	t.mu.RLock()
 	policy := t.routePolicy
 	conns := make([]*conn, 0, len(t.connections))
-	for _, c := range t.connections {
-		conns = append(conns, c)
+	for _, name := range slices.Sorted(maps.Keys(t.connections)) {
+		conns = append(conns, t.connections[name])
 	}
 	t.mu.RUnlock()
 
 	var out []RankedConnectionOperation
+	var byWords []string
 	for _, c := range conns {
-		out = append(out, t.searchConn(ctx, policy, c, query, perConnLimit)...)
+		if len(queryVec) > 0 && errors.Is(embeddingsReady(c), errEmbeddingsNotIndexed) {
+			byWords = append(byWords, c.cfg.ConnectionName)
+		}
+		out = append(out, searchConn(ctx, policy, c, searchFor{query: query, vec: queryVec, limit: perConnLimit})...)
 	}
+	opranking.LogByWords(ctx, "graphql", byWords)
 	return out
+}
+
+// searchFor is a search as each connection is given it: its words, their
+// embedding (empty for none) and how many operations it takes from each.
+type searchFor struct {
+	query string
+	vec   []float32
+	limit int
 }
 
 // searchConn ranks one connection's policy-visible operations. It
 // always emits a score — positional when the semantic path is
 // unavailable — so the aggregate carries a relevance signal into the
 // search allocator.
-func (t *Toolkit) searchConn(ctx context.Context, policy RoutePolicy, c *conn, query string, limit int) []RankedConnectionOperation {
+func searchConn(ctx context.Context, policy RoutePolicy, c *conn, q searchFor) []RankedConnectionOperation {
 	c.schemaMu.RLock()
 	ops := c.operations
 	c.schemaMu.RUnlock()
@@ -65,13 +85,12 @@ func (t *Toolkit) searchConn(ctx context.Context, policy RoutePolicy, c *conn, q
 		return nil
 	}
 	byID, cands := candidates(c, visible)
-	queryVec, err := t.queryVectorFor(ctx, c, query)
-	if err != nil {
-		return tag(c.cfg.ConnectionName, resolve(byID, opranking.Filter(cands, query, limit)))
+	if len(q.vec) == 0 || embeddingsReady(c) != nil {
+		return tag(c.cfg.ConnectionName, resolve(byID, opranking.Filter(cands, q.query, q.limit)))
 	}
-	scored := opranking.Score(cands, query, queryVec, opranking.ModeHybrid)
-	if limit > 0 && len(scored) > limit {
-		scored = scored[:limit]
+	scored := opranking.Score(cands, q.query, q.vec, opranking.ModeHybrid)
+	if q.limit > 0 && len(scored) > q.limit {
+		scored = scored[:q.limit]
 	}
 	return tag(c.cfg.ConnectionName, resolve(byID, scored))
 }

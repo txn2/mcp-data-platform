@@ -12,7 +12,7 @@ type fakeEndpointSearcher struct {
 	err   error
 }
 
-func (f *fakeEndpointSearcher) SearchEndpoints(_ context.Context, _ string, _ int) ([]EndpointCandidate, error) {
+func (f *fakeEndpointSearcher) SearchEndpoints(_ context.Context, _ string, _ []float32, _ int) ([]EndpointCandidate, error) {
 	return f.cands, f.err
 }
 

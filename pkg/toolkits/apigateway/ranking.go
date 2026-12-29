@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -222,7 +224,11 @@ type RankedOperation struct {
 // the per-source access scope for the endpoints corpus, enforced fail-closed by
 // the same filter api_discover uses; a search that federates endpoints
 // cannot leak a route a scoped api_discover call would have hidden.
-func (t *Toolkit) SearchOperations(ctx context.Context, query string, perConnLimit int) []RankedOperation {
+//
+// queryVec is the query's embedding, which the search has already computed for
+// every source (#3684); empty ranks by words alone. Connections are read in
+// name order, so two equal searches give the same operations in the same order.
+func (t *Toolkit) SearchOperations(ctx context.Context, query string, queryVec []float32, perConnLimit int) []RankedOperation {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil
@@ -233,39 +239,51 @@ func (t *Toolkit) SearchOperations(ctx context.Context, query string, perConnLim
 	t.mu.RLock()
 	policy := t.routePolicy
 	conns := make([]*conn, 0, len(t.connections))
-	for _, c := range t.connections {
-		conns = append(conns, c)
+	for _, name := range slices.Sorted(maps.Keys(t.connections)) {
+		conns = append(conns, t.connections[name])
 	}
 	t.mu.RUnlock()
 
 	var out []RankedOperation
+	var byWords []string
 	for _, c := range conns {
-		out = append(out, t.searchConn(ctx, policy, c, query, perConnLimit)...)
+		if len(queryVec) > 0 && errors.Is(checkEmbeddingsReady(c), errEmbeddingsNotIndexed) {
+			byWords = append(byWords, c.cfg.ConnectionName)
+		}
+		out = append(out, searchConn(ctx, policy, c, searchFor{query: query, vec: queryVec, limit: perConnLimit})...)
 	}
+	opranking.LogByWords(ctx, "apigateway", byWords)
 	return out
+}
+
+// searchFor is a search as each connection is given it: its words, their
+// embedding (empty for none) and how many operations it takes from each.
+type searchFor struct {
+	query string
+	vec   []float32
+	limit int
 }
 
 // searchConn ranks one connection's policy-visible operations against the query
 // and returns them tagged with the connection name. It mirrors rankWithMode's
 // hybrid path but always emits a score (positional in the lexical-fallback
 // case) so the aggregate carries a relevance signal into the search allocator.
-func (t *Toolkit) searchConn(ctx context.Context, policy RoutePolicy, c *conn, query string, limit int) []RankedOperation {
+func searchConn(ctx context.Context, policy RoutePolicy, c *conn, q searchFor) []RankedOperation {
 	visible := filterByRoutePolicy(ctx, policy, c.cfg.ConnectionName, c.operations)
 	if len(visible) == 0 {
 		return nil
 	}
-	queryVec, err := t.queryVectorFor(ctx, c, query)
-	if err != nil {
-		ranked := rankOperations(visible, query, limit)
+	if len(q.vec) == 0 || checkEmbeddingsReady(c) != nil {
+		ranked := rankOperations(visible, q.query, q.limit)
 		out := make([]RankedOperation, len(ranked))
 		for i, op := range ranked {
 			out[i] = RankedOperation{Connection: c.cfg.ConnectionName, Operation: op, Score: positionalScore(i, len(ranked))}
 		}
 		return out
 	}
-	scored := scoreOperations(c, visible, query, queryVec, RankingHybrid)
+	scored := scoreOperations(c, visible, q.query, q.vec, RankingHybrid)
 	sort.SliceStable(scored, func(i, j int) bool { return scored[i].score > scored[j].score })
-	scored = capScored(scored, limit)
+	scored = capScored(scored, q.limit)
 	out := make([]RankedOperation, len(scored))
 	for i, s := range scored {
 		out[i] = RankedOperation{Connection: c.cfg.ConnectionName, Operation: s.op, Score: s.score}
