@@ -481,12 +481,12 @@ func TestRouter_KnownButUnregisteredSourcesAreNotUnknown(t *testing.T) {
 
 // TestKnownSourceNames_MatchesSourceConstants is the drift guard: it derives the
 // source constants from the package source itself (every `Source<Name> = "<value>"`
-// declaration) so a new or renamed source is caught WITHOUT a hand-maintained
+// declaration, exported or not) so a new or renamed source is caught WITHOUT a hand-maintained
 // parallel list. knownSourceNames must hold exactly those values: a constant missing
 // from the map would mis-report a valid source as unknown, and an extra map entry
 // would be a dead or typo'd name.
 func TestKnownSourceNames_MatchesSourceConstants(t *testing.T) {
-	re := regexp.MustCompile(`Source[A-Za-z]+\s*=\s*"([a-zA-Z0-9_-]+)"`)
+	re := regexp.MustCompile(`\b[Ss]ource[A-Za-z]+\s*=\s*"([a-zA-Z0-9_-]+)"`)
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

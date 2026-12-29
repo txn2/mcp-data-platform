@@ -323,3 +323,23 @@ func TestRealDB_ScriptsOf(t *testing.T) {
 		assert.Equal(t, []string{a.ID, b.ID}, held)
 	}
 }
+
+// The automations of an application are read by both of their names (#3588).
+func TestScriptNamesRealDB(t *testing.T) {
+	db := testdb.New(t)
+	for _, q := range []string{
+		`INSERT INTO applications (id, name, description, owner_email, created_by) VALUES ('app1', 'orders', '', 'jane@example.com', 'jane@example.com'), ('app2', 'empty', '', 'jane@example.com', 'jane@example.com')`,
+		`INSERT INTO scripts (name, display_name, description, owner_email) VALUES ('nightly-stock', 'Nightly stock', '', 'jane@example.com'), ('of-nobody', '', '', 'jane@example.com')`,
+		`INSERT INTO application_parts (application_id, kind, part_id, added_by) SELECT 'app1', 'script', id::text, 'jane@example.com' FROM scripts WHERE name = 'nightly-stock'`,
+	} {
+		_, err := db.ExecContext(t.Context(), q)
+		require.NoError(t, err, q)
+	}
+	names, err := New(db).ScriptNames(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"app1": {"nightly-stock", "Nightly stock"}}, names)
+
+	require.NoError(t, db.Close())
+	_, err = New(db).ScriptNames(t.Context())
+	require.ErrorContains(t, err, "list the automations")
+}

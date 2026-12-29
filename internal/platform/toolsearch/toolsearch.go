@@ -8,8 +8,8 @@
 // shared with me") that search could not answer. Ranked here, those questions
 // are answered where agents already ask.
 //
-// The ranking is the tools index's embedding similarity when an embedder and
-// the index are both available, and otherwise a lexical match of the intent's
+// The ranking is the tools index's embedding similarity when the search has the
+// intent's embedding and there is an index, and otherwise a lexical match of the intent's
 // words against each tool's name and description. Either way it is filtered by
 // the same persona predicate tools/list applies, so a caller is never shown a
 // tool it cannot call.
@@ -25,7 +25,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/toolhelp"
-	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/tools/toolsindex"
 )
@@ -35,8 +34,6 @@ import (
 type Ranker struct {
 	// Enumerate lists the deployment's tools, as the tools index sees them.
 	Enumerate func(ctx context.Context) ([]*mcp.Tool, error)
-	// Embedder embeds the intent; nil or unconfigured ranks lexically.
-	Embedder func() embedding.Provider
 	// Index is the tools index; nil ranks lexically.
 	Index func() *toolsindex.Store
 	// Allowed reports whether a caller with roles may call a tool; nil
@@ -52,8 +49,10 @@ type Ranker struct {
 type Match = knowledge.ToolMatch
 
 // RankTools returns up to limit tools the caller may call, best first. It is
-// search's knowledge.ToolRanker.
-func (r *Ranker) RankTools(ctx context.Context, intent string, roles []string, limit int) []Match {
+// search's knowledge.ToolRanker. queryVec is the intent's embedding, which the
+// search computes once for every source: embedding it here again held each search
+// up for the whole time limit of a source while the embedder was busy (#3698).
+func (r *Ranker) RankTools(ctx context.Context, intent string, queryVec []float32, roles []string, limit int) []Match {
 	intent = strings.TrimSpace(intent)
 	if r == nil || r.Enumerate == nil || intent == "" || limit <= 0 {
 		return nil
@@ -62,7 +61,7 @@ func (r *Ranker) RankTools(ctx context.Context, intent string, roles []string, l
 	if byName == nil {
 		return nil
 	}
-	scored := r.semantic(ctx, intent, byName)
+	scored := r.semantic(ctx, queryVec, byName)
 	if scored == nil {
 		scored = lexical(intent, byName)
 	}
@@ -91,30 +90,16 @@ func (r *Ranker) callable(ctx context.Context, roles []string) map[string]*mcp.T
 	return byName
 }
 
-// intentVector is the intent's embedding and the index to rank it in, or
-// false when either is not available.
-func (r *Ranker) intentVector(ctx context.Context, intent string) ([]float32, *toolsindex.Store, bool) {
-	if r.Embedder == nil || r.Index == nil {
-		return nil, nil, false
-	}
-	emb, idx := r.Embedder(), r.Index()
-	if !embedding.IsConfigured(emb) || idx == nil {
-		return nil, nil, false
-	}
-	vec, err := emb.Embed(ctx, intent)
-	if err != nil || zero(vec) {
-		return nil, nil, false
-	}
-	return vec, idx, true
-}
-
 // semantic ranks by the tools index, or nil when it is not available.
-func (r *Ranker) semantic(ctx context.Context, intent string, byName map[string]*mcp.Tool) []Match {
-	vec, idx, ok := r.intentVector(ctx, intent)
-	if !ok {
+func (r *Ranker) semantic(ctx context.Context, queryVec []float32, byName map[string]*mcp.Tool) []Match {
+	if len(queryVec) == 0 || r.Index == nil {
 		return nil
 	}
-	ranked, err := idx.RankBySimilarity(ctx, toolsindex.SourceID, vec)
+	idx := r.Index()
+	if idx == nil {
+		return nil
+	}
+	ranked, err := idx.RankBySimilarity(ctx, toolsindex.SourceID, queryVec)
 	if err != nil || len(ranked) == 0 {
 		return nil
 	}

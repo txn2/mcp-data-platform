@@ -26,7 +26,7 @@ issue_2272_test.go:TestIssue2272_TheTotalStopsAtTheCap the claim is a latency: t
 issue_2292_test.go:TestIssue2292_AWordInHalfTheLibraryIsRankedWithinTheBound the claim is a latency: one ranked statement over 30,000 files
 issue_2292_test.go:TestIssue2292_TheSameSearchWithEverySourceKeepsTheResourcesGroup the claim is a latency: the same search across every source
 issue_2837_test.go:TestIssue2837_EachLevelOfALargeLibraryAnswersWithinASecond the claim is a latency: each level of a large library is one indexed read
-issue_2839_test.go:TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbedder the claim is a latency; the bound is the platform's own longest wait (5s plus the 20s allowance) with a margin, not a workstation figure
+issue_2839_test.go:TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbedder the claim is a latency; the bound is the platform's own longest wait (5s plus the 5s allowance) with a margin, not a workstation figure
 issue_2853_test.go:TestIssue2853_ABulkImportOfFilesNoTileIsOwedForLeavesTheDueSetInSeconds the claim is a latency: the day level answers within a second after the import
 issue_2112_test.go:TestIssue2112_ATestOfThePollingScriptRunsInstantly the script sleeps 20s in total; 10s is half of that, so the bound separates a test that waited from one that did not on any runner
 issue_2965_test.go:TestIssue2965_APublicPageOutlivesTheDatabase the database is stalled, so a page that waits on it answers only at a query timeout of seconds and one served from memory in milliseconds; the bound tells them apart on any runner
@@ -35,3 +35,5 @@ issue_3583_test.go:TestIssue3583_TheListAnswersAtOnceAndSaysWhenItWasRead the cl
 issue_3618_test.go:TestIssue3618_TheWholeNetworkInOneAnswer the ticket asks for the whole network within 2s; the answer takes under 0.1s on the dev stack, so a loaded runner has twenty times that
 issue_3684_test.go:TestIssue3684_OneEmbeddingWhateverTheConnections the claim is a latency: one 200ms embedding answers within 3s where one for each of 50 connections takes 10s
 issue_3686_test.go:TestIssue3686_ATableWithThousandsOfWritersIsReadPromptly the claim is a latency: a walk of 930 edges with 30 writers each answers within 5s, where one that follows each writer visits 810,000 paths
+issue_3698_test.go:TestIssue3698_TheFirstResultsDoNotWaitForTheEmbeddingServer the claim is a latency; an agent's search has the platform's own longest wait (5s plus the 5s allowance) as its bound with a margin, and the first results are the quickest of three against the second the ticket gives them
+issue_3700_test.go:TestIssue3700_AHangingDatabaseHoldsNoCallUp the claim is a latency: 60 calls end within 15s while the write of their records hangs for 20s

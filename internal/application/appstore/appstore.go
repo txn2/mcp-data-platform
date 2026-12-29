@@ -217,6 +217,30 @@ func (s *Store) List(ctx context.Context) ([]application.Application, error) {
 	return s.read(ctx, `SELECT `+columns+` FROM applications ORDER BY name`)
 }
 
+// ScriptNames is the names of the automations that are parts of each
+// application, by application id.
+func (s *Store) ScriptNames(ctx context.Context) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT ap.application_id, sc.name, COALESCE(sc.display_name, '') FROM application_parts ap
+		  JOIN scripts sc ON sc.id::text = ap.part_id WHERE ap.kind = 'script'`)
+	if err != nil {
+		return nil, fmt.Errorf("list the automations of applications: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, name, display string
+		if err := rows.Scan(&id, &name, &display); err != nil {
+			return nil, fmt.Errorf("list the automations of applications: %w", err)
+		}
+		out[id] = append(out[id], name, display)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the automations of applications: %w", err)
+	}
+	return out, nil
+}
+
 // Page reads limit applications by name, from the offset-th on, with their
 // parts, and how many there are in all. Names are unique, so the order is one
 // order and consecutive pages neither repeat nor skip an application.

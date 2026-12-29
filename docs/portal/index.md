@@ -73,6 +73,8 @@ Beside the bar, a section with more than one page has a panel that lists them. I
 
 The search field at the top, also opened with ⌘K or Ctrl K, finds every page of the portal that you can open, and your things by what they are called or say. Pages stand first, under **Portal** (#3640): a section, a tab such as Memory in Knowledge, a section of Settings or a single setting, also by another word for it, as smtp finds Email. Enter opens the full results at `/search`, and Back returns to them. What is named for your words comes before what only mentions them, whatever each is, and what is close in meaning comes last (#3589). A memory, a recorded call or a session has no name, so it is among the **Best matches** only when nothing better matches. An agent's `search` answers in the same order.
 
+It finds projects, sites, applications, collections, epics and work items too (#3588), by the beginning of any word of the name, a project's key, a site's domain or a work item's number. You find only what you can open. What matches your words is listed first, in about a second, and what is close in meaning is added below it, so the line you are about to open stays where it is (#3698). When some types did not answer, the list says which, and **Try again** asks once more; "No results" means that everything was searched (#3699).
+
 The first time you open a section, a line under its name says what it is for. Close it and it stays closed; the question mark at the top opens it again.
 
 Your picture at the top right opens the account menu: who you are signed in as, **Profile**, **Settings**, the look (as on this device, light or dark), the version and what is new in it, and **Sign out**.

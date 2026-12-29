@@ -5,6 +5,8 @@ package assetlist
 import (
 	"context"
 
+	sq "github.com/Masterminds/squirrel"
+
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 )
 
@@ -27,6 +29,13 @@ func SQLSamples() map[string]string {
 			text = "cannot be built: " + err.Error()
 		}
 		out["found/"+who] = text
+		for name, q := range map[string]sq.SelectBuilder{"names/": c.collectionNames(), "opened/": c.openedIn("col_1")} {
+			text, _, err := q.ToSql()
+			if err != nil {
+				text = "cannot be built: " + err.Error()
+			}
+			out[name+who] = text
+		}
 	}
 	return out
 }

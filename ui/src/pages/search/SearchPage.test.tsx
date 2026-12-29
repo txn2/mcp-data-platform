@@ -78,6 +78,50 @@ describe("the search field", () => {
   });
 });
 
+describe("kinds that did not answer (#3699)", () => {
+  const missing = (hits: ReturnType<typeof hit>[]) => http.get(SEARCH, () => HttpResponse.json({
+    groups: hits.length ? [{ source: "assets", hits }] : [], coverage: hits.length ? [{ source: "assets", matched: hits.length }] : [], failed_sources: ["scripts", "memory"],
+  }));
+  const said = /^Results are missing from Automations and Memories\./;
+
+  it("are named in the field instead of saying that nothing was found", async () => {
+    const sent = start(missing([]));
+    type("zebra");
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByText(/^No results/)).toBeNull();
+    const before = sent.length;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(sent.length).toBe(before + 1));
+  });
+
+  it("are named in the field below what was found", async () => {
+    start(missing([hit("assets", "a1", "Zebra crossing", 1)]));
+    type("zebra");
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(named(screen.getByRole("group", { name: "Items" }))).toHaveLength(1);
+  });
+
+  it("are named among all results, with matches and without", async () => {
+    start(missing([]));
+    show("/search?q=zebra");
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByText(/^No results/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    cleanup();
+    start(missing([hit("assets", "a1", "Zebra crossing", 1)]));
+    show("/search?q=zebra");
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Best matches" })).getAllByRole("listitem").map((r) => r.textContent)).toEqual(["Zebra crossingAsset"]);
+  });
+
+  it("are none when everything answered, and nothing was found", async () => {
+    start(http.get(SEARCH, () => HttpResponse.json({ groups: [], coverage: [] })));
+    show("/search?q=zebraless");
+    expect(await screen.findByText(/^No results/)).toBeInTheDocument();
+    expect(screen.queryByText(/missing/)).toBeNull();
+  });
+});
+
 describe("all results", () => {
   it("has every place first, in the types and in the numbers", async () => {
     start(items);

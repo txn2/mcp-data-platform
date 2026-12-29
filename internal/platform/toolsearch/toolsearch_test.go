@@ -8,22 +8,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/tools/toolsindex"
 )
-
-// stubEmbedder is a configured provider returning a fixed non-zero vector.
-type stubEmbedder struct{}
-
-func (stubEmbedder) Embed(context.Context, string) ([]float32, error) { return []float32{1, 0, 0}, nil }
-
-func (stubEmbedder) EmbedBatch(_ context.Context, t []string) ([][]float32, error) {
-	return make([][]float32, len(t)), nil
-}
-
-func (stubEmbedder) Dimension() int { return 3 }
-
-func (stubEmbedder) Kind() string { return "fake" }
 
 func corpus() []*mcp.Tool {
 	return []*mcp.Tool{
@@ -58,7 +44,7 @@ func ranker() *Ranker {
 }
 
 func TestRankTools_LexicalWithExamples(t *testing.T) {
-	got := ranker().RankTools(context.Background(), "publish a static site", nil, 5)
+	got := ranker().RankTools(context.Background(), "publish a static site", nil, nil, 5)
 	if len(got) == 0 || got[0].Name != "manage_site" {
 		t.Fatalf("first tool = %+v, want manage_site", got)
 	}
@@ -66,7 +52,7 @@ func TestRankTools_LexicalWithExamples(t *testing.T) {
 		t.Errorf("example = %v, want command publish with its required site", got[0].Example)
 	}
 
-	shared := ranker().RankTools(context.Background(), "assets shared with me", nil, 5)
+	shared := ranker().RankTools(context.Background(), "assets shared with me", nil, nil, 5)
 	if len(shared) == 0 || shared[0].Name != "manage_asset" {
 		t.Fatalf("first tool = %+v, want manage_asset", shared)
 	}
@@ -78,7 +64,7 @@ func TestRankTools_LexicalWithExamples(t *testing.T) {
 func TestRankTools_ExcludesSearchAndFiltersByPersona(t *testing.T) {
 	r := ranker()
 	r.Allowed = func(_ context.Context, _ []string, tool string) bool { return tool != "manage_site" }
-	for _, m := range r.RankTools(context.Background(), "search publish site", []string{"analyst"}, 10) {
+	for _, m := range r.RankTools(context.Background(), "search publish site", nil, []string{"analyst"}, 10) {
 		if m.Name == "search" || m.Name == "manage_site" {
 			t.Errorf("returned %s", m.Name)
 		}
@@ -86,27 +72,27 @@ func TestRankTools_ExcludesSearchAndFiltersByPersona(t *testing.T) {
 	// A caller with no roles is asked about like any other: no roles reaches
 	// no persona, as tools/list and a tool call read it (#2888).
 	r.Allowed = func(_ context.Context, roles []string, _ string) bool { return len(roles) > 0 }
-	if got := r.RankTools(context.Background(), "publish a static site", nil, 10); len(got) != 0 {
+	if got := r.RankTools(context.Background(), "publish a static site", nil, nil, 10); len(got) != 0 {
 		t.Errorf("a caller with no roles was shown %+v", got)
 	}
-	if got := r.RankTools(context.Background(), "publish a static site", []string{}, 10); len(got) != 0 {
+	if got := r.RankTools(context.Background(), "publish a static site", nil, []string{}, 10); len(got) != 0 {
 		t.Errorf("a caller with an empty role list was shown %+v", got)
 	}
 }
 
 func TestRankTools_EdgeCases(t *testing.T) {
 	var nilRanker *Ranker
-	if nilRanker.RankTools(context.Background(), "x", nil, 5) != nil {
+	if nilRanker.RankTools(context.Background(), "x", nil, nil, 5) != nil {
 		t.Error("a nil ranker ranked")
 	}
-	if ranker().RankTools(context.Background(), "  ", nil, 5) != nil {
+	if ranker().RankTools(context.Background(), "  ", nil, nil, 5) != nil {
 		t.Error("an empty intent ranked")
 	}
 	failing := &Ranker{Enumerate: func(context.Context) ([]*mcp.Tool, error) { return nil, errors.New("down") }}
-	if failing.RankTools(context.Background(), "x", nil, 5) != nil {
+	if failing.RankTools(context.Background(), "x", nil, nil, 5) != nil {
 		t.Error("a failed listing ranked")
 	}
-	if got := ranker().RankTools(context.Background(), "publish site query", nil, 1); len(got) != 1 {
+	if got := ranker().RankTools(context.Background(), "publish site query", nil, nil, 1); len(got) != 1 {
 		t.Errorf("limit not applied: %d", len(got))
 	}
 }
@@ -120,10 +106,9 @@ func TestRankTools_SemanticPath(t *testing.T) {
 	mock.ExpectQuery("ORDER BY embedding").WillReturnRows(sqlmock.NewRows([]string{"tool_name", "score"}).
 		AddRow("trino_query", 0.9).AddRow("search", 0.8).AddRow("unknown_tool", 0.7))
 	r := ranker()
-	r.Embedder = func() embedding.Provider { return stubEmbedder{} }
 	store := toolsindex.NewStore(db)
 	r.Index = func() *toolsindex.Store { return store }
-	got := r.RankTools(context.Background(), "run a query", nil, 5)
+	got := r.RankTools(context.Background(), "run a query", []float32{1, 0, 0}, nil, 5)
 	if len(got) != 1 || got[0].Name != "trino_query" || got[0].Score != 0.9 {
 		t.Fatalf("semantic = %+v, want only trino_query@0.9", got)
 	}
@@ -131,9 +116,8 @@ func TestRankTools_SemanticPath(t *testing.T) {
 		t.Errorf("example = %v", got[0].Example)
 	}
 
-	// An unconfigured embedder falls back to lexical.
-	r.Embedder = func() embedding.Provider { return embedding.NewNoopProvider(3) }
-	if got := r.RankTools(context.Background(), "run read-only sql", nil, 5); len(got) == 0 || got[0].Name != "trino_query" {
+	// A search without the intent's embedding ranks by words, and asks the index nothing.
+	if got := r.RankTools(context.Background(), "run read-only sql", nil, nil, 5); len(got) == 0 || got[0].Name != "trino_query" {
 		t.Errorf("fallback = %+v", got)
 	}
 }

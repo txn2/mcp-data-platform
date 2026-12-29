@@ -27,7 +27,7 @@ func toolSearchTestServer(names ...string) *mcp.Server {
 func TestToolRanker_ReadsTheLiveServer(t *testing.T) {
 	t.Parallel()
 	p := &Platform{mcpServer: toolSearchTestServer("alpha", "beta")}
-	got := p.toolRanker().RankTools(context.Background(), "desc alpha", nil, 10)
+	got := p.toolRanker().RankTools(context.Background(), "desc alpha", nil, nil, 10)
 	if len(got) == 0 || got[0].Name != "alpha" {
 		t.Fatalf("ranked = %+v, want alpha first", got)
 	}

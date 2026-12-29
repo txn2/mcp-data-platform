@@ -43,6 +43,8 @@ const (
 	Form          = "mcp:form:"
 	Endpoint      = "mcp:endpoint:"
 	Site          = "mcp:site:"
+	Project       = "mcp:project:"
+	Application   = "mcp:application:"
 	Tag           = "mcp:tag:"
 )
 
@@ -50,7 +52,7 @@ const (
 var Kinds = []string{
 	"asset", "prompt", "collection", "knowledge_page", "connection", "insight", "resource", "memory", "script", "call", "session",
 	"dataset", "column", "glossary_term", "glossary_node", "tag", "domain", "data_product", "schema_document",
-	"form", "endpoint", "site", "catalog",
+	"form", "endpoint", "site", "project", "application", "catalog",
 }
 
 // Of is the canonical reference of a kind and the rest of it.

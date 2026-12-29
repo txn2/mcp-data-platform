@@ -240,3 +240,31 @@ func TestAListThatCannotBeAnswered_RealDB(t *testing.T) {
 		assert.Equal(t, "the list could not be read", why, list)
 	}
 }
+
+// A search reads the collections a person opens, and of one of them the assets
+// they open, in its order (#3588).
+func TestCollectionNames_RealDB(t *testing.T) {
+	db := shelves(t)
+	store := &assetlist.Store{DB: db}
+	names := func(who string) map[string]string {
+		list, err := store.CollectionNames(t.Context(), assetlist.Caller{Reach: reach(who), Key: who})
+		require.NoError(t, err)
+		out := map[string]string{}
+		for _, n := range list {
+			out[n.ID] = n.Name + "|" + n.Description + "|" + n.OwnerEmail
+		}
+		return out
+	}
+	assert.Equal(t, map[string]string{
+		"c1": "Monday call||ben@example.com", "c3": "Alpha pack|for the board|ann@example.com", "c4": "Empty one||ann@example.com",
+	}, names("ann"), "c2 is hidden from her")
+	assert.Empty(t, names("cal"))
+
+	ids, err := store.OpenedIn(t.Context(), assetlist.Caller{Reach: reach("ann"), Key: "ann"}, "c3")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a2", "a1"}, ids, "b3 is not named")
+
+	require.NoError(t, db.Close())
+	_, err = store.CollectionNames(t.Context(), assetlist.Caller{Reach: reach("ann"), Key: "ann"})
+	require.Error(t, err)
+}

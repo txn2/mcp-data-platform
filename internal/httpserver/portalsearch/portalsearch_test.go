@@ -2,9 +2,13 @@ package portalsearch
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
 
@@ -91,4 +95,62 @@ func (errProvider) Name() string           { return "boom" }
 func (errProvider) Scope() knowledge.Scope { return knowledge.ScopeShared }
 func (errProvider) Search(context.Context, knowledge.Query) ([]knowledge.Hit, error) {
 	return nil, context.DeadlineExceeded
+}
+
+// failing is a source that does not answer.
+type failing struct{ stubProvider }
+
+func (failing) Search(context.Context, knowledge.Query) ([]knowledge.Hit, error) {
+	return nil, errors.New("down")
+}
+
+// The sources that did not answer are named to somebody who uses them, and to
+// nobody else (#3699).
+func TestPortalSearchAdapter_NamesWhatDidNotAnswer(t *testing.T) {
+	router := knowledge.NewRouter(nil, nil,
+		failing{stubProvider{name: "memory"}}, failing{stubProvider{name: "scripts"}}, failing{stubProvider{name: "resources"}}, stubProvider{name: "assets"},
+	)
+	off := false
+	limited := persona.FullPortalAccess()
+	limited.Memory = &off
+	for _, c := range []struct {
+		access persona.PortalAccess
+		want   []string
+	}{
+		{persona.FullPortalAccess(), []string{"memory", "scripts", "resources"}},
+		{limited, []string{"scripts", "resources"}},
+	} {
+		res, err := Adapter{Router: router}.Search(portalperm.WithAccess(context.Background(), c.access), portal.SearchQuery{Intent: "orders"})
+		if err != nil {
+			t.Fatalf("Search: %v", err)
+		}
+		if !slices.Equal(res.Failed, c.want) {
+			t.Errorf("failed = %v, want %v", res.Failed, c.want)
+		}
+	}
+}
+
+// asking records the query a source was asked.
+type asking struct {
+	stubProvider
+	got *knowledge.Query
+}
+
+func (a asking) Search(_ context.Context, q knowledge.Query) ([]knowledge.Hit, error) {
+	*a.got = q
+	return nil, nil
+}
+
+func TestPortalSearchAdapter_AsksAsAPersonWithTheirAuthority(t *testing.T) {
+	var got knowledge.Query
+	router := knowledge.NewRouter(nil, nil, asking{stubProvider{name: "assets"}, &got})
+	_, err := Adapter{Router: router}.Search(context.Background(), portal.SearchQuery{
+		Intent: "orders", ByWords: true, Caller: portal.SearchCaller{Email: "a@example.com", Roles: []string{"staff"}, Admin: true},
+	})
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if !got.ByWords || !got.Person || !got.Caller.IsAdmin || !slices.Equal(got.Caller.Roles, []string{"staff"}) {
+		t.Errorf("asked %+v", got)
+	}
 }

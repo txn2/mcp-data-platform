@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/accessreqwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/attributewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/calendarwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/namewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
@@ -50,6 +51,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/teamgrant"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
+	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -71,6 +73,9 @@ type Deps struct {
 	WritesKnowledge func(roles []string) bool
 	// Steps keeps what a person can take back for a few minutes (#3584).
 	Steps *undo.Steps
+	// Portal is the portal areas a person with these roles opens, read from the
+	// tools their personas hold (#3588).
+	Portal func(roles []string) persona.PortalAccess
 }
 
 const hoursPerDay = 24
@@ -181,6 +186,10 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	caller := func(ctx context.Context) (project.Actor, bool) { return actorOf(ctx, reg, isAdmin) }
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
 	works := work(p, svc, reg, isAdmin)
+	namewire.Add(p, namewire.Deps{
+		Projects: svc, Work: works, Portal: d.Portal, External: external, SiteActor: siteActor,
+		Actor: func(c knowledge.Caller) project.Actor { return callerActor(c, reg) },
+	})
 	undoNew, undoArchive := workUndo(works, svc, d.Steps, caller)
 	(&projecttool.Tool{
 		Work:       works,

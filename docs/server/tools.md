@@ -508,7 +508,28 @@ array (each `{source, hits[]}` where every hit pairs the matched `text` with its
 and its place among all results (`rank`), and where present `status`, `entity_urns`,
 and `dimension`), and a `coverage` array (`{source, matched, shown, matched_capped,
 withheld}`, where `withheld` is present only when the persona connection boundary
-removed matches, alongside a top-level `withheld_notice`).
+removed matches, alongside a top-level `withheld_notice`). `failed_sources` names
+the sources that did not answer in time (#3699): their results are missing, so a
+thin answer that names one is not "nothing exists". A source the caller does not use
+is never named.
+
+**Things found by name (#3588).** `projects`, `sites`, `applications` and
+`collections` match the name, the description and what else people call the thing: a
+project's key, a site's domains, the names of an application's automations and
+webhook sources. The beginning of a word is enough ("Harb" finds "Harbor Street"),
+and a question that holds the whole name finds it too. They are read on every
+search and not from an index, so a new name is found at once and none of them waits
+for the embedding server. Each is searched for the caller by the rule of its own
+list in the portal; what the caller cannot open is not named or counted. `fetch`
+reads `mcp:project:<id>`, `mcp:site:<name>`, `mcp:application:<name>` and
+`mcp:collection:<id>`, a collection with the assets in it the caller can open.
+
+**How long a search waits (#3698).** The intent is embedded within
+`knowledge.search_embed_timeout` and each source answers within
+`knowledge.search_provider_timeout`; a source that ignores its limit is left
+behind. The portal asks twice: by words alone (`GET /api/v1/portal/search?by=words`),
+which answers in about a second whatever the embedding server does, and then in
+full, which adds what is close in meaning below the results already shown.
 
 **What bounds one source (`matched_capped`).** Each source ranks up to `limit`
 candidates, or 25 when `limit` is smaller, and `matched` counts within that bound.
@@ -530,7 +551,7 @@ rest -- so a withheld-shortened source is not flagged.
 | `context` | string | No | - | Optional surrounding context, folded into the intent to sharpen relevance |
 | `entity_urns` | array | Conditional | - | Exact entity-keyed lookup: everything linked to these catalog references (`mcp:dataset:(kind,connection,path)`: the catalog entity, insights about it, and your memory linked to it), expanded along lineage |
 | `status` | string | No | - | Optional filter by insight review status (pending, approved, rejected, applied, superseded) |
-| `sources` | array | No | - | Narrow the search to named sources (`catalog`, `governance`, `knowledge_pages`, `memory`, `insights`, `feedback`, `assets`, `resources`, `prompts`, `scripts`, `calls`, `sessions`, `endpoints`, `connections`, `tools`, `attributes`, `work`). Only narrows; never opts into a source the persona could not otherwise access. `work`, the epics and work items of the projects you are on the team of, is answered only when named here, so a plain search leaves work out (#3261; see [Projects](projects.md#work)). An unrecognized name is echoed back in the response `unknown_sources` rather than silently ignored |
+| `sources` | array | No | - | Narrow the search to named sources (`catalog`, `governance`, `knowledge_pages`, `memory`, `insights`, `feedback`, `assets`, `resources`, `prompts`, `scripts`, `calls`, `sessions`, `endpoints`, `connections`, `tools`, `attributes`, `projects`, `sites`, `applications`, `collections`, `work`). Only narrows; never opts into a source the persona could not otherwise access. `work`, the epics and work items of the projects you are on the team of, is answered only when named here, so a plain search leaves work out (#3261; see [Projects](projects.md#work)). An unrecognized name is echoed back in the response `unknown_sources` rather than silently ignored |
 | `archived` | boolean | No | false | With `sources: ["work"]`, also answers archived work items, each marked `archived: true` (#3575). They are left out otherwise. No other source reads it |
 | `attributes` | object or string of JSON | Conditional | - | Only the items whose [attributes](attributes.md) match, alone or beside an `intent`: `{"client-project.billing-code": "ACME-2041"}`, or a test `{"op": "is\|contains\|before\|after\|between\|set\|not_set", "value": ..., "from": ..., "to": ...}` (#3156). The items come under the source `attributes`, each with `matched`: the attribute that matched and, for work found through a project, the project. Other sources keep only those items. A filter on an attribute the caller cannot see is refused |
 | `limit` | integer | No | 10 | Total results to display across all sources (max 50). Also the per-source ranking depth when it exceeds 25, so a search narrowed to one source returns up to `limit` from it |
@@ -835,6 +856,8 @@ A dataset and its columns carry every kind of curation; curated queries, inciden
 ### memory_manage
 
 Manages the lifecycle of existing persistent memory. Create new memory with `memory_capture`. Its description, and a baseline instruction line when the caller may call it, say that a memory relied on that proved wrong or outdated is corrected with `update` or retired with `forget`, so the next session is not misled by it (#2814). `list` and `review_stale` return the caller's own memories, and everybody's to an administrator. Opt-in per persona (requires `memory_*` in `tools.allow`). Requires `memory.enabled: true`.
+
+`update`, `forget` and `consolidate` change the caller's own memories, and anybody's for an administrator: the author stays the same and sees who changed it and when. Memories of two people are not consolidated (#3703).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|

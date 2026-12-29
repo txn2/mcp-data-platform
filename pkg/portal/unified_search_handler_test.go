@@ -270,3 +270,39 @@ func TestSearch_ByAttributes(t *testing.T) {
 		t.Errorf("a refused filter answered %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// The words alone are asked for by name, and the caller goes along with their
+// roles, which decide what of a kind they open (#3698, #3588).
+func TestSearch_ByWordsAndWhoAsks(t *testing.T) {
+	router := &fakeSearchRouter{}
+	h := newSearchHandler(router, &User{UserID: "u9", Email: "boss@example.com", Roles: []string{"admin"}}, nil)
+	for query, want := range map[string]bool{"q=churn": false, "q=churn&by=words": true, "q=churn&by=": false} {
+		if rec := doKP(h, "GET", "/api/v1/portal/search?"+query, ""); rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", query, rec.Code)
+		}
+		if router.got.ByWords != want {
+			t.Errorf("%s: by words = %v", query, router.got.ByWords)
+		}
+		if c := router.got.Caller; !c.Admin || !slices.Equal(c.Roles, []string{"admin"}) {
+			t.Errorf("%s: caller = %+v", query, c)
+		}
+	}
+}
+
+// The sources that did not answer are in the answer (#3699).
+func TestSearch_NamesWhatDidNotAnswer(t *testing.T) {
+	router := &fakeSearchRouter{result: SearchResult{Failed: []string{"assets", "memory"}}}
+	h := newSearchHandler(router, kpViewer, nil)
+	rec := doKP(h, "GET", "/api/v1/portal/search?q=churn", "")
+	var resp searchResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !slices.Equal(resp.FailedSources, []string{"assets", "memory"}) || !strings.Contains(rec.Body.String(), `"failed_sources"`) {
+		t.Errorf("answer = %s", rec.Body.String())
+	}
+	router.result = SearchResult{}
+	if rec = doKP(h, "GET", "/api/v1/portal/search?q=churn", ""); strings.Contains(rec.Body.String(), "failed_sources") {
+		t.Errorf("a full answer names %s", rec.Body.String())
+	}
+}

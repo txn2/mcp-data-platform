@@ -21,9 +21,10 @@ type ToolMatch struct {
 // ToolRanker ranks the platform's tools a caller with roles may call against
 // what it says it wants to do. The platform implements it over the tools index
 // (internal/platform/toolsearch); the knowledge package defines it so the
-// federation engine does not import the platform.
+// federation engine does not import the platform. queryVec is the intent's
+// embedding, computed once by the router and empty when there is none (#3698).
 type ToolRanker interface {
-	RankTools(ctx context.Context, intent string, roles []string, limit int) []ToolMatch
+	RankTools(ctx context.Context, intent string, queryVec []float32, roles []string, limit int) []ToolMatch
 }
 
 // defaultToolHits is how many tools a search returns when it names no limit.
@@ -65,7 +66,7 @@ func (p *ToolsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 		limit = defaultToolHits
 	}
 	asked := matcherFor(&q, rankingHybrid)
-	matches := p.ranker.RankTools(ctx, q.Intent, q.Caller.Roles, limit)
+	matches := p.ranker.RankTools(ctx, q.Intent, q.Embedding, q.Caller.Roles, limit)
 	hits := make([]Hit, 0, len(matches))
 	for _, m := range matches {
 		hits = append(hits, Hit{

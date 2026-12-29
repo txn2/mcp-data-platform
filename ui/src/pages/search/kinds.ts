@@ -1,4 +1,4 @@
-import { BookA, BookOpen, Boxes, Cable, Database, FileText, FolderKanban, FolderOpen, Globe, History, LayoutGrid, Lightbulb, MessageSquare, MessageSquareText, PhoneCall, Rows3, SquareFunction, Sparkles, Waypoints, Zap, Search, type LucideIcon } from "lucide-react";
+import { BookA, BookOpen, Boxes, Cable, Database, FileText, FolderKanban, FolderOpen, Globe, History, LayoutGrid, Lightbulb, ListChecks, MessageSquare, MessageSquareText, PhoneCall, Rows3, SquareFunction, Sparkles, Waypoints, Zap, Search, type LucideIcon } from "lucide-react";
 import type { AttributeKind } from "@/api/portal/hooks/attributes";
 import type { SearchHit } from "@/api/portal/types";
 import { KINDS } from "@/components/attributes/attributeFormat";
@@ -14,6 +14,11 @@ export interface SearchKind {
 
 /** Every kind the search service answers with, by subject (#3291). */
 export const SEARCH_KINDS: SearchKind[] = [
+  { source: "projects", one: "Project", many: "Projects", icon: FolderKanban, group: "Work" },
+  { source: "work", one: "Work item", many: "Epics and work items", icon: ListChecks, group: "Work" },
+  { source: "sites", one: "Site", many: "Sites", icon: Globe, group: "Work" },
+  { source: "applications", one: "Application", many: "Applications", icon: Boxes, group: "Work" },
+  { source: "collections", one: "Collection", many: "Collections", icon: FolderOpen, group: "Content" },
   { source: "assets", one: "Asset", many: "Assets", icon: LayoutGrid, group: "Content" },
   { source: "prompts", one: "Prompt", many: "Prompts", icon: MessageSquareText, group: "Content" },
   { source: "scripts", one: "Automation", many: "Automations", icon: Zap, group: "Content" },

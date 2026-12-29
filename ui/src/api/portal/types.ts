@@ -463,4 +463,6 @@ export interface SearchResponse {
   count: number;
   ranking: string;
   withheld_notice?: string;
+  /** The sources that did not answer, whose results are missing (#3699). */
+  failed_sources?: string[];
 }

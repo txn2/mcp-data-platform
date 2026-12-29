@@ -110,8 +110,8 @@ const embedded2839 = 5 * time.Minute
 // searchBound2839 is how long the search may take: the longest the platform
 // itself lets a search's embed wait, its 5-second timeout plus the largest
 // allowance for background input at the embedder (embedding.MaxSearchAllowance,
-// 20 seconds), with a margin for the rest of the search. On a loaded runner
+// 5 seconds since #3698), with a margin for the rest of the search. On a loaded runner
 // the input in progress takes longer than on a workstation, and the platform
 // waits for it by design (#2846, #2857); what the criterion rules out is
 // waiting behind the whole page, 80 to 95 seconds.
-const searchBound2839 = 30 * time.Second
+const searchBound2839 = 15 * time.Second

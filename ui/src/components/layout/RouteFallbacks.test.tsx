@@ -9,7 +9,7 @@ const HIT = { text: "Weekly sales by store\nTotals for each store", source: "ass
 const answer = (groups: unknown[]) => new Response(JSON.stringify({ groups, coverage: [] }), { status: 200 });
 
 let fetched: ReturnType<typeof vi.fn>;
-const asked = () => fetched.mock.calls.map(([url]) => new URL(String(url), "http://portal.test")).filter((u) => u.pathname.endsWith("/search")).map((u) => u.searchParams.get("q"));
+const asked = () => fetched.mock.calls.map(([url]) => new URL(String(url), "http://portal.test")).filter((u) => u.pathname.endsWith("/search") && u.searchParams.get("by") !== "words").map((u) => u.searchParams.get("q"));
 
 beforeEach(() => {
   fetched = vi.fn(async () => answer([{ source: "assets", hits: [HIT] }]));

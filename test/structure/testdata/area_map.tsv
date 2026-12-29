@@ -330,6 +330,7 @@ internal/contentviewer	shared
 internal/csvcell	shared
 internal/d2render	shared
 internal/dbobs	shared
+internal/dbunavailable	shared
 internal/docread	shared
 internal/editdist	shared
 internal/egressguard	shared
@@ -369,6 +370,7 @@ internal/maps	shared
 internal/mcpobs	shared
 internal/mcptask	shared
 internal/membudget	shared
+internal/namesearch	shared
 internal/namesort	shared
 internal/oauthclient	shared
 internal/oauthconsent	shared

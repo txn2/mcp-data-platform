@@ -19,7 +19,7 @@ import (
 )
 
 // work assembles a project's epics and work items (#3259, #3261) and adds them
-// to search as the work source, which answers only a search that names it.
+// to search as the work source.
 func work(p *platform.Platform, svc *project.Service, reg *persona.Registry, isAdmin func([]string) bool) *workitem.Service {
 	people := externalfiles.NewStore(p.DB())
 	team := teamJudge{opens: svc.Opens, rolesOf: people.RolesOf, reg: reg, isAdmin: isAdmin}

@@ -793,7 +793,7 @@ func collectGoSourceFiles(dir string, dst *[]string) error {
 
 // TestMigration004_ColumnConsistency verifies that columns added by
 // migration 004 appear in the store's INSERT and SELECT queries.
-// This catches drift between DDL (migration) and DML (store.go).
+// This catches drift between DDL (migration) and DML (store.go, insert.go).
 func TestMigration004_ColumnConsistency(t *testing.T) {
 	// Read the up migration to extract ADD COLUMN names.
 	migrationContent, err := migrations.ReadFile("migrations/000004_audit_schema_improvements.up.sql")
@@ -813,10 +813,13 @@ func TestMigration004_ColumnConsistency(t *testing.T) {
 	require.NoError(t, err)
 	storeStr := string(storeSource)
 
-	// Extract INSERT column list (between "INSERT INTO audit_logs" and "VALUES").
-	insertRe := regexp.MustCompile(`INSERT INTO audit_logs\s*\(([^)]+)\)`)
-	insertMatch := insertRe.FindStringSubmatch(storeStr)
-	require.Len(t, insertMatch, 2, "store.go should contain INSERT INTO audit_logs(...)")
+	insertSource, err := os.ReadFile("../../audit/postgres/insert.go")
+	require.NoError(t, err)
+
+	// Extract INSERT column list from insertedColumns variable (used by buildInsert).
+	insertRe := regexp.MustCompile(`insertedColumns\s*=\s*\[\]string\{([^}]+)\}`)
+	insertMatch := insertRe.FindStringSubmatch(string(insertSource))
+	require.Len(t, insertMatch, 2, "insert.go should contain insertedColumns = []string{...}")
 	insertCols := insertMatch[1]
 
 	// Extract SELECT column list from auditColumns variable (used by squirrel builder).
