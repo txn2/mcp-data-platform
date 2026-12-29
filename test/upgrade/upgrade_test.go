@@ -255,7 +255,7 @@ def test_the_page_is_read():
     assert.eq(testing.outputs().result["content"], "home")
 `}
 	saved, err := c.try(t.Context(), "manage_script", map[string]any{"command": "create", "name": k.name, "description": "Upgrade test.", "source": k.source})
-	if err != nil && strings.Contains(err.Error(), "call-no-longer-taken") {
+	if strings.Contains(fmt.Sprint(err, saved), "call-no-longer-taken") {
 		return retiredCaller{}
 	}
 	if err != nil || text(saved, "status") != "created" {
