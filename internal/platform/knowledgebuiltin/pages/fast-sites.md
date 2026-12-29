@@ -37,7 +37,8 @@ made in its sizes **once, when it is added**, never when a visitor asks for it.
    media folder). No image passes through a script or a tool call.
 3. Ask for widths 480, 960 and 1600 in AVIF and in WebP.
 4. Put a content hash in each name (`pier.3f2a9c1b-480.webp`): on a public address the
-   browser then keeps it for good. A changed photo is a new name.
+   browser then keeps it for good. A changed photo is a new name. The hash needs a
+   letter: a name of digits alone may be a date or a product number, and is not kept.
 5. Keep each file's address, width and height in the record, and write:
 
 ```html

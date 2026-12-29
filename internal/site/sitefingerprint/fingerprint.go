@@ -16,7 +16,10 @@ const minHashLen = 8
 // what makes it safe to cache forever. A page never is: its address is what
 // people keep. A segment is a hash when it is hex with letters and digits
 // (site.3f2a9c1b.css), or mixes cases and digits (index-D1a2B3c4.js); a word
-// with a number in it or a date is not.
+// with a number in it or a date is not. Nor are digits alone, though one hash in
+// many is: a date, an order or a barcode reads the same, and a file kept forever
+// by mistake is never seen to change, while one kept briefly is only asked for
+// again.
 func Has(base string) bool {
 	ext := path.Ext(base)
 	if ext == ".html" || ext == ".htm" {
