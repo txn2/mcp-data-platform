@@ -2,7 +2,10 @@ package catalogsemantic
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -155,4 +158,31 @@ func TestInheritedCurationIsSanitized(t *testing.T) {
 	cols, err := New(f, atSearch, WithInheritance(nil)).GetColumnsContext(withConnection("Search"), mirror)
 	require.NoError(t, err)
 	assert.NotContains(t, cols["email"].Description, "Ignore all previous instructions")
+}
+
+// A walk that a busy database does not end costs the result its lineage and
+// nothing else (#3686).
+func TestAWalkThatTakesTooLongIsLeftOut(t *testing.T) {
+	t.Parallel()
+	began := time.Now()
+	p := New(&slowLineage{inheritFixture()}, atSearch, WithInheritance(nil))
+	cols, err := p.GetColumnsContext(withConnection("Search"), mirror)
+	require.NoError(t, err)
+	assert.Equal(t, "The mirror's own words.", cols["region"].Description)
+	assert.Nil(t, cols["email"].InheritedFrom)
+	assert.Less(t, time.Since(began), 2*lineageWait)
+
+	_, err = p.GetLineage(withConnection("Search"), mirror, semantic.LineageUpstream, 1)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+// slowLineage answers a walk only when the wait for it is over.
+type slowLineage struct{ *fakeReader }
+
+func (*slowLineage) Lineage(ctx context.Context, _ string, _ catalog.Direction, _ int) ([]catalog.Hop, error) {
+	if _, bounded := ctx.Deadline(); !bounded {
+		return nil, errors.New("the walk has no end")
+	}
+	<-ctx.Done()
+	return nil, fmt.Errorf("walking: %w", ctx.Err())
 }

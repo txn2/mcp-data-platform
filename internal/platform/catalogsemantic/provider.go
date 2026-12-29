@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
@@ -382,12 +383,28 @@ func (p *Provider) GetLineage(
 	if direction == semantic.LineageDownstream {
 		dir = catalog.Downstream
 	}
-	hops, err := p.store.Lineage(ctx, d.Reference, dir, maxDepth)
+	hops, err := p.walk(ctx, d.Reference, dir, maxDepth)
 	if err != nil {
 		return nil, fmt.Errorf("reading lineage of %s: %w", d.Reference, err)
 	}
 	info.Entities = lineageEntities(hops, dir)
 	return info, nil
+}
+
+// lineageWait is how long a result waits for its table's lineage. It adds to an
+// answer that is complete without it, so a busy database is not held for it.
+const lineageWait = 2 * time.Second
+
+// walk reads a dataset's lineage for no longer than lineageWait: the end of the
+// wait also stops the statement.
+func (p *Provider) walk(ctx context.Context, reference string, dir catalog.Direction, maxDepth int) ([]catalog.Hop, error) {
+	ctx, cancel := context.WithTimeout(ctx, lineageWait)
+	defer cancel()
+	hops, err := p.store.Lineage(ctx, reference, dir, maxDepth)
+	if err != nil {
+		return nil, fmt.Errorf("walking %s lineage: %w", dir, err)
+	}
+	return hops, nil
 }
 
 // lineageEntities renders each dataset a walk reached once, at its shortest
