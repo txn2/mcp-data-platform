@@ -59,13 +59,28 @@ func New(inner audit.Logger, edges EdgeWriter, resolve Resolver) *Recorder {
 // outcome is what is returned.
 func (r *Recorder) Log(ctx context.Context, event audit.Event) error {
 	err := r.inner.Log(ctx, event)
+	r.record(ctx, event)
+	return err
+}
+
+// LogBatch writes the events. Follow records the lineage of each (#3700).
+func (r *Recorder) LogBatch(ctx context.Context, events []audit.Event) error {
+	return audit.LogBatch(ctx, r.inner, events)
+}
+
+// Follow records the lineage of an event LogBatch wrote.
+func (r *Recorder) Follow(ctx context.Context, event audit.Event) {
+	audit.Follow(ctx, r.inner, event)
+	r.record(ctx, event)
+}
+
+func (r *Recorder) record(ctx context.Context, event audit.Event) {
 	if edges := r.edgesOf(event); len(edges) > 0 {
 		if lerr := r.edges.AddEdges(ctx, edges); lerr != nil {
 			slog.WarnContext(ctx, "sql lineage: edges not recorded", "event_id", logsan.SanitizeForLog(event.ID),
 				"error", logsan.SanitizeForLog(lerr.Error()))
 		}
 	}
-	return err
 }
 
 // Query passes through to the audit store.

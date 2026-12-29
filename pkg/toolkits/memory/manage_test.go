@@ -691,10 +691,10 @@ func TestHandleReviewStale_StoreError(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// verifyOwnership tests
+// changeable tests
 // ---------------------------------------------------------------------------
 
-func TestVerifyOwnership_MatchingUser(t *testing.T) {
+func TestChangeable_MatchingUser(t *testing.T) {
 	t.Parallel()
 
 	store := &mockStore{
@@ -705,11 +705,11 @@ func TestVerifyOwnership_MatchingUser(t *testing.T) {
 	}
 	ctx := ctxWithPC("user@example.com", "analyst")
 
-	result := verifyOwnership(ctx, store, "abc", "update")
+	_, _, result := changeable(ctx, store, "abc", "update")
 	assert.Nil(t, result, "should allow matching user")
 }
 
-func TestVerifyOwnership_NonMatchingUser(t *testing.T) {
+func TestChangeable_NonMatchingUser(t *testing.T) {
 	t.Parallel()
 
 	store := &mockStore{
@@ -720,14 +720,14 @@ func TestVerifyOwnership_NonMatchingUser(t *testing.T) {
 	}
 	ctx := ctxWithPC("user@example.com", "analyst")
 
-	result := verifyOwnership(ctx, store, "abc", "update")
+	_, _, result := changeable(ctx, store, "abc", "update")
 	require.NotNil(t, result, "should block non-matching user")
 	assert.True(t, result.IsError)
 	data := extractJSON(t, result)
 	assert.Contains(t, data["error"], "your own memories")
 }
 
-func TestVerifyOwnership_EmptyEmail(t *testing.T) {
+func TestChangeable_EmptyEmail(t *testing.T) {
 	t.Parallel()
 
 	store := &mockStore{
@@ -738,25 +738,25 @@ func TestVerifyOwnership_EmptyEmail(t *testing.T) {
 	}
 	ctx := ctxWithPC("", "analyst")
 
-	result := verifyOwnership(ctx, store, "abc", "update")
+	_, _, result := changeable(ctx, store, "abc", "update")
 	require.NotNil(t, result, "a caller with no email owns no memory")
 	assert.True(t, result.IsError)
 }
 
-func TestVerifyOwnership_RecordNotFound(t *testing.T) {
+func TestChangeable_RecordNotFound(t *testing.T) {
 	t.Parallel()
 
 	store := &mockStore{getErr: errors.New("not found")}
 	ctx := ctxWithPC("user@example.com", "analyst")
 
-	result := verifyOwnership(ctx, store, "nonexistent", "update")
+	_, _, result := changeable(ctx, store, "nonexistent", "update")
 	require.NotNil(t, result)
 	assert.True(t, result.IsError)
 	data := extractJSON(t, result)
 	assert.Contains(t, data["error"], "memory not found")
 }
 
-func TestVerifyOwnership_NilPlatformContext(t *testing.T) {
+func TestChangeable_NilPlatformContext(t *testing.T) {
 	t.Parallel()
 
 	store := &mockStore{
@@ -765,7 +765,7 @@ func TestVerifyOwnership_NilPlatformContext(t *testing.T) {
 			CreatedBy: "someone@example.com",
 		},
 	}
-	result := verifyOwnership(context.Background(), store, "abc", "archive")
+	_, _, result := changeable(context.Background(), store, "abc", "archive")
 	require.NotNil(t, result, "a call with no platform context owns no memory")
 	assert.True(t, result.IsError)
 }
@@ -1292,4 +1292,66 @@ func TestCaptureMetadata_LeavesTheReviewAlone(t *testing.T) {
 	assert.Equal(t, map[string]any{"topic": "sales"}, captureMetadata(memstore.SinkPersonalPreference, "", nil, given))
 	assert.Equal(t, "pending", captureMetadata(memstore.SinkSchemaEntity, "", nil, given)["insight_status"])
 	assert.Equal(t, "applied", given["insight_status"], "the caller's own map stays as it was")
+}
+
+// adminCtx is a call by an administrator.
+func adminCtx() context.Context {
+	ctx := ctxWithPC("dana@example.com", "admin")
+	middleware.GetPlatformContext(ctx).IsAdmin = true
+	return ctx
+}
+
+// An administrator is refused the change of an approved insight like its
+// author, and the refusal names the way to correct it (#3703).
+func TestHandleUpdate_WhatWasApprovedStaysForAnAdministrator(t *testing.T) {
+	t.Parallel()
+
+	store := &mockStore{getResult: &memstore.Record{
+		ID: "abc123", CreatedBy: "ann@example.com", Dimension: memstore.DimensionKnowledge,
+		Content: "What was reviewed", Metadata: map[string]any{"insight_status": "applied"},
+	}}
+	result, _, err := newTestToolkit(store, nil).handleManage(adminCtx(), nil, manageInput{Command: "update", ID: "abc123", Content: "Something else that nobody reviewed"})
+	require.NoError(t, err)
+	require.True(t, result.IsError)
+	assert.Contains(t, extractJSON(t, result)["error"], "memory_capture")
+	assert.Empty(t, store.updatedID)
+}
+
+func TestChanging_AnAdministratorsOwnRecordIsNoAdministratorsChange(t *testing.T) {
+	t.Parallel()
+
+	ctx := adminCtx()
+	own, ok := changing(ctx, &memstore.Record{CreatedBy: "Dana@Example.com"})
+	assert.True(t, ok)
+	assert.Equal(t, ctx, own)
+	others, ok := changing(ctx, &memstore.Record{CreatedBy: "ann@example.com"})
+	assert.True(t, ok)
+	assert.NotEqual(t, ctx, others)
+}
+
+// twoRecords answers each record under its own id.
+type twoRecords struct {
+	*mockStore
+	records map[string]*memstore.Record
+}
+
+func (s twoRecords) Get(_ context.Context, id string) (*memstore.Record, error) {
+	return s.records[id], nil
+}
+
+// An administrator consolidates two memories of one person, and not of two:
+// whoever wrote the duplicate could not read what replaces it (#3703).
+func TestHandleConsolidate_ByAnAdministrator(t *testing.T) {
+	t.Parallel()
+
+	for author, done := range map[string]bool{"Ann@Example.com": true, "ben@example.com": false} {
+		store := twoRecords{&mockStore{}, map[string]*memstore.Record{
+			"keep": {ID: "keep", CreatedBy: "ann@example.com", Status: memstore.StatusActive},
+			"dup":  {ID: "dup", CreatedBy: author, Status: memstore.StatusActive},
+		}}
+		result, _, err := newTestToolkit(store, nil).handleManage(adminCtx(), nil, manageInput{Command: "consolidate", ID: "keep", DuplicateID: "dup"})
+		require.NoError(t, err)
+		assert.Equal(t, done, !result.IsError, author)
+		assert.Equal(t, done, len(store.supersedeCalls) == 1, author)
+	}
 }

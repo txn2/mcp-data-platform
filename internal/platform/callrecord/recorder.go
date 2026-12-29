@@ -115,12 +115,27 @@ func NewRecorder(inner audit.Logger, store Store, urn URNBuilder, excluded Exclu
 // system of record, and the catalog is a reader of it.
 func (r *Recorder) Log(ctx context.Context, event audit.Event) error {
 	err := r.inner.Log(ctx, event)
-	if rec, ok := r.recordFrom(ctx, event); ok {
-		r.catalog(ctx, rec)
-	}
+	r.keep(ctx, event)
 	// The audit store's error is the caller's to interpret; wrapping it here
 	// would make this decorator look like the failure.
 	return err
+}
+
+// LogBatch writes the audit events. Follow catalogs each (#3700).
+func (r *Recorder) LogBatch(ctx context.Context, events []audit.Event) error {
+	return audit.LogBatch(ctx, r.inner, events)
+}
+
+// Follow catalogs an event LogBatch wrote when it is a data-access call.
+func (r *Recorder) Follow(ctx context.Context, event audit.Event) {
+	audit.Follow(ctx, r.inner, event)
+	r.keep(ctx, event)
+}
+
+func (r *Recorder) keep(ctx context.Context, event audit.Event) {
+	if rec, ok := r.recordFrom(ctx, event); ok {
+		r.catalog(ctx, rec)
+	}
 }
 
 // Query passes through to the audit store.
@@ -312,4 +327,7 @@ func stringMapParam(params map[string]any, key string) map[string]string {
 }
 
 // Verify interface compliance: the recorder stands where the audit store does.
-var _ audit.Logger = (*Recorder)(nil)
+var (
+	_ audit.BatchLogger = (*Recorder)(nil)
+	_ audit.Follower    = (*Recorder)(nil)
+)

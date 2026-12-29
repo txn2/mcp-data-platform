@@ -12,7 +12,7 @@ type fakeToolRanker struct {
 	matches  []ToolMatch
 }
 
-func (f *fakeToolRanker) RankTools(_ context.Context, _ string, roles []string, limit int) []ToolMatch {
+func (f *fakeToolRanker) RankTools(_ context.Context, _ string, _ []float32, roles []string, limit int) []ToolMatch {
 	f.gotRoles, f.gotLimit = roles, limit
 	return f.matches
 }

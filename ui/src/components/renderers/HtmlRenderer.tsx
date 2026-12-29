@@ -92,7 +92,7 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
   const [canPresent, setCanPresent] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-  const deck = isSlideDeck(content);
+  const deck = useMemo(() => isSlideDeck(content), [content]);
   // A form the document embeds is handed this page's query string (#2177).
   const embedHosts = useAuthStore((s) => s.user?.embed_hosts);
   const framed = useMemo(() => {

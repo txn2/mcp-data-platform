@@ -118,6 +118,7 @@ computed, who owns a dataset, a trap that cost a retry. What is not: a column
 name you just corrected in your own query, or anything the table's schema
 already says. When a memory you relied on turns out wrong or outdated, correct
 it with `memory_manage` command `update`, or retire it with `forget`, so the
-next session is not misled by it. The text of an insight that is approved or
-applied is not changed that way: capture the correction, and it is reviewed as
-the first one was.
+next session is not misled by it. You change the memories of the person you
+work for; an administrator changes anybody's, and the author sees who did. The
+text of an insight that is approved or applied is not changed that way: capture
+the correction, and it is reviewed as the first one was.

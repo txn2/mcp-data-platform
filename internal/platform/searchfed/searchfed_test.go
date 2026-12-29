@@ -356,7 +356,7 @@ func TestNew_SessionsProvider(t *testing.T) {
 // stubToolRanker ranks no tools; its presence is what the test reads.
 type stubToolRanker struct{}
 
-func (stubToolRanker) RankTools(context.Context, string, []string, int) []knowledge.ToolMatch {
+func (stubToolRanker) RankTools(context.Context, string, []float32, []string, int) []knowledge.ToolMatch {
 	return nil
 }
 

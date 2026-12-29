@@ -525,3 +525,19 @@ func TestStandingListsWorkAssignedOffTheTeamForLeads(t *testing.T) {
 	assert.Equal(t, "WEB-2", st.OffTeam[0].Reference)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestKeys(t *testing.T) {
+	s, mock := mocked(t)
+	mock.ExpectQuery(`SELECT id, work_key FROM projects WHERE id = ANY`).WithArgs(arr("prj_1", "prj_2")).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "work_key"}).AddRow("prj_1", "WEB").AddRow("prj_2", ""))
+	keys, err := s.Keys(ctx, []string{"prj_1", "prj_2"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"prj_1": "WEB", "prj_2": ""}, keys)
+
+	mock.ExpectQuery(`SELECT id, work_key FROM projects`).WillReturnError(errDB)
+	_, err = s.Keys(ctx, []string{"prj_1"})
+	require.ErrorIs(t, err, errDB)
+	mock.ExpectQuery(`SELECT id, work_key FROM projects`).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("prj_1"))
+	_, err = s.Keys(ctx, []string{"prj_1"})
+	require.ErrorContains(t, err, "read work keys")
+}

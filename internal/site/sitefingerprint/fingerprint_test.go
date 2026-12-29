@@ -18,6 +18,8 @@ func TestHas(t *testing.T) {
 		"about.3f2a9c1b.htm":      false,
 		"logo.svg":                false,
 		"release-20261217.css":    false,
+		"012345678905-480.webp":   false, // a product photo under its barcode
+		"a482910573846-480.webp":  true,  // the CMS guide's name for a photo
 		"report2026.js":           false,
 		"photo-ABCDEFGH.png":      false,
 		"vendor.ghijklm1.js":      false,

@@ -206,3 +206,19 @@ func TestTrinoResolverReadsTheToolkitDefaults(t *testing.T) {
 
 	assert.Equal(t, "warehouse", defaultConnection([]registry.Toolkit{multi}))
 }
+
+// TestRecorderRecordsTheLineageOfABatch: the events of a batch are written
+// together, and each one's lineage is recorded by its Follow (#3700).
+func TestRecorderRecordsTheLineageOfABatch(t *testing.T) {
+	inner, edges := &fakeAudit{}, &fakeEdges{}
+	r := New(New(inner, edges, resolver(warehouse)), &fakeEdges{}, resolver(warehouse))
+	written := event("CREATE TABLE daily AS SELECT * FROM orders")
+	require.NoError(t, audit.LogBatch(t.Context(), r, []audit.Event{written, {ID: "evt-2"}}))
+	assert.Len(t, inner.logged, 2)
+	assert.Empty(t, edges.edges)
+	audit.Follow(t.Context(), r, written)
+	assert.Len(t, edges.edges, 1, "the wrapped recorder follows too")
+
+	inner.err = errBoom
+	require.ErrorIs(t, audit.LogBatch(t.Context(), r, []audit.Event{written}), errBoom)
+}

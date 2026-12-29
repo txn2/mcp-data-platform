@@ -163,10 +163,35 @@ func TestLoadItemsFailsClosedOnAListerThatIgnoresOffset(t *testing.T) {
 	}
 
 	_, err := NewSource(store, lister, 10_000).LoadItems(context.Background(), SourceID)
-	require.ErrorContains(t, err, "stalled at trino offset 2",
+	require.ErrorContains(t, err, "stalled at trino offset 6",
 		"a corpus that stopped growing is short through no decision of ours: reporting it as complete would let the Sink's replace prune the mirror down to it")
-	assert.Equal(t, 2, lister.calls, "the second page adds nothing new, which is the stop condition")
+	assert.Equal(t, 1+maxRepeatedPages, lister.calls, "pages in a row that add nothing new are the stop condition")
 	assert.NoError(t, mock.ExpectationsWereMet(), "nothing is written when enumeration could not finish")
+}
+
+// growingLister gets a dataset ahead of what was read after the first page, as a
+// scan does that runs meanwhile.
+type growingLister struct{ corpusLister }
+
+func (g *growingLister) SearchTables(ctx context.Context, f semantic.SearchFilter) ([]semantic.TableSearchResult, error) {
+	page, err := g.corpusLister.SearchTables(ctx, f)
+	if f.Platform == "trino" && f.Offset == 0 {
+		g.corpus = append([]semantic.TableSearchResult{result("urn:added", "t", "d")}, g.corpus...)
+	}
+	return page, err
+}
+
+func TestLoadItemsReadsACatalogThatGrowsMeanwhile(t *testing.T) {
+	t.Parallel()
+	store, mock, done := newMockStore(t)
+	defer done()
+	expectSyncOf(mock, 3)
+
+	lister := &growingLister{corpusLister{corpus: corpusOf(3), clampAt: pageSize}}
+	items, err := NewSource(store, lister, 10_000).LoadItems(context.Background(), SourceID)
+	require.NoError(t, err, "the row the added one moved onto the next page is no stall")
+	assert.Len(t, items, 3, "the added one is read by the next pass")
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestLoadItemsStopsAtEntryCap(t *testing.T) {

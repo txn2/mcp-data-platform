@@ -180,7 +180,7 @@ type source struct {
 // imported for its SQLSamples, so adding a package here is the whole of
 // "joining" it.
 var sampleSources = map[string]source{
-	"github.com/txn2/mcp-data-platform/pkg/audit/postgres":                      {auditpg.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/pkg/audit/postgres":                      {auditpg.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/pkg/resource":                            {resource.SQLSamples, 23},
 	"github.com/txn2/mcp-data-platform/internal/portal/foldergrant":             {foldergrant.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/portal/portalstore":             {portalstore.SQLSamples, 4},

@@ -131,9 +131,11 @@ Run once per delivery mode:
 | `async` (default) | 357/s | 167 ms | **+6,483** (events shed under burst) |
 | `sync` | 351/s | 168 ms | **+0** (no drops) |
 
-This confirms the documented loss model: async delivery is best-effort and sheds
-events when the single drain goroutine falls behind a burst; sync delivery drops
-nothing. On this co-located setup the sync latency penalty is negligible because
+These runs predate batched writes (#3700), when the async writer stored one event
+at a time and dropped what a full queue could not take. It now stores up to 200
+in one write and makes callers wait for room, so a burst against a healthy
+database is expected to drop nothing; the table has not been measured again.
+Sync delivery drops nothing in either. On this co-located setup the sync latency penalty is negligible because
 Postgres services the write sub-millisecond over loopback - with a networked
 database, sync delivery would trade that flat drop count for measurably higher
 per-call latency.
@@ -169,13 +171,13 @@ With one site held over its own limit by 300 clients whose every request reads t
 
 ### What saturates first
 
-- **The async audit writer is the first thing to give.** It is a single drain
-  goroutine behind a bounded (1024) channel; under a sustained tool-call burst it
-  falls behind and `audit_events_dropped_total` climbs while tool latency stays
-  flat - the drop is deliberate, non-blocking, best-effort. It shows up even in
-  `mcp-tool-call` at ~134 calls/s. If every audit event must be durable, set
-  `audit.delivery: sync` and budget for the per-call write latency; otherwise the
-  drop counter is the signal to watch.
+- **The async audit writer was the first thing to give** in the runs above. It
+  was a single drain goroutine that wrote one event at a time behind a bounded
+  (1024) queue, and it dropped events even in `mcp-tool-call` at ~134 calls/s.
+  Since #3700 it writes up to 200 events at once, and a full queue makes calls
+  wait up to 5s for room while the store records. Watch
+  `audit_writer_queue_depth`: at 1024, tool calls are waiting for the database.
+  `audit_events_dropped_total` climbs once the store stalls or refuses events.
 - **CPU saturates on bcrypt, not on the data path.** The tool-call path is
   I/O-bound (Trino, Postgres) and cheap on CPU. The OAuth
   registration/token path is bcrypt-bound and will pin every available core

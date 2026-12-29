@@ -1,8 +1,9 @@
 package knowledge
 
 // SourceWork is a project's epics and work items (#3261). Its provider is
-// installed with Add by the projects wiring and answers only a search that
-// names it: a plain search leaves work out.
+// installed with Add by the projects wiring and answers a search that names it
+// and a person's own search in the portal (Query.Person): an assistant's plain
+// search leaves work out.
 const SourceWork = "work"
 
 // Add appends a provider the router does not build itself, such as one an

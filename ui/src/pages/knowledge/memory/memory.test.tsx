@@ -75,6 +75,29 @@ it("keeps the text when the assistant changed it meanwhile", async () => {
   expect(within(dialog).getByRole("textbox")).toHaveValue("Answer in one sentence.");
 });
 
+it("names the administrator who saved first", async () => {
+  open("/memory-2", http.put(`${PATH}/:id`, () => HttpResponse.json({ type: "urn:mcp-data-platform:problem:changed-since", detail: "changed", changed_by: "dana@example.com" }, { status: 409 })));
+  await press("Edit");
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Answer in one sentence." } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  const alert = await within(dialog).findByRole("alert");
+  await waitFor(() => expect(alert).toHaveTextContent(/dana.* changed this memory in the meantime/i));
+  expect(alert).not.toHaveTextContent("Your assistant");
+});
+
+it("says which administrator changed one, and when", async () => {
+  open("/memory-2", http.get(`${PATH}/:id`, () => HttpResponse.json({ ...find("memory-2"), changed: { by: "dana@example.com", at: "2026-12-03T22:02:00Z" } })));
+  const line = await screen.findByText(/^Changed by an administrator/);
+  await waitFor(() => expect(line).toHaveTextContent(/^Changed by an administrator, .*dana.*, on December 3, .*\.$/i));
+});
+
+it("says nothing of an administrator when none changed it", async () => {
+  open("/memory-1");
+  await button("Edit");
+  expect(screen.queryByText(/administrator, /)).toBeNull();
+});
+
 it("forgets, remembers again, and deletes for good only after asking", async () => {
   open("/memory-3");
   await press("Forget");

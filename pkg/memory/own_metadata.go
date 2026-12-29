@@ -3,10 +3,11 @@ package memory
 import "maps"
 
 // platformKeys are the metadata keys that only the platform writes: where a
-// review stands, who decided it, and what the platform noted about a record.
+// review stands, who decided it, which administrator changed it, and what the
+// platform noted about a record.
 var platformKeys = []string{
 	MetaKeyInsightStatus, MetaKeyLegacyStatus, MetaKeySessionID, MetaKeySentAt, MetaKeyStillRight,
-	MetaKeyRecallCheck, MetaKeySimilarExisting,
+	MetaKeyRecallCheck, MetaKeySimilarExisting, MetaKeyAdminChangedBy, MetaKeyAdminChangedAt,
 	"reviewed_by", "reviewed_at", "review_notes", "applied_by", "applied_at", "changeset_ref", "declined_before",
 }
 

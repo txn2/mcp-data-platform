@@ -19,6 +19,10 @@ const FOR_ADMINS: Record<string, Opens> = {
 // A source that is not here has no page of its own. A reference that is not a
 // plain id, such as a resource folder's, opens nothing either.
 const DESTINATIONS: Record<string, Opens> = {
+  projects: (ref) => `/projects/${encodeURIComponent(ref)}`,
+  sites: (ref) => `/sites/${encodeURIComponent(ref)}`,
+  applications: (ref) => `/applications/${encodeURIComponent(ref)}`,
+  collections: (ref) => entityHref("collection", ref),
   assets: (ref) => entityHref("asset", ref),
   prompts: (ref) => entityHref("prompt", ref),
   knowledge_pages: (ref) => entityHref("knowledge_page", ref),

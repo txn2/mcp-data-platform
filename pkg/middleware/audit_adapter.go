@@ -50,8 +50,8 @@ type auditStoreAdapter struct {
 // NewAuditStoreAdapter creates an AuditLogger that converts middleware audit
 // events and writes them to the given store. The store is typically the
 // PostgreSQL audit store wrapped in a bounded async writer, so the adapter's
-// Log enqueues without blocking; passing the store directly writes
-// synchronously (used by tests). limits, when given, bound what an audit row
+// Log enqueues, waiting only while a burst has filled the queue; passing the
+// store directly writes synchronously (used by tests). limits, when given, bound what an audit row
 // keeps of a call's arguments (#2970); a zero field, or none given, takes the
 // audit package's default.
 func NewAuditStoreAdapter(store auditStore, limits ...audit.ParameterLimits) AuditLogger {

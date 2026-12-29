@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,5 +42,36 @@ func TestMemoryRecordsRoute_AdminGate(t *testing.T) {
 			assert.Equal(t, tc.code, w.Code)
 			assert.Equal(t, tc.reads, store.calls)
 		})
+	}
+}
+
+func (s *stubMemoryLister) Get(context.Context, string) (*memory.Record, error) {
+	s.calls++
+	return &memory.Record{ID: "m1", CreatedBy: "alice@example.com", Status: memory.StatusActive}, nil
+}
+
+func (s *stubMemoryLister) Update(context.Context, string, memory.RecordUpdate) error {
+	s.calls++
+	return nil
+}
+
+// So do the routes of one record (#3703).
+func TestMemoryRecordChanges_AdminGate(t *testing.T) {
+	for route, method := range map[string]string{"": http.MethodPatch, "/forget": http.MethodPost} {
+		for _, user := range []*User{nil, {UserID: "admin-1", Roles: []string{testRoleAdmin}}} {
+			store := &stubMemoryLister{}
+			h := NewHandler(Deps{MemoryRecords: store, MemoryChanges: store, PersonaRegistry: &mockPersonaRegistry{}},
+				RequirePersona(&mockAuthenticator{user: user}))
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), method,
+				"/api/v1/admin/memory/records/m1"+route, strings.NewReader(`{"confidence":"low"}`)))
+			if user == nil {
+				assert.Equal(t, http.StatusUnauthorized, w.Code, method)
+				assert.Zero(t, store.calls, method)
+				continue
+			}
+			assert.Equal(t, http.StatusOK, w.Code, method)
+			assert.NotZero(t, store.calls, method)
+		}
 	}
 }

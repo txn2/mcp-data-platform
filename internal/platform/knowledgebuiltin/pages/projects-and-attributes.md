@@ -101,6 +101,8 @@ when you name no epic.
 - Archived items are left out unless you ask: `work_list archived=true` lists
   only them, and `search` with `sources: ["work"]` and `archived: true` adds
   them, each marked `archived`.
+- `search` finds a project by its name, a word of it or its key, and `fetch` of
+  `mcp:project:<id>` reads its purpose, status and your role on it.
 - `search` finds work only with `sources: ["work"]`, by title, text,
   reference or what was said in an item's discussion.
 - A reference you cannot open answers as one that does not exist. Say you

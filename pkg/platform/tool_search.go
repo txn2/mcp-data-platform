@@ -9,7 +9,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/connroute"
 	"github.com/txn2/mcp-data-platform/internal/platform/toolsearch"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
-	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge/federation"
 	"github.com/txn2/mcp-data-platform/pkg/platform/instructions"
@@ -27,7 +26,6 @@ const searchToolName = "search"
 func (p *Platform) toolRanker() *toolsearch.Ranker {
 	return &toolsearch.Ranker{
 		Enumerate: p.enumerateGlobalTools,
-		Embedder:  func() embedding.Provider { return p.embeddingProv },
 		Index:     func() *toolsindex.Store { return p.indexQueue.ToolsIndexStore() },
 		Allowed: func(ctx context.Context, roles []string, tool string) bool {
 			if p.authorizer == nil {

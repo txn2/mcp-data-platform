@@ -15904,7 +15904,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns paginated memory records written by any user, newest first, with the portal memory list's filters plus created_by to narrow to one author.",
+                "description": "Returns paginated memory records written by any user, newest first, with the portal memory list's filters plus created_by to narrow to one author. version is what a change of a record sends as If-Match.",
                 "produces": [
                     "application/json"
                 ],
@@ -15967,6 +15967,193 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/memoryapi.recordListResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/memory/records/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One memory record, whoever wrote it, with the version that a change of it sends as If-Match.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Memory"
+                ],
+                "summary": "Get a memory record",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Memory id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/memoryapi.recordView"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes the text, the category or the confidence of a memory, whoever wrote it (#3703). It stays its author's, and the author sees on their Memory page who changed it and when. The text has 10 to 4,000 characters. If-Match takes the version the change began from. An insight that was approved or applied keeps its text: capture the correction with memory_capture. A memory that is replaced or archived is not changed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Memory"
+                ],
+                "summary": "Correct a memory record",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Memory id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The version the change began from",
+                        "name": "If-Match",
+                        "in": "header"
+                    },
+                    {
+                        "description": "What to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/memoryapi.recordCorrection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/memoryapi.recordView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/basedon.Conflict"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/memory/records/{id}/forget": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Archives a memory, whoever wrote it (#3703), so that no assistant uses it. Its author sees on their Memory page who did it and when, and can restore it. If-Match takes the version that was read. A memory that is replaced or archived already is refused.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Memory"
+                ],
+                "summary": "Archive a memory record",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Memory id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The version that was read",
+                        "name": "If-Match",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/memoryapi.recordView"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/basedon.Conflict"
                         }
                     },
                     "500": {
@@ -51991,7 +52178,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "One of the caller's own memories (#3341): the whole text, why it may be out of date, which newer one replaced it, where its insight stands, who can read it, when a forgotten one is deleted, and what can be done with it now.",
+                "description": "One of the caller's own memories (#3341): the whole text, why it may be out of date, which newer one replaced it, where its insight stands, who can read it, which administrator changed it last (#3703), when a forgotten one is deleted, and what can be done with it now.",
                 "produces": [
                     "application/json"
                 ],
@@ -66168,7 +66355,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "One query fans across every source the caller can access (catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced.",
+                "description": "One query fans across every source the caller can access (projects, sites, applications, collections, epics and work items, catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced. by=words compares words alone and answers in about a second, whatever the embedding provider does; without it, results close in meaning are found too. failed_sources names the sources that did not answer, whose results are missing.",
                 "produces": [
                     "application/json"
                 ],
@@ -66209,6 +66396,15 @@
                         "collectionFormat": "multi",
                         "description": "Attribute filters, every one of which must match: <group>.<attribute>:<is|contains|before|after|between|set|not_set|id>:<value>",
                         "name": "attr",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "words"
+                        ],
+                        "type": "string",
+                        "description": "words: compare words alone, without what is close in meaning",
+                        "name": "by",
                         "in": "query"
                     },
                     {
@@ -118815,6 +119011,18 @@
                 }
             }
         },
+        "memories.Changed": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                }
+            }
+        },
         "memories.Correction": {
             "type": "object",
             "properties": {
@@ -119057,6 +119265,14 @@
         "memories.itemView": {
             "type": "object",
             "properties": {
+                "changed": {
+                    "description": "Changed is the last change that an administrator made, left out when none\ndid.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/memories.Changed"
+                        }
+                    ]
+                },
                 "deleted_at": {
                     "description": "DeletedAt is when a forgotten one is deleted by itself.",
                     "type": "string"
@@ -119160,7 +119376,78 @@
                 }
             }
         },
-        "memory.Record": {
+        "memory.RelatedColumn": {
+            "type": "object",
+            "properties": {
+                "column": {
+                    "type": "string",
+                    "example": "amount"
+                },
+                "relevance": {
+                    "type": "string",
+                    "example": "direct"
+                },
+                "urn": {
+                    "type": "string",
+                    "example": "mcp:dataset:(trino,warehouse,hive.sales.orders)"
+                }
+            }
+        },
+        "memoryapi.recordCorrection": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string",
+                    "enum": [
+                        "correction",
+                        "business_context",
+                        "data_quality",
+                        "usage_guidance",
+                        "relationship",
+                        "enhancement",
+                        "general"
+                    ],
+                    "example": "usage_guidance"
+                },
+                "confidence": {
+                    "type": "string",
+                    "enum": [
+                        "high",
+                        "medium",
+                        "low"
+                    ],
+                    "example": "high"
+                },
+                "content": {
+                    "type": "string",
+                    "example": "Use the search tool to find a table, not list_tables."
+                }
+            }
+        },
+        "memoryapi.recordListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/memoryapi.recordView"
+                    }
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 212
+                }
+            }
+        },
+        "memoryapi.recordView": {
             "type": "object",
             "properties": {
                 "category": {
@@ -119252,46 +119539,10 @@
                 "updated_at": {
                     "type": "string",
                     "example": "2026-03-18T08:11:08Z"
-                }
-            }
-        },
-        "memory.RelatedColumn": {
-            "type": "object",
-            "properties": {
-                "column": {
+                },
+                "version": {
                     "type": "string",
-                    "example": "amount"
-                },
-                "relevance": {
-                    "type": "string",
-                    "example": "direct"
-                },
-                "urn": {
-                    "type": "string",
-                    "example": "mcp:dataset:(trino,warehouse,hive.sales.orders)"
-                }
-            }
-        },
-        "memoryapi.recordListResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/memory.Record"
-                    }
-                },
-                "limit": {
-                    "type": "integer",
-                    "example": 20
-                },
-                "offset": {
-                    "type": "integer",
-                    "example": 0
-                },
-                "total": {
-                    "type": "integer",
-                    "example": 212
+                    "example": "5b8a0c1fd2e39a77"
                 }
             }
         },
@@ -127076,6 +127327,17 @@
                     "items": {
                         "$ref": "#/definitions/portal.SearchCoverage"
                     }
+                },
+                "failed_sources": {
+                    "description": "FailedSources did not answer: their results are missing, so an empty\nanswer with any of them does not mean that nothing matches.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "assets",
+                        "scripts"
+                    ]
                 },
                 "groups": {
                     "type": "array",

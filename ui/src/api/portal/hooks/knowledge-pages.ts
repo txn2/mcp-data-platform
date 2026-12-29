@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../client";
 import {
@@ -10,6 +11,7 @@ import type {
   KnowledgePage,
   KnowledgePageListResponse,
   ScoredKnowledgePage,
+  SearchHit,
   SearchResponse,
 } from "../types";
 import { MIN_SEARCH_LEN } from "./shared";
@@ -75,26 +77,71 @@ function searchQuery(q: string, { entityUrns = [], sources = [], attributes = []
 
 const some = (list?: string[]) => (list?.length ?? 0) > 0;
 
-// useSearch fans one query across every source the caller can access (internal
-// knowledge pages, the catalog, memory, insights, assets, prompts,
-// endpoints, connections), returning results grouped by source with a coverage
-// summary. It is the REST surface over the same router behind the MCP search
-// tool. Disabled (no request) until query or entityUrns is non-empty, so an
-// empty query falls back to the page's browse experience.
-export function useSearch(query: string, params?: SearchParams) {
+const keyed = (hit: SearchHit) => `${hit.source}:${hit.dimension ?? ""}:${hit.ref}`;
+
+/**
+ * laidOver is the full answer with what the words found left where it was
+ * (#3698): the rows somebody already sees do not move, and what the full search
+ * adds comes after them, in its own order.
+ */
+export function laidOver(words: SearchResponse | undefined, full: SearchResponse | undefined): SearchResponse | undefined {
+  if (!words || !full) return full ?? words;
+  const ranked = (r: SearchResponse) => r.groups.flatMap((g) => g.hits).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  const shown = ranked(words);
+  const seen = new Set(shown.map(keyed));
+  const hits = [...shown, ...ranked(full).filter((h) => !seen.has(keyed(h)))].map((h, i) => ({ ...h, rank: i + 1 }));
+  const sources = [...new Set(hits.map((h) => h.source))];
+  const counted = new Set(full.coverage.map((c) => c.source));
+  return {
+    ...full,
+    groups: sources.map((source) => ({ source, hits: hits.filter((h) => h.source === source) })),
+    // A kind that answered the words and not the full search keeps its number.
+    coverage: [...full.coverage, ...words.coverage.filter((c) => !counted.has(c.source))],
+    count: hits.length,
+    // What the words found of a kind is there, but the rest of it is not.
+    failed_sources: full.failed_sources,
+  };
+}
+
+/** The words are given this one try: the full search follows whatever comes of it. */
+const WORDS_ONCE = { retry: false, staleTime: 0 } as const;
+
+// useSearch looks through every source the caller can access: projects, sites,
+// pages, the catalog, assets and the rest, in results grouped by source with
+// how many there are. It is the route over the router behind the MCP search
+// tool. Nothing is asked until the query or entityUrns is there.
+//
+// Words are looked up first, which takes under a second whatever the embedding
+// server does, and the full search then adds what is close in meaning (#3698).
+// Both end, in the browser and on the server, when the query changes or the page
+// is left (#3699).
+export function useSearch(query: string, params: SearchParams = {}) {
   const q = query.trim();
-  const filtered = some(params?.attributes);
-  return useQuery({
+  const inWords = q.length >= MIN_SEARCH_LEN;
+  const filtered = some(params.attributes);
+  const on = inWords || some(params.entityUrns) || filtered;
+  const ask = (by: string) => ({ signal }: { signal: AbortSignal }) => apiFetch<SearchResponse>(`/search?${searchQuery(q, params)}${by}`, { signal });
+  const words = useQuery({ queryKey: ["unified-search", "words", q, params], enabled: inWords, ...WORDS_ONCE, queryFn: ask("&by=words") });
+  const full = useQuery({
     queryKey: ["unified-search", q, params],
-    // Free-text searches wait for the minimum query length; an entity-URN lookup
-    // is exact, so it is exempt, and an attribute filter finds work with no
-    // words at all (#3156).
-    enabled: q.length >= MIN_SEARCH_LEN || some(params?.entityUrns) || filtered,
+    enabled: inWords ? !words.isPending : on,
     // A filter the server refuses is refused again; anything else gets the
     // usual few tries, never one after another without end.
     ...(filtered ? { retry: false } : {}),
-    queryFn: () => apiFetch<SearchResponse>(`/search?${searchQuery(q, params ?? {})}`),
+    queryFn: ask(""),
   });
+  const data = useMemo(() => laidOver(words.data, full.data), [words.data, full.data]);
+  // The full search has still to answer: it is under way, or waits for the words.
+  const looking = on && (full.isFetching || full.isPending);
+  return { data, isFetching: looking, failureCount: full.failureCount, refetch: full.refetch, ...outcome(data, full) };
+}
+
+/** How a search came out: pending until there is something to show, failed only when there is nothing at all. */
+function outcome(data: SearchResponse | undefined, full: { isError: boolean; error: Error | null; data?: SearchResponse }) {
+  if (!data) return { isPending: !full.isError, isError: full.isError, error: full.error, missing: [] };
+  /** The kinds without an answer; "" stands for not knowing which. */
+  const missing = full.isError ? [""] : (full.data?.failed_sources ?? []);
+  return { isPending: false, isError: false, error: null, missing };
 }
 
 // --- Knowledge pages (#633) ---

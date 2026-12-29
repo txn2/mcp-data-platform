@@ -5,6 +5,7 @@ import { useTablePlaces } from "@/api/tables/make";
 import { isRegistrableType } from "@/api/tables/types";
 import { HeadLabel } from "@/components/reading/ReadingHead";
 import type { DocAction } from "@/components/renderers/docActions";
+import { whyNotEdited } from "@/components/renderers/registry";
 import { ActionMenu, type Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { When } from "@/components/ui/values";
@@ -73,7 +74,7 @@ export function Menu({ thing, docActions, onText, onDo }: { thing: FileThing; do
   const tables = useMayMakeTable(thing);
   const changes = [
     ...(can ? [line("edit", "Name, description, tags…", Pencil, () => onDo("edit"))] : []),
-    ...(onText ? [line("text", "Edit text", SquareTerminal, onText)] : []),
+    ...(onText ? [{ ...line("text", "Edit text", SquareTerminal, onText), reason: whyNotEdited(file.size_bytes) }] : []),
     ...(can ? [line("version", "New version…", Upload, () => onDo("version"), "Replace this file")] : []),
     ...(boss ? [line("move", "Move to…", FolderInput, () => onDo("move"))] : []),
     ...(tables ? [line("table", "Create table…", Table, () => onDo("table"), "Query the data with SQL")] : []),

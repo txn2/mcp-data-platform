@@ -1,16 +1,12 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 
-import { useAssetContent } from "@/api/portal/hooks/assets";
 import type { AssetResponse } from "@/api/portal/types";
-import { PreviewBody } from "@/components/AssetPreviewBody";
+import { contentUrlOf, PreviewBody } from "@/components/AssetPreviewBody";
 import { Loading } from "@/components/ui/say";
-import { FileNotLoaded, ViewerIn } from "@/components/ui/viewer";
-import { useContentUrl } from "@/lib/useContentUrl";
+import { ViewerIn } from "@/components/ui/viewer";
 import type { Navigate } from "../words";
 import { PageText } from "./PageText";
 import type { Thing } from "./useOpened";
-
-const ContentRenderer = lazy(() => import("@/components/renderers/ContentRenderer").then((m) => ({ default: m.ContentRenderer })));
 
 /** The text or the file that a link in the project's knowledge led to. */
 export function OpenedContent({ fill, ...props }: { thing: Thing; /** It has the whole screen. */ fill: boolean; onFollow: Navigate }) {
@@ -33,13 +29,9 @@ function LinkedFile({ file }: { file: NonNullable<Thing["resource"]> }) {
 }
 
 function AssetFile({ asset }: { asset: AssetResponse }) {
-  const url = `/api/v1/portal/assets/${encodeURIComponent(asset.id)}/content`;
-  const text = useAssetContent(asset.id, asset);
-  const stored = useContentUrl(url);
-  if (text.isError) return <FileNotLoaded onRetry={() => void text.refetch()} />;
   return (
-    <ViewerIn download="place" file={{ url, name: asset.name }}>
-      <ContentRenderer contentType={asset.content_type} content={text.data} fileName={asset.name} contentUrl={stored.src || url} sizeBytes={asset.size_bytes} />
+    <ViewerIn download="place" file={{ url: contentUrlOf(asset.id), name: asset.name }}>
+      <PreviewBody assetId={asset.id} assetName={asset.name} contentType={asset.content_type} sizeBytes={asset.size_bytes} />
     </ViewerIn>
   );
 }

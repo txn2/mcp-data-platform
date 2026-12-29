@@ -79,8 +79,8 @@ func TestAsyncWriter_DrainDeliversAll(t *testing.T) {
 }
 
 // TestAsyncWriter_DropWhenFull fills the queue past capacity against a blocked
-// store and asserts Log never blocks and the drop counter equals the overflow
-// count (issue #884 drop acceptance criterion).
+// store and asserts Log gives up once the store is taken for stalled and the
+// drop counter equals the overflow count (issue #884 drop acceptance criterion).
 func TestAsyncWriter_DropWhenFull(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -92,7 +92,7 @@ func TestAsyncWriter_DropWhenFull(t *testing.T) {
 	}}
 
 	const capacity = 4
-	w := NewAsyncWriter(store, WithQueueCapacity(capacity))
+	w := NewAsyncWriter(store, WithQueueCapacity(capacity), WithBackpressure(time.Second, 20*time.Millisecond))
 	defer close(release)
 
 	// First event is pulled by the drain goroutine and blocks in the store.
@@ -108,7 +108,7 @@ func TestAsyncWriter_DropWhenFull(t *testing.T) {
 		}
 	}
 
-	// Every further enqueue overflows and must be dropped without blocking.
+	// Every further enqueue overflows and must be dropped.
 	const overflow = 7
 	done := make(chan struct{})
 	go func() {
@@ -120,7 +120,7 @@ func TestAsyncWriter_DropWhenFull(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("Log blocked on a full queue; enqueue must be non-blocking")
+		t.Fatal("Log blocked on a full queue behind a stalled store")
 	}
 
 	if got := w.Dropped(); got != overflow {
@@ -331,7 +331,7 @@ func TestAsyncWriter_NilMetricsSafe(t *testing.T) {
 		<-release
 		return nil
 	}}
-	w := NewAsyncWriter(store, WithQueueCapacity(1), WithMetrics(nil))
+	w := NewAsyncWriter(store, WithQueueCapacity(1), WithMetrics(nil), WithBackpressure(time.Second, 20*time.Millisecond))
 	defer close(release)
 
 	// Fill the in-flight slot + the single buffer, then overflow.

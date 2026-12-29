@@ -105,9 +105,10 @@ func (w *toolCallWorker) Iterate(ctx context.Context) {
 // --- audit-burst ---
 
 // auditBurst hammers the audited search tool at high concurrency to push past
-// the async audit queue (default cap 1024) and move audit_events_dropped_total.
-// Run once in async delivery (expect drops) and once in sync delivery (expect
-// no drops, higher latency) to record the documented loss model.
+// the async audit queue (default cap 1024). Run once in async delivery and once in
+// sync delivery and compare audit_events_dropped_total and the latency: against
+// a healthy database neither drops, since a full async queue makes calls wait
+// (#3700).
 type auditBurst struct{ noopSetup }
 
 func (*auditBurst) Name() string { return "audit-burst" }

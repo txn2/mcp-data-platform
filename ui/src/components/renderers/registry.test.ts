@@ -7,7 +7,13 @@ import {
   contentLoad,
   languageForContentType,
   familyLabel,
+  EDIT_LIMIT,
+  exceedsEditLimit,
+  exceedsSourceLimit,
+  HTML_INLINE_LIMIT,
+  PREPARED_INLINE_LIMIT,
   TEXT_INLINE_LIMIT,
+  whyNotEdited,
   VIRTUALIZED_INLINE_LIMIT,
 } from "./registry";
 
@@ -204,5 +210,39 @@ describe("contentLoad", () => {
   it("reads a small file under a generic type, so detection can place it", () => {
     expect(contentLoad("application/octet-stream", 1024)).toBe("fetch");
     expect(contentLoad("application/octet-stream", TEXT_INLINE_LIMIT + 1)).toBe("url");
+  });
+});
+
+describe("the limits for viewing, for the source and for editing (#3704)", () => {
+  const MB = 1024 * 1024;
+  const VIEWED: [string, number][] = [
+    ["text/html", 32], ["text/jsx", 8], ["image/svg+xml", 8],
+    ["text/plain", 2], ["text/markdown", 2], ["text/css", 2], ["text/javascript", 2], ["application/sql", 2], ["application/yaml", 2], ["application/xml", 2],
+    ["text/vnd.graphviz", 2], ["application/vnd.vegalite+json", 2], ["text/vnd.d2", 2], ["application/vnd.excalidraw+json", 2], ["application/vnd.lottie+json", 2],
+    ["application/json", 32], ["text/csv", 32],
+  ];
+
+  it.each(VIEWED)("%s is shown up to %i MB and offered as a download past it", (type, mb) => {
+    expect(contentLoad(type, mb * MB)).toBe("fetch");
+    expect(contentLoad(type, mb * MB + 1)).toBe("too-large");
+  });
+
+  it.each([["text/html", HTML_INLINE_LIMIT], ["text/jsx", PREPARED_INLINE_LIMIT], ["image/svg+xml", PREPARED_INLINE_LIMIT]] as const)("%s has its source shown as text up to 2 MB only", (type, viewed) => {
+    expect(viewed).toBeGreaterThan(TEXT_INLINE_LIMIT);
+    expect(exceedsSourceLimit(type, TEXT_INLINE_LIMIT)).toBe(false);
+    expect(exceedsSourceLimit(type, TEXT_INLINE_LIMIT + 1)).toBe(true);
+  });
+
+  it("leaves the source of a table or JSON to its own limit", () => {
+    expect(exceedsSourceLimit("application/json", 32 * MB)).toBe(false);
+    expect(exceedsSourceLimit("application/json", 32 * MB + 1)).toBe(true);
+  });
+
+  it("edits every kind up to 2 MB, and says why not past it", () => {
+    expect(EDIT_LIMIT).toBe(2 * MB);
+    expect(exceedsEditLimit(2 * MB)).toBe(false);
+    expect(exceedsEditLimit(2 * MB + 1)).toBe(true);
+    expect(whyNotEdited(2 * MB)).toBeUndefined();
+    expect(whyNotEdited(3 * MB)).toBe("This file is 3 MB. Files up to 2 MB can be edited here.");
   });
 });

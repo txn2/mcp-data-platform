@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Download, FileText, TriangleAlert } from "lucide
 
 import { useVersionContent, versionContentUrl, type FileVersion, type StoredFile } from "@/api/portal/hooks/fileVersions";
 import { ContentRenderer } from "@/components/renderers/ContentRenderer";
-import { exceedsInlineLimit, rendersFromURL, resolveRenderer } from "@/components/renderers/registry";
+import { exceedsInlineLimit, exceedsSourceLimit, rendersFromURL, resolveRenderer } from "@/components/renderers/registry";
 import { Button, IconButton } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code";
 import { ShowAs, useCopyText } from "@/components/ui/document-parts";
@@ -140,7 +140,7 @@ function Text({ file, version: v }: { file: StoredFile; version: FileVersion }) 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <ShowAs label="View" value={mode} onChange={setMode} options={[{ value: "page", label: "Page" }, { value: "code", label: "Code" }]} />
+        {!exceedsSourceLimit(v.content_type, v.size_bytes, file.name) && <ShowAs label="View" value={mode} onChange={setMode} options={[{ value: "page", label: "Page" }, { value: "code", label: "Code" }]} />}
         {mode === "page" && copy.button}
       </div>
       {copy.refused}

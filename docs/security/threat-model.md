@@ -553,9 +553,10 @@ These are stated plainly. Omitting them would misrepresent the security posture.
   admin can author connections, read audit content, and configure personas by
   design. `ENCRYPTION_KEY` protects secrets against a database reader, not
   against an operator who holds the key.
-- Audit delivery is best-effort asynchronous by default. Under a sustained store
-  outage, queued events are dropped (and counted via
-  `audit_events_dropped_total`) rather than retained; `sync` delivery trades
+- Audit delivery is best-effort asynchronous by default. A burst slows
+  its callers rather than losing events, and a database restart of up to a
+  minute is waited out; in a longer store outage events are dropped (and counted
+  via `audit_events_dropped_total`) rather than retained; `sync` delivery trades
   latency for durability. The full loss model is documented in
   [Delivery semantics](../server/audit.md#delivery-semantics); it is not
   restated here.

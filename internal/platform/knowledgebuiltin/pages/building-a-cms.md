@@ -410,7 +410,7 @@ def upload_link(folder, name, kind, size, files):
 def resize(body):
     """Has the image service make every size of a photo, and returns what the record keeps."""
     photo = body["reference"]
-    name = photo.split(":")[-1][:12]
+    name = "a" + photo.split(":")[-1][:12]  # a letter and digits read as a hash, so a browser keeps the file for good
     source = platform.call("manage_resource", {"action": "download_link", "reference": photo, "expires": "6h"})["url"]
     made = [make(source, name, f) for f in FORMATS]
     largest = made[-1]["files"][-1]

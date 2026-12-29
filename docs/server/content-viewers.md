@@ -334,15 +334,32 @@ The inline preview limit is per family, not global:
 - JSON and tabular viewers virtualize, so they hold a much higher limit
   (32 MB), so a multi-megabyte JSON document opens in the tree rather than being
   refused.
-- Families rendered as one continuous block of text keep a 2 MB cutoff, above
-  which the viewer offers a download.
+- HTML is shown up to 32 MB. The browser draws it in a frame of its own, and
+  the steps before that (links to assets and files, video cards, form
+  addresses, the embed policy) read the document once each.
+- JSX and SVG are shown up to 8 MB. The portal works on the whole of either
+  before the browser draws it: a component is compiled, a drawing is cleaned
+  and becomes part of the page. In Chromium that held the page for about one
+  second at 8 MB and two at 16 MB.
+- Every other family shown inline (Markdown, plain text, the code families,
+  diagrams, charts, sketches and animations) keeps a 2 MB cutoff.
 
-The asset page, the preview modal and the admin console's asset viewer all read
-these limits from the one renderer registry, and a file past its family's limit
-is offered as a download without its content being requested. Before #1874 the
-content read was gated at a flat 2 MB of its own, so a CSV or NDJSON asset
-between 2 MB and 32 MB was never fetched and never refused, and the viewer
-waited on it forever.
+Above its limit a file is offered as a download, and the page states the
+file's size and the limit.
+
+The **source** of HTML, JSX and SVG is shown as text up to 2 MB, whatever the
+limit of the drawing: **Show HTML**, **Code** in an earlier version, and the
+comparison of two versions.
+
+**Editing** in the portal stops at 2 MB for every family. Past that the button
+for it is not available and says so ("This file is 3 MB. Files up to 2 MB can
+be edited here."); the file is changed by uploading a new version.
+
+The asset page, the quick preview, an earlier version, the resource page, a
+shared link, a shared collection and the admin console's asset viewer all read
+these limits from the one renderer registry
+(`ui/src/components/renderers/registry.ts`), and a file past its family's limit
+is offered as a download without its content being requested.
 
 A content read that ends without a body, an error status or a dropped
 connection, shows **This file could not be loaded** with **Try again** and

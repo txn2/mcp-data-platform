@@ -212,7 +212,7 @@ Viewers read the board, the items and their discussion and reply in it; Members 
 
 **My work** (#3261) lists the open work assigned to the reader across every project they open, by day, by project or by state; its state and day are changed in place. It is a tab of the Inbox (#3639), which shows the count of what is late or due today and adds it to the Inbox's number in the bar. **Standing** says how a project or one epic stands in one answer: the totals, what is late, blocked and lately closed, each epic with its progress, and the work due after its epic.
 
-**Search.** `search` with `sources: ["work"]` finds epics and work items of the projects the caller is on by title, text, reference and what was said in their discussion, each hit showing its state, assignee and project. A search that does not name the source leaves work out. Archived work items are left out unless `archived` is true, and then each says `archived: true` (#3575).
+**Search.** `search` finds a project the caller can open by its name, its purpose or its key (#3588), and an archived one is left out. The portal's search finds epics and work items with everything else. For an agent, `search` with `sources: ["work"]` finds epics and work items of the projects the caller is on by title, text, reference and what was said in their discussion, each hit showing its state, assignee and project. A search that does not name the source leaves work out. Archived work items are left out unless `archived` is true, and then each says `archived: true` (#3575).
 
 Every list, count and search is limited in its query to the projects the reader opens now, and a reference to work the reader cannot open answers the same as one that does not exist.
 

@@ -227,3 +227,29 @@ func TestDeclinedInsightIsNotRememberedAgain_RealDB(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, s.send("ann", http.MethodPost, base+"/shoes/remember", "", "", &p))
 	assert.Equal(t, "A reviewer declined it. Edit the insight and submit it again.", p.Detail)
 }
+
+// The author of a memory reads which administrator changed it and when, is told
+// who saved first, and can bring back what was archived (#3703).
+func TestTheAuthorSeesAnAdministratorsChange_RealDB(t *testing.T) {
+	s := open(t)
+	s.note("bars", "I want charts with numbers.", memory.SinkPersonalPreference, nil)
+	var one, after item
+	require.Equal(t, http.StatusOK, s.send("ann", http.MethodGet, base+"/bars", "", "", &one))
+	assert.Nil(t, one.Changed)
+	admin := memory.ByAdministrator(t.Context(), "dana@example.com")
+	require.NoError(t, s.store.Update(admin, "bars", memory.RecordUpdate{Content: "I want charts without numbers."}))
+
+	var p struct {
+		ChangedBy string `json:"changed_by"`
+	}
+	require.Equal(t, http.StatusConflict, s.send("ann", http.MethodPut, base+"/bars", one.Version, `{"text":"I want charts in blue."}`, &p))
+	assert.Equal(t, "dana@example.com", p.ChangedBy)
+	require.NoError(t, s.store.Delete(admin, "bars"))
+	require.Equal(t, http.StatusOK, s.send("ann", http.MethodPost, base+"/bars/remember", "", "", &after))
+	assert.Equal(t, memories.InUse, after.Status)
+	assert.Equal(t, "I want charts without numbers.", after.Text)
+	require.NotNil(t, after.Changed)
+	assert.Equal(t, "dana@example.com", after.Changed.By)
+	assert.WithinDuration(t, time.Now(), after.Changed.At, time.Minute)
+	assert.Equal(t, http.StatusNotFound, s.send("ben", http.MethodGet, base+"/bars", "", "", nil))
+}

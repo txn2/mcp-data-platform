@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Check, EyeOff, Link, Pencil, Trash2, Undo2 } from "lucide-react";
 
 import { useMemoryRecord, type MemoryDetail } from "@/api/portal/hooks/memories";
+import { PersonName } from "@/components/patterns/Person";
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,12 @@ function whatItMeans(memory: MemoryDetail, onNavigate: Navigate): ReactNode {
     case "replaced":
       return memory.newer ? <Newer newer={memory.newer} onNavigate={onNavigate} /> : <p>This memory was replaced by a newer one.</p>;
   }
+}
+
+/** Says that somebody else than its owner changed a memory. */
+function ChangedByAdministrator({ changed }: Pick<MemoryDetail, "changed">) {
+  if (!changed) return null;
+  return <p>Changed by an administrator, <PersonName email={changed.by} />, on {sayDateAndHour(new Date(changed.at))}.</p>;
 }
 
 function insightText({ status, insight }: MemoryDetail): string {
@@ -121,7 +128,7 @@ export function MemoryPage({ id, currentPath, onNavigate }: KnowledgePageProps &
         line={<><span>Saved {sayDateAndHour(new Date(memory.since))}</span><span>{KIND[memory.kind].word}</span></>}
         actions={<ActionMenu label="More actions" groups={[[{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(memoryPath(memory.id))) }], menu.actions]} destructive={menu.destructive} />}
         first={<><Part title="Memory" quiet><MarkdownRenderer content={memory.text} bare /></Part><NotOnlyYou memory={memory} /></>}
-        top={<><Part title={<Status word={STATUS[memory.status].word} />}>{whatItMeans(memory, onNavigate)}<Buttons memory={memory} actions={actions} /></Part><AlsoInsight memory={memory} onNavigate={onNavigate} /></>}
+        top={<><Part title={<Status word={STATUS[memory.status].word} />}>{whatItMeans(memory, onNavigate)}<ChangedByAdministrator changed={memory.changed} /><Buttons memory={memory} actions={actions} /></Part><AlsoInsight memory={memory} onNavigate={onNavigate} /></>}
         main={memory.tables.length > 0 && (
           <Part title="Related tables">
             <Few items={memory.tables}>{(shown) => <Lines label="Tables">{shown.map((t) => <li key={t.reference}><RefLink reference={t.reference} name={t.name} kind="table" onNavigate={onNavigate} /></li>)}</Lines>}</Few>

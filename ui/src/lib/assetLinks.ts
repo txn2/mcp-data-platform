@@ -1,3 +1,4 @@
+import { firstInHead } from "./htmlTag";
 import { canonRef } from "./refScheme";
 import { createContext, useContext, useEffect, type RefObject } from "react";
 import { OPEN_VIDEO_MESSAGE, videoWatchURL } from "./videoCards";
@@ -234,19 +235,7 @@ const LINK_SCRIPT = `<script>${LINK_SCRIPT_SOURCE}</script>`;
  * <head>, else at the start of <html>'s content, else after the doctype, else
  * first. Early, so it is in place before the asset's own scripts run.
  */
-export function withAssetLinks(content: string): string {
-  const head = /<head\b[^>]*>/i.exec(content);
-  if (head) return insertAt(content, head.index + head[0].length, LINK_SCRIPT);
-  const html = /<html\b[^>]*>/i.exec(content);
-  if (html) return insertAt(content, html.index + html[0].length, `<head>${LINK_SCRIPT}</head>`);
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(content);
-  if (doctype) return insertAt(content, doctype[0].length, LINK_SCRIPT);
-  return LINK_SCRIPT + content;
-}
-
-function insertAt(s: string, at: number, what: string): string {
-  return s.slice(0, at) + what + s.slice(at);
-}
+export const withAssetLinks = (content: string): string => firstInHead(content, LINK_SCRIPT);
 
 /**
  * What a link in a Markdown document rendered in the portal page carries: a

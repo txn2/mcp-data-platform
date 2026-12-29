@@ -9,8 +9,10 @@ import (
 
 // MaxSearchAllowance bounds how much longer than its own timeout a search's
 // intent embed waits for the background input already at the embedding
-// server (#2846).
-const MaxSearchAllowance = 20 * time.Second
+// server (#2846). It was 20 seconds: people and agents waited up to 25 for an
+// answer that words alone give in a fraction of one, and which says when it was
+// ranked by them (#3698).
+const MaxSearchAllowance = 5 * time.Second
 
 // DefaultBackgroundHold is how long a replica's background mark holds without
 // being refreshed or cleared, so a replica that stops mid-embed is not waited

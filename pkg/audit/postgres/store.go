@@ -60,6 +60,10 @@ const (
 	colEventKind     = "event_kind"
 	colPurpose       = "purpose"
 	colAPIKey        = "api_key"
+	colAllowedBy     = "allowed_by"
+	colSignedInEmail = "signed_in_email"
+	colSignedInSub   = "signed_in_subject"
+	colFeedback      = "feedback_prompt"
 	colSecrets       = "secrets"
 )
 
@@ -76,7 +80,7 @@ var auditColumns = []string{
 	"enrichment_tokens_full", "enrichment_tokens_dedup",
 	"enrichment_mode", "enrichment_match_kind", "authorized",
 	colEventKind, "call_site", "handlers",
-	"personas", "allowed_by", "signed_in_email", "signed_in_subject",
+	"personas", colAllowedBy, colSignedInEmail, colSignedInSub,
 	"arguments_not_kept", colAPIKey, colSecrets,
 }
 
@@ -104,77 +108,6 @@ func New(db *sql.DB, cfg Config) *Store {
 		db:            db,
 		retentionDays: cfg.RetentionDays,
 	}
-}
-
-// Log records an audit event. A background export is recorded when it is handed
-// over and again under the same id when its work ends, in either order: the row
-// keeps how the work ended (audit.Event.WorkEnded).
-func (s *Store) Log(ctx context.Context, event audit.Event) error {
-	params, err := json.Marshal(event.Parameters)
-	if err != nil {
-		params = []byte("{}")
-	}
-	params = storableJSON(params)
-
-	query := `
-		INSERT INTO audit_logs
-		(id, timestamp, duration_ms, request_id, session_id, user_id, user_email, persona, tool_name, toolkit_kind, toolkit_name, connection, purpose, parameters, success, error_message, error_category, created_date, response_chars, request_chars, content_blocks, transport, source, enrichment_applied, enrichment_tokens_full, enrichment_tokens_dedup, enrichment_mode, enrichment_match_kind, authorized, event_kind, call_site, handlers, personas, allowed_by, signed_in_email, signed_in_subject, feedback_prompt, arguments_not_kept, api_key, secrets)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, NULLIF($34, ''), NULLIF($35, ''), NULLIF($36, ''), NULLIF($37, ''), $38, $39, $40)
-		ON CONFLICT (id, created_date) DO UPDATE SET
-			duration_ms = EXCLUDED.duration_ms, parameters = EXCLUDED.parameters, success = EXCLUDED.success,
-			error_message = EXCLUDED.error_message, error_category = EXCLUDED.error_category,
-			response_chars = EXCLUDED.response_chars, content_blocks = EXCLUDED.content_blocks
-		WHERE $41::boolean
-	`
-
-	_, err = s.db.ExecContext(ctx, query, storable([]any{
-		event.ID,
-		event.Timestamp,
-		event.DurationMS,
-		event.RequestID,
-		event.SessionID,
-		event.UserID,
-		event.UserEmail,
-		event.Persona,
-		event.ToolName,
-		event.ToolkitKind,
-		event.ToolkitName,
-		event.Connection,
-		event.Purpose,
-		params,
-		event.Success,
-		event.ErrorMessage,
-		event.ErrorCategory,
-		event.Timestamp.Format("2006-01-02"),
-		event.ResponseChars,
-		event.RequestChars,
-		event.ContentBlocks,
-		event.Transport,
-		event.Source,
-		event.EnrichmentApplied,
-		event.EnrichmentTokensFull,
-		event.EnrichmentTokensDedup,
-		event.EnrichmentMode,
-		event.EnrichmentMatchKind,
-		event.Authorized,
-		string(event.EventKind),
-		pq.Array(event.CallSite),
-		handlersJSON(event.Handlers),
-		nullableArray(event.Personas),
-		event.AllowedBy,
-		event.SignedInEmail,
-		event.SignedInSubject,
-		event.FeedbackPrompt,
-		event.ArgumentsNotKept,
-		event.KeyName,
-		pq.Array(append([]string{}, event.Secrets...)),
-		event.WorkEnded,
-	})...)
-	if err != nil {
-		return fmt.Errorf("inserting audit log: %w", err)
-	}
-
-	return nil
 }
 
 // applyAuditFilter adds filter conditions to a SELECT builder.

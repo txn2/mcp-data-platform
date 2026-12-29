@@ -178,6 +178,18 @@ describe("the content", () => {
     expect(await screen.findByText("The whole text.")).toBeInTheDocument();
   });
 
+  it("draws a page of 31 MB, and offers one past 32 MB as a download", async () => {
+    const read = vi.fn(async () => new Response("<p>Stores</p>"));
+    vi.stubGlobal("fetch", read);
+    const { unmount } = render(<SharedContent file={{ ...long, contentType: "text/html", sizeBytes: 31 * 1024 * 1024 }} name="a.html" />);
+    expect(await screen.findByTitle("HTML Preview")).toBeInTheDocument();
+    unmount();
+    read.mockClear();
+    render(<SharedContent file={{ ...long, contentType: "text/html", sizeBytes: 33 * 1024 * 1024 }} name="a.html" />);
+    expect(screen.getByText("Too large to show here")).toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("does not load what its viewer cannot show", async () => {
     const read = vi.fn();
     vi.stubGlobal("fetch", read);

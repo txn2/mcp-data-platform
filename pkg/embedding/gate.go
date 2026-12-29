@@ -219,19 +219,36 @@ func (g *Gate) settle() {
 }
 
 // publish brings the shared signal up to date with whether this replica is
-// interactive. Serialized, and reading the count under the
-// publish lock, so a clear published for one call never lands after the mark
-// of the next. A failure is not the caller's: the embed goes ahead, and the
-// shared state is at worst one transition behind.
+// interactive. One call publishes at a time, reading the state under the publish
+// lock, so a clear published for one call never lands after the mark of the next.
+// The others leave it to that one, which looks again before it ends: ten searches
+// that began while the database was slow used to write their mark one after
+// another, a second each, however little time they had left (#3698). A failure is
+// not the caller's: the embed goes ahead, and the shared state is at worst one
+// transition behind.
 func (g *Gate) publish(ctx context.Context) {
 	if g.signal == nil {
 		return
 	}
-	g.pubMu.Lock()
-	defer g.pubMu.Unlock()
+	for g.pubMu.TryLock() {
+		busy := g.isActive()
+		g.publishState(ctx, busy)
+		g.pubMu.Unlock()
+		if g.isActive() == busy {
+			return
+		}
+	}
+}
+
+func (g *Gate) isActive() bool {
 	g.mu.Lock()
-	busy := g.active
-	g.mu.Unlock()
+	defer g.mu.Unlock()
+	return g.active
+}
+
+// publishState writes busy to the shared signal unless it says so already.
+// Called with pubMu held.
+func (g *Gate) publishState(ctx context.Context, busy bool) {
 	if busy == g.published {
 		return
 	}

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
-import { bestCount, bestFirst, hiddenCount, hitHref, hitWords } from "./hits";
+import { bestCount, bestFirst, hiddenCount, hitHref, hitWords, sayMissing } from "./hits";
 import { forgetSearches, rememberSearch, useSearched } from "./lately";
 
 const hit = (over: Partial<SearchHit>): SearchHit => ({ source: "assets", ref: "a1", text: "Q3 revenue", score: 0.5, ...over }) as SearchHit;
@@ -39,11 +39,27 @@ describe("what was searched lately (#3291)", () => {
   });
 });
 
+describe("the kinds that did not answer (#3699)", () => {
+  it("are named as the portal names them, a long list cut short", () => {
+    expect(sayMissing([])).toBe("");
+    expect(sayMissing([""])).toBe("Some results are missing.");
+    expect(sayMissing(["assets"])).toBe("Results are missing from Assets.");
+    expect(sayMissing(["projects", "sites", "work"])).toBe("Results are missing from Projects, Sites and Epics and work items.");
+    expect(sayMissing(["projects", "sites", "assets", "memory", "scripts", "prompts"])).toBe("Results are missing from Projects, Sites, Assets and 3 more types.");
+  });
+});
+
 describe("a result", () => {
+  it("opens a project, a site, an application and a collection", () => {
+    expect(["projects", "sites", "applications", "collections"].map((source) => hitHref(hit({ source, ref: "x1" }), false))).toEqual(["/projects/x1", "/sites/x1", "/applications/x1", "/collections/x1"]);
+  });
+
   it("is named by its first line, and says why it matched when the service does", () => {
     expect(hitWords(hit({ text: "Q3 revenue\nBy region" }))).toEqual({ name: "Q3 revenue", more: "By region" });
     expect(hitWords(hit({ text: "Q3 revenue\nBy region", matched: ["title", "tags"] })).more).toBe("title · tags");
     expect(hitWords(hit({ text: "  " })).name).toBe("a1");
+    expect(hitWords(hit({ source: "collections", text: "Sales\nAll of **regional sales**\nby week" })).more).toBe("All of regional sales by week");
+    expect(hitWords(hit({ source: "calls", text: "Read it\nselect **x**" })).more).toBe("select **x**");
   });
 
   it("opens the thing itself, and an administrator's page only for an administrator", () => {

@@ -49,7 +49,7 @@ func (s step) match() string {
 // one line are of one rank, and lines and kinds are best first. A source that is
 // not listed ranks with the third line, after the ones named there.
 var kindOrder = [...][]string{
-	{"projects", "sites", "applications", "collections"},
+	{sourceProjects, sourceSites, sourceApplications, sourceCollections},
 	{SourceKnowledgePages, SourceAssets, SourceScripts, SourcePrompts, SourceResources, SourceAttributes},
 	{SourceWork, SourceCatalog, SourceGovernance, SourceConnections, SourceEndpoints, SourceTools, SourceInsights},
 	{SourceMemory, SourceFeedback, SourceCalls, SourceSessions},

@@ -8,7 +8,7 @@ import { ContentCard } from "@/components/reading/ContentCard";
 import { Source } from "@/components/reading/Source";
 import { TextEditor } from "@/components/reading/TextEditor";
 import type { DocAction } from "@/components/renderers/docActions";
-import { exceedsInlineLimit, isEditableContent, resolveRenderer } from "@/components/renderers/registry";
+import { exceedsSourceLimit, isEditableContent, resolveRenderer, whyNotEdited } from "@/components/renderers/registry";
 import { Button } from "@/components/ui/button";
 import type { Resource } from "@/api/resources/types";
 import { formatBytes } from "@/lib/format";
@@ -35,9 +35,9 @@ interface Props {
   onWrite?: () => void;
 }
 
-function TextButton({ file, source, onSource, onWrite }: Pick<Props, "onWrite"> & { file: Resource; source: boolean; onSource: (source: boolean) => void }) {
-  if (onWrite) return <Button type="button" variant="outline" onClick={onWrite}><Pencil aria-hidden />Edit text</Button>;
-  if (!isText(file) || exceedsInlineLimit(file.mime_type, file.size_bytes, file.filename) || PLAIN.includes(rendererOf(file))) return null;
+function TextButton({ file, large, source, onSource, onWrite }: Pick<Props, "onWrite"> & { file: Resource; large: boolean; source: boolean; onSource: (source: boolean) => void }) {
+  if (onWrite) return <Button type="button" variant="outline" reason={whyNotEdited(file.size_bytes)} onClick={onWrite}><Pencil aria-hidden />Edit text</Button>;
+  if (!isText(file) || large || PLAIN.includes(rendererOf(file))) return null;
   return <Button type="button" variant="outline" aria-pressed={source} onClick={() => onSource(!source)}>Show {source ? "preview" : "text"}</Button>;
 }
 
@@ -47,7 +47,7 @@ export function Content({ thing: { id, file, kind, versions }, old, url, full, o
   const shown = old ? versions?.find((v) => v.version === old) : undefined;
   const { content_type: type, size_bytes: size } = shown ?? { content_type: file.mime_type, size_bytes: file.size_bytes };
   return (
-    <ContentCard name={file.display_name} what={`${kind}, ${formatBytes(size)}`} tool={<TextButton file={file} source={source} onSource={setSource} onWrite={onWrite} />} full={full} onDocActions={onDocActions}>
+    <ContentCard name={file.display_name} what={`${kind}, ${formatBytes(size)}`} tool={<TextButton file={file} large={exceedsSourceLimit(type, size, file.filename)} source={source} onSource={setSource} onWrite={onWrite} />} full={full} onDocActions={onDocActions}>
       {(slot) => source
         ? <Source textKey={["resources", id, old ?? file.updated_at]} url={url} name={file.filename} contentType={type} />
         : <PreviewBody key={`${old ?? ""} ${file.updated_at}`} assetId={id} assetName={file.filename} contentType={type} sizeBytes={size} url={url} slot={slot} />}

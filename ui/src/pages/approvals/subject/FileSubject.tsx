@@ -6,7 +6,7 @@ import { useAssetVersions } from "@/api/portal/hooks/assets";
 import { resourceFileVersion, useVersionContent, type FileVersion } from "@/api/portal/hooks/fileVersions";
 import type { RequestPage } from "@/api/portal/hooks/requests";
 import { useResourceVersions } from "@/api/resources/hooks";
-import { exceedsInlineLimit } from "@/components/renderers/registry";
+import { exceedsSourceLimit } from "@/components/renderers/registry";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code";
 import { CompareCode } from "@/components/ui/compare";
@@ -35,7 +35,7 @@ function useVersions({ kind, id }: ApprovalFile) {
   return { versions, failed: read.isError, trying: read.isFetching, again: () => void read.refetch() };
 }
 
-const readable = (name: string, v: FileVersion) => comparable(v.content_type, name) && completeVersion(v) && !exceedsInlineLimit(v.content_type, v.size_bytes, name);
+const readable = (name: string, v: FileVersion) => comparable(v.content_type, name) && completeVersion(v) && !exceedsSourceLimit(v.content_type, v.size_bytes, name);
 
 function Versions({ file, waits }: { file: ApprovalFile; waits: boolean }) {
   const { versions, failed, trying, again } = useVersions(file);

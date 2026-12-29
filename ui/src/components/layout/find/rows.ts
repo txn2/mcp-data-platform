@@ -5,7 +5,7 @@ import type { SearchHit } from "@/api/portal/types";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { libraryItemPath } from "@/lib/libraryPath";
 import { useDebounced } from "@/lib/useDebounced";
-import { bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany } from "@/pages/search/hits";
+import { bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany, sayMissing } from "@/pages/search/hits";
 import { hitKind, LIBRARY_KINDS } from "@/pages/search/kinds";
 import { PORTAL, type Place } from "@/pages/search/places";
 import { useMatchingPlaces, usePlaces } from "@/pages/search/usePlaces";
@@ -71,6 +71,8 @@ export interface Found {
   /** Still looking inside items. */
   busy: boolean;
   failed: boolean;
+  /** Which kinds did not answer, in a sentence, "" when all did. */
+  missing: string;
   /** Nothing but the way to all results. */
   none: boolean;
   /** How many match that the reader cannot open. */
@@ -79,7 +81,7 @@ export interface Found {
   retry: () => void;
 }
 
-const NOTHING = { busy: false, failed: false, none: false, hidden: 0, short: false };
+const NOTHING = { busy: false, failed: false, missing: "", none: false, hidden: 0, short: false };
 
 const ofPlace = (p: Place): FindRow => ({ key: `to:${p.path} ${p.label}`, icon: p.icon, name: p.label, detail: p.where, href: p.path });
 
@@ -97,7 +99,7 @@ export function useFound(typed: string, open: boolean, searched: string[]): Foun
   if (!portal.search || isShort(words)) return { ...NOTHING, short: portal.search, none: places.length === 0, groups: [...inPortal, ...morePlaces(words, places.length)], retry: things.retry };
   const { rows, matched, ...rest } = things;
   const all = allResults(words, places.length > PLACES && matched ? sayHowMany(places.length, matched) : undefined);
-  return { ...rest, short: false, none: !rest.busy && !rest.failed && places.length + rows.length === 0, groups: [...inPortal, ...group("Items", rows), all] };
+  return { ...rest, short: false, none: !rest.busy && !rest.failed && !rest.missing && places.length + rows.length === 0, groups: [...inPortal, ...group("Items", rows), all] };
 }
 
 const isShort = (words: string) => [...words].length < MIN_SEARCH_LEN;
@@ -116,6 +118,7 @@ function useThings(words: string, on: boolean, isAdmin: boolean) {
     rows: bestFirst(current).flatMap((h) => ofHit(h, isAdmin)).slice(0, LISTED),
     busy,
     failed: search.isError && !busy,
+    missing: busy ? "" : sayMissing(search.missing),
     hidden: hiddenCount(current),
     matched: current && matchedIn(current),
     retry: () => void search.refetch(),

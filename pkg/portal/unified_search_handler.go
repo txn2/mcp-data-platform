@@ -34,6 +34,9 @@ type SearchQuery struct {
 	// Attributes is the attribute filters an address carries (#3156):
 	// client-project.billing-code:is:ACME-2041.
 	Attributes []string
+	// ByWords compares words alone and gives each source less time (#3698):
+	// what a person sees at once, before the full search adds to it.
+	ByWords bool
 }
 
 // SearchCaller is the resolved requester identity per-user providers scope on.
@@ -41,6 +44,10 @@ type SearchCaller struct {
 	UserID  string
 	Email   string
 	Persona string
+	// Roles and Admin are what a project, a site and the others decide who
+	// opens them by (#3588).
+	Roles []string
+	Admin bool
 }
 
 // SearchResult is the grouped-by-source response. It mirrors knowledge.Result.
@@ -54,6 +61,9 @@ type SearchResult struct {
 	// nothing was withheld. The adapter builds it from the router's coverage so
 	// the portal and the MCP search tool render identical copy.
 	WithheldNotice string
+	// Failed is the sources that did not answer and that the caller may use
+	// (#3699).
+	Failed []string
 }
 
 // SearchGroup is one source's slice of the balanced display set.
@@ -120,6 +130,9 @@ type searchResponse struct {
 	Ranking        string           `json:"ranking"`
 	UnknownSources []string         `json:"unknown_sources,omitempty"`
 	WithheldNotice string           `json:"withheld_notice,omitempty"`
+	// FailedSources did not answer: their results are missing, so an empty
+	// answer with any of them does not mean that nothing matches.
+	FailedSources []string `json:"failed_sources,omitempty" example:"assets,scripts"`
 }
 
 // search handles GET /api/v1/portal/search. It is a thin REST adapter over the
@@ -128,7 +141,7 @@ type searchResponse struct {
 // unchanged. No new ranking or allocation logic lives here.
 //
 // @Summary      Unified knowledge search
-// @Description  One query fans across every source the caller can access (catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced.
+// @Description  One query fans across every source the caller can access (projects, sites, applications, collections, epics and work items, catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced. by=words compares words alone and answers in about a second, whatever the embedding provider does; without it, results close in meaning are found too. failed_sources names the sources that did not answer, whose results are missing.
 // @Tags         Knowledge
 // @Produce      json
 // @Param        q            query  string  false  "Natural-language intent"
@@ -136,6 +149,7 @@ type searchResponse struct {
 // @Param        status       query  string  false  "Insight review status filter"
 // @Param        sources      query  string  false  "Narrow to specific sources (repeatable)"
 // @Param        attr         query  []string  false  "Attribute filters, every one of which must match: <group>.<attribute>:<is|contains|before|after|between|set|not_set|id>:<value>"  collectionFormat(multi)
+// @Param        by           query  string  false  "words: compare words alone, without what is close in meaning"  Enums(words)
 // @Param        limit        query  int     false  "Display budget across all sources"
 // @Success      200  {object}  searchResponse
 // @Failure      400  {object}  problemDetail
@@ -167,7 +181,11 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		Caller:     h.callerFor(user),
 		Limit:      intParam(r, paramLimit, 0),
 		Attributes: attributes,
+		ByWords:    r.URL.Query().Get("by") == "words",
 	})
+	if r.Context().Err() != nil {
+		return // whoever asked is gone: they typed on or left the page
+	}
 	var refused interface{ Refusal() string }
 	if errors.As(err, &refused) {
 		writeError(w, http.StatusBadRequest, refused.Refusal())
@@ -197,6 +215,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		Ranking:        res.Ranking,
 		UnknownSources: res.UnknownSources,
 		WithheldNotice: res.WithheldNotice,
+		FailedSources:  res.Failed,
 	})
 }
 
@@ -204,7 +223,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 // resolved the same way GET /me resolves it, so per-user scope and persona-scoped
 // content match between the REST search and the MCP search tool.
 func (h *Handler) callerFor(user *User) SearchCaller {
-	c := SearchCaller{UserID: user.UserID, Email: user.Email}
+	c := SearchCaller{UserID: user.UserID, Email: user.Email, Roles: user.Roles, Admin: h.access.IsAdmin(user)}
 	if h.deps.PersonaResolver != nil {
 		if info := h.deps.PersonaResolver(user.Roles); info != nil {
 			c.Persona = info.Name

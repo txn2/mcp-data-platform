@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/internal/undo/undotest"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -43,7 +44,11 @@ func mount(t *testing.T) mounted {
 		Server: platform.ServerConfig{Name: "test"}, Semantic: platform.SemanticConfig{Provider: "noop"}, Query: platform.QueryConfig{Provider: "noop"},
 		Database: platform.DatabaseConfig{DSN: dsn}, Portal: platform.PortalConfig{Enabled: &on},
 		Resources: platform.ResourcesConfig{Managed: platform.ManagedResourcesCfg{Enabled: &on}},
-		Personas:  platform.PersonasConfig{Definitions: map[string]platform.PersonaDef{"web-team": {DisplayName: "Web team", Roles: []string{"web"}}}},
+		Personas: platform.PersonasConfig{Definitions: map[string]platform.PersonaDef{
+			"web-team": {DisplayName: "Web team", Roles: []string{"web"}, Tools: platform.ToolRulesDef{Allow: []string{"*"}}},
+			"client":   {DisplayName: "Client", Roles: []string{"client"}, External: true},
+			"no-sites": {DisplayName: "No sites", Roles: []string{"no-sites"}, Tools: platform.ToolRulesDef{Allow: []string{"*"}}, Portal: &persona.PortalAccess{Sites: new(bool)}},
+		}},
 	}))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = p.Close() })
@@ -62,6 +67,10 @@ func mount(t *testing.T) mounted {
 	Mount(mux, p, Deps{
 		Wrap: wrap, AdminWrap: wrap, IsAdmin: func([]string) bool { return false }, Author: func(*http.Request) string { return "" },
 		WritesKnowledge: func([]string) bool { return true }, Steps: steps,
+		Portal: func(roles []string) persona.PortalAccess {
+			per, _ := p.PersonaRegistry().GetForRoles(roles)
+			return per.PortalPermissions(persona.NewToolFilter(nil).FilterTools(per, []string{persona.ToolManageSite}))
+		},
 	})
 	steps.Mount(mux, undo.Portal{SignedIn: wrap, Gate: undotest.Open, Who: func(r *http.Request) string { return access.GetUser(r.Context()).Email }})
 	return mounted{t: t, p: p, routes: basedon.Guard("/api/v1/", mux)}

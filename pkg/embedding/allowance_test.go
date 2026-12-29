@@ -179,11 +179,11 @@ func TestGate_OnlyCompletedCallsAreMeasured(t *testing.T) {
 // other replicas' inputs at the server take, though this one has none.
 func TestSearchAllowance_AnotherReplicasInputIsWaitedFor(t *testing.T) {
 	g := NewGate(time.Hour)
-	sig := &fakeBackgroundSignal{others: 7 * time.Second}
+	sig := &fakeBackgroundSignal{others: 3 * time.Second}
 	g.Share(sig, time.Millisecond)
 	fg := g.Interactive(&countingProvider{})
-	if d := SearchAllowance(context.Background(), fg); d != 7*time.Second {
-		t.Errorf("allowance = %s, want the other replica's 7s", d)
+	if d := SearchAllowance(context.Background(), fg); d != 3*time.Second {
+		t.Errorf("allowance = %s, want the other replica's 3s", d)
 	}
 	sig.others = time.Hour
 	if d := SearchAllowance(context.Background(), fg); d != MaxSearchAllowance {

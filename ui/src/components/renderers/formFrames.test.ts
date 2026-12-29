@@ -46,4 +46,9 @@ describe("formFrames", () => {
       '<iframe src="https://p.example.com/forms/a?form_embed=m&amp;t=1"></iframe>',
     );
   });
+
+  it("replaces the address of the form alone where others stand beside it", () => {
+    const data = "`1,https://example.com/a,2,https://p.example.com/base/forms/a?form_embed=m`";
+    expect(passQueryToForms(data, "t=1", false, "https://here.example.com")).toBe("`1,https://example.com/a,2,https://here.example.com/forms/a?form_embed=m&t=1`");
+  });
 });

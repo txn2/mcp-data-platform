@@ -129,7 +129,7 @@ func (a *api) answer(w http.ResponseWriter, r *http.Request, who string, done *r
 // one handles GET /api/v1/portal/memory/records/{id}.
 //
 // @Summary      Get a memory
-// @Description  One of the caller's own memories (#3341): the whole text, why it may be out of date, which newer one replaced it, where its insight stands, who can read it, when a forgotten one is deleted, and what can be done with it now.
+// @Description  One of the caller's own memories (#3341): the whole text, why it may be out of date, which newer one replaced it, where its insight stands, who can read it, which administrator changed it last (#3703), when a forgotten one is deleted, and what can be done with it now.
 // @Tags         Memory
 // @Produce      json
 // @Param        id  path  string  true  "Memory id"

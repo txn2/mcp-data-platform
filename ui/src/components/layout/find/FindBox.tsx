@@ -207,6 +207,13 @@ function Below({ found, onForget }: { found: Found; onForget?: () => void }) {
       </div>
     );
   }
+  if (found.missing) {
+    return (
+      <div role="alert" className={line}>
+        {found.missing} <Button variant="link" className="h-auto px-0" onClick={found.retry}>Try again</Button>
+      </div>
+    );
+  }
   const hidden = found.hidden > 0 && `${found.hidden} more ${found.hidden === 1 ? "matches" : "match"} you do not have access to.`;
   if (found.none) return <p role="status" className={line}>No results. {hidden}</p>;
   if (hidden) return <p role="status" className={cn(line, "text-muted-foreground")}>{hidden}</p>;

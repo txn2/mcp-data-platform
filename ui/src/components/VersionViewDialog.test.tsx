@@ -104,6 +104,15 @@ describe("viewing a version", () => {
     expect(asked).toEqual([]);
   });
 
+  // A page is shown up to 32 MB and its code up to 2 MB (#3704).
+  it.each([[2, true], [3, false]])("opens a page of %i MB, with its code where that is short enough", async (mb, code) => {
+    const html = { content_type: "text/html", size_bytes: mb * 1024 * 1024 };
+    panel([version(5, html), version(2, html)], "text/html");
+    const dialog = await view(2);
+    expect(await within(dialog).findByTitle("HTML Preview")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("radio", { name: "Code" }) !== null).toBe(code);
+  });
+
   it("says when the version could not be read", async () => {
     status = 404;
     panel([version(5), version(2)]);

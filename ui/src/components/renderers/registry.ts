@@ -13,6 +13,7 @@
  * and how large a document may be before the viewer stops loading it inline.
  */
 
+import { formatBytes } from "@/lib/format";
 import { CT, resolveContentType, normalizeContentType } from "@/lib/contentType";
 
 /** The renderer components a family can resolve to. */
@@ -73,6 +74,12 @@ export interface RendererEntry {
    * renderer virtualizes and has no cutoff; `url`-sourced families ignore it.
    */
   inlineLimit: number | null;
+  /**
+   * Largest document whose source is shown as text beside the view, in bytes,
+   * where that is less than `inlineLimit`: the browser draws the document, the
+   * page lays its source out as one block.
+   */
+  sourceLimit?: number;
   /** The delimiter for tabular families. */
   delimiter?: "," | "\t";
   /**
@@ -97,6 +104,27 @@ export const TEXT_INLINE_LIMIT = 2 * 1024 * 1024; // 2 MB
  * DOM, so the cap exists to bound parse time and memory, not layout.
  */
 export const VIRTUALIZED_INLINE_LIMIT = 32 * 1024 * 1024; // 32 MB
+
+/**
+ * Cutoff for HTML. The browser draws it in a frame of its own, so the reason
+ * for the text limit does not apply, and the bound is the most the server
+ * rewrites references in and prints to PDF (#3704).
+ */
+export const HTML_INLINE_LIMIT = 32 * 1024 * 1024; // 32 MB
+
+/**
+ * Cutoff for JSX and SVG. The browser draws both, but this page does work on
+ * the whole text first: a component is compiled, a drawing is cleaned and
+ * becomes part of the page. That took about a second at 8 MB in Chromium on a
+ * fast laptop, and two at 16 MB, with the page not answering meanwhile (#3704).
+ */
+export const PREPARED_INLINE_LIMIT = 8 * 1024 * 1024; // 8 MB
+
+/**
+ * Largest file that is edited as text, whatever its family: the editor holds
+ * the whole text, and a save sends all of it.
+ */
+export const EDIT_LIMIT = 2 * 1024 * 1024; // 2 MB
 
 const TEXT_ENTRY: RendererEntry = {
   kind: "text",
@@ -152,11 +180,13 @@ const REGISTRY: Record<string, RendererEntry> = {
     delimiter: "\t",
   },
   [CT.markdown]: { kind: "markdown", editable: true, source: "inline", language: "markdown", inlineLimit: TEXT_INLINE_LIMIT },
-  [CT.html]: { kind: "html", editable: true, source: "inline", language: "html", inlineLimit: TEXT_INLINE_LIMIT },
-  [CT.jsx]: { kind: "jsx", editable: true, source: "inline", language: "javascript", inlineLimit: TEXT_INLINE_LIMIT },
-  [CT.svg]: { kind: "svg", editable: true, source: "inline", language: "xml", inlineLimit: TEXT_INLINE_LIMIT },
+  [CT.html]: { kind: "html", editable: true, source: "inline", language: "html", inlineLimit: HTML_INLINE_LIMIT, sourceLimit: TEXT_INLINE_LIMIT },
+  [CT.jsx]: { kind: "jsx", editable: true, source: "inline", language: "javascript", inlineLimit: PREPARED_INLINE_LIMIT, sourceLimit: TEXT_INLINE_LIMIT },
+  [CT.svg]: { kind: "svg", editable: true, source: "inline", language: "xml", inlineLimit: PREPARED_INLINE_LIMIT, sourceLimit: TEXT_INLINE_LIMIT },
   // Drawn sources (#2296, #2303): the drawing is the view, the source one
-  // toggle away in the editor.
+  // toggle away in the editor. They keep the text limit: this page lays them
+  // out, plays them or has the server draw them, and none is a frame or an
+  // element the browser draws from the text (#3704).
   [CT.graphviz]: { kind: "graphviz", editable: true, source: "inline", inlineLimit: TEXT_INLINE_LIMIT },
   [CT.vegalite]: { kind: "vegalite", editable: true, source: "inline", language: "json", inlineLimit: TEXT_INLINE_LIMIT },
   // Drawn by the platform (#2302): the drawing is read from the content route.
@@ -279,6 +309,19 @@ export function exceedsInlineLimit(contentType: string, sizeBytes: number, fileN
   if (entry.source === "url" || entry.inlineLimit === null) return false;
   return sizeBytes > entry.inlineLimit;
 }
+
+/** True when the source of a document this large is not shown as text. */
+export function exceedsSourceLimit(contentType: string, sizeBytes: number, fileName?: string): boolean {
+  const { sourceLimit } = resolveRenderer({ contentType, fileName });
+  return (sourceLimit !== undefined && sizeBytes > sourceLimit) || exceedsInlineLimit(contentType, sizeBytes, fileName);
+}
+
+/** True when a file this large is not edited as text. */
+export const exceedsEditLimit = (sizeBytes: number): boolean => sizeBytes > EDIT_LIMIT;
+
+/** Why a file this large is not edited here, or undefined when it can be. */
+export const whyNotEdited = (sizeBytes: number): string | undefined =>
+  exceedsEditLimit(sizeBytes) ? `This file is ${formatBytes(sizeBytes)}. Files up to ${formatBytes(EDIT_LIMIT)} can be edited here.` : undefined;
 
 /**
  * How a surface reads a stored file before rendering it, decided by the family's

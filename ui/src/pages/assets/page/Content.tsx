@@ -11,7 +11,7 @@ import { DrawingBar } from "@/components/reading/DrawingBar";
 import { Source } from "@/components/reading/Source";
 import { TextEditor } from "@/components/reading/TextEditor";
 import type { DocAction } from "@/components/renderers/docActions";
-import { exceedsInlineLimit, isEditableContent, resolveRenderer } from "@/components/renderers/registry";
+import { exceedsSourceLimit, isEditableContent, resolveRenderer, whyNotEdited } from "@/components/renderers/registry";
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
 import type { AssetThing } from "./thing";
@@ -47,7 +47,7 @@ interface Props {
 /** Writes in the text, or shows it to somebody who only reads. */
 function TextButton({ asset, large, source, onSource, onWrite }: Pick<Props, "onWrite"> & { asset: AssetThing["asset"]; large: boolean; source: boolean; onSource: (source: boolean) => void }) {
   const word = textWord(asset);
-  if (onWrite) return <Button type="button" variant="outline" onClick={onWrite}><Pencil aria-hidden />{editText(word)}</Button>;
+  if (onWrite) return <Button type="button" variant="outline" reason={whyNotEdited(asset.size_bytes)} onClick={onWrite}><Pencil aria-hidden />{editText(word)}</Button>;
   if (!word || large || PLAIN.includes(rendererOf(asset))) return null;
   return <Button type="button" variant="outline" aria-pressed={source} onClick={() => onSource(!source)}>Show {source ? shownAs(asset) : word}</Button>;
 }
@@ -62,7 +62,7 @@ export function Content({ thing, old, url, full, onDocActions, onWrite }: Props)
   const shown = versions?.find((v) => v.version === version);
   const { content_type: type, size_bytes: size } = (old && shown) || asset;
   const drawn = can && !old && rendererOf(asset) === DRAWN;
-  const tool = <TextButton asset={asset} large={exceedsInlineLimit(type, size, asset.name)} source={source} onSource={setSource} onWrite={onWrite} />;
+  const tool = <TextButton asset={asset} large={exceedsSourceLimit(type, size, asset.name)} source={source} onSource={setSource} onWrite={onWrite} />;
   const key = ["asset-content", id, version];
   return (
     <ContentCard name={asset.name} what={`${kind}, ${formatBytes(size)}`} tool={tool} full={full} onDocActions={onDocActions}>

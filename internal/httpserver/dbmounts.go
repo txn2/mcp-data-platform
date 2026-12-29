@@ -277,6 +277,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 	projectwire.Mount(mux, p, projectwire.Deps{ // projects (#2892)
 		Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), IsAdmin: isAdmin, Author: adminEmail,
 		WritesKnowledge: func(roles []string) bool { return knowledge.CanWriteKnowledge(&portal.User{Roles: roles}) },
+		Portal:          func(roles []string) persona.PortalAccess { return knowledge.Portal(&portal.User{Roles: roles}) },
 		Steps:           steps,
 	})
 	// The operation browser a caller reads before composing a gateway call

@@ -15,7 +15,7 @@ import { refOf } from "@/lib/refScheme";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
-import { bestCount, bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany } from "./hits";
+import { bestCount, bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany, sayMissing } from "./hits";
 import { hitKind, KIND_GROUPS, kindOf, SEARCH_KINDS } from "./kinds";
 import { PORTAL, type Place } from "./places";
 import { Card, copy, ResultRow } from "./ResultRow";
@@ -91,7 +91,7 @@ function Results({ words, onNavigate }: { words: string; onNavigate: (path: stri
           <AttributeChips terms={terms} onChange={setTerms} />
         </div>
         {!ofItems && <InPortal places={places} words={words} onNavigate={onNavigate} />}
-        {kind !== IN_PORTAL && <Body besides={kind === "" && places.length > 0} found={shown.data} pending={shown.isPending} error={shown.error} words={words} filters={terms.length} kind={kind} onKind={setKind} onUnfilter={() => setTerms([])} onRetry={() => void shown.refetch()} onNavigate={onNavigate} />}
+        {kind !== IN_PORTAL && <Body besides={kind === "" && places.length > 0} found={shown.data} pending={shown.isPending} looking={shown.isFetching} missing={sayMissing(shown.missing)} error={shown.error} words={words} filters={terms.length} kind={kind} onKind={setKind} onUnfilter={() => setTerms([])} onRetry={() => void shown.refetch()} onNavigate={onNavigate} />}
       </div>
       <Sheet kind="small" open={choosing} onClose={() => setChoosing(false)} title="Types" startAt="title">{kinds}</Sheet>
     </div>
@@ -207,6 +207,10 @@ interface BodyProps {
   besides: boolean;
   found?: SearchResponse;
   pending: boolean;
+  /** More results may come. */
+  looking: boolean;
+  /** Which types did not answer, in a sentence, "" when all did. */
+  missing: string;
   error: Error | null;
   words: string;
   filters: number;
@@ -221,12 +225,25 @@ function Body(p: BodyProps) {
   if (p.pending) return <LoadingRows rows={6} />;
   if (p.error) return p.filters > 0 ? <FilterRefused error={p.error} nouns="results" /> : <Down onRetry={p.onRetry} onNavigate={p.onNavigate} />;
   const hits = bestFirst(p.found);
+  // Nothing was found only when everything answered.
+  if (hits.length === 0 && p.looking) return <LoadingRows rows={6} />;
+  const missing = p.looking ? "" : p.missing;
   return (
     <>
-      {hits.length === 0 ? !p.besides && <None {...p} /> : p.kind ? <OneKind hits={hits} {...p} /> : <EveryKind hits={hits} {...p} />}
+      {missing && <Missing said={missing} onRetry={p.onRetry} />}
+      <Hits hits={hits} none={!p.besides && !missing} {...p} />
       <Hidden found={p.found} />
     </>
   );
+}
+
+function Hits({ hits, none, ...p }: BodyProps & { hits: SearchHit[]; none: boolean }) {
+  if (hits.length === 0) return none ? <None {...p} /> : null;
+  return p.kind ? <OneKind hits={hits} {...p} /> : <EveryKind hits={hits} {...p} />;
+}
+
+function Missing({ said, onRetry }: { said: string; onRetry: () => void }) {
+  return <Note title={said}><Button variant="link" className="h-auto px-0" onClick={onRetry}>Try again</Button></Note>;
 }
 
 function Down({ onRetry, onNavigate }: Pick<BodyProps, "onRetry" | "onNavigate">) {
@@ -314,7 +331,7 @@ function Hit({ hit, words, onNavigate }: { hit: SearchHit; words: string; onNavi
 }
 
 /** The kinds a reference names by their id. What is in the catalog is its own reference. */
-const REFERENCED: Partial<Record<string, string>> = { assets: "asset", prompts: "prompt", scripts: "script", resources: "resource", knowledge_pages: "knowledge_page" };
+const REFERENCED: Partial<Record<string, string>> = { assets: "asset", prompts: "prompt", scripts: "script", resources: "resource", knowledge_pages: "knowledge_page", collections: "collection", projects: "project", sites: "site", applications: "application" };
 
 function reference(hit: SearchHit): Action[] {
   const type = REFERENCED[hit.source];

@@ -39,6 +39,8 @@ const pinned = (page: Page) => page.evaluate(() => {
 
 for (const [what, address, before] of TABLES) {
   test(`${what}: the headings stop at the top edge`, async ({ page }) => {
+    // It loads the page once for each of SIZES, 16 seconds in all on a machine that does nothing else.
+    test.slow();
     await authenticate(page);
     await page.addInitScript((address) => {
       const real = window.fetch;

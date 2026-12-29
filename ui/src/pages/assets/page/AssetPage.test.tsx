@@ -66,4 +66,22 @@ describe("The page of an asset", () => {
     expect(await within(sheet).findByText(/the database did not answer/)).toBeTruthy();
     expect(within(sheet).getByRole<HTMLInputElement>("textbox", { name: /^Name/ }).value).toBe("Revenue, all regions");
   });
+
+  // A page is shown up to 32 MB and edited up to 2 MB (#3704).
+  it.each([[2, undefined], [3, "This file is 3 MB. Files up to 2 MB can be edited here."]])("shows a page of %i MB, and says when its text cannot be edited", async (mb, why) => {
+    open(MINE);
+    await title();
+    const record = (await (await fetch(`/api/v1/portal/assets/${MINE}`)).json()) as Record<string, unknown>;
+    cleanup();
+    open(MINE, "", http.get(`/api/v1/portal/assets/${MINE}`, () => HttpResponse.json({ ...record, content_type: "text/html", size_bytes: mb * 1024 * 1024 })));
+    expect(await screen.findByTitle("HTML Preview")).toBeInTheDocument();
+    const edit = screen.getByRole("button", { name: "Edit HTML" });
+    if (why) {
+      expect(edit).toHaveAttribute("aria-disabled", "true");
+      expect(edit).toHaveAccessibleDescription(why);
+    } else {
+      expect(edit).not.toHaveAttribute("aria-disabled", "true");
+    }
+    expect((await menu()).some((n) => n.startsWith("Edit HTML") && (why ? n.includes(why) : true))).toBe(true);
+  });
 });

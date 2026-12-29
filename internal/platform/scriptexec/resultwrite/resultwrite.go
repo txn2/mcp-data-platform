@@ -10,17 +10,10 @@ package resultwrite
 
 import (
 	"context"
-	"database/sql"
-	"database/sql/driver"
-	"errors"
-	"io"
 	"log/slog"
-	"net"
-	"syscall"
 	"time"
 
-	"github.com/lib/pq"
-
+	"github.com/txn2/mcp-data-platform/internal/dbunavailable"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -55,7 +48,7 @@ func (w Writer) Write(run *script.Run, write func(context.Context) error) error 
 	defer cancel()
 	for wait := firstWait; ; wait = min(wait*2, maxWait) {
 		err := write(ctx)
-		if err == nil || !Unavailable(err) || ctx.Err() != nil {
+		if err == nil || !dbunavailable.Is(err) || ctx.Err() != nil {
 			return err
 		}
 		slog.Warn("scripts: the database was unavailable for a run's result; trying again", // #nosec G706 -- structured slog call; error sanitized
@@ -94,38 +87,4 @@ func (w Writer) window(run *script.Run) (context.Context, context.CancelFunc) {
 		endLease()
 		cancel()
 	}
-}
-
-// unavailableStates are the SQLSTATEs of a server that is not taking this
-// statement now and will shortly: shutting down, starting up or recovering,
-// failing over to a primary, or out of connections. Class 08, the connection
-// exceptions, is matched by its prefix.
-var unavailableStates = map[string]bool{
-	"57P01": true, // admin_shutdown
-	"57P02": true, // crash_shutdown
-	"57P03": true, // cannot_connect_now
-	"53300": true, // too_many_connections
-	"25006": true, // read_only_sql_transaction: a primary that became a standby
-}
-
-// connectionClass is the SQLSTATE class of the connection exceptions.
-const connectionClass = "08"
-
-// Unavailable reports whether err is a database that could not be reached or
-// was not taking statements, which the same write meets no longer a moment
-// later. Anything the server answered about the statement itself is not.
-func Unavailable(err error) bool {
-	if answered, ok := errors.AsType[*pq.Error](err); ok {
-		return unavailableStates[string(answered.Code)] || string(answered.Code.Class()) == connectionClass
-	}
-	for _, dropped := range []error{
-		driver.ErrBadConn, sql.ErrConnDone, io.EOF, io.ErrUnexpectedEOF, net.ErrClosed,
-		syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EPIPE,
-	} {
-		if errors.Is(err, dropped) {
-			return true
-		}
-	}
-	var network net.Error
-	return errors.As(err, &network)
 }

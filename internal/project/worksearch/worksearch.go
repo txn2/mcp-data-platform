@@ -13,8 +13,9 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 )
 
-// Source is the search source of epics and work items. It answers only a
-// search that names it: a plain search leaves work out.
+// Source is the search source of epics and work items. It answers a search that
+// names it and a person's own in the portal: an assistant's plain search leaves
+// work out.
 const Source = knowledge.SourceWork
 
 // Searcher is work as a search source.
@@ -39,7 +40,7 @@ func (*Searcher) Scope() knowledge.Scope { return knowledge.ScopePerUser }
 // caller opens now. Archived work items are left out unless the query asks for
 // them, and each one answered is marked.
 func (s *Searcher) Search(ctx context.Context, q knowledge.Query) ([]knowledge.Hit, error) {
-	if !named(q.Sources) || strings.TrimSpace(q.Intent) == "" || s.Service == nil || s.Actor == nil {
+	if !q.Person && !named(q.Sources) || strings.TrimSpace(q.Intent) == "" || s.Service == nil || s.Actor == nil {
 		return []knowledge.Hit{}, nil
 	}
 	limit := q.Limit

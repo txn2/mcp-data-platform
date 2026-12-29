@@ -1,12 +1,16 @@
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
 import { plural, sayCount } from "@/lib/values";
 import { hitDestination } from "./hitDestination";
+import { kindOf } from "./kinds";
+import { markdownToPlainText } from "@/lib/markdownText";
 import { PORTAL } from "./places";
 
 /** The service gives one text for each result: its first line names it, the rest says more. */
 export function hitWords(hit: SearchHit): { name: string; more: string } {
   const [name = "", ...rest] = hit.text.trim().split("\n");
-  const more = hit.matched?.length ? hit.matched.join(" · ") : rest.join(" ").trim();
+  // A collection's description is written in Markdown.
+  const said = hit.source === "collections" ? markdownToPlainText(rest.join("\n")) : rest.join(" ");
+  const more = hit.matched?.length ? hit.matched.join(" · ") : said.replace(/\s+/g, " ").trim();
   return { name: name.trim() || hit.ref, more };
 }
 
@@ -34,6 +38,22 @@ export function bestCount(hits: SearchHit[]): number {
 
 /** How many match but belong to something the reader cannot open. */
 export const hiddenCount = (found: SearchResponse | undefined) => (found?.coverage ?? []).reduce((n, c) => n + (c.withheld ?? 0), 0);
+
+const LISTED_KINDS = 4;
+
+/**
+ * sayMissing says which kinds did not answer, in the words the portal has for
+ * them (#3699), or "" when all did.
+ */
+export function sayMissing(sources: string[]): string {
+  if (sources.length === 0) return "";
+  const names = [...new Set(sources.filter(Boolean).map((s) => kindOf(s).many))];
+  if (names.length === 0) return "Some results are missing.";
+  const listed = names.length > LISTED_KINDS ? [...names.slice(0, LISTED_KINDS - 1), `${names.length - LISTED_KINDS + 1} more types`] : names;
+  const last = listed[listed.length - 1]!;
+  const said = listed.length > 1 ? `${listed.slice(0, -1).join(", ")} and ${last}` : last;
+  return `Results are missing from ${said}.`;
+}
 
 export interface Matched {
   n: number;

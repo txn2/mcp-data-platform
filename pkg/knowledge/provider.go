@@ -198,6 +198,14 @@ type Query struct {
 	// Archived asks the work source for a project's archived work items too
 	// (#3575), each marked. No other source reads it.
 	Archived bool
+	// ByWords ranks by words alone, whatever embedder there is, and gives each
+	// source a short time to answer (#3698): what a person sees while typing,
+	// before the full search adds what is close in meaning.
+	ByWords bool
+	// Person is a search a person makes in the portal (#3588): the work source
+	// answers it without being named, and the tools, which are an assistant's,
+	// do not.
+	Person bool
 
 	// narrowed is what Attributes found, read once by the Router.
 	narrowed *narrowed

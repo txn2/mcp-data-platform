@@ -3,7 +3,7 @@ import { ArrowLeft, Download, FileCode, MessageSquare, Pencil, TriangleAlert } f
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { SourceEditorHandle } from "@/components/SourceEditor";
-import { TEXT_INLINE_LIMIT } from "@/components/renderers/registry";
+import { EDIT_LIMIT } from "@/components/renderers/registry";
 import { sourceLanguage } from "@/lib/documentLanguage";
 import { findMistake, type Mistake } from "@/lib/documentMistakes";
 import { formatBytes } from "@/lib/format";
@@ -88,7 +88,7 @@ function NotOpened({ name, state, onRetry, onDownload }: CodeFileProps) {
   }
   return (
     <Say icon={FileCode} title="Too large to edit here" actions={onDownload && <Button type="button" onClick={onDownload}><Download aria-hidden />Download</Button>}>
-      {name} is {formatBytes(state.tooLarge)}. Files up to {formatBytes(TEXT_INLINE_LIMIT)} can be edited here. Download the file, edit it on your computer, then upload it as a new version.
+      {name} is {formatBytes(state.tooLarge)}. Files up to {formatBytes(EDIT_LIMIT)} can be edited here. Download the file, edit it on your computer, then upload it as a new version.
     </Say>
   );
 }
@@ -225,7 +225,7 @@ function sayStatus({ canEdit, editing, dirty, saving, newer }: { canEdit: boolea
 function useSaving(text: string) {
   const [saving, setSaving] = React.useState<Saving>("");
   const send = async (save: (text: string) => Promise<void>) => {
-    if (new Blob([text]).size > TEXT_INLINE_LIMIT) {
+    if (new Blob([text]).size > EDIT_LIMIT) {
       setSaving("large");
       return;
     }
@@ -264,7 +264,7 @@ function Notes({ newer, text, saving, picked, onAgain, onKeep, onUse }: { newer?
         </div>
       </Note>
     ),
-    saving === "large" && <Note key="large" tone="error" title={`The file is now larger than the limit of ${formatBytes(TEXT_INLINE_LIMIT)}.`} />,
+    saving === "large" && <Note key="large" tone="error" title={`The file is now larger than the limit of ${formatBytes(EDIT_LIMIT)}.`} />,
     saving === "failed" && !newer && (
       <Note key="failed" tone="error" title="The file could not be saved, because the connection was lost">
         Your changes are kept.

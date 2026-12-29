@@ -75,18 +75,34 @@ func (r *Record) VersionOf(textSum string) string {
 	if sink == "" {
 		sink = DeriveSinkClass(r.Dimension, len(r.EntityURNs) > 0)
 	}
-	h := sha256.New()
-	_ = json.NewEncoder(h).Encode([]any{ // a hash takes every write
+	parts := []any{
 		textSum, r.Dimension, sink, r.Category, r.EntityURNs, r.ReviewStatus(), put, r.said(metaReviewedAt), r.said(metaReviewNotes), r.said(metaSupersededBy), r.Metadata[MetaKeySuggestedActions],
-	})
+	}
+	// Only where there is one, so that no other record gets another version by
+	// an upgrade.
+	if _, at, ok := r.AdminChange(); ok {
+		parts = append(parts, at)
+	}
+	h := sha256.New()
+	_ = json.NewEncoder(h).Encode(parts) // a hash takes every write
 	return hex.EncodeToString(h.Sum(nil)[:8])
 }
 
+// lastWithin is how far the time kept with a decision or an administrator's
+// change may be from the time of the row for it to be the last change.
+const lastWithin = time.Second
+
 // LastChange is who changed a record last, and when: the reviewer when a
-// decision was the last change of it.
+// decision was the last change of it, and the administrator when that was one of
+// theirs.
 func (r *Record) LastChange() (by string, at time.Time) {
-	if reviewed, err := time.Parse(time.RFC3339Nano, r.said(metaReviewedAt)); err == nil && !r.UpdatedAt.After(reviewed.Add(time.Second)) {
+	last := func(at time.Time) bool { return !r.UpdatedAt.After(at.Add(lastWithin)) }
+	admin, changed, ok := r.AdminChange()
+	if reviewed, err := time.Parse(time.RFC3339Nano, r.said(metaReviewedAt)); err == nil && last(reviewed) && (!ok || reviewed.After(changed)) {
 		return r.said(metaReviewedBy), reviewed
+	}
+	if ok && last(changed) {
+		return admin, changed
 	}
 	return r.CreatedBy, r.UpdatedAt
 }

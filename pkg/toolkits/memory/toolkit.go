@@ -66,6 +66,8 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"To CREATE memory or knowledge, use memory_capture (call it proactively to record corrections, " +
 			"preferences, business context, and data-quality observations). " +
 			"list and review_stale return your own memories; an administrator gets everybody's. " +
+			"update, forget and consolidate change your own; an administrator changes anybody's, " +
+			"which stays its author's and shows them who changed it. " +
 			"To find memory back, use search. " +
 			"When a memory you relied on turns out wrong or outdated, correct it with update or retire it with forget, " +
 			"so the next session is not misled by it.",

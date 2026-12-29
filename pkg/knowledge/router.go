@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -140,16 +141,6 @@ func (r *Router) SetProviderTimeout(d time.Duration) {
 	}
 }
 
-// providerContext derives the per-provider context: the request context bounded
-// by providerTimeout, or the request context unchanged (with a no-op cancel)
-// when the bound is disabled.
-func (r *Router) providerContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	if r.providerTimeout <= 0 {
-		return ctx, func() {}
-	}
-	return context.WithTimeout(ctx, r.providerTimeout)
-}
-
 // SetEmbedTimeout overrides the deadline on the serial search-embedding step. It
 // mirrors SetProviderTimeout's semantics: a zero duration leaves the default in
 // place (so callers can pass an unset config value unconditionally); a negative
@@ -248,6 +239,10 @@ var knownSourceNames = map[string]bool{
 	SourceTools:          true,
 	SourceAttributes:     true,
 	SourceWork:           true,
+	sourceProjects:       true,
+	sourceSites:          true,
+	sourceApplications:   true,
+	sourceCollections:    true,
 }
 
 // KnownSources returns the valid search-source names (the Source* provenance
@@ -335,10 +330,18 @@ func candidateDepth(displayBudget int) int {
 // results omitted, so one unhealthy store does not blank the whole search. An
 // error is returned only when every queried provider failed, so an all-stores-
 // down condition is not reported as an empty-but-successful result.
+//
+// It ends within timeLimit whatever a source does, and as soon as ctx does. A
+// query ByWords embeds nothing and gives each source less time.
 func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
+	asker := ctx
+	ctx, cancel := limited(ctx, r.timeLimit(q))
+	defer cancel()
 	q.Intent = strings.TrimSpace(q.Intent)
 	if !q.Attributes.Empty() {
-		found, err := r.narrow(ctx, q)
+		nctx, done := limited(ctx, r.sourceTimeout(q))
+		found, err := within(nctx, "attribute filter", func(ctx context.Context) (*narrowed, error) { return r.narrow(ctx, q) })
+		done()
 		if err != nil {
 			return Result{}, err
 		}
@@ -363,18 +366,9 @@ func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 
 	ranking := rankingEntity
 	if q.Intent != "" {
-		// Bound the embedding call with its own timeout (separate from the fan-out
-		// bound): a slow or unreachable embedder must degrade to lexical ranking,
-		// not stall the whole search before the fan-out even runs. The embed step
-		// is serial and downgrading it loses semantic relevance, so it gets its own
-		// knob and can be given more headroom than a fan-out arm.
-		embCtx, cancel := r.embedContext(ctx)
-		q.Embedding = embedding.EmbedForSearch(embCtx, r.embedder, q.Intent)
-		cancel()
-		if len(q.Embedding) > 0 {
+		ranking = rankingLexical
+		if q.Embedding = r.embedIntent(ctx, q); len(q.Embedding) > 0 {
 			ranking = rankingHybrid
-		} else {
-			ranking = rankingLexical
 		}
 	}
 
@@ -382,10 +376,13 @@ func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 	// provider fans out over the same upstream/downstream neighbors rather than
 	// each re-expanding (which would re-hit the catalog lineage API per source).
 	if len(q.EntityURNs) > 0 && r.lineage != nil {
-		q.EntityURNs = r.lineage.Expand(ctx, q.EntityURNs)
+		q.EntityURNs = r.expand(ctx, q)
 	}
 
 	found := r.fanOut(ctx, q, depth)
+	if err := asker.Err(); err != nil {
+		return Result{Ranking: ranking}, fmt.Errorf("search given up: %w", err)
+	}
 
 	// Every queried provider failed: surface the failure rather than an empty
 	// success.
@@ -398,20 +395,53 @@ func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 		Groups:         groups,
 		Coverage:       coverage,
 		Ranking:        ranking,
-		RankingNote:    r.rankingNote(ranking, q.Intent),
+		RankingNote:    r.rankingNote(ranking, q),
 		UnknownSources: unknownSources(q.Sources),
-		Failed:         found.failed,
+		Failed:         r.missing(found.failed, q.Caller),
 	}, nil
+}
+
+// embedIntent is the query's vector, nil when the search ranks by words: it was
+// asked to, there is no embedder, or none answered in time. The embed has its own
+// time limit, since cutting it short costs the matches by meaning while a slow
+// source costs only its own results.
+func (r *Router) embedIntent(ctx context.Context, q Query) []float32 {
+	if q.ByWords || !embedding.IsConfigured(r.embedder) {
+		return nil
+	}
+	ectx, cancel := r.embedContext(ctx)
+	defer cancel()
+	vec, err := within(ectx, "embedding provider", func(ctx context.Context) ([]float32, error) {
+		return embedding.EmbedForSearch(ctx, r.embedder, q.Intent), nil
+	})
+	if err != nil {
+		return nil
+	}
+	return vec
+}
+
+// expand is the query's entities with those along their lineage, or as they
+// were when the lineage does not answer in time.
+func (r *Router) expand(ctx context.Context, q Query) []string {
+	lctx, cancel := limited(ctx, r.sourceTimeout(q))
+	defer cancel()
+	urns := slices.Clone(q.EntityURNs)
+	wide, err := within(lctx, "lineage", func(ctx context.Context) ([]string, error) { return r.lineage.Expand(ctx, urns), nil })
+	if err != nil {
+		slog.WarnContext(ctx, "search: lineage not read; searching for the named entities alone", "error", err)
+		return q.EntityURNs
+	}
+	return wide
 }
 
 // rankingNote is Result.RankingNote: for a lexical ranking, whether it is
 // because no embedder is configured or because the one configured did not
 // answer, and that the results match any of the intent's words.
-func (r *Router) rankingNote(ranking, intent string) string {
-	if ranking != rankingLexical {
+func (r *Router) rankingNote(ranking string, q Query) string {
+	if ranking != rankingLexical || q.ByWords {
 		return ""
 	}
-	words := len(strings.Fields(intent))
+	words := len(strings.Fields(q.Intent))
 	if !embedding.IsConfigured(r.embedder) {
 		return fmt.Sprintf("lexical: no embedding provider is configured, so results are ranked by words alone "+
 			"and each matches at least one of the intent's %d words, more matches ranking higher.", words)
@@ -420,6 +450,18 @@ func (r *Router) rankingNote(ranking, intent string) string {
 		"and each matches at least one of the intent's %d words, more matches ranking higher. A thin or empty answer "+
 		"does not mean nothing exists: search again in a minute for semantic ranking, or use the specific names "+
 		"you are looking for.", words)
+}
+
+// missing is the sources that did not answer, without those that hold only what
+// belongs to connections when the caller reaches none: their results would have
+// been withheld (#3699).
+func (r *Router) missing(failed []string, caller Caller) []string {
+	if r.connScope == nil || len(failed) == 0 || r.Reachable(caller) > 0 {
+		return failed
+	}
+	return slices.DeleteFunc(failed, func(source string) bool {
+		return source == SourceConnections || source == SourceEndpoints || source == SourceCatalog
+	})
 }
 
 // selectProviders returns the providers a query actually runs, in registration
@@ -435,7 +477,10 @@ func (r *Router) selectProviders(q Query) []Provider {
 		if (allowed != nil && !allowed[p.Name()] && !filter) || !q.narrowed.runs(p.Name(), q) {
 			continue
 		}
-		if p.Scope() == ScopePerUser && q.Caller.Anonymous() {
+		if p.Scope() == ScopePerUser && q.Caller.Anonymous() || !admits(p, q.Caller) {
+			continue
+		}
+		if q.Person && p.Name() == SourceTools && !allowed[SourceTools] {
 			continue
 		}
 		selected = append(selected, p)
@@ -472,9 +517,9 @@ type fanned struct {
 // concurrently: a deployment otherwise pays one serial round trip per
 // source. Results land in index-keyed slots so the assembled output keeps
 // provider-registration order regardless of completion order, keeping the downstream
-// allocation deterministic. A WaitGroup (not errgroup) is used deliberately: every
-// provider must run to completion even when another errors, so one unhealthy store
-// still cannot blank the search.
+// allocation deterministic. Every provider is waited for until its own time limit
+// even when another errors, so one unhealthy store still cannot blank the search,
+// and none is waited for longer (within).
 //
 // Each arm gets its own copy of the query carrying its own connection gate, so the
 // concurrent arms record their withheld counts without sharing state.
@@ -484,48 +529,29 @@ func (r *Router) fanOut(ctx context.Context, q Query, depth int) fanned {
 		return fanned{}
 	}
 
-	type providerResult struct {
-		hits     []Hit
-		withheld int
-		err      error
-	}
-	results := make([]providerResult, len(selected))
+	results := make([]arm, len(selected))
+	errs := make([]error, len(selected))
 	var wg sync.WaitGroup
-	wg.Add(len(selected))
-	for i := range selected {
-		go func(i int, p Provider) {
-			defer wg.Done()
-			// A panic in a child goroutine is NOT catchable by the request handler's
-			// deferred recover (that only unwinds its own stack), so without this a
-			// single provider panic would crash the whole server. Recover here and
-			// turn it into this provider's error: one bad provider fails its own arm
-			// and is collected like any other error, while the rest still return.
-			defer func() {
-				if rec := recover(); rec != nil {
-					results[i] = providerResult{err: fmt.Errorf("provider %s panicked: %v", p.Name(), rec)}
-				}
-			}()
-			// Bound this arm so a single slow provider cannot stall the fan-out:
-			// its call is canceled at the deadline and surfaces as this provider's
-			// error (collected and logged like any other), while the remaining
-			// providers still return. Providers thread this ctx into their DB and
-			// network calls, so cancellation unblocks the WaitGroup promptly.
-			pctx, cancel := r.providerContext(ctx)
+	for i, p := range selected {
+		wg.Go(func() {
+			pctx, cancel := limited(ctx, r.sourceTimeout(q))
 			defer cancel()
-			pq := q
-			var gate *connGate
-			pq.Caller, gate = r.scoped(q.Caller)
-			hits, err := p.Search(pctx, pq)
-			results[i] = providerResult{hits: q.narrowed.keep(p.Name(), hits), withheld: gate.withheld, err: err}
-		}(i, selected[i])
+			results[i], errs[i] = within(pctx, "provider "+p.Name(), func(ctx context.Context) (arm, error) { return r.ask(ctx, p, q) })
+		})
 	}
 	wg.Wait()
 
 	out := fanned{attempted: len(selected)}
 	for i := range selected {
-		if results[i].err != nil {
-			slog.Warn("knowledge provider search failed", "provider", selected[i].Name(), "error", results[i].err)
-			out.failed, out.errs = append(out.failed, selected[i].Name()), append(out.errs, results[i].err)
+		if errs[i] != nil {
+			// What somebody typed on from failed nobody, and a source that needs
+			// longer than a search by words gives it is asked again after it.
+			level := slog.LevelWarn
+			if ctx.Err() != nil || q.ByWords && errors.Is(errs[i], context.DeadlineExceeded) {
+				level = slog.LevelDebug
+			}
+			slog.Log(ctx, level, "knowledge provider search failed", "provider", selected[i].Name(), "error", errs[i])
+			out.failed, out.errs = append(out.failed, selected[i].Name()), append(out.errs, errs[i])
 			continue
 		}
 		if len(results[i].hits) > 0 || results[i].withheld > 0 {
@@ -539,6 +565,21 @@ func (r *Router) fanOut(ctx context.Context, q Query, depth int) fanned {
 		}
 	}
 	return out
+}
+
+// arm is what one provider answered, and how many results the caller's
+// connection boundary left out of it.
+type arm struct {
+	hits     []Hit
+	withheld int
+}
+
+// ask is p's answer to q for a caller of its own.
+func (r *Router) ask(ctx context.Context, p Provider, q Query) (arm, error) {
+	var gate *connGate
+	q.Caller, gate = r.scoped(q.Caller)
+	hits, err := p.Search(ctx, q)
+	return arm{hits: q.narrowed.keep(p.Name(), hits), withheld: gate.withheld}, err
 }
 
 // trimToDepth cuts a provider's candidate list back to the depth the router

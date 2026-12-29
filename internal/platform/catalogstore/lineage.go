@@ -79,6 +79,15 @@ WITH earlier AS (
     DELETE FROM catalog_lineage WHERE source_ref = $1 AND target_ref = $2 AND writer_kind = $3 AND writer_ref <> $4
 )` + insertEdge
 
+// holdEdges makes the statements that write an edge take turns until each has
+// committed. Without it they do not see each other's rows, so an edge keeps
+// several, and the next two statements delete those in different orders and
+// each waits for the other. The locks are taken in one order.
+const holdEdges = `
+SELECT pg_advisory_xact_lock(k) FROM (
+    SELECT DISTINCT hashtextextended('lineage:' || e, 0) AS k FROM unnest($1::text[]) e ORDER BY k
+) held`
+
 // AddEdges records lineage edges in one transaction. An edge from a dataset
 // to itself says nothing and is skipped.
 func (s *Store) AddEdges(ctx context.Context, edges []catalog.Edge) error {
@@ -88,7 +97,18 @@ func (s *Store) AddEdges(ctx context.Context, edges []catalog.Edge) error {
 	slices.SortFunc(edges, func(a, b catalog.Edge) int {
 		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Target, b.Target))
 	})
+	var replaced []string
+	for _, e := range edges {
+		if e.WriterKind == catalog.WriterSQL && e.Source != e.Target {
+			replaced = append(replaced, e.Source+" -> "+e.Target)
+		}
+	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if len(replaced) > 0 {
+			if _, err := tx.ExecContext(ctx, holdEdges, pq.Array(replaced)); err != nil {
+				return fmt.Errorf("holding the edges of a statement: %w", err)
+			}
+		}
 		for _, e := range edges {
 			if e.Source == e.Target {
 				continue

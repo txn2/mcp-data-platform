@@ -439,6 +439,27 @@ func (s *Service) key(ctx context.Context, projectID string) (string, error) {
 	return k, nil
 }
 
+// Keys is the work key of each project of ids, by project.
+func (s *Service) Keys(ctx context.Context, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, work_key FROM projects WHERE id = ANY($1)`, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("read work keys: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, key string
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, fmt.Errorf("read work keys: %w", err)
+		}
+		out[id] = key
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read work keys: %w", err)
+	}
+	return out, nil
+}
+
 // scan refuses a credential in any of fields.
 func (s *Service) scan(ctx context.Context, fields ...secretscan.Field) error {
 	if s.Secrets == nil {

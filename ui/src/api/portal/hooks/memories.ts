@@ -37,6 +37,8 @@ export interface MemoryDetail extends Memory {
   deleted_at?: string;
   /** What the kind can be changed to. */
   kinds?: MemoryKind[];
+  /** The last change that an administrator made. */
+  changed?: { by: string; at: string };
   undo?: UndoTicket;
 }
 

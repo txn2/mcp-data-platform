@@ -24,8 +24,24 @@ export const FORM_OWN_PARAMS = ["form_viewer", "form_theme", "form_embed"] as co
 /** The path a form's page is served under (epform.PagePrefix). */
 const FORM_PAGES = "/forms/";
 
-/** A form page's address, absolute or root-relative, and its query. */
-const FORM_PAGE = /((?:https?:\/\/[^\s"'<>()]+)?\/forms\/[a-z0-9][a-z0-9_-]*)(\?[^\s"'<>()]*)?/g;
+/** A form page's path and its query. */
+const FORM_PAGE = /\/forms\/[a-z0-9][a-z0-9_-]*(\?[^\s"'`<>()]*)?/g;
+
+/** What no address holds as it is written in a document. */
+const ENDS_ADDRESS = /[\s"'`<>()]/;
+
+/**
+ * Where the address that has its path at `path` starts: at its scheme, or at the
+ * path when it has none. It is looked for backwards from the path. A pattern
+ * that starts at every scheme reads to the end of the text for each, which in
+ * megabytes of data full of addresses takes minutes (#3704).
+ */
+function addressStart(content: string, path: number, from: number): number {
+  let start = path;
+  while (start > from && !ENDS_ADDRESS.test(content[start - 1]!)) start -= 1;
+  const scheme = [...content.slice(start, path).matchAll(/https?:\/\/(?=[^/])/g)].pop();
+  return scheme ? start + scheme.index : path;
+}
 
 /** Whether a page address's query carries the platform's embed marker. */
 function marked(query: string | undefined): boolean {
@@ -56,12 +72,18 @@ export function passQueryToForms(content: string, query: string, markup: boolean
   if (!content.includes(FORM_PAGES)) return content;
   const sep = markup ? "&amp;" : "&";
   const added = markup ? query.replace(/&/g, "&amp;") : query;
-  return content.replace(FORM_PAGE, (match: string, base: string, existing: string | undefined) => {
-    if (!marked(existing)) return match;
-    const page = origin ? origin + base.slice(base.indexOf(FORM_PAGES)) : base;
-    if (!added) return page + (existing ?? "");
-    return existing ? `${page}${existing}${sep}${added}` : `${page}?${added}`;
-  });
+  const parts: string[] = [];
+  let done = 0;
+  for (const found of content.matchAll(FORM_PAGE)) {
+    const existing = found[1];
+    if (!marked(existing)) continue;
+    const path = found[0].slice(0, found[0].length - existing!.length);
+    const start = addressStart(content, found.index, done);
+    const page = (origin || content.slice(start, found.index)) + path;
+    parts.push(content.slice(done, start), page, existing!, added && sep + added);
+    done = found.index + found[0].length;
+  }
+  return parts.join("") + content.slice(done);
 }
 
 /** The portal's current theme, read off the document root. */

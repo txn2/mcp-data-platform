@@ -28250,6 +28250,14 @@ definitions:
         example: about:blank
         type: string
     type: object
+  memories.Changed:
+    properties:
+      at:
+        type: string
+      by:
+        example: dana@example.com
+        type: string
+    type: object
   memories.Correction:
     properties:
       kind:
@@ -28432,6 +28440,12 @@ definitions:
     type: object
   memories.itemView:
     properties:
+      changed:
+        allOf:
+        - $ref: '#/definitions/memories.Changed'
+        description: |-
+          Changed is the last change that an administrator made, left out when none
+          did.
       deleted_at:
         description: DeletedAt is when a forgotten one is deleted by itself.
         type: string
@@ -28514,7 +28528,59 @@ definitions:
         example: The table sales_2024_old is marked as Outdated.
         type: string
     type: object
-  memory.Record:
+  memory.RelatedColumn:
+    properties:
+      column:
+        example: amount
+        type: string
+      relevance:
+        example: direct
+        type: string
+      urn:
+        example: mcp:dataset:(trino,warehouse,hive.sales.orders)
+        type: string
+    type: object
+  memoryapi.recordCorrection:
+    properties:
+      category:
+        enum:
+        - correction
+        - business_context
+        - data_quality
+        - usage_guidance
+        - relationship
+        - enhancement
+        - general
+        example: usage_guidance
+        type: string
+      confidence:
+        enum:
+        - high
+        - medium
+        - low
+        example: high
+        type: string
+      content:
+        example: Use the search tool to find a table, not list_tables.
+        type: string
+    type: object
+  memoryapi.recordListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/memoryapi.recordView'
+        type: array
+      limit:
+        example: 20
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      total:
+        example: 212
+        type: integer
+    type: object
+  memoryapi.recordView:
     properties:
       category:
         example: business_context
@@ -28592,34 +28658,9 @@ definitions:
       updated_at:
         example: "2026-03-18T08:11:08Z"
         type: string
-    type: object
-  memory.RelatedColumn:
-    properties:
-      column:
-        example: amount
+      version:
+        example: 5b8a0c1fd2e39a77
         type: string
-      relevance:
-        example: direct
-        type: string
-      urn:
-        example: mcp:dataset:(trino,warehouse,hive.sales.orders)
-        type: string
-    type: object
-  memoryapi.recordListResponse:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/memory.Record'
-        type: array
-      limit:
-        example: 20
-        type: integer
-      offset:
-        example: 0
-        type: integer
-      total:
-        example: 212
-        type: integer
     type: object
   mention.Person:
     properties:
@@ -34635,6 +34676,16 @@ definitions:
       coverage:
         items:
           $ref: '#/definitions/portal.SearchCoverage'
+        type: array
+      failed_sources:
+        description: |-
+          FailedSources did not answer: their results are missing, so an empty
+          answer with any of them does not mean that nothing matches.
+        example:
+        - assets
+        - scripts
+        items:
+          type: string
         type: array
       groups:
         items:
@@ -70589,6 +70640,7 @@ paths:
     get:
       description: Returns paginated memory records written by any user, newest first,
         with the portal memory list's filters plus created_by to narrow to one author.
+        version is what a change of a record sends as If-Match.
       parameters:
       - description: Filter by author email
         in: query
@@ -70637,6 +70689,132 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: List every memory record
+      tags:
+      - Memory
+  /admin/memory/records/{id}:
+    get:
+      description: One memory record, whoever wrote it, with the version that a change
+        of it sends as If-Match.
+      parameters:
+      - description: Memory id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/memoryapi.recordView'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a memory record
+      tags:
+      - Memory
+    patch:
+      consumes:
+      - application/json
+      description: 'Changes the text, the category or the confidence of a memory,
+        whoever wrote it (#3703). It stays its author''s, and the author sees on their
+        Memory page who changed it and when. The text has 10 to 4,000 characters.
+        If-Match takes the version the change began from. An insight that was approved
+        or applied keeps its text: capture the correction with memory_capture. A memory
+        that is replaced or archived is not changed.'
+      parameters:
+      - description: Memory id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The version the change began from
+        in: header
+        name: If-Match
+        type: string
+      - description: What to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/memoryapi.recordCorrection'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/memoryapi.recordView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/basedon.Conflict'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Correct a memory record
+      tags:
+      - Memory
+  /admin/memory/records/{id}/forget:
+    post:
+      description: Archives a memory, whoever wrote it (#3703), so that no assistant
+        uses it. Its author sees on their Memory page who did it and when, and can
+        restore it. If-Match takes the version that was read. A memory that is replaced
+        or archived already is refused.
+      parameters:
+      - description: Memory id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The version that was read
+        in: header
+        name: If-Match
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/memoryapi.recordView'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/basedon.Conflict'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Archive a memory record
       tags:
       - Memory
   /admin/notification-batches/{batch}:
@@ -95144,8 +95322,8 @@ paths:
     get:
       description: 'One of the caller''s own memories (#3341): the whole text, why
         it may be out of date, which newer one replaced it, where its insight stands,
-        who can read it, when a forgotten one is deleted, and what can be done with
-        it now.'
+        who can read it, which administrator changed it last (#3703), when a forgotten
+        one is deleted, and what can be done with it now.'
       parameters:
       - description: Memory id
         in: path
@@ -105140,9 +105318,13 @@ paths:
       - Scripts
   /portal/search:
     get:
-      description: One query fans across every source the caller can access (catalog,
-        context documents, knowledge pages, memory, insights, feedback, assets, prompts,
-        endpoints, connections), grouped by source and scope-enforced.
+      description: One query fans across every source the caller can access (projects,
+        sites, applications, collections, epics and work items, catalog, context documents,
+        knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections),
+        grouped by source and scope-enforced. by=words compares words alone and answers
+        in about a second, whatever the embedding provider does; without it, results
+        close in meaning are found too. failed_sources names the sources that did
+        not answer, whose results are missing.
       parameters:
       - description: Natural-language intent
         in: query
@@ -105167,6 +105349,12 @@ paths:
           type: string
         name: attr
         type: array
+      - description: 'words: compare words alone, without what is close in meaning'
+        enum:
+        - words
+        in: query
+        name: by
+        type: string
       - description: Display budget across all sources
         in: query
         name: limit
