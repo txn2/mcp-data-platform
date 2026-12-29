@@ -71,19 +71,11 @@ func Fit(ctx context.Context, data []byte, width, height int, maxBytes int64) (o
 	if cfg.Width <= width && cfg.Height <= height {
 		return data, false, nil
 	}
-	if need := int64(cfg.Width) * int64(cfg.Height) * BytesPerPixel(cfg.ColorModel); need > maxBytes {
-		return nil, false, &TooLargeError{Width: cfg.Width, Height: cfg.Height, Limit: maxBytes}
-	}
-	select {
-	case slot <- struct{}{}:
-	case <-ctx.Done():
-		return nil, false, fmt.Errorf("rasterfit: waiting to decode: %w", ctx.Err())
-	}
-	defer func() { <-slot }()
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, release, err := decodeBounded(ctx, data, cfg, maxBytes)
 	if err != nil {
-		return nil, false, fmt.Errorf("decoding: %w: %w", ErrUnreadable, err)
+		return nil, false, err
 	}
+	defer release()
 	ratio := math.Min(float64(width)/float64(cfg.Width), float64(height)/float64(cfg.Height))
 	w := max(1, int(math.Round(float64(cfg.Width)*ratio)))
 	h := max(1, int(math.Round(float64(cfg.Height)*ratio)))
@@ -94,6 +86,47 @@ func Fit(ctx context.Context, data []byte, width, height int, maxBytes int64) (o
 		return nil, false, fmt.Errorf("rasterfit: encoding: %w", err)
 	}
 	return b.Bytes(), true, nil
+}
+
+// PNG returns data, an image of any format this package decodes, as a PNG at
+// its own size: data itself when it is one. It is bounded as Fit is.
+func PNG(ctx context.Context, data []byte, maxBytes int64) ([]byte, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("reading the header: %w: %w", ErrUnreadable, err)
+	}
+	if format == "png" {
+		return data, nil
+	}
+	img, release, err := decodeBounded(ctx, data, cfg, maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		return nil, fmt.Errorf("rasterfit: encoding: %w", err)
+	}
+	return b.Bytes(), nil
+}
+
+// decodeBounded reads the image cfg is the header of, once its pixels fit maxBytes and
+// the decode slot is free. release frees the slot, once the image is done with.
+func decodeBounded(ctx context.Context, data []byte, cfg image.Config, maxBytes int64) (img image.Image, release func(), err error) {
+	if need := int64(cfg.Width) * int64(cfg.Height) * BytesPerPixel(cfg.ColorModel); need > maxBytes {
+		return nil, nil, &TooLargeError{Width: cfg.Width, Height: cfg.Height, Limit: maxBytes}
+	}
+	select {
+	case slot <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, fmt.Errorf("rasterfit: waiting to decode: %w", ctx.Err())
+	}
+	release = func() { <-slot }
+	if img, err = Decode(data); err != nil {
+		release()
+		return nil, nil, err
+	}
+	return img, release, nil
 }
 
 // Bytes a decoded pixel holds, by how much its color model stores.

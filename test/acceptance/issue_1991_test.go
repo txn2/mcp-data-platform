@@ -14,6 +14,8 @@ import (
 	"time"
 
 	_ "github.com/lib/pq" // postgres driver for the dev database
+
+	"github.com/txn2/mcp-data-platform/internal/platform/thumbworker"
 )
 
 // Issue #1991: a white SVG with a transparent background showed as a blank
@@ -186,7 +188,7 @@ func TestIssue1991_AnSVGDrawnBeforeTheChangeIsDrawnAgain(t *testing.T) {
 		if err := db.QueryRowContext(c.ctx, `SELECT thumbnail_renderer FROM resources WHERE id = $1`, id).Scan(&renderer); err != nil {
 			t.Fatalf("reading the tile's stamp: %v", err)
 		}
-		if renderer == 3 {
+		if renderer == thumbworker.Renderer {
 			break
 		}
 		if time.Now().After(deadline) {

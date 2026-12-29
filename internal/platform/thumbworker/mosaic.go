@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/pkg/contenttype"
+
 	"github.com/txn2/mcp-data-platform/internal/headless"
 )
 
@@ -38,7 +40,7 @@ func mosaicPage(tiles [][]byte) headless.Page {
 	imgs := make([]string, 0, len(tiles))
 	for i, t := range tiles {
 		p := fmt.Sprintf("/m/%d.png", i)
-		files[p] = headless.File{Body: t, ContentType: tileContentType}
+		files[p] = headless.File{Body: t, ContentType: contenttype.OfTile(t)}
 		imgs = append(imgs, `<img alt="" src="`+p+`">`)
 	}
 	doc := `<!DOCTYPE html><html><head><meta charset="utf-8"><style>` + mosaicCSS + `</style></head><body>` +
@@ -53,5 +55,6 @@ func mosaicPage(tiles [][]byte) headless.Page {
 		Width:  tileWidth,
 		Height: tileHeight,
 		Scale:  tileScale,
+		Format: headless.FormatWebP,
 	}
 }

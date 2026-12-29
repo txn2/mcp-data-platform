@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/png"
 	"math"
 	"net"
 	"net/http"
@@ -16,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/rasterfit"
 )
 
 // Issue #1787: a tile is a picture of the document, drawn by the browser.
@@ -191,7 +192,7 @@ func tile1787(t *testing.T, c *client, path, variant string) image.Image {
 	if status != http.StatusOK {
 		t.Fatalf("GET %s/thumbnail?variant=%s: status %d: %s", path, variant, status, data)
 	}
-	img, err := png.Decode(bytes.NewReader(data))
+	img, err := rasterfit.Decode(data)
 	if err != nil {
 		t.Fatalf("the stored tile for %s is not a PNG: %v", path, err)
 	}

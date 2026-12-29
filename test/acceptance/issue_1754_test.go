@@ -134,7 +134,7 @@ func TestIssue1754_EveryFamilyTheViewerRendersGetsATileInEachScheme(t *testing.T
 			t.Errorf("%s: reading the dark tile: status %d", f.name, status)
 			continue
 		}
-		if !bytes.HasPrefix(light, []byte("\x89PNG")) || !bytes.HasPrefix(dark, []byte("\x89PNG")) {
+		if !isPicture(light) || !isPicture(dark) {
 			t.Errorf("%s: a tile is not a PNG (light %d bytes, dark %d bytes)", f.name, len(light), len(dark))
 		}
 		if bytes.Equal(light, dark) {

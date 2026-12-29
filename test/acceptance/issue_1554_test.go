@@ -97,7 +97,7 @@ func TestIssue1554_AResourcesThumbnailIsDrawnAndServed(t *testing.T) {
 		if status != http.StatusOK {
 			t.Fatalf("reading the %q tile: status %d, want 200", q, status)
 		}
-		if !bytes.HasPrefix(body, []byte("\x89PNG")) {
+		if !isPicture(body) {
 			t.Errorf("the %q tile is not a PNG: %d bytes starting %q", q, len(body), body[:min(8, len(body))])
 		}
 	}

@@ -38,7 +38,8 @@ import (
 // 3 captures SVG and raster images with their transparent areas transparent
 // (#1991); migration 000172 stamped every other tile with 3, so only those
 // families were drawn again.
-const Renderer = 3
+// 4 stores WebP, or an image itself when that is smaller than its tile (#3672).
+const Renderer = 4
 
 const (
 	defaultPoll = 5 * time.Second

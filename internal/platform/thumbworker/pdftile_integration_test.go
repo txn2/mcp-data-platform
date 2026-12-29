@@ -3,10 +3,8 @@
 package thumbworker
 
 import (
-	"bytes"
 	"context"
 	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/contentviewer"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/headless/headlesstest"
+	"github.com/txn2/mcp-data-platform/internal/rasterfit"
 )
 
 // The tile page is the only place the PDF family is drawn, and the thing that
@@ -73,7 +72,7 @@ func TestPDFTileIsDrawnInTheRenderer_RealDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("drawing the PDF tile: %v", err)
 	}
-	img := decodePNG(t, shot)
+	img := decodeTile(t, shot)
 	if got, want := img.Bounds().Dx(), tileWidth*int(tileScale); got != want {
 		t.Errorf("tile is %d px wide, want %d", got, want)
 	}
@@ -107,11 +106,11 @@ func TestPDFTileRefusesADocumentItCannotRead_RealDB(t *testing.T) {
 	}
 }
 
-func decodePNG(t *testing.T, data []byte) image.Image {
+func decodeTile(t *testing.T, data []byte) image.Image {
 	t.Helper()
-	img, err := png.Decode(bytes.NewReader(data))
+	img, err := rasterfit.Decode(data)
 	if err != nil {
-		t.Fatalf("the screenshot is not a PNG: %v", err)
+		t.Fatalf("the tile is not an image: %v", err)
 	}
 	return img
 }
