@@ -126,7 +126,10 @@ func TestIssue1866_ActingOnAnotherPersonsScriptStaysTheOwners(t *testing.T) {
 	name, _ := script1866(t, owner)
 
 	for _, command := range []string{"runs", "state", "update", "delete", "handler_set"} {
-		args := map[string]any{"command": command, "name": name, "owner_email": devOwnerEmail, "display_name": "taken"}
+		args := map[string]any{"command": command, "name": name, "owner_email": devOwnerEmail}
+		if command == "update" { // the only one of them that reads it (#3688)
+			args["display_name"] = "taken"
+		}
 		res, text, err := peer.callRaw("manage_script", args)
 		if err != nil {
 			t.Fatalf("%s: %v", command, err)

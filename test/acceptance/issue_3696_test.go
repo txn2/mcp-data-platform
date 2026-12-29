@@ -4,6 +4,7 @@ package acceptance
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,8 +18,8 @@ import (
 // the server nothing, the list shows what both words match, and a reload keeps
 // the search. The cases type key by key in a browser: ui/e2e/list-search.
 //
-// Wire forms: save_asset takes name, content and content_type as strings; the
-// browser sends the search in the lists' own query strings.
+// Wire forms: every argument sent is a string; the browser sends the search in
+// the lists' own query strings.
 
 func browser3696(t *testing.T, grep string, extra ...string) {
 	t.Helper()
@@ -36,8 +37,34 @@ func browser3696(t *testing.T, grep string, extra ...string) {
 	}
 }
 
+// oneInEachList3696 puts something in every list the browser types into: a list
+// of nothing has no search box, and what other criteria left behind is not
+// there when this one runs alone or first.
+func oneInEachList3696(t *testing.T, c *client) {
+	t.Helper()
+	name := "acc3696-" + unique1579()
+	out := c.call("save_asset", map[string]any{"name": name, "content": "# One", "content_type": "text/markdown"})
+	remove := func(tool string, args map[string]any) {
+		t.Cleanup(func() { _, _, _ = c.callRaw(tool, args) })
+	}
+	remove("manage_asset", map[string]any{"action": "delete", "asset_id": out["asset_id"]})
+	collection1832(t, c, name, nil)
+	createResource1554(t, c, name, "")
+	c.call("manage_prompt", map[string]any{"command": "create", "name": name, "content": "One", "description": "Acceptance #3696"})
+	remove("manage_prompt", map[string]any{"command": "delete", "name": name})
+	c.saveScript(map[string]any{"command": "create", "name": name, "description": "Acceptance #3696.", "source": "def main():\n    \"\"\"Does nothing.\"\"\"\n    platform.result(1)\n"}, nil)
+	remove("manage_script", map[string]any{"command": "delete", "name": name})
+	c.call("manage_site", map[string]any{"command": "create", "name": name, "description": "Acceptance #3696"})
+	remove("manage_site", map[string]any{"command": "delete", "site": name})
+	email := name + "@example.com"
+	if status, body := c.rest(http.MethodPost, "/api/v1/admin/users", jsonBody(t, map[string]any{"email": email})); status != http.StatusCreated {
+		t.Fatalf("adding a user: %d %v", status, body)
+	}
+	t.Cleanup(func() { _, _ = c.rest(http.MethodDelete, "/api/v1/admin/users/"+email, nil) })
+}
+
 func TestIssue3696_TwoWordsStayAsTypedInEveryList(t *testing.T) {
-	connect(t)
+	oneInEachList3696(t, connect(t))
 	browser3696(t, "two words stay as typed in every list")
 }
 
