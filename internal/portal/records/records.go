@@ -114,6 +114,10 @@ func (r *Record) Readable(who memory.Reader) bool { return who.CanRead(r.kept())
 // LastChange is who changed the record last, and when.
 func (r *Record) LastChange() (by string, at time.Time) { return r.kept().LastChange() }
 
+// AdminChange is who changed the record last as an administrator, and when, and
+// whether one did.
+func (r *Record) AdminChange() (by string, at time.Time, ok bool) { return r.kept().AdminChange() }
+
 // TakenBack reports that whoever found an insight took it back. A decline puts
 // the row away too, and says so.
 func (r *Record) TakenBack() bool { return memory.Withdrawn(r.kept()) }

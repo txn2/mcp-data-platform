@@ -1,5 +1,6 @@
 // Package memoryapi serves /api/v1/admin/memory/records: every memory
-// record on the deployment, whoever wrote it (#1926).
+// record on the deployment, whoever wrote it (#1926), and correcting or
+// archiving one of them (#3703).
 //
 // The portal's /api/v1/portal/memory/records lists only the caller's own
 // records, so without this route an administrator could not see, count or
@@ -17,6 +18,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 )
@@ -30,28 +32,46 @@ type Lister interface {
 // unregistered: a deployment without a memory store has nothing to list.
 type Config struct {
 	Records Lister
+	// Changes corrects and archives records. Nil leaves the routes of one
+	// record unregistered.
+	Changes Changer
+	// Actor is the administrator who asks, written beside what they change.
+	Actor func(*http.Request) string
+	// Trail records every change in the audit log, without the text.
+	Trail adminchange.Trail
 }
+
+// recordView is a record with the version that a change of it is based on.
+type recordView struct {
+	memory.Record
+	Version string `json:"version" example:"5b8a0c1fd2e39a77"`
+}
+
+func viewOf(r *memory.Record) recordView { return recordView{Record: *r, Version: r.Version()} }
 
 // recordListResponse is one page of memory records, paged the way the
 // portal's own list is: by limit and offset.
 type recordListResponse struct {
-	Data   []memory.Record `json:"data"`
-	Total  int             `json:"total" example:"212"`
-	Limit  int             `json:"limit" example:"20"`
-	Offset int             `json:"offset" example:"0"`
+	Data   []recordView `json:"data"`
+	Total  int          `json:"total" example:"212"`
+	Limit  int          `json:"limit" example:"20"`
+	Offset int          `json:"offset" example:"0"`
 }
 
 type handler struct {
 	cfg Config
 }
 
-// Register mounts the admin memory route on mux. It is read-only.
+// Register mounts the admin memory routes on mux.
 func Register(mux *http.ServeMux, cfg Config) {
 	if cfg.Records == nil {
 		return
 	}
 	h := &handler{cfg: cfg}
 	mux.HandleFunc("GET /api/v1/admin/memory/records", h.listRecords)
+	if cfg.Changes != nil {
+		h.registerChanges(mux)
+	}
 }
 
 // parseFilter reads the portal list's vocabulary plus created_by. An
@@ -81,7 +101,7 @@ func intParam(v string, def int) int {
 // listRecords handles GET /api/v1/admin/memory/records.
 //
 // @Summary      List every memory record
-// @Description  Returns paginated memory records written by any user, newest first, with the portal memory list's filters plus created_by to narrow to one author.
+// @Description  Returns paginated memory records written by any user, newest first, with the portal memory list's filters plus created_by to narrow to one author. version is what a change of a record sends as If-Match.
 // @Tags         Memory
 // @Produce      json
 // @Param        created_by  query  string   false  "Filter by author email"
@@ -104,11 +124,12 @@ func (h *handler) listRecords(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to list memory records")
 		return
 	}
-	if records == nil {
-		records = []memory.Record{}
+	views := make([]recordView, len(records))
+	for i := range records {
+		views[i] = viewOf(&records[i])
 	}
 	httpjson.WriteJSON(w, http.StatusOK, recordListResponse{
-		Data:   records,
+		Data:   views,
 		Total:  total,
 		Limit:  filter.EffectiveLimit(),
 		Offset: filter.Offset,

@@ -41,7 +41,7 @@ func StoreDeps(deps *admin.Deps, p *platform.Platform) {
 		deps.IndexJobs = reporter
 	}
 	if records := p.MemoryStore(); records != nil {
-		deps.MemoryRecords = records
+		deps.MemoryRecords, deps.MemoryChanges = records, records
 	}
 	if db := p.DB(); db != nil {
 		deps.Secrets = secretstore.NewStore(db, p.RestEncryptor())

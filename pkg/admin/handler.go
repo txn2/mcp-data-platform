@@ -367,6 +367,9 @@ type Deps struct {
 	// MemoryRecords lists every memory record on the deployment, whoever
 	// wrote it (#1926). nil disables /api/v1/admin/memory/records.
 	MemoryRecords MemoryLister
+	// MemoryChanges corrects and archives one memory record, whoever wrote it
+	// (#3703). nil leaves the routes of one record off.
+	MemoryChanges MemoryChanger
 
 	// ConnectionCatchUp puts a connection the store holds into service on
 	// this replica before the reload bus announces it, so a connection saved

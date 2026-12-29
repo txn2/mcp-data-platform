@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	memstore "github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 const idLength = 16
@@ -71,26 +73,23 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageInput) (*mcp.Cal
 		return toolkit.ErrorResult("id is required for update"), nil, nil
 	}
 
-	record, result := ownRecord(ctx, t.store, input.ID, cmdUpdate)
+	ctx, record, result := changeable(ctx, t.store, input.ID, cmdUpdate)
 	if result != nil {
 		return result, nil, nil
 	}
-	metadata := memstore.OwnMetadata(input.Metadata)
-	if reviewed(record) && (changesClaim(record, input) || metadata[memstore.MetaKeySuggestedActions] != nil) {
-		return toolkit.ErrorResult("this insight was approved, and what was approved stays as it is. Capture the correction with memory_capture, so that it is reviewed too"), nil, nil
-	}
-
-	if err := input.validUpdate(); err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
-	}
-
 	updates := memstore.RecordUpdate{
 		Content:    input.Content,
 		Category:   input.Category,
 		Confidence: input.Confidence,
 		Dimension:  input.Dimension,
-		Metadata:   metadata,
+		Metadata:   memstore.OwnMetadata(input.Metadata),
 		Based:      true,
+	}
+	if err := record.CheckUpdate(updates); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	if err := input.validUpdate(); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
 	// The checks above are about the record as it was read. One that was
@@ -130,7 +129,8 @@ func (t *Toolkit) handleForget(ctx context.Context, input manageInput) (*mcp.Cal
 		return toolkit.ErrorResult("id is required for forget"), nil, nil
 	}
 
-	if result := verifyOwnership(ctx, t.store, input.ID, "archive"); result != nil {
+	ctx, _, result := changeable(ctx, t.store, input.ID, "archive")
+	if result != nil {
 		return result, nil, nil
 	}
 
@@ -144,39 +144,33 @@ func (t *Toolkit) handleForget(ctx context.Context, input manageInput) (*mcp.Cal
 	}), nil, nil
 }
 
-// verifyOwnership fetches a record and checks that the caller owns it.
-// Returns an error result if the record is not found or the caller lacks ownership;
-// returns nil when ownership is verified.
-func verifyOwnership(ctx context.Context, store memstore.Store, id, action string) *mcp.CallToolResult {
-	_, result := ownRecord(ctx, store, id, action)
-	return result
-}
-
-// ownRecord is the caller's own record, or the refusal.
-func ownRecord(ctx context.Context, store memstore.Store, id, action string) (*memstore.Record, *mcp.CallToolResult) {
-	pc := middleware.GetPlatformContext(ctx)
+// changeable fetches a record that the caller is about to change, and answers
+// the context to change it with, or the refusal: everybody changes what they
+// wrote, and an administrator every record (#3703).
+func changeable(ctx context.Context, store memstore.Store, id, action string) (context.Context, *memstore.Record, *mcp.CallToolResult) {
 	record, err := store.Get(ctx, id)
 	if err != nil {
-		return nil, toolkit.ErrorResult("memory not found")
+		return ctx, nil, toolkit.ErrorResult("memory not found")
 	}
-	if !ownsMemory(pc, record) {
-		return nil, toolkit.ErrorResult("you can only " + action + " your own memories")
+	ctx, ok := changing(ctx, record)
+	if !ok {
+		return ctx, nil, toolkit.ErrorResult("you can only " + action + " your own memories")
 	}
-	return record, nil
+	return ctx, record, nil
 }
 
-// reviewed reports whether a reviewer said yes to the record as it is.
-func reviewed(r *memstore.Record) bool {
-	switch memstore.InsightStatusOf(*r) {
-	case memstore.InsightStatusApproved, memstore.InsightStatusApplied:
-		return true
+// changing reports whether the caller may change record. The context it answers
+// keeps an administrator's name with the change of a record that somebody else
+// wrote.
+func changing(ctx context.Context, record *memstore.Record) (context.Context, bool) {
+	pc := middleware.GetPlatformContext(ctx)
+	switch {
+	case ownsMemory(pc, record):
+		return ctx, true
+	case pc != nil && pc.IsAdmin:
+		return memstore.ByAdministrator(ctx, cmp.Or(pc.UserEmail, pc.UserID)), true
 	}
-	return false
-}
-
-// changesClaim reports whether an update changes what a record says.
-func changesClaim(r *memstore.Record, in manageInput) bool {
-	return in.Content != "" && in.Content != r.Content || in.Dimension != "" && in.Dimension != r.Dimension
+	return ctx, false
 }
 
 // ownsMemory reports whether the caller created record.
@@ -326,7 +320,8 @@ func reviewDuplicatesMessage(shown int, more bool) string {
 
 // handleConsolidate supersedes a duplicate record by the record being kept,
 // completing the review_duplicates loop. Both records must belong to the
-// caller (same ownership rule as update/forget) and the kept record must be
+// caller, or to one other person for an administrator (same ownership rule as
+// update/forget), and the kept record must be
 // active — otherwise the "duplicate" could be the only live copy of the fact
 // and consolidating would silently retire it behind a dead record. The
 // supersede preserves the correction chain via metadata.superseded_by rather
@@ -339,7 +334,7 @@ func (t *Toolkit) handleConsolidate(ctx context.Context, input manageInput) (*mc
 		return toolkit.ErrorResult("id and duplicate_id must differ"), nil, nil
 	}
 
-	keep, result := t.fetchConsolidatePair(ctx, input.ID, input.DuplicateID)
+	ctx, keep, result := t.fetchConsolidatePair(ctx, input.ID, input.DuplicateID)
 	if result != nil {
 		return result, nil, nil
 	}
@@ -359,10 +354,11 @@ func (t *Toolkit) handleConsolidate(ctx context.Context, input manageInput) (*mc
 }
 
 // fetchConsolidatePair loads the two consolidate operands concurrently
-// (independent PK lookups) and enforces caller ownership on both. It returns
-// the kept record, or a non-nil error result when either record is missing or
-// foreign.
-func (t *Toolkit) fetchConsolidatePair(ctx context.Context, keepID, duplicateID string) (*memstore.Record, *mcp.CallToolResult) {
+// (independent PK lookups) and enforces that the caller may change both. It
+// returns the context to change them with and the kept record, or a non-nil
+// error result when either record is missing or foreign, or when they are of two
+// people: the one whose record is replaced could not read what replaced it.
+func (t *Toolkit) fetchConsolidatePair(ctx context.Context, keepID, duplicateID string) (context.Context, *memstore.Record, *mcp.CallToolResult) {
 	var keep, dup *memstore.Record
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
@@ -382,28 +378,31 @@ func (t *Toolkit) fetchConsolidatePair(ctx context.Context, keepID, duplicateID 
 		return nil
 	})
 	if err := g.Wait(); err != nil {
-		return nil, toolkit.ErrorResult("memory not found")
+		return ctx, nil, toolkit.ErrorResult("memory not found")
 	}
 
-	pc := middleware.GetPlatformContext(ctx)
 	for _, r := range []*memstore.Record{keep, dup} {
-		if !ownsMemory(pc, r) {
-			return nil, toolkit.ErrorResult("you can only " + cmdConsolidate + " your own memories")
+		var ok bool
+		if ctx, ok = changing(ctx, r); !ok {
+			return ctx, nil, toolkit.ErrorResult("you can only " + cmdConsolidate + " your own memories")
 		}
 	}
-	return keep, nil
+	if keep.CreatedBy != dup.CreatedBy && !user.SameAddress(keep.CreatedBy, dup.CreatedBy) {
+		return ctx, nil, toolkit.ErrorResult("these memories are of two people, and whoever wrote the duplicate could not read the one that replaces it. Correct the duplicate with update, or archive it with forget")
+	}
+	return ctx, keep, nil
 }
 
 // helpResult returns the list of available commands.
 func helpResult() *mcp.CallToolResult {
 	return toolkit.JSONResult(map[string]any{
 		"commands": map[string]string{
-			cmdUpdate:           "Update an existing memory (requires id)",
-			cmdForget:           "Archive a memory (requires id)",
+			cmdUpdate:           "Update a memory of your own (an administrator updates anybody's; requires id)",
+			cmdForget:           "Archive a memory of your own (an administrator archives anybody's; requires id)",
 			cmdList:             "List your own memories with optional filters (an administrator lists everybody's)",
 			cmdReviewStale:      "List your own memories flagged as stale (an administrator lists everybody's)",
 			cmdReviewDuplicates: "List high-similarity active memory pairs for consolidation",
-			cmdConsolidate:      "Supersede a duplicate record by the one kept (requires id and duplicate_id)",
+			cmdConsolidate:      "Supersede a duplicate record by the one kept, both of one person (requires id and duplicate_id)",
 		},
 	})
 }

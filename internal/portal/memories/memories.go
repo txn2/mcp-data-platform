@@ -96,6 +96,12 @@ type Newer struct {
 	Deleted bool `json:"deleted"`
 }
 
+// Changed is a change that an administrator made to a memory.
+type Changed struct {
+	By string    `json:"by" example:"dana@example.com"`
+	At time.Time `json:"at"`
+}
+
 // Item is a memory on its own page.
 type Item struct {
 	Row
@@ -113,6 +119,9 @@ type Item struct {
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	// Kinds are those it can be given when it is corrected.
 	Kinds []string `json:"kinds,omitempty" example:"personal_preference"`
+	// Changed is the last change that an administrator made, left out when none
+	// did.
+	Changed *Changed `json:"changed,omitempty"`
 }
 
 // Store reads and changes a person's memories.
@@ -249,6 +258,9 @@ func (s *Store) One(ctx context.Context, who, id string) (*Item, error) {
 	if out.May.Correct {
 		out.Kinds = kindsFor(r)
 	}
+	if by, at, ok := r.AdminChange(); ok {
+		out.Changed = &Changed{By: by, At: at}
+	}
 	return out, s.explain(ctx, who, r, out)
 }
 
@@ -333,7 +345,8 @@ func (s *Store) change(ctx context.Context, who, id string, do func(ctx context.
 		if !r.WrittenBy(who) {
 			return bulkroute.ReasonHidden, nil
 		}
-		if err := basedon.Check(ctx, r.Version(), r.By, r.UpdatedAt); err != nil {
+		by, at := r.LastChange()
+		if err := basedon.Check(ctx, r.Version(), by, at); err != nil {
 			return "", err
 		}
 		if err := do(ctx, r); err != nil {
@@ -437,7 +450,8 @@ func (s *Store) Delete(ctx context.Context, who, id string) error {
 		case !rowOf(found[0]).May.Delete:
 			return &ConflictError{"Your assistant still uses it. Remove it first."}
 		}
-		if err := basedon.Check(ctx, found[0].Version(), found[0].By, found[0].UpdatedAt); err != nil {
+		by, at := found[0].LastChange()
+		if err := basedon.Check(ctx, found[0].Version(), by, at); err != nil {
 			return err
 		}
 		return records.Remove(ctx, db, id)

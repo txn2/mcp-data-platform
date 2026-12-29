@@ -73,6 +73,11 @@ const (
 const insightStatusExpr = "COALESCE(NULLIF(" + colMetadata + "->>'" + MetaKeyInsightStatus + "', ''), " +
 	"NULLIF(" + colMetadata + "->>'" + MetaKeyLegacyStatus + "', ''))"
 
+// metadataObject is a record's metadata to merge into, an empty object when it
+// is not one. A record written without metadata holds JSON null, and
+// `null || obj` is a JSON array in PostgreSQL, which does not read back as a map.
+const metadataObject = "(CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END)"
+
 // psq is the PostgreSQL statement builder with dollar placeholders.
 var psq = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
@@ -158,6 +163,10 @@ func (s *postgresStore) Get(ctx context.Context, id string) (*Record, error) {
 
 // Update modifies fields on an existing memory record.
 func (s *postgresStore) Update(ctx context.Context, id string, updates RecordUpdate) error {
+	// An update of nothing is refused below, whoever asks for it.
+	if _, some, err := buildUpdateColumns(updates); err == nil && some {
+		updates.Metadata = withAdminChange(ctx, updates.Metadata)
+	}
 	if _, asked := basedon.Version(ctx); !asked || !updates.Based {
 		return update(ctx, s.db, id, updates)
 	}
@@ -249,7 +258,7 @@ func buildUpdateColumns(updates RecordUpdate) (sq.UpdateBuilder, bool, error) {
 		if err != nil {
 			return qb, false, fmt.Errorf("marshaling metadata: %w", err)
 		}
-		qb = qb.Set(colMetadata, sq.Expr("metadata || ?::jsonb", meta))
+		qb = qb.Set(colMetadata, sq.Expr(metadataObject+" || ?::jsonb", meta))
 		hasUpdates = true
 	}
 	if len(updates.Embedding) > 0 {
@@ -268,11 +277,17 @@ func buildUpdateColumns(updates RecordUpdate) (sq.UpdateBuilder, bool, error) {
 
 // Delete soft-deletes a memory record by setting status to archived.
 func (s *postgresStore) Delete(ctx context.Context, id string) error {
-	query, args, err := psq.Update(tableName).
+	qb := psq.Update(tableName).
 		Set(colStatus, StatusArchived).
-		Set("updated_at", time.Now()).
-		Where(sq.Eq{"id": id}).
-		ToSql()
+		Set("updated_at", time.Now())
+	if change := adminChange(ctx); change != nil {
+		meta, err := json.Marshal(change)
+		if err != nil {
+			return fmt.Errorf("marshaling metadata: %w", err)
+		}
+		qb = qb.Set(colMetadata, sq.Expr(metadataObject+" || ?::jsonb", meta))
+	}
+	query, args, err := qb.Where(sq.Eq{"id": id}).ToSql()
 	if err != nil {
 		return fmt.Errorf("building delete query: %w", err)
 	}
@@ -822,17 +837,13 @@ func (s *postgresStore) MarkVerified(ctx context.Context, ids []string) error {
 // which filters on insight_status, keeps surfacing a record the write path already
 // superseded (#682). Non-insight records have no insight_status and are left alone.
 func (s *postgresStore) Supersede(ctx context.Context, oldID, newID string) error {
-	patch, err := json.Marshal(map[string]any{"superseded_by": newID})
+	patch, err := json.Marshal(withAdminChange(ctx, map[string]any{metaSupersededBy: newID}))
 	if err != nil {
 		return fmt.Errorf("marshaling supersede metadata: %w", err)
 	}
 
 	// Build the new metadata:
-	//   1. Base: the existing metadata, but coerced to '{}' when it is not a JSON
-	//      object. A record captured with no extra metadata is stored as JSON null
-	//      (captureMetadata returns nil for the empty case), and `null || obj` yields
-	//      a JSON ARRAY in Postgres, which then fails to read back as a map. Coercing
-	//      to '{}' keeps the merge an object regardless of the prior shape.
+	//   1. Base: the existing metadata as an object (metadataObject).
 	//   2. The superseded_by patch.
 	//   3. insight_status -> superseded, but only when the record already carries one
 	//      (a reviewable insight); a null/non-object base has no keys so jsonb_exists
@@ -840,8 +851,7 @@ func (s *postgresStore) Supersede(ctx context.Context, oldID, newID string) erro
 	// jsonb_exists (the function form of the `?` operator) avoids the `?` being read
 	// as a bind placeholder by the dollar-placeholder rewriter.
 	metaExpr := sq.Expr(
-		"(CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) "+
-			"|| ?::jsonb "+
+		metadataObject+" || ?::jsonb "+
 			"|| (CASE WHEN jsonb_exists(metadata, ?::text) THEN jsonb_build_object(?::text, ?::text) ELSE '{}'::jsonb END)",
 		patch, MetaKeyInsightStatus, MetaKeyInsightStatus, InsightStatusSuperseded,
 	)

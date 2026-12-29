@@ -231,7 +231,7 @@ func TestPostgresStore_Update_KeepsUpdatedAt(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
 
-	mock.ExpectExec(`^UPDATE memory_records SET metadata = metadata \|\| \$1::jsonb WHERE id = \$2$`).
+	mock.ExpectExec(`^UPDATE memory_records SET metadata = \(CASE WHEN .+ END\) \|\| \$1::jsonb WHERE id = \$2$`).
 		WithArgs(sqlmock.AnyArg(), "mem-001").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 

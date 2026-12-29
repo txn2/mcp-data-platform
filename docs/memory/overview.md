@@ -60,7 +60,7 @@ Memories are classified by LOCOMO dimension for structured retrieval:
 
 | Axis | Field | Purpose |
 |------|-------|---------|
-| **User** | `created_by` (email) | Ownership. Users can only update/forget their own memories unless admin. |
+| **User** | `created_by` (email) | Ownership. Users can only update, forget and consolidate their own memories; an administrator changes anybody's, and the author stays the same. |
 | **Persona** | `persona` | Whose assistants get it with a result. A memory about a table, that is in use and does not wait for a review, is given to the assistants of people with the same persona when a result of theirs names the table. Nobody but its author, and administrators, can list it. |
 
 ## Tools
@@ -77,14 +77,14 @@ Lifecycle operations for existing memory records. Opt-in per persona (requires `
 
 | Command | Purpose |
 |---------|---------|
-| `update` | Revise content, category, tags on an existing record |
-| `forget` | Soft-delete (archive) a memory |
+| `update` | Revise content, category, tags on a memory of your own. An administrator updates anybody's |
+| `forget` | Soft-delete (archive) a memory of your own. An administrator archives anybody's |
 | `list` | Your own memories, with filters. An administrator gets everybody's |
 | `review_stale` | List memories flagged as stale by the lineage watcher: an administrator sees every one, anyone else the ones they created |
 | `review_duplicates` | List the caller's high-similarity active memory pairs for consolidation review |
-| `consolidate` | Supersede a duplicate record by the record kept (`id` = keep, `duplicate_id` = supersede) |
+| `consolidate` | Supersede a duplicate record by the record kept (`id` = keep, `duplicate_id` = supersede), both of one person: you, or anybody for an administrator |
 
-`review_duplicates` is the backstop for near-duplicates the capture-time recall gate missed (captures made before dedup existed, or pairs scoring below the auto-supersede threshold). It lists the caller's own active pairs at or above 0.75 cosine similarity, highest first: memory content is per-user, so the listing shares the ownership boundary `consolidate`/`update`/`forget` enforce, keeping every listed pair actionable. `consolidate` completes the loop, preserving the correction chain via `metadata.superseded_by` rather than discarding the duplicate; both records must belong to the caller and the record kept must be active (so the only live copy of a fact can never be retired behind a dead record). Requires the database-backed memory store with vector search.
+`review_duplicates` is the backstop for near-duplicates the capture-time recall gate missed (captures made before dedup existed, or pairs scoring below the auto-supersede threshold). It lists the caller's own active pairs at or above 0.75 cosine similarity, highest first: memory content is per-user, so the listing shares the ownership boundary `consolidate`/`update`/`forget` enforce, keeping every listed pair actionable. `consolidate` completes the loop, preserving the correction chain via `metadata.superseded_by` rather than discarding the duplicate; both records must belong to the caller, or to one other person when an administrator consolidates them, and the record kept must be active (so the only live copy of a fact can never be retired behind a dead record). Requires the database-backed memory store with vector search.
 
 The listing is **summary-first and byte-bounded**: each pair returns ids, similarity `score`, `status`, timestamps, owner, and a bounded `content_preview` (first ~200 characters per side) rather than the two full records, and the response never exceeds the MCP output budget. Read a record in full with `fetch mcp:memory:<id>` or `memory_manage list` before consolidating; the consolidation decision needs the preview plus score, not the full metadata payload.
 
@@ -153,7 +153,17 @@ An insight entry additionally carries a `verifiable` block naming the table and 
 
 ## Staleness Detection
 
-A background watcher periodically checks active memories against the catalog's state for the entities they name. When the catalog marks one of them as deprecated, the memory is flagged as `stale` with a reason that names the table; a catalog that does not answer flags nothing. In the portal its owner says **Confirm**, corrects it or forgets it, and is not asked again about the same table. Stale memories are excluded from default recall and surfaced via `memory_manage(command='review_stale')`: an administrator reviews every stale memory, and anyone else reviews the stale memories they created. Changing a memory (`update`, `forget`, `consolidate`) is its creator's, matched by email; a caller whose identity carries no email changes none, and `list` and `review_stale` tell them why instead of listing anything. A change is refused when the memory was changed or reviewed between reading and writing it, and `update` does not change an insight that is approved or applied: the correction is captured as a new one, and reviewed as well.
+A background watcher periodically checks active memories against the catalog's state for the entities they name. When the catalog marks one of them as deprecated, the memory is flagged as `stale` with a reason that names the table; a catalog that does not answer flags nothing. In the portal its owner says **Confirm**, corrects it or forgets it, and is not asked again about the same table. Stale memories are excluded from default recall and surfaced via `memory_manage(command='review_stale')`: an administrator reviews every stale memory, and anyone else reviews the stale memories they created. Changing a memory (`update`, `forget`, `consolidate`) is its creator's, matched by email, and an administrator's; anyone else whose identity carries no email changes none, and `list` and `review_stale` tell them why instead of listing anything. A change is refused when the memory was changed or reviewed between reading and writing it, and `update` does not change an insight that is approved or applied, for an administrator either: the correction is captured as a new one, and reviewed as well.
+
+## Changes by an Administrator
+
+An administrator corrects, archives and consolidates a memory that another person wrote, with `memory_manage` or, for correcting and archiving, with the [admin API](../knowledge/admin-api.md#correct-a-memory-record) (#3703). An administrator is a caller under the admin persona.
+
+- The memory stays its author's: `created_by` does not change, and the author can correct, forget or restore it afterwards.
+- Who changed it and when is written with the change, in `metadata.admin_changed_by` and `metadata.admin_changed_at`. The author reads both on the memory's page in the portal. Neither can be set through `metadata`.
+- Two memories of two different people are not consolidated, because whoever wrote the duplicate could not read the one that replaces it. Update the duplicate, or forget it.
+- New text is found by its words at once, and by its meaning when it is embedded again in the background.
+- A memory that is out of date stays marked so after an administrator corrects it, until its owner confirms it.
 
 ## Correction Chains
 

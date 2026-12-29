@@ -1,10 +1,10 @@
 ---
-description: REST API reference for knowledge management. Endpoints for listing, filtering, approving, and rejecting insights. Changeset management and rollback. Listing every user's memory records.
+description: REST API reference for knowledge management. Endpoints for listing, filtering, approving, and rejecting insights. Changeset management and rollback. Listing, correcting and archiving every user's memory records.
 ---
 
 # Admin API
 
-The Admin REST API provides HTTP endpoints for managing knowledge insights and changesets, and for listing every user's memory records, outside the MCP protocol. Use it for building dashboards, integrating with existing governance tools, or scripting batch operations.
+The Admin REST API provides HTTP endpoints for managing knowledge insights and changesets, and for listing, correcting and archiving every user's memory records, outside the MCP protocol. Use it for building dashboards, integrating with existing governance tools, or scripting batch operations.
 
 ## Authentication
 
@@ -502,7 +502,8 @@ curl -s "https://mcp.example.com/api/v1/admin/memory/records?created_by=sarah.ch
       "entity_urns": [],
       "related_columns": [],
       "metadata": {},
-      "status": "active"
+      "status": "active",
+      "version": "5b8a0c1fd2e39a77"
     }
   ],
   "total": 212,
@@ -511,7 +512,57 @@ curl -s "https://mcp.example.com/api/v1/admin/memory/records?created_by=sarah.ch
 }
 ```
 
-The route is registered only when the deployment has a memory store (a database). Like every route here it is behind the admin gate, so a caller without the admin persona is refused.
+`version` is what a change of the record sends as `If-Match`.
+
+The memory routes are registered only when the deployment has a memory store (a database). Like every route here they are behind the admin gate, so a caller without the admin persona is refused.
+
+### Get a Memory Record
+
+```
+GET /api/v1/admin/memory/records/{id}
+```
+
+Returns one record, whoever wrote it, in the form of the list with its `version`. `404` when there is none.
+
+### Correct a Memory Record
+
+```
+PATCH /api/v1/admin/memory/records/{id}
+```
+
+Changes a memory, whoever wrote it. It stays its author's, and the author reads on the memory's page in the portal which administrator changed it and when. Send at least one of these; what is left out stays as it is.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `content` | string | The new text, 10 to 4,000 characters |
+| `category` | string | `correction`, `business_context`, `data_quality`, `usage_guidance`, `relationship`, `enhancement` or `general` |
+| `confidence` | string | `high`, `medium` or `low` |
+
+Send the `version` that was read as `If-Match`, and the change is refused when the memory was changed since.
+
+```bash
+curl -s -X PATCH "https://mcp.example.com/api/v1/admin/memory/records/mem_a1b2c3d4e5f6" \
+  -H "Authorization: Bearer $ADMIN_API_KEY" \
+  -H 'If-Match: "5b8a0c1fd2e39a77"' \
+  -d '{"content": "Use the search tool to find a table before querying it."}' | jq
+```
+
+| Status | Condition |
+|--------|-----------|
+| `200` | Changed. Returns the record as it is now, with its new `version`. |
+| `400` | Nothing to change, or a value that is not allowed. |
+| `404` | Memory not found. |
+| `409` | The memory was changed since `If-Match`: `changed_by`, `changed_at` and `latest_version` say by whom, when, and which version there is. Or it is replaced or archived. Or it is an insight that was approved or applied, whose text stays: capture the correction with `memory_capture`, so that it is reviewed too. |
+
+### Archive a Memory Record
+
+```
+POST /api/v1/admin/memory/records/{id}/forget
+```
+
+Archives a memory, whoever wrote it, so that no assistant uses it. Its author reads who archived it and when, and can restore it. Takes `If-Match`, has no body, and answers `200`, `404` and `409` as a correction does.
+
+Both changes are written to the audit log as `memory_correct` and `memory_forget`, with the record's id and its author and without its text. Two memories of one person are consolidated with [`memory_manage`](../memory/overview.md#memory_manage).
 
 ## Error Responses
 

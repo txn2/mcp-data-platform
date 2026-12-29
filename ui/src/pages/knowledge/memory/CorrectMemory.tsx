@@ -3,12 +3,14 @@ import { useState, type ReactNode } from "react";
 import { changedSince, toastWithUndo } from "@/api/changes";
 import { undoOf } from "@/api/portal/hooks/insights";
 import { useCorrectMemory, useMemoryRecord, useRefreshMemories, type MemoryDetail } from "@/api/portal/hooks/memories";
+import { PersonName } from "@/components/patterns/Person";
 import { Button } from "@/components/ui/button";
 import { RadioField } from "@/components/ui/choice-field";
 import { Loading, NotLoaded } from "@/components/ui/say";
 import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField } from "@/components/ui/text-field";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
+import { useAuthStore } from "@/stores/auth";
 import { messageOf } from "../parts/sending";
 import { KIND } from "./words";
 
@@ -16,6 +18,14 @@ const TEXT_MIN = 10;
 const TEXT_MAX = 4000;
 
 const checkText = (text: string) => ([...text.trim()].length < TEXT_MIN ? `Write at least ${TEXT_MIN} characters, so that your assistant can use it.` : "");
+
+/** Why a save was refused because the memory is another one by now. */
+function Meanwhile({ by }: { by?: string }) {
+  const me = useAuthStore((s) => s.user?.email);
+  // The assistant changes a memory in its owner's name.
+  const someoneElse = by && by.toLowerCase() !== me?.toLowerCase();
+  return <>{someoneElse ? <PersonName email={by} /> : "Your assistant"} changed this memory in the meantime. Copy your text, then close this window to see the latest version.</>;
+}
 
 function Fields({ memory, onClose }: { memory: MemoryDetail; onClose: () => void }) {
   const correct = useCorrectMemory();
@@ -32,7 +42,10 @@ function Fields({ memory, onClose }: { memory: MemoryDetail; onClose: () => void
         onClose();
         toastWithUndo("Saved", undoOf(saved.undo), refresh);
       },
-      (error: Error) => setFailure(<><b>Your changes could not be saved.</b> {changedSince(error) ? "Your assistant changed this memory in the meantime. Copy your text, then close this window to see the latest version." : messageOf(error)}</>),
+      (error: Error) => {
+        const since = changedSince(error);
+        setFailure(<><b>Your changes could not be saved.</b> {since ? <Meanwhile by={since.by} /> : messageOf(error)}</>);
+      },
     );
   };
   const kinds = memory.kinds ?? [memory.kind];
