@@ -40,6 +40,7 @@ func TestMarkRemoved(t *testing.T) {
 func TestAddEdges(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectBegin()
+	mock.ExpectExec("pg_advisory_xact_lock").WithArgs(`{"a -> b"}`).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO catalog_lineage").WithArgs("a", "b", "sql", "call-1", "ana").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
@@ -54,12 +55,19 @@ func TestAddEdges(t *testing.T) {
 	mock.ExpectRollback()
 	err = s.AddEdges(context.Background(), []catalog.Edge{{Source: "a", Target: "b"}})
 	assert.ErrorIs(t, err, errDB)
+
+	mock.ExpectBegin()
+	mock.ExpectExec("pg_advisory_xact_lock").WillReturnError(errDB)
+	mock.ExpectRollback()
+	err = s.AddEdges(context.Background(), []catalog.Edge{{Source: "a", Target: "b", WriterKind: catalog.WriterSQL}})
+	require.ErrorIs(t, err, errDB, "nothing is written without the lock")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestAddEdges_AStatementTakesThePlaceOfTheOneBefore(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectBegin()
+	mock.ExpectExec("pg_advisory_xact_lock").WithArgs(`{"a -> t"}`).WillReturnResult(sqlmock.NewResult(0, 1)) // only a statement's edges are held
 	mock.ExpectExec("DELETE FROM catalog_lineage .* writer_ref <> \\$4").WithArgs("a", "t", "sql", "call-2", "ana").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("^\\s*INSERT INTO catalog_lineage").WithArgs("b", "t", "script", "mcp:script:1", "ana").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()

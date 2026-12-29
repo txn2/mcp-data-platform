@@ -182,4 +182,7 @@ func TestStore_StatementsAtOnceAllRecord_RealDB(t *testing.T) {
 	for range cap(done) {
 		require.NoError(t, <-done)
 	}
+	var rows int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM catalog_lineage`).Scan(&rows))
+	assert.Equal(t, 2, rows, "one statement for each edge, whichever ended last")
 }
