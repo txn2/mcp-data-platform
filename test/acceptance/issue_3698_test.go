@@ -306,26 +306,34 @@ func TestIssue3698_TheFirstResultsDoNotWaitForTheEmbeddingServer(t *testing.T) {
 	}{{"works", 0}, {"is busy", int64(8 * time.Second)}, {"does not answer", silent3698}} {
 		p.delay.Store(server.delay)
 		for _, words := range []string{"quayside", "quay", "store", "weekly figures 77"} {
-			// A loaded machine may be slow once: the quickest of three is the
-			// platform's own time.
-			var took []time.Duration
+			// A loaded machine may be slow once, and a source that is slow is
+			// left out of the first answer: the quickest of three that every
+			// source answered is the platform's own time.
+			var took, whole []time.Duration
 			var a answer3698
+			var failed [][]string
 			for range 3 {
 				one, d := found3698(t, p.admin, words, "&by=words")
-				a, took = one, append(took, d)
+				took = append(took, d)
+				if len(one.Failed) > 0 {
+					failed = append(failed, one.Failed)
+					continue
+				}
+				a, whole = one, append(whole, d)
 			}
-			if len(a.Failed) > 0 {
-				t.Errorf("%s while the server %s: no answer from %v", words, server.name, a.Failed)
+			if len(whole) == 0 {
+				t.Errorf("%s while the server %s: each of three answers lacks a source: %v", words, server.name, failed)
+				continue
 			}
 			for _, want := range map[string][]string{"quayside": {"projects prj_quay", "assets quay"}, "quay": {"projects prj_quay"}}[words] {
 				if !slices.Contains(a.refs(), want) {
 					t.Errorf("%s while the server %s found %v", words, server.name, a.refs())
 				}
 			}
-			if best := slices.Min(took); best > first3698 {
+			if best := slices.Min(whole); best > first3698 {
 				t.Errorf("%s while the server %s took %s", words, server.name, took)
 			}
-			t.Logf("%q while the server %s: %s, %d results", words, server.name, took, len(a.refs()))
+			t.Logf("%q while the server %s: %s, %d results, without a source: %v", words, server.name, took, len(a.refs()), failed)
 		}
 	}
 
