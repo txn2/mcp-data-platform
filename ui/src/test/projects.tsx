@@ -2,11 +2,13 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { HttpResponse, type HttpHandler } from "msw";
 
 import { hushToast, useToastState } from "@/lib/toast";
+import { resetLogs } from "@/mocks/data/logStore";
 import { resetProjects } from "@/mocks/data/projectStore";
 import { resetWork } from "@/mocks/data/workStore";
 import { attributeHandlers } from "@/mocks/handlers/attributes";
 import { attributeWorkHandlers } from "@/mocks/handlers/attributeWork";
 import { knowledgePageHandlers } from "@/mocks/handlers/knowledgePages";
+import { logHandlers } from "@/mocks/handlers/logs";
 import { peopleHandlers } from "@/mocks/handlers/people";
 import { projectItemHandlers } from "@/mocks/handlers/projectItems";
 import { projectListHandlers } from "@/mocks/handlers/projectLists";
@@ -27,7 +29,7 @@ export function serveProjects(...first: HttpHandler[]): SentRequest[] {
   const email = "sarah.chen@example.com";
   useAuthStore.setState({ user: { user_id: email, email, roles: [], is_admin: false }, authMethod: "cookie", apiKey: "" });
   return serve(
-    ...first, ...sharedHandlers, ...projectSecretHandlers, ...projectTimelineHandlers, ...projectWorkHandlers, ...projectListHandlers, ...projectItemHandlers,
+    ...first, ...sharedHandlers, ...logHandlers, ...projectSecretHandlers, ...projectTimelineHandlers, ...projectWorkHandlers, ...projectListHandlers, ...projectItemHandlers,
     ...projectPageHandlers, ...projectHandlers, ...attributeHandlers, ...attributeWorkHandlers, ...knowledgePageHandlers, ...threadHandlers, ...peopleHandlers, ...userHandlers,
   );
 }
@@ -44,6 +46,7 @@ export function endProjects() {
   hushToast();
   resetProjects();
   resetWork();
+  resetLogs();
 }
 
 export const button = (name: string | RegExp) => screen.findByRole("button", { name });

@@ -220,6 +220,11 @@ func (s *Service) viewOf(ctx context.Context, v sight, a *Attribute, held []Entr
 	return out
 }
 
+// Show is a value as who reads it.
+func (s *Service) Show(ctx context.Context, who Who, a *Attribute, e Entry) ValueView {
+	return s.valueView(ctx, who, a, e)
+}
+
 func (s *Service) valueView(ctx context.Context, who Who, a *Attribute, e Entry) ValueView {
 	if s.hidden(ctx, who, a, e) {
 		return ValueView{Hidden: true}

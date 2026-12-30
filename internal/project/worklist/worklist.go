@@ -262,8 +262,8 @@ var from = `project_work w
 	  JOIN projects pr ON pr.id = w.project_id
 	  JOIN portal_knowledge_pages pg ON pg.id = w.page_id AND pg.deleted_at IS NULL
 	  LEFT JOIN portal_knowledge_pages ep ON ep.id = w.epic_id` +
-	worksql.Value("st", "w.page_id", worksql.State) + worksql.Value("asg", "w.page_id", worksql.Assignee) +
-	worksql.Value(byDue, "w.page_id", worksql.Due) + worksql.Value("oc", "w.page_id", worksql.Outcome)
+	worksql.Values("w.page_id", worksql.Held{Alias: "st", Attr: worksql.State}, worksql.Held{Alias: "asg", Attr: worksql.Assignee},
+		worksql.Held{Alias: byDue, Attr: worksql.Due}, worksql.Held{Alias: "oc", Attr: worksql.Outcome})
 
 const (
 	closedAt = "(CASE WHEN st.text_value = '" + worksql.Closed + "' THEN st.set_at END)"

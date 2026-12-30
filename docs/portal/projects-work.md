@@ -18,7 +18,8 @@ Open a project and choose **Work** (#3260). It has three views, **Board**, **Lis
 - how a Closed item ended: **Done** or **Dropped**;
 - that its day has passed, such as **Was due yesterday**;
 - **Not on the team** when the person who does it can no longer open the project;
-- the [attributes](attributes.md) marked Show in lists, such as **Priority: High** (#3711).
+- the [attributes](attributes.md) marked Show in lists, such as **Priority: High** (#3711);
+- how much of its [budget](logs.md#budgets) is used, when it has one (#3713).
 
 Each column is in the order the team put its cards in. Closed holds what was closed in the last 14 days; **Show 3 closed earlier** at its foot shows the rest, and **Show only the last 14 days** goes back. On a phone the board shows one column at a time, and the buttons above it pick the column.
 
@@ -71,6 +72,8 @@ If someone else saves the title or description while you are writing, your text 
 
 The files are kept in the project's Resources, in **discussions** under the item's number (`discussions/web-42`), as ordinary files with versions, a place in search and the upload limit of Resources, and each is checked by the [file scanner](../server/file-scanning.md) when one is set. They stay there when the item moves to another epic, is archived, or the comment is deleted. A deleted file leaves "This file was deleted" in the comment. A file that was uploaded and never posted is deleted after a day. A Viewer attaches files here and nowhere else in the library, and changes or deletes only their own.
 
+**Logged** lists what was recorded on the item, such as hours or expenses, with what is left of its budget. See [Logs and reports](logs.md) (#3712).
+
 **Back to Work** returns to the view you came from.
 
 ## An epic's page
@@ -120,6 +123,10 @@ A Viewer sees the board, the list, the archive and every page, and joins discuss
 - the status, and the due date. Closed items are those of the chosen number of days.
 
 A row shows the number and title, the project and epic, who does it, the status, the due date and when it last changed. A blocked item says what it waits for and for how long.
+
+### My entries and Reports
+
+When a log is in use in a project you can open, **My entries** has what you recorded and **Reports** adds up the entries of all your projects. See [Logs and reports](logs.md).
 
 ### Changing work items
 

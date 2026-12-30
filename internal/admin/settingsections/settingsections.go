@@ -59,6 +59,8 @@ type Section struct {
 	// Key is what the section is saved under in the Change Log. One that ends
 	// in a slash is a list, whose entries are saved one by one under it.
 	Key string
+	// Except is how the keys under Key begin that belong to another section.
+	Except string
 	// Path is the section's own route.
 	Path string
 	// Fixed is a section nobody saves here.
@@ -245,7 +247,10 @@ func (h *handler) serves(s *Section) bool {
 func (s *Section) isList() bool { return strings.HasSuffix(s.Key, "/") }
 
 func (s *Section) holds(key string) bool {
-	return s.Key != "" && (key == s.Key || (s.isList() && strings.HasPrefix(key, s.Key)))
+	if s.Key == "" || (s.Except != "" && strings.HasPrefix(key, s.Except)) {
+		return false
+	}
+	return key == s.Key || (s.isList() && strings.HasPrefix(key, s.Key))
 }
 
 // Usual is a value that applies once the one saved here is taken away.

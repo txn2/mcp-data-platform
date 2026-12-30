@@ -202,10 +202,15 @@ func likeEscape(s string) string {
 
 // HistorySQL is the changes of the item $2 of the project $1. An attribute's
 // entry names it, and is there for a Lead, $3, and for anyone when the attribute
-// is one every reader sees, now and when it was changed.
+// is one every reader sees, now and when it was changed; it has what the
+// attribute held where a log was compared with it. An entry of a log names the
+// log and itself.
 const HistorySQL = `
-		SELECT e.action, e.actor, e.by_agent, CASE WHEN at.id IS NULL THEN e.from_value ELSE '' END, COALESCE(at.label, e.to_value), e.created_at
+		SELECT e.action, e.actor, e.by_agent, CASE WHEN at.id IS NULL AND e.subject_kind <> 'log_entry' THEN e.from_value ELSE '' END,
+		       COALESCE(at.label, lg.label, e.to_value), e.created_at, CASE WHEN e.subject_kind = 'log_entry' THEN e.subject_id ELSE '' END,
+		       CASE WHEN e.value_before <> e.value_after THEN e.value_before END, CASE WHEN e.value_before <> e.value_after THEN e.value_after END
 		  FROM project_events e LEFT JOIN attributes at ON e.subject_kind = 'attribute' AND at.id = e.subject_id
+		  LEFT JOIN attribute_groups lg ON e.subject_kind = 'log_entry' AND lg.id = e.to_value
 		 WHERE e.project_id = $1 AND ((e.subject_kind IN ('work_item', 'epic') AND e.subject_id = $2)
-		       OR (e.from_value = $2 AND ($3 AND at.id IS NOT NULL OR at.visibility = 'readers' AND NOT e.managers_only)))
+		       OR (e.from_value = $2 AND (e.subject_kind = 'log_entry' OR $3 AND at.id IS NOT NULL OR at.visibility = 'readers' AND NOT e.managers_only)))
 		 ORDER BY e.created_at, e.id`

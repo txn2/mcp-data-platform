@@ -48,6 +48,9 @@ export const sayDayAndYear = (at: Date): string => at.toLocaleDateString("en-US"
 /** "Dec 26", for a month of a year. */
 export const sayMonth = (at: Date): string => at.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
 
+/** "December", for the month it is now. */
+export const sayMonthAlone = (at: Date): string => at.toLocaleDateString("en-US", { month: "long" });
+
 /** "January 2028", for a month in a sentence. */
 export const sayMonthOf = (at: Date): string => at.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 

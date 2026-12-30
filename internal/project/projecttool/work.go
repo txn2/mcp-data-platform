@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
-	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/project/worklist"
 	"github.com/txn2/mcp-data-platform/internal/project/worksearch"
@@ -108,7 +107,6 @@ func (b *workBatch) UnmarshalJSON(raw []byte) error {
 // workHandlers are the work commands.
 func (t *Tool) workHandlers() map[string]handler {
 	w := t.Work
-	ar := &workarchive.Service{DB: w.DB, Work: w}
 	return map[string]handler{
 		CmdEpics: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			list, err := w.EpicsOf(ctx, a, workitem.EpicList{Project: in.Project, Open: in.Open, Attributes: workitem.AttributeFilter{JSON: in.Attributes}})
@@ -136,8 +134,6 @@ func (t *Tool) workHandlers() map[string]handler {
 		},
 		CmdWorkCreate: t.workCreate,
 		CmdWorkUpdate: t.workUpdate,
-		CmdArchive:    t.workMove(ar.Archive),
-		CmdRestore:    t.workMove(ar.Restore),
 		CmdStanding: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			st, err := w.StandingOf(ctx, a, in.Project, firstOf(in.Epic, in.Ref))
 			return t.linked(st), err
@@ -335,7 +331,7 @@ func workMessage(err error) string {
 // workProperties are the work commands' arguments in the schema.
 func workProperties(str func(string) map[string]any) map[string]any {
 	entry := map[string]any{
-		"ref":            str("work_get, work_update, work_archive, work_restore, epic_update, standing: the epic or work item, as WEB-42 or by its id. A reference two of your projects share lists both; name the project too."),
+		"ref":            str("work_get, work_update, work_archive, work_restore, epic_update, standing, logs, log_add, log_update (moves the entry), log_list: the epic or work item, as WEB-42 or by its id. A reference two of your projects share lists both; name the project too."),
 		"epic":           str("work_create: the epic it goes in (the project's Ongoing work when omitted). work_update: moves the item to this epic of its project. work_list, work_counts, standing: only this epic."),
 		"text":           str("epic_create, epic_update, work_create, work_update: the markdown text."),
 		"state":          map[string]any{kType: tString, kEnum: workitem.States, kDescription: "work_create, work_update: the state (backlog when created without one). Blocked needs blocked_reason or blocked_by; closed needs outcome."},
@@ -366,10 +362,10 @@ func workProperties(str func(string) map[string]any) map[string]any {
 		},
 		"archived": map[string]any{kType: tBoolean, kDescription: "work_list: the archived work items instead of the ones on the board, the last archived first, " +
 			"50 a page unless limit says otherwise (200 at most); total is how many there are."},
-		"offset":  map[string]any{kType: tInteger, kDescription: "work_list: how many of the list to pass over, for the next page."},
+		"offset":  map[string]any{kType: tInteger, kDescription: "work_list, log_list, and report with row or column: how many of the list to pass over, for the next page."},
 		"open":    map[string]any{kType: tBoolean, kDescription: "epics: leave out closed and archived epics."},
 		"ongoing": map[string]any{kType: tBoolean, kDescription: "epic_create: an ongoing epic, active with no due date and never closed, as Ongoing work is."},
-		"key":     str("set_key: the key the project's references start with, as WEB (1 to 10 capital letters and digits). Lead."),
+		"key":     str("set_key: the key the project's references start with, as WEB (1 to 10 capital letters and digits). Lead. log_add: the entry's own name in the system it comes from; a log keeps one entry with a key."),
 	}
 	maps.Copy(props, entry)
 	maps.Copy(props, listProperties())

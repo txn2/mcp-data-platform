@@ -43,6 +43,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/projectstore"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
+	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/internal/site/sitehistory"
@@ -192,8 +193,12 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		Actor: func(c knowledge.Caller) project.Actor { return callerActor(c, reg) },
 	})
 	undoNew, undoArchive := workUndo(works, svc, d.Steps, caller)
+	logs := logsOf(p, svc, works.Team, linkable.connectionVisible)
+	logs.RegisterUndo(d.Steps, caller)
 	(&projecttool.Tool{
 		Work:       works,
+		Archive:    &workarchive.Service{DB: p.DB(), Work: works},
+		Logs:       logCommands(logs, p.Config().Portal.PublicBaseURL, works.KindOf),
 		Service:    svc,
 		Secrets:    finder,
 		Timeline:   history,
@@ -223,7 +228,9 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		Search: p.KnowledgeRouter(), PortalBase: strings.TrimRight(p.Config().Portal.PublicBaseURL, "/"),
 		Actor: caller,
 	})
-	works.Attributes = &workattr.Service{Attributes: svc.Attributes}
+	logs.Attributes = svc.Attributes
+	works.Attributes = &workattr.Service{Attributes: svc.Attributes, Logged: logs.LoggedEach}
+	mountLogs(mux, logs, d, caller)
 	projectpagewire.Mount(mux, p, wrap, projectpagewire.Deps{
 		Service: svc, Store: store, External: external, Work: works, Links: takenOut(p.DB(), svc, d.Steps, caller, siteAccess),
 		Pages: ownPages(p, svc, d.Steps, caller),
@@ -247,10 +254,8 @@ func attributesOf(p *platform.Platform, svc *project.Service, linkable *items) a
 			svc := peoplewire.Service(p)
 			return svc != nil && svc.Resolver.NoAccess(svc.Resolver.RecordOf(email))
 		},
-		Rules: attributewire.Rules{ByKind: rules, Projects: svc.EveryID},
-		ConnectionVisible: func(ctx context.Context, a project.Actor, name string) bool {
-			return slices.ContainsFunc(linkable.reach(ctx, a), func(c connreach.Connection) bool { return c.Name == name })
-		},
+		Rules:             attributewire.Rules{ByKind: rules, Projects: svc.EveryID},
+		ConnectionVisible: linkable.connectionVisible,
 	}
 }
 

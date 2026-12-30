@@ -175,9 +175,9 @@ func locateRows(rows ...[3]string) *sqlmock.Rows {
 }
 
 func history(rows ...[3]string) *sqlmock.Rows {
-	r := sqlmock.NewRows([]string{"action", "actor", "agent", "from", "to", "at"})
+	r := sqlmock.NewRows([]string{"action", "actor", "agent", "from", "to", "at", "entry", "before", "after"})
 	for _, x := range rows {
-		r.AddRow(x[0], "dana@example.com", true, x[1], x[2], now)
+		r.AddRow(x[0], "dana@example.com", true, x[1], x[2], now, "", nil, nil)
 	}
 	return r
 }

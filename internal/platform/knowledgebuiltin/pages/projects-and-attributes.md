@@ -123,6 +123,42 @@ when you name no epic.
 - A reference you cannot open answers as one that does not exist. Say you
   found no such item, and leave it there.
 
+## Record time, expenses and other entries
+
+An administrator may have defined logs: what people record on a project, an
+epic or a work item, such as time or expenses. `manage_project command=logs`
+lists them with their fields. An empty list means that this deployment records
+nothing, so say so and do not write the figures elsewhere.
+
+1. `command=logs ref=WEB-42` (or `project=<id>`) says what is recorded there,
+   what is left of a budget, and which logs you may record in.
+2. `command=log_add` records an entry, or several in `entries`. It answers the
+   day it used and the new totals: tell the person both.
+3. `command=log_list person=me` lists entries. `log_update` and `log_remove`
+   take the `entry`'s id and change your own, or any as a Lead.
+4. `command=report` adds up a field, or counts entries, by `rows` and `columns`
+   between two days. Read its `choices` for what it can show.
+
+```json
+{"command": "log_add", "project": "prj_7c1f", "log": "time", "entries": [
+  {"ref": "WEB-42", "values": {"hours": "1h 30m"}, "note": "Questions"},
+  {"ref": "WEB-43", "values": {"hours": "45m"}, "day": "2026-12-18"}]}
+{"command": "report", "log": "time", "rows": "person", "columns": "month",
+ "from": "2026-10-01", "to": "2026-12-31"}
+```
+
+- An entry is of the person you work for. Give `person` only when they ask to
+  record for somebody else: that takes a Lead, or a log that lets Members.
+- An entry equal to one there is not recorded: it comes back in `existing`. Ask
+  whether it happened twice before you send it again with `again=true`.
+- When you copy entries from another system, give each its `key` there. Sent
+  again, it is recorded once.
+- One wrong entry refuses the whole list, and the message says which.
+- A budget is a guide: an entry past it is recorded, and the answer says by how
+  much it is over. Tell the person.
+- A report covers the projects you can open. Say so when you give a total.
+  Amounts in several currencies are not added up: choose one with `currency`.
+
 ## Read and set attributes
 
 `manage_project command=attributes` lists the groups, with each attribute's

@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import type { AttributeChanges } from "@/api/portal/hooks/attributes";
 import type { Board, Epic, ItemPatch, WorkGroup, WorkItem, WorkPatch, WorkSummaryRow, WorkTally } from "@/api/portal/hooks/work";
 import { changeItem, groupViews, shownOf, workHolding } from "../data/attributeStore";
+import { loggedOn } from "../data/logStore";
 import { isAnalyst, ME, roleOf, store } from "../data/projectStore";
 import { addEpic, addItem, ago, day, dropWork, epics, epicView as plainEpic, findEpic, findItem, items, itemView as plainItem, live, patchEpic, patchItem, setArchived, type StoredEpic, type StoredItem } from "../data/workStore";
 import { mockList, type MockList } from "../serverList";
@@ -12,8 +13,8 @@ import { mockUndo } from "./shared";
 // A project's epics and work items (#3259, #3260), its archive (#3575) and the
 // reader's own work (#3261), as internal/project/workitem answers them.
 
-const itemView = (x: StoredItem, whole = false): WorkItem => ({ ...plainItem(x, whole), shown: shownOf("work_item", x.id), ...(whole ? { attributes: groupViews("work_item", x.id) } : {}) });
-const epicView = (e: StoredEpic, whole = false): Epic => ({ ...plainEpic(e, whole), shown: shownOf("epic", e.id), ...(whole ? { attributes: groupViews("epic", e.id) } : {}) });
+const itemView = (x: StoredItem, whole = false): WorkItem => ({ ...plainItem(x, whole), shown: shownOf("work_item", x.id), logged: loggedOn("work_item", x.id), ...(whole ? { attributes: groupViews("work_item", x.id) } : {}) });
+const epicView = (e: StoredEpic, whole = false): Epic => ({ ...plainEpic(e, whole), shown: shownOf("epic", e.id), logged: loggedOn("epic", e.id), ...(whole ? { attributes: groupViews("epic", e.id) } : {}) });
 
 /** Fills in the attributes a new item came with, and takes it away again when one is refused. */
 function fillIn(kind: "epic" | "work_item", id: string, attributes?: AttributeChanges) {

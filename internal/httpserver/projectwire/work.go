@@ -2,13 +2,23 @@ package projectwire
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/loghttp"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logreport"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logtool"
 	"github.com/txn2/mcp-data-platform/internal/project/worksearch"
 	"github.com/txn2/mcp-data-platform/internal/project/workundo"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
@@ -16,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
+	userdir "github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // work assembles a project's epics and work items (#3259, #3261) and adds them
@@ -97,4 +108,46 @@ func callerActor(c knowledge.Caller, reg *persona.Registry) project.Actor {
 	a := personOf(email, c.Roles, reg)
 	a.Admin, a.Subject = c.IsAdmin, c.UserID
 	return a
+}
+
+// logsTool is what a change to a log, or to an entry of one, made in the portal
+// is kept in the audit log as.
+const logsTool = "logs"
+
+// logsOf assembles the logs of projects and their work (#3712). Its budgets are
+// the attributes of svc, given to it once those are assembled.
+func logsOf(
+	p *platform.Platform, svc *project.Service, team func(ctx context.Context, projectID, email string) bool,
+	visible func(ctx context.Context, a project.Actor, name string) bool,
+) *worklog.Service {
+	secrets := secretscan.Detector{Known: platformfeedbackwire.KnownValues(p)}
+	record := recorderOf(p.Audit().Logger(), logsTool)
+	return &worklog.Service{
+		DB: p.DB(), Projects: svc, Team: team, Secrets: secrets, Record: record,
+		Names: userdir.NewPostgresStore(p.DB()).Names, Zone: outsidebrand.Zone(p),
+		Logs: &logdef.Service{DB: p.DB(), Record: func(ctx context.Context, who attribute.Who, action string, detail map[string]any) {
+			record(ctx, project.Actor(who), action, detail)
+		}},
+		Fields: &attribute.Service{
+			Repo: attrstore.Logs(p.DB()), Logs: true, Secrets: secrets, Person: people.NewStore(p.DB()).Exists,
+			ConnectionVisible: func(ctx context.Context, who attribute.Who, name string) bool {
+				return visible(ctx, project.Actor(who), name)
+			},
+		},
+	}
+}
+
+// logCommands is the logs as manage_project answers them.
+func logCommands(
+	logs *worklog.Service, base string, named func(ctx context.Context, a project.Actor, ref, in string) (kind, id string, err error),
+) *logtool.Tool {
+	return &logtool.Tool{Entries: logs, Reports: &logreport.Service{Entries: logs}, Named: named, PortalBase: base}
+}
+
+// mountLogs serves the logs.
+func mountLogs(mux *http.ServeMux, logs *worklog.Service, d Deps, caller func(context.Context) (project.Actor, bool)) {
+	(&loghttp.API{
+		Entries: logs, Reports: &logreport.Service{Entries: logs}, Author: d.Author,
+		Actor: func(r *http.Request) (project.Actor, bool) { return caller(r.Context()) },
+	}).Register(mux, d.Wrap, d.AdminWrap)
 }

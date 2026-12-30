@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CalendarDays, CircleUserRound } from "lucide-react";
 
 import type { WorkItem } from "@/api/portal/hooks/work";
+import { LoggedFigure } from "@/components/logs/Figures";
 import { Marked } from "@/components/patterns/Marked";
 import { Person } from "@/components/patterns/Person";
 import { Button } from "@/components/ui/button";
@@ -46,8 +47,12 @@ export interface WorkColumn {
   lastFirst?: boolean;
   /** Where it is, when that is not everywhere. */
   parts?: WorkPart[];
+  /** Only where one of the items has something to show in it. */
+  asks?: (item: WorkItem) => boolean;
   /** Left out where there is less room. */
   spare?: boolean;
+  /** Drawn on a phone all the same, where the cells are under each other. */
+  stacks?: boolean;
   Cell: (props: CellProps) => ReactNode;
 }
 
@@ -108,7 +113,8 @@ export const COLUMNS: WorkColumn[] = [
   { id: "title", label: "Work item", width: "minmax(0,1fr)", sort: "title", Cell: Title },
   { id: "person", label: "Person", width: "10.5rem", tight: "8.5rem", sort: "person", parts: ["all-work"], Cell: Assignee },
   { id: "due", label: "Due", width: "9.5rem", tight: "7.5rem", sort: "due", Cell: Due },
+  { id: "logged", label: "Logged", width: "8.5rem", spare: true, stacks: true, asks: ({ logged = [] }) => logged.length > 0, Cell: ({ item }) => <LoggedFigure logged={item.logged} className="py-1.5" /> },
   { id: "changed", label: "Changed", width: "6.5rem", sort: "changed", lastFirst: true, spare: true, Cell: ({ item }) => <span className="block py-1.5 text-muted-foreground"><When at={item.updated_at} /></span> },
 ];
 
-export const columnsOf = (part: WorkPart) => COLUMNS.filter((c) => !c.parts || c.parts.includes(part));
+export const columnsOf = (part: WorkPart, items: WorkItem[] = []) => COLUMNS.filter((c) => (!c.parts || c.parts.includes(part)) && (!c.asks || items.some(c.asks)));

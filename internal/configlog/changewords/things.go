@@ -130,12 +130,20 @@ var sections = map[string]section{
 // this program and not one a person gave.
 const integrationStart = "integration/"
 
+// logStart begins the key of a log (#3712), which is kept as a group of
+// attributes, so its key begins like one of those.
+const (
+	groupStart = "attribute_group/"
+	logStart   = groupStart + "log/"
+)
+
 // parts are the settings a deployment has several of, by the start of the key.
 var parts = map[string]section{
-	"attribute_group/": {"Attribute group", settingsPage + "attributes"},
-	"bot_check/":       {"Bot check", settingsPage + "bot-checks"},
-	"channel/":         {"Channel", settingsPage + "channels"},
-	integrationStart:   {"Integration", settingsPage + "integrations"},
+	groupStart:       {"Attribute group", settingsPage + "attributes"},
+	logStart:         {"Log", settingsPage + "logs"},
+	"bot_check/":     {"Bot check", settingsPage + "bot-checks"},
+	"channel/":       {"Channel", settingsPage + "channels"},
+	integrationStart: {"Integration", settingsPage + "integrations"},
 }
 
 // Name is what a person calls the thing an entry is of. tool gives a tool's
@@ -167,12 +175,23 @@ func settingOf(key string) (s section, name string, ok bool) {
 	if s, ok = sections[key]; ok {
 		return s, "", true
 	}
-	for start, s := range parts {
-		if name, ok := strings.CutPrefix(key, start); ok {
-			return s, name, true
+	start := partOf(key)
+	if start == "" {
+		return section{}, "", false
+	}
+	return parts[start], strings.TrimPrefix(key, start), true
+}
+
+// partOf is how the key of one of several begins, the longest that fits, and ""
+// for a key that is none of them.
+func partOf(key string) string {
+	out := ""
+	for start := range parts {
+		if len(start) > len(out) && strings.HasPrefix(key, start) {
+			out = start
 		}
 	}
-	return section{}, "", false
+	return out
 }
 
 // Page is the address of the page a thing is set on, empty when it has none.

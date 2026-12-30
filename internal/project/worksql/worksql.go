@@ -81,6 +81,24 @@ func Value(alias, of, attr string) string {
 		" AND v.attribute_id || '' = '" + attr + "' AND v.position = 0 LIMIT 1) " + alias + " ON TRUE"
 }
 
+// Held is a built-in attribute to join and the alias its value has.
+type Held struct{ Alias, Attr string }
+
+// Values joins several built-in attributes as Value joins one, each with
+// text_value and set_at. The item's values are read once for all of them: with
+// a read for each, a list of 20,000 items took more than twice as long (#3709).
+// An attribute has one value at position 0, so its greatest is that one.
+func Values(of string, held ...Held) string {
+	read, named := make([]string, 0, len(held)), strings.Builder{}
+	for _, h := range held {
+		only := " FILTER (WHERE v.attribute_id = '" + h.Attr + "') AS " + h.Alias
+		read = append(read, "max(v.text_value)"+only, "max(v.set_at)"+only+"_at")
+		_, _ = named.WriteString(" CROSS JOIN LATERAL (SELECT held." + h.Alias + " AS text_value, held." + h.Alias + "_at AS set_at) " + h.Alias)
+	}
+	return " CROSS JOIN LATERAL (SELECT " + strings.Join(read, ", ") +
+		" FROM item_attribute_values v WHERE v.item_kind = 'knowledge_page' AND v.item_id = " + of + " AND v.position = 0) held" + named.String()
+}
+
 // StateKey is the key of the state joined as st: backlog for an item that holds
 // none, and todo for a Doing an older version wrote.
 const StateKey = `(CASE COALESCE(st.text_value, '') WHEN '' THEN 'backlog' WHEN 'ato_work_doing' THEN 'todo' ELSE replace(st.text_value, 'ato_work_', '') END)`

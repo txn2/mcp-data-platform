@@ -59,8 +59,7 @@ func (t Term) On(kind string) bool { return t.group.appliesTo(kind) }
 // ManagersOnly reports whether only the people who manage an item read it.
 func (t Term) ManagersOnly() bool { return t.attr.managersOnly() }
 
-// Refused is the answer to a filter on an attribute the caller may not filter
-// a list by, in the words used for one that does not exist.
+// Refused answers a filter the caller may not use, as if there were no attribute.
 func (t Term) Refused() error { return errNoFilter(t.Name()) }
 
 // condition is a filter's test as a caller writes it.

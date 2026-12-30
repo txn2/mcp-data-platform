@@ -185,6 +185,8 @@ feedback](feedback.md).
 **Attributes** defines the groups of details that projects and other work carry;
 see [Attributes](attributes.md#defining-groups) (#3156, #3157).
 
+**Logs** defines what people record on projects, epics and work items: see [Logs and reports](logs.md#defining-logs) (#3712).
+
 **Maps** sets the street maps a map asset draws on, and the regions kept for
 them. See [Maps](../server/maps.md).
 

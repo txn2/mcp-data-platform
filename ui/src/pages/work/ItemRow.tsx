@@ -112,7 +112,7 @@ export function ItemRow({ item: x, columns, phone, chosen, desk, find, can: mayC
 /** The same cells on a phone: the title, and under it the rest, two in a line. */
 function Stacked({ columns, cell, tick, menu }: { columns: WorkColumn[]; cell: CellProps; tick: React.ReactNode; menu: React.ReactNode }) {
   const title = columns.find((c) => c.id === "title")!;
-  const rest = columns.filter((c) => c !== title && !c.spare);
+  const rest = columns.filter((c) => c !== title && (!c.spare || c.stacks));
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start">
       {tick}<title.Cell {...cell} />{menu}

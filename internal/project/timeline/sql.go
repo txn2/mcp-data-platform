@@ -26,6 +26,7 @@ var Actions = []string{
 	projectevent.WorkCreated, projectevent.WorkState, projectevent.WorkAssigned, projectevent.WorkDue, projectevent.WorkMoved,
 	projectevent.WorkArchived, projectevent.WorkRestored, projectevent.WorkRenamed, projectevent.WorkDescribed,
 	projectevent.EpicRenamed, projectevent.EpicDescribed, projectevent.PageMoved, projectevent.PageDeleted, projectevent.PageRestored,
+	projectevent.LogEntryAdded, projectevent.LogEntryChanged, projectevent.LogEntryRemoved, projectevent.LogOn, projectevent.LogOff,
 	ActionPublished, ActionUnpublished, ActionPromoted, ActionRolledBack, ActionReleased, ActionImported, ActionEnvironment,
 	ActionSaved, ActionRestored, ActionApproved, ActionMarked, ActionVerified, ActionRan,
 }
@@ -64,6 +65,10 @@ const whatSQL = `CASE
 	WHEN c.action IN ('page_deleted', 'page_restored') THEN 'gone'
 	WHEN c.action IN ('work_due', 'epic_due') THEN 'due'
 	WHEN c.action IN ('work_moved', 'released', 'promoted', 'published') OR (c.action = 'approved' AND c.kind = 'prompt') THEN 'rel'
+	WHEN c.action = 'log_entry_added' THEN 'log_add'
+	WHEN c.action = 'log_entry_changed' THEN 'log_change'
+	WHEN c.action = 'log_entry_removed' THEN 'log_remove'
+	WHEN c.action IN ('log_on', 'log_off') THEN 'log'
 	WHEN c.action = 'rolled_back' THEN 'back'
 	WHEN c.action = 'environment_changed' THEN 'env'
 	WHEN c.action IN ('saved', 'approved', 'verified') THEN 'ver'
@@ -79,6 +84,10 @@ var whatWords = [][2]string{
 	{"role", "role changed"},
 	{"link", "linked"},
 	{"unlink", "unlinked"},
+	{"log_add", "entry recorded"},
+	{"log_change", "entry changed"},
+	{"log_remove", "entry deleted"},
+	{"log", "log turned on or off"},
 	{"state", "status changed"},
 	{"close", "closed"},
 	{"due", "due date changed"},
@@ -140,14 +149,14 @@ func fixed(q string) func(*args) string { return func(*args) string { return "\n
 func projectSQL(a *args) string {
 	managed, opens := "e.project_id "+among(a.managed()), a.opens()
 	return `
-	SELECT 'p' || e.id, e.created_at, 'project', e.action, e.actor, e.by_agent, e.project_id, e.subject_id, e.subject_kind, CASE WHEN ` + ofWorkAttribute + ` THEN 1 ELSE 0 END, 0,
-	       CASE WHEN ` + ofWorkAttribute + ` THEN COALESCE(wp.title, '') ELSE ` + epicTitle("e.from_value") + ` END, ` + epicTitle("e.to_value") + `, COALESCE(at.label, g.label, wp.title, ''),
+	SELECT 'p' || e.id, e.created_at, 'project', e.action, e.actor, e.by_agent, e.project_id, e.subject_id, e.subject_kind, CASE WHEN ` + ofItem + ` THEN 1 ELSE 0 END, 0,
+	       CASE WHEN ` + ofItem + ` THEN COALESCE(wp.title, '') ELSE ` + epicTitle("e.from_value") + ` END, ` + epicTitle("e.to_value") + `, COALESCE(at.label, g.label, wp.title, ''),
 	       CASE WHEN pw.page_id IS NULL THEN '' ELSE pj.work_key || '-' || pw.number END, CASE WHEN e.action = 'work_state' AND row_number() OVER (PARTITION BY e.action, e.subject_id ORDER BY e.id DESC) = 1 THEN COALESCE(oc.text_value, '') ELSE '' END
 	  FROM project_events e
 	  LEFT JOIN attributes at ON e.subject_kind = 'attribute' AND at.id = e.subject_id
-	  LEFT JOIN attribute_groups g ON e.subject_kind = 'attribute_group' AND g.id = e.subject_id
-	  LEFT JOIN portal_knowledge_pages wp ON e.subject_kind IN ('work_item', 'epic', 'project_page', 'attribute')
-	       AND wp.id = CASE WHEN e.subject_kind = 'attribute' THEN e.from_value ELSE e.subject_id END AND wp.project_id = e.project_id
+	  LEFT JOIN attribute_groups g ON e.subject_kind IN ('attribute_group', 'log_entry') AND g.id = CASE e.subject_kind WHEN 'log_entry' THEN e.to_value ELSE e.subject_id END
+	  LEFT JOIN portal_knowledge_pages wp ON e.subject_kind IN ('work_item', 'epic', 'project_page', 'attribute', 'log_entry')
+	       AND wp.id = CASE WHEN e.subject_kind IN ('attribute', 'log_entry') THEN e.from_value ELSE e.subject_id END AND wp.project_id = e.project_id
 	       AND (wp.deleted_at IS NULL OR e.subject_kind = 'project_page')
 	  LEFT JOIN project_work pw ON pw.page_id = wp.id
 	  JOIN projects pj ON pj.id = e.project_id` + worksql.Value("oc", "wp.id", worksql.Outcome) + `
@@ -160,9 +169,10 @@ func projectSQL(a *args) string {
 	   AND (e.action NOT IN ('related', 'unrelated') OR 'project/' || e.subject_id = ANY(` + opens + `))`
 }
 
-// ofWorkAttribute is a change to an attribute of an epic or a work item, whose
-// page the entry holds where another has the value before (#3711).
-const ofWorkAttribute = `(e.subject_kind = 'attribute' AND e.from_value <> '')`
+// ofItem is a change to an attribute of an epic or a work item, or to what is
+// recorded on one, whose page the entry holds where another has the value before
+// (#3711, #3712).
+const ofItem = `(e.subject_kind IN ('attribute', 'log_entry') AND e.from_value <> '')`
 
 // epicTitle is a value of a change, with the epic's title for its id where a
 // work item went from one epic to another. Epics are pages of the same project.

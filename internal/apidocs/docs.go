@@ -15900,6 +15900,200 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/logs": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every log with its fields and options, retired ones included, and how many entries hold each (#3712), and the attributes of projects, epics and work items that a field can be compared with (#3713).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "List every log",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Settings"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a log with its fields, in order, as one change (#3712): what it is recorded on (project, epic, work_item), whether every project has it, and who records for somebody else (leads or members). A field is an attribute with one value, of any type, and one can be compared with an attribute of the same type (#3713). A field's visibility managers shows it to a project's Leads only. A name that looks like one in use is answered 409 with the names, and accepted with new set.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Create a log",
+                "parameters": [
+                    {
+                        "description": "The log",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.LogInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/logdef.Log"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.AlikeAnswer"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/logs/{log}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces a log's name, description, settings and fields, in the order given, as one change (#3712). A field is known by its key; one without a key is new, and one left out is deleted when no entry holds it and retired otherwise. merge moves the entries of one option of a choice to another. A changed name that looks like one in use is answered 409 with the names, and accepted with new set.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Change a log",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The log's key",
+                        "name": "log",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The whole log",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.LogInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/logdef.Log"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.AlikeAnswer"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes a log with its fields (#3712). One with entries is refused with 409 saying how many it has, and nothing changes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Delete a log without entries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The log's key",
+                        "name": "log",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.StatusResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/memory/records": {
             "get": {
                 "security": [
@@ -51352,6 +51546,696 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/log-entries": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Entries of the projects the caller opens, the newest day first, with how many there are and what they add up to (#3712). kind and id keep those on one project, epic or work item, and under=true those beneath it too.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "List entries",
+                "parameters": [
+                    {
+                        "enum": [
+                            "project",
+                            "epic",
+                            "work_item"
+                        ],
+                        "type": "string",
+                        "description": "What they are on",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Its id",
+                        "name": "id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also what is recorded beneath it",
+                        "name": "under",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this log's, by key",
+                        "name": "log",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this person's, by email; me for the caller's",
+                        "name": "person",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The first day, YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, YYYY-MM-DD",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many to skip",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many to list, 50 when left out and 1000 at most",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Refusal"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Records up to 50 entries as one change (#3712): one that is refused refuses all of them, naming which it is and the field. A Member records their own entries, and somebody else's where the log lets Members; a Lead records anybody's who can open the project. person is the caller when left out and day is today. An entry equal to one there is (the same log, item, person, day and values) is not recorded: it is answered in existing, unless again is set. An entry with a key is recorded once for each log and key, however often it is sent. A note that holds a credential is refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Record entries",
+                "parameters": [
+                    {
+                        "description": "The entries",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.NewEntries"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Nothing was new",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Added"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Added"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Refusal"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/log-entries/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes an entry with its history (#3712). Somebody deletes their own and a Lead any. undo is what brings it back for a while, to the person who deleted it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Delete an entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The entry's id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Removed"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes the values, day, person, note or item of an entry; what is left out stays, and null clears a value (#3712). Somebody changes their own entries and a Lead changes any. base_version is the version the change began from: another one by then is refused with 409, who changed it and when. The entry's history keeps what it held.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Change an entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The entry's id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Patch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Entry"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Refusal"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/basedon.Conflict"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/log-entries/{id}/history": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Each change of an entry, the first one first, with what it held before and after, of what changed alone (#3712). A field for Leads only is left out for anyone else.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Read an entry's history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The entry's id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Changes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/log-report": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What a field of a log adds up to, or the number of its entries, by one thing down and one across, over the projects the caller opens (#3714). choices is what can be asked for: rows and columns are person, project, epic, work_item, month, field:\u003ckey\u003e for a choice or yes/no field of the log, or attribute:\u003cgroup\u003e.\u003ckey\u003e for an attribute of what the entries are on, taken from the item, then its epic, then its project. Each figure has the number of entries it counts, which .../entries lists with the same parameters. Amounts in several currencies are not added together: the answer is 400 with currencies until currency names one, and then counts no entry in another. A field for Leads only is there for somebody who leads every project of the report with entries, and is refused for anyone else as one that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "A report over a log",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The log, by key",
+                        "name": "log",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "A field that adds up, or count; the first such field when left out",
+                        "name": "show",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "What the rows are by; person when left out",
+                        "name": "rows",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "What the columns are by; none when left out",
+                        "name": "columns",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The first day, YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, YYYY-MM-DD",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this project with its sub-projects",
+                        "name": "project",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The currency of an amount",
+                        "name": "currency",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/logreport.Report"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Refusal"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/log-report.csv": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The entries a report counts as a CSV file, one a line, the first day first (#3714). Without show it holds every entry, whatever their amounts are in. A length of time has a second column in minutes, and an amount one for its currency. A cell a spreadsheet would run as a formula is written as text.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Download the entries of a report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The log, by key",
+                        "name": "log",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report; count when left out",
+                        "name": "show",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "project",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "currency",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Refusal"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/log-report/entries": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The entries of a report, the newest day first (#3714): those of one row, one column or both by their keys, where an empty key is the entries that have none, and all of them with neither. The other parameters are the report's.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "The entries a figure of a report counts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The log, by key",
+                        "name": "log",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "show",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "rows",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "columns",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "project",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "currency",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The key of a row",
+                        "name": "row",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The key of a column",
+                        "name": "column",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many to skip",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many to list, 50 when left out and 1000 at most",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/logreport.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Refusal"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/logged": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What each log's entries add up to there and beneath it (#3712), with the budget it is compared with, what is used and what is left or over (#3713); an epic counts its work items, and a project everything in it and in its sub-projects that the caller opens. recordable is the logs the caller records in there, for_others the ones where they record for somebody else, and fields what they fill in. above is the budget of a work item's epic when the item has none. A field or a budget for Leads only is left out for anyone else.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "What is recorded on a project, an epic or a work item",
+                "parameters": [
+                    {
+                        "enum": [
+                            "project",
+                            "epic",
+                            "work_item"
+                        ],
+                        "type": "string",
+                        "description": "What it is on",
+                        "name": "kind",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Its id",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.LoggedOn"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/logs": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The logs that are on in a project the caller opens, or that have an entry there, each with its fields (#3712). A log that is not on every project names the ones it is on in. A field that no longer takes values is left out, and so is one for Leads only for somebody who leads none of those projects. The list is empty where there are no logs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "List the logs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Logs"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/mailbox-passwords": {
             "get": {
                 "security": [
@@ -52592,6 +53476,56 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/mentionhttp.errorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/my-entries": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the caller recorded, or somebody recorded for them, by day, the newest first, with what each day and all of them add up to (#3712).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "The caller's own entries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The first day, YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, YYYY-MM-DD, at most 100 days later",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Mine"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Refusal"
                         }
                     }
                 }
@@ -54435,6 +55369,123 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/logs": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every log, and whether it is on in the project (#3712): on every project, or turned on for this one or for the nearest project above it that says.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Which logs a project has on",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.ProjectLogs"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/logs/{log}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A Lead turns a log on or off for the project and the projects below it that do not say otherwise (#3712). Turned off, it takes no more entries there; the ones it has stay, and count. A log on every project cannot be turned off.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logs"
+                ],
+                "summary": "Turn a log on or off for a project",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The log's key",
+                        "name": "log",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "On or off",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Switch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.ProjectLogs"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -119619,6 +120670,599 @@ const docTemplate = `{
                 }
             }
         },
+        "logdef.Budget": {
+            "type": "object",
+            "properties": {
+                "attribute": {
+                    "description": "Attribute is the attribute as group.key.",
+                    "type": "string",
+                    "example": "planning.estimate"
+                },
+                "field": {
+                    "type": "string",
+                    "example": "hours"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Estimate"
+                }
+            }
+        },
+        "logdef.Connectable": {
+            "type": "object",
+            "properties": {
+                "attribute": {
+                    "type": "string",
+                    "example": "planning.estimate"
+                },
+                "group": {
+                    "description": "Group is the name of its group: two groups can have an attribute of the\nsame name.",
+                    "type": "string",
+                    "example": "Planning"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Estimate"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "duration"
+                }
+            }
+        },
+        "logdef.Field": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "USD"
+                },
+                "group_id": {
+                    "type": "string"
+                },
+                "help": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "atr_billing_code"
+                },
+                "key": {
+                    "description": "Key names the attribute in its group and never changes.",
+                    "type": "string",
+                    "example": "billing-code"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Billing code"
+                },
+                "merge": {
+                    "description": "Merge is the options that become others as the field is saved.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Merging"
+                    }
+                },
+                "multiple": {
+                    "description": "Multiple lets an item hold several values, kept in the order given.",
+                    "type": "boolean"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Option"
+                    }
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "required": {
+                    "description": "Required flags an item that holds no value; it never refuses a save.",
+                    "type": "boolean"
+                },
+                "retired": {
+                    "type": "boolean"
+                },
+                "show_in_lists": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "text"
+                },
+                "unit": {
+                    "description": "Unit is the word after a number, and Currency what an amount starts in.",
+                    "type": "string",
+                    "example": "km"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "uses": {
+                    "description": "Uses is how many items hold a value, listed to administrators only.",
+                    "type": "integer",
+                    "example": 14
+                },
+                "visibility": {
+                    "type": "string",
+                    "example": "readers"
+                }
+            }
+        },
+        "logdef.Input": {
+            "type": "object",
+            "properties": {
+                "budget": {
+                    "$ref": "#/definitions/logdef.Budget"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "every_project": {
+                    "type": "boolean"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logdef.Field"
+                    }
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Time"
+                },
+                "on": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "others": {
+                    "type": "string",
+                    "example": "leads"
+                }
+            }
+        },
+        "logdef.Log": {
+            "type": "object",
+            "properties": {
+                "budget": {
+                    "description": "Budget is the field that is compared with an attribute, null for none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/logdef.Budget"
+                        }
+                    ]
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Hours worked, by person and day"
+                },
+                "entries": {
+                    "description": "Entries is how many entries the log has, for administrators only.",
+                    "type": "integer"
+                },
+                "every_project": {
+                    "type": "boolean"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Attribute"
+                    }
+                },
+                "key": {
+                    "type": "string",
+                    "example": "time"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Time"
+                },
+                "on": {
+                    "description": "On is what an entry is recorded on: project, epic, work_item.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "others": {
+                    "description": "Others is who records for somebody else: leads or members.",
+                    "type": "string",
+                    "example": "leads"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "projects": {
+                    "description": "Projects is, for a log that is not on every project, the ones the reader\nopens where it is on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "loghttp.Changes": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Change"
+                    }
+                }
+            }
+        },
+        "loghttp.LogInput": {
+            "type": "object",
+            "properties": {
+                "log": {
+                    "$ref": "#/definitions/logdef.Input"
+                },
+                "new": {
+                    "description": "New confirms a name that looks like one in use.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "loghttp.Logs": {
+            "type": "object",
+            "properties": {
+                "logs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logdef.Log"
+                    }
+                }
+            }
+        },
+        "loghttp.NewEntries": {
+            "type": "object",
+            "properties": {
+                "again": {
+                    "description": "Again records an entry that is equal to one there is.",
+                    "type": "boolean"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.NewEntry"
+                    }
+                }
+            }
+        },
+        "loghttp.ProjectLogs": {
+            "type": "object",
+            "properties": {
+                "logs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.ProjectLog"
+                    }
+                }
+            }
+        },
+        "loghttp.Refusal": {
+            "type": "object",
+            "properties": {
+                "currencies": {
+                    "description": "Currencies is the ones to choose from.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "USD",
+                        "EUR"
+                    ]
+                },
+                "detail": {
+                    "type": "string",
+                    "example": "resource not found"
+                },
+                "entry": {
+                    "description": "Entry is which of the entries sent it is about, the first being 0, and\nField the field of the log, or currency where one has to be chosen.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "field": {
+                    "type": "string",
+                    "example": "hours"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 404
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Not Found"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "about:blank"
+                }
+            }
+        },
+        "loghttp.Settings": {
+            "type": "object",
+            "properties": {
+                "connectable": {
+                    "description": "Connectable is the attributes a field of a log can be compared with.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logdef.Connectable"
+                    }
+                },
+                "logs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logdef.Log"
+                    }
+                }
+            }
+        },
+        "loghttp.Switch": {
+            "type": "object",
+            "properties": {
+                "on": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "logreport.Cell": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "text": {
+                    "type": "string",
+                    "example": "5h 15m"
+                },
+                "value": {
+                    "type": "number",
+                    "example": 315
+                }
+            }
+        },
+        "logreport.Cells": {
+            "type": "object",
+            "properties": {
+                "cells": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/logreport.Cell"
+                    }
+                },
+                "total": {
+                    "$ref": "#/definitions/logreport.Cell"
+                }
+            }
+        },
+        "logreport.Choice": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "example": "person"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Person"
+                }
+            }
+        },
+        "logreport.Choices": {
+            "type": "object",
+            "properties": {
+                "currencies": {
+                    "description": "Currencies is the ones the amounts that are shown are in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "USD",
+                        "EUR"
+                    ]
+                },
+                "dimensions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logreport.Choice"
+                    }
+                },
+                "shows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logreport.Choice"
+                    }
+                }
+            }
+        },
+        "logreport.Line": {
+            "type": "object",
+            "properties": {
+                "cells": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/logreport.Cell"
+                    }
+                },
+                "key": {
+                    "type": "string",
+                    "example": "person"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Person"
+                },
+                "total": {
+                    "$ref": "#/definitions/logreport.Cell"
+                }
+            }
+        },
+        "logreport.Page": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Entry"
+                    }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 4
+                }
+            }
+        },
+        "logreport.Report": {
+            "type": "object",
+            "properties": {
+                "all": {
+                    "$ref": "#/definitions/logreport.Cells"
+                },
+                "choices": {
+                    "$ref": "#/definitions/logreport.Choices"
+                },
+                "columns": {
+                    "$ref": "#/definitions/logreport.Choice"
+                },
+                "columns_found": {
+                    "description": "Found is the columns there are, and Lines the rows, in their order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logreport.Choice"
+                    }
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "USD"
+                },
+                "entries": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logreport.Line"
+                    }
+                },
+                "log": {
+                    "type": "string",
+                    "example": "time"
+                },
+                "rows": {
+                    "$ref": "#/definitions/logreport.Choice"
+                },
+                "show": {
+                    "description": "Show is the field that is added up, or count.",
+                    "type": "string",
+                    "example": "hours"
+                }
+            }
+        },
+        "logview.Amount": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "USD"
+                },
+                "field": {
+                    "type": "string",
+                    "example": "hours"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Hours"
+                },
+                "text": {
+                    "type": "string",
+                    "example": "5h 15m"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "duration"
+                },
+                "value": {
+                    "type": "number",
+                    "example": 315
+                }
+            }
+        },
+        "logview.Budget": {
+            "type": "object",
+            "properties": {
+                "attribute": {
+                    "type": "string",
+                    "example": "planning.estimate"
+                },
+                "budget": {
+                    "$ref": "#/definitions/logview.Amount"
+                },
+                "given_out": {
+                    "description": "GivenOut is, on an epic, what the budgets of its work items add up to.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/logview.Amount"
+                        }
+                    ]
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Estimate"
+                },
+                "left": {
+                    "$ref": "#/definitions/logview.Amount"
+                },
+                "of": {
+                    "description": "Of is what the budget is held by: project, epic or work_item.",
+                    "type": "string",
+                    "example": "work_item"
+                },
+                "over": {
+                    "$ref": "#/definitions/logview.Amount"
+                },
+                "percent": {
+                    "type": "integer",
+                    "example": 66
+                },
+                "used": {
+                    "$ref": "#/definitions/logview.Amount"
+                }
+            }
+        },
+        "logview.Logged": {
+            "type": "object",
+            "properties": {
+                "budget": {
+                    "$ref": "#/definitions/logview.Budget"
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Time"
+                },
+                "log": {
+                    "type": "string",
+                    "example": "time"
+                },
+                "totals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Amount"
+                    }
+                }
+            }
+        },
         "mailfail.Kind": {
             "type": "string",
             "enum": [
@@ -130921,6 +132565,13 @@ const docTemplate = `{
                     "description": "Late is a dated epic past its due date and not closed.",
                     "type": "boolean"
                 },
+                "logged": {
+                    "description": "Logged is what is recorded on it, and beneath an epic, in each log, with\nits budget (#3713): in a list alone, and left out where there are no logs.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Logged"
+                    }
+                },
                 "moved": {
                     "description": "Moved is the open work items the change that answers with this epic moved\nto another one, by id (#3321).",
                     "type": "array",
@@ -131064,6 +132715,13 @@ const docTemplate = `{
                 "late": {
                     "description": "Late is an item past its due date and not closed.",
                     "type": "boolean"
+                },
+                "logged": {
+                    "description": "Logged is what is recorded on it, and beneath an epic, in each log, with\nits budget (#3713): in a list alone, and left out where there are no logs.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Logged"
+                    }
                 },
                 "number": {
                     "type": "integer",
@@ -159360,11 +161018,25 @@ const docTemplate = `{
                     "type": "string",
                     "example": "dana@example.com"
                 },
+                "after": {
+                    "type": "string",
+                    "example": "12h"
+                },
                 "agent": {
                     "type": "boolean"
                 },
                 "at": {
                     "type": "string"
+                },
+                "before": {
+                    "description": "Before and After are what an attribute held that a log is compared with\n(#3713), for a reader of the attribute: \"\" for nothing, and both left out\nfor any other change.",
+                    "type": "string",
+                    "example": "8h"
+                },
+                "entry": {
+                    "description": "Entry is the entry of a log a change is about, whose log is To (#3712).",
+                    "type": "string",
+                    "example": "ent_91b2..."
                 },
                 "from": {
                     "type": "string"
@@ -159456,6 +161128,13 @@ const docTemplate = `{
                 "late": {
                     "description": "Late is a dated epic past its due date and not closed.",
                     "type": "boolean"
+                },
+                "logged": {
+                    "description": "Logged is what is recorded on it, and beneath an epic, in each log, with\nits budget (#3713): in a list alone, and left out where there are no logs.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Logged"
+                    }
                 },
                 "moved": {
                     "description": "Moved is the open work items the change that answers with this epic moved\nto another one, by id (#3321).",
@@ -159597,6 +161276,13 @@ const docTemplate = `{
                 "late": {
                     "description": "Late is an item past its due date and not closed.",
                     "type": "boolean"
+                },
+                "logged": {
+                    "description": "Logged is what is recorded on it, and beneath an epic, in each log, with\nits budget (#3713): in a list alone, and left out where there are no logs.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Logged"
+                    }
                 },
                 "number": {
                     "type": "integer",
@@ -160031,6 +161717,411 @@ const docTemplate = `{
                     "example": 7
                 }
             }
+        },
+        "worklog.Added": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Entry"
+                    }
+                },
+                "existing": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Entry"
+                    }
+                }
+            }
+        },
+        "worklog.Change": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "$ref": "#/definitions/worklog.Person"
+                },
+                "by_agent": {
+                    "type": "boolean"
+                },
+                "now": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Said"
+                    }
+                },
+                "was": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Said"
+                    }
+                }
+            }
+        },
+        "worklog.Entry": {
+            "type": "object",
+            "properties": {
+                "archived": {
+                    "type": "boolean"
+                },
+                "by": {
+                    "description": "By is who recorded it, and ByAgent that their assistant did.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/worklog.Person"
+                        }
+                    ]
+                },
+                "by_agent": {
+                    "type": "boolean"
+                },
+                "can_change": {
+                    "description": "CanChange is a reader who may change and delete it: the person it is of,\nor a Lead, and nobody on an archived work item.",
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "day": {
+                    "type": "string",
+                    "example": "2027-01-15"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "ent_91b2..."
+                },
+                "log": {
+                    "type": "string",
+                    "example": "time"
+                },
+                "log_label": {
+                    "type": "string",
+                    "example": "Time"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "on": {
+                    "$ref": "#/definitions/worklog.On"
+                },
+                "person": {
+                    "$ref": "#/definitions/worklog.Person"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Value"
+                    }
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "worklog.InProject": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "prj_7c1f..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Acme website"
+                }
+            }
+        },
+        "worklog.LoggedOn": {
+            "type": "object",
+            "properties": {
+                "above": {
+                    "description": "Above is the budget of a work item's epic, for an item without its own.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/logview.Budget"
+                        }
+                    ]
+                },
+                "archived": {
+                    "description": "Archived is a work item in the archive, which takes no entries.",
+                    "type": "boolean"
+                },
+                "fields": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "for_others": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "logs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Logged"
+                    }
+                },
+                "recordable": {
+                    "description": "Recordable is the logs the reader records in here, by key, ForOthers the\nones of those where they record for somebody else, and Fields the fields of\neach that they fill in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "worklog.Mine": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.OnDay"
+                    }
+                },
+                "totals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Logged"
+                    }
+                }
+            }
+        },
+        "worklog.NewEntry": {
+            "type": "object",
+            "properties": {
+                "day": {
+                    "type": "string",
+                    "example": "2027-01-15"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "kp_9a10..."
+                },
+                "key": {
+                    "description": "Key names the entry in the system it comes from: a log has one entry with\na key, however often it is sent.",
+                    "type": "string",
+                    "example": "timesheet-1042"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "work_item"
+                },
+                "log": {
+                    "type": "string",
+                    "example": "time"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "person": {
+                    "description": "Person is who it is of, the caller when it is left out, and Day the day it\nwas, today when that is.",
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "values": {
+                    "description": "Values is what the entry holds, by the field's key.",
+                    "type": "object"
+                }
+            }
+        },
+        "worklog.On": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "kp_9a10..."
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "work_item"
+                },
+                "project": {
+                    "$ref": "#/definitions/worklog.InProject"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "WEB-42"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Send the survey text after the sale"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "/portal/projects/prj_7c1f/work/WEB-42"
+                }
+            }
+        },
+        "worklog.OnDay": {
+            "type": "object",
+            "properties": {
+                "day": {
+                    "type": "string",
+                    "example": "2027-01-15"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Entry"
+                    }
+                },
+                "totals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Amount"
+                    }
+                }
+            }
+        },
+        "worklog.Page": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklog.Entry"
+                    }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "totals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Logged"
+                    }
+                }
+            }
+        },
+        "worklog.Patch": {
+            "type": "object",
+            "properties": {
+                "base_version": {
+                    "description": "Version is the one the change began from; another one by then is\nrefused. Left out, nothing is compared.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "day": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "person": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "object"
+                }
+            }
+        },
+        "worklog.Person": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Sam Ortiz"
+                }
+            }
+        },
+        "worklog.ProjectLog": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "every_project": {
+                    "type": "boolean"
+                },
+                "is_on": {
+                    "type": "boolean"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Time"
+                },
+                "log": {
+                    "type": "string",
+                    "example": "time"
+                },
+                "on": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "worklog.Removed": {
+            "type": "object",
+            "properties": {
+                "undo": {
+                    "$ref": "#/definitions/undo.Ticket"
+                }
+            }
+        },
+        "worklog.Said": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string",
+                    "example": "Hours"
+                },
+                "text": {
+                    "type": "string",
+                    "example": "1h 30m"
+                }
+            }
+        },
+        "worklog.Value": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string",
+                    "example": "hours"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Hours"
+                },
+                "text": {
+                    "type": "string",
+                    "example": "1h 30m"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "duration"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "1h 30m"
+                }
+            }
         }
     },
     "securityDefinitions": {
@@ -160045,7 +162136,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Logs", "description": "What people record on a project, an epic or a work item in the logs an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, and the reports over them with their CSV."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Logs", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

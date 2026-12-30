@@ -93,6 +93,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/project/worklist"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logreport"
 	"github.com/txn2/mcp-data-platform/internal/prompts/promptlist"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
@@ -209,7 +211,7 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/approval":               {approval.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun":       {callrun.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity":      {capacity.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":    {attrstore.SQLSamples, 7},
+	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":    {attrstore.SQLSamples, 5},
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter":     {linkfilter.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist":    {projectlist.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages":   {projectpages.SQLSamples, 1},
@@ -220,6 +222,8 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/project/worksql":                {workitem.SQLSamples, 6},
 	"github.com/txn2/mcp-data-platform/internal/project/workattr":               {workattr.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/project/worklist":               {worklist.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/project/worklog":                {worklog.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logreport":      {logreport.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/admin/changesapi":               {changesapi.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/admin/deliveryapi":              {deliveryapi.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/admin/eventsapi":                {eventsapi.SQLSamples, 0},

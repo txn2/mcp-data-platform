@@ -7,6 +7,7 @@ import { MentionTextarea } from "@/components/feedback/MentionTextarea";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FileInput, useFileDrop } from "@/components/ui/upload-area";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 import { pastedName, type Attachments } from "./attachments";
 import { WaitingFiles } from "./Files";
@@ -64,7 +65,9 @@ export function MessageField({ target, value, onChange, label, folded, plain, fi
   const place = useDiscussionPlace(target);
   const attach = place && files;
   const { over, given } = useGiven(attach);
-  const size = folded ? { rows: 1, className: "min-h-control" } : { rows, tools: !plain };
+  // On a phone the box starts low and grows with the text: the rest of the screen is what is answered.
+  const phone = useIsMobile();
+  const size = folded ? { rows: 1, className: "min-h-control" } : { rows: phone ? 1 : rows, tools: !plain, className: "max-md:min-h-control" };
   return (
     <div {...given} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] rounded-md border border-input bg-card focus-within:border-ring", over && "border-dashed border-primary bg-selected")} data-testid="message-field">
       <MentionTextarea {...box} {...size} bare plain={plain} areaRef={areaRef} target={target} value={value} onChange={onChange} aria-label={label} />

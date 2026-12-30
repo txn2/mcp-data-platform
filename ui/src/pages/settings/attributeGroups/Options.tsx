@@ -19,11 +19,15 @@ const MORE = 50;
 
 interface Props {
   options: OptionDraft[];
+  /** What has an option: "item", "items". */
+  nouns?: [string, string];
   onChange: (options: OptionDraft[]) => void;
 }
 
+const ITEMS: [string, string] = ["item", "items"];
+
 /** The options of a choice, in the order people see them. */
-export function Options({ options, onChange }: Props) {
+export function Options({ options, nouns = ITEMS, onChange }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const focus = useFocusAfter(box);
   const [text, setText] = useState("");
@@ -59,7 +63,7 @@ export function Options({ options, onChange }: Props) {
         {drawn.map((o) => {
           const at = options.indexOf(o);
           const into = o.into && options.find((x) => x.key === o.into);
-          if (into) return <Merged key={o.id} option={o} into={into} onUndo={() => change(o.id, { into: undefined })} />;
+          if (into) return <Merged key={o.id} option={o} into={into} nouns={nouns} onUndo={() => change(o.id, { into: undefined })} />;
           return (
             <OptionRow
               key={o.id}
@@ -87,10 +91,10 @@ export function Options({ options, onChange }: Props) {
   );
 }
 
-function Merged({ option: o, into, onUndo }: { option: OptionDraft; into: OptionDraft; onUndo: () => void }) {
+function Merged({ option: o, into, nouns, onUndo }: { option: OptionDraft; into: OptionDraft; nouns: [string, string]; onUndo: () => void }) {
   return (
     <li className="flex items-start justify-between gap-2 rounded-md border border-dashed p-2">
-      <span className="grid min-w-0 wrap-anywhere"><b>{o.label}</b><span className="text-xs text-muted-foreground">Becomes “{into.label}” when you save{o.uses > 0 && `, on ${sayCount(o.uses)} ${o.uses === 1 ? "item" : "items"}`}</span></span>
+      <span className="grid min-w-0 wrap-anywhere"><b>{o.label}</b><span className="text-xs text-muted-foreground">Becomes “{into.label}” when you save{o.uses > 0 && `, on ${sayCount(o.uses)} ${nouns[o.uses === 1 ? 0 : 1]}`}</span></span>
       <Button type="button" variant="link" aria-label={`Undo merge of ${o.label}`} onClick={onUndo}>Undo</Button>
     </li>
   );
@@ -163,7 +167,7 @@ function Merge({ option, options, onClose, onMerge }: { option: OptionDraft; opt
   const others = options.filter((o) => o.key && o !== option && !o.retired && !o.into).map((o) => ({ id: o.key!, name: o.label, words: o.also }));
   return (
     <Sheet open kind="small" onClose={onClose} title={`Merge ${option.label} into another option`} dirty={false} onSubmit={() => into && onMerge(into)} footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Merge</Button></>}>
-      <PickOneField label="Merge into" required missing="Choose an option." help="The options are merged when you save the attribute." source={{ word: ["option", "options"], placeholder: "Search options", items: others, whenEmpty: "Save another option first." }} value={into} onChange={setInto} />
+      <PickOneField label="Merge into" required missing="Choose an option." help="The options are merged when you save." source={{ word: ["option", "options"], placeholder: "Search options", items: others, whenEmpty: "Save another option first." }} value={into} onChange={setInto} />
     </Sheet>
   );
 }

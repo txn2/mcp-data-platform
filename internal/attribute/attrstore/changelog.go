@@ -45,11 +45,14 @@ type groupChange struct {
 	fields              []string
 }
 
-// changed records a change of a group.
+// changed records a change of a group, once however many statements of one
+// transaction make the same one: changed_at is when that began.
 func changed(ctx context.Context, tx *sql.Tx, c groupChange) error {
 	return exec(ctx, tx, "record the change", `
 		INSERT INTO config_changelog (kind, key, action, fields, changed_by)
-		SELECT 'setting', '`+groupKey+`' || key, $2, $3, $4 FROM attribute_groups WHERE id = $1`,
+		SELECT 'setting', '`+groupKey+`' || key, $2, $3, $4 FROM attribute_groups g WHERE id = $1
+		   AND NOT EXISTS (SELECT 1 FROM config_changelog l WHERE l.kind = 'setting' AND l.key = '`+groupKey+`' || g.key
+		                      AND l.action = $2 AND l.fields = $3 AND l.changed_at = NOW())`,
 		c.groupID, c.action, pq.Array(append([]string{}, c.fields...)), c.by)
 }
 

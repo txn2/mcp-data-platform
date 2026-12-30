@@ -78,7 +78,7 @@ func TestEverySettingsSection_RealDB(t *testing.T) {
 	code, list := ask("admin-key", http.MethodGet, "settings/sections", "", "")
 	require.Equal(t, http.StatusOK, code, "%v", list)
 	sections := list["sections"].([]any)
-	assert.Len(t, sections, 25)
+	assert.Len(t, sections, 26)
 	for _, s := range sections {
 		id := s.(map[string]any)["id"].(string)
 		code, view := ask("admin-key", http.MethodGet, "settings/sections/"+id, "", "")

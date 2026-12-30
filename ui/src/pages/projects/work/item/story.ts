@@ -1,3 +1,4 @@
+import { readEntryHistory, type SaidValue } from "@/api/portal/hooks/logs";
 import { readWorkVersion, type Epic, type WorkChange, type WorkState } from "@/api/portal/hooks/work";
 import { did, type Actor, type HistoryEntry, type SentencePart } from "@/lib/discussion";
 import { sayDay, short, stateOf } from "../workWords";
@@ -33,6 +34,18 @@ function personSaid({ from, to }: WorkChange, { epic, whoIs }: Told): Said {
   return { kind: "field", did: words(), what: "person", before: name(from), after: name(to) };
 }
 
+const sayAll = (values: SaidValue[]) => values.map((v) => `${v.label}: ${v.text}`).join(", ");
+
+/** The values of an entry before and after a change (#3712): the change of it that is nearest in time. */
+async function entryChange(entry: string, at: string): Promise<{ before: string; after: string }> {
+  const { changes } = await readEntryHistory(entry);
+  const far = (c: { at: string }) => Math.abs(Date.parse(c.at) - Date.parse(at));
+  const [first, ...rest] = changes;
+  if (!first) return { before: "", after: "" };
+  const { was, now } = rest.reduce((best, c) => (far(c) < far(best) ? c : best), first);
+  return { before: sayAll(was), after: sayAll(now) };
+}
+
 /** What each change says. Anything the server adds later is said plainly. */
 const SAY: Record<string, (c: WorkChange, told: Told) => Said> = {
   work_created: () => ({ kind: "state", did: did`created this work item` }),
@@ -52,8 +65,11 @@ const SAY: Record<string, (c: WorkChange, told: Told) => Said> = {
   epic_renamed: (c, told) => textSaid(c, told, "title"),
   work_described: (c, told) => textSaid(c, told, "description"),
   epic_described: (c, told) => textSaid(c, told, "description"),
-  // Its value is not in the history.
-  attribute_changed: ({ to }) => ({ kind: "field", did: did`changed ${to}` }),
+  // The values are only in the history of one that a log is compared with (#3713).
+  attribute_changed: ({ to, before, after }) => ({ kind: "field", did: did`changed ${to}`, ...((before !== undefined || after !== undefined) && { before, after }) }),
+  log_entry_added: ({ to }) => ({ kind: "field", did: did`recorded an entry in ${to}` }),
+  log_entry_changed: (c) => ({ kind: "field", did: did`changed an entry in ${c.to}`, ...(c.entry && { read: () => entryChange(c.entry!, c.at) }) }),
+  log_entry_removed: ({ to }) => ({ kind: "field", did: did`deleted an entry in ${to}` }),
 };
 SAY.epic_due = SAY.work_due!;
 

@@ -148,8 +148,8 @@ func TestFind(t *testing.T) {
 	require.ErrorIs(t, err, m.Err)
 }
 
-// A change to an item's attributes alone names each in the history, never its
-// value, and raises the item's version.
+// A change to an item's attributes alone names each in the history, with its
+// value for one a log is compared with, and raises the item's version.
 func TestHistory(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
@@ -158,13 +158,13 @@ func TestHistory(t *testing.T) {
 	write := func() error {
 		tx, err := db.BeginTx(ctx, nil)
 		require.NoError(t, err)
-		return History(attribute.Who(member), attribute.Changed{Kind: item, ItemID: "kp_a", Attributes: []attribute.Named{{ID: "a1"}, {ID: "a2", ManagersOnly: true}}})(ctx, tx)
+		return History(attribute.Who(member), attribute.Changed{Kind: item, ItemID: "kp_a", Attributes: []attribute.Named{{ID: "a1", Before: "8h", After: "12h"}, {ID: "a2", ManagersOnly: true}}})(ctx, tx)
 	}
 	mock.ExpectBegin()
 	mock.ExpectQuery(`SELECT project_id FROM project_work`).WithArgs("kp_a").WillReturnRows(sqlmock.NewRows([]string{"project_id"}).AddRow("prj_1"))
 	mock.ExpectQuery(`UPDATE project_work`).WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(3))
 	mock.ExpectExec("INSERT INTO project_events").
-		WithArgs(`{"prj_1","prj_1"}`, `{"attribute_changed","attribute_changed"}`, some, false, `{"attribute","attribute"}`, `{"a1","a2"}`, `{"kp_a","kp_a"}`, `{"",""}`, "{f,t}").
+		WithArgs(`{"prj_1","prj_1"}`, `{"attribute_changed","attribute_changed"}`, some, false, `{"attribute","attribute"}`, `{"a1","a2"}`, `{"kp_a","kp_a"}`, `{"",""}`, "{f,t}", `{"8h",""}`, `{"12h",""}`).
 		WillReturnResult(sqlmock.NewResult(0, 2))
 	require.NoError(t, write())
 	mock.ExpectBegin()

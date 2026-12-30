@@ -98,7 +98,8 @@ func historyOf(who attribute.Who, c attribute.Changed) func(ctx context.Context,
 
 // projectHistory is the entries a change to a project's attributes writes in
 // its timeline, in the change's own transaction (#3159): one for each group and
-// each attribute, by id and never with a value. An attribute only the managers
+// each attribute, by id; projectevent keeps a value only where a log is compared
+// with it. An attribute only the managers
 // read marks its entry as theirs. A group turned on or off for the project's
 // epics or work items names their kind.
 func projectHistory(who attribute.Who, c attribute.Changed) func(ctx context.Context, tx *sql.Tx) error {
@@ -107,6 +108,7 @@ func projectHistory(who attribute.Who, c attribute.Changed) func(ctx context.Con
 		if n != nil {
 			events = append(events, projectevent.Event{
 				Project: c.ItemID, Action: action, Actor: who.Email, SubjectKind: subject, SubjectID: n.ID, To: c.For, ManagersOnly: n.ManagersOnly,
+				Before: n.Before, After: n.After,
 			})
 		}
 	}

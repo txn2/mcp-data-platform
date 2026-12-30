@@ -4,6 +4,7 @@
 package projecttool
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logtool"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -55,6 +57,7 @@ var Commands = []string{
 	CmdTimeline,
 	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkCounts, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdArchive, CmdRestore,
 	CmdStanding, CmdMyWork, CmdSetKey,
+	logtool.CmdLogs, logtool.CmdAdd, logtool.CmdUpdate, logtool.CmdRemove, logtool.CmdList, logtool.CmdReport,
 }
 
 // Input is the tool's arguments.
@@ -94,6 +97,7 @@ type Input struct {
 	ScopeID string      `json:"scope_id,omitempty"`
 	History
 	WorkArgs
+	logtool.Args
 }
 
 // ItemInput is one item of a bulk link or unlink.
@@ -128,6 +132,15 @@ type Tool struct {
 	// Work is a project's epics and work items (#3259); nil leaves the work
 	// commands out.
 	Work *workitem.Service
+	// Archive takes work items off the board and puts them back (#3575); nil
+	// leaves those two commands out.
+	Archive interface {
+		Archive(ctx context.Context, actor project.Actor, refs []string, in string) ([]workitem.Changed, error)
+		Restore(ctx context.Context, actor project.Actor, refs []string, in string) ([]workitem.Changed, error)
+	}
+	// Logs is what is recorded on projects and their work (#3712); nil leaves
+	// the log commands out.
+	Logs *logtool.Tool
 }
 
 // Register adds manage_project to the server.
@@ -167,7 +180,7 @@ const description = "Projects: a team's place for a piece of work and everything
 	"timeline is what happened and when, newest first: the project's own changes and the releases, versions and runs of the " +
 	"linked work you may open, with next_cursor for the page after. " +
 	"Answers carry portal_url, the address a person opens the project or page at. " +
-	workDescription +
+	workDescription + logtool.Description +
 	"Start with list, then get for brief, the page about the project, and the linked work by kind. " +
 	"The knowledge page mcp:knowledge_page:platform-projects-and-attributes shows how to write and find values."
 
@@ -207,6 +220,7 @@ func schema() map[string]any {
 	maps.Copy(props, properties(str))
 	maps.Copy(props, timelineProperties(str))
 	maps.Copy(props, workProperties(str))
+	maps.Copy(props, logtool.Properties())
 	return map[string]any{kType: tObject, "required": []string{"command"}, kProperties: props}
 }
 
@@ -214,7 +228,7 @@ func schema() map[string]any {
 func properties(str func(string) map[string]any) map[string]any {
 	return map[string]any{
 		"command":    map[string]any{kType: tString, kEnum: Commands, kDescription: "The operation."},
-		"project":    str("The project's id (every command but list, create, attributes and projects_of; work_list and work_counts read every project you are on without it; for work_get, work_update, epic_update and standing with ref, only to choose between two projects that share a key; my_work takes none)."),
+		"project":    str("The project's id (every command but list, create, attributes and projects_of; work_list and work_counts read every project you are on without it; for work_get, work_update, epic_update, standing and the log commands with ref, only to choose between two projects that share a key; my_work takes none. log_add, logs, log_list and report: the project itself, with everything in it and below it where they add up)."),
 		"name":       str("create, update: the project's name."),
 		kDescription: str("create, update: what the project is for."),
 		"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived, project.StatusAny}, kDescription: "update: archive or reopen (active or archived). list: the status listed (active when omitted, \"any\" for both)."},
@@ -250,7 +264,7 @@ func properties(str func(string) map[string]any) map[string]any {
 		textpatch.FieldEdits: editsSchema(),
 		"base_version": map[string]any{
 			kType: tInteger, kMinimum: 1,
-			kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written. epic_update, work_update: the version work_get answered; a change made since is refused, naming who made it and what.",
+			kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written. epic_update, work_update: the version work_get answered; a change made since is refused, naming who made it and what. log_update: the version log_list answered.",
 		},
 		"include_sub_projects": map[string]any{
 			kType: tBoolean, kDescription: "items, timeline, work_list, work_counts: also those of every sub-project below, each labeled with its project.",
@@ -363,7 +377,22 @@ func (t *Tool) handlers() map[string]handler {
 	if t.Work != nil {
 		maps.Copy(out, t.workHandlers())
 	}
+	if t.Archive != nil {
+		out[CmdArchive], out[CmdRestore] = t.workMove(t.Archive.Archive), t.workMove(t.Archive.Restore)
+	}
+	if t.Logs != nil {
+		for _, command := range logtool.Commands {
+			out[command] = t.logCommand
+		}
+	}
 	return out
+}
+
+// logCommand runs a command of the logs with the arguments it shares.
+func (t *Tool) logCommand(ctx context.Context, a project.Actor, in Input) (any, error) {
+	return t.Logs.Run(ctx, a, in.Command, in.Args, logtool.Shared{
+		Project: in.Project, Ref: in.Ref, Key: in.Key, From: in.From, To: in.To, Limit: in.Limit, Offset: in.Offset, BaseVersion: in.BaseVersion,
+	})
 }
 
 // projectView is get's answer: the project and the secrets that relate to it.
@@ -417,7 +446,7 @@ func (t *Tool) external(ctx context.Context) func(string) bool {
 func Message(err error, id string) string {
 	var r *project.RefusedError
 	var of *attribute.RefusedError
-	if msg := workMessage(err); msg != "" {
+	if msg := cmp.Or(logtool.Message(err), workMessage(err)); msg != "" {
 		return msg
 	}
 	switch {

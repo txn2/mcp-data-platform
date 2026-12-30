@@ -105,6 +105,8 @@ type Repo interface {
 type Service struct {
 	Repo   Repo
 	Access Access
+	// Logs is a service whose groups are logs, over the store of them.
+	Logs bool
 	// Secrets refuses a value holding a credential.
 	Secrets secretscan.Detector
 	// Person reports whether an address is someone in the people directory;

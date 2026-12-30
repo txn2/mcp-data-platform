@@ -142,7 +142,7 @@ func TestCreateItem(t *testing.T) {
 	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), arr("kp_new", "kp_new", "kp_new"), arr(worksql.State, worksql.Assignee, worksql.Due),
 		arr("ato_work_todo", "sam@example.com", "2026-12-30"), arr("ato_work_todo", "sam@example.com", "2026-12-30"), "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1", "prj_1"), arr("work_created", "work_assigned", "work_due"), sqlmock.AnyArg(), false,
-		arr("work_item", "work_item", "work_item"), arr("kp_new", "kp_new", "kp_new"), arr("", "", ""), arr("todo", "sam@example.com", "2026-12-30"), "{f,f,f}").WillReturnResult(ok())
+		arr("work_item", "work_item", "work_item"), arr("kp_new", "kp_new", "kp_new"), arr("", "", ""), arr("todo", "sam@example.com", "2026-12-30"), "{f,f,f}", sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnResult(ok())
 	mock.ExpectCommit()
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_new", project: "prj_1", title: "Send the survey", state: StateTodo, assignee: "sam@example.com", number: 7}))
 	it, err := s.CreateItem(ctx, dana, ItemInput{Project: "prj_1", Title: " Send the survey ", State: "todo", Assignee: "Sam@Example.com", Due: "2026-12-30"})
@@ -214,7 +214,7 @@ func TestUpdateItem(t *testing.T) {
 	mock.ExpectExec("UPDATE project_work SET epic_id").WillReturnResult(ok())
 	mock.ExpectExec("UPDATE project_work SET rank").WithArgs("kp_a", 9.0).WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1", "prj_1"), arr("work_state", "work_moved", "work_renamed"), sqlmock.AnyArg(), false, arr("work_item", "work_item", "work_item"),
-		arr("kp_a", "kp_a", "kp_a"), arr("todo", "kp_epic", "2"), arr("closed", "kp_e2", "3"), "{f,f,f}").WillReturnResult(ok())
+		arr("kp_a", "kp_a", "kp_a"), arr("todo", "kp_epic", "2"), arr("closed", "kp_e2", "3"), "{f,f,f}", sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnResult(ok())
 	mock.ExpectCommit()
 	closedRow := cur
 	closedRow.state, closedRow.outcome = StateClosed, OutcomeDone
@@ -378,7 +378,7 @@ func TestSetKey(t *testing.T) {
 	mock.ExpectQuery(qKey).WillReturnRows(sqlmock.NewRows([]string{"k"}).AddRow("AW"))
 	mock.ExpectBegin()
 	mock.ExpectExec("UPDATE projects SET work_key").WithArgs("prj_1", "WEB").WillReturnResult(ok())
-	mock.ExpectExec(qEvent).WithArgs(arr("prj_1"), arr("key_changed"), arr("dana@example.com"), false, arr("project"), arr("prj_1"), arr("AW"), arr("WEB"), "{f}").WillReturnResult(ok())
+	mock.ExpectExec(qEvent).WithArgs(arr("prj_1"), arr("key_changed"), arr("dana@example.com"), false, arr("project"), arr("prj_1"), arr("AW"), arr("WEB"), "{f}", sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnResult(ok())
 	mock.ExpectCommit()
 	k, err := s.SetKey(ctx, dana, "prj_1", " web ")
 	require.NoError(t, err)

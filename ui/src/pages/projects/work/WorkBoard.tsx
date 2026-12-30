@@ -1,9 +1,11 @@
 import { useCallback, useMemo } from "react";
-import { Archive, ArrowRight, Check, CircleAlert, Layers, ListChecks, UserX, X } from "lucide-react";
+import { Archive, ArrowRight, Check, CircleAlert, ClipboardList, Layers, ListChecks, UserX, X } from "lucide-react";
 
 import { useAttributeGroups } from "@/api/portal/hooks/attributes";
 import type { Board as BoardData, WorkItem, WorkState } from "@/api/portal/hooks/work";
 import { columnsInUse, sayShown } from "@/components/attributes/workAttributes";
+import { BudgetBar } from "@/components/logs/Figures";
+import { budgetIn, sayLogged } from "@/components/logs/logWords";
 import { Person } from "@/components/patterns/Person";
 import { Board, type BoardCard, type BoardColumn } from "@/components/ui/board";
 import { Button } from "@/components/ui/button";
@@ -18,6 +20,12 @@ import { capital, outcomeWord, sayDue, STATES } from "./workWords";
 
 const waitsFor = (x: WorkItem) => (x.blocked_by ? `Blocked by ${x.blocked_by.reference}, ${x.blocked_by.title}` : capital(x.blocked_reason ?? "") || "The blocking item was deleted");
 
+/** What is logged on it. Beside a budget it is drawn at the foot of the card. */
+function loggedLine({ logged }: WorkItem): NonNullable<BoardCard["lines"]> {
+  const said = budgetIn(logged) ? "" : sayLogged(logged);
+  return said ? [{ icon: ClipboardList, text: `Logged: ${said}` }] : [];
+}
+
 function linesOf(x: WorkItem, news: ReadonlySet<string>, holds: string): BoardCard["lines"] {
   return [
     ...(news.has(x.id) ? [{ icon: ArrowRight, text: "Just moved here by someone else" }] : []),
@@ -25,12 +33,15 @@ function linesOf(x: WorkItem, news: ReadonlySet<string>, holds: string): BoardCa
     ...(x.state === "closed" ? [{ icon: x.outcome === "dropped" ? X : Check, text: outcomeWord(x.outcome) }] : []),
     ...(x.assignee_off_team ? [{ icon: UserX, text: "Not on the team", warn: true }] : []),
     ...(holds ? [{ icon: ListChecks, text: holds }] : []),
+    ...loggedLine(x),
   ];
 }
 
 function Foot({ item: x }: { item: WorkItem }) {
+  const budget = budgetIn(x.logged);
   return (
     <>
+      {budget && <BudgetBar budget={budget} className="basis-full" />}
       {x.assignee ? <Person email={x.assignee} className="items-center max-w-3/5 [&_span]:truncate" /> : <span>Unassigned</span>}
       <span className="ml-auto" />
       {x.due && x.state !== "closed" && <span className={cn(x.late && "font-medium text-destructive")}>{capital(sayDue(x))}</span>}

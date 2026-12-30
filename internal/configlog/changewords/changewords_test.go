@@ -25,6 +25,7 @@ func TestFieldsNameNothingSomebodyTyped(t *testing.T) {
 	assert.Equal(t, []string{OtherFields}, Fields(Connection, "api/crm", []string{"hunter2", "sk-live-9", configlog.OtherFields}))
 	assert.Equal(t, []string{OtherFields}, Fields(Setting, "smtp", []string{"Bearer abc.def"}))
 	assert.Equal(t, []string{"Max API calls"}, Fields(Setting, "not_known_here", []string{"max_api_calls"}))
+	assert.Equal(t, []string{"Compared with", "Fields", "Recorded on"}, Fields(Setting, "attribute_group/log/time", []string{"attributes", "budget", "on"}))
 	assert.Equal(t, []string{"Order of the groups"}, Fields(Setting, "attribute_group/*", []string{"position"}))
 	assert.Equal(t, []string{}, Fields(Persona, "analyst", nil))
 }
@@ -35,6 +36,7 @@ func TestNamesAndPages(t *testing.T) {
 		{Setting, "integration/github", "Integration Github", "/admin/settings/integrations"},
 		{Setting, "attribute_group/customer", "Attribute group customer", "/admin/settings/attributes"},
 		{Setting, "attribute_group/*", "Attribute groups", "/admin/settings/attributes"},
+		{Setting, "attribute_group/log/time", "Log time", "/admin/settings/logs"},
 		{Setting, "unknown_part", "Unknown part", ""},
 		{Connection, "trino/warehouse a", "warehouse a", "/admin/connections?kind=trino&name=warehouse+a"},
 		{Persona, "analyst", "analyst", "/admin/personas?persona=analyst"},

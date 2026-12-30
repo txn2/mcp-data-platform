@@ -231,8 +231,8 @@ print("root", len(m.affected(["pkg/platform/platform.go"])))
 	}
 }
 
-// A widely called tool reaches more tickets than one job's time limit runs, so
-// they are dealt across jobs: each ticket once, none over the group size until
+// A pull request can change the criteria of more tickets than one job's time
+// limit runs, so they are dealt across jobs: each ticket once, none over the group size until
 // the job cap is reached.
 func TestAffectedTicketsAreDealtAcrossJobs(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "python3", "-c", `

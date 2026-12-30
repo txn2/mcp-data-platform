@@ -6,14 +6,17 @@ import { STATES } from "../projects/work/workWords";
 // What the Work page shows, as its address holds it (#3709): the part in the
 // hash, and what it is narrowed to, grouped by and ordered by in the query.
 
-export type WorkPart = "my-work" | "summary" | "all-work";
+export type WorkPart = "my-work" | "summary" | "all-work" | "my-entries" | "reports";
 
 /** The parts of the page, as its tabs name them. */
-export const WORK_PARTS: { id: WorkPart; label: string }[] = [
+export const WORK_PARTS: { id: WorkPart; label: string; /** Only where something can be logged (#3712). What it shows is its own in the address. */ logs?: boolean }[] = [
   { id: "my-work", label: "My work" },
   { id: "summary", label: "Summary" },
   { id: "all-work", label: "All work" },
+  { id: "my-entries", label: "My entries", logs: true },
+  { id: "reports", label: "Reports", logs: true },
 ];
+export const isOfLogs = (part: WorkPart) => WORK_PARTS.some((p) => p.id === part && p.logs);
 
 export type Grouping = "due" | "person" | "project" | "state" | "none";
 
@@ -25,7 +28,7 @@ export const GROUPINGS: { value: Grouping; label: string; parts?: WorkPart[] }[]
   { value: "state", label: "Group by status" },
   { value: "none", label: "No grouping" },
 ];
-const GROUPED_AT_FIRST: Record<WorkPart, Grouping> = { "my-work": "due", summary: "none", "all-work": "person" };
+const GROUPED_AT_FIRST: Record<WorkPart, Grouping> = { "my-work": "due", summary: "none", "all-work": "person", "my-entries": "none", reports: "none" };
 
 /** The due dates a list can be narrowed to, each with the values of the filter it stands for. */
 export const DUES: { value: string; label: string; is: string[] }[] = [
@@ -80,6 +83,7 @@ export function readLook(path: string): WorkLook {
 
 /** The address of a look. What it is without being said is left out. */
 export function toLook({ part, list, group, days, by }: WorkLook): string {
+  if (isOfLogs(part)) return `/work#${part}`;
   const own = new URLSearchParams();
   if (part !== "summary" && group !== GROUPED_AT_FIRST[part]) own.set("group", group);
   if (days !== PERIOD) own.set("days", String(days));

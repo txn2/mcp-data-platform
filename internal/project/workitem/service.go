@@ -253,7 +253,7 @@ func (s *Service) history(ctx context.Context, r *reader, f *found) ([]Change, e
 	out := []Change{}
 	for rows.Next() {
 		var c Change
-		if err := rows.Scan(&c.Action, &c.Actor, &c.Agent, &c.From, &c.To, &c.At); err != nil {
+		if err := rows.Scan(&c.Action, &c.Actor, &c.Agent, &c.From, &c.To, &c.At, &c.Entry, &c.Before, &c.After); err != nil {
 			return nil, fmt.Errorf("read work history: %w", err)
 		}
 		out = append(out, c)
@@ -299,8 +299,25 @@ func (s *Service) held(ctx context.Context, r *reader, items []Item) error {
 // shown fills in what a list of the portal has a column for.
 func (s *Service) shown(ctx context.Context, r *reader, items []Item) error {
 	of, err := s.Attributes.Shown(ctx, r.actor, KindItem, idsOf(items))
+	if err != nil {
+		return err
+	}
+	logged, err := s.Attributes.Recorded(ctx, r.actor, KindItem, idsOf(items))
 	for i := range items {
-		items[i].Shown = of[items[i].ID]
+		items[i].Shown, items[i].Logged = of[items[i].ID], logged[items[i].ID]
+	}
+	return err
+}
+
+// recorded fills in what is recorded on epics and beneath them.
+func (s *Service) recorded(ctx context.Context, r *reader, epics []Epic) error {
+	ids := make([]string, 0, len(epics))
+	for _, e := range epics {
+		ids = append(ids, e.ID)
+	}
+	logged, err := s.Attributes.Recorded(ctx, r.actor, KindEpic, ids)
+	for i := range epics {
+		epics[i].Logged = logged[epics[i].ID]
 	}
 	return err
 }
@@ -444,6 +461,9 @@ func (s *Service) BoardOf(ctx context.Context, actor project.Actor, projectID st
 	if b.Epics, err = s.epicList(ctx, r, EpicFilter{Projects: []string{projectID}}); err != nil {
 		return nil, err
 	}
+	if err := s.recorded(ctx, r, b.Epics); err != nil {
+		return nil, err
+	}
 	if b.Key, err = s.key(ctx, projectID); err != nil {
 		return nil, err
 	}
@@ -523,10 +543,13 @@ func (s *Service) EpicsOf(ctx context.Context, actor project.Actor, l EpicList) 
 		ids = append(ids, e.ID)
 	}
 	of, err := s.Attributes.Of(ctx, actor, KindEpic, ids)
+	if err != nil {
+		return nil, err
+	}
 	for i := range list {
 		list[i].Groups = attribute.Held(of[list[i].ID])
 	}
-	return list, err
+	return list, s.recorded(ctx, r, list)
 }
 
 // key is a project's work key.

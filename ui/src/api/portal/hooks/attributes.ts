@@ -253,6 +253,8 @@ export function useChangeAttributes(kind: AttributeKind, id: string) {
     onSuccess: (card) => {
       qc.setQueryData(key, card);
       void qc.invalidateQueries({ queryKey: attributesKey });
+      // One of them can be a budget.
+      void qc.invalidateQueries({ queryKey: ["logs"] });
       if (kind === "project") void qc.invalidateQueries({ queryKey: ["projects"] });
       // Its version and its history are the item's own.
       if (kind === "epic" || kind === "work_item") void qc.invalidateQueries({ queryKey: ["work"] });
@@ -288,8 +290,7 @@ export function useTurnAttributes(project: string) {
       apiFetch<{ groups: AttributeSwitch[] }>(`${switchesPath(project)}/${encodeURIComponent(group)}`, { method: "PUT", body: JSON.stringify({ kind, on }) }),
     onSuccess: ({ groups }) => {
       qc.setQueryData(switchesKey(project), groups);
-      void qc.invalidateQueries({ queryKey: attributesKey });
-      void qc.invalidateQueries({ queryKey: ["work"] });
+      for (const key of [attributesKey, ["work"], ["logs"]]) void qc.invalidateQueries({ queryKey: key });
     },
   });
 }

@@ -23,7 +23,7 @@ const ADMIN_PREFIX = "/admin";
 export const SITE_TABS = ["environments", "files", "media", "releases", "branches", "release", "traffic", "access", "domains", "history"] as const;
 
 /** PROJECT_TABS are a project's tabs past Overview, each its own address under the project (#3558). */
-export const PROJECT_TABS = ["work", "timeline", "knowledge", "resources", "team", "details"] as const;
+export const PROJECT_TABS = ["work", "timeline", "reports", "knowledge", "resources", "team", "details"] as const;
 
 /**
  * PROJECT_PAGES are the addresses under a tab that name something in it: one

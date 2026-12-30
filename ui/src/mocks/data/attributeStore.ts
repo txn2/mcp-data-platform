@@ -333,6 +333,9 @@ function setValue(item: Held, ref: string, sent: unknown): string | undefined {
   return undefined;
 }
 
+/** The attributes that a log is compared with, as "group.attribute". */
+export const budgets = new Set<string>();
+
 /** changeItem applies one change, answering what refused it. Nothing is kept of a refused one. */
 export function changeItem(kind: string, id: string, change: ItemAttributeChange & { /** It is part of another change of the item. */ quiet?: boolean }): string | undefined {
   const now = itemOf(kind, id);
@@ -358,8 +361,11 @@ export function changeItem(kind: string, id: string, change: ItemAttributeChange
   const x = isWork(kind) ? workOf(kind, id) : undefined;
   if (x && !change.quiet) {
     x.version += 1;
-    const set = Object.entries(change.attributes ?? {}).flatMap(([g, values]) => Object.keys(values).map((a) => definition(refOf(g, a))?.attribute.label ?? a));
-    x.history = [...x.history, ...set.map((to) => ({ action: "attribute_changed", actor: ME, agent: false, from: "", to, at: ago(0) }))];
+    const set = Object.entries(change.attributes ?? {}).flatMap(([g, values]) => Object.keys(values).map((a) => refOf(g, a)));
+    const saidIn = (of: Held, ref: string) => (of.values[ref] ?? []).map((v) => v.text ?? "").join(", ");
+    // Of a budget the history keeps the value before and after (#3713).
+    const both = (ref: string) => budgets.has(ref) && { before: saidIn(now, ref), after: saidIn(next, ref) };
+    x.history = [...x.history, ...set.map((ref) => ({ action: "attribute_changed", actor: ME, agent: false, from: "", to: definition(ref)?.attribute.label ?? ref, at: ago(0), ...both(ref) }))];
   }
   versions.set(keyOf(kind, id), Number(versionOf(kind, id)) + 1);
   return undefined;

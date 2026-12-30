@@ -137,7 +137,7 @@ const minSpoken = 3
 // case, $2 the choices it names, $3 the phone number it is, $4 how many and $5
 // the shortest value looked for inside a sentence.
 var foundQuery = `
-	WHERE ((v.search_text <> '' AND (v.search_tsv @@ ` + ftsquery.AllWordsAsWritten("$1") + `
+	WHERE v.item_kind <> 'log_entry' AND ((v.search_text <> '' AND (v.search_tsv @@ ` + ftsquery.AllWordsAsWritten("$1") + `
 	        OR CASE WHEN length(v.match_text) >= $5 AND strpos($1, v.match_text) > 0
 	                THEN $1 ~ ('(^|[^[:alnum:]])' ||
 	                     regexp_replace(v.match_text, '([^[:alnum:]])', '\\\1', 'g') || '($|[^[:alnum:]])')

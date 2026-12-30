@@ -27,6 +27,8 @@ const COUNTED = 200;
 
 export interface PartProps {
   look: WorkLook;
+  /** The address, for a part that reads its own choices from it. */
+  location: string;
   onLook: (next: Partial<WorkLook>) => void;
   onNavigate: Navigate;
 }
@@ -93,7 +95,7 @@ function NotYet({ load, onAgain, onClear }: { load: "loading" | "failed" | "refu
 
 const countIn = (facets: Facets | undefined, filter: string, value: string) => facets?.[filter]?.find((f) => f.value === value)?.count ?? 0;
 
-interface GroupsProps extends PartProps {
+interface GroupsProps extends Omit<PartProps, "location"> {
   read: ReturnType<typeof useAllWork>;
   phone: boolean;
   desk: ReturnType<typeof useDesk>;
@@ -106,7 +108,7 @@ interface GroupsProps extends PartProps {
 
 function Groups({ look, read, phone, desk, mayWrite, isShelved, free, chosen, onLook, onNavigate }: GroupsProps) {
   const me = useMe();
-  const columns = columnsOf(look.part);
+  const columns = columnsOf(look.part, read.rows);
   const { page = 1, groups = [], per_page: size = PAGE } = read.query.data ?? {};
   const above = useAbove(read);
   const shown = groupItems(read.rows, groups, (page - 1) * size, (g) => titleOf(g, me, above));
@@ -157,7 +159,7 @@ function Line({ look, total, facets, onLook }: Pick<PartProps, "look" | "onLook"
   );
 }
 
-function Empty({ look, done, tools, line, onLook, onNavigate }: PartProps & { /** There is closed work, and nothing else. */ done: boolean; tools: React.ReactNode; line: React.ReactNode }) {
+function Empty({ look, done, tools, line, onLook, onNavigate }: Omit<PartProps, "location"> & { /** There is closed work, and nothing else. */ done: boolean; tools: React.ReactNode; line: React.ReactNode }) {
   const part = look.part === "my-work" ? "my-work" : "all-work";
   const [title, text] = NOTHING[part];
   if (isChosen(look)) {

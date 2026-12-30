@@ -16,7 +16,14 @@ import (
 )
 
 // Store is the PostgreSQL store.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	// tx is the transaction everything is read and written in, nil for one of
+	// each write's own.
+	tx *sql.Tx
+	// logs makes the groups the logs (#3712), which no other store reads.
+	logs bool
+}
 
 // New is the store over db.
 func New(db *sql.DB) *Store { return &Store{db: db} }
@@ -26,7 +33,11 @@ type scanner func(dest ...any) error
 
 // each runs read on every row of a query.
 func (s *Store) each(ctx context.Context, what, q string, read func(scanner) error, args ...any) error {
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	query := s.db.QueryContext
+	if s.tx != nil {
+		query = s.tx.QueryContext
+	}
+	rows, err := query(ctx, q, args...)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", what, err)
 	}
@@ -48,6 +59,9 @@ func everyRow(rows *sql.Rows, what string, read func(scanner) error) error {
 
 // within runs fn in one transaction.
 func (s *Store) within(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	if s.tx != nil {
+		return fn(s.tx)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
@@ -105,7 +119,8 @@ func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
 	}
 	out := []attribute.Group{}
 	err := s.each(ctx, "attribute groups", `
-		SELECT id, key, label, description, visibility, kinds, every_project, every_epic, every_work_item, position, updated_at, builtin FROM attribute_groups ORDER BY position, key`,
+		SELECT id, key, label, description, visibility, kinds, every_project, every_epic, every_work_item, position, updated_at, builtin
+		  FROM attribute_groups WHERE is_log = $1 ORDER BY position, key`,
 		func(scan scanner) error {
 			g := attribute.Group{Attributes: []attribute.Attribute{}}
 			if err := scan(&g.ID, &g.Key, &g.Label, &g.Description, &g.Visibility, pq.Array(&g.Kinds), &g.EveryProject,
@@ -115,9 +130,12 @@ func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
 			if a := attributes[g.ID]; a != nil {
 				g.Attributes = a
 			}
+			if s.logs {
+				asLog(&g)
+			}
 			out = append(out, g)
 			return nil
-		})
+		}, s.logs)
 	return out, err
 }
 
@@ -125,10 +143,10 @@ func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
 func (s *Store) InsertGroup(ctx context.Context, g *attribute.Group, by string) error {
 	return s.within(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO attribute_groups (id, key, label, description, visibility, kinds, every_project, position, created_by, every_epic, every_work_item)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING updated_at`,
-			g.ID, g.Key, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, g.Position, by,
-			g.EveryEpic, g.EveryWorkItem).Scan(&g.UpdatedAt); err != nil {
+			INSERT INTO attribute_groups (id, key, label, description, visibility, kinds, every_project, position, created_by, every_epic, every_work_item, is_log, builtin)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) RETURNING updated_at`,
+			g.ID, s.stored(g.Key), g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, g.Position, by,
+			g.EveryEpic, g.EveryWorkItem, s.logs).Scan(&g.UpdatedAt); err != nil {
 			return fmt.Errorf("record attribute group: %w", err)
 		}
 		return changed(ctx, tx, groupChange{action: "create", groupID: g.ID, by: by, fields: []string{"label", "description", "kinds"}})
@@ -153,11 +171,16 @@ func (s *Store) UpdateGroup(ctx context.Context, g *attribute.Group) error {
 // foreignKey is PostgreSQL's code for a row naming one that is not there.
 const foreignKey = "23503"
 
+// Gone reports whether a write failed for naming a row that is not there.
+func Gone(err error) bool {
+	pqErr, ok := errors.AsType[*pq.Error](err)
+	return ok && pqErr.Code == foreignKey
+}
+
 // changing is what failed about a definition, ErrNotFound when the group it is
 // of was deleted meanwhile.
 func changing(what string, err error) error {
-	var pqErr *pq.Error
-	if errors.Is(err, sql.ErrNoRows) || (errors.As(err, &pqErr) && pqErr.Code == foreignKey) {
+	if errors.Is(err, sql.ErrNoRows) || Gone(err) {
 		return attribute.ErrNotFound
 	}
 	return fmt.Errorf("failed to %s: %w", what, err)
@@ -196,7 +219,7 @@ func usageSQL() string {
 		UNION ALL
 		SELECT FALSE, v.item_kind, COUNT(DISTINCT v.item_id)
 		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id
-		 WHERE a.group_id = $1 AND` + outOfTrash("v") + ` AND` + ofPages("v", "a.group_id") + `
+		 WHERE a.group_id = $1 AND` + outOfTrash(valueRow) + ` AND` + ofPages(valueRow, "a.group_id") + `
 		   AND NOT EXISTS (SELECT 1 FROM item_attribute_groups g WHERE g.group_id = $1 AND g.item_kind = v.item_kind AND g.item_id = v.item_id)
 		 GROUP BY v.item_kind`
 }
@@ -280,14 +303,15 @@ func saveOptions(ctx context.Context, tx *sql.Tx, a *attribute.Attribute) error 
 
 // searchText sets what a text search reads of a value: its text, and a phone
 // number as it was typed, for an attribute every reader sees; nothing for a
-// managers-only one, or for a type a search has no words of. It is the one
+// managers-only one, for a type a search has no words of, or in an entry of a
+// log. It is the one
 // place a value reaches a text index.
 const searchText = `
 	UPDATE item_attribute_values v
 	   SET search_text = CASE WHEN a.visibility = 'readers' AND a.type IN ('text', 'long_text', 'email', 'phone', 'link', 'person', 'connection')
 	                          THEN trim(v.text_value || ' ' || v.display) ELSE '' END
 	  FROM attributes a
-	 WHERE a.id = v.attribute_id`
+	 WHERE a.id = v.attribute_id AND v.item_kind <> 'log_entry'`
 
 // Merge moves every value of option from to into, and removes from.
 func (s *Store) Merge(ctx context.Context, attributeID, from string, into attribute.Option) error {
@@ -353,18 +377,22 @@ func (s *Store) OrderAttributes(ctx context.Context, groupID string, ids []strin
 }
 
 var (
-	groupCountsSQL = `
-		SELECT a.group_id, v.item_kind, COUNT(DISTINCT v.item_id)
-		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id
-		 WHERE` + outOfTrash("v") + ` AND` + ofPages("v", "a.group_id") + ` GROUP BY a.group_id, v.item_kind`
-	attributeCountsSQL = `
-		SELECT v.attribute_id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM item_attribute_values v
-		 WHERE` + outOfTrash("v") + ` AND` + ofPages("v", groupOfValue) + ` GROUP BY v.attribute_id`
-	optionCountsSQL = `
-		SELECT o.id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM attribute_options o
-		  JOIN item_attribute_values v ON v.attribute_id = o.attribute_id AND v.text_value = o.id
-		 WHERE` + outOfTrash("v") + ` AND` + ofPages("v", groupOfValue) + ` GROUP BY o.id`
+	groupCountsSQL = countsSQL(`a.group_id, v.item_kind, COUNT(DISTINCT v.item_id)`,
+		`JOIN attributes a ON a.id = v.attribute_id`, "a.group_id", `a.group_id, v.item_kind`)
+	attributeCountsSQL = countsSQL(`v.attribute_id, COUNT(DISTINCT (v.item_kind, v.item_id))`, "", groupOfValue, `v.attribute_id`)
+	optionCountsSQL    = countsSQL(`o.id, COUNT(DISTINCT (v.item_kind, v.item_id))`,
+		`JOIN attribute_options o ON o.attribute_id = v.attribute_id AND o.id = v.text_value`, groupOfValue, `o.id`)
 )
+
+// valueRow is what the statements here call item_attribute_values.
+const valueRow = "v"
+
+// countsSQL counts the items that hold a value: the entries of logs, or
+// everything else.
+func countsSQL(columns, joined, group, by string) string {
+	return `SELECT ` + columns + ` FROM item_attribute_values v ` + joined +
+		` WHERE (v.item_kind = 'log_entry') = $1 AND` + outOfTrash(valueRow) + ` AND` + ofPages(valueRow, group) + ` GROUP BY ` + by
+}
 
 // Counts is how many items hold a value.
 func (s *Store) Counts(ctx context.Context) (attribute.Counts, error) {
@@ -379,15 +407,15 @@ func (s *Store) Counts(ctx context.Context) (attribute.Counts, error) {
 			}
 			out.Groups[id][kind] = n
 			return err
-		})
+		}, s.logs)
 	if err != nil {
 		return out, err
 	}
-	err = s.each(ctx, "attribute counts", attributeCountsSQL, counted(out.Attributes))
+	err = s.each(ctx, "attribute counts", attributeCountsSQL, counted(out.Attributes), s.logs)
 	if err != nil {
 		return out, err
 	}
-	return out, s.each(ctx, "attribute option counts", optionCountsSQL, counted(out.Options))
+	return out, s.each(ctx, "attribute option counts", optionCountsSQL, counted(out.Options), s.logs)
 }
 
 func counted(into map[string]int) func(scanner) error {

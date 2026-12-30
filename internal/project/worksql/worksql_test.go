@@ -1,6 +1,7 @@
 package worksql
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,4 +50,19 @@ func TestAStatementHoldsItsParts(t *testing.T) {
 	assert.Contains(t, BesideSQL("MAX", "<"), "w.rank < $4")
 	assert.Contains(t, EpicStatusSQL(), EpicStatus)
 	assert.Contains(t, EpicOpenSQL(), Closed)
+}
+
+// TestValuesAreReadOnce (#3709): each value has the alias a statement names it
+// by, from one read of what the item holds.
+func TestValuesAreReadOnce(t *testing.T) {
+	joined := Values("w.page_id", Held{Alias: "st", Attr: State}, Held{Alias: "due", Attr: Due})
+	assert.Equal(t, 1, strings.Count(joined, "FROM item_attribute_values"))
+	for _, want := range []string{
+		"max(v.text_value) FILTER (WHERE v.attribute_id = 'atr_work_state') AS st,",
+		"max(v.set_at) FILTER (WHERE v.attribute_id = 'atr_work_due') AS due_at",
+		"(SELECT held.st AS text_value, held.st_at AS set_at) st",
+		"v.item_id = w.page_id",
+	} {
+		assert.Contains(t, joined, want)
+	}
 }

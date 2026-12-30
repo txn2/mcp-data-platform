@@ -129,6 +129,40 @@ func TestThePagesOfAProjectAreInItsHistoryRealDB(t *testing.T) {
 	assert.Equal(t, "/portal/projects/prj_a/knowledge/kp_keys", old.Entries[1].Path)
 }
 
+// TestEntriesOfALogAreInItsHistoryRealDB (#3712): the log and the item, and
+// never what the entry holds.
+func TestEntriesOfALogAreInItsHistoryRealDB(t *testing.T) {
+	s := opening(t)
+	for _, q := range []string{
+		`INSERT INTO attribute_groups (id, key, label, kinds, is_log) VALUES ('agr_t', 'log/time', 'Time', '{log_entry}', TRUE)`,
+		`INSERT INTO attributes (id, group_id, key, label, type, visibility) VALUES ('atr_h', 'agr_t', 'hours', 'Hours', 'duration', 'readers')`,
+		`INSERT INTO project_events (project_id, action, actor, subject_kind, subject_id, from_value, to_value, created_at) VALUES
+			('prj_a', 'log_on', 'dana@example.com', 'attribute_group', 'agr_t', '', '', '2026-12-12T08:00:00Z'),
+			('prj_a', 'log_entry_added', 'dana@example.com', 'log_entry', 'ent_1', 'w1', 'agr_t', '2026-12-12T09:00:00Z'),
+			('prj_a', 'log_entry_changed', 'dana@example.com', 'log_entry', 'ent_1', '', 'agr_t', '2026-12-12T10:00:00Z'),
+			('prj_a', 'log_entry_removed', 'dana@example.com', 'log_entry', 'ent_1', 'none', 'agr_none', '2026-12-12T11:00:00Z')`,
+	} {
+		_, err := s.DB.Exec(q)
+		require.NoError(t, err, q)
+	}
+	lines := asked(t, s, dana, Ask{What: []string{"work:log_add", "work:log_change", "work:log_remove", "project:log"}})
+	assert.Equal(t, []string{
+		"deleted an entry from a log that no longer exists on an item that no longer exists", "changed an entry in Time on the project",
+		"recorded an entry in Time on OPS-41 Order the tills", "turned on Time",
+	}, sentences(lines))
+	assert.Equal(t, []string{KindWork, "log_add"}, []string{lines.Lines[2].Kind, lines.Lines[2].What})
+	old, err := s.List(context.Background(), project.Actor{Email: dana}, Query{Project: "prj_a", Zone: time.UTC, To: at(20, 0, 0), Actions: []string{"log_on", "log_entry_added", "log_entry_changed", "log_entry_removed"}})
+	require.NoError(t, err)
+	said := []string{}
+	for _, e := range old.Entries {
+		said = append(said, e.Summary)
+	}
+	assert.Equal(t, []string{
+		"Deleted an entry from a log that no longer exists on an item that no longer exists", "Changed an entry in Time on the project", "Recorded an entry in Time on Order the tills", "Turned on Time",
+	}, said)
+	assert.Equal(t, "/portal/projects/prj_a/work/OPS-41", old.Entries[2].Path)
+}
+
 // TestRunsAreCountedAndFailuresShownRealDB: a day stands where its last failed
 // run started, with when they failed; days that did well are only counted.
 func TestRunsAreCountedAndFailuresShownRealDB(t *testing.T) {

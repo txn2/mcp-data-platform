@@ -300,3 +300,14 @@ func TestATestOfRecipientsNotSavedYet(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.do(http.MethodPost, path+"/channels/test", "").Code)
 	assert.Len(t, f.sent.told, 1)
 }
+
+// Logs are kept among the groups of attributes, and are a section of their own
+// (#3712): a change of one is not told of the other.
+func TestASectionInsideAnotherIsItsOwn(t *testing.T) {
+	groups, logs := Section{Key: "attribute_group/", Except: "attribute_group/log/"}, Section{Key: "attribute_group/log/"}
+	assert.True(t, groups.holds("attribute_group/client"))
+	assert.False(t, groups.holds("attribute_group/log/time"))
+	assert.True(t, logs.holds("attribute_group/log/time"))
+	assert.False(t, logs.holds("attribute_group/client"))
+	assert.False(t, (&Section{}).holds("maps"))
+}

@@ -219,7 +219,7 @@ const TAB = "aria-pressed:bg-selected aria-pressed:text-link";
 /** Writing or seeing the message as it will read, and the formatting. */
 function Tools({ area, value, onChange, previewing, onPreview }: { area: RefObject<HTMLTextAreaElement | null>; value: string; onChange: (value: string) => void; previewing: boolean; onPreview: (on: boolean) => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b px-1.5 py-1">
+    <div className="flex items-center gap-1 border-b px-1.5 py-1 max-md:overflow-x-auto max-md:*:shrink-0 md:flex-wrap">
       <Button type="button" size="xs" variant="ghost" className={TAB} aria-pressed={!previewing} onClick={() => onPreview(false)}>Write</Button>
       <Button type="button" size="xs" variant="ghost" className={TAB} aria-pressed={previewing} onClick={() => onPreview(true)}>Preview</Button>
       {!previewing && <FormatBar area={area} value={value} onChange={onChange} names />}

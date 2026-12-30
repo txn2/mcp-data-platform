@@ -305,7 +305,7 @@ func TestProjectHistory(t *testing.T) {
 	some := sqlmock.AnyArg()
 	mock.ExpectExec("INSERT INTO project_events").
 		WithArgs(`{"prj_a","prj_a","prj_a","prj_a"}`, `{"attribute_group_added","attribute_group_removed","attribute_changed","attribute_changed"}`, some, false,
-			`{"attribute_group","attribute_group","attribute","attribute"}`, `{"g1","g2","a1","a2"}`, `{"","","",""}`, `{"","","",""}`, "{f,f,f,t}").
+			`{"attribute_group","attribute_group","attribute","attribute"}`, `{"g1","g2","a1","a2"}`, `{"","","",""}`, `{"","","",""}`, "{f,f,f,t}", `{"","","",""}`, `{"","","",""}`).
 		WillReturnResult(sqlmock.NewResult(0, 4))
 	tx, err := db.BeginTx(context.Background(), nil)
 	require.NoError(t, err)

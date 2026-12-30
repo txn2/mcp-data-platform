@@ -2,6 +2,7 @@ package projectwire
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -196,4 +197,9 @@ func reachKey(persona string, unrestricted bool) string {
 		return "connections\x00*"
 	}
 	return "connections\x00" + strconv.Quote(persona)
+}
+
+// connectionVisible reports whether actor reaches the connection with a name.
+func (i *items) connectionVisible(ctx context.Context, actor project.Actor, name string) bool {
+	return slices.ContainsFunc(i.reach(ctx, actor), func(c connreach.Connection) bool { return c.Name == name })
 }

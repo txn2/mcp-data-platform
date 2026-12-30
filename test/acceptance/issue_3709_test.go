@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
 // Issue #3709: the page Work shows the work of every project a person opens: what
@@ -289,11 +291,8 @@ func TestIssue3709_EachViewAnswersInTwoSecondsAtScale(t *testing.T) {
 		"All work, by change": "/api/v1/portal/work/list?group=project&sort=-changed&per_page=100&" + open3709,
 		"All work, a search":  "/api/v1/portal/work/list?q=scale+delivery&sort=title&per_page=100&" + open3709,
 	} {
-		began := time.Now()
-		out := admin.got(path)
-		if took := time.Since(began); took > 2*time.Second {
-			t.Errorf("%s took %v", view, took)
-		}
+		var out map[string]any
+		testdb.Within(t, 2*time.Second, view, func() error { out = admin.got(path); return nil })
 		if view == "All work" && number2588(out["total"]) < 15000 {
 			t.Errorf("%s has %v items; the seed is not there", view, out["total"])
 		}

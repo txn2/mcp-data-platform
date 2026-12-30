@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 
 import type { RunDay, TimelineLine, TimelinePart, TimelineSum } from "@/api/portal/hooks/projectTimeline";
+import { entries, entryView } from "../data/logStore";
 import { store } from "../data/projectStore";
 import { mockDirectoryUsers } from "../data/users";
 import { projectsWithin } from "./projects";
@@ -38,7 +39,7 @@ function runDay(days: number, runs: number, failed: number): TimelineLine {
 }
 
 const LABELS: Record<string, string> = {
-  "work:close": "closed", "work:create": "created", "work:due": "changed the due date", "site:release": "released", "site:roll_back": "rolled back",
+  "work:close": "closed", "work:create": "created", "work:due": "changed the due date", "work:log_add": "recorded an entry", "work:log_change": "changed an entry", "site:release": "released", "site:roll_back": "rolled back",
   "application:release": "released", "automation:save": "saved", "automation:ran": "ran", "asset:save": "saved a new version", "knowledge_page:save": "saved", "project:create": "created", "project:link": "added", "project:member": "changed the team", "resource:add": "added", "prompt:save": "saved",
 };
 
@@ -61,13 +62,21 @@ const WEB: TimelineLine[] = [
   line(ago(15, 10), "site", "release", SARAH, [{ text: "released " }, site(12), { text: " to live" }], { before_link: true }),
 ];
 
+/** What was recorded in a project (#3712): the log and what it is on, never a value. */
+function loggedIn(project: string): TimelineLine[] {
+  return entries.map((e) => ({ e, v: entryView(e) })).filter(({ v }) => v.on.project.id === project).flatMap(({ e, v }) => {
+    const said = (what: string): TimelinePart[] => [{ text: `${what} an entry in ${v.log_label} on ` }, v.on.kind === "project" ? { text: "the project" } : { name: `${v.on.reference} ${v.on.title}`, path: v.on.url }];
+    return [line(e.created_at, "work", "log_add", e.by, said("recorded"), { agent: e.by_agent }), ...e.changes.map((c) => line(c.at, "work", "log_change", c.by.email, said("changed")))];
+  });
+}
+
 /** Every line of the projects asked for, the newest first, a project's creation the last of its own. */
 function linesOf(id: string, sub: boolean): TimelineLine[] {
   return projectsWithin(id, sub)
     .flatMap(({ id: at }) => {
       const s = store.get(at)!.summary;
       const made = line(at === "prj_web" ? ago(29, 9) : s.created_at, "project", "create", SARAH, [{ text: `created ${at === id ? "the project" : "the sub-project"}` }]);
-      return [...(at === "prj_web" ? WEB : []), { ...made, id: `made:${at}` }].map((l) => ({ ...l, project: at, project_name: s.name }));
+      return [...(at === "prj_web" ? WEB : []), ...loggedIn(at), { ...made, id: `made:${at}` }].map((l) => ({ ...l, project: at, project_name: s.name }));
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

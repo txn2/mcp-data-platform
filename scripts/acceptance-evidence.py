@@ -817,9 +817,8 @@ def helper_affected(changed: list[str], range_: str) -> dict[str, dict[str, str]
 
 def cmd_affected(_args: argparse.Namespace) -> int:
     """Print the tickets of the acceptance files the changed paths on stdin
-    reach, comma-separated, as acceptance-pr-paths.py --tickets does: the
-    files calling a changed tool, and the unchanged files calling a changed
-    helper."""
+    reach, comma-separated: the files calling a changed tool, and the unchanged
+    files calling a changed helper."""
     changed = [line.strip() for line in sys.stdin if line.strip()]
     paths = set(affected(changed)) | set(helper_affected(changed, diff_range()))
     print(",".join(str(n) for n in sorted({int(issue_of(p) or 0) for p in paths})))
@@ -1367,9 +1366,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             by_issue.setdefault(issue, []).append(path)
     stale = stale_recordings(changed_paths(args))
     # A stale run of a file the diff leaves alone is CI's to repeat: the pull
-    # request's Acceptance (changed criteria) job runs exactly these tickets
-    # (acceptance-pr-paths.py --tickets reads the same affected sets), on fresh
-    # stacks in up to eight jobs at once. Re-recording them here, one at a
+    # request's E2E Nightly runs every criterion on the head commit, and a merge
+    # waits on it (#2824). Re-recording them here, one at a
     # time, cost two hours on #2709 and grew with every release. A ticket whose
     # criteria the diff changes is still recorded here before verify.
     # ACCEPTANCE_STALE_STRICT=1 asks for every one locally.
@@ -1380,7 +1378,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     if deferred:
         tickets = sorted({ISSUE_PREFIX.match(s)[1] for s in deferred}, key=int)
         print(f"acceptance-check: {len(tickets)} ticket(s) the diff leaves alone call what it changes; the pull "
-              f"request's Acceptance (changed criteria) job runs them in parallel on fresh stacks: "
+              f"request's E2E Nightly runs them before the merge: "
               f"{', '.join('#' + n for n in tickets)}. ACCEPTANCE_STALE_STRICT=1 records them here instead.")
     if not by_issue and not stale:
         return 0

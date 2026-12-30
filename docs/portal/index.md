@@ -47,6 +47,7 @@ Every screen the portal serves is covered here.
 | [Attributes](attributes.md) | Billing codes, contacts and other details on projects and other work: filling them in, filtering lists by them, and all work with one value |
 | [Automations](scripts.md) | Work that runs on a schedule or on request, built as scripts: a script's schedule, source, versions, runs, and state |
 | [Inbox](feedback.md) | Everything addressed to you: what is waiting on you, the feedback you take part in, and every notification, emailed or not |
+| [Logs and reports](logs.md) | Recording time, expenses or anything else on projects, epics and work items, budgets, and reports with CSV |
 | [Work](projects-work.md) | The work items of a project, and of every project by person, by project and as a list |
 | [Knowledge and Memory](knowledge.md) | Promoted pages, the catalog, the graph, insights, and captured memory |
 | [Prompts](prompts.md) | The prompt library, collections, authoring, versions, and diffs |

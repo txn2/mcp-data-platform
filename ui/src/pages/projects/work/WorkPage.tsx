@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { plural } from "@/lib/values";
 import { useAsked } from "../frame/useAsked";
+import { ProjectFigures } from "../logs/ProjectFigures";
 import type { PartProps } from "../words";
 import { ArchiveClosedSheet } from "./ArchiveClosedSheet";
 import { NewEpicSheet } from "./NewEpicSheet";
@@ -121,6 +122,7 @@ function Loaded(props: LoadedProps) {
   const onFilter = (f: WorkFilter) => go(filterKeys(f));
   return (
     <>
+      <ProjectFigures project={board.project} />
       <WorkTools view={view} filter={filter} items={board.items} held={held} shown={shown.length} leads={leads} epics={board.epics} me={me} can={board.can_write} onView={onView} onFilter={onFilter} onNew={onNew} />
       <Body {...props} {...filtered} filter={filter} me={me} desk={desk} look={look} onFilter={onFilter} />
       {!board.can_write && <p className="text-muted-foreground">You can view work items and comment. To make changes, ask a lead to make you a member.</p>}

@@ -772,14 +772,12 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -n "${DELTA_BASE:-}" ]; then range="$DELTA_BASE"; else range="$PR_BASE_SHA...HEAD"; fi
-          # The helpers a criterion calls are read from this diff (#2627).
-          export ACCEPTANCE_DIFF_RANGE="$range"
           changed=$(git diff --name-only "$range" | python3 scripts/acceptance-pr-paths.py)
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
           echo "The diff changes the dev stack or the suite's harness: $changed"
           tickets=$(git diff --name-only "$range" | python3 scripts/acceptance-pr-paths.py --tickets)
           echo "tickets=$tickets" >> "$GITHUB_OUTPUT"
-          echo "The diff changes the criteria of tickets, or a tool they call: ${tickets:-none}"
+          echo "The diff changes the criteria of tickets: ${tickets:-none}"
           groups=$(git diff --name-only "$range" | python3 scripts/acceptance-pr-paths.py --ticket-groups)
           echo "ticket_groups=$groups" >> "$GITHUB_OUTPUT"
 
@@ -803,11 +801,9 @@ jobs:
   # starts it: a fresh Linux runner with no .env (#2341). They were otherwise
   # run only on the author's machine before merge, and #2179's passed there
   # with a field-encryption key the runners never had, then failed the first
-  # nightly after the merge. The criteria of a file the diff leaves alone run
-  # too when the file calls a tool whose registering package the diff changes
-  # (#2543): on #2542 six such files passed this job by not being in it and
-  # failed the nightly. A widely called tool reaches many tickets, so they run
-  # in up to eight jobs at once.
+  # nightly after the merge. The files the diff leaves alone are the E2E
+  # Nightly's, which runs every criterion on this same commit before the merge
+  # (#2824); run here too, 762 of them took #3719 from 70 minutes to 110.
   acceptance-changed:
     name: Acceptance (changed criteria)
     needs: stack-changes

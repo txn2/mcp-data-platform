@@ -24,6 +24,8 @@ const (
 	KindProject  = "project"
 	KindEpic     = "epic"
 	KindWorkItem = "work_item"
+	// KindLogEntry is an entry of a log, whose fields are a group's (#3712).
+	KindLogEntry = "log_entry"
 )
 
 // ofProject reports whether an item of kind carries the groups its project has
@@ -191,6 +193,9 @@ func (g *Group) everywhere(kind string) bool {
 	}
 	return false
 }
+
+// On reports whether an item of kind that was given the groups added carries g.
+func (g *Group) On(kind string, added []string) bool { return carries(g, kind, added) }
 
 // managersOnly reports whether only the people who manage an item read a.
 func (a *Attribute) managersOnly() bool { return a.Visibility == Managers }

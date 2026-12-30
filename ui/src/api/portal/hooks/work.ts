@@ -6,6 +6,7 @@ import { askTerms } from "@/components/attributes/termList";
 import type { ListState } from "@/lib/list";
 import { apiFetch } from "../client";
 import type { AttributeChanges, AttributeGroupView, RowAttribute } from "./attributes";
+import type { Logged } from "./logs";
 import { headerKey, projectPath, PROJECTS } from "./projectHeader";
 import type { ProjectRole, ProjectStatus } from "./projects";
 
@@ -40,6 +41,11 @@ export interface WorkChange {
   from: string;
   to: string;
   at: string;
+  /** The entry of a log that this is about. */
+  entry?: string;
+  /** What an attribute that is a budget held, for whoever reads it. */
+  before?: string;
+  after?: string;
 }
 
 export interface WorkCounts {
@@ -57,6 +63,8 @@ interface WithAttributes {
   attributes?: AttributeGroupView[];
   /** The values that lists show, in a list and on the board. */
   shown?: RowAttribute[];
+  /** What is recorded on it, by log, and its budget (#3713). */
+  logged?: Logged[];
 }
 
 export interface Epic extends WithAttributes {

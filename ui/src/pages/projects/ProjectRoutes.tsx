@@ -4,6 +4,7 @@ import { ProjectsPage } from "./list/ProjectsPage";
 import type { Navigate, PartProps } from "./words";
 import { OverviewPage } from "./overview/OverviewPage";
 import { DetailsPage } from "./details/DetailsPage";
+import { ReportsPage } from "./reports/ReportsPage";
 import { ResourcesPage } from "./resources/ResourcesPage";
 import { TeamPage } from "./team/TeamPage";
 import { TimelinePage } from "./timeline/TimelinePage";
@@ -22,7 +23,7 @@ export function ProjectRoutes({ route, location = route, onNavigate }: { route: 
   if (!route.startsWith("/projects/")) return null;
   const { id, part, inside } = readProjectPath(route);
   return (
-    <ProjectFrame key={id} id={id} part={part} onNavigate={onNavigate}>
+    <ProjectFrame key={id} id={id} part={part} thing={part === "work" && inside !== ""} onNavigate={onNavigate}>
       {(project, may) => <Inside part={part} inside={inside} project={project} may={may} location={location} onNavigate={onNavigate} />}
     </ProjectFrame>
   );
@@ -32,6 +33,7 @@ function Inside({ part, inside, ...props }: PartProps & { part: Part; inside: st
   if (part === "work") return inside ? <ThingPage key={inside} reference={inside} {...props} /> : <WorkPage {...props} />;
   if (part === "overview") return <OverviewPage {...props} />;
   if (part === "knowledge") return <KnowledgePage {...props} page={inside} />;
+  if (part === "reports") return <ReportsPage {...props} />;
   if (part === "timeline") return <TimelinePage {...props} />;
   if (part === "resources") return <ResourcesPage {...props} />;
   if (part === "details") return <DetailsPage {...props} />;

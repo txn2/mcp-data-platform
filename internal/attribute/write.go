@@ -34,6 +34,10 @@ type Named struct {
 	Label string `json:"label"`
 	// ManagersOnly is an attribute only the people who manage the item read.
 	ManagersOnly bool `json:"managers_only,omitempty"`
+	// Before and After are what an attribute held, in words, for the history of
+	// one a log is compared with (#3713). Nothing else keeps them.
+	Before string `json:"-"`
+	After  string `json:"-"`
 }
 
 // Edit is what a caller changes on one item.
@@ -210,9 +214,7 @@ func (s *Service) writing(ctx context.Context, who Who, of target) (*writing, er
 	}, nil
 }
 
-// detail is the change as the audit log keeps it: names, never a value. They go
-// under a key of their own, since the log keeps nothing that is a list under
-// "attributes", where a call carries values.
+// detail is the change by names, never a value: the audit log empties "attributes".
 func (c Changed) detail() map[string]any {
 	out := map[string]any{"kind": c.Kind, "item": c.ItemID}
 	if c.For != "" {
@@ -371,13 +373,21 @@ func (w *writing) value(ctx context.Context, groupKey, key string, v any) ([]sec
 	}
 	if !slices.EqualFunc(set, entriesOf(w.held, a.ID), sameEntry) {
 		w.change.Set[a.ID] = set
-		w.changed.Attributes = append(w.changed.Attributes, Named{ID: a.ID, Key: groupKey + "." + a.Key, Label: a.Label, ManagersOnly: a.managersOnly()})
+		w.changed.Attributes = append(w.changed.Attributes, Named{ID: a.ID, Key: groupKey + "." + a.Key, Label: a.Label, ManagersOnly: a.managersOnly(), Before: saidOf(a, entriesOf(w.held, a.ID)), After: saidOf(a, set)})
 	}
 	scan := make([]secretscan.Field, 0, len(set))
 	for _, e := range set {
 		scan = append(scan, secretscan.Field{Name: a.Label, Value: strings.Join([]string{e.Text, e.Display, e.Label}, " ")})
 	}
 	return scan, nil
+}
+
+// saidOf is what an attribute that adds up holds in words, "" for any other.
+func saidOf(a *Attribute, held []Entry) string {
+	if len(held) != 1 || held[0].Number == "" {
+		return ""
+	}
+	return held[0].shown(a)
 }
 
 // sameEntry reports whether an entry sent is the one held: setting it again
@@ -428,6 +438,20 @@ func (w *writing) entries(ctx context.Context, a *Attribute, v any) ([]Entry, er
 		}
 	}
 	return set, nil
+}
+
+// Read checks what a caller sends for one field of an entry as a value of an
+// item is checked. held is what the entry holds for it.
+func (s *Service) Read(ctx context.Context, a *Attribute, raw json.RawMessage, held []Entry) ([]Entry, error) {
+	v, err := decoded(raw)
+	if err != nil {
+		return nil, refused(a.Label + " is one value")
+	}
+	w := &writing{service: s, held: held}
+	if err := w.noSecrets(ctx, []secretscan.Field{{Name: a.Label, Value: fmt.Sprint(v)}}); err != nil {
+		return nil, err
+	}
+	return w.entries(ctx, a, v)
 }
 
 func (w *writing) noSecrets(ctx context.Context, fields []secretscan.Field) error {

@@ -250,6 +250,11 @@ TAG_DESCRIPTIONS = {
         "pages, its linked work by kind, the secrets that work uses, its timeline, related "
         "projects and sub-projects."
     ),
+    "Logs": (
+        "What people record on a project, an epic or a work item in the logs an administrator "
+        "defines, such as time or expenses: the entries and what they add up to, what is used "
+        "of a budget, and the reports over them with their CSV."
+    ),
     "Library": (
         "A person's way back to their work: the assets and collections they opened and "
         "starred, and the trash, unused assets and possible duplicates an owner tidies from."
@@ -284,6 +289,7 @@ TAG_GROUPS = [
             "Inbox",
             "Knowledge",
             "Library",
+            "Logs",
             "Memory",
             "Portal",
             "Portal Assets",

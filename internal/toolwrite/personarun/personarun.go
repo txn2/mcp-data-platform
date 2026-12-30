@@ -97,6 +97,7 @@ var tools = map[string]rule{
 		"epics work_list work_counts work_get standing my_work",
 		"create update delete set_member remove_member link unlink relate unrelate add_page update_page",
 		"epic_create epic_update work_create work_update work_archive work_restore set_key",
+		"logs log_add log_update log_remove log_list report",
 	)},
 	"manage_resource": {
 		arg:  argAction,

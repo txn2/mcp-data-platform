@@ -120,6 +120,9 @@ func (v *view) ofProject(r *row) said {
 	if changesWorkAttribute(r) {
 		return attributeOfWork(r)
 	}
+	if r.subject == projectevent.SubjectLogEntry {
+		return entryChange(r)
+	}
 	return v.recordChange(r).at(projectPath(r.project, "/details"), linkDetails)
 }
 
@@ -201,6 +204,8 @@ func (v *view) recordChange(r *row) said {
 		return said{summary: "Changed the work item prefix from " + r.from + " to " + r.to}
 	case projectevent.GroupAdded, projectevent.GroupRemoved:
 		return groupChange(r)
+	case projectevent.LogOn, projectevent.LogOff:
+		return ending("Turned "+strings.TrimPrefix(r.action, "log_"), r.note, aLog)
 	}
 	return ending("Changed", r.note, "an attribute "+gone)
 }
@@ -247,7 +252,32 @@ func attributeOfWork(r *row) said {
 	return s.at(workPath(r), linkWork)
 }
 
-// workPath is the page of the item whose attribute r changed.
+// aLog is a log whose name went with it.
+const aLog = "a log " + gone
+
+// entryVerbs is what became of an entry of a log, as a sentence says it.
+var entryVerbs = map[string]string{
+	projectevent.LogEntryAdded: "recorded an entry in ", projectevent.LogEntryChanged: "changed an entry in ", projectevent.LogEntryRemoved: "deleted an entry from ",
+}
+
+// entryChange is an entry of a log recorded, changed or deleted. It names the
+// log and the item, and nothing the entry holds.
+func entryChange(r *row) said {
+	verb := strings.TrimSpace(entryVerbs[r.action])
+	s := ending(strings.ToUpper(verb[:1])+verb[1:], r.note, aLog)
+	if r.n == 0 {
+		s.summary += " on " + theProject
+		return s.at(projectPath(r.project, ""), linkWork)
+	}
+	it := r.from
+	if it == "" {
+		it = oneGone
+	}
+	s.summary += " on " + it
+	return s.at(workPath(r), linkWork)
+}
+
+// workPath is the page of the item r changed an attribute of, or an entry on.
 func workPath(r *row) string { return projectPath(r.project, "/work/"+url.PathEscape(r.ref)) }
 
 // changesWorkAttribute reports whether r is a change to an attribute of an epic

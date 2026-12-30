@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 )
 
@@ -69,6 +70,7 @@ func workTool(t *testing.T, open ...project.Summary) (*Tool, sqlmock.Sqlmock) {
 	tool, _ := newTool(t)
 	tool.PortalBase = "https://portal.example.com"
 	tool.Work = &workitem.Service{DB: db, Projects: openProjects(open), Now: func() time.Time { return time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC) }}
+	tool.Archive = &workarchive.Service{DB: db, Work: tool.Work}
 	return tool, mock
 }
 

@@ -103,10 +103,14 @@ var ofSection = map[string]map[string]string{
 	"access_requests": {"reveal_names": "Show the item’s name", "expire_days": "Requests expire after"},
 	"draft_limits":    {keyPersonas: "Longer limits for personas"},
 	keyCatalog:        {"scan_interval": "Scan schedule", "exclusions": "Excluded from scans"},
-	"attribute_group/": {
+	groupStart: {
 		"label": wordName, Description: wordDescription, "kinds": "Available for", "every_project": "Add it to every project",
 		"every_epic": "Add it to every epic", "every_work_item": "Add it to every work item",
 		"visibility": "Default visibility of new attributes", "attributes": "Attributes", "position": "Order of the groups",
+	},
+	logStart: {
+		"label": wordName, Description: wordDescription, "attributes": "Fields", "on": "Recorded on", "every_project": "On for every project",
+		"others": "Who records for others", "budget": "Compared with",
 	},
 	"bot_check/": {
 		"provider": wordType, "site_key": "Site key", "secret_name": "Secret key", "difficulty": "Difficulty",
@@ -288,8 +292,8 @@ func fieldsOf(kind, key string) map[string]string {
 		if words, ok := ofSection[key]; ok {
 			return words
 		}
-		if start, _, ok := strings.Cut(key, "/"); ok {
-			return ofSection[start+"/"]
+		if start := partOf(key); start != "" {
+			return ofSection[start]
 		}
 	}
 	return nil

@@ -101,7 +101,8 @@ func (w *wire) deployment() []settingsections.Section {
 			Usual: embedhosts.Settings{Hosts: cfg.Portal.Embeds.Configured()}, Builtin: embedhosts.Settings{Hosts: embedhosts.Defaults()},
 			Facts: w.embeds(),
 		},
-		{ID: "attributes", Name: "Attributes", Key: "attribute_group/", Path: admin + "attribute-groups"},
+		{ID: "attributes", Name: "Attributes", Key: "attribute_group/", Except: "attribute_group/log/", Path: admin + "attribute-groups"},
+		{ID: "logs", Name: "Logs", Key: "attribute_group/log/", Path: admin + "logs"},
 		{
 			ID: "resources", Name: "Resources", Key: resourcelimits.Section, Path: admin + "settings/resources",
 			Usual: cfg.Resources.Managed.Limits().Settings(), Builtin: resourcelimits.Config{}.Settings(),

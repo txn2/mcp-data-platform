@@ -70,8 +70,11 @@ describe("a link to one setting (#3640)", () => {
   });
 });
 
+// Logs have a route of their own, whose failure is tested with them (logs/Logs.test.tsx).
+const READ_AS_SECTION = LABELS.filter(([id]) => id !== "logs");
+
 describe("a section that could not be read", () => {
-  it.each(LABELS)("%s says so and offers nothing to save over what is there", async (id, label) => {
+  it.each(READ_AS_SECTION)("%s says so and offers nothing to save over what is there", async (id, label) => {
     sent = serve(http.get("/api/v1/admin/settings/sections/:id", () => HttpResponse.json({ detail: "the store is down" }, { status: 500 })), ...handlers);
     open(id);
     await heading(label);
@@ -84,7 +87,7 @@ describe("a section that could not be read", () => {
 describe("a section that this platform runs without", () => {
   const how = "Contact the server administrator to turn it on.";
   // References comes from the platform itself: it is never off, and says on its own cards where it is changed.
-  it.each(LABELS.filter(([id]) => id !== "references"))("%s says why, with no settings to draw", async (id, label) => {
+  it.each(READ_AS_SECTION.filter(([id]) => id !== "references"))("%s says why, with no settings to draw", async (id, label) => {
     sent = serve(http.get("/api/v1/admin/settings/sections/:id", () => HttpResponse.json({ id, name: label, version: "0", can_save: false, why_not: `This feature is turned off. ${how}`, settings: {}, sources: {}, usual: {} })), ...handlers);
     open(id);
     await heading(label);

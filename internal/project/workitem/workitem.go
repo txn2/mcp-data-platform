@@ -26,6 +26,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logview"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
 )
 
@@ -267,6 +268,9 @@ type Attributes struct {
 	Groups []attribute.GroupView `json:"attributes,omitzero"`
 	// Shown is the values a list of the portal has a column for.
 	Shown []linkfilter.RowAttribute `json:"shown,omitzero"`
+	// Logged is what is recorded on it, and beneath an epic, in each log, with
+	// its budget (#3713): in a list alone, and left out where there are no logs.
+	Logged []logview.Logged `json:"logged,omitzero"`
 }
 
 // Change is one recorded change of an epic or a work item: the value before
@@ -278,6 +282,13 @@ type Change struct {
 	From   string    `json:"from"`
 	To     string    `json:"to"`
 	At     time.Time `json:"at"`
+	// Entry is the entry of a log a change is about, whose log is To (#3712).
+	Entry string `json:"entry,omitempty" example:"ent_91b2..."`
+	// Before and After are what an attribute held that a log is compared with
+	// (#3713), for a reader of the attribute: "" for nothing, and both left out
+	// for any other change.
+	Before *string `json:"before,omitempty" example:"8h"`
+	After  *string `json:"after,omitempty" example:"12h"`
 }
 
 // open reports whether the item is not closed.

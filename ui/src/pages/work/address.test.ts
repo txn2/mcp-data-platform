@@ -30,7 +30,7 @@ describe("the address of the Work page (#3709)", () => {
     expect(look).toMatchObject({ group: "due", days: 14, by: "person" });
     expect(dueOf(look.list)).toBe("");
     expect(statesOf(look.list)).toEqual(["backlog", "todo", "blocked"]);
-    expect(readLook("/work#reports").part).toBe("my-work");
+    expect(readLook("/work#lost").part).toBe("my-work");
   });
 
   it("asks for the reader's own work on My work, and for closed work of the period only when it is shown", () => {

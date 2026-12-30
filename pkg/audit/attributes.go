@@ -43,7 +43,7 @@ func withoutAttributeValues(params map[string]any) map[string]any {
 	if v, sent := params[workItemsKey]; sent {
 		params[workItemsKey] = withoutValuesInEach(v)
 	}
-	if !namesAttributeRoute(params) {
+	if !namesRoute(params, attributeRoutes) {
 		return params
 	}
 	for k, v := range params {
@@ -78,10 +78,12 @@ func withoutValuesInEach(v any) any {
 	return out
 }
 
-func namesAttributeRoute(params map[string]any) bool {
+// namesRoute reports whether a call through an API connection is to one of the
+// platform's own routes, by its path or its operation.
+func namesRoute(params map[string]any, routes []string) bool {
 	for _, key := range []string{pathKey, operationKey} {
 		route, _ := params[key].(string)
-		for _, r := range attributeRoutes {
+		for _, r := range routes {
 			if strings.Contains(route, r) {
 				return true
 			}

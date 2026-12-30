@@ -64,6 +64,27 @@ export const projectRoutes: ScreenshotRoute[] = [
   { slug: "my-work", path: "/portal/work#my-work", category: "user" },
   { slug: "work-summary", path: "/portal/work#summary", category: "user" },
   { slug: "all-work", path: "/portal/work#all-work", category: "user" },
+  { slug: "my-entries", path: "/portal/work#my-entries", category: "user" },
+  {
+    slug: "work-log",
+    path: "/portal/work#my-entries",
+    category: "user",
+    beforeCapture: async (page) => {
+      await page.getByRole("button", { name: "Log", exact: true }).first().click();
+      await page.getByRole("dialog", { name: "Log" }).waitFor();
+    },
+  },
+  { slug: "work-reports", path: "/portal/work?dates=all#reports", category: "user" },
+  { slug: "project-reports", path: "/portal/projects/prj_web/reports?dates=all&columns=field%3Aactivity", category: "user" },
+  {
+    slug: "project-reports-entries",
+    path: "/portal/projects/prj_web/reports?dates=all",
+    category: "user",
+    beforeCapture: async (page) => {
+      await page.getByRole("table").getByRole("button").first().click();
+      await page.getByRole("button", { name: "Close", exact: true }).waitFor();
+    },
+  },
   { slug: "project-timeline", path: "/portal/projects/prj_web/timeline", category: "user" },
   { slug: "project-knowledge-list", path: "/portal/projects/prj_web/knowledge", category: "user" },
   { slug: "project-resources", path: "/portal/projects/prj_web/resources", category: "user" },

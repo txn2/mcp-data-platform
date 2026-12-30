@@ -125,6 +125,7 @@ const untouchedSQL = `
 	     WHERE w.page_id = $1 AND w.version = 1 AND w.archived_at IS NULL AND pg.deleted_at IS NULL AND pg.current_version = 1)
 	   AND NOT EXISTS (SELECT 1 FROM portal_threads t WHERE t.knowledge_page_id = $1)
 	   AND NOT EXISTS (SELECT 1 FROM project_work i WHERE i.epic_id = $1)
+	   AND NOT EXISTS (SELECT 1 FROM project_log_entries e WHERE e.item_id = $1)
 	   AND NOT EXISTS (SELECT 1 FROM item_attribute_values v
 	                    WHERE v.item_kind = 'knowledge_page' AND v.attribute_id = 'atr_work_blocked_by' AND v.text_value = $1)
 	   AND (SELECT COUNT(*) FROM item_attribute_groups g WHERE g.item_kind = 'knowledge_page' AND g.item_id = $1) <= 1`

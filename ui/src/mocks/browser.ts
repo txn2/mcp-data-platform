@@ -1,6 +1,9 @@
 import { http, passthrough } from "msw";
 import { setupWorker } from "msw/browser";
+import { seedLogs } from "./data/logStore";
 import { handlers } from "./handlers";
+
+seedLogs();
 
 /**
  * The portal's own files, as Vite serves them one by one. They come first, so

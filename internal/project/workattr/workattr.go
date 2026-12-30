@@ -23,13 +23,19 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logview"
 	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
 // Service reads and plans the attributes of epics and work items. A nil one is
 // a deployment with none.
-type Service struct{ Attributes *attribute.Service }
+type Service struct {
+	Attributes *attribute.Service
+	// Logged is what is recorded on each epic or work item in the logs an
+	// administrator defines (#3712), by id; nil is a deployment without them.
+	Logged func(ctx context.Context, actor project.Actor, kind string, ids []string) (map[string][]logview.Logged, error)
+}
 
 // none reports whether the deployment has no attributes.
 func (s *Service) none() bool { return s == nil || s.Attributes == nil }
@@ -82,8 +88,18 @@ func (s *Service) Shown(ctx context.Context, actor project.Actor, kind string, i
 	return out, err
 }
 
+// Recorded is what is recorded on each of a list's epics or work items, by id:
+// nothing at all on a deployment without logs.
+func (s *Service) Recorded(ctx context.Context, actor project.Actor, kind string, ids []string) (map[string][]logview.Logged, error) {
+	if s == nil || s.Logged == nil || len(ids) == 0 {
+		return map[string][]logview.Logged{}, nil
+	}
+	return s.Logged(ctx, actor, kind, ids)
+}
+
 // Events is the history of a change to attributes of the epic or work item base
-// is about: one entry for each, that names the attribute and never its value.
+// is about: one entry for each, that names the attribute. projectevent keeps
+// its value before and after only where a log is compared with it.
 // From holds the item, so an attribute's entry is read by whoever reads the
 // attribute, and the item's own history finds it.
 func Events(base projectevent.Event, sets []attribute.Named) []projectevent.Event {
@@ -92,6 +108,7 @@ func Events(base projectevent.Event, sets []attribute.Named) []projectevent.Even
 		out = append(out, projectevent.Event{
 			Project: base.Project, Actor: base.Actor, Action: projectevent.AttributeSet,
 			SubjectKind: projectevent.SubjectAttribute, SubjectID: a.ID, From: base.SubjectID, ManagersOnly: a.ManagersOnly,
+			Before: a.Before, After: a.After,
 		})
 	}
 	return out
