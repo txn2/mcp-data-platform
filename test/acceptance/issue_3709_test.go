@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -360,5 +361,17 @@ func seedScale3709(t *testing.T) {
 		if _, err := db.Exec(stmt); err != nil {
 			t.Fatalf("seeding the work: %v", err)
 		}
+	}
+	recounted(t, db, "projects, portal_knowledge_pages, project_work, item_attribute_values")
+}
+
+// recounted has the database count tables again after a test wrote thousands of
+// rows to them. A running database does so by itself within about a minute;
+// until then it plans for the few rows it knew, and a read is timed at twice
+// what it takes.
+func recounted(t *testing.T, db *sql.DB, tables string) {
+	t.Helper()
+	if _, err := db.ExecContext(t.Context(), "ANALYZE "+tables); err != nil {
+		t.Fatalf("counting %s again: %v", tables, err)
 	}
 }

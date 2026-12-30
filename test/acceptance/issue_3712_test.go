@@ -407,12 +407,13 @@ func TestIssue3712_AMemberTakesNothingForLeadsElsewhere(t *testing.T) {
 	own := project2892(t, w.peer, "Own shop", "")
 	made := add3712(t, w.peer, http.StatusCreated, on3712("project", w.id, log, map[string]any{"hours": "1h"}))
 	entry := asString(at3712(made, "entries", 0, "id"))
-	ask3711(t, w.lead, http.StatusOK, http.MethodPatch, "/log-entries/"+entry, map[string]any{"values": map[string]any{"rate": "85 USD"}, "base_version": 1})
+	ask3711(t, w.lead, http.StatusOK, http.MethodPatch, "/log-entries/"+entry, map[string]any{"values": map[string]any{"rate": "85.17 USD"}, "base_version": 1})
 
+	// No time holds 85.17: seconds end at 59.
 	said := asJSON(ask3711(t, w.peer, http.StatusForbidden, http.MethodPatch, "/log-entries/"+entry, map[string]any{"kind": "project", "id": own, "base_version": 2}))
 	said += w.refusal(t, w.peer, "log_update", map[string]any{"entry": entry, "project": own, "base_version": 2})
 	said += asJSON(portal3712(t, w.peer, "/log-entries/"+entry+"/history"))
-	if strings.Contains(said, "85") || strings.Contains(said, "Rate") {
+	if strings.Contains(said, "85.17") || strings.Contains(said, "Rate") {
 		t.Fatalf("a Member is told of the rate: %s", said)
 	}
 	if _, count := totals3712(t, w.peer, "project", own, log); count != 0 {

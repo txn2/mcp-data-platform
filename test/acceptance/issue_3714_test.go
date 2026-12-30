@@ -281,6 +281,7 @@ func TestIssue3714_AHundredThousandEntriesAreQuick(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	recounted(t, conn, "project_log_entries, item_attribute_values")
 	var r map[string]any
 	testdb.Within(t, 2*time.Second, "a report of 100,000 entries", func() error {
 		r = report3714(t, w.peer, map[string]string{"log": log, "rows": "person", "columns": "month"})

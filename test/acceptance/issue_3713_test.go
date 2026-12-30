@@ -155,18 +155,19 @@ func TestIssue3713_ALeadsOnlyBudgetIsNotTold(t *testing.T) {
 	w := newWork3711(t, "Fit out")
 	it := w.item(t, map[string]any{"title": "Buy the shelves"})
 	id := asString(it["id"])
-	b.set(t, w, "work_item", it, map[string]any{"amount": "777", "currency": "USD"})
+	b.set(t, w, "work_item", it, map[string]any{"amount": "413.37", "currency": "USD"})
 	add3712(t, w.peer, http.StatusCreated, on3712("work_item", id, b.log, map[string]any{"used": map[string]any{"amount": 1000, "currency": "USD"}}))
-	if got := b.of(t, w.lead, "work_item", id); got != "1000.00 USD of 777.00 USD, 223.00 USD over" {
+	if got := b.of(t, w.lead, "work_item", id); got != "1000.00 USD of 413.37 USD, 586.63 USD over" {
 		t.Errorf("a Lead is shown %s", got)
 	}
+	// Three digits before a decimal point are in no name, id or time.
 	for where, v := range map[string]any{
 		"the item": portal3712(t, w.peer, "/logged?kind=work_item&id="+id), "the list": portal3712(t, w.peer, "/projects/"+w.id+"/work/list"),
 		"the board": portal3712(t, w.peer, "/projects/"+w.id+"/work"), "the work page": portal3712(t, w.peer, "/projects/"+w.id+"/work/"+asString(it["reference"])),
 		"the logs": portal3712(t, w.peer, "/logs"), "the entries": portal3712(t, w.peer, "/log-entries?kind=work_item&id="+id),
 		"the tool": tool3712(w.peer, "logs", map[string]any{"ref": it["reference"], "project": w.id}), "work_get": w.get(t, w.peer, asString(it["reference"])),
 	} {
-		if text := asJSON(v); strings.Contains(text, "777") || strings.Contains(text, "223.00") || strings.Contains(text, b.group+".budget") {
+		if text := asJSON(v); strings.Contains(text, "413.37") || strings.Contains(text, "586.63") || strings.Contains(text, b.group+".budget") {
 			t.Errorf("%s tells a Member of the budget: %s", where, text)
 		}
 	}
