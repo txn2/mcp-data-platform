@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/pageshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/pathcheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/tilehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
@@ -39,6 +40,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/siteshared"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetile"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
 	"github.com/txn2/mcp-data-platform/internal/undo"
@@ -143,7 +145,7 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+pathSite+"/promote", a.promote)
 	mux.HandleFunc("POST "+pathSite+"/rollback", a.rollback)
 	mux.HandleFunc("PUT "+pathSite+"/environments/{name}", a.setEnvironment)
-	mux.HandleFunc("GET "+pathSite+"/environments/{name}/tile", a.tile)
+	tilehttp.Register(mux, tilehttp.Deps{Look: a.lookAt, Fail: fail, Tiles: func() *sitetile.Store { return a.d.Runtime.Tiles }, Objects: a.svc().Objects, Bucket: a.svc().Bucket, Draws: a.d.Runtime.Captures.Draws})
 	mux.HandleFunc("DELETE "+pathSite+"/environments/{name}", a.removeEnvironment)
 	mux.HandleFunc("PUT "+pathSite+"/main-environment", a.setMainEnvironment)
 	mux.HandleFunc("POST "+pathSite+"/domains", a.addDomain)
@@ -425,6 +427,20 @@ type scopedSite struct {
 	email string
 }
 
+// lookAt is siteAndScope for the tile routes.
+func (a *portalAPI) lookAt(w http.ResponseWriter, r *http.Request) (*tilehttp.Looked, *http.Request, bool) {
+	ss, r, ok := a.siteAndScope(w, r)
+	if !ok {
+		return nil, r, false
+	}
+	note := func(ctx context.Context, environment string, err error) {
+		if c, _, ok := a.who(w, r); ok {
+			a.record(ctx, c, "preview", map[string]any{paramSite: ss.Name, paramEnv: environment}, err)
+		}
+	}
+	return &tilehttp.Looked{Site: ss.Site, Sees: ss.scope.sees, Manages: ss.scope.manage, Record: note}, r, true
+}
+
 // typecheckSite is the site a type check route names and who asks (#2793),
 // for someone who manages it: a check's errors quote the release's source,
 // which only its managers read.
@@ -653,7 +669,7 @@ func (a *portalAPI) get(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	a.ops().MarkUnmatched(r.Context(), st)
+	a.ops().Mark(r.Context(), c.actor, st)
 	v, err := a.fullView(r.Context(), c, st)
 	if err != nil {
 		fail(w, r, err)

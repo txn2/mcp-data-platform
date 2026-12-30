@@ -86,6 +86,25 @@ export function PickFiles({ children, onFiles, accept, many, folder, camera, var
   );
 }
 
+/** The browser's file chooser, opened by something else, such as a menu. */
+export function FileInput({ ref, label, onFiles }: { ref: React.Ref<HTMLInputElement>; label: string; onFiles: (files: Picked[]) => void }) {
+  return (
+    <input
+      ref={ref}
+      type="file"
+      hidden
+      multiple
+      tabIndex={-1}
+      aria-label={label}
+      onChange={(e) => {
+        const files = picked(fromFileList(e.target.files ?? []));
+        e.target.value = "";
+        if (files.length) onFiles(files);
+      }}
+    />
+  );
+}
+
 export interface UploadAreaProps {
   rules: UploadRules;
   onFiles: (files: Picked[]) => void;

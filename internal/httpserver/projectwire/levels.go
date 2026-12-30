@@ -2,7 +2,13 @@ package projectwire
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
+
+	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/attribute"
@@ -282,4 +288,73 @@ func (i *items) webhookLevel(ctx context.Context, actor project.Actor, name stri
 	}
 	_, exists := i.webhookSource(ctx, actor, name)
 	return levelOf(false, exists)
+}
+
+// workRules adds who reads and who manages the attributes of epics and work
+// items (#3711): whoever changes a project's work fills them in, its Leads read
+// the ones for Leads only, and whoever opens it reads the rest. The page
+// beneath one is read as a knowledge page and changed as work alone, so a group
+// for knowledge pages is added to none.
+func workRules(rules map[string]attributewire.Rule, db *sql.DB, ofProjects attributewire.Rule) {
+	work := ruleOfWork(db, ofProjects)
+	rules[attribute.KindEpic], rules[attribute.KindWorkItem] = work, work
+	rules[project.KindKnowledgePage] = ruleOfPages(db, rules[project.KindKnowledgePage])
+}
+
+// ruleOfWork gives an epic or a work item the level of its project.
+func ruleOfWork(db *sql.DB, ofProjects attributewire.Rule) attributewire.Rule {
+	return func(ctx context.Context, actor project.Actor, ids []string) (map[string]attribute.Level, error) {
+		projects, err := projectsOfWork(ctx, db, ids)
+		if err != nil || len(projects) == 0 {
+			return map[string]attribute.Level{}, err
+		}
+		levels, err := ofProjects(ctx, actor, slices.Compact(slices.Sorted(maps.Values(projects))))
+		out := map[string]attribute.Level{}
+		for page, id := range projects {
+			if level := levels[id]; level != attribute.None {
+				out[page] = level
+			}
+		}
+		return out, err
+	}
+}
+
+// ruleOfPages is the rule of knowledge pages, by which one beneath an epic or a
+// work item is only read.
+func ruleOfPages(db *sql.DB, pages attributewire.Rule) attributewire.Rule {
+	return func(ctx context.Context, actor project.Actor, ids []string) (map[string]attribute.Level, error) {
+		levels, err := pages(ctx, actor, ids)
+		if err != nil {
+			return nil, err
+		}
+		projects, err := projectsOfWork(ctx, db, ids)
+		for page := range projects {
+			if levels[page] > attribute.Read {
+				levels[page] = attribute.Read
+			}
+		}
+		return levels, err
+	}
+}
+
+// projectsOfWork is the project of each of the pages that is an epic or a work
+// item, by page.
+func projectsOfWork(ctx context.Context, db *sql.DB, pages []string) (map[string]string, error) {
+	out := map[string]string{}
+	rows, err := db.QueryContext(ctx, `SELECT page_id, project_id FROM project_work WHERE page_id = ANY($1)`, pq.Array(pages))
+	if err != nil {
+		return nil, fmt.Errorf("read the projects of work: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var page, id string
+		if err := rows.Scan(&page, &id); err != nil {
+			return nil, fmt.Errorf("read the projects of work: %w", err)
+		}
+		out[page] = id
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the projects of work: %w", err)
+	}
+	return out, nil
 }

@@ -3,7 +3,7 @@ import { Clock, Stamp, Undo2 } from "lucide-react";
 
 import { useApprovalParts, useDecidedLately, useRequests, type RequestPart, type RequestRow } from "@/api/portal/hooks/requests";
 import { useListViews } from "@/api/portal/hooks/listViews";
-import { useName } from "@/api/portal/hooks/names";
+import { useName, useNames } from "@/api/portal/hooks/names";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Button } from "@/components/ui/button";
 import { ListPage, type ListColumn, type ListRow } from "@/components/ui/list";
@@ -17,6 +17,7 @@ import { inBase } from "@/lib/inApp";
 import { toAddress, type ListState } from "@/lib/list";
 import { useListAddress } from "@/lib/useListAddress";
 import { plural, sayCount, sayWhen } from "@/lib/values";
+import { sayWaitsOn } from "@/lib/waiting";
 import { useAuthStore } from "@/stores/auth";
 import { endsSoon, nameOfPart, nearWords, REQUEST_PARTS, requestPath, requestsPath, sayTimeLeft, STATUS } from "./words";
 import { WithdrawDialog } from "./WithdrawDialog";
@@ -62,6 +63,7 @@ function Requests({ part, admin, tabs, currentPath, onNavigate }: { part: Reques
   const views = useListViews(`approvals-${part}`, []);
   const [withdraw, setWithdraw] = useState<RequestRow | null>(null);
   const counts = list.query.data?.parts;
+  const assigned = useAssigned(part, list.query.data?.items ?? []);
   const open = (p: RequestPart) => {
     const at = requestsPath(p).split("#")[1];
     onNavigate(`/approvals${toAddress({ ...whole, page: 1, sort: null, view: null, flipped: [] })}${at ? `#${at}` : ""}`, { replace: true });
@@ -90,7 +92,7 @@ function Requests({ part, admin, tabs, currentPath, onNavigate }: { part: Reques
         startSort={part === "decide" ? { key: "ends", dir: "asc" } : { key: "at", dir: "desc" }}
         nameLabel="Request"
         ranked={false}
-        columns={columnsOf(part, list)}
+        columns={[...columnsOf(part, list), assigned]}
         rowOf={(r) => rowOf(r, { part, list, typed: state.q.trim(), onNavigate, onWithdraw: setWithdraw })}
         filters={filtersOf(part, list)}
         searchLabel="Search requests"
@@ -169,6 +171,17 @@ function columnsOf(part: RequestPart, { nameOf, query }: List): ListColumn<Reque
     { id: "agent", label: "Requested with", text: (r) => (r.by_agent ? "An assistant" : "The portal"), width: 110 },
   ];
   return columns.map((c) => (hidden[part].includes(c.id) ? { ...c, hidden: true } : c));
+}
+
+/** Who each request that waits is waiting on (#3600). In "My requests" it tells the reader who has yet to answer them. */
+function useAssigned(part: RequestPart, rows: RequestRow[]): ListColumn<RequestRow> {
+  const me = useAuthStore((s) => s.user?.email ?? "");
+  const names = useNames(rows.flatMap((r) => r.waits_on?.people ?? []));
+  const text = ({ waits_on: on }: RequestRow) => {
+    const said = on ? sayWaitsOn(on, me, (email) => names[email.toLowerCase()] ?? email) : "";
+    return said.charAt(0).toUpperCase() + said.slice(1);
+  };
+  return { id: "assigned", label: "Assigned to", text, width: 150, hidden: part === "all" };
 }
 
 function filtersOf(part: RequestPart, { choices, query }: List): ListFilter[] {

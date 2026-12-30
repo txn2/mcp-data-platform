@@ -45,6 +45,9 @@ type ResourceWriteDeps struct {
 	Trash resourcewrite.Trash
 	// IndexPolicy decides how a written file is indexed for search (#2111).
 	IndexPolicy *indexpolicy.Resolver
+	// AdmitRevision judges each new version of a file before it is recorded
+	// (#3595); nil judges none.
+	AdmitRevision func(ctx context.Context, res *resource.Resource) error
 }
 
 // BindResourceWrites builds and binds everything that writes a managed resource
@@ -66,7 +69,7 @@ func (h *Handle) BindResourceWrites(d ResourceWriteDeps) {
 	deps := resourcewrite.Deps{
 		Store: d.Store, Blobs: d.Blobs, Bucket: d.Bucket, URIScheme: d.URIScheme, MaxVersions: d.MaxVersions,
 		Registered: d.Registered, Unregistered: d.Unregistered, IndexPolicy: d.IndexPolicy, Moves: d.Moves, Deletes: d.Deletes,
-		Trash: d.Trash,
+		Trash: d.Trash, AdmitRevision: d.AdmitRevision,
 		// The same record the asset write funnels fill, so an agent's resource
 		// write and its asset write name the same producer (#1569).
 		Producers: h.Producers(),

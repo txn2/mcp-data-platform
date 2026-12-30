@@ -219,6 +219,9 @@ type Request struct {
 	// Kind is what the request is about: call, handler_version, form, site,
 	// application, plan or file.
 	Kind string `json:"kind"`
+	// Owner is who owns what the request is about, empty for a call. The
+	// request is about it, not theirs, and it is not part of the record.
+	Owner string `json:"-"`
 	// DecidedRoles are the roles of the administrator who approved a
 	// handler version, which the handler runs with. They are never shown.
 	DecidedRoles []string `json:"-"`

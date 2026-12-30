@@ -24,6 +24,7 @@ deployment sets nothing unless it wants a different age.
 | Sendings of forms (`form_sends`), which recognize answers sent twice | 2 days | (fixed) | The submissions are kept |
 | Pictures a person took of a site's pages in the portal | 7 days, and at most 100 for each person and site | (fixed) | The stored picture |
 | Planned script runs that did not start (`script_missed_fires`) | 400 days | (fixed) | |
+| Files uploaded for a comment in a project's discussion and never posted with one (#3595) | 1 day, then the next daily sweep | (fixed) | The file with its stored content and its picture. One that was moved out of the discussion's folder is kept |
 | Notifications and the delivery history | See [Email notifications](notifications.md) | `notifications.inbox_retention_days` for the Inbox | The record that a message was sent again goes with the message |
 | Used single-use script tokens (`script_token_uses`) | Until the token expires, then the next daily sweep | The `ttl` the script minted the token with | Removed once the token could no longer verify, so a second use is refused by its expiry (#2175) |
 

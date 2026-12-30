@@ -439,7 +439,7 @@ var actionTools = map[string]actionRule{
 	// epics, work items and work key (#3259).
 	"manage_project": {arg: "command", reads: set(
 		"list", "get", "items", "knowledge", "read_page", "attributes", "projects_of", "timeline",
-		"epics", "work_list", "work_get", "standing", "my_work",
+		"epics", "work_list", "work_counts", "work_get", "standing", "my_work",
 	), writes: set(
 		"create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page", "update_page",
 		"epic_create", "epic_update", "work_create", "work_update", "work_archive", "work_restore", "set_key",

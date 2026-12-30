@@ -10,7 +10,9 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
 	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
@@ -39,6 +41,9 @@ type Service struct {
 	// owner must; nil admits no one but the caller.
 	Team func(ctx context.Context, projectID, email string) bool
 	Now  func() time.Time
+	// Attributes is what an administrator adds to epics and work items (#3711);
+	// nil has none.
+	Attributes *workattr.Service
 	// NewID is a new page's id; nil is knowledgepage.NewID.
 	NewID func() string
 }
@@ -100,7 +105,7 @@ func (s *Service) locate(ctx context.Context, r *reader, ref, in string) (*found
 // matching is what the statement finds, as found rows and as the matches an
 // ambiguous reference lists.
 func (s *Service) matching(ctx context.Context, ref string, st *worksql.Statement) ([]found, []Match, error) {
-	rows, err := s.DB.QueryContext(ctx, matchingSQL(st), st.Args...)
+	rows, err := s.DB.QueryContext(ctx, worksql.MatchingSQL(st), st.Args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("find %s: %w", workref.Quoted(ref), err)
 	}
@@ -192,25 +197,26 @@ func (s *Service) Get(ctx context.Context, actor project.Actor, ref, in string) 
 	if err != nil {
 		return nil, nil, err
 	}
-	history, err := s.history(ctx, f)
+	history, err := s.history(ctx, r, f)
 	if err != nil {
 		return nil, nil, err
 	}
 	if f.kind == KindEpic {
-		e, err := s.epic(ctx, r, f.id, true)
+		e, err := s.wholeEpic(ctx, r, f.id)
 		if e != nil {
 			e.History = history
 		}
 		return e, nil, err
 	}
-	it, err := s.item(ctx, r, f.id, true)
-	if it != nil {
-		it.History = history
-		one := []Item{*it}
-		s.markOffTeam(ctx, one)
-		*it = one[0]
-		it.Waiting, err = s.waiting(ctx, r, it.ID)
+	it, err := s.wholeItem(ctx, r, f.id)
+	if err != nil {
+		return nil, nil, err
 	}
+	it.History = history
+	one := []Item{*it}
+	s.markOffTeam(ctx, one)
+	*it = one[0]
+	it.Waiting, err = s.waiting(ctx, r, it.ID)
 	return nil, it, err
 }
 
@@ -238,11 +244,8 @@ func (s *Service) markOffTeam(ctx context.Context, items []Item) {
 
 // history is the recorded changes of what f names, in a project its reader
 // opens.
-func (s *Service) history(ctx context.Context, f *found) ([]Change, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT action, actor, by_agent, from_value, to_value, created_at FROM project_events
-		 WHERE project_id = $1 AND subject_id = $2 AND subject_kind IN ('work_item', 'epic')
-		 ORDER BY created_at, id`, f.project, f.id)
+func (s *Service) history(ctx context.Context, r *reader, f *found) ([]Change, error) {
+	rows, err := s.DB.QueryContext(ctx, worksql.HistorySQL, f.project, f.id, r.leads(f.project))
 	if err != nil {
 		return nil, fmt.Errorf("read work history: %w", err)
 	}
@@ -259,6 +262,55 @@ func (s *Service) history(ctx context.Context, f *found) ([]Change, error) {
 		return nil, fmt.Errorf("read work history: %w", err)
 	}
 	return out, nil
+}
+
+// wholeItem is a work item with its text and its attributes, as a caller that
+// asked for it or changed it is answered.
+func (s *Service) wholeItem(ctx context.Context, r *reader, id string) (*Item, error) {
+	it, err := s.item(ctx, r, id, true)
+	if err != nil {
+		return nil, err
+	}
+	of, err := s.Attributes.Of(ctx, r.actor, KindItem, []string{id})
+	it.Groups = of[id]
+	return it, err
+}
+
+// wholeEpic is an epic with its text and its attributes.
+func (s *Service) wholeEpic(ctx context.Context, r *reader, id string) (*Epic, error) {
+	e, err := s.epic(ctx, r, id, true)
+	if err != nil {
+		return nil, err
+	}
+	of, err := s.Attributes.Of(ctx, r.actor, KindEpic, []string{id})
+	e.Groups = of[id]
+	return e, err
+}
+
+// held fills in the values each item holds, for a tool's list.
+func (s *Service) held(ctx context.Context, r *reader, items []Item) error {
+	of, err := s.Attributes.Of(ctx, r.actor, KindItem, idsOf(items))
+	for i := range items {
+		items[i].Groups = attribute.Held(of[items[i].ID])
+	}
+	return err
+}
+
+// shown fills in what a list of the portal has a column for.
+func (s *Service) shown(ctx context.Context, r *reader, items []Item) error {
+	of, err := s.Attributes.Shown(ctx, r.actor, KindItem, idsOf(items))
+	for i := range items {
+		items[i].Shown = of[items[i].ID]
+	}
+	return err
+}
+
+func idsOf(items []Item) []string {
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return ids
 }
 
 // item reads one work item r opens.
@@ -294,11 +346,16 @@ func (s *Service) List(ctx context.Context, actor project.Actor, f ItemFilter) (
 	if f, err = s.listFilter(ctx, r, f, ""); err != nil {
 		return nil, err
 	}
-	return s.items(ctx, r, f)
+	items, err := s.items(ctx, r, f)
+	if err != nil {
+		return nil, err
+	}
+	return items, s.held(ctx, r, items)
 }
 
-// listFilter is f with its states checked, its epic resolved among the
-// projects r opens, within one when in names it, and "me" read as the reader.
+// listFilter is f with its states checked, its epic resolved among the projects
+// r opens, within one when in names it, "me" read as the reader, and what its
+// attributes find read.
 func (s *Service) listFilter(ctx context.Context, r *reader, f ItemFilter, in string) (ItemFilter, error) {
 	if err := checkStates(f.States); err != nil {
 		return f, err
@@ -306,6 +363,10 @@ func (s *Service) listFilter(ctx context.Context, r *reader, f ItemFilter, in st
 	f.Assignee = me(r.actor, f.Assignee)
 	if in != "" {
 		f.Projects = []string{in}
+	}
+	var err error
+	if f.Found, err = s.Attributes.Find(ctx, r.actor, r.listOf(KindItem, f.Projects), f.Attributes); err != nil {
+		return f, err
 	}
 	if f.Epic == "" {
 		return f, nil
@@ -316,6 +377,15 @@ func (s *Service) listFilter(ctx context.Context, r *reader, f ItemFilter, in st
 	}
 	f.Epic = e.id
 	return f, nil
+}
+
+// listOf is a list of kind over the projects named, as a filter by attribute
+// reads it.
+func (r *reader) listOf(kind string, projects []string) workattr.List {
+	if len(projects) != 1 {
+		return workattr.List{Kind: kind}
+	}
+	return workattr.List{Kind: kind, Project: projects[0], Leads: r.leads(projects[0])}
 }
 
 // me reads "me" as the caller's address.
@@ -364,6 +434,9 @@ func (s *Service) BoardOf(ctx context.Context, actor project.Actor, projectID st
 		return nil, err
 	}
 	s.markOffTeam(ctx, items)
+	if err := s.shown(ctx, r, items); err != nil {
+		return nil, err
+	}
 	b := &Board{Project: projectID, CanWrite: r.writes(projectID), CanArchive: r.leads(projectID), Items: items, PollSeconds: PollSeconds}
 	if err := s.hiddenOf(ctx, r, f, b); err != nil {
 		return nil, err
@@ -410,20 +483,50 @@ func (s *Service) hiddenOf(ctx context.Context, r *reader, f ItemFilter, b *Boar
 	return nil
 }
 
+// EpicList is which epics to list: of one project or, with none, of every one
+// the caller opens.
+type EpicList struct {
+	Project string
+	// Open leaves out closed and archived epics.
+	Open       bool
+	Attributes workattr.Filter
+}
+
 // Epics is the epics of a project actor opens, or of every one they open.
 func (s *Service) Epics(ctx context.Context, actor project.Actor, projectID string, open bool) ([]Epic, error) {
+	return s.EpicsOf(ctx, actor, EpicList{Project: projectID, Open: open})
+}
+
+// EpicsOf is the epics of a list with the attributes that hold a value.
+func (s *Service) EpicsOf(ctx context.Context, actor project.Actor, l EpicList) ([]Epic, error) {
 	r, err := s.readable(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	f := EpicFilter{Open: open}
+	projectID := l.Project
+	f := EpicFilter{Open: l.Open}
 	if projectID != "" {
 		if !r.opens(projectID) {
 			return nil, project.ErrNotFound
 		}
 		f.Projects = []string{projectID}
 	}
-	return s.epicList(ctx, r, f)
+	if f.Found, err = s.Attributes.Find(ctx, r.actor, r.listOf(KindEpic, f.Projects), l.Attributes); err != nil {
+		return nil, err
+	}
+	list, err := s.epicList(ctx, r, f)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(list))
+	for _, e := range list {
+		ids = append(ids, e.ID)
+	}
+	of, err := s.Attributes.Of(ctx, actor, KindEpic, ids)
+	for i := range list {
+		list[i].Groups = attribute.Held(of[list[i].ID])
+	}
+	return list, err
 }
 
 // key is a project's work key.

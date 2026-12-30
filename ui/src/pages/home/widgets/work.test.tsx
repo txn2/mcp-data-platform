@@ -69,9 +69,9 @@ describe("My work on Home (#3656)", () => {
     }
   });
 
-  it("says what belongs in it when it is empty, and leads to My work of the Inbox", () => {
+  it("says what belongs in it when it is empty, and leads to My work", () => {
     const none = work.none as (s: Settings) => string;
     expect([none({ show: "today" }), none({ show: "week" }), none({ show: "all" })]).toEqual(["No work is overdue or due today.", "No work is due in the next 7 days.", "No open work is assigned to you."]);
-    expect(work.link).toEqual({ label: "All my work", to: "/feedback#work" });
+    expect(work.link).toEqual({ label: "All my work", to: "/work#my-work" });
   });
 });

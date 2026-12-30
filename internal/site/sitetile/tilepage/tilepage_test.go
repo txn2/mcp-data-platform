@@ -138,10 +138,14 @@ func page(t *testing.T, g *gateway) headless.Page {
 func TestPage_OwnOriginIsTheReleaseAsItsAddressServesIt(t *testing.T) {
 	g := newGateway()
 	p := page(t, g)
-	assert.Equal(t, "<index.html>", string(p.Document))
+	assert.Equal(t, "/", p.Address)
+	assert.InDelta(t, pageScale, p.Scale, 0, "a desktop screen, reduced to a tile")
+	first, ok := p.Files("/", nil)
+	require.True(t, ok)
+	assert.Equal(t, "<index.html>", string(first.Body))
 	assert.Positive(t, p.Quiet, "a page that draws from what it fetches is waited on")
 	assert.Greater(t, p.QuietMax, p.Quiet)
-	assert.True(t, p.RequireSubresources, "a public script that did not arrive is retried, not drawn without")
+	assert.False(t, p.RequireSubresources, "a page is drawn without what did not arrive, and drawn again later")
 
 	f, ok := p.Files("/data.json", nil)
 	require.True(t, ok)
@@ -203,8 +207,8 @@ func TestPage_OtherHostnames(t *testing.T) {
 	assert.False(t, ok, "the page's own origin is Files'")
 }
 
-// TestReleasePage_Refusals: no server, a missing release and a release with
-// no page at its root refuse.
+// TestReleasePage_Refusals: no server and a missing site, environment or
+// release refuse.
 func TestReleasePage_Refusals(t *testing.T) {
 	_, err := Release{}.Page(context.Background(), "s1", "dev", 1, nil)
 	require.Error(t, err)
@@ -214,16 +218,6 @@ func TestReleasePage_Refusals(t *testing.T) {
 	require.Error(t, err)
 	_, err = Release{Store: releases{routeErr: site.ErrNoDomain}, Server: newGateway()}.Page(context.Background(), "s1", "dev", 1, nil)
 	require.ErrorIs(t, err, site.ErrNoDomain)
-
-	noIndex := newGateway()
-	delete(noIndex.paths, "/")
-	_, err = Release{Store: releases{}, Server: noIndex}.Page(context.Background(), "s1", "dev", 1, nil)
-	require.ErrorIs(t, err, ErrNoDocument)
-
-	notHTML := newGateway()
-	notHTML.paths["/"] = answer{status: http.StatusOK, ctype: "application/json", body: "{}"}
-	_, err = Release{Store: releases{}, Server: notHTML}.Page(context.Background(), "s1", "dev", 1, nil)
-	require.ErrorIs(t, err, ErrNoDocument)
 }
 
 // TestPage_NoPlatformRoutes: with no platform routes handed in, the
@@ -251,6 +245,7 @@ func TestPage_IsDrawnAsTheOwner(t *testing.T) {
 	var asked []int
 	p, err := Release{Store: releases{owner: "owner@example.com", asked: &asked}, Server: g, Owner: owner}.Page(context.Background(), "s1", "dev", 3, nil)
 	require.NoError(t, err)
+	_, _ = p.Files("/", nil)
 	_, _ = p.Files("/data.json", nil)
 	assert.Equal(t, []string{"owner@example.com"}, resolved, "the owner is resolved once, for the draw")
 	assert.Equal(t, []int{3}, asked, "the claimed release is read when the environment serves another")
@@ -281,8 +276,9 @@ func TestPage_AnOwnerWhoDoesNotResolveIsNobody(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newGateway()
-			_, err := Release{Store: releases{}, Server: g, Owner: owner}.Page(context.Background(), "s1", "dev", 3, nil)
+			p, err := Release{Store: releases{}, Server: g, Owner: owner}.Page(context.Background(), "s1", "dev", 3, nil)
 			require.NoError(t, err)
+			_, _ = p.Files("/", nil)
 			require.NotEmpty(t, g.owners)
 			for _, o := range g.owners {
 				assert.Nil(t, o)
@@ -312,9 +308,9 @@ func TestPage_AFileLargerThanTheRendererTakesIsNotHeld(t *testing.T) {
 	assert.Len(t, f.Body, headless.MaxFileBytes)
 
 	g.paths["/"] = answer{status: http.StatusOK, ctype: "text/html", body: big}
-	_, err := Release{Store: releases{}, Server: g}.Page(context.Background(), "s1", "dev", 1, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "larger than the 16 MiB")
+	f, ok = page(t, g).Files("/", nil)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, f.Status, "the start page too, which the worker says")
 }
 
 // TestCapture_IsThePageAsTheViewerSeesIt (#2949): the page at its address, its
@@ -376,4 +372,30 @@ func TestCapture_LoadsThePageAtItsEnvironmentsHost(t *testing.T) {
 	assert.Equal(t, "shop--dev.pages.example.com:8443", at("http://shop--dev.pages.example.com:8443"))
 	assert.Empty(t, at(""), "an environment with no address")
 	assert.Empty(t, at("https://platform.example.com"), "never the platform's own")
+}
+
+// TestPage_FollowsTheSiteAndNothingElse (#3706): a start page that redirects
+// inside the site, or to another address of it, is still the page; one that
+// goes to another site or another website is not. The page is loaded at the
+// environment's own address.
+func TestPage_FollowsTheSiteAndNothingElse(t *testing.T) {
+	origin := func(_ context.Context, st *site.Site, env string) string {
+		return "https://" + st.Name + "--" + env + ".pages.example.com"
+	}
+	p, err := Release{Store: releases{}, Server: newGateway(), PlatformHost: "platform.example.com", Origin: origin}.Page(context.Background(), "s1", "dev", 3, platformRoutes)
+	require.NoError(t, err)
+	assert.Equal(t, "shop-site--dev.pages.example.com", p.Host)
+	for address, stays := range map[string]bool{
+		"https://shop.example.com/news/":          true,
+		"https://SHOP.pages.example.com/":         true,
+		"https://other.pages.example.com/":        false,
+		"https://app.pages.example.com/":          false,
+		"https://platform.example.com/portal/":    false,
+		"https://www.example.net/":                false,
+		"http://169.254.169.254/latest/meta-data": false,
+	} {
+		u, err := url.Parse(address)
+		require.NoError(t, err)
+		assert.Equal(t, stays, p.Stays(u), address)
+	}
 }

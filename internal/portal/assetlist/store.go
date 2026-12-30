@@ -213,7 +213,7 @@ func (s *Store) foundSQL(ctx context.Context, reach sq.Sqlizer, text string) sq.
 	if s.Embed != nil {
 		if v := s.Embed(ctx, text); len(v) > 0 {
 			near := "(2 - (portal_assets.embedding <=> ?)) / 2"
-			words = append(words, sq.Expr(fmt.Sprintf("%g * %s >= %g", opranking.SemanticWeight, near, opranking.ScoreFloor), pgvector.NewVector(v)))
+			words = append(words, sq.Expr(fmt.Sprintf("%g * %s >= %g", opranking.SemanticWeight, near, opranking.Floor(text)), pgvector.NewVector(v)))
 			score = append(score, sq.Expr("COALESCE("+near+", 0)", pgvector.NewVector(v)))
 		}
 	}

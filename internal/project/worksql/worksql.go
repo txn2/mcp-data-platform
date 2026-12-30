@@ -37,13 +37,28 @@ func (s *Statement) And() string {
 
 // The built-in attributes of a work item, and the state that ends it.
 const (
-	State    = "atr_work_state"
-	Assignee = "atr_work_assignee"
-	Due      = "atr_work_due"
-	Outcome  = "atr_work_outcome"
-	Closed   = "ato_work_closed"
-	Done     = "ato_work_done"
-	Dropped  = "ato_work_dropped"
+	State         = "atr_work_state"
+	Assignee      = "atr_work_assignee"
+	Due           = "atr_work_due"
+	BlockedReason = "atr_work_blocked_reason"
+	BlockedBy     = "atr_work_blocked_by"
+	Outcome       = "atr_work_outcome"
+	Closed        = "ato_work_closed"
+	Done          = "ato_work_done"
+	Dropped       = "ato_work_dropped"
+)
+
+// The built-in groups (migration 000335), and what their options' ids start
+// with, before the option's key.
+const (
+	GroupItem  = "agr_project_work_item"
+	GroupEpic  = "agr_project_epic"
+	OptionWork = "ato_work_"
+	OptionEpic = "ato_epic_"
+	// Doing is the state v1.196 and before had between To Do and Blocked.
+	// Migration 000341 left none; a replica still on that version may write one
+	// during an upgrade, and it reads as To Do.
+	Doing = "ato_work_doing"
 )
 
 // The built-in attributes of an epic, and the statuses that end it.

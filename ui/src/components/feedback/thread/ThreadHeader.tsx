@@ -43,7 +43,7 @@ export function ThreadHeader(props: HeaderProps) {
 /** Someone who only reads gets no menu. */
 const offersMore = ({ mayModerate, onDelete, onLearn, ask }: HeaderProps) => mayModerate || Boolean(onDelete || onLearn || ask);
 
-const linkTo = (thread: Thread) => `${window.location.origin}${window.location.pathname}#thread-${thread.id}`;
+export const linkTo = (thread: Thread) => `${window.location.origin}${window.location.pathname}#thread-${thread.id}`;
 
 /** What can be done with a thread, in the order it is offered. */
 function actionsOf({ thread, mayModerate, onLearn, ask }: HeaderProps & { thread: Thread }, change: (next: Changes) => void, external: boolean, onCopy: () => void, onShow: () => void): Action[] {

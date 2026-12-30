@@ -100,18 +100,18 @@ func TestWhereAFileIsAndWhatMayBeDoneWithIt(t *testing.T) {
 
 	type may struct {
 		library, name, path string
-		change, move        bool
+		change, move, del   bool
 	}
 	got := map[string]may{}
 	for _, r := range page.Items {
-		got[r.ID] = may{r.Library, r.LibraryName, r.Path, r.MayChange, r.MayMove}
+		got[r.ID] = may{r.Library, r.LibraryName, r.Path, r.MayChange, r.MayMove, r.MayDelete}
 	}
 	assert.Equal(t, map[string]may{
-		"own":      {"mine", "", "reports", true, true},
-		"team":     {"persona:analyst", "Owner of team", "reports", false, false},
-		"all":      {"global", "Owner of all", "reports", false, false},
-		"editable": {"shared", "", "", true, false},
-		"readable": {"shared", "", "", false, false},
+		"own":      {"mine", "", "reports", true, true, true},
+		"team":     {"persona:analyst", "Owner of team", "reports", false, false, false},
+		"all":      {"global", "Owner of all", "reports", false, false, false},
+		"editable": {"shared", "", "", true, false, false},
+		"readable": {"shared", "", "", false, false, false},
 	}, got)
 	assert.Equal(t, "change", page.Items[3].Shared.May)
 	assert.Equal(t, "read", page.Items[4].Shared.May)

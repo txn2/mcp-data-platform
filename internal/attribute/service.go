@@ -76,6 +76,18 @@ type Repo interface {
 	Carried(ctx context.Context, kind string, ids []string) (map[string][]string, error)
 	// Carriers is the items a group was added to, by kind.
 	Carriers(ctx context.Context, groupID string) (map[string][]string, error)
+	// Switches is what applies to a project's epics and work items of what its
+	// Leads and those of the projects above it chose: for each group and kind
+	// the nearest choice.
+	Switches(ctx context.Context, project string) ([]Switch, error)
+	// Turn records a choice, or takes it back when the project then has what
+	// the ones above it have, and runs then in the same transaction.
+	Turn(ctx context.Context, to Switch, by string, then func(ctx context.Context, tx *sql.Tx) error) error
+	// OnIn is the projects a group is turned on in, by kind.
+	OnIn(ctx context.Context, groupID string) (map[string][]string, error)
+	// Work is the epics or the work items of every project a group is turned on
+	// in, or of every project when it names none.
+	Work(ctx context.Context, kind, groupID string) ([]string, error)
 	// Entries is what each item holds, whether or not it carries the group.
 	Entries(ctx context.Context, kind string, ids []string) (map[string][]Entry, error)
 	// Entry is one stored value, ErrNotFound when none has the id.
@@ -85,6 +97,8 @@ type Repo interface {
 	// Found is the readers-level entries the words of a search match.
 	Found(ctx context.Context, words string, options []string, limit int) ([]Entry, error)
 	Write(ctx context.Context, w Change) error
+	// WriteIn is Write inside a transaction of the caller's.
+	WriteIn(ctx context.Context, tx *sql.Tx, w Change) error
 }
 
 // Service applies the rules.
@@ -158,17 +172,42 @@ func (s *Service) managesOne(ctx context.Context, who Who, g *Group) (bool, erro
 		return false, err
 	}
 	for _, kind := range g.Kinds {
-		ids := carriers[kind]
-		if g.everywhere(kind) {
-			if ids, err = s.Access.Every(ctx, kind); err != nil {
-				return false, fmt.Errorf("reading every %s: %w", kind, err)
-			}
+		of, ids, err := s.managedBy(ctx, g, kind, carriers[kind])
+		if err != nil {
+			return false, err
 		}
-		if ok, err := s.managesAny(ctx, who, kind, ids); err != nil || ok {
+		if ok, err := s.managesAny(ctx, who, of, ids); err != nil || ok {
 			return ok, err
 		}
 	}
 	return false, nil
+}
+
+// managedBy is the items to judge for whoever manages one of kind that carries
+// g, added being the ones it was added to. Whoever manages a project manages
+// its epics and work items.
+func (s *Service) managedBy(ctx context.Context, g *Group, kind string, added []string) (of string, ids []string, err error) {
+	switch {
+	case ofProject(kind) && !g.everywhere(kind):
+		on, err := s.Repo.OnIn(ctx, g.ID)
+		return KindProject, on[kind], err
+	case ofProject(kind):
+		ids, err = s.every(ctx, KindProject)
+		return KindProject, ids, err
+	case g.everywhere(kind):
+		ids, err = s.every(ctx, kind)
+		return kind, ids, err
+	}
+	return kind, added, nil
+}
+
+// every is every item of kind.
+func (s *Service) every(ctx context.Context, kind string) ([]string, error) {
+	ids, err := s.Access.Every(ctx, kind)
+	if err != nil {
+		return nil, fmt.Errorf("reading every %s: %w", kind, err)
+	}
+	return ids, nil
 }
 
 // batch is how many items are judged at once while looking for one.
@@ -225,4 +264,139 @@ func (s *Service) record(ctx context.Context, who Who, action string, detail map
 	if s.Record != nil {
 		s.Record(ctx, who, action, detail)
 	}
+}
+
+// Switch is a group turned on or off for the epics or the work items of a
+// project, and of the projects below it that do not say otherwise (#3711).
+type Switch struct {
+	Project string
+	GroupID string
+	Kind    string
+	On      bool
+}
+
+// SwitchView is a group a project's epics or work items can carry, as its
+// settings show it.
+type SwitchView struct {
+	Group       string `json:"group" example:"planning"`
+	Label       string `json:"label" example:"Planning"`
+	Description string `json:"description"`
+	// Kind is epic or work_item.
+	Kind string `json:"kind" example:"work_item"`
+	// Attributes are the ones the reader sees.
+	Attributes []Choice `json:"attributes"`
+	On         bool     `json:"on"`
+	// Everywhere is a group on the epics or work items of every project, which
+	// no project turns off.
+	Everywhere bool `json:"everywhere"`
+}
+
+// Switches is the groups the epics and the work items of a project can carry,
+// as who sees them: without the attributes they do not read, and without a
+// group that has none they do.
+func (s *Service) Switches(ctx context.Context, who Who, project string) ([]SwitchView, error) {
+	level, err := s.level(ctx, who, KindProject, project)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := s.Repo.Groups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []SwitchView{}
+	for _, kind := range []string{KindWorkItem, KindEpic} {
+		on, err := s.turnedOn(ctx, project, kind)
+		if err != nil {
+			return nil, err
+		}
+		for i := range groups {
+			g := &groups[i]
+			seen := sight{who, level}.offered(g)
+			if !g.appliesTo(kind) || (len(seen) == 0 && level < Manage) {
+				continue
+			}
+			out = append(out, SwitchView{
+				Group: g.Key, Label: g.Label, Description: g.Description, Kind: kind, Attributes: seen,
+				On: carries(g, kind, on), Everywhere: g.everywhere(kind),
+			})
+		}
+	}
+	return out, nil
+}
+
+// turnedOn is the ids of the groups turned on for the items of kind of a
+// project.
+func (s *Service) turnedOn(ctx context.Context, project, kind string) ([]string, error) {
+	chosen, err := s.Repo.Switches(ctx, project)
+	out := []string{}
+	for _, c := range chosen {
+		if c.Kind == kind && c.On {
+			out = append(out, c.GroupID)
+		}
+	}
+	return out, err
+}
+
+// Turn turns a group on or off for the epics or the work items of a project and
+// of the projects below it that do not say otherwise. Its Lead does. Turning
+// off hides the values and keeps them. GroupID may be the group's key.
+func (s *Service) Turn(ctx context.Context, who Who, to Switch) error {
+	level, err := s.level(ctx, who, KindProject, to.Project)
+	if err != nil {
+		return err
+	}
+	if level < Manage {
+		return notAllowed("only a Lead of this project turns its attributes on or off")
+	}
+	groups, err := s.Repo.Groups(ctx)
+	if err != nil {
+		return err
+	}
+	g, err := switchable(groups, to.GroupID, to.Kind)
+	if err != nil {
+		return err
+	}
+	now, err := s.turnedOn(ctx, to.Project, to.Kind)
+	if err != nil || slices.Contains(now, g.ID) == to.On {
+		return err
+	}
+	to.GroupID = g.ID
+	did := Changed{Kind: KindProject, ItemID: to.Project, For: to.Kind, Attributes: []Named{}}
+	named := &Named{ID: g.ID, Key: g.Key, Label: g.Label}
+	if to.On {
+		did.GroupAdded = named
+	} else {
+		did.GroupRemoved = named
+	}
+	if err := s.Repo.Turn(ctx, to, who.Email, s.history(who, did)); err != nil {
+		return err
+	}
+	s.record(ctx, who, "turn_attribute_group", did.detail())
+	return nil
+}
+
+// switchable is the group a project turns on or off for its items of kind.
+func switchable(groups []Group, key, kind string) (*Group, error) {
+	if !ofProject(kind) {
+		return nil, refused("a project turns attributes on for its epics (epic) or its work items (work_item)")
+	}
+	g := group(groups, key)
+	if g == nil {
+		return nil, noGroup(key)
+	}
+	if !g.appliesTo(kind) {
+		return nil, refused(fmt.Sprintf("%s can't be on %s; it applies to %s", g.Label, KindWord(kind), kindWords(g.Kinds)))
+	}
+	if g.everywhere(kind) {
+		return nil, refused(g.Label + " is on the " + KindWord(kind) + " of every project")
+	}
+	return g, nil
+}
+
+// history is what History writes of a change, nil for nothing.
+func (s *Service) history(who Who, c Changed) func(ctx context.Context, tx *sql.Tx) error {
+	if s.History == nil {
+		return nil
+	}
+	return s.History(who, c)
 }

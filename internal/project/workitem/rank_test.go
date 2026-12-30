@@ -10,6 +10,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
@@ -174,7 +175,7 @@ func TestAnOngoingEpicCanBeAdded(t *testing.T) {
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnResult(ok())
 	mock.ExpectExec("INSERT INTO project_work").WithArgs(arr("kp_new"), arr("prj_1"), "{4}", arr(""), KindEpic, true, "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec("INSERT INTO item_attribute_groups").WillReturnResult(ok())
-	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), attrEpicStatus, "ato_epic_active", "ato_epic_active", "dana@example.com").WillReturnResult(ok())
+	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), worksql.EpicStatus, "ato_epic_active", "ato_epic_active", "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WillReturnResult(ok())
 	mock.ExpectExec(qClear).WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1"), arr("epic_created", "epic_owner"), sqlmock.AnyArg(), false, arr("epic", "epic"), sqlmock.AnyArg(),

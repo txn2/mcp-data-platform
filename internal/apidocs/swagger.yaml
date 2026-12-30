@@ -8961,6 +8961,12 @@ definitions:
       type:
         example: site_release
         type: string
+      waits_on:
+        allOf:
+        - $ref: '#/definitions/waitson.On'
+        description: |-
+          WaitsOn is who a request that waits is waiting on (#3600), absent for one
+          that does not. Being asked grants nothing: can_decide says who may.
     type: object
   apprlist.List:
     properties:
@@ -9095,6 +9101,12 @@ definitions:
       type:
         example: site_release
         type: string
+      waits_on:
+        allOf:
+        - $ref: '#/definitions/waitson.On'
+        description: |-
+          WaitsOn is who a request that waits is waiting on (#3600), absent for one
+          that does not. Being asked grants nothing: can_decide says who may.
       words:
         $ref: '#/definitions/apprlist.Words'
     type: object
@@ -11456,10 +11468,17 @@ definitions:
       label:
         example: Client project
         type: string
+      on_every_epic:
+        description: |-
+          EveryEpic and EveryWorkItem do the same for epics and work items; one that
+          is not on all of them is turned on for a project by its Lead (#3711).
+        type: boolean
       on_every_project:
         description: |-
           EveryProject makes the group appear on every project; otherwise it is
           added to the items it fits.
+        type: boolean
+      on_every_work_item:
         type: boolean
       position:
         type: integer
@@ -11545,6 +11564,33 @@ definitions:
           only.
         example: 4
         type: integer
+    type: object
+  attribute.SwitchView:
+    properties:
+      attributes:
+        description: Attributes are the ones the reader sees.
+        items:
+          $ref: '#/definitions/attribute.Choice'
+        type: array
+      description:
+        type: string
+      everywhere:
+        description: |-
+          Everywhere is a group on the epics or work items of every project, which
+          no project turns off.
+        type: boolean
+      group:
+        example: planning
+        type: string
+      kind:
+        description: Kind is epic or work_item.
+        example: work_item
+        type: string
+      label:
+        example: Planning
+        type: string
+      "on":
+        type: boolean
     type: object
   attribute.ValueView:
     properties:
@@ -11691,7 +11737,14 @@ definitions:
       new:
         description: New confirms a name that looks like one in use.
         type: boolean
+      on_every_epic:
+        description: |-
+          EveryEpic and EveryWorkItem put it on the epics and the work items of every
+          project (#3711). Left out they are false.
+        type: boolean
       on_every_project:
+        type: boolean
+      on_every_work_item:
         type: boolean
       visibility:
         description: |-
@@ -11806,6 +11859,22 @@ definitions:
       keys:
         items:
           type: string
+        type: array
+    type: object
+  attributehttp.SwitchInput:
+    properties:
+      kind:
+        description: Kind is epic or work_item.
+        example: work_item
+        type: string
+      "on":
+        type: boolean
+    type: object
+  attributehttp.Switches:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/attribute.SwitchView'
         type: array
     type: object
   attributehttp.ValueAsked:
@@ -20683,6 +20752,119 @@ definitions:
         example: no_answer
         type: string
     type: object
+  discussion.FollowRequest:
+    properties:
+      following:
+        example: true
+        type: boolean
+    type: object
+  discussion.Following:
+    properties:
+      following:
+        type: boolean
+      people:
+        example:
+        - ana@example.com
+        items:
+          type: string
+        type: array
+    type: object
+  discussion.PageFile:
+    properties:
+      added_at:
+        type: string
+      added_by:
+        example: ana@example.com
+        type: string
+      mime_type:
+        example: application/pdf
+        type: string
+      name:
+        example: floor-plan.pdf
+        type: string
+      path:
+        description: Path is the folder of the project's library it is in now.
+        example: discussions/ops-42
+        type: string
+      resource_id:
+        example: 3f0c9a52d1e84b7a
+        type: string
+      size_bytes:
+        example: 226304
+        type: integer
+      unavailable:
+        description: |-
+          Unavailable says why the reader cannot open it: it was deleted, or it was
+          moved where they have no access. Empty when they can.
+        enum:
+        - deleted
+        - no_access
+        type: string
+    type: object
+  discussion.PageFiles:
+    properties:
+      files:
+        items:
+          $ref: '#/definitions/discussion.PageFile'
+        type: array
+      folder:
+        example: discussions/ops-42
+        type: string
+      leads:
+        description: Leads reports that the caller may delete what others wrote here.
+        type: boolean
+      project_id:
+        description: ProjectID and Folder are where the discussion's files are kept.
+        example: prj_4f1c
+        type: string
+      work_key:
+        description: |-
+          WorkKey starts the numbers of the project's work items, so that OPS-42 in
+          a comment can be made a link.
+        example: OPS
+        type: string
+    type: object
+  discussion.ReactRequest:
+    properties:
+      "on":
+        description: On gives the reaction; false takes it back.
+        example: true
+        type: boolean
+      reaction:
+        enum:
+        - thumbs_up
+        - celebrate
+        - heart
+        - smile
+        - eyes
+        - thanks
+        example: thumbs_up
+        type: string
+    required:
+    - reaction
+    type: object
+  discussion.Reactions:
+    properties:
+      reactions:
+        items:
+          $ref: '#/definitions/threads.Reaction'
+        type: array
+    type: object
+  discussion.Revision:
+    properties:
+      body:
+        type: string
+      until:
+        description: Until is when it was changed to what came after.
+        type: string
+    type: object
+  discussion.Revisions:
+    properties:
+      revisions:
+        items:
+          $ref: '#/definitions/discussion.Revision'
+        type: array
+    type: object
   dnshttp.PreviewBody:
     properties:
       domain_addresses:
@@ -22266,9 +22448,29 @@ definitions:
           or changed something since, nothing is written and 409 says what.
         example: evt_01HK7R8Z
         type: string
+      attachments:
+        description: |-
+          Attachments are the files of a message on a page of a project (#3595): the
+          ids or references (mcp:resource:<id>) of resources the writer can open. One
+          of another library is copied into the discussion's folder of the project.
+        example:
+        - mcp:resource:3f0c9a52d1e84b7a
+        items:
+          type: string
+        type: array
       body:
         type: string
       event_type:
+        type: string
+      format:
+        description: |-
+          Format is markdown when the text is written as Markdown. A message
+          without it reads as plain text on an epic or a work item, and as Markdown
+          everywhere else.
+        enum:
+        - markdown
+        - plain
+        example: markdown
         type: string
       parent_event_id:
         type: string
@@ -22299,6 +22501,27 @@ definitions:
       event_type:
         example: comment
         type: string
+      files:
+        description: |-
+          Files are the files attached to the message, and Reactions who reacted
+          with what. A write stores Files; a read adds both (Discussion).
+        items:
+          $ref: '#/definitions/threads.EventFile'
+        type: array
+      files_kept:
+        description: |-
+          FilesKept is how many files a deleted message had, which stay in the
+          project's Resources.
+        type: integer
+      format:
+        description: |-
+          Format is how Body is read (#3596): markdown, or plain for a comment
+          written on an epic or a work item before it was Markdown.
+        enum:
+        - markdown
+        - plain
+        example: markdown
+        type: string
       id:
         example: evt_01HK7R8Z
         type: string
@@ -22308,6 +22531,10 @@ definitions:
         type: string
       rating:
         type: integer
+      reactions:
+        items:
+          $ref: '#/definitions/threads.Reaction'
+        type: array
       thread_id:
         type: string
       thread_status:
@@ -22344,9 +22571,29 @@ definitions:
         type: object
       asset_id:
         type: string
+      attachments:
+        description: |-
+          Attachments are the files of a message on a page of a project (#3595): the
+          ids or references (mcp:resource:<id>) of resources the writer can open. One
+          of another library is copied into the discussion's folder of the project.
+        example:
+        - mcp:resource:3f0c9a52d1e84b7a
+        items:
+          type: string
+        type: array
       body:
         type: string
       collection_id:
+        type: string
+      format:
+        description: |-
+          Format is markdown when the text is written as Markdown. A message
+          without it reads as plain text on an epic or a work item, and as Markdown
+          everywhere else.
+        enum:
+        - markdown
+        - plain
+        example: markdown
         type: string
       kind:
         description: Kind is what the thread is; it sets the type of its first event.
@@ -23084,7 +23331,10 @@ definitions:
       may_change:
         description: |-
           MayChange is a new name, description, tags and content; MayMove is that,
-          and to move, share and delete it.
+          and to move, share and delete it. MayDelete is to delete it alone: a file
+          a Viewer attached to a discussion is theirs to delete and not to move.
+        type: boolean
+      may_delete:
         type: boolean
       may_move:
         type: boolean
@@ -34691,6 +34941,12 @@ definitions:
         items:
           $ref: '#/definitions/portal.SearchGroup'
         type: array
+      meaning_missing:
+        description: |-
+          MeaningMissing is true when the embedding provider did not answer, so only
+          words were compared: results close in meaning are missing.
+        example: false
+        type: boolean
       ranking:
         type: string
       unknown_sources:
@@ -36512,6 +36768,10 @@ definitions:
     type: object
   projecthttp.EpicRequest:
     properties:
+      attributes:
+        description: Attributes is values by the keys of a group and an attribute
+          (#3711).
+        type: object
       due:
         example: "2027-01-15"
         type: string
@@ -36540,11 +36800,96 @@ definitions:
           type: array
         type: object
     type: object
+  projecthttp.ItemPatch:
+    properties:
+      after:
+        type: string
+      assignee:
+        type: string
+      attributes:
+        description: |-
+          Attributes is new values by the keys of a group and an attribute; null
+          clears one and the ones left out stay (#3711).
+        type: object
+      base_version:
+        description: |-
+          BaseVersion is the version the change was made against; one that is
+          no longer current is refused with 409. Left out, nothing is checked.
+        type: integer
+      before:
+        example: WEB-40
+        type: string
+      blocked_by:
+        example: WEB-41
+        type: string
+      blocked_reason:
+        example: Waiting on the vendor's API key
+        type: string
+      due:
+        description: Both.
+        example: "2027-01-15"
+        type: string
+      epic:
+        description: Epic moves a work item to another epic of its project.
+        type: string
+      move_open_to:
+        description: |-
+          MoveOpenTo closes or archives an epic with its open work items moved to
+          another epic of the project, as one change (#3321); open is the number of
+          them the person was shown, and another number now changes nothing.
+        example: WEB-5
+        type: string
+      open:
+        example: 7
+        type: integer
+      outcome:
+        example: done
+        type: string
+      owner:
+        type: string
+      rank:
+        description: |-
+          Rank places a work item in its column; before and after place it
+          beside another item of its project, by reference.
+        type: number
+      ref:
+        description: Ref is the item's id, or its reference when one project has it.
+        example: kp_9a10...
+        type: string
+      state:
+        description: A work item's.
+        example: blocked
+        type: string
+      status:
+        description: An epic's.
+        example: closed
+        type: string
+      sub_project:
+        type: string
+      text:
+        type: string
+      title:
+        type: string
+    required:
+    - ref
+    type: object
+  projecthttp.ItemPatches:
+    properties:
+      items:
+        description: Items is up to 200 work items, of any projects.
+        items:
+          $ref: '#/definitions/projecthttp.ItemPatch'
+        type: array
+    type: object
   projecthttp.ItemRequest:
     properties:
       assignee:
         example: sam@example.com
         type: string
+      attributes:
+        description: Attributes is values by the keys of a group and an attribute
+          (#3711).
+        type: object
       blocked_by:
         example: WEB-41
         type: string
@@ -36571,6 +36916,19 @@ definitions:
         type: string
     required:
     - title
+    type: object
+  projecthttp.ItemsChanged:
+    properties:
+      items:
+        description: Items is the ones changed, as they now read, without their text.
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      refused:
+        description: Refused is the ones left as they were, each with why.
+        items:
+          $ref: '#/definitions/projecthttp.RefusedItem'
+        type: array
     type: object
   projecthttp.KeyRequest:
     properties:
@@ -36615,6 +36973,13 @@ definitions:
         description: AtRisk lists the open work items due after a dated epic is.
         items:
           $ref: '#/definitions/workitem.Ref'
+        type: array
+      attributes:
+        description: |-
+          Groups is each group with its values: all of a group's attributes on an
+          item read alone, and in a tool's list only the ones that hold a value.
+        items:
+          $ref: '#/definitions/attribute.GroupView'
         type: array
       counts:
         $ref: '#/definitions/workitem.Counts'
@@ -36668,6 +37033,11 @@ definitions:
       reference:
         example: WEB-3
         type: string
+      shown:
+        description: Shown is the values a list of the portal has a column for.
+        items:
+          $ref: '#/definitions/linkfilter.RowAttribute'
+        type: array
       status:
         example: open
         type: string
@@ -36709,6 +37079,13 @@ definitions:
         description: AssigneeOffTeam marks an assignee who can no longer open the
           project.
         type: boolean
+      attributes:
+        description: |-
+          Groups is each group with its values: all of a group's attributes on an
+          item read alone, and in a tool's list only the ones that hold a value.
+        items:
+          $ref: '#/definitions/attribute.GroupView'
+        type: array
       blocked_by:
         $ref: '#/definitions/workitem.Ref'
       blocked_reason:
@@ -36737,7 +37114,8 @@ definitions:
           History is each change of state, assignee, due date, epic, title and
           text, oldest first, read with one item and never in a list: what its
           discussion shows between the replies. A change of title or text has the
-          page's version before and after as its values.
+          page's version before and after as its values, and a change of an
+          attribute its label as To (#3711).
         items:
           $ref: '#/definitions/workitem.Change'
         type: array
@@ -36767,6 +37145,11 @@ definitions:
       reference:
         example: WEB-42
         type: string
+      shown:
+        description: Shown is the values a list of the portal has a column for.
+        items:
+          $ref: '#/definitions/linkfilter.RowAttribute'
+        type: array
       state:
         example: todo
         type: string
@@ -36785,6 +37168,8 @@ definitions:
           Undo takes it back for a few minutes, while nothing else has happened to
           it (#3318).
       updated_at:
+        description: UpdatedAt is the last change of its text or of a value such as
+          its state.
         type: string
       version:
         description: |-
@@ -36884,6 +37269,11 @@ definitions:
         type: string
       assignee:
         type: string
+      attributes:
+        description: |-
+          Attributes is new values by the keys of a group and an attribute; null
+          clears one and the ones left out stay (#3711).
+        type: object
       base_version:
         description: |-
           BaseVersion is the version the change was made against; one that is
@@ -46316,6 +46706,14 @@ definitions:
       name:
         example: prod
         type: string
+      promote_warning:
+        description: |-
+          PromoteWarning says where the application is behind for a release that is
+          promoted here now (#3707): the release each of the two environments runs
+          and the migrations not applied here. Only for whoever manages the site.
+        example: Application my-cms runs release 1 in prod and release 2 in dev. Migration
+          3 is not applied in prod. Promote the application to prod as well.
+        type: string
       public_domains:
         description: |-
           PublicDomains are the domains added to the environment that answer
@@ -46364,11 +46762,20 @@ definitions:
         type: string
       status_changed_by:
         type: string
+      tile_asked:
+        example: false
+        type: boolean
+      tile_drawn_at:
+        description: |-
+          TileDrawnAt is when the tile there is was drawn, and TileAsked is true
+          from when a person asked for a new one until it is there (#3706).
+        type: string
       tile_failure:
         description: |-
           TileFailure is why the release the environment serves could not be
           drawn as its tile, as the tile worker recorded it (#2664); empty while
-          it is drawn, being drawn, or not tried yet.
+          it is drawn, being drawn, or not tried yet, and while an earlier picture
+          of the same release is there.
         type: string
       updated_at:
         type: string
@@ -48935,6 +49342,12 @@ definitions:
         type: string
       undo:
         $ref: '#/definitions/undo.Ticket'
+      warning:
+        description: Warning says where the site's application is behind there (#3707);
+          the release moves all the same.
+        example: Application my-cms has no release in prod, so its endpoints answer
+          404 there. dev runs release 2. Promote the application to prod as well.
+        type: string
     type: object
   sitehttp.PromoteBody:
     properties:
@@ -54074,6 +54487,46 @@ definitions:
         example: 34
         type: integer
     type: object
+  threads.EventFile:
+    properties:
+      mime_type:
+        example: application/pdf
+        type: string
+      name:
+        example: floor-plan.pdf
+        type: string
+      resource_id:
+        example: 3f0c9a52d1e84b7a
+        type: string
+      size_bytes:
+        example: 226304
+        type: integer
+      unavailable:
+        description: |-
+          Unavailable says why the reader cannot open it: it was deleted, or it was
+          moved where they have no access. Empty when they can.
+        enum:
+        - deleted
+        - no_access
+        type: string
+    type: object
+  threads.Reaction:
+    properties:
+      by:
+        items:
+          type: string
+        type: array
+      reaction:
+        enum:
+        - thumbs_up
+        - celebrate
+        - heart
+        - smile
+        - eyes
+        - thanks
+        example: thumbs_up
+        type: string
+    type: object
   threads.StatusTold:
     properties:
       at:
@@ -54160,6 +54613,27 @@ definitions:
       event_type:
         example: comment
         type: string
+      files:
+        description: |-
+          Files are the files attached to the message, and Reactions who reacted
+          with what. A write stores Files; a read adds both (Discussion).
+        items:
+          $ref: '#/definitions/threads.EventFile'
+        type: array
+      files_kept:
+        description: |-
+          FilesKept is how many files a deleted message had, which stay in the
+          project's Resources.
+        type: integer
+      format:
+        description: |-
+          Format is how Body is read (#3596): markdown, or plain for a comment
+          written on an epic or a work item before it was Markdown.
+        enum:
+        - markdown
+        - plain
+        example: markdown
+        type: string
       id:
         example: evt_01HK7R8Z
         type: string
@@ -54169,6 +54643,10 @@ definitions:
         type: string
       rating:
         type: integer
+      reactions:
+        items:
+          $ref: '#/definitions/threads.Reaction'
+        type: array
       thread_id:
         type: string
     type: object
@@ -56772,6 +57250,29 @@ definitions:
         description: Title is what it is, in a line.
         example: Lee Chen requests access to Q3 forecast
         type: string
+      waits_on:
+        allOf:
+        - $ref: '#/definitions/waitson.On'
+        description: |-
+          WaitsOn is who it waits on and why (#3600), absent for a kind that is
+          always the reader's own.
+    type: object
+  waiting.Queue:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/waiting.Entry'
+        type: array
+      name:
+        description: Name is administrators, or the personas whose people may answer.
+        example: administrators
+        type: string
+      total:
+        description: |-
+          Total counts the queue's entries of the kinds asked for. It is in no
+          other number.
+        example: 3
+        type: integer
     type: object
   waiting.Result:
     properties:
@@ -56793,16 +57294,50 @@ definitions:
       offset:
         example: 0
         type: integer
+      queues:
+        description: |-
+          Queues is what waits on nobody in particular (#3600), each queue with its
+          newest entries, at most the page's limit, and its own count.
+        items:
+          $ref: '#/definitions/waiting.Queue'
+        type: array
       total:
         description: |-
-          Total counts everything waiting, whatever one kind was asked for, or
-          what waits of the kinds when several were (#3655).
+          Total counts everything waiting on the reader by name, whatever one kind
+          was asked for, or what waits of the kinds when several were (#3655).
         example: 6
         type: integer
       unavailable:
         items:
           type: string
         type: array
+    type: object
+  waitson.On:
+    properties:
+      owned:
+        description: |-
+          Owned is what an owner owns: site, application, automation, file, asset,
+          collection or prompt.
+        example: site
+        type: string
+      people:
+        description: People are the addresses of those who are asked, empty for a
+          queue.
+        example:
+        - dana@example.com
+        items:
+          type: string
+        type: array
+      queue:
+        description: |-
+          Queue is administrators, or the personas any one of whose people may
+          answer, with a comma between two.
+        example: administrators
+        type: string
+      why:
+        description: Why is named, asked, owner or queue.
+        example: owner
+        type: string
     type: object
   webhookapi.AuthInput:
     properties:
@@ -59339,6 +59874,13 @@ definitions:
         items:
           $ref: '#/definitions/workitem.Ref'
         type: array
+      attributes:
+        description: |-
+          Groups is each group with its values: all of a group's attributes on an
+          item read alone, and in a tool's list only the ones that hold a value.
+        items:
+          $ref: '#/definitions/attribute.GroupView'
+        type: array
       counts:
         $ref: '#/definitions/workitem.Counts'
       created_at:
@@ -59391,6 +59933,11 @@ definitions:
       reference:
         example: WEB-3
         type: string
+      shown:
+        description: Shown is the values a list of the portal has a column for.
+        items:
+          $ref: '#/definitions/linkfilter.RowAttribute'
+        type: array
       status:
         example: open
         type: string
@@ -59430,6 +59977,13 @@ definitions:
         description: AssigneeOffTeam marks an assignee who can no longer open the
           project.
         type: boolean
+      attributes:
+        description: |-
+          Groups is each group with its values: all of a group's attributes on an
+          item read alone, and in a tool's list only the ones that hold a value.
+        items:
+          $ref: '#/definitions/attribute.GroupView'
+        type: array
       blocked_by:
         $ref: '#/definitions/workitem.Ref'
       blocked_reason:
@@ -59458,7 +60012,8 @@ definitions:
           History is each change of state, assignee, due date, epic, title and
           text, oldest first, read with one item and never in a list: what its
           discussion shows between the replies. A change of title or text has the
-          page's version before and after as its values.
+          page's version before and after as its values, and a change of an
+          attribute its label as To (#3711).
         items:
           $ref: '#/definitions/workitem.Change'
         type: array
@@ -59488,6 +60043,11 @@ definitions:
       reference:
         example: WEB-42
         type: string
+      shown:
+        description: Shown is the values a list of the portal has a column for.
+        items:
+          $ref: '#/definitions/linkfilter.RowAttribute'
+        type: array
       state:
         example: todo
         type: string
@@ -59500,6 +60060,8 @@ definitions:
         example: Send the survey text after the sale
         type: string
       updated_at:
+        description: UpdatedAt is the last change of its text or of a value such as
+          its state.
         type: string
       version:
         description: |-
@@ -59638,6 +60200,23 @@ definitions:
         example: Late
         type: string
     type: object
+  worklist.Group:
+    properties:
+      count:
+        example: 4
+        type: integer
+      key:
+        description: |-
+          Key is an address, a project's id, a state, or late, today, 7d (the days
+          after today), later, none or closed. It is empty for work assigned to
+          nobody.
+        example: sam@example.com
+        type: string
+      label:
+        description: Label is the name of the person or the project.
+        example: Sam Ortiz
+        type: string
+    type: object
   worklist.Page:
     properties:
       all:
@@ -59655,6 +60234,13 @@ definitions:
           type: array
         description: Filters are the values of each filter, the most frequent first.
         type: object
+      groups:
+        description: |-
+          Groups is each heading the matching items are under, those of every page,
+          in the order of the list; empty when the list is not grouped.
+        items:
+          $ref: '#/definitions/worklist.Group'
+        type: array
       items:
         items:
           $ref: '#/definitions/workitem.Item'
@@ -59687,11 +60273,91 @@ definitions:
       name:
         example: Harbor Street
         type: string
+      parent:
+        description: Parent is the name of the project above, when the reader opens
+          it.
+        example: Stores
+        type: string
       status:
         description: 'Status is active or archived: the work of an archived project
           is listed.'
         example: active
         type: string
+    type: object
+  worklist.Summary:
+    properties:
+      by:
+        example: person
+        type: string
+      rows:
+        items:
+          $ref: '#/definitions/worklist.SummaryRow'
+        type: array
+      total:
+        $ref: '#/definitions/worklist.Tally'
+    type: object
+  worklist.SummaryRow:
+    properties:
+      backlog:
+        example: 3
+        type: integer
+      blocked:
+        example: 2
+        type: integer
+      closed:
+        example: 5
+        type: integer
+      key:
+        description: |-
+          Key is the person's address, empty for work assigned to nobody, or the
+          project's id.
+        example: sam@example.com
+        type: string
+      late:
+        example: 1
+        type: integer
+      name:
+        description: Name is the person's or the project's name.
+        example: Sam Ortiz
+        type: string
+      open:
+        description: |-
+          Open is the backlog, to do and blocked items together, and Late those of
+          them that are past their due date.
+        example: 12
+        type: integer
+      parent:
+        description: Parent is the id of the project above, when the reader opens
+          it.
+        example: prj_7c1f...
+        type: string
+      todo:
+        example: 7
+        type: integer
+    type: object
+  worklist.Tally:
+    properties:
+      backlog:
+        example: 3
+        type: integer
+      blocked:
+        example: 2
+        type: integer
+      closed:
+        example: 5
+        type: integer
+      late:
+        example: 1
+        type: integer
+      open:
+        description: |-
+          Open is the backlog, to do and blocked items together, and Late those of
+          them that are past their due date.
+        example: 12
+        type: integer
+      todo:
+        example: 7
+        type: integer
     type: object
 host: localhost:8080
 info:
@@ -63107,10 +63773,11 @@ paths:
     put:
       consumes:
       - application/json
-      description: Changes a group's name, description, default visibility, the kinds
-        it applies to and whether every project carries it (#3156). A changed name
-        that looks like one in use is answered 409 with the names, and accepted with
-        new set. A kind taken off hides the group on its items and keeps their values.
+      description: 'Changes a group''s name, description, default visibility, the
+        kinds it applies to and whether every project, every epic or every work item
+        carries it (#3156, #3711). A changed name that looks like one in use is answered
+        409 with the names, and accepted with new set. A kind taken off hides the
+        group on its items and keeps their values.'
       parameters:
       - description: The group's key
         in: path
@@ -84651,7 +85318,7 @@ paths:
       - application/json
       description: Asks the administrators to approve a version of the caller's form
         to be served to callers with no session (purpose form_public). Each administrator
-        is notified once.
+        is notified once, unless the caller is one and can decide it themselves (#3600).
       parameters:
       - description: The request
         in: body
@@ -84923,7 +85590,9 @@ paths:
     get:
       description: 'One request with what is asked in a sentence, what a yes and a
         no do, how the thing it is about stands now, whether an approved change was
-        carried out, what the caller may do, and where it stands among the requests
+        carried out, what the caller may do, who it waits on (waits_on: the people
+        it names, whoever asked when they may decide it, the owner of what it is about
+        when they may, or a queue; #3600), and where it stands among the requests
         that wait for them. words.blocked says why a request can only be declined:
         its file version or its connection was deleted since. A request the caller
         may not read answers as one that is not there.'
@@ -85080,18 +85749,18 @@ paths:
       - Approvals
   /portal/approvals/list:
     get:
-      description: 'A page of requests, each with what it asks for in a sentence and
-        what the caller may do with it. part is decide (what waits for the caller''s
-        decision, what ends soonest first), asked (what the caller asked for) or all
-        (everything they may read, which for an administrator is every request); the
-        last two are newest first. parts counts each part, whole and with the same
-        search and filters. q searches what is asked, the reason, who asked, who decided
-        and the request''s id. Filters: f.type, f.status (pending, approved, denied,
-        withdrawn, expired), f.by (an address), f.at and f.closed (1h, 24h, 7d, 30d
-        or days such as 2026-12-01..2026-12-05), f.decided_by (an address, not_yet,
-        or nobody for a request that was taken back or ran out) and f.agent (yes,
-        no). Sorts: name (what is asked), ends, at, closed, by and decided_by (by
-        the name shown), status, type.'
+      description: 'A page of requests, each with what it asks for in a sentence,
+        what the caller may do with it and, while it waits, who it waits on (waits_on,
+        #3600). part is decide (what waits for the caller''s decision, what ends soonest
+        first), asked (what the caller asked for) or all (everything they may read,
+        which for an administrator is every request); the last two are newest first.
+        parts counts each part, whole and with the same search and filters. q searches
+        what is asked, the reason, who asked, who decided and the request''s id. Filters:
+        f.type, f.status (pending, approved, denied, withdrawn, expired), f.by (an
+        address), f.at and f.closed (1h, 24h, 7d, 30d or days such as 2026-12-01..2026-12-05),
+        f.decided_by (an address, not_yet, or nobody for a request that was taken
+        back or ran out) and f.agent (yes, no). Sorts: name (what is asked), ends,
+        at, closed, by and decided_by (by the name shown), status, type.'
       parameters:
       - description: decide (default), asked or all
         in: query
@@ -95859,8 +96528,9 @@ paths:
         addressed to the caller is here, whatever they chose for email and whether
         or not a mail server is configured; delivery state is not shown. A caller
         whose persona has no Feedback area is shown no notification about a feedback
-        thread. Server-side self-scoped -- the caller''s address is the only recipient
-        queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days
+        thread. A notification about a page of a project the caller can no longer
+        open is left out. Server-side self-scoped -- the caller''s address is the
+        only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days
         (90 by default).'
       parameters:
       - description: Filter by category (share, comment, mention, approval, alert,
@@ -95913,7 +96583,8 @@ paths:
         those not read, f.category a kind (share, comment, mention, approval, alert,
         script_run, connection_auth, review_queue, verification, channel, message,
         account), f.at a time. A caller without the Feedback area is shown, and counted,
-        nothing about a conversation.
+        nothing about a conversation. A notification about a page of a project the
+        caller can no longer open is left out.
       parameters:
       - description: Words
         in: query
@@ -96083,6 +96754,7 @@ paths:
       description: 'Returns how many of the calling user''s own notifications they
         have not read in the portal, counted as the Inbox lists them: a caller whose
         persona has no Feedback area is not counted notifications about feedback threads.
+        One about a page of a project the caller can no longer open is not counted.
         Self-scoped server-side. Works with no mail server configured.'
       produces:
       - application/json
@@ -96345,6 +97017,85 @@ paths:
       summary: Change a project
       tags:
       - Projects
+  /portal/projects/{id}/attribute-groups:
+    get:
+      description: Each attribute group that applies to epics or work items, once
+        for each of the two, with the attributes of it the caller sees and whether
+        it is on in this project (#3711). everywhere is a group an administrator put
+        on every project. A project that never chose has what the one above it has.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Switches'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: The attributes of a project's work items and epics
+      tags:
+      - Attributes
+  /portal/projects/{id}/attribute-groups/{group}:
+    put:
+      consumes:
+      - application/json
+      description: Puts a group on every epic or every work item of a project, or
+        takes it off (#3711). Lead. The projects below follow unless they chose otherwise.
+        Turned off, the values are hidden and kept, and shown again when it is turned
+        on. A group an administrator put on every project cannot be turned off here.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The group's key
+        in: path
+        name: group
+        required: true
+        type: string
+      - description: Which kind, and on or off
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.SwitchInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Switches'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Turn an attribute group on or off for a project's work
+      tags:
+      - Attributes
   /portal/projects/{id}/epics:
     get:
       description: The project's epics, open first, each with its status, owner, due
@@ -98210,6 +98961,14 @@ paths:
         in: query
         name: closed
         type: string
+      - collectionFormat: csv
+        description: 'Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>,
+          each one given has to hold (#3711)'
+        in: query
+        items:
+          type: string
+        name: attr
+        type: array
       produces:
       - application/json
       responses:
@@ -98233,7 +98992,8 @@ paths:
       description: Adds a work item to an epic of the project, numbered after the
         project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome;
         the assignee must be able to open the project. A credential in the title,
-        text or reason is refused.
+        text, reason or a value is refused. attributes fills in the attributes the
+        project has on for its work items.
       parameters:
       - description: Project id
         in: path
@@ -98322,6 +99082,14 @@ paths:
         in: query
         name: archived_to
         type: string
+      - collectionFormat: csv
+        description: 'Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>,
+          each one given has to hold (#3711)'
+        in: query
+        items:
+          type: string
+        name: attr
+        type: array
       - description: The order; archived when left out
         enum:
         - archived
@@ -98594,11 +99362,11 @@ paths:
       - Projects
   /portal/projects/{id}/work/{ref}:
     get:
-      description: The epic or work item ref names in the project, by reference (WEB-42)
-        or id, with its text (#3259). An archived work item answers with archived_at
-        and archived_by (#3575). Its discussion is the knowledge page thread of its
-        id. One in a project the caller does not open answers as one that does not
-        exist.
+      description: 'The epic or work item ref names in the project, by reference (WEB-42)
+        or id, with its text and the attributes the caller sees (#3259, #3711). An
+        archived work item answers with archived_at and archived_by (#3575). Its discussion
+        is the knowledge page thread of its id. One in a project the caller does not
+        open answers as one that does not exist.'
       parameters:
       - description: Project id
         in: path
@@ -98643,7 +99411,10 @@ paths:
         as one change: open is the number of them the caller was shown, and when there
         are more or fewer now nothing is changed (409); moved names them in the answer.
         Each change of state, assignee, owner, due date or epic is in the project''s
-        Timeline. An archived work item is refused until a Lead restores it (#3575).'
+        Timeline. attributes sets the values of the groups the project has on for
+        it, checked by their types; the Timeline names each attribute changed and
+        never its value. An archived work item is refused until a Lead restores it
+        (#3575).'
       parameters:
       - description: Project id
         in: path
@@ -98733,9 +99504,11 @@ paths:
         or with archived=true the ones in its archive. Every word of q has to be in
         the reference, the title, the text or the discussion. Each filter takes several
         values and filters counts what each would show, so late, today and the caller''s
-        own have their numbers. projects says what the caller may do with the work
-        of each project on the page. In the board''s order unless another is chosen;
-        the archive latest first.'
+        own have their numbers. attr narrows the list and every count by what the
+        items'' attributes hold, and shown is the values of attributes marked to show
+        in lists. projects says what the caller may do with the work of each project
+        on the page. In the board''s order unless another is chosen; the archive latest
+        first.'
       parameters:
       - description: Project id
         in: path
@@ -98799,6 +99572,14 @@ paths:
         items:
           type: string
         name: f.archived
+        type: array
+      - collectionFormat: csv
+        description: 'Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>,
+          each one given has to hold (#3711)'
+        in: query
+        items:
+          type: string
+        name: attr
         type: array
       - description: due, title, reference, person, state, epic, closed, changed,
           and archived in the archive; a leading minus for the other direction
@@ -105324,7 +106105,9 @@ paths:
         grouped by source and scope-enforced. by=words compares words alone and answers
         in about a second, whatever the embedding provider does; without it, results
         close in meaning are found too. failed_sources names the sources that did
-        not answer, whose results are missing.
+        not answer, whose results are missing. meaning_missing is true when the embedding
+        provider did not answer in time, so results close in meaning are missing;
+        by=words never sets it.
       parameters:
       - description: Natural-language intent
         in: query
@@ -108760,12 +109543,14 @@ paths:
       - Sites
   /portal/sites/{site}/environments/{name}/tile:
     get:
-      description: The picture of the release an environment serves (#2658), drawn
-        by the tile worker from the release's own files and redrawn when the release
-        changes. Answered only to someone who may open the environment, by the rule
-        its addresses apply; an environment with no release, offline or redirecting,
-        or whose tile for its current release is not drawn yet, answers 404, which
-        the portal shows as a placeholder.
+      description: 'The picture of the release an environment serves (#2658): what
+        `manage_site capture` draws of its start page, made by the tile worker and
+        redrawn when the release changes. Until the environment has its own, it is
+        the picture another environment has of the same release, if the caller may
+        open that one (#3706). Answered only to someone who may open the environment,
+        by the rule its addresses apply; an environment with no release, offline or
+        redirecting, or with no picture of its current release, answers 404, which
+        the portal shows as a placeholder.'
       parameters:
       - description: Site name or id
         in: path
@@ -108794,6 +109579,47 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: An environment's tile
+      tags:
+      - Sites
+    post:
+      description: 'Has the picture of an environment''s start page drawn again, without
+        a new release (#3706). The one there is stays until the new one is stored:
+        the site''s tile_asked is true until then, and tile_drawn_at is when the picture
+        there is was drawn. The people who manage the site only.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: name
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create an environment's tile again
       tags:
       - Sites
   /portal/sites/{site}/facts:
@@ -111791,16 +112617,21 @@ paths:
     post:
       consumes:
       - application/json
-      description: Opens a new feedback thread (and its first event) on an asset,
+      description: 'Opens a new feedback thread (and its first event) on an asset,
         collection, prompt, knowledge page, or the standalone channel. Anyone who
         can view the target may open one; the standalone channel and knowledge pages
         are open to every signed-in person. The author is the caller. kind is comment,
         question, correction, rating, approval, rejection or suggestion; visibility
-        is internal (the default, the organization's own people) or shared (everyone
+        is internal (the default, the organization''s own people) or shared (everyone
         who can open the target, external people included), and a thread a person
         of an external persona opens is shared whatever it says. The text is at most
-        2,000 characters. The MCP tool manage_feedback opens a thread through this
-        route with action=create.
+        2,000 characters, and Markdown with format=markdown; without format it reads
+        as plain text on an epic or a work item. On a page of a project attachments
+        takes at most 20 files, as resource ids or references the caller can open:
+        one of the project''s own library stays where it is, one from elsewhere is
+        copied into the discussion''s folder and scanned. Anywhere else attachments
+        answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback
+        opens a thread through this route with action=create.'
       parameters:
       - description: Thread to create
         in: body
@@ -111929,9 +112760,11 @@ paths:
         status_notice says who it reaches and when, and undo takes it back until then.
         With after, the id of the newest event the caller has read, a change somebody
         else made since refuses it with 409. Allowed for the thread author, target
-        owner/editor, or an admin; on a General thread a person on the General feedback
-        list changes its status and nothing else. validation_state is refused: it
-        is asked for with POST .../validation-request and answered with POST .../validation.'
+        owner/editor, or an admin; on a page of a project everybody who can open it
+        resolves and reopens a thread, and only its author, a lead or an administrator
+        changes the rest; on a General thread a person on the General feedback list
+        changes its status and nothing else. validation_state is refused: it is asked
+        for with POST .../validation-request and answered with POST .../validation.'
       parameters:
       - description: Thread ID
         in: path
@@ -112020,10 +112853,10 @@ paths:
   /portal/threads/{id}/conversation:
     get:
       description: One feedback thread as the lists show it, with everything said
-        in it, the oldest first. A deleted message keeps its place without its words.
-        A thread about a deleted item can still be read by who could open the item,
-        with about.gone, and takes no new answers. Reading it marks nothing; POST
-        .../read does.
+        in it, its files and reactions among it, the oldest first. A deleted message
+        keeps its place without its words. A thread about a deleted item can still
+        be read by who could open the item, with about.gone, and takes no new answers.
+        Reading it marks nothing; POST .../read does.
       parameters:
       - description: Thread ID
         in: path
@@ -112057,7 +112890,10 @@ paths:
       - Feedback
   /portal/threads/{id}/events:
     get:
-      description: Returns a thread's event timeline (oldest first).
+      description: 'Returns a thread''s event timeline (oldest first), each message
+        with its format, reactions and files: a file is named by its resource id and
+        read by its library''s own rule, and one the caller cannot open, or that was
+        deleted, has unavailable and no type or size.'
       parameters:
       - description: Thread ID
         in: path
@@ -112102,7 +112938,12 @@ paths:
         closed (requires_resolution): that one stays open. With after, the id of the
         newest event the writer has read, a message somebody else wrote since refuses
         it with 409: its body is that event, and sending without after writes the
-        message beside it.'
+        message beside it. The text is Markdown with format=markdown; without format
+        it reads as plain text on an epic or a work item. On a page of a project attachments
+        takes at most 20 files, as resource ids or references the caller can open:
+        one of the project''s own library stays where it is, one from elsewhere is
+        copied into the discussion''s folder and scanned. Anywhere else attachments
+        answers 400.'
       parameters:
       - description: Thread ID
         in: path
@@ -112154,12 +112995,14 @@ paths:
       - Feedback
   /portal/threads/{id}/events/{eventID}:
     delete:
-      description: Deletes a message. Its author, the target's owner or editor, and
-        an administrator may delete one. Only comment events can be deleted. The thread
-        shows the message as deleted in its place and no route returns its text; deleting
+      description: 'Deletes a message. Its author, the target''s owner or editor,
+        and an administrator may delete one; on a page of a project its author, a
+        lead and an administrator. Its files stay in Resources: files_kept says how
+        many the message had. Only comment events can be deleted. The thread shows
+        the message as deleted in its place and no route returns its text; deleting
         the opening message of a thread nothing else followed deletes the thread.
-        The answer's undo brings it back within 10 minutes, for whoever deleted it;
-        a notification about it stays without its words.
+        The answer''s undo brings it back within 10 minutes, for whoever deleted it;
+        a notification about it stays without its words.'
       parameters:
       - description: Thread ID
         in: path
@@ -112206,8 +113049,9 @@ paths:
       description: Replaces the text of a message the caller wrote. Only comment events
         (the opening message of a comment, question, correction or suggestion thread,
         and every reply) can be edited; an approval, rejection, rating, status change
-        or validation result cannot. The previous text is kept. A person the new text
-        mentions who was not mentioned before is notified; nobody else is.
+        or validation result cannot. The previous text is kept, and read with GET
+        .../revisions. The message keeps its format and its files. A person the new
+        text mentions who was not mentioned before is notified; nobody else is.
       parameters:
       - description: Thread ID
         in: path
@@ -112256,6 +113100,98 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Edit a message
+      tags:
+      - Feedback
+  /portal/threads/{id}/events/{eventID}/reaction:
+    put:
+      consumes:
+      - application/json
+      description: Gives the caller's reaction to a message, or takes it back with
+        on false, and answers every reaction to it with who gave it. The reactions
+        are thumbs_up, celebrate, heart, smile, eyes and thanks. Giving one twice
+        changes nothing, and nobody is notified. The discussion of an archived work
+        item refuses it with 409.
+      parameters:
+      - description: Thread ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: eventID
+        required: true
+        type: string
+      - description: Reaction
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/discussion.ReactRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/discussion.Reactions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: React to a message
+      tags:
+      - Feedback
+  /portal/threads/{id}/events/{eventID}/revisions:
+    get:
+      description: The earlier texts of a message that was changed, the latest first,
+        for whoever can read the message. None for one that was never changed; a deleted
+        message answers 404.
+      parameters:
+      - description: Thread ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: eventID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/discussion.Revisions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read what a message said before
       tags:
       - Feedback
   /portal/threads/{id}/events/{eventID}/undo:
@@ -112697,11 +113633,11 @@ paths:
   /portal/threads/of-page:
     get:
       description: The feedback threads about one knowledge page, a project's work
-        item or epic among them, each with everything said in it (#3320), so a page
-        that shows its comments asks once. The one written in last comes first; in
-        each the oldest message does. A deleted message keeps its place without its
-        words. A page the caller cannot open answers as one that is not there. Reading
-        marks nothing.
+        item or epic among them, each with everything said in it (#3320), its files
+        and reactions among it, so a page that shows its comments asks once. The one
+        written in last comes first; in each the oldest message does. A deleted message
+        keeps its place without its words. A page the caller cannot open answers as
+        one that is not there. Reading marks nothing.
       parameters:
       - description: The page, work item or epic, by id
         in: query
@@ -112743,6 +113679,121 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Read the conversations about a page
+      tags:
+      - Feedback
+  /portal/threads/of-page/files:
+    get:
+      description: Everything attached to the discussion of a project's epic, work
+        item or page that is still there and the caller can open, the newest first,
+        each once. A file stays when the comment it came with is deleted. folder is
+        where the discussion's files are kept in the project's library, work_key starts
+        the numbers of its work items, and leads says that the caller may delete what
+        others wrote there. A page of no project answers 404.
+      parameters:
+      - description: The page, work item or epic, by id
+        in: query
+        name: knowledge_page_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/discussion.PageFiles'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the files of an item
+      tags:
+      - Feedback
+  /portal/threads/of-page/following:
+    get:
+      description: 'Who is told of new comments about a project''s epic, work item
+        or page: whoever made it, is assigned to it or wrote in its discussion, unless
+        they stopped following, and whoever chose to follow. A person who left the
+        project is not among them.'
+      parameters:
+      - description: The page, work item or epic, by id
+        in: query
+        name: knowledge_page_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/discussion.Following'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read who follows an item
+      tags:
+      - Feedback
+    put:
+      consumes:
+      - application/json
+      description: 'The caller''s own choice: following true tells them of new comments,
+        false only of the ones that name them. It answers who follows the item now.
+        An archived work item refuses it with 409.'
+      parameters:
+      - description: The page, work item or epic, by id
+        in: query
+        name: knowledge_page_id
+        required: true
+        type: string
+      - description: The choice
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/discussion.FollowRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/discussion.Following'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Follow an item, or stop
       tags:
       - Feedback
   /portal/trash:
@@ -113873,20 +114924,25 @@ paths:
       - Views
   /portal/waiting:
     get:
-      description: 'Everything that needs the signed-in person to act, newest first:
-        threads needing resolution on items they own or edit and threads awaiting
-        their validation (with the Feedback area), unread mentions of them (with the
-        Feedback area), access requests on their items, approval requests they can
-        decide (a request that names them, whatever their areas), and insights awaiting
-        review (administrators). Each entry carries its source''s own record for acting
-        on it in place, and a feedback, mention or validation entry its conversation:
-        what it is about, the message in full, the newest reply, who asked, who has
-        not approved yet, and newest, the event to send as after with an answer. total
-        is the one count the rail badge, the Inbox''s Waiting on you tab and Home
+      description: 'Everything that waits on the signed-in person by name (#3600),
+        newest first: threads needing resolution on items they own or edit and threads
+        awaiting their validation (with the Feedback area), unread mentions of them
+        (with the Feedback area), access requests on their items, and approval requests
+        that name them, that they asked for and may decide, or that are about something
+        they own and may decide. What waits on nobody in particular is in queues,
+        each with its name, its newest entries (at most limit) and a total that no
+        other number holds: a queue is shown to those who may answer it. An access
+        or approval entry says who it waits on and why (waits_on: named, asked, owner
+        or queue). Each entry carries its source''s own record for acting on it in
+        place, and a feedback, mention or validation entry its conversation: what
+        it is about, the message in full, the newest reply, who asked, who has not
+        approved yet, and newest, the event to send as after with an answer. total
+        is the one count the rail badge, the Inbox''s Waiting for you tab and Home
         show, and kinds is that count for each kind; one kind keeps the entries of
         that kind without changing either, and with several total, kinds and unavailable
         are of those kinds alone (#3655). unavailable names the kinds that could not
-        be read this time. limit is at most 200.'
+        be read this time. The kind insight is accepted and answers an empty list:
+        insights that await a review are in Knowledge. limit is at most 200.'
       parameters:
       - collectionFormat: multi
         description: approval, access_request, feedback, mention, validation or insight;
@@ -113954,13 +115010,54 @@ paths:
       summary: Find an epic or a work item by reference
       tags:
       - Projects
+  /portal/work/bulk:
+    post:
+      consumes:
+      - application/json
+      description: 'Changes up to 200 work items, of any projects the caller opens,
+        each with its own change: the fields of PATCH .../work/{ref} that a work item
+        has (#3709). Each is allowed or refused by the caller''s role in its own project,
+        as its own route does: one refused is left as it was and listed in refused
+        with why, and the others are changed. One in a project the caller does not
+        open answers as one that does not exist. An item sent with a base_version
+        that is no longer current is refused, so sending the values it had with the
+        version this answered takes a change back.'
+      parameters:
+      - description: The work items and their changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.ItemPatches'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ItemsChanged'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change work items of several projects
+      tags:
+      - Projects
   /portal/work/list:
     get:
       description: 'The work items of every project the caller opens, archived projects
         among them, a page at a time (#3329): with f.person=me what is given to them,
         and with f.state=closed and f.closed=14d what they closed lately. The search,
         the filters and the orders are those of a project''s own list, with project
-        beside them, and the search reads the names of the project and the epic too.'
+        beside them, and the search reads the names of the project and the epic too.
+        closed_in leaves out the items closed before a time and keeps every open one
+        (#3709). group puts the items under headings, the open ones of each first:
+        groups is each heading of every page with its number, a project after the
+        one it is in, and by due date late, today, 7d (the rest of the next 7 days),
+        later, none and closed.'
       parameters:
       - description: Search
         in: query
@@ -113973,6 +115070,10 @@ paths:
           type: string
         name: f.project
         type: array
+      - description: true for the projects below the chosen ones too
+        in: query
+        name: sub_projects
+        type: boolean
       - collectionFormat: csv
         description: Addresses; me for the caller, empty for nobody
         in: query
@@ -114015,6 +115116,23 @@ paths:
           type: string
         name: f.closed
         type: array
+      - description: 'Leaves out what was closed before this: 14d, or a first day
+          such as 2026-12-01..'
+        in: query
+        name: closed_in
+        type: string
+      - description: person, project, state or due
+        in: query
+        name: group
+        type: string
+      - collectionFormat: csv
+        description: 'Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>,
+          each one given has to hold (#3711)'
+        in: query
+        items:
+          type: string
+        name: attr
+        type: array
       - description: due, title, reference, person, state, epic, project, closed,
           changed; a leading minus for the other direction
         in: query
@@ -114047,6 +115165,89 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Work items of every project
+      tags:
+      - Projects
+  /portal/work/summary:
+    get:
+      description: 'The work items of every project the caller opens, counted by person,
+        with a row for the ones assigned to nobody, or by project (#3709): open, which
+        is backlog, todo and blocked together, late, which are open items past their
+        due date, and closed. Only who or what has work has a row; total is all of
+        them. It counts what GET /portal/work/list lists with the same search, filters
+        and closed_in, so each number is the total of the list with that person or
+        project and that state.'
+      parameters:
+      - description: person (when left out) or project
+        in: query
+        name: by
+        type: string
+      - description: 'Counts only what was closed since this: 14d, or a first day
+          such as 2026-12-01..'
+        in: query
+        name: closed_in
+        type: string
+      - description: Search
+        in: query
+        name: q
+        type: string
+      - collectionFormat: csv
+        description: Projects, by id
+        in: query
+        items:
+          type: string
+        name: f.project
+        type: array
+      - description: true for the projects below the chosen ones too
+        in: query
+        name: sub_projects
+        type: boolean
+      - collectionFormat: csv
+        description: Addresses; me for the caller, empty for nobody
+        in: query
+        items:
+          type: string
+        name: f.person
+        type: array
+      - collectionFormat: csv
+        description: backlog, todo, blocked, closed
+        in: query
+        items:
+          type: string
+        name: f.state
+        type: array
+      - collectionFormat: csv
+        description: late, today, 7d, 30d or none
+        in: query
+        items:
+          type: string
+        name: f.due
+        type: array
+      - collectionFormat: csv
+        description: Epics, by id
+        in: query
+        items:
+          type: string
+        name: f.epic
+        type: array
+      - description: The time zone the days are in
+        in: query
+        name: tz
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklist.Summary'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: How much work each person or each project has
       tags:
       - Projects
   /portal/worklist/mentions:
@@ -114217,9 +115418,10 @@ paths:
       consumes:
       - multipart/form-data
       description: 'Upload a new managed resource with metadata and file content.
-        The file part must be the last part of the multipart form: it is streamed
-        to blob storage where the walk finds it, so every metadata field has to arrive
-        before it.'
+        A file for a discussion is scanned, and one the scanner refuses answers 422
+        and is not kept. The file part must be the last part of the multipart form:
+        it is streamed to blob storage where the walk finds it, so every metadata
+        field has to arrive before it.'
       parameters:
       - description: File to upload; at most the upload limit set in Admin > Settings
           > Resources, else resources.managed.max_upload_bytes (default 1 GiB)
@@ -114227,12 +115429,20 @@ paths:
         name: file
         required: true
         type: file
-      - description: Human-readable display name
+      - description: 'Attach the file to a comment: the id of the project''s epic,
+          work item or page it is about. The file goes in that discussion''s folder
+          of the project''s library, discussions/<reference>, whoever in the project
+          adds it; it takes no scope, scope_id, path or if_exists, and display_name
+          is the file''s own name when absent. It is deleted after a day unless a
+          comment is posted with it'
+        in: formData
+        name: discussion
+        type: string
+      - description: Human-readable display name; required without discussion
         in: formData
         name: display_name
-        required: true
         type: string
-      - description: Visibility scope
+      - description: Visibility scope; required without discussion
         enum:
         - global
         - persona
@@ -114240,7 +115450,6 @@ paths:
         - project
         in: formData
         name: scope
-        required: true
         type: string
       - description: Persona name or user sub (required for persona/user scopes)
         in: formData
@@ -114249,7 +115458,6 @@ paths:
       - description: Folder path inside the library (e.g. runbooks, datasets/media-manager)
         in: formData
         name: path
-        required: true
         type: string
       - description: Optional description
         in: formData
@@ -114320,6 +115528,10 @@ paths:
             $ref: '#/definitions/resource.errorResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/resource.errorResponse'
+        "422":
+          description: Unprocessable Entity
           schema:
             $ref: '#/definitions/resource.errorResponse'
         "500":
@@ -114569,7 +115781,9 @@ paths:
       - multipart/form-data
       description: Uploads new content for an existing resource, recording a version
         and keeping the resource ID, URI, and filename stable so existing references
-        and prompt attachments keep resolving.
+        and prompt attachments keep resolving. A new version of a file attached to
+        a project's discussion is scanned as the file was, and one the scanner refuses
+        answers 422 and leaves the file as it is.
       parameters:
       - description: Resource ID
         in: path
@@ -114621,6 +115835,10 @@ paths:
             $ref: '#/definitions/resource.errorResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/resource.errorResponse'
+        "422":
+          description: Unprocessable Entity
           schema:
             $ref: '#/definitions/resource.errorResponse'
         "500":
@@ -115324,6 +116542,10 @@ paths:
             $ref: '#/definitions/resource.errorResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/resource.errorResponse'
+        "422":
+          description: Unprocessable Entity
           schema:
             $ref: '#/definitions/resource.errorResponse'
         "500":

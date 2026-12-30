@@ -42,6 +42,9 @@ type written struct {
 	// project has the first page it was made with, and retitled one whose first
 	// page a person gave another title.
 	project, retitled string
+	// item is a work item of the project, by its reference; "" when the release
+	// has none (before v1.195.0).
+	item string
 	// named is that the release already named the first page after its project
 	// (#3590, v1.200.0-rc3), so that the upgrade has nothing to rename.
 	named bool
@@ -75,6 +78,7 @@ func write(c *client, mark string) written {
 	c.rest(http.MethodPut, "/api/v1/portal/knowledge-pages/"+text(firstPage(c, w.retitled), "id"), map[string]any{
 		"title": "Start here " + mark, "body": "start " + mark, "tags": []string{},
 	})
+	w.fillIn(c)
 	w.saveScript(c)
 	c.call("manage_script", map[string]any{"command": "handler_set", "name": w.script, "kind": "schedule", "cron": "* * * * *", "timezone": "UTC"})
 	for what, id := range map[string]string{"asset": w.asset, "page": w.page, "memory": w.memory, "project": w.project, "second project": w.retitled} {
@@ -83,6 +87,40 @@ func write(c *client, mark string) written {
 		}
 	}
 	return w
+}
+
+// fillIn puts a group of attributes on every project, gives the project a value
+// of it, and adds a work item with its own fields filled in (#3711).
+func (w *written) fillIn(c *client) {
+	c.p.stack.t.Helper()
+	const groups = "/api/v1/admin/attribute-groups"
+	group := text(c.rest(http.MethodPost, groups, map[string]any{
+		"label": "Client " + w.mark, "description": "Upgrade test.", "visibility": "readers", "kinds": []string{"project"}, "on_every_project": true, "new": true,
+	}), "key")
+	code := text(c.rest(http.MethodPost, groups+"/"+group+"/attributes", map[string]any{"label": "Code", "type": "text", "new": true}), "key")
+	c.call("manage_project", map[string]any{
+		"command": "update", "project": w.project, "attributes": map[string]any{group: map[string]any{code: "code " + w.mark}},
+	})
+	if !hasWork(c, w.project) {
+		return
+	}
+	item, _ := c.call("manage_project", map[string]any{
+		"command": "work_create", "project": w.project, "title": "Item " + w.mark, "state": "blocked", "blocked_reason": "reason " + w.mark, "due": "2030-03-01",
+	})["work_item"].(map[string]any)
+	if w.item = text(item, "reference"); w.item == "" {
+		c.p.stack.t.Fatalf("%s: the work item it wrote has no reference", c.p.container)
+	}
+}
+
+// hasWork is whether the release has work items, which came in v1.195.0.
+func hasWork(c *client, project string) bool {
+	t := c.p.stack.t
+	t.Helper()
+	_, err := c.try(t.Context(), "manage_project", map[string]any{"command": "work_list", "project": project})
+	if err != nil && !strings.Contains(err.Error(), "is not one of command's values") {
+		t.Fatalf("%s: %v", c.p.container, err)
+	}
+	return err == nil
 }
 
 // firstPage is the first page of a project.
@@ -134,14 +172,19 @@ func (w written) saveScript(c *client) {
 func (w written) readBack(c *client) {
 	t := c.p.stack.t
 	t.Helper()
-	for what, answer := range map[string]map[string]any{
+	answers := map[string]map[string]any{
 		"asset " + w.mark:      c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": w.asset}),
 		"page " + w.mark:       c.rest(http.MethodGet, "/api/v1/portal/knowledge-pages/"+w.page, nil),
 		"memory " + w.mark:     c.call("memory_manage", map[string]any{"command": "list", "limit": 50}),
 		"Persona " + w.mark:    c.rest(http.MethodGet, "/api/v1/admin/personas/"+w.person, nil),
 		"connection " + w.mark: c.rest(http.MethodGet, "/api/v1/admin/connection-instances/api/"+w.conn, nil),
 		"script " + w.mark:     c.call("manage_script", map[string]any{"command": "get", "name": w.script}),
-	} {
+		"code " + w.mark:       c.call("manage_project", map[string]any{"command": "get", "project": w.project}),
+	}
+	if w.item != "" && hasWork(c, w.project) {
+		answers["reason "+w.mark] = c.call("manage_project", map[string]any{"command": "work_get", "project": w.project, "ref": w.item})
+	}
+	for what, answer := range answers {
 		if !strings.Contains(fmt.Sprint(answer), what) {
 			t.Errorf("%s does not read back %q", c.p.container, what)
 		}
@@ -417,6 +460,12 @@ type step struct {
 // keeps, so a migration that breaks the last release's SQL is met.
 func steps(w written) []step {
 	var out []step
+	projects := []map[string]any{{"command": "list"}}
+	if w.item != "" {
+		projects = append(projects,
+			map[string]any{"command": "work_get", "project": w.project, "ref": w.item}, map[string]any{"command": "work_list", "project": w.project},
+			map[string]any{"command": "work_update", "project": w.project, "ref": w.item, "due": "2030-04-01"}, map[string]any{"command": "epics", "project": w.project})
+	}
 	for tool, args := range map[string][]map[string]any{
 		"search":              {{"intent": "report"}},
 		"list_connections":    {{}},
@@ -425,7 +474,7 @@ func steps(w written) []step {
 		"memory_manage":       {{"command": "list"}},
 		"manage_prompt":       {{"command": "list"}},
 		"manage_resource":     {{"action": "list"}},
-		"manage_project":      {{"command": "list"}},
+		"manage_project":      projects,
 		"manage_site":         {{"command": "list"}},
 		"manage_application":  {{"command": "list"}},
 		"manage_table":        {{"action": "list", "reference": "mcp:asset:" + w.asset}},

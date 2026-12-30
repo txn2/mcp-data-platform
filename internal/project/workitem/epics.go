@@ -3,14 +3,18 @@ package workitem
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/worklock"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
@@ -25,6 +29,8 @@ type EpicInput struct {
 	// Ongoing makes an epic with no due date that is never closed, active or
 	// archived, as Ongoing work is.
 	Ongoing bool
+	// Attributes is its values by group and attribute (#3711).
+	Attributes json.RawMessage
 }
 
 // EpicChange is a change to an epic. A nil field is left as it is; an empty
@@ -45,6 +51,8 @@ type EpicChange struct {
 	// Open is how many the person was shown: another number now changes nothing.
 	MoveOpenTo string
 	Open       int
+	// Attributes is new values by group and attribute; null clears one.
+	Attributes json.RawMessage
 }
 
 func (c *EpicChange) textChange() bool { return c.Title != nil || c.Text != nil }
@@ -65,13 +73,18 @@ func (s *Service) CreateEpic(ctx context.Context, actor project.Actor, in EpicIn
 	}
 	id := s.newID()
 	p := workpage.Pages{
-		Kind: KindEpic, Group: groupEpic, By: actor.Email, Perpetual: in.Ongoing,
+		Kind: KindEpic, Group: worksql.GroupEpic, By: actor.Email, Perpetual: in.Ongoing,
 		List: []workpage.Page{{ID: id, Project: in.Project, Title: title, Body: text}},
 	}
-	if err := s.addEpic(ctx, p, v); err != nil {
+	sets, err := s.Attributes.PlanNew(ctx, actor, attribute.NewWork{Kind: KindEpic, ID: id, Project: in.Project}, in.Attributes)
+	if err != nil {
 		return nil, err
 	}
-	return s.epic(ctx, r, id, true)
+	if err := s.addEpic(ctx, p, v, sets); err != nil {
+		return nil, err
+	}
+	sets.Written(ctx)
+	return s.wholeEpic(ctx, r, id)
 }
 
 // newEpicValues is a new epic's status, owner and due date: open and dated, or
@@ -98,7 +111,7 @@ func (s *Service) newEpicValues(ctx context.Context, r *reader, actor project.Ac
 }
 
 // addEpic writes a new epic, its values and its history.
-func (s *Service) addEpic(ctx context.Context, p workpage.Pages, v epicValues) error {
+func (s *Service) addEpic(ctx context.Context, p workpage.Pages, v epicValues, sets *attribute.Planned) error {
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
 		e := &p.List[0]
 		n, err := workpage.Numbers(ctx, tx, e.Project, 1)
@@ -110,6 +123,9 @@ func (s *Service) addEpic(ctx context.Context, p workpage.Pages, v epicValues) e
 			return nil, err
 		}
 		if err := v.write(ctx, tx, workpage.Edit{Page: e.ID, By: p.By}, epicValues{}, true); err != nil {
+			return nil, err
+		}
+		if err := sets.WriteIn(ctx, tx); err != nil {
 			return nil, err
 		}
 		base := projectevent.Event{Project: e.Project, Actor: p.By, SubjectKind: projectevent.SubjectEpic, SubjectID: e.ID}
@@ -152,11 +168,16 @@ func (s *Service) UpdateEpic(ctx context.Context, actor project.Actor, ref, in s
 	if err != nil {
 		return nil, err
 	}
-	moved, err := s.saveEpic(ctx, cur, c, epicSave{title: title, text: text, by: r.actor.Email, v: v, was: was, sub: sub, to: to})
+	sets, err := s.Attributes.Plan(ctx, r.actor, KindEpic, cur.ID, c.Attributes)
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.epic(ctx, r, cur.ID, true)
+	moved, err := s.saveEpic(ctx, cur, c, epicSave{title: title, text: text, by: r.actor.Email, v: v, was: was, sub: sub, to: to, sets: sets})
+	if err != nil {
+		return nil, err
+	}
+	sets.Written(ctx)
+	out, err := s.wholeEpic(ctx, r, cur.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +201,8 @@ type epicSave struct {
 	v, was          epicValues
 	sub             *string
 	// to is the epic the open work moves to, "" to move none.
-	to string
+	to   string
+	sets *attribute.Planned
 }
 
 // openItems is a number of open work items in words.
@@ -240,7 +262,7 @@ func lastOngoing(cur *Epic) error {
 // the work items it moved.
 func (s *Service) saveEpic(ctx context.Context, cur *Epic, c EpicChange, e epicSave) (moved []string, err error) {
 	base := projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectEpic, SubjectID: cur.ID}
-	events := e.v.events(base, e.was)
+	events := append(e.v.events(base, e.was), workattr.Events(base, e.sets.Sets())...)
 	last, changed := workversion.Last(e.by, events, workversion.When(c.textChange(), workversion.Edited), workversion.When(e.sub != nil, workversion.LedTo))
 	if !changed {
 		return nil, nil
@@ -265,6 +287,9 @@ func (s *Service) saveEpic(ctx context.Context, cur *Epic, c EpicChange, e epicS
 		}
 		events = append(events, texts...)
 		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was, false); err != nil {
+			return nil, err
+		}
+		if err := e.sets.WriteIn(ctx, tx); err != nil {
 			return nil, err
 		}
 		return events, e.subTo(ctx, tx, cur.ID)

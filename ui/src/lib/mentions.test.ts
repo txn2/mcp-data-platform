@@ -3,6 +3,7 @@ import {
   activeMentionQuery,
   formatMention,
   replaceMentionQuery,
+  replaceQuery,
   scanMentions,
   splitBody,
 } from "./mentions";
@@ -76,12 +77,12 @@ describe("splitBody", () => {
 
 describe("activeMentionQuery", () => {
   it("opens on an @ at the start of the text", () => {
-    expect(activeMentionQuery("@mar", 4)).toEqual({ query: "mar", start: 0 });
+    expect(activeMentionQuery("@mar", 4)).toEqual({ mark: "@", query: "mar", start: 0 });
   });
 
   it("opens on an @ after whitespace or a bracket", () => {
-    expect(activeMentionQuery("cc @mar", 7)).toEqual({ query: "mar", start: 3 });
-    expect(activeMentionQuery("(@mar", 5)).toEqual({ query: "mar", start: 1 });
+    expect(activeMentionQuery("cc @mar", 7)).toEqual({ mark: "@", query: "mar", start: 3 });
+    expect(activeMentionQuery("(@mar", 5)).toEqual({ mark: "@", query: "mar", start: 1 });
   });
 
   it("does not open inside an email address", () => {
@@ -91,6 +92,12 @@ describe("activeMentionQuery", () => {
   it("closes once the token is finished or the caret moves past whitespace", () => {
     expect(activeMentionQuery("@bob(example.com) ", 18)).toBeNull();
     expect(activeMentionQuery("@bob smith", 10)).toBeNull();
+  });
+
+  it("opens on a # only where work items can be named", () => {
+    expect(activeMentionQuery("see #til", 8)).toBeNull();
+    expect(activeMentionQuery("see #til", 8, ["@", "#"])).toEqual({ mark: "#", query: "til", start: 4 });
+    expect(activeMentionQuery("a#til", 5, ["@", "#"])).toBeNull();
   });
 
   it("is null with no @ before the caret", () => {
@@ -117,5 +124,12 @@ describe("replaceMentionQuery", () => {
   it("leaves the text alone for an address that cannot be a token", () => {
     const active = activeMentionQuery("cc @mar", 7)!;
     expect(replaceMentionQuery("cc @mar", active, "not-an-address").text).toBe("cc @mar");
+  });
+});
+
+describe("replaceQuery", () => {
+  it("puts the number of a work item in place of what was typed", () => {
+    const active = activeMentionQuery("see #til soon", 8, ["@", "#"])!;
+    expect(replaceQuery("see #til soon", active, "OPS-27")).toEqual({ text: "see OPS-27 soon", caret: 10 });
   });
 });

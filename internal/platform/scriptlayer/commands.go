@@ -113,7 +113,7 @@ func declaredParams(existing *script.Script, input manageScriptInput) []script.P
 // saveCaller is who saves: their address, and the authority a run of the
 // version they save presents (#2080).
 func (h *Handle) saveCaller(ctx context.Context) scriptsave.Caller {
-	caller := scriptsave.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx), Roles: callerAuthor(ctx).Roles}
+	caller := scriptsave.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx), Roles: callerAuthor(ctx).Roles, Agent: true}
 	if pc := middleware.GetPlatformContext(ctx); pc != nil {
 		caller.Persona = pc.PersonaName
 		// The claims run_draft reads its res: loads under (#3103).

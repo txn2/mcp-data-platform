@@ -105,6 +105,7 @@ var ofSection = map[string]map[string]string{
 	keyCatalog:        {"scan_interval": "Scan schedule", "exclusions": "Excluded from scans"},
 	"attribute_group/": {
 		"label": wordName, Description: wordDescription, "kinds": "Available for", "every_project": "Add it to every project",
+		"every_epic": "Add it to every epic", "every_work_item": "Add it to every work item",
 		"visibility": "Default visibility of new attributes", "attributes": "Attributes", "position": "Order of the groups",
 	},
 	"bot_check/": {

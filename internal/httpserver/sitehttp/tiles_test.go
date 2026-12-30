@@ -32,8 +32,8 @@ func TestTile(t *testing.T) {
 	key := sitetile.Key("p", siteID, site.EnvDev, 4)
 	require.NoError(t, f.objects.PutObject(context.Background(), "portal", key, []byte("PNG"), "image/png"))
 	tileOf := func(release int) {
-		mock.ExpectQuery(regexp.QuoteMeta("SELECT drawn_release, tile_key, failure FROM site_tiles")).
-			WillReturnRows(sqlmock.NewRows([]string{"r", "k", "f"}).AddRow(release, key, ""))
+		mock.ExpectQuery(regexp.QuoteMeta("SELECT environment, drawn_release, tile_key FROM site_tiles")).
+			WillReturnRows(sqlmock.NewRows([]string{"e", "r", "k"}).AddRow(site.EnvDev, release, key))
 	}
 	path := base + "/" + siteName + "/environments/"
 
@@ -64,21 +64,21 @@ func TestTile_AMissingObjectIsDrawnAgain(t *testing.T) {
 	key := sitetile.Key("p", siteID, site.EnvDev, 4)
 	path := base + "/" + siteName + "/environments/" + site.EnvDev + "/tile"
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT drawn_release, tile_key, failure FROM site_tiles")).
-		WillReturnRows(sqlmock.NewRows([]string{"r", "k", "f"}).AddRow(4, key, ""))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT environment, drawn_release, tile_key FROM site_tiles")).
+		WillReturnRows(sqlmock.NewRows([]string{"e", "r", "k"}).AddRow(site.EnvDev, 4, key))
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE site_tiles SET drawn_release = NULL")).
 		WithArgs(siteID, site.EnvDev, key).WillReturnResult(sqlmock.NewResult(0, 1))
 	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, path, nil}, userOwner)
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT drawn_release, tile_key, failure FROM site_tiles")).
-		WillReturnRows(sqlmock.NewRows([]string{"r", "k", "f"}).AddRow(4, key, ""))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT environment, drawn_release, tile_key FROM site_tiles")).
+		WillReturnRows(sqlmock.NewRows([]string{"e", "r", "k"}).AddRow(site.EnvDev, 4, key))
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE site_tiles SET drawn_release = NULL")).WillReturnError(errors.New("db down"))
 	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, path, nil}, userOwner)
 	require.NoError(t, mock.ExpectationsWereMet())
 
 	f.objects.getErr = errors.New("connection refused")
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT drawn_release, tile_key, failure FROM site_tiles")).
-		WillReturnRows(sqlmock.NewRows([]string{"r", "k", "f"}).AddRow(4, key, ""))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT environment, drawn_release, tile_key FROM site_tiles")).
+		WillReturnRows(sqlmock.NewRows([]string{"e", "r", "k"}).AddRow(site.EnvDev, 4, key))
 	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, path, nil}, userOwner)
 	require.NoError(t, mock.ExpectationsWereMet(), "a failure other than a missing object keeps the row")
 }

@@ -1,6 +1,6 @@
 # Attributes
 
-Attributes are the facts a deployment records about its work: a billing code, a client contact, a rate, a launch date. An administrator defines them in groups, and an item holds the groups that fit it (#3156, #3157). Work is then found by what it holds: one billing code lists every project with it and everything linked to those projects.
+Attributes are the facts a deployment records about its work: a billing code, a client contact, a rate, a launch date. An administrator defines them in groups, and an item holds the groups that fit it (#3156, #3157). Epics and work items hold them too (#3711). Work is then found by what it holds: one billing code lists every project with it and everything linked to those projects.
 
 Attributes need a database and nothing else. No configuration turns them on, and nothing is built in.
 
@@ -8,7 +8,7 @@ Attributes need a database and nothing else. No configuration turns them on, and
 
 An administrator defines groups in **Admin > Settings > Attributes**, or with the routes below.
 
-A **group** is a named, ordered set of attributes, such as Client project. It has a description, the kinds of item that can carry it, and a default visibility. A group marked **On every project** shows on every project. Any other group is added to the items it fits.
+A **group** is a named, ordered set of attributes, such as Client project. It has a description, the kinds of item that can carry it, and a default visibility. A group can be on every project, every epic or every work item, chosen for each (`on_every_project`, `on_every_epic`, `on_every_work_item`). Otherwise it is added to the projects and other items it fits, one by one, and an epic or a work item has it where its project turned it on, below.
 
 An **attribute** belongs to one group. It has a key made from its name when it is created, which never changes; renaming changes only the label. It is addressed as `<group>.<attribute>`, for example `client-project.billing-code`.
 
@@ -18,7 +18,7 @@ An **attribute** belongs to one group. It has a key made from its name when it i
 | Several | Holds a list of entries. Text, choice, email, phone, link and person attributes can |
 | Required | Flagged on an item that has none. Saving is never refused for it, so a group can be added before its values are known |
 | Visibility | `readers` or `managers`, below |
-| Show in lists | A column of the item lists and of a parent project's sub-project table |
+| Show in lists | A column of the item lists, of a parent project's sub-project table and of a project's Work list, and a line on the board's cards |
 | Retired | Offered nowhere new. Items that hold a value keep it. An attribute or option is retired, never deleted; a group nothing uses can be deleted with all of its own, below |
 
 Before an attribute, a group or an option is created or a group or an attribute is renamed, names that look like one in use are answered with a 409 that lists them. Sending the request again with `new` set saves it.
@@ -39,6 +39,7 @@ The count and the delete are one transaction. A value being set when the group i
 | `long_text` | Markdown, up to 10,000 characters |
 | `whole_number`, `number` | A number, with an optional unit word shown after it |
 | `money` | `{"amount": "185.00", "currency": "USD"}` or `"185.00 USD"` |
+| `duration` | A length of time as `1h 30m`, `1.5h`, `90m` or `1:30`, up to 999,999 hours. It is kept in whole minutes and shown as `1h 30m`. A number without a unit is refused, and the message names both readings: `2` is 2h or 2m (#3711) |
 | `yes_no` | `true` or `false` |
 | `date` | `YYYY-MM-DD` |
 | `choice` | An option's name, key or one of its aliases |
@@ -66,11 +67,20 @@ A `readers` attribute is shown to everyone who can open the item. A `managers` a
 | Resource, resource folder | Everyone who can open it | Everyone who can change it | Everyone who can change it |
 | Prompt | Everyone who can open it | The owner of a personal prompt, and administrators | The owner of a personal prompt, and administrators |
 | Knowledge page | Everyone who can open it | Everyone who can edit it | Everyone who can edit it |
+| Epic, work item | The project's team | Members and Leads; managers-only values, Leads | Leads and administrators |
 | Connection, webhook source | Administrators | Administrators | Administrators |
 
 A site's public environment shows its visitors no attributes. Neither does a public link to an asset, and a person of an external persona sees none anywhere. Adding a group or a value opens the item to nobody.
 
 Removing a group from an item keeps its values, and adding the group again shows them. Clearing the values while removing it deletes them.
+
+### Epics and work items
+
+An epic or a work item takes no group of its own (#3711). It has the groups that are on every one of its kind, and those its project turned on for its epics or for its work items. A Lead turns a group on for each of the two under **Details**, or with `PUT /api/v1/portal/projects/{id}/attribute-groups/{group}` and `{"kind": "work_item", "on": true}`. Sub-projects follow the project above them until a Lead there chooses otherwise, and follow it again when that choice is put back to what the one above has. A group that is on every one of its kind cannot be turned off in a project. Turning a group off hides its values there, from every list, filter and search too, and keeps them.
+
+Values are written with the item: in its page, in the forms for a new one, and with `attributes` on the epic and work commands of `manage_project`. A change of a value raises the item's version and is an entry in its history that names the attribute and not the value.
+
+The state, assignee, owner and dates of epics and work items are kept in two built-in groups, **Work item** and **Epic**, that no administrator changes. Epics and work items are knowledge pages underneath, but a group for knowledge pages is on none of them.
 
 ## Finding work by a value
 
@@ -80,13 +90,13 @@ Every attribute can be filtered on, except the body of a long text, which is mat
 |------|-----|
 | `is` | Every type but long text. Case is ignored, an alias means its option, and a phone number matches however it was typed |
 | `contains` | Text, long text, email and link |
-| `before`, `after`, `between` | Numbers, money and dates |
+| `before`, `after`, `between` | Numbers, money, durations and dates |
 | `set`, `not_set` | Every type |
 
 An item matches by the values it holds and by those of a project it is linked to, and a project's values reach its sub-projects' work. A match through a project needs both rules: the reader has to be able to open the item and the project. Each result says which attribute matched and, when it came through a project, which one.
 
 - **All work with a value.** Selecting a value in the portal opens `/attributes/<group>/<attribute>/<value>`: every project and item that holds it, everything linked to those projects, and their epics and work items, by kind.
-- **Lists.** The list of every kind takes attribute filters. They are kept in the address.
+- **Lists.** The list of every kind takes attribute filters. They are kept in the address. Work items are filtered by their own attributes and by those of their epic, in a project's Work, in its archive and across projects, and the count is of what the list shows.
 - **Search.** The portal's search and the `search` tool take the same filters, alone or beside words. Words find attribute values too: searching for `ACME-2041` finds the project with that billing code and its work. Values are matched by words and exact text in the database and are not embedded. Managers-only values are found by a filter and never by words.
 
 An address, a log line and an audit row never spell out an email address, a phone number or a managers-only value. An address names one of those by the id of the stored value.
@@ -105,6 +115,8 @@ A change with one bad value changes nothing, whatever else the update carries, a
 
 `manage_asset` sets them on an asset (`update`), on up to 500 at once (`asset_ids`) and on a collection (`update_collection`). `manage_resource action=update` sets them on the file `reference` names, or with no `reference` on the folder at `scope` and `path`, and `action=list` of that folder returns them. A folder keeps its attributes when it is moved or renamed, as an application does when it is renamed. An asset, a collection and a file keep their values while they are in Trash, where no list, search or filter shows them. Deleting an item for good deletes its values.
 
+`manage_project` sets them on an epic or a work item with `attributes` in `epic_create`, `epic_update`, `work_create`, `work_update` and each entry of `work_items`, returns them in `work_get`, `work_list` and `epics`, and filters `work_list` and `epics` by them (#3711). It has no `add_group` for these: a Lead turns a group on for the project in the portal.
+
 Knowledge pages, connections and webhook sources have no tool that sets attributes: they are set in the portal and through the routes below. Reading a connection's or a webhook source's attributes reads nothing of its configuration.
 
 List commands and `search` take `attributes` as a filter: `{"client-project.billing-code": "ACME-2041"}`, or a test such as `{"client-project.initial-engagement-date": {"op": "after", "value": "2026-01-01"}}` and `{"op": "between", "from": "2026-01-01", "to": "2026-03-31"}`.
@@ -115,6 +127,7 @@ List commands and `search` take `attributes` as a filter: `{"client-project.bill
 |-------|------|
 | `GET /api/v1/portal/attribute-groups?kind=` | The groups the caller can fill in or filter by |
 | `GET`, `PATCH /api/v1/portal/item-attributes?kind=&id=` | One item's attributes; `PATCH` takes `attributes`, `add_group`, `remove_group` and `clear_values`. Sent with the `version` it was read with in `If-Match`, it answers 409 with who saved before when somebody changed the item's attributes since |
+| `GET /api/v1/portal/projects/{id}/attribute-groups`, `PUT .../attribute-groups/{group}` | The groups for a project's epics and work items, each with whether it is on, or whether it is on in every project; `PUT` turns one on or off for one `kind`; Lead |
 | `POST /api/v1/portal/attribute-values` | The values of up to 500 items of one kind, for list columns |
 | `GET /api/v1/portal/attribute-matches?kind=&attr=` | The items of a kind that match and the caller can open, each with how, and how many more there are |
 | `GET /api/v1/portal/attribute-work?attr=` | All work with a value; `sub_projects=false` leaves sub-projects out |
@@ -133,6 +146,12 @@ An email address, a phone number or a managers-only value is named by its id, `c
 
 Every change is audited with the names of the groups and attributes and never a value.
 
-## Upgrading from project fields
+## Upgrading
+
+Groups that were on every project stay so, and every group and value is as it was. A group for knowledge pages that an earlier release let someone put on the page beneath an epic or a work item is no longer shown there; the stored value stays. The release before this one keeps working beside it, and reads and writes the fields of epics and work items as before. It refuses to save a group or an attribute with a kind or type it does not know.
+
+A client that saves a group with `PUT` sends `on_every_epic` and `on_every_work_item` as it sends `on_every_project`: a flag left out is off.
+
+### From project fields
 
 Migration 000323 turns the project fields of an earlier release into one group, Project details, marked On every project. Each field keeps its name, type, help, options, order, visibility and place in lists, and every project keeps its values. `manage_project` no longer has the `fields` command or argument, and `/api/v1/admin/project-fields` and `/api/v1/portal/project-fields` are gone.

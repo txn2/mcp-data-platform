@@ -82,13 +82,14 @@ function Promote({ site, facts, e, before, made, onClose }: { site: Site; facts?
       onClose={onClose}
     >
       <p><WhoSees environment={e} facts={facts} /> <When environment={e} asks={asks} /></p>
+      {e.promote_warning && <Note tone="warn" title="The application is behind">{e.promote_warning}</Note>}
       {e.requires_approval && <Approval environment={e} asks={asks} />}
       {e.release > 0
         ? <>
-          <BeforeAfter now={{ src: pictureOf(site.name, e.name, e.release), words: `Current: release ${sayCount(e.release)}` }} next={{ src: pictureOf(site.name, before.name, release), words: `New: release ${sayCount(release)}` }} />
+          <BeforeAfter now={{ src: pictureOf(site.name, e.name, e.release, e.tile_drawn_at), words: `Current: release ${sayCount(e.release)}` }} next={{ src: pictureOf(site.name, before.name, release, before.tile_drawn_at), words: `New: release ${sayCount(release)}` }} />
           <ChangedFiles site={site.name} from={e.release} to={release} none="No file changes." failed="You can still promote the release." />
         </>
-        : <><p>This is the first release in {e.name}.</p><SitePicture src={pictureOf(site.name, before.name, release)} alt="New home page" className="max-w-80" /></>}
+        : <><p>This is the first release in {e.name}.</p><SitePicture src={pictureOf(site.name, before.name, release, before.tile_drawn_at)} alt="New home page" className="max-w-80" /></>}
       {asks && <TextAreaField label="Reason" max={2000} help="Shown to the administrator who reviews the request." value={reason} onChange={setReason} />}
     </FormSheet>
   );

@@ -58,10 +58,10 @@ func TestIssue3656_MyOpenWorkInTheOrderOfItsDays(t *testing.T) {
 		}
 	}
 
-	// The same items as the Inbox counts, whatever else this person has.
+	// The same items as Work in the bar counts (#3709), whatever else this person has.
 	due := number2588(w.peer.got("/api/v1/portal/my-work/count")["due"])
 	if got := list(w.peer, url.Values{"f.due": {"late", "today"}, "per_page": {"200"}}); len(got) != due {
-		t.Errorf("overdue and today lists %d, the Inbox counts %d", len(got), due)
+		t.Errorf("overdue and today lists %d, Work in the bar counts %d", len(got), due)
 	}
 
 	// A blocked item says what it waits for, and a closed one is gone.

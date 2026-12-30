@@ -282,7 +282,7 @@ func (h *handler) planCall(w http.ResponseWriter, r *http.Request) {
 // submit files a request.
 //
 // @Summary      Request approval of a version
-// @Description  Asks the administrators to approve a version of the caller's form to be served to callers with no session (purpose form_public). Each administrator is notified once.
+// @Description  Asks the administrators to approve a version of the caller's form to be served to callers with no session (purpose form_public). Each administrator is notified once, unless the caller is one and can decide it themselves (#3600).
 // @Tags         Approvals
 // @Accept       json
 // @Produce      json

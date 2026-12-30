@@ -91,7 +91,9 @@ func TestWorkCommandsAnswerAHiddenProjectAsMissing(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"command": CmdEpics}, `{"epics":[]}`},
-		{map[string]any{"command": CmdWorkList, "project": "prj_1"}, `{"work_items":[]}`},
+		{map[string]any{"command": CmdWorkList, "project": "prj_1"}, `no project "prj_1" that you are on the team of`},
+		{map[string]any{"command": CmdWorkList}, `"total":0,"work_items":[]`},
+		{map[string]any{"command": CmdWorkCounts}, `"rows":[]`},
 		{map[string]any{"command": CmdWorkGet, "ref": "WEB-1"}, `no epic or work item "WEB-1" in a project you are on the team of`},
 		{map[string]any{"command": CmdWorkUpdate, "ref": "WEB-1", "state": "blocked", "blocked_reason": "waiting"}, `no epic or work item "WEB-1"`},
 		{map[string]any{"command": CmdArchive, "ref": "WEB-1"}, `no epic or work item "WEB-1"`},

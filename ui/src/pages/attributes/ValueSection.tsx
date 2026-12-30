@@ -68,7 +68,7 @@ const ownerOf = (i: FoundItem) => text(i.facts.owner) || text(i.facts.updated_by
 
 function Name({ item, asked, onNavigate }: { item: FoundItem } & Pick<RowProps, "asked" | "onNavigate">) {
   const name = <span className="line-clamp-3 wrap-anywhere"><Marked text={item.name || "No name"} find={asked.q} /></span>;
-  return item.path ? <LinkTo to={inApp(item.path)} onNavigate={onNavigate} className="font-medium">{name}</LinkTo> : <span className="font-medium">{name}</span>;
+  return inApp(item.path) ? <LinkTo to={inApp(item.path)} onNavigate={onNavigate} className="font-medium">{name}</LinkTo> : <span className="font-medium">{name}</span>;
 }
 
 const Owner = ({ item }: { item: FoundItem }) => (ownerOf(item) ? <Person email={ownerOf(item)} /> : <span className="text-muted-foreground">No owner</span>);

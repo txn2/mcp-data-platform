@@ -9,6 +9,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/worklock"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
@@ -65,7 +66,7 @@ func openUnder(ctx context.Context, tx *sql.Tx, epicID string) (int, error) {
 		return 0, err
 	}
 	var open int
-	if err := tx.QueryRowContext(ctx, epicOpenSQL(), epicID).Scan(&open); err != nil {
+	if err := tx.QueryRowContext(ctx, worksql.EpicOpenSQL(), epicID).Scan(&open); err != nil {
 		return 0, fmt.Errorf("read epic: %w", err)
 	}
 	return open, nil
@@ -78,10 +79,10 @@ func takesWork(ctx context.Context, tx *sql.Tx, epicID string) error {
 		return err
 	}
 	var id string
-	if err := tx.QueryRowContext(ctx, epicStatusSQL(), epicID).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, worksql.EpicStatusSQL(), epicID).Scan(&id); err != nil {
 		return fmt.Errorf("read epic: %w", err)
 	}
-	if status := optionKey(optionPrefixEpic, id, EpicOpen); status == EpicClosed || status == EpicArchived {
+	if status := optionKey(worksql.OptionEpic, id, EpicOpen); status == EpicClosed || status == EpicArchived {
 		return refused("the epic is " + status + "; reopen it or name another epic")
 	}
 	return nil
@@ -105,12 +106,12 @@ type values struct {
 func (v values) start(pageID string) []workpage.Value {
 	out := []workpage.Value{}
 	for _, x := range []workpage.Value{
-		{Attr: attrState, Text: optionPrefixWork + v.state},
-		{Attr: attrAssignee, Text: v.assignee},
-		{Attr: attrDue, Text: v.due},
-		{Attr: attrBlockedReason, Text: v.reason},
-		{Attr: attrBlockedBy, Text: v.blockedBy},
-		{Attr: attrOutcome, Text: outcomeID(v.outcome)},
+		{Attr: worksql.State, Text: worksql.OptionWork + v.state},
+		{Attr: worksql.Assignee, Text: v.assignee},
+		{Attr: worksql.Due, Text: v.due},
+		{Attr: worksql.BlockedReason, Text: v.reason},
+		{Attr: worksql.BlockedBy, Text: v.blockedBy},
+		{Attr: worksql.Outcome, Text: outcomeID(v.outcome)},
 	} {
 		if x.Text != "" {
 			x.Page = pageID
@@ -123,12 +124,12 @@ func (v values) start(pageID string) []workpage.Value {
 // write sets every value of v that differs from was.
 func (v values) write(ctx context.Context, tx *sql.Tx, pw workpage.Edit, was values) error {
 	for _, w := range []struct{ attr, now, then string }{
-		{attrState, optionPrefixWork + v.state, optionPrefixWork + was.state},
-		{attrAssignee, v.assignee, was.assignee},
-		{attrDue, v.due, was.due},
-		{attrBlockedReason, v.reason, was.reason},
-		{attrBlockedBy, v.blockedBy, was.blockedBy},
-		{attrOutcome, outcomeID(v.outcome), outcomeID(was.outcome)},
+		{worksql.State, worksql.OptionWork + v.state, worksql.OptionWork + was.state},
+		{worksql.Assignee, v.assignee, was.assignee},
+		{worksql.Due, v.due, was.due},
+		{worksql.BlockedReason, v.reason, was.reason},
+		{worksql.BlockedBy, v.blockedBy, was.blockedBy},
+		{worksql.Outcome, outcomeID(v.outcome), outcomeID(was.outcome)},
 	} {
 		if w.now == w.then && was.state != "" {
 			continue
@@ -145,7 +146,7 @@ func outcomeID(key string) string {
 	if key == "" {
 		return ""
 	}
-	return optionPrefixWork + key
+	return worksql.OptionWork + key
 }
 
 // events is the history v's change from was makes: before and after values of
@@ -174,9 +175,9 @@ type epicValues struct {
 // write sets every value of v that differs from was, or every one when fresh.
 func (v epicValues) write(ctx context.Context, tx *sql.Tx, pw workpage.Edit, was epicValues, fresh bool) error {
 	for _, w := range []struct{ attr, now, then string }{
-		{attrEpicStatus, optionPrefixEpic + v.status, optionPrefixEpic + was.status},
-		{attrEpicOwner, v.owner, was.owner},
-		{attrEpicDue, v.due, was.due},
+		{worksql.EpicStatus, worksql.OptionEpic + v.status, worksql.OptionEpic + was.status},
+		{worksql.EpicOwner, v.owner, was.owner},
+		{worksql.EpicDue, v.due, was.due},
 	} {
 		if w.now == w.then && !fresh {
 			continue

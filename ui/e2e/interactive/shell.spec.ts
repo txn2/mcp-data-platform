@@ -16,14 +16,15 @@ async function noViolations(page: Page) {
 }
 
 test.describe("the sections", () => {
-  test("the bar starts with five of them, and keeps what a person chose before (#3639, #3641)", async ({ page }) => {
+  test("the bar starts with six of them, and keeps what a person chose before (#3641, #3709)", async ({ page }) => {
     await authenticate(page);
     const names = () => bar(page).getByRole("button").evaluateAll((all) => all.map((b) => b.querySelector("span.line-clamp-2")?.textContent).filter(Boolean));
-    await expect.poll(names).toEqual(["Home", "Inbox", "Projects", "Assets", "Resources", "Favorites", "More", "Admin"]);
-    await expect(bar(page).getByRole("button", { name: /^More ?, \d+ insights to review$/ })).toBeVisible();
+    await expect.poll(names).toEqual(["Home", "Inbox", "Work", "Projects", "Assets", "Resources", "Favorites", "More", "Admin"]);
+    // Insights to review are counted on their own page, not in the bar (#3600).
+    await expect(bar(page).getByRole("button", { name: "More", exact: true })).toBeVisible();
     await page.evaluate(() => localStorage.setItem("portal-bar", '["/", "/my-work", "/knowledge", "/sites"]'));
     await page.reload();
-    await expect.poll(names).toEqual(["Home", "Sites", "Knowledge", "Favorites", "More", "Admin"]);
+    await expect.poll(names).toEqual(["Home", "Work", "Sites", "Knowledge", "Favorites", "More", "Admin"]);
   });
 
   test("every one of them opens from All sections, under its own name", async ({ page }) => {
@@ -199,7 +200,7 @@ test.describe("on a phone", () => {
 
   test("the bar below, All sections and search all work, and nothing is wider than the screen", async ({ page }) => {
     await authenticate(page);
-    await expect(bar(page).getByRole("button")).toHaveCount(5);
+    await expect(bar(page).getByRole("button")).toHaveCount(6);
     await noViolations(page);
     await bar(page).getByRole("button", { name: /^More/ }).tap();
     const sheet = page.getByRole("dialog", { name: "All sections" });

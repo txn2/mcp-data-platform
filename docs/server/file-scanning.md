@@ -1,14 +1,14 @@
 ---
 title: File Scanning
-description: Check files for viruses with ClamAV, from a script, a form's file field or a message's attachment.
+description: Check files for viruses with ClamAV, from a script, a form's file field, a message's attachment or a file in a project's discussion.
 ---
 
 # File Scanning
 
 The platform can ask a [ClamAV](https://www.clamav.net/) server whether a file
 is infected (#3032): a script with `platform.scan`, a form before it takes an
-uploaded file, and a message before it sends an attachment. The platform ships
-no scanner. A deployment runs `clamd` and an administrator gives its address.
+uploaded file, a message before it sends an attachment, and a project's
+discussion before it keeps a file (#3595). The platform ships no scanner. A deployment runs `clamd` and an administrator gives its address.
 
 ## Set the scanner
 
@@ -146,6 +146,18 @@ platform.notify("ops", "Signed contract", attachments=[
 An infected file refuses the message. At delivery, a scanner that does not
 answer is tried again as any failed delivery is, and the message is not sent
 without its attachment.
+
+## On a file in a discussion
+
+A file attached to a comment on a project's page, epic or work item is always
+scanned when a scanner is set, before it is kept: one uploaded for the comment,
+and one copied into the discussion from another library. A file the scanner does
+not find clean, or cannot answer for, is refused (422) with the reason beside
+the file in the comment box, and nothing of it is stored. A new version of a file
+in a discussion's folder is scanned the same way, uploaded in the portal or saved
+by an agent, and one that is refused leaves the file as it was. A file the project's
+library already had is attached as it is and is not scanned again. Any other
+upload to Resources is not scanned.
 
 ## With no scanner set
 

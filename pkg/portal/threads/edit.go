@@ -38,12 +38,16 @@ var (
 
 // eventSelectColumns reads an event with its text withheld once it is
 // deleted: the body and the metadata (which names the people it mentioned)
-// come back empty, so no read of a deleted message returns what it said.
+// come back empty, so no read of a deleted message returns what it said. A
+// message with no format was written before there was one, or by the release
+// before: it reads as its page showed it, plain on an epic or a work item.
 const eventSelectColumns = `id, thread_id, event_type, author_id, author_email,
 	CASE WHEN deleted_at IS NULL THEN body END,
 	rating, parent_event_id,
 	CASE WHEN deleted_at IS NULL THEN metadata ELSE '{}'::jsonb END,
-	created_at, edited_at, deleted_at`
+	created_at, edited_at, deleted_at,
+	COALESCE(format, CASE WHEN EXISTS (SELECT 1 FROM portal_threads ft JOIN project_work fw ON fw.page_id = ft.knowledge_page_id
+		WHERE ft.id = portal_thread_events.thread_id) THEN '` + FormatPlain + `' ELSE '` + FormatMarkdown + `' END)`
 
 // EventEdit is one change to a message's text.
 type EventEdit struct {
@@ -252,6 +256,9 @@ type MessageNotice struct {
 	// MentionsOnly notifies the mentioned people and nobody else, for an
 	// edit that newly names someone (#2514).
 	MentionsOnly bool
+	// Files are the names of the files attached to the message (#3595), never
+	// what is in them.
+	Files []string
 	// Opened marks the message that opens the thread. A new General thread
 	// is sent to the channels the General feedback list names and
 	// acknowledged to its author, once (#2603).

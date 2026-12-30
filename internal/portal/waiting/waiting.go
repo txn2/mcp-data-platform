@@ -1,14 +1,18 @@
-// Package waiting is the Inbox's "Waiting on you" (#2907): one list of
+// Package waiting is the Inbox's "Waiting for you" (#2907): one list of
 // everything that needs the signed-in person to act, newest first, and the
 // one count the rail badge, the Inbox tab and Home show.
+//
+// The list and the count hold what waits on the person by name (#3600): being
+// allowed to decide something does not make it theirs. What waits on nobody in
+// particular is in a queue, with a count of its own that no badge shows.
 //
 // The list is the union of sources. Each source is the record its own page
 // lists, chosen by the check that page uses (its portal area included,
 // through portalperm.Admits), so the union shows nothing its pages would not:
 // threads needing resolution and threads awaiting validation (feedback),
-// unread mentions, access requests, approval requests the person can decide,
-// and insights awaiting review. A source that fails is named in the answer
-// and the rest are still served.
+// unread mentions, access requests and approval requests. Insights that await a
+// review are listed in Knowledge alone (#3600). A source that fails is named in
+// the answer and the rest are still served.
 package waiting
 
 import (
@@ -25,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/waitson"
 )
 
 // The kinds of entry, in the words the Inbox labels them by.
@@ -34,7 +39,6 @@ const (
 	KindFeedback      = "feedback"
 	KindMention       = "mention"
 	KindValidation    = "validation"
-	KindInsight       = "insight"
 )
 
 // Route serves the list.
@@ -59,6 +63,9 @@ type Entry struct {
 	AskedBy string `json:"asked_by,omitempty" example:"lee@example.com"`
 	// About is the item it is about, when it is about one.
 	About *About `json:"about,omitempty"`
+	// WaitsOn is who it waits on and why (#3600), absent for a kind that is
+	// always the reader's own.
+	WaitsOn *waitson.On `json:"waits_on,omitempty"`
 	// Since is when it started waiting on the person.
 	Since time.Time `json:"since"`
 	// Link is the portal path where it lives.
@@ -87,10 +94,22 @@ type About struct {
 }
 
 // Found is what a source has waiting: its newest entries, and how many there
-// are in all.
+// are in all. Queues are what waits on nobody in particular.
 type Found struct {
 	Entries []Entry
 	Total   int
+	Queues  []Queue
+}
+
+// Queue is what any one of a group may answer: its newest entries, and how
+// many there are.
+type Queue struct {
+	// Name is administrators, or the personas whose people may answer.
+	Name string `json:"name" example:"administrators"`
+	// Total counts the queue's entries of the kinds asked for. It is in no
+	// other number.
+	Total   int     `json:"total" example:"3"`
+	Entries []Entry `json:"data"`
 }
 
 // Lister lists the newest entries of one kind waiting on user, at least most
@@ -194,23 +213,34 @@ func (s *Service) described(r *http.Request, user *access.User, page []Entry) {
 // each kind, and the kinds that could not be read this time.
 type Result struct {
 	Data []Entry `json:"data"`
-	// Total counts everything waiting, whatever one kind was asked for, or
-	// what waits of the kinds when several were (#3655).
+	// Total counts everything waiting on the reader by name, whatever one kind
+	// was asked for, or what waits of the kinds when several were (#3655).
 	Total int `json:"total" example:"6"`
 	// Kinds counts each kind that has something waiting.
-	Kinds       map[string]int `json:"kinds" example:"feedback:4,approval:2"`
-	Unavailable []string       `json:"unavailable"`
-	Limit       int            `json:"limit" example:"50"`
-	Offset      int            `json:"offset" example:"0"`
+	Kinds map[string]int `json:"kinds" example:"feedback:4,approval:2"`
+	// Queues is what waits on nobody in particular (#3600), each queue with its
+	// newest entries, at most the page's limit, and its own count.
+	Queues      []Queue  `json:"queues"`
+	Unavailable []string `json:"unavailable"`
+	Limit       int      `json:"limit" example:"50"`
+	Offset      int      `json:"offset" example:"0"`
+}
+
+// Listed is what List gathers.
+type Listed struct {
+	Entries     []Entry
+	Kinds       map[string]int
+	Queues      []Queue
+	Unavailable []string
 }
 
 // List gathers the newest entries of every source for user, at least most of
 // them when there are that many, with how many each kind has. One kind keeps
 // its entries and the numbers stay everything's, which is how the Inbox's
 // filter shows them. With several, the kinds left out are not read, counted or
-// named (#3655). Sources are read at the same time; one that fails is named in
-// unavailable.
-func (s *Service) List(r *http.Request, user *access.User, chosen []string, most int) (entries []Entry, kinds map[string]int, unavailable []string) {
+// named (#3655). A queue holds and counts the kinds asked for. Sources are read
+// at the same time; one that fails is named in unavailable.
+func (s *Service) List(r *http.Request, user *access.User, chosen []string, most int) Listed {
 	sources := s.read(chosen)
 
 	got := make([]Found, len(sources))
@@ -229,22 +259,41 @@ func (s *Service) List(r *http.Request, user *access.User, chosen []string, most
 	}
 	_ = g.Wait() // every source reports its own failure
 
-	entries, kinds, unavailable = []Entry{}, map[string]int{}, []string{}
+	out := Listed{Entries: []Entry{}, Kinds: map[string]int{}, Queues: []Queue{}, Unavailable: []string{}}
 	for i, found := range got {
 		if failed[i] {
-			unavailable = append(unavailable, sources[i].Kind())
+			out.Unavailable = append(out.Unavailable, sources[i].Kind())
 			continue
 		}
 		if found.Total > 0 {
-			kinds[sources[i].Kind()] += found.Total
+			out.Kinds[sources[i].Kind()] += found.Total
 		}
 		if len(chosen) == 0 || slices.Contains(chosen, sources[i].Kind()) {
-			entries = append(entries, found.Entries...)
+			out.Entries = append(out.Entries, found.Entries...)
+			out.Queues = queued(out.Queues, found.Queues)
 		}
 	}
-	newestFirst(entries)
-	sort.Strings(unavailable)
-	return entries, kinds, unavailable
+	newestFirst(out.Entries)
+	sort.Strings(out.Unavailable)
+	sort.Slice(out.Queues, func(a, b int) bool { return out.Queues[a].Name < out.Queues[b].Name })
+	return out
+}
+
+// queued adds a source's queues to those of the others, one of each name.
+func queued(all, more []Queue) []Queue {
+	for _, q := range more {
+		if q.Total == 0 {
+			continue
+		}
+		at := slices.IndexFunc(all, func(have Queue) bool { return have.Name == q.Name })
+		if at < 0 {
+			all = append(all, q)
+			continue
+		}
+		all[at].Total += q.Total
+		all[at].Entries = append(all[at].Entries, q.Entries...)
+	}
+	return all
 }
 
 // read is the sources a request for the chosen kinds reads: those of the kinds
@@ -299,7 +348,7 @@ func (s *Service) Register(mux *http.ServeMux, sources ...Source) {
 // serve handles GET /api/v1/portal/waiting.
 //
 // @Summary      What is waiting on you
-// @Description  Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. limit is at most 200.
+// @Description  Everything that waits on the signed-in person by name (#3600), newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, and approval requests that name them, that they asked for and may decide, or that are about something they own and may decide. What waits on nobody in particular is in queues, each with its name, its newest entries (at most limit) and a total that no other number holds: a queue is shown to those who may answer it. An access or approval entry says who it waits on and why (waits_on: named, asked, owner or queue). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting for you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. The kind insight is accepted and answers an empty list: insights that await a review are in Knowledge. limit is at most 200.
 // @Tags         Inbox
 // @Produce      json
 // @Param        kind    query  []string  false  "approval, access_request, feedback, mention, validation or insight; repeat for several"  collectionFormat(multi)
@@ -318,18 +367,23 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := clamp(intParam(r, "limit", DefaultLimit), 0, MaxLimit)
 	offset := max(intParam(r, "offset", 0), 0)
-	entries, kinds, unavailable := s.List(r, user, chosenKinds(r), offset+limit)
+	found := s.List(r, user, chosenKinds(r), offset+limit)
 	total := 0
-	for _, n := range kinds {
+	for _, n := range found.Kinds {
 		total += n
 	}
 	page := []Entry{}
-	if offset < len(entries) {
-		page = entries[offset:min(offset+limit, len(entries))]
+	if offset < len(found.Entries) {
+		page = found.Entries[offset:min(offset+limit, len(found.Entries))]
 	}
 	s.described(r, user, page)
+	for i := range found.Queues {
+		q := &found.Queues[i]
+		newestFirst(q.Entries)
+		q.Entries = q.Entries[:min(limit, len(q.Entries))]
+	}
 	httpjson.WriteJSON(w, http.StatusOK, Result{
-		Data: page, Total: total, Kinds: kinds, Unavailable: unavailable, Limit: limit, Offset: offset,
+		Data: page, Total: total, Kinds: found.Kinds, Queues: found.Queues, Unavailable: found.Unavailable, Limit: limit, Offset: offset,
 	})
 }
 

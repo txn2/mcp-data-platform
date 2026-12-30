@@ -79,7 +79,7 @@ func TestHandleCreateThread_OpensThroughThePortalAsTheCaller(t *testing.T) {
 	assert.Equal(t, []string{"analyst"}, stub.caller.Roles)
 	assert.Equal(t, map[string]any{
 		"kind": "question", "target_type": "asset", "asset_id": "asset_1", "anchor": map[string]any{"line": 12.0},
-		"target_version": 3.0, "requires_resolution": true, "body": "Is Q3 complete?", "visibility": "shared",
+		"target_version": 3.0, "requires_resolution": true, "body": "Is Q3 complete?", "format": "markdown", "visibility": "shared",
 	}, stub.body)
 	assert.Equal(t, "thr_1", decodeResult(t, res)["id"])
 }

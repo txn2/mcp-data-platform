@@ -105,10 +105,11 @@ func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
 	}
 	out := []attribute.Group{}
 	err := s.each(ctx, "attribute groups", `
-		SELECT id, key, label, description, visibility, kinds, every_project, position, updated_at, builtin FROM attribute_groups ORDER BY position, key`,
+		SELECT id, key, label, description, visibility, kinds, every_project, every_epic, every_work_item, position, updated_at, builtin FROM attribute_groups ORDER BY position, key`,
 		func(scan scanner) error {
 			g := attribute.Group{Attributes: []attribute.Attribute{}}
-			if err := scan(&g.ID, &g.Key, &g.Label, &g.Description, &g.Visibility, pq.Array(&g.Kinds), &g.EveryProject, &g.Position, &g.UpdatedAt, &g.Builtin); err != nil {
+			if err := scan(&g.ID, &g.Key, &g.Label, &g.Description, &g.Visibility, pq.Array(&g.Kinds), &g.EveryProject,
+				&g.EveryEpic, &g.EveryWorkItem, &g.Position, &g.UpdatedAt, &g.Builtin); err != nil {
 				return err
 			}
 			if a := attributes[g.ID]; a != nil {
@@ -124,9 +125,10 @@ func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
 func (s *Store) InsertGroup(ctx context.Context, g *attribute.Group, by string) error {
 	return s.within(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO attribute_groups (id, key, label, description, visibility, kinds, every_project, position, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING updated_at`,
-			g.ID, g.Key, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, g.Position, by).Scan(&g.UpdatedAt); err != nil {
+			INSERT INTO attribute_groups (id, key, label, description, visibility, kinds, every_project, position, created_by, every_epic, every_work_item)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING updated_at`,
+			g.ID, g.Key, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, g.Position, by,
+			g.EveryEpic, g.EveryWorkItem).Scan(&g.UpdatedAt); err != nil {
 			return fmt.Errorf("record attribute group: %w", err)
 		}
 		return changed(ctx, tx, groupChange{action: "create", groupID: g.ID, by: by, fields: []string{"label", "description", "kinds"}})
@@ -140,7 +142,8 @@ func (s *Store) UpdateGroup(ctx context.Context, g *attribute.Group) error {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, updateGroup,
-			g.ID, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, configlog.Author(ctx)).Scan(&g.UpdatedAt); err != nil {
+			g.ID, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject,
+			g.EveryEpic, g.EveryWorkItem, configlog.Author(ctx)).Scan(&g.UpdatedAt); err != nil {
 			return changing("change attribute group", err)
 		}
 		return nil
@@ -188,11 +191,12 @@ func (s *Store) DeleteGroup(ctx context.Context, id string) (usecount.Usage, err
 // this package alone: the group is the parameter $1.
 func usageSQL() string {
 	return `
-		SELECT TRUE, c.item_kind, COUNT(*) FROM item_attribute_groups c WHERE c.group_id = $1 AND` + outOfTrash("c") + ` GROUP BY c.item_kind
+		SELECT TRUE, c.item_kind, COUNT(*) FROM item_attribute_groups c WHERE c.group_id = $1 AND` + outOfTrash("c") + `
+		   AND` + ofPages("c", "c.group_id") + ` GROUP BY c.item_kind
 		UNION ALL
 		SELECT FALSE, v.item_kind, COUNT(DISTINCT v.item_id)
 		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id
-		 WHERE a.group_id = $1 AND` + outOfTrash("v") + `
+		 WHERE a.group_id = $1 AND` + outOfTrash("v") + ` AND` + ofPages("v", "a.group_id") + `
 		   AND NOT EXISTS (SELECT 1 FROM item_attribute_groups g WHERE g.group_id = $1 AND g.item_kind = v.item_kind AND g.item_id = v.item_id)
 		 GROUP BY v.item_kind`
 }
@@ -351,12 +355,15 @@ func (s *Store) OrderAttributes(ctx context.Context, groupID string, ids []strin
 var (
 	groupCountsSQL = `
 		SELECT a.group_id, v.item_kind, COUNT(DISTINCT v.item_id)
-		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id WHERE` + outOfTrash("v") + ` GROUP BY a.group_id, v.item_kind`
+		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id
+		 WHERE` + outOfTrash("v") + ` AND` + ofPages("v", "a.group_id") + ` GROUP BY a.group_id, v.item_kind`
 	attributeCountsSQL = `
-		SELECT v.attribute_id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM item_attribute_values v WHERE` + outOfTrash("v") + ` GROUP BY v.attribute_id`
+		SELECT v.attribute_id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM item_attribute_values v
+		 WHERE` + outOfTrash("v") + ` AND` + ofPages("v", groupOfValue) + ` GROUP BY v.attribute_id`
 	optionCountsSQL = `
 		SELECT o.id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM attribute_options o
-		  JOIN item_attribute_values v ON v.attribute_id = o.attribute_id AND v.text_value = o.id WHERE` + outOfTrash("v") + ` GROUP BY o.id`
+		  JOIN item_attribute_values v ON v.attribute_id = o.attribute_id AND v.text_value = o.id
+		 WHERE` + outOfTrash("v") + ` AND` + ofPages("v", groupOfValue) + ` GROUP BY o.id`
 )
 
 // Counts is how many items hold a value.

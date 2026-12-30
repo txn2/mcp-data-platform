@@ -31,11 +31,11 @@ var columns = []string{
 	"decision_comment", "self_approved", "created_at", "site_release_id", "target", "site_name", "site_id",
 	"decided_roles", "call_tool", "call_connection", "call_operation", "call_arguments", "call_rendering", "call_handlers",
 	"approvers", "calls_asked", "calls_approved", "calls_used", "allowance_until",
-	"application_id", "application_name", "run_id", "plan", "expires_at", "file", "decided_as_admin", "by_agent",
+	"application_id", "application_name", "run_id", "plan", "expires_at", "file", "decided_as_admin", "by_agent", "owner",
 }
 
 // noCall is the call columns of a request that is not a call.
-var noCall = []driver.Value{"{}", "", "", "", nil, "", []byte(`[]`), "{}", 0, 0, 0, nil, "", "", "", nil, nil, nil, false, false}
+var noCall = []driver.Value{"{}", "", "", "", nil, "", []byte(`[]`), "{}", 0, 0, 0, nil, "", "", "", nil, nil, nil, false, false, "jane@example.com"}
 
 func row(id, status string, decided any) *sqlmock.Rows {
 	return sqlmock.NewRows(columns).AddRow(append([]driver.Value{

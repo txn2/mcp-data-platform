@@ -49,8 +49,8 @@ var pageHeaders = []string{headerAccept, headerLanguage, "Range", headerOrigin, 
 // capture draws was served to the person capturing, so each is removed.
 var viewerParams = []string{epform.ViewerParam, epform.EndpointViewerParam}
 
-// CaptureRoutes is what a page drawn on demand (a capture, never a tile or a
-// PDF) reaches at the platform's own address (#3074): Public's routes, a
+// CaptureRoutes is what a page of a site or an asset being captured, a site's
+// tile among them (#3706) and never a PDF, reaches at the platform's own address (#3074): Public's routes, a
 // form's page and an endpoint read, each answered in process with every write
 // refused, and what a browser asks an endpoint before a request (Preflight,
 // #3186). Anything else there is answered 404 with DeclinedReason.

@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/work"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 )
@@ -79,23 +80,33 @@ func assemble(d Deps) *attribute.Service {
 				d.Record(ctx, project.Actor(who), action, detail)
 			}
 		},
-		History: projectHistory,
+		History: historyOf,
 	}
+}
+
+// historyOf is what a change writes with it, in the timeline and, for an epic or
+// a work item, in the item itself; nil for an item of any other kind.
+func historyOf(who attribute.Who, c attribute.Changed) func(ctx context.Context, tx *sql.Tx) error {
+	switch c.Kind {
+	case attribute.KindProject:
+		return projectHistory(who, c)
+	case attribute.KindEpic, attribute.KindWorkItem:
+		return workattr.History(who, c)
+	}
+	return nil
 }
 
 // projectHistory is the entries a change to a project's attributes writes in
 // its timeline, in the change's own transaction (#3159): one for each group and
 // each attribute, by id and never with a value. An attribute only the managers
-// read marks its entry as theirs.
+// read marks its entry as theirs. A group turned on or off for the project's
+// epics or work items names their kind.
 func projectHistory(who attribute.Who, c attribute.Changed) func(ctx context.Context, tx *sql.Tx) error {
-	if c.Kind != attribute.KindProject {
-		return nil
-	}
 	events := []projectevent.Event{}
 	add := func(action, subject string, n *attribute.Named) {
 		if n != nil {
 			events = append(events, projectevent.Event{
-				Project: c.ItemID, Action: action, Actor: who.Email, SubjectKind: subject, SubjectID: n.ID, ManagersOnly: n.ManagersOnly,
+				Project: c.ItemID, Action: action, Actor: who.Email, SubjectKind: subject, SubjectID: n.ID, To: c.For, ManagersOnly: n.ManagersOnly,
 			})
 		}
 	}

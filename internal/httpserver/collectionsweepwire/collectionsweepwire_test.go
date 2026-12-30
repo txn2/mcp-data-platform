@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/retention"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
@@ -24,7 +25,7 @@ func (f *fakePlatform) DB() *sql.DB { return f.db }
 
 func (f *fakePlatform) APIKeyAuthenticator() *auth.APIKeyAuthenticator { return f.keys }
 
-func (f *fakePlatform) AddCollectionItemSweep(func(context.Context) (int64, error)) { f.added++ }
+func (f *fakePlatform) AddSweeps(sweeps ...retention.Sweep) { f.added += len(sweeps) }
 
 type grantingShares struct{}
 

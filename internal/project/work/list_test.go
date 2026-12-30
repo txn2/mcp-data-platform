@@ -188,6 +188,23 @@ func TestAFilterOfAPortalAddress(t *testing.T) {
 	require.Error(t, err)
 }
 
+// TestAWorkItemWithAnAttributeOfItsOwn (#3711): an item that holds a value as a
+// work item is found by it, for whoever opens its project.
+func TestAWorkItemWithAnAttributeOfItsOwn(t *testing.T) {
+	f, mock := planning(t)
+	mock.ExpectQuery(ofPages).WillReturnRows(planRows())
+	got, err := f.items(ctx, member, attribute.KindWorkItem, []string{"kp_item", "kp_other"})
+	require.NoError(t, err)
+	assert.Equal(t, "Calendar", got["kp_item"].Name)
+	assert.NotContains(t, got, "kp_other", "of a project they do not open")
+	mock.ExpectQuery(ofPages).WillReturnError(errDown)
+	_, err = f.items(ctx, member, attribute.KindEpic, []string{"kp_epic"})
+	require.ErrorIs(t, err, errDown)
+	f.Projects.Repo = projects{err: errDown}
+	_, err = f.items(ctx, member, attribute.KindEpic, []string{"kp_epic"})
+	require.ErrorIs(t, err, errDown)
+}
+
 func TestWorkThatCannotBeRead(t *testing.T) {
 	f, mock := planning(t)
 	byCode, byPhase := terms(t, f, member, code), terms(t, f, member, `{"planning.phase": "Two"}`)

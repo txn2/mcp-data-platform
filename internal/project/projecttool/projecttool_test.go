@@ -33,13 +33,18 @@ func withActor(ctx context.Context, a project.Actor) context.Context {
 	return context.WithValue(ctx, actorKey{}, a)
 }
 
+func actorFrom(ctx context.Context) project.Actor {
+	a, _ := ctx.Value(actorKey{}).(project.Actor)
+	return a
+}
+
 func newTool(t *testing.T) (*Tool, *projecttest.Repo) {
 	t.Helper()
 	svc, repo := projecttest.Service(map[string][]string{"priya@example.com": {"site/acme-web"}})
 	svc.Attributes, _ = attributetest.Service(t, byRole{svc})
 	return &Tool{
 		Service: svc,
-		Actor:   func(ctx context.Context) project.Actor { a, _ := ctx.Value(actorKey{}).(project.Actor); return a },
+		Actor:   actorFrom,
 	}, repo
 }
 

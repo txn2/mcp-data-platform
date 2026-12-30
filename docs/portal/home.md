@@ -39,7 +39,7 @@ A widget is offered where your persona opens its section. One whose section you 
 
 | Widget | What it shows | Settings of its own | For whom |
 |---|---|---|---|
-| **Waiting for you** | Requests, mentions and feedback that need your answer. | Kinds (Approvals, Access requests, Feedback, Mentions, Fixes to confirm, Insights) | Everyone |
+| **Waiting for you** | Requests, mentions and feedback that need your answer. | Kinds (Approvals, Access requests, Feedback, Mentions, Fixes to confirm) | Everyone |
 | **My work** | Work items assigned to you in all projects, the most urgent first. | Show (Overdue and today, Overdue and next 7 days, All open work); Project | Projects |
 | **Calendar** | Due dates and planned runs, by month, week or as a list. | View (Month, Week, Next 14 days); Kinds (Your work, Work of your teams, Epics, Automation runs); Project; Week starts on (Monday, Sunday) | Projects |
 | **Recently opened** | What you opened last, so you can continue where you stopped. | Kinds (Projects, Assets, Collections, Views, Knowledge pages, Files, Prompts, Automations, Applications, Sites) | Everyone |

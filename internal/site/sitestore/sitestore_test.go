@@ -29,7 +29,7 @@ var (
 
 var (
 	siteCols    = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at", "branch"}
-	envCols     = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "shared_cache_seconds", "folders_changed_at", "media", "who_may_release", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access", "content_failures", "content_rendered_at", "records", "pages", "has_content"}
+	envCols     = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "shared_cache_seconds", "folders_changed_at", "media", "who_may_release", "kept", "public_domains", "tile_failure", "tile_drawn_at", "tile_asked", "application_id", "application_name", "access", "content_failures", "content_rendered_at", "records", "pages", "has_content"}
 	releaseCols = []string{"id", "site_id", "number", "source", "note", "file_count", "total_bytes", "manifest_sha256", "redirects", "created_by", "created_at", "base_number", "manifest_parent", "manifest_depth", "rendered", "pruned_at", "headers", "contract", "private_maps", "changes_added", "changes_changed", "changes_removed", "bytes_change"}
 	fileCols    = []string{"path", "sha256", "content_type", "size", "gzip_size", "brotli_size", "stored_in"}
 	deployCols  = []string{"environment", "action", "from_release", "to_release", "actor", "detail", "decided_by", "removed", "created_at"}
@@ -132,7 +132,7 @@ func TestGetAndGetByName(t *testing.T) {
 	ctx := context.Background()
 	s, mock := newMock(t)
 	env := func() *sqlmock.Rows {
-		return sqlmock.NewRows(envCols).AddRow("dev", 3, false, false, "jane@example.com", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "the page did not finish drawing within 20s", "app_1", "hello", "application", `[{"record":"posts/a.json","message":"bad"}]`, rowTime, 4, 6, true).AddRow("prod", 0, true, false, "", rowTime, 5, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 3, "{www.example.org}", "", "", "", "platform", "[]", nil, 0, 0, false)
+		return sqlmock.NewRows(envCols).AddRow("dev", 3, false, false, "jane@example.com", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "the page did not finish drawing within 20s", rowTime, true, "app_1", "hello", "application", `[{"record":"posts/a.json","message":"bad"}]`, rowTime, 4, 6, true).AddRow("prod", 0, true, false, "", rowTime, 5, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 3, "{www.example.org}", "", nil, false, "", "", "platform", "[]", nil, 0, 0, false)
 	}
 
 	mock.ExpectQuery(q("FROM sites WHERE id = $1")).WithArgs("site_1").WillReturnRows(siteRows("marketing"))
@@ -196,7 +196,7 @@ func TestGetAndGetByName(t *testing.T) {
 
 	mock.ExpectQuery(q("FROM sites WHERE id = $1")).WillReturnRows(siteRows("marketing"))
 	mock.ExpectQuery(q("FROM site_environments")).WillReturnRows(
-		sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", "", "", "platform", "[]", nil, 0, 0, false).RowError(0, errDown))
+		sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", nil, false, "", "", "platform", "[]", nil, 0, 0, false).RowError(0, errDown))
 	_, err = s.Get(ctx, "site_1")
 	require.ErrorContains(t, err, "list environments")
 }
@@ -209,7 +209,7 @@ func TestList(t *testing.T) {
 		sqlmock.NewRows(siteCols).
 			AddRow("site_1", "a", "", "o", false, "o", rowTime, rowTime, nil).
 			AddRow("site_2", "b", "", "o", false, "o", rowTime, rowTime, nil))
-	mock.ExpectQuery(q("FROM site_environments")).WithArgs("", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(append(slices.Clone(envCols), "site_id")).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", "", "", "platform", "[]", nil, 0, 0, false, "site_1"))
+	mock.ExpectQuery(q("FROM site_environments")).WithArgs("", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(append(slices.Clone(envCols), "site_id")).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", nil, false, "", "", "platform", "[]", nil, 0, 0, false, "site_1"))
 	got, err := s.List(ctx)
 	require.NoError(t, err)
 	require.Len(t, got, 2)

@@ -47,13 +47,7 @@ func fileService(t *testing.T) (*Service, *memStore, *notices) {
 	n := &notices{}
 	return &Service{
 		Store: store, Notifier: n, Now: func() time.Time { return at },
-		Approvers: func(context.Context) []string { return []string{"admin@example.com"} },
-		Members: func(_ context.Context, persona string) []string {
-			if persona == "operations" {
-				return []string{"Olga@example.com", "sam@example.com"}
-			}
-			return nil
-		},
+		Asked: askNamed,
 	}, store, n
 }
 
@@ -94,8 +88,7 @@ func TestOneRequestForAVersion(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, first.ID, again.ID)
 	}
-	assert.Equal(t, [][]string{{"dana@example.com", "olga@example.com"}}, told.requested,
-		"each person and each of the persona's people, once, and never the person asking")
+	assert.Equal(t, [][]string{{"dana@example.com", "operations"}}, told.requested, "those it names, once")
 
 	other, err := s.SubmitFile(ctx, ask("sam@example.com", 8, "dana@example.com", "operations"))
 	require.NoError(t, err)
@@ -134,22 +127,6 @@ func TestTwoRunsThatAskAtOnce(t *testing.T) {
 	store.failList = errors.New("down")
 	_, err = s.pendingFile(ctx, &second)
 	require.ErrorContains(t, err, "down")
-}
-
-// TestWhoAVersionIsAskedOf falls back to the administrators.
-func TestWhoAVersionIsAskedOf(t *testing.T) {
-	s, _, _ := fileService(t)
-	ctx := context.Background()
-	for _, tt := range []struct{ named, want []string }{
-		{nil, []string{"admin@example.com"}},
-		{[]string{"nobody-has-this"}, []string{"admin@example.com"}},
-		{[]string{Administrators, "dana@example.com"}, []string{"dana@example.com", "admin@example.com"}},
-		{[]string{"operations"}, []string{"olga@example.com", "sam@example.com"}},
-	} {
-		assert.Equal(t, tt.want, s.fileApprovers(ctx, &Request{Approvers: tt.named}), "%v", tt.named)
-	}
-	s.Members, s.Approvers = nil, nil
-	assert.Equal(t, []string{}, s.fileApprovers(ctx, &Request{Approvers: []string{"operations"}}))
 }
 
 // TestAnApprovalHoldsForOneVersion is who a decision answers for: the version
@@ -358,7 +335,7 @@ func fileRow() *sqlmock.Rows {
 	return sqlmock.NewRows(columns).AddRow(
 		"apr_5", SubjectFile, PurposeFileRead, "s1", "sync-locations", 7, "abc", "sam@example.com", "", "", []byte(`{}`), StatusPending, "", nil,
 		"", false, at, "", "", "", "", "{}", "", "", "", nil, "", []byte(`[]`), `{"dana@example.com"}`, 0, 0, 0, nil, "", "", "", nil, at,
-		[]byte(`{"kind":"resource","id":"res1","reference":"mcp:resource:res1","name":"locations.csv","version":7}`), true, false)
+		[]byte(`{"kind":"resource","id":"res1","reference":"mcp:resource:res1","name":"locations.csv","version":7}`), true, false, "lee@example.com")
 }
 
 func TestStoreReadsAFileRequest(t *testing.T) {

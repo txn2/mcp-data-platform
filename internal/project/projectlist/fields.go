@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/duration"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
 )
 
@@ -50,7 +51,7 @@ type Column struct {
 }
 
 // ranged are the types a filter takes two ends for.
-var ranged = []string{attribute.TypeDate, attribute.TypeWhole, attribute.TypeNumber, attribute.TypeMoney}
+var ranged = []string{attribute.TypeDate, attribute.TypeWhole, attribute.TypeNumber, attribute.TypeMoney, attribute.TypeDuration}
 
 // columns are the attributes of defs, with what rows hold of them.
 func columns(defs []attribute.Group, rows []Row) []*Column {
@@ -184,7 +185,20 @@ func within(want string, x attribute.ValueView, typ string) bool {
 	if m, ok := x.Value.(attribute.Amount); ok && len(ends) > 2 && !strings.EqualFold(m.Currency, ends[2]) {
 		return false
 	}
+	if typ == attribute.TypeDuration {
+		return between(number(x), minutes(ends[0]), minutes(ends[1]))
+	}
 	return between(number(x), ends[0], ends[1])
+}
+
+// minutes is a length of time as its number of minutes, and anything else as it
+// is, which is within no range.
+func minutes(typed string) string {
+	n, err := duration.Parse(typed)
+	if err != nil {
+		return typed
+	}
+	return strconv.Itoa(n)
 }
 
 // between reports whether a number lies between two ends.
@@ -213,13 +227,15 @@ func atEnd(raw string, holds func(end float64) bool) bool {
 	return err == nil && holds(end)
 }
 
-// number is a value's number as it is written, "" for one that is none.
+// number is a value's number as it is written, a length of time's in minutes, "" for one that is none.
 func number(x attribute.ValueView) string {
 	switch v := x.Value.(type) {
 	case attribute.Amount:
 		return v.Amount.String()
 	case interface{ String() string }:
 		return v.String()
+	case string:
+		return minutes(v)
 	}
 	return ""
 }

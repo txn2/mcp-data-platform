@@ -77,7 +77,7 @@ export interface RowsProps<R> {
 const TICK = "size-5 cursor-pointer accent-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring md:size-4";
 
 /** A tick with room around it to press. Shift takes every row from the last one ticked. */
-function Tick({ label, checked, some = false, onPick, className }: { label: string; checked: boolean; some?: boolean; onPick: (range: boolean) => void; className?: string }) {
+export function Tick({ label, checked, some = false, onPick, className }: { label: string; checked: boolean; some?: boolean; onPick: (range: boolean) => void; className?: string }) {
   const box = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => { if (box.current) box.current.indeterminate = some; }, [some]);
   return (

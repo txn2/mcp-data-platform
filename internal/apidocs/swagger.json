@@ -4852,7 +4852,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes a group's name, description, default visibility, the kinds it applies to and whether every project carries it (#3156). A changed name that looks like one in use is answered 409 with the names, and accepted with new set. A kind taken off hides the group on its items and keeps their values.",
+                "description": "Changes a group's name, description, default visibility, the kinds it applies to and whether every project, every epic or every work item carries it (#3156, #3711). A changed name that looks like one in use is answered 409 with the names, and accepted with new set. A kind taken off hides the group on its items and keeps their values.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36361,7 +36361,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Asks the administrators to approve a version of the caller's form to be served to callers with no session (purpose form_public). Each administrator is notified once.",
+                "description": "Asks the administrators to approve a version of the caller's form to be served to callers with no session (purpose form_public). Each administrator is notified once, unless the caller is one and can decide it themselves (#3600).",
                 "consumes": [
                     "application/json"
                 ],
@@ -36470,7 +36470,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page of requests, each with what it asks for in a sentence and what the caller may do with it. part is decide (what waits for the caller's decision, what ends soonest first), asked (what the caller asked for) or all (everything they may read, which for an administrator is every request); the last two are newest first. parts counts each part, whole and with the same search and filters. q searches what is asked, the reason, who asked, who decided and the request's id. Filters: f.type, f.status (pending, approved, denied, withdrawn, expired), f.by (an address), f.at and f.closed (1h, 24h, 7d, 30d or days such as 2026-12-01..2026-12-05), f.decided_by (an address, not_yet, or nobody for a request that was taken back or ran out) and f.agent (yes, no). Sorts: name (what is asked), ends, at, closed, by and decided_by (by the name shown), status, type.",
+                "description": "A page of requests, each with what it asks for in a sentence, what the caller may do with it and, while it waits, who it waits on (waits_on, #3600). part is decide (what waits for the caller's decision, what ends soonest first), asked (what the caller asked for) or all (everything they may read, which for an administrator is every request); the last two are newest first. parts counts each part, whole and with the same search and filters. q searches what is asked, the reason, who asked, who decided and the request's id. Filters: f.type, f.status (pending, approved, denied, withdrawn, expired), f.by (an address), f.at and f.closed (1h, 24h, 7d, 30d or days such as 2026-12-01..2026-12-05), f.decided_by (an address, not_yet, or nobody for a request that was taken back or ran out) and f.agent (yes, no). Sorts: name (what is asked), ends, at, closed, by and decided_by (by the name shown), status, type.",
                 "produces": [
                     "application/json"
                 ],
@@ -36953,7 +36953,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "One request with what is asked in a sentence, what a yes and a no do, how the thing it is about stands now, whether an approved change was carried out, what the caller may do, and where it stands among the requests that wait for them. words.blocked says why a request can only be declined: its file version or its connection was deleted since. A request the caller may not read answers as one that is not there.",
+                "description": "One request with what is asked in a sentence, what a yes and a no do, how the thing it is about stands now, whether an approved change was carried out, what the caller may do, who it waits on (waits_on: the people it names, whoever asked when they may decide it, the owner of what it is about when they may, or a queue; #3600), and where it stands among the requests that wait for them. words.blocked says why a request can only be declined: its file version or its connection was deleted since. A request the caller may not read answers as one that is not there.",
                 "produces": [
                     "application/json"
                 ],
@@ -52752,7 +52752,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
+                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. A notification about a page of a project the caller can no longer open is left out. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
                 "produces": [
                     "application/json"
                 ],
@@ -52824,7 +52824,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation.",
+                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out.",
                 "produces": [
                     "application/json"
                 ],
@@ -53084,7 +53084,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. Self-scoped server-side. Works with no mail server configured.",
+                "description": "Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. One about a page of a project the caller can no longer open is not counted. Self-scoped server-side. Works with no mail server configured.",
                 "produces": [
                     "application/json"
                 ],
@@ -53565,6 +53565,123 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/project.Project"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/attribute-groups": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Each attribute group that applies to epics or work items, once for each of the two, with the attributes of it the caller sees and whether it is on in this project (#3711). everywhere is a group an administrator put on every project. A project that never chose has what the one above it has.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "The attributes of a project's work items and epics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Switches"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/attribute-groups/{group}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Puts a group on every epic or every work item of a project, or takes it off (#3711). Lead. The projects below follow unless they chose otherwise. Turned off, the values are hidden and kept, and shown again when it is turned on. A group an administrator put on every project cannot be turned off here.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Turn an attribute group on or off for a project's work",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The group's key",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Which kind, and on or off",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.SwitchInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Switches"
                         }
                     },
                     "400": {
@@ -56300,6 +56417,16 @@
                         "description": "all for every closed item, not only those closed in the last 14 days",
                         "name": "closed",
                         "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>, each one given has to hold (#3711)",
+                        "name": "attr",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -56326,7 +56453,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds a work item to an epic of the project, numbered after the project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome; the assignee must be able to open the project. A credential in the title, text or reason is refused.",
+                "description": "Adds a work item to an epic of the project, numbered after the project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome; the assignee must be able to open the project. A credential in the title, text, reason or a value is refused. attributes fills in the attributes the project has on for its work items.",
                 "consumes": [
                     "application/json"
                 ],
@@ -56460,6 +56587,16 @@
                         "type": "string",
                         "description": "Archived on or before this date",
                         "name": "archived_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>, each one given has to hold (#3711)",
+                        "name": "attr",
                         "in": "query"
                     },
                     {
@@ -56916,7 +57053,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The work items of a project, a page at a time (#3318, #3319), or with archived=true the ones in its archive. Every word of q has to be in the reference, the title, the text or the discussion. Each filter takes several values and filters counts what each would show, so late, today and the caller's own have their numbers. projects says what the caller may do with the work of each project on the page. In the board's order unless another is chosen; the archive latest first.",
+                "description": "The work items of a project, a page at a time (#3318, #3319), or with archived=true the ones in its archive. Every word of q has to be in the reference, the title, the text or the discussion. Each filter takes several values and filters counts what each would show, so late, today and the caller's own have their numbers. attr narrows the list and every count by what the items' attributes hold, and shown is the values of attributes marked to show in lists. projects says what the caller may do with the work of each project on the page. In the board's order unless another is chosen; the archive latest first.",
                 "produces": [
                     "application/json"
                 ],
@@ -57015,6 +57152,16 @@
                         "in": "query"
                     },
                     {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>, each one given has to hold (#3711)",
+                        "name": "attr",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "due, title, reference, person, state, epic, closed, changed, and archived in the archive; a leading minus for the other direction",
                         "name": "sort",
@@ -57071,7 +57218,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The epic or work item ref names in the project, by reference (WEB-42) or id, with its text (#3259). An archived work item answers with archived_at and archived_by (#3575). Its discussion is the knowledge page thread of its id. One in a project the caller does not open answers as one that does not exist.",
+                "description": "The epic or work item ref names in the project, by reference (WEB-42) or id, with its text and the attributes the caller sees (#3259, #3711). An archived work item answers with archived_at and archived_by (#3575). Its discussion is the knowledge page thread of its id. One in a project the caller does not open answers as one that does not exist.",
                 "produces": [
                     "application/json"
                 ],
@@ -57119,7 +57266,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. move_open_to closes or archives an epic with its open work items moved to another one, as one change: open is the number of them the caller was shown, and when there are more or fewer now nothing is changed (409); moved names them in the answer. Each change of state, assignee, owner, due date or epic is in the project's Timeline. An archived work item is refused until a Lead restores it (#3575).",
+                "description": "Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. move_open_to closes or archives an epic with its open work items moved to another one, as one change: open is the number of them the caller was shown, and when there are more or fewer now nothing is changed (409); moved names them in the answer. Each change of state, assignee, owner, due date or epic is in the project's Timeline. attributes sets the values of the groups the project has on for it, checked by their types; the Timeline names each attribute changed and never its value. An archived work item is refused until a Lead restores it (#3575).",
                 "consumes": [
                     "application/json"
                 ],
@@ -66355,7 +66502,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "One query fans across every source the caller can access (projects, sites, applications, collections, epics and work items, catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced. by=words compares words alone and answers in about a second, whatever the embedding provider does; without it, results close in meaning are found too. failed_sources names the sources that did not answer, whose results are missing.",
+                "description": "One query fans across every source the caller can access (projects, sites, applications, collections, epics and work items, catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced. by=words compares words alone and answers in about a second, whatever the embedding provider does; without it, results close in meaning are found too. failed_sources names the sources that did not answer, whose results are missing. meaning_missing is true when the embedding provider did not answer in time, so results close in meaning are missing; by=words never sets it.",
                 "produces": [
                     "application/json"
                 ],
@@ -71496,7 +71643,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The picture of the release an environment serves (#2658), drawn by the tile worker from the release's own files and redrawn when the release changes. Answered only to someone who may open the environment, by the rule its addresses apply; an environment with no release, offline or redirecting, or whose tile for its current release is not drawn yet, answers 404, which the portal shows as a placeholder.",
+                "description": "The picture of the release an environment serves (#2658): what `manage_site capture` draws of its start page, made by the tile worker and redrawn when the release changes. Until the environment has its own, it is the picture another environment has of the same release, if the caller may open that one (#3706). Answered only to someone who may open the environment, by the rule its addresses apply; an environment with no release, offline or redirecting, or with no picture of its current release, answers 404, which the portal shows as a placeholder.",
                 "produces": [
                     "image/png"
                 ],
@@ -71532,6 +71679,66 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Has the picture of an environment's start page drawn again, without a new release (#3706). The one there is stays until the new one is stored: the site's tile_asked is true until then, and tile_drawn_at is when the picture there is was drawn. The people who manage the site only.",
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Create an environment's tile again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -75835,7 +76042,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 2,000 characters. The MCP tool manage_feedback opens a thread through this route with action=create.",
+                "description": "Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 2,000 characters, and Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback opens a thread through this route with action=create.",
                 "consumes": [
                     "application/json"
                 ],
@@ -76189,7 +76396,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. A page the caller cannot open answers as one that is not there. Reading marks nothing.",
+                "description": "The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), its files and reactions among it, so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. A page the caller cannot open answers as one that is not there. Reading marks nothing.",
                 "produces": [
                     "application/json"
                 ],
@@ -76245,6 +76452,175 @@
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/threads/of-page/files": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everything attached to the discussion of a project's epic, work item or page that is still there and the caller can open, the newest first, each once. A file stays when the comment it came with is deleted. folder is where the discussion's files are kept in the project's library, work_key starts the numbers of its work items, and leads says that the caller may delete what others wrote there. A page of no project answers 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "List the files of an item",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The page, work item or epic, by id",
+                        "name": "knowledge_page_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/discussion.PageFiles"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/threads/of-page/following": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Who is told of new comments about a project's epic, work item or page: whoever made it, is assigned to it or wrote in its discussion, unless they stopped following, and whoever chose to follow. A person who left the project is not among them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "Read who follows an item",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The page, work item or epic, by id",
+                        "name": "knowledge_page_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/discussion.Following"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's own choice: following true tells them of new comments, false only of the ones that name them. It answers who follows the item now. An archived work item refuses it with 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "Follow an item, or stop",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The page, work item or epic, by id",
+                        "name": "knowledge_page_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "description": "The choice",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/discussion.FollowRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/discussion.Following"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -76380,7 +76756,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.",
+                "description": "Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a page of a project everybody who can open it resolves and reopens a thread, and only its author, a lead or an administrator changes the rest; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -76520,7 +76896,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "One feedback thread as the lists show it, with everything said in it, the oldest first. A deleted message keeps its place without its words. A thread about a deleted item can still be read by who could open the item, with about.gone, and takes no new answers. Reading it marks nothing; POST .../read does.",
+                "description": "One feedback thread as the lists show it, with everything said in it, its files and reactions among it, the oldest first. A deleted message keeps its place without its words. A thread about a deleted item can still be read by who could open the item, with about.gone, and takes no new answers. Reading it marks nothing; POST .../read does.",
                 "produces": [
                     "application/json"
                 ],
@@ -76575,7 +76951,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a thread's event timeline (oldest first).",
+                "description": "Returns a thread's event timeline (oldest first), each message with its format, reactions and files: a file is named by its resource id and read by its library's own rule, and one the caller cannot open, or that was deleted, has unavailable and no type or size.",
                 "produces": [
                     "application/json"
                 ],
@@ -76634,7 +77010,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 2,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it.",
+                "description": "Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 2,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400.",
                 "consumes": [
                     "application/json"
                 ],
@@ -76719,7 +77095,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a message. Its author, the target's owner or editor, and an administrator may delete one. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.",
+                "description": "Deletes a message. Its author, the target's owner or editor, and an administrator may delete one; on a page of a project its author, a lead and an administrator. Its files stay in Resources: files_kept says how many the message had. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.",
                 "produces": [
                     "application/json"
                 ],
@@ -76785,7 +77161,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept. A person the new text mentions who was not mentioned before is notified; nobody else is.",
+                "description": "Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept, and read with GET .../revisions. The message keeps its format and its files. A person the new text mentions who was not mentioned before is notified; nobody else is.",
                 "consumes": [
                     "application/json"
                 ],
@@ -76854,6 +77230,142 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/threads/{id}/events/{eventID}/reaction": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Gives the caller's reaction to a message, or takes it back with on false, and answers every reaction to it with who gave it. The reactions are thumbs_up, celebrate, heart, smile, eyes and thanks. Giving one twice changes nothing, and nobody is notified. The discussion of an archived work item refuses it with 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "React to a message",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Thread ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "eventID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reaction",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/discussion.ReactRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/discussion.Reactions"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/threads/{id}/events/{eventID}/revisions": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The earlier texts of a message that was changed, the latest first, for whoever can read the message. None for one that was never changed; a deleted message answers 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "Read what a message said before",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Thread ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "eventID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/discussion.Revisions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -78890,7 +79402,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. limit is at most 200.",
+                "description": "Everything that waits on the signed-in person by name (#3600), newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, and approval requests that name them, that they asked for and may decide, or that are about something they own and may decide. What waits on nobody in particular is in queues, each with its name, its newest entries (at most limit) and a total that no other number holds: a queue is shown to those who may answer it. An access or approval entry says who it waits on and why (waits_on: named, asked, owner or queue). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting for you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. The kind insight is accepted and answers an empty list: insights that await a review are in Knowledge. limit is at most 200.",
                 "produces": [
                     "application/json"
                 ],
@@ -78938,6 +79450,54 @@
                 }
             }
         },
+        "/portal/work/bulk": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes up to 200 work items, of any projects the caller opens, each with its own change: the fields of PATCH .../work/{ref} that a work item has (#3709). Each is allowed or refused by the caller's role in its own project, as its own route does: one refused is left as it was and listed in refused with why, and the others are changed. One in a project the caller does not open answers as one that does not exist. An item sent with a base_version that is no longer current is refused, so sending the values it had with the version this answered takes a change back.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Change work items of several projects",
+                "parameters": [
+                    {
+                        "description": "The work items and their changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ItemPatches"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ItemsChanged"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/work/list": {
             "get": {
                 "security": [
@@ -78948,7 +79508,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The work items of every project the caller opens, archived projects among them, a page at a time (#3329): with f.person=me what is given to them, and with f.state=closed and f.closed=14d what they closed lately. The search, the filters and the orders are those of a project's own list, with project beside them, and the search reads the names of the project and the epic too.",
+                "description": "The work items of every project the caller opens, archived projects among them, a page at a time (#3329): with f.person=me what is given to them, and with f.state=closed and f.closed=14d what they closed lately. The search, the filters and the orders are those of a project's own list, with project beside them, and the search reads the names of the project and the epic too. closed_in leaves out the items closed before a time and keeps every open one (#3709). group puts the items under headings, the open ones of each first: groups is each heading of every page with its number, a project after the one it is in, and by due date late, today, 7d (the rest of the next 7 days), later, none and closed.",
                 "produces": [
                     "application/json"
                 ],
@@ -78971,6 +79531,12 @@
                         "collectionFormat": "csv",
                         "description": "Projects, by id",
                         "name": "f.project",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for the projects below the chosen ones too",
+                        "name": "sub_projects",
                         "in": "query"
                     },
                     {
@@ -79035,6 +79601,28 @@
                     },
                     {
                         "type": "string",
+                        "description": "Leaves out what was closed before this: 14d, or a first day such as 2026-12-01..",
+                        "name": "closed_in",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "person, project, state or due",
+                        "name": "group",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>, each one given has to hold (#3711)",
+                        "name": "attr",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "due, title, reference, person, state, epic, project, closed, changed; a leading minus for the other direction",
                         "name": "sort",
                         "in": "query"
@@ -79063,6 +79651,122 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/worklist.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/work/summary": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The work items of every project the caller opens, counted by person, with a row for the ones assigned to nobody, or by project (#3709): open, which is backlog, todo and blocked together, late, which are open items past their due date, and closed. Only who or what has work has a row; total is all of them. It counts what GET /portal/work/list lists with the same search, filters and closed_in, so each number is the total of the list with that person or project and that state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "How much work each person or each project has",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "person (when left out) or project",
+                        "name": "by",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Counts only what was closed since this: 14d, or a first day such as 2026-12-01..",
+                        "name": "closed_in",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Projects, by id",
+                        "name": "f.project",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for the projects below the chosen ones too",
+                        "name": "sub_projects",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Addresses; me for the caller, empty for nobody",
+                        "name": "f.person",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "backlog, todo, blocked, closed",
+                        "name": "f.state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "late, today, 7d, 30d or none",
+                        "name": "f.due",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Epics, by id",
+                        "name": "f.epic",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone the days are in",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklist.Summary"
                         }
                     },
                     "400": {
@@ -79376,7 +80080,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Upload a new managed resource with metadata and file content. The file part must be the last part of the multipart form: it is streamed to blob storage where the walk finds it, so every metadata field has to arrive before it.",
+                "description": "Upload a new managed resource with metadata and file content. A file for a discussion is scanned, and one the scanner refuses answers 422 and is not kept. The file part must be the last part of the multipart form: it is streamed to blob storage where the walk finds it, so every metadata field has to arrive before it.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -79397,10 +80101,15 @@
                     },
                     {
                         "type": "string",
-                        "description": "Human-readable display name",
+                        "description": "Attach the file to a comment: the id of the project's epic, work item or page it is about. The file goes in that discussion's folder of the project's library, discussions/<reference>, whoever in the project adds it; it takes no scope, scope_id, path or if_exists, and display_name is the file's own name when absent. It is deleted after a day unless a comment is posted with it",
+                        "name": "discussion",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Human-readable display name; required without discussion",
                         "name": "display_name",
-                        "in": "formData",
-                        "required": true
+                        "in": "formData"
                     },
                     {
                         "enum": [
@@ -79410,10 +80119,9 @@
                             "project"
                         ],
                         "type": "string",
-                        "description": "Visibility scope",
+                        "description": "Visibility scope; required without discussion",
                         "name": "scope",
-                        "in": "formData",
-                        "required": true
+                        "in": "formData"
                     },
                     {
                         "type": "string",
@@ -79425,8 +80133,7 @@
                         "type": "string",
                         "description": "Folder path inside the library (e.g. runbooks, datasets/media-manager)",
                         "name": "path",
-                        "in": "formData",
-                        "required": true
+                        "in": "formData"
                     },
                     {
                         "type": "string",
@@ -79511,6 +80218,12 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/resource.errorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/resource.errorResponse"
                         }
@@ -80891,7 +81604,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Uploads new content for an existing resource, recording a version and keeping the resource ID, URI, and filename stable so existing references and prompt attachments keep resolving.",
+                "description": "Uploads new content for an existing resource, recording a version and keeping the resource ID, URI, and filename stable so existing references and prompt attachments keep resolving. A new version of a file attached to a project's discussion is scanned as the file was, and one the scanner refuses answers 422 and leaves the file as it is.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -80962,6 +81675,12 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/resource.errorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/resource.errorResponse"
                         }
@@ -82000,6 +82719,12 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/resource.errorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/resource.errorResponse"
                         }
@@ -94396,6 +95121,14 @@
                 "type": {
                     "type": "string",
                     "example": "site_release"
+                },
+                "waits_on": {
+                    "description": "WaitsOn is who a request that waits is waiting on (#3600), absent for one\nthat does not. Being asked grants nothing: can_decide says who may.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waitson.On"
+                        }
+                    ]
                 }
             }
         },
@@ -94565,6 +95298,14 @@
                 "type": {
                     "type": "string",
                     "example": "site_release"
+                },
+                "waits_on": {
+                    "description": "WaitsOn is who a request that waits is waiting on (#3600), absent for one\nthat does not. Being asked grants nothing: can_decide says who may.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waitson.On"
+                        }
+                    ]
                 },
                 "words": {
                     "$ref": "#/definitions/apprlist.Words"
@@ -97512,8 +98253,15 @@
                     "type": "string",
                     "example": "Client project"
                 },
+                "on_every_epic": {
+                    "description": "EveryEpic and EveryWorkItem do the same for epics and work items; one that\nis not on all of them is turned on for a project by its Lead (#3711).",
+                    "type": "boolean"
+                },
                 "on_every_project": {
                     "description": "EveryProject makes the group appear on every project; otherwise it is\nadded to the items it fits.",
+                    "type": "boolean"
+                },
+                "on_every_work_item": {
                     "type": "boolean"
                 },
                 "position": {
@@ -97626,6 +98374,41 @@
                     "description": "Uses is how many items hold the option, listed to administrators only.",
                     "type": "integer",
                     "example": 4
+                }
+            }
+        },
+        "attribute.SwitchView": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "description": "Attributes are the ones the reader sees.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Choice"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "everywhere": {
+                    "description": "Everywhere is a group on the epics or work items of every project, which\nno project turns off.",
+                    "type": "boolean"
+                },
+                "group": {
+                    "type": "string",
+                    "example": "planning"
+                },
+                "kind": {
+                    "description": "Kind is epic or work_item.",
+                    "type": "string",
+                    "example": "work_item"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Planning"
+                },
+                "on": {
+                    "type": "boolean"
                 }
             }
         },
@@ -97823,7 +98606,14 @@
                     "description": "New confirms a name that looks like one in use.",
                     "type": "boolean"
                 },
+                "on_every_epic": {
+                    "description": "EveryEpic and EveryWorkItem put it on the epics and the work items of every\nproject (#3711). Left out they are false.",
+                    "type": "boolean"
+                },
                 "on_every_project": {
+                    "type": "boolean"
+                },
+                "on_every_work_item": {
                     "type": "boolean"
                 },
                 "visibility": {
@@ -97986,6 +98776,30 @@
                     "type": "array",
                     "items": {
                         "type": "string"
+                    }
+                }
+            }
+        },
+        "attributehttp.SwitchInput": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "description": "Kind is epic or work_item.",
+                    "type": "string",
+                    "example": "work_item"
+                },
+                "on": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "attributehttp.Switches": {
+            "type": "object",
+            "properties": {
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.SwitchView"
                     }
                 }
             }
@@ -109196,6 +110010,161 @@
                 }
             }
         },
+        "discussion.FollowRequest": {
+            "type": "object",
+            "properties": {
+                "following": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "discussion.Following": {
+            "type": "object",
+            "properties": {
+                "following": {
+                    "type": "boolean"
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "ana@example.com"
+                    ]
+                }
+            }
+        },
+        "discussion.PageFile": {
+            "type": "object",
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "added_by": {
+                    "type": "string",
+                    "example": "ana@example.com"
+                },
+                "mime_type": {
+                    "type": "string",
+                    "example": "application/pdf"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "floor-plan.pdf"
+                },
+                "path": {
+                    "description": "Path is the folder of the project's library it is in now.",
+                    "type": "string",
+                    "example": "discussions/ops-42"
+                },
+                "resource_id": {
+                    "type": "string",
+                    "example": "3f0c9a52d1e84b7a"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 226304
+                },
+                "unavailable": {
+                    "description": "Unavailable says why the reader cannot open it: it was deleted, or it was\nmoved where they have no access. Empty when they can.",
+                    "type": "string",
+                    "enum": [
+                        "deleted",
+                        "no_access"
+                    ]
+                }
+            }
+        },
+        "discussion.PageFiles": {
+            "type": "object",
+            "properties": {
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/discussion.PageFile"
+                    }
+                },
+                "folder": {
+                    "type": "string",
+                    "example": "discussions/ops-42"
+                },
+                "leads": {
+                    "description": "Leads reports that the caller may delete what others wrote here.",
+                    "type": "boolean"
+                },
+                "project_id": {
+                    "description": "ProjectID and Folder are where the discussion's files are kept.",
+                    "type": "string",
+                    "example": "prj_4f1c"
+                },
+                "work_key": {
+                    "description": "WorkKey starts the numbers of the project's work items, so that OPS-42 in\na comment can be made a link.",
+                    "type": "string",
+                    "example": "OPS"
+                }
+            }
+        },
+        "discussion.ReactRequest": {
+            "type": "object",
+            "required": [
+                "reaction"
+            ],
+            "properties": {
+                "on": {
+                    "description": "On gives the reaction; false takes it back.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "reaction": {
+                    "type": "string",
+                    "enum": [
+                        "thumbs_up",
+                        "celebrate",
+                        "heart",
+                        "smile",
+                        "eyes",
+                        "thanks"
+                    ],
+                    "example": "thumbs_up"
+                }
+            }
+        },
+        "discussion.Reactions": {
+            "type": "object",
+            "properties": {
+                "reactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/threads.Reaction"
+                    }
+                }
+            }
+        },
+        "discussion.Revision": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "until": {
+                    "description": "Until is when it was changed to what came after.",
+                    "type": "string"
+                }
+            }
+        },
+        "discussion.Revisions": {
+            "type": "object",
+            "properties": {
+                "revisions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/discussion.Revision"
+                    }
+                }
+            }
+        },
         "dnshttp.PreviewBody": {
             "type": "object",
             "properties": {
@@ -111276,11 +112245,30 @@
                     "type": "string",
                     "example": "evt_01HK7R8Z"
                 },
+                "attachments": {
+                    "description": "Attachments are the files of a message on a page of a project (#3595): the\nids or references (mcp:resource:<id>) of resources the writer can open. One\nof another library is copied into the discussion's folder of the project.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "mcp:resource:3f0c9a52d1e84b7a"
+                    ]
+                },
                 "body": {
                     "type": "string"
                 },
                 "event_type": {
                     "type": "string"
+                },
+                "format": {
+                    "description": "Format is markdown when the text is written as Markdown. A message\nwithout it reads as plain text on an epic or a work item, and as Markdown\neverywhere else.",
+                    "type": "string",
+                    "enum": [
+                        "markdown",
+                        "plain"
+                    ],
+                    "example": "markdown"
                 },
                 "parent_event_id": {
                     "type": "string"
@@ -111317,6 +112305,26 @@
                     "type": "string",
                     "example": "comment"
                 },
+                "files": {
+                    "description": "Files are the files attached to the message, and Reactions who reacted\nwith what. A write stores Files; a read adds both (Discussion).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/threads.EventFile"
+                    }
+                },
+                "files_kept": {
+                    "description": "FilesKept is how many files a deleted message had, which stay in the\nproject's Resources.",
+                    "type": "integer"
+                },
+                "format": {
+                    "description": "Format is how Body is read (#3596): markdown, or plain for a comment\nwritten on an epic or a work item before it was Markdown.",
+                    "type": "string",
+                    "enum": [
+                        "markdown",
+                        "plain"
+                    ],
+                    "example": "markdown"
+                },
                 "id": {
                     "type": "string",
                     "example": "evt_01HK7R8Z"
@@ -111329,6 +112337,12 @@
                 },
                 "rating": {
                     "type": "integer"
+                },
+                "reactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/threads.Reaction"
+                    }
                 },
                 "thread_id": {
                     "type": "string"
@@ -111385,11 +112399,30 @@
                 "asset_id": {
                     "type": "string"
                 },
+                "attachments": {
+                    "description": "Attachments are the files of a message on a page of a project (#3595): the\nids or references (mcp:resource:<id>) of resources the writer can open. One\nof another library is copied into the discussion's folder of the project.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "mcp:resource:3f0c9a52d1e84b7a"
+                    ]
+                },
                 "body": {
                     "type": "string"
                 },
                 "collection_id": {
                     "type": "string"
+                },
+                "format": {
+                    "description": "Format is markdown when the text is written as Markdown. A message\nwithout it reads as plain text on an epic or a work item, and as Markdown\neverywhere else.",
+                    "type": "string",
+                    "enum": [
+                        "markdown",
+                        "plain"
+                    ],
+                    "example": "markdown"
                 },
                 "kind": {
                     "description": "Kind is what the thread is; it sets the type of its first event.",
@@ -112388,7 +113421,10 @@
                     "example": "Harbor Street store"
                 },
                 "may_change": {
-                    "description": "MayChange is a new name, description, tags and content; MayMove is that,\nand to move, share and delete it.",
+                    "description": "MayChange is a new name, description, tags and content; MayMove is that,\nand to move, share and delete it. MayDelete is to delete it alone: a file\na Viewer attached to a discussion is theirs to delete and not to move.",
+                    "type": "boolean"
+                },
+                "may_delete": {
                     "type": "boolean"
                 },
                 "may_move": {
@@ -127345,6 +128381,11 @@
                         "$ref": "#/definitions/portal.SearchGroup"
                     }
                 },
+                "meaning_missing": {
+                    "description": "MeaningMissing is true when the embedding provider did not answer, so only\nwords were compared: results close in meaning are missing.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "ranking": {
                     "type": "string"
                 },
@@ -129574,6 +130615,10 @@
                 "title"
             ],
             "properties": {
+                "attributes": {
+                    "description": "Attributes is values by the keys of a group and an attribute (#3711).",
+                    "type": "object"
+                },
                 "due": {
                     "type": "string",
                     "example": "2027-01-15"
@@ -129609,6 +130654,105 @@
                 }
             }
         },
+        "projecthttp.ItemPatch": {
+            "type": "object",
+            "required": [
+                "ref"
+            ],
+            "properties": {
+                "after": {
+                    "type": "string"
+                },
+                "assignee": {
+                    "type": "string"
+                },
+                "attributes": {
+                    "description": "Attributes is new values by the keys of a group and an attribute; null\nclears one and the ones left out stay (#3711).",
+                    "type": "object"
+                },
+                "base_version": {
+                    "description": "BaseVersion is the version the change was made against; one that is\nno longer current is refused with 409. Left out, nothing is checked.",
+                    "type": "integer"
+                },
+                "before": {
+                    "type": "string",
+                    "example": "WEB-40"
+                },
+                "blocked_by": {
+                    "type": "string",
+                    "example": "WEB-41"
+                },
+                "blocked_reason": {
+                    "type": "string",
+                    "example": "Waiting on the vendor's API key"
+                },
+                "due": {
+                    "description": "Both.",
+                    "type": "string",
+                    "example": "2027-01-15"
+                },
+                "epic": {
+                    "description": "Epic moves a work item to another epic of its project.",
+                    "type": "string"
+                },
+                "move_open_to": {
+                    "description": "MoveOpenTo closes or archives an epic with its open work items moved to\nanother epic of the project, as one change (#3321); open is the number of\nthem the person was shown, and another number now changes nothing.",
+                    "type": "string",
+                    "example": "WEB-5"
+                },
+                "open": {
+                    "type": "integer",
+                    "example": 7
+                },
+                "outcome": {
+                    "type": "string",
+                    "example": "done"
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "rank": {
+                    "description": "Rank places a work item in its column; before and after place it\nbeside another item of its project, by reference.",
+                    "type": "number"
+                },
+                "ref": {
+                    "description": "Ref is the item's id, or its reference when one project has it.",
+                    "type": "string",
+                    "example": "kp_9a10..."
+                },
+                "state": {
+                    "description": "A work item's.",
+                    "type": "string",
+                    "example": "blocked"
+                },
+                "status": {
+                    "description": "An epic's.",
+                    "type": "string",
+                    "example": "closed"
+                },
+                "sub_project": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "projecthttp.ItemPatches": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "description": "Items is up to 200 work items, of any projects.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projecthttp.ItemPatch"
+                    }
+                }
+            }
+        },
         "projecthttp.ItemRequest": {
             "type": "object",
             "required": [
@@ -129618,6 +130762,10 @@
                 "assignee": {
                     "type": "string",
                     "example": "sam@example.com"
+                },
+                "attributes": {
+                    "description": "Attributes is values by the keys of a group and an attribute (#3711).",
+                    "type": "object"
                 },
                 "blocked_by": {
                     "type": "string",
@@ -129648,6 +130796,25 @@
                 "title": {
                     "type": "string",
                     "example": "Send the survey text after the sale"
+                }
+            }
+        },
+        "projecthttp.ItemsChanged": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "description": "Items is the ones changed, as they now read, without their text.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "refused": {
+                    "description": "Refused is the ones left as they were, each with why.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projecthttp.RefusedItem"
+                    }
                 }
             }
         },
@@ -129713,6 +130880,13 @@
                         "$ref": "#/definitions/workitem.Ref"
                     }
                 },
+                "attributes": {
+                    "description": "Groups is each group with its values: all of a group's attributes on an\nitem read alone, and in a tool's list only the ones that hold a value.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.GroupView"
+                    }
+                },
                 "counts": {
                     "$ref": "#/definitions/workitem.Counts"
                 },
@@ -129776,6 +130950,13 @@
                     "type": "string",
                     "example": "WEB-3"
                 },
+                "shown": {
+                    "description": "Shown is the values a list of the portal has a column for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/linkfilter.RowAttribute"
+                    }
+                },
                 "status": {
                     "type": "string",
                     "example": "open"
@@ -129827,6 +131008,13 @@
                     "description": "AssigneeOffTeam marks an assignee who can no longer open the project.",
                     "type": "boolean"
                 },
+                "attributes": {
+                    "description": "Groups is each group with its values: all of a group's attributes on an\nitem read alone, and in a tool's list only the ones that hold a value.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.GroupView"
+                    }
+                },
                 "blocked_by": {
                     "$ref": "#/definitions/workitem.Ref"
                 },
@@ -129857,7 +131045,7 @@
                     "example": "Survey launch"
                 },
                 "history": {
-                    "description": "History is each change of state, assignee, due date, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values.",
+                    "description": "History is each change of state, assignee, due date, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values, and a change of an\nattribute its label as To (#3711).",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/workitem.Change"
@@ -129898,6 +131086,13 @@
                     "type": "string",
                     "example": "WEB-42"
                 },
+                "shown": {
+                    "description": "Shown is the values a list of the portal has a column for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/linkfilter.RowAttribute"
+                    }
+                },
                 "state": {
                     "type": "string",
                     "example": "todo"
@@ -129922,6 +131117,7 @@
                     ]
                 },
                 "updated_at": {
+                    "description": "UpdatedAt is the last change of its text or of a value such as its state.",
                     "type": "string"
                 },
                 "version": {
@@ -130060,6 +131256,10 @@
                 },
                 "assignee": {
                     "type": "string"
+                },
+                "attributes": {
+                    "description": "Attributes is new values by the keys of a group and an attribute; null\nclears one and the ones left out stay (#3711).",
+                    "type": "object"
                 },
                 "base_version": {
                     "description": "BaseVersion is the version the change was made against; one that is\nno longer current is refused with 409. Left out, nothing is checked.",
@@ -141570,6 +142770,11 @@
                     "type": "string",
                     "example": "prod"
                 },
+                "promote_warning": {
+                    "description": "PromoteWarning says where the application is behind for a release that is\npromoted here now (#3707): the release each of the two environments runs\nand the migrations not applied here. Only for whoever manages the site.",
+                    "type": "string",
+                    "example": "Application my-cms runs release 1 in prod and release 2 in dev. Migration 3 is not applied in prod. Promote the application to prod as well."
+                },
                 "public_domains": {
                     "description": "PublicDomains are the domains added to the environment that answer\nanyone (#2619). Every other address it has, its addresses on the pages\ndomain included, answers only to administrators, the owner, the people\nwho manage the site and whoever it is shared with, after they sign in.",
                     "type": "array",
@@ -141611,8 +142816,16 @@
                 "status_changed_by": {
                     "type": "string"
                 },
+                "tile_asked": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "tile_drawn_at": {
+                    "description": "TileDrawnAt is when the tile there is was drawn, and TileAsked is true\nfrom when a person asked for a new one until it is there (#3706).",
+                    "type": "string"
+                },
                 "tile_failure": {
-                    "description": "TileFailure is why the release the environment serves could not be\ndrawn as its tile, as the tile worker recorded it (#2664); empty while\nit is drawn, being drawn, or not tried yet.",
+                    "description": "TileFailure is why the release the environment serves could not be\ndrawn as its tile, as the tile worker recorded it (#2664); empty while\nit is drawn, being drawn, or not tried yet, and while an earlier picture\nof the same release is there.",
                     "type": "string"
                 },
                 "updated_at": {
@@ -144846,6 +146059,11 @@
                 },
                 "undo": {
                     "$ref": "#/definitions/undo.Ticket"
+                },
+                "warning": {
+                    "description": "Warning says where the site's application is behind there (#3707); the release moves all the same.",
+                    "type": "string",
+                    "example": "Application my-cms has no release in prod, so its endpoints answer 404 there. dev runs release 2. Promote the application to prod as well."
                 }
             }
         },
@@ -151303,6 +152521,58 @@
                 }
             }
         },
+        "threads.EventFile": {
+            "type": "object",
+            "properties": {
+                "mime_type": {
+                    "type": "string",
+                    "example": "application/pdf"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "floor-plan.pdf"
+                },
+                "resource_id": {
+                    "type": "string",
+                    "example": "3f0c9a52d1e84b7a"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 226304
+                },
+                "unavailable": {
+                    "description": "Unavailable says why the reader cannot open it: it was deleted, or it was\nmoved where they have no access. Empty when they can.",
+                    "type": "string",
+                    "enum": [
+                        "deleted",
+                        "no_access"
+                    ]
+                }
+            }
+        },
+        "threads.Reaction": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reaction": {
+                    "type": "string",
+                    "enum": [
+                        "thumbs_up",
+                        "celebrate",
+                        "heart",
+                        "smile",
+                        "eyes",
+                        "thanks"
+                    ],
+                    "example": "thumbs_up"
+                }
+            }
+        },
         "threads.StatusTold": {
             "type": "object",
             "properties": {
@@ -151417,6 +152687,26 @@
                     "type": "string",
                     "example": "comment"
                 },
+                "files": {
+                    "description": "Files are the files attached to the message, and Reactions who reacted\nwith what. A write stores Files; a read adds both (Discussion).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/threads.EventFile"
+                    }
+                },
+                "files_kept": {
+                    "description": "FilesKept is how many files a deleted message had, which stay in the\nproject's Resources.",
+                    "type": "integer"
+                },
+                "format": {
+                    "description": "Format is how Body is read (#3596): markdown, or plain for a comment\nwritten on an epic or a work item before it was Markdown.",
+                    "type": "string",
+                    "enum": [
+                        "markdown",
+                        "plain"
+                    ],
+                    "example": "markdown"
+                },
                 "id": {
                     "type": "string",
                     "example": "evt_01HK7R8Z"
@@ -151429,6 +152719,12 @@
                 },
                 "rating": {
                     "type": "integer"
+                },
+                "reactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/threads.Reaction"
+                    }
                 },
                 "thread_id": {
                     "type": "string"
@@ -154870,6 +156166,35 @@
                     "description": "Title is what it is, in a line.",
                     "type": "string",
                     "example": "Lee Chen requests access to Q3 forecast"
+                },
+                "waits_on": {
+                    "description": "WaitsOn is who it waits on and why (#3600), absent for a kind that is\nalways the reader's own.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waitson.On"
+                        }
+                    ]
+                }
+            }
+        },
+        "waiting.Queue": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/waiting.Entry"
+                    }
+                },
+                "name": {
+                    "description": "Name is administrators, or the personas whose people may answer.",
+                    "type": "string",
+                    "example": "administrators"
+                },
+                "total": {
+                    "description": "Total counts the queue's entries of the kinds asked for. It is in no\nother number.",
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -154901,8 +156226,15 @@
                     "type": "integer",
                     "example": 0
                 },
+                "queues": {
+                    "description": "Queues is what waits on nobody in particular (#3600), each queue with its\nnewest entries, at most the page's limit, and its own count.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/waiting.Queue"
+                    }
+                },
                 "total": {
-                    "description": "Total counts everything waiting, whatever one kind was asked for, or\nwhat waits of the kinds when several were (#3655).",
+                    "description": "Total counts everything waiting on the reader by name, whatever one kind\nwas asked for, or what waits of the kinds when several were (#3655).",
                     "type": "integer",
                     "example": 6
                 },
@@ -154911,6 +156243,36 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "waitson.On": {
+            "type": "object",
+            "properties": {
+                "owned": {
+                    "description": "Owned is what an owner owns: site, application, automation, file, asset,\ncollection or prompt.",
+                    "type": "string",
+                    "example": "site"
+                },
+                "people": {
+                    "description": "People are the addresses of those who are asked, empty for a queue.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "dana@example.com"
+                    ]
+                },
+                "queue": {
+                    "description": "Queue is administrators, or the personas any one of whose people may\nanswer, with a comma between two.",
+                    "type": "string",
+                    "example": "administrators"
+                },
+                "why": {
+                    "description": "Why is named, asked, owner or queue.",
+                    "type": "string",
+                    "example": "owner"
                 }
             }
         },
@@ -158054,6 +159416,13 @@
                         "$ref": "#/definitions/workitem.Ref"
                     }
                 },
+                "attributes": {
+                    "description": "Groups is each group with its values: all of a group's attributes on an\nitem read alone, and in a tool's list only the ones that hold a value.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.GroupView"
+                    }
+                },
                 "counts": {
                     "$ref": "#/definitions/workitem.Counts"
                 },
@@ -158117,6 +159486,13 @@
                     "type": "string",
                     "example": "WEB-3"
                 },
+                "shown": {
+                    "description": "Shown is the values a list of the portal has a column for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/linkfilter.RowAttribute"
+                    }
+                },
                 "status": {
                     "type": "string",
                     "example": "open"
@@ -158165,6 +159541,13 @@
                     "description": "AssigneeOffTeam marks an assignee who can no longer open the project.",
                     "type": "boolean"
                 },
+                "attributes": {
+                    "description": "Groups is each group with its values: all of a group's attributes on an\nitem read alone, and in a tool's list only the ones that hold a value.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.GroupView"
+                    }
+                },
                 "blocked_by": {
                     "$ref": "#/definitions/workitem.Ref"
                 },
@@ -158195,7 +159578,7 @@
                     "example": "Survey launch"
                 },
                 "history": {
-                    "description": "History is each change of state, assignee, due date, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values.",
+                    "description": "History is each change of state, assignee, due date, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values, and a change of an\nattribute its label as To (#3711).",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/workitem.Change"
@@ -158236,6 +159619,13 @@
                     "type": "string",
                     "example": "WEB-42"
                 },
+                "shown": {
+                    "description": "Shown is the values a list of the portal has a column for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/linkfilter.RowAttribute"
+                    }
+                },
                 "state": {
                     "type": "string",
                     "example": "todo"
@@ -158252,6 +159642,7 @@
                     "example": "Send the survey text after the sale"
                 },
                 "updated_at": {
+                    "description": "UpdatedAt is the last change of its text or of a value such as its state.",
                     "type": "string"
                 },
                 "version": {
@@ -158440,6 +159831,25 @@
                 }
             }
         },
+        "worklist.Group": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "key": {
+                    "description": "Key is an address, a project's id, a state, or late, today, 7d (the days\nafter today), later, none or closed. It is empty for work assigned to\nnobody.",
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "label": {
+                    "description": "Label is the name of the person or the project.",
+                    "type": "string",
+                    "example": "Sam Ortiz"
+                }
+            }
+        },
         "worklist.Page": {
             "type": "object",
             "properties": {
@@ -158460,6 +159870,13 @@
                         "items": {
                             "$ref": "#/definitions/listquery.Value"
                         }
+                    }
+                },
+                "groups": {
+                    "description": "Groups is each heading the matching items are under, those of every page,\nin the order of the list; empty when the list is not grouped.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklist.Group"
                     }
                 },
                 "items": {
@@ -158504,10 +159921,108 @@
                     "type": "string",
                     "example": "Harbor Street"
                 },
+                "parent": {
+                    "description": "Parent is the name of the project above, when the reader opens it.",
+                    "type": "string",
+                    "example": "Stores"
+                },
                 "status": {
                     "description": "Status is active or archived: the work of an archived project is listed.",
                     "type": "string",
                     "example": "active"
+                }
+            }
+        },
+        "worklist.Summary": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "string",
+                    "example": "person"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/worklist.SummaryRow"
+                    }
+                },
+                "total": {
+                    "$ref": "#/definitions/worklist.Tally"
+                }
+            }
+        },
+        "worklist.SummaryRow": {
+            "type": "object",
+            "properties": {
+                "backlog": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "blocked": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "closed": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "key": {
+                    "description": "Key is the person's address, empty for work assigned to nobody, or the\nproject's id.",
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "late": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "name": {
+                    "description": "Name is the person's or the project's name.",
+                    "type": "string",
+                    "example": "Sam Ortiz"
+                },
+                "open": {
+                    "description": "Open is the backlog, to do and blocked items together, and Late those of\nthem that are past their due date.",
+                    "type": "integer",
+                    "example": 12
+                },
+                "parent": {
+                    "description": "Parent is the id of the project above, when the reader opens it.",
+                    "type": "string",
+                    "example": "prj_7c1f..."
+                },
+                "todo": {
+                    "type": "integer",
+                    "example": 7
+                }
+            }
+        },
+        "worklist.Tally": {
+            "type": "object",
+            "properties": {
+                "backlog": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "blocked": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "closed": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "late": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "open": {
+                    "description": "Open is the backlog, to do and blocked items together, and Late those of\nthem that are past their due date.",
+                    "type": "integer",
+                    "example": 12
+                },
+                "todo": {
+                    "type": "integer",
+                    "example": 7
                 }
             }
         }

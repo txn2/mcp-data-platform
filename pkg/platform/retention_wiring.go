@@ -38,13 +38,13 @@ func (p *Platform) keepDeletedFiles() *resourcetrash.Store {
 	return files
 }
 
-// AddCollectionItemSweep runs remove with the retention sweeps, under its own
-// advisory lock (#2752): the HTTP layer assembles it, since it judges items
-// with the portal's authorization core. Nothing without a database or with
-// the portal off.
-func (p *Platform) AddCollectionItemSweep(remove func(ctx context.Context) (int64, error)) {
+// AddSweeps runs sweeps with the retention sweeps, each under its own advisory
+// lock: the ones the HTTP layer assembles, since they need the portal's
+// authorization core or the resource library (#2752, #3595). Nothing without a
+// database or with the portal off.
+func (p *Platform) AddSweeps(sweeps ...retention.Sweep) {
 	if p.retention == nil || isExplicitlyDisabled(p.config.Portal.Enabled) {
 		return
 	}
-	p.retention.Add(retention.CollectionItems(remove)...)
+	p.retention.Add(sweeps...)
 }

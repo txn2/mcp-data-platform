@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyqueue"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
@@ -27,6 +28,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/undo/undotest"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
 type listFixture struct {
@@ -237,4 +239,43 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 			assert.Equal(t, 1, p.Total, "%s %s: %q", c.p.Kind, c.p.Status, q)
 		}
 	}
+}
+
+// TestWhatAPersonWasToldOfAProjectTheyLeft_RealDB: it is not in the Inbox, its
+// counts or its search, and is again when they are back on the team (#3596).
+func TestWhatAPersonWasToldOfAProjectTheyLeft_RealDB(t *testing.T) {
+	f := newListFixture(t)
+	projects := []string{"p1"}
+	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess {
+		return knowledgepage.ProjectAccess{Projects: projects}
+	})
+	t.Cleanup(func() { knowledgepage.SetProjectScope(nil) })
+	for _, q := range []string{
+		`INSERT INTO projects (id, name, created_by) VALUES ('p1', 'Stores', 'x')`,
+		`INSERT INTO portal_knowledge_pages (id, slug, title, body, project_id) VALUES ('kp1', 'kp1', 'Order the tills', '', 'p1')`,
+		`INSERT INTO portal_threads (id, kind, target_type, knowledge_page_id, author_id, author_email) VALUES ('th-2', 'comment', 'knowledge_page', 'kp1', 'sam', 'sam@example.com')`,
+		`INSERT INTO notifications (recipient, category, payload, visible_at, status) VALUES
+			('ann@example.com', 'comment', '{"kind":"comment","item_id":"th-2","item_title":"Order the tills","message":"the price is agreed"}', NOW(), 'inbox')`,
+	} {
+		_, err := f.db.Exec(q)
+		require.NoError(t, err)
+	}
+	seen := func() (listed, found int, unread int) {
+		var p ListPage
+		require.Equal(t, 200, f.send(t, http.MethodGet, "ann@example.com", listPath, nil, &p))
+		listed = p.Total
+		require.Equal(t, 200, f.send(t, http.MethodGet, "ann@example.com", listPath+"?q=agreed", nil, &p))
+		n, err := notifyqueue.NewPostgresStore(f.db).Count(context.Background(), notification.HistoryFilter{Recipient: "ann@example.com", Unread: true, Inbox: true, Opened: true})
+		require.NoError(t, err)
+		return listed, p.Total, n
+	}
+	listed, found, unread := seen()
+	assert.Equal(t, []int{4, 1, 4}, []int{listed, found, unread})
+	projects = []string{}
+	listed, found, unread = seen()
+	assert.Equal(t, []int{3, 0, 3}, []int{listed, found, unread})
+	require.Equal(t, 200, f.send(t, http.MethodPost, "ann@example.com", "/api/v1/portal/notifications/read-all", nil, nil))
+	projects = []string{"p1"}
+	_, _, unread = seen()
+	assert.Equal(t, 1, unread, "marking all read leaves what was not shown")
 }

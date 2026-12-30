@@ -351,6 +351,17 @@ func TestAssetSources(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+// Files nobody posted are deleted under a lock of their own (#3595).
+func TestDiscussionUploads(t *testing.T) {
+	assert.Nil(t, DiscussionUploads(nil))
+	sweeps := DiscussionUploads(func(context.Context) (int64, error) { return 3, nil })
+	require.Len(t, sweeps, 1)
+	assert.Equal(t, lockDiscussionUploads, sweeps[0].LockKey)
+	n, err := sweeps[0].Run(context.Background())
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, n)
+}
+
 // A sweep added after the loop was built runs on the next pass (#2752).
 func TestAddAndCollectionItems(t *testing.T) {
 	assert.Nil(t, CollectionItems(nil))

@@ -22,6 +22,7 @@ import { useSendings } from "../publish/sending";
 import { hasNews } from "../publish/useFollow";
 import { bareAddress, toSite, wordsOf, type Navigate } from "../words";
 import { EnvironmentMenu } from "./EnvironmentMenu";
+import { useAnotherPicture } from "./anotherPicture";
 import { openTo } from "./openTo";
 import { phaseWords, SAY_OFFLINE, sayBack } from "./words";
 
@@ -68,20 +69,22 @@ function pictureState(e: SiteEnvironment, failed: boolean): keyof typeof NO_PICT
   const status = statusOf(e);
   if (status !== "online") return status;
   if (!e.release) return "empty";
-  if (e.tile_failure) return "none";
-  return failed ? "wait" : "";
+  if (!failed) return "";
+  return e.tile_failure && !e.tile_asked ? "none" : "wait";
 }
 
 function Picture({ site, environment: e }: Pick<CardProps, "site" | "environment">) {
-  const [failed, setFailed] = useState(0);
-  const state = pictureState(e, failed === e.release);
+  const [failed, setFailed] = useState("");
+  const again = useAnotherPicture(site, e);
+  const src = pictureOf(site.name, e.name, e.release, e.tile_drawn_at);
+  const state = pictureState(e, failed === src);
   const box = "h-36 w-full rounded-md border bg-muted";
   if (state) {
     const [Sign, words] = NO_PICTURE[state];
-    return <div className={cn(box, "grid place-content-center justify-items-center gap-1.5 border-dashed text-muted-foreground max-md:h-20")}><Sign aria-hidden className="size-5.5" /><span>{words}</span></div>;
+    return <div className={cn(box, "grid place-content-center justify-items-center gap-1.5 border-dashed text-muted-foreground max-md:h-20")}><Sign aria-hidden className="size-5.5" /><span>{words}</span>{state === "none" && again && <Button type="button" variant="link" className="px-1" busy={again.busy && "Working…"} onClick={again.ask}>Create preview</Button>}</div>;
   }
-  const lost = () => setFailed(e.release);
-  return <AuthImg src={pictureOf(site.name, e.name, e.release)} alt={`Preview of the home page in ${e.name}`} className={cn(box, "object-cover object-top")} onLoadFailed={lost} onError={lost} />;
+  const lost = () => setFailed(src);
+  return <AuthImg src={src} alt={`Preview of the home page in ${e.name}`} className={cn(box, "object-cover object-top")} onLoadFailed={lost} onError={lost} />;
 }
 
 /** What it says of one environment that waits for an approval. */

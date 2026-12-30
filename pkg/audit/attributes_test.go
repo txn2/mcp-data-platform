@@ -27,6 +27,20 @@ func TestSanitizeParameters_AttributeValues(t *testing.T) {
 		"a value as a name": {map[string]any{"attributes": map[string]any{"Kestrel Inc": map[string]any{"Kestrel": 1}}}, map[string]any{"attributes": map[string]any{redactedSentinel: map[string]any{redactedSentinel: redactedSentinel}}}},
 		"not JSON":          {map[string]any{"attributes": "rate is kestrel"}, map[string]any{"attributes": redactedSentinel}},
 		"a list":            {map[string]any{"attributes": []any{"kestrel"}}, map[string]any{"attributes": redactedSentinel}},
+		"each work item of a list": {
+			map[string]any{"command": "work_create", "work_items": []any{map[string]any{"title": "Order the tills", "attributes": set}, map[string]any{"title": "Two", "attributes": string(text)}, "kept"}},
+			map[string]any{"command": "work_create", "work_items": []any{map[string]any{"title": "Order the tills", "attributes": names}, map[string]any{"title": "Two", "attributes": names}, "kept"}},
+		},
+		"work items as a string of JSON": {
+			map[string]any{"work_items": `[{"title": "Two", "attributes": ` + string(text) + `}]`},
+			map[string]any{"work_items": []any{map[string]any{"title": "Two", "attributes": names}}},
+		},
+		"work items that are no list": {map[string]any{"work_items": `[{"rate": kestrel`}, map[string]any{"work_items": redactedSentinel}},
+		"one work item sent bare":     {map[string]any{"work_items": map[string]any{"attributes": set}}, map[string]any{"work_items": map[string]any{"attributes": names}}},
+		"a filter of the work items of every project": {
+			map[string]any{"path": "/api/v1/portal/work/list?attr=client-project.rate:is:kestrel", "query_params": map[string]any{"attr": "client-project.rate:is:kestrel"}},
+			map[string]any{"path": "/api/v1/portal/work/list", "query_params": map[string]any{"attr": redactedSentinel}},
+		},
 		"through the API, an object": {
 			map[string]any{"path": "/api/v1/portal/item-attributes", "body": map[string]any{"attributes": set, "add_group": "client-project"}},
 			map[string]any{"path": "/api/v1/portal/item-attributes", "body": map[string]any{"attributes": names, "add_group": "client-project"}},

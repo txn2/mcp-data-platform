@@ -831,6 +831,7 @@ func (h *Handle) handlePromptSearch(ctx context.Context, input managePromptInput
 		slog.ErrorContext(ctx, "failed to search prompts", promptLogKeyErr, err)
 		return h.promptErrorDetail(ctx, "failed to search prompts", err), nil, nil
 	}
+	scored = nearPrompts(query, scored)
 	scored = slices.DeleteFunc(scored, func(sp prompt.ScoredPrompt) bool { return !inProject(&sp.Prompt) })
 
 	ptrs := make([]*prompt.Prompt, len(scored))
@@ -842,6 +843,11 @@ func (h *Handle) handlePromptSearch(ctx context.Context, input managePromptInput
 		"count":   len(scored),
 		"ranking": ranking,
 	})
+}
+
+// nearPrompts is the ones of found that are results of query (#3717).
+func nearPrompts(query string, found []prompt.ScoredPrompt) []prompt.ScoredPrompt {
+	return embedding.Results(query, found, func(p *prompt.ScoredPrompt) (bool, float64) { return p.MeaningOnly, p.Score })
 }
 
 // handlePromptGet retrieves a single prompt by name.

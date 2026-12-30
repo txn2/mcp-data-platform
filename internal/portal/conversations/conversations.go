@@ -37,6 +37,20 @@ type API struct {
 	Threads threads.ThreadStore
 	// Reach decides who opens what a thread is about.
 	Reach *threadreach.Reach
+	// Discussion adds the files and the reactions of messages, nil for none.
+	Discussion threads.Discussion
+}
+
+// filled is events with their files and reactions, as the caller may read them.
+func (a *API) filled(r *http.Request, events []threads.ThreadEvent) ([]threads.ThreadEvent, error) {
+	events = append([]threads.ThreadEvent{}, events...)
+	if a.Discussion == nil {
+		return events, nil
+	}
+	if err := a.Discussion.Fill(r, events); err != nil {
+		return nil, fmt.Errorf("the files of a conversation: %w", err)
+	}
+	return events, nil
 }
 
 // Conversation is one thread with everything said in it, the oldest first.
@@ -185,7 +199,7 @@ func (a *API) alike(w http.ResponseWriter, r *http.Request, c caller) {
 // one answers a whole conversation.
 //
 // @Summary      Read a conversation
-// @Description  One feedback thread as the lists show it, with everything said in it, the oldest first. A deleted message keeps its place without its words. A thread about a deleted item can still be read by who could open the item, with about.gone, and takes no new answers. Reading it marks nothing; POST .../read does.
+// @Description  One feedback thread as the lists show it, with everything said in it, its files and reactions among it, the oldest first. A deleted message keeps its place without its words. A thread about a deleted item can still be read by who could open the item, with about.gone, and takes no new answers. Reading it marks nothing; POST .../read does.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id  path  string  true  "Thread ID"
@@ -202,17 +216,20 @@ func (a *API) one(w http.ResponseWriter, r *http.Request, c caller) {
 		return
 	}
 	events, err := a.Threads.ListEvents(r.Context(), it.ID)
+	if err == nil {
+		events, err = a.filled(r, events)
+	}
 	if err != nil {
 		failed(w, r, "the conversation could not be read; try again", err)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, Conversation{Item: it, Events: append([]threads.ThreadEvent{}, events...)})
+	httpjson.WriteJSON(w, http.StatusOK, Conversation{Item: it, Events: events})
 }
 
 // ofPage answers the conversations about one knowledge page, whole.
 //
 // @Summary      Read the conversations about a page
-// @Description  The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. A page the caller cannot open answers as one that is not there. Reading marks nothing.
+// @Description  The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), its files and reactions among it, so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. A page the caller cannot open answers as one that is not there. Reading marks nothing.
 // @Tags         Feedback
 // @Produce      json
 // @Param        knowledge_page_id  query  string   true   "The page, work item or epic, by id"
@@ -268,8 +285,18 @@ func (a *API) talk(r *http.Request, c caller, l listquery.SQL) (*PageTalk, error
 		return nil, fmt.Errorf("the conversations about a page: %w", err)
 	}
 	out := &PageTalk{Items: make([]Conversation, len(ids)), Counts: found.Counts}
-	for i := range found.Items {
-		out.Items[i] = Conversation{Item: found.Items[i], Events: append([]threads.ThreadEvent{}, events[ids[i]]...)}
+	// Filled as one list, so a page of conversations reads its files once.
+	var all []threads.ThreadEvent
+	for _, id := range ids {
+		all = append(all, events[id]...)
+	}
+	if all, err = a.filled(r, all); err != nil {
+		return nil, err
+	}
+	for i, id := range ids {
+		n := len(events[id])
+		out.Items[i] = Conversation{Item: found.Items[i], Events: all[:n:n]}
+		all = all[n:]
 	}
 	return out, nil
 }

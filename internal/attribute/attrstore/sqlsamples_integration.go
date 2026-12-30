@@ -10,6 +10,8 @@ func SQLSamples() map[string]string {
 		"entriesSQL/holders": entriesSQL(holdersQuery),
 		"entriesSQL/found":   entriesSQL(foundQuery),
 		"carriersSQL":        carriersSQL,
+		"carriedSQL/item":    carriedSQL("asset"),
+		"carriedSQL/work":    carriedSQL("work_item"),
 		"usageSQL":           usageSQL(),
 		"groupCountsSQL":     groupCountsSQL,
 		"attributeCountsSQL": attributeCountsSQL,

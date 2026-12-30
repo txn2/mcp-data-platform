@@ -3,9 +3,11 @@ package thumbworker
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/headless"
@@ -205,7 +207,7 @@ func (w *Worker) removeScriptTiles(ctx context.Context, lightKey string) bool {
 // SiteWork is what the worker asks of the site tile store (#2658).
 type SiteWork interface {
 	Claim(ctx context.Context, renderer int, lease time.Duration, limit, maxAttempts int) ([]sitetile.Work, error)
-	Record(ctx context.Context, w sitetile.Work, key string, renderer int) error
+	Record(ctx context.Context, w sitetile.Work, key string, renderer int, whole bool) error
 	RecordFailure(ctx context.Context, w sitetile.Work, reason string, renderer int) error
 	Hold(ctx context.Context, siteID, environment string, hold time.Duration) error
 }
@@ -240,42 +242,62 @@ func (w *Worker) siteJob(s sitetile.Work) job {
 			return w.deps.Sites.Hold(ctx, s.SiteID, s.Environment, hold)
 		},
 		fail: func(ctx context.Context, reason string) error {
-			return w.deps.Sites.RecordFailure(ctx, s, reason, sitetile.Renderer)
+			// A site's tile is tried again in time (#3706).
+			return w.deps.Sites.RecordFailure(ctx, s, strings.TrimSuffix(reason, untilItChanges), sitetile.Renderer)
 		},
 	}
 }
+
+// settleShare is the part of a render left, a third, for taking the picture of a
+// page that never settled.
+const settleShare = 3
 
 // drawSite draws the release an environment serves, as its address serves it,
 // and keeps the tile under the release it is of.
 func (w *Worker) drawSite(ctx context.Context, s sitetile.Work) error {
 	page, err := w.deps.SitePage(ctx, s.SiteID, s.Environment, s.Release, w.files(nil))
-	if errors.Is(err, tilepage.ErrNoDocument) {
-		w.failSite(ctx, s, err.Error())
-		return nil
-	}
 	if err != nil {
 		return unreadable(err)
 	}
-	png, err := w.render(ctx, page)
+	// A page still busy by then is taken as it stands, as a capture is (#3112).
+	page.SettleWithin = w.cfg.RenderTimeout - w.cfg.RenderTimeout/settleShare
+	shot, err := w.shoot(ctx, page)
 	if why, unfinished := renderOutcome(ctx, err); unfinished != nil {
 		return unfinished
 	} else if why != "" {
-		// A page that did not finish drawing by the deadline is the
-		// release's, recorded on this attempt (#2664).
+		// A page that cannot be drawn is the release's, recorded on this
+		// attempt (#2664).
 		w.failSite(ctx, s, why)
 		return nil
+	}
+	switch {
+	case shot.Status == http.StatusRequestEntityTooLarge:
+		recordDocumentFailure(ctx)
+		w.failSite(ctx, s, fmt.Sprintf("the start page is larger than the %d MiB a picture's page is read up to", headless.MaxFileBytes>>20))
+		return nil
+	case shot.Status >= http.StatusInternalServerError:
+		return unreadable(fmt.Errorf("the start page answered %d", shot.Status))
 	}
 	key := sitetile.Key(w.deps.CollectionPrefix, s.SiteID, s.Environment, s.Release)
 	sctx, cancel := context.WithTimeout(ctx, storageTimeout)
 	defer cancel()
-	if err := w.deps.AssetBlobs.PutObject(sctx, w.deps.CollectionBucket, key, png, scriptTileType); err != nil {
+	if err := w.deps.AssetBlobs.PutObject(sctx, w.deps.CollectionBucket, key, shot.Image, scriptTileType); err != nil {
 		slog.ErrorContext(ctx, "thumbnails: storing a site tile failed", logKeySite, logsan.SanitizeForLog(s.SiteID), logKeyError, logsan.SanitizeForLog(err.Error()))
 		return nil
 	}
-	if err := w.deps.Sites.Record(ctx, s, key, sitetile.Renderer); err != nil {
+	if err := w.deps.Sites.Record(ctx, s, key, sitetile.Renderer, whole(shot)); err != nil {
 		slog.ErrorContext(ctx, "thumbnails: recording a site tile failed", logKeySite, logsan.SanitizeForLog(s.SiteID), logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 	return nil
+}
+
+// whole reports whether the page got everything it asked for that may still
+// arrive another time: a server that failed, was busy or did not answer. A file
+// that does not exist is the page's own.
+func whole(shot *headless.Shot) bool {
+	return !slices.ContainsFunc(shot.Failed, func(f headless.FailedFile) bool {
+		return f.Status >= http.StatusInternalServerError || f.Status == http.StatusTooManyRequests || f.Status == 0 && f.Reason == headless.NotFetched
+	})
 }
 
 func (w *Worker) failSite(ctx context.Context, s sitetile.Work, reason string) {

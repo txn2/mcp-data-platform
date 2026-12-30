@@ -12,6 +12,7 @@ export const TYPES: { value: AttributeType; label: string; help: string }[] = [
   { value: "whole_number", label: "Whole number", help: "Such as 40." },
   { value: "number", label: "Number", help: "Such as 12.5." },
   { value: "money", label: "Money", help: "An amount with its currency." },
+  { value: "duration", label: "Duration", help: "A length of time, such as 1h 30m." },
   { value: "yes_no", label: "Yes or no", help: "People choose Yes or No." },
   { value: "date", label: "Date", help: "A calendar date." },
   { value: "choice", label: "Choice", help: "People choose from a list of options." },
@@ -44,11 +45,24 @@ export function held(n: number, kinds: AttributeKind[]): string {
   return plural(n, only?.noun ?? "item", only?.nouns ?? "items");
 }
 
-/** What carries a group: "Every project, and on sites that add it". */
-export function sayWhere(g: Pick<CatalogGroup, "kinds" | "on_every_project">): string {
-  const others = g.kinds.filter((k) => k !== "project").map(manyOf);
-  if (g.on_every_project) return `Every project${others.length ? `, and ${listed(others)} that add it` : ""}`;
-  return `Can be added to ${listed(g.kinds.map(manyOf))}`;
+/** The kinds a group can be on every one of, and the setting that says so. */
+export const EVERY = { project: "on_every_project", epic: "on_every_epic", work_item: "on_every_work_item" } as const;
+const isEvery = (k: AttributeKind): k is keyof typeof EVERY => k in EVERY;
+const isWork = (k: AttributeKind) => k === "epic" || k === "work_item";
+
+/** What carries a group: "Every project and epic, sites that add it, and work items of projects that turn it on". */
+export function sayWhere(g: Pick<CatalogGroup, "kinds" | (typeof EVERY)[keyof typeof EVERY]>): string {
+  const every = g.kinds.filter((k) => isEvery(k) && g[EVERY[k]]);
+  const rest = g.kinds.filter((k) => !every.includes(k));
+  const added = rest.filter((k) => !isWork(k)).map(manyOf);
+  const turned = rest.filter(isWork).map(manyOf);
+  const parts = [
+    every.length > 0 && `every ${listed(every.map((k) => KINDS[k].noun))}`,
+    added.length > 0 && (every.length > 0 ? `${listed(added)} that add it` : `can be added to ${listed(added)}`),
+    turned.length > 0 && `${listed(turned)} of projects that turn it on`,
+  ].filter((p): p is string => Boolean(p));
+  const said = parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+  return said.charAt(0).toUpperCase() + said.slice(1);
 }
 
 const FEW = 6;

@@ -64,7 +64,7 @@ function Part({ part, typed, onNavigate }: { part: TimelinePart; typed: string; 
   if (part.day) return <>{sayDate(new Date(`${part.day}T12:00:00`))}</>;
   if (!part.name) return <>{part.text}</>;
   const name = <><Marked text={part.name} find={typed} />{part.detail && `, ${part.detail}`}</>;
-  return part.path ? <LinkTo to={inApp(part.path)} onNavigate={onNavigate} className={LINK}>{name}</LinkTo> : <b className="font-medium">{name}</b>;
+  return inApp(part.path) ? <LinkTo to={inApp(part.path)} onNavigate={onNavigate} className={LINK}>{name}</LinkTo> : <b className="font-medium">{name}</b>;
 }
 
 /** "ran 25 times. 3 failed, 9:00 AM to 11:00 AM" */
@@ -106,7 +106,7 @@ function RunList({ project, runs, sub, onNavigate }: { project: string; runs: Ru
       <ul className="border-l-2 pl-3">{shown.map((r) => <li key={r.id} className="flex flex-wrap items-baseline gap-x-2 py-0.5"><Run run={r} onNavigate={onNavigate} /></li>)}</ul>
       {list.length > shown.length && <Button type="button" variant="link" className="px-1" onClick={() => setAll(true)}>Show all {sayCount(list.length)}</Button>}
       {all && total > list.length && <p className="text-xs text-muted-foreground">These are {sayCount(list.length)} of {sayCount(total)} runs.</p>}
-      {runs.path && <LinkTo to={inApp(runs.path)} onNavigate={onNavigate} className="text-xs text-link max-md:inline-flex max-md:min-h-11 max-md:items-center">Open automation</LinkTo>}
+      {inApp(runs.path) && <LinkTo to={inApp(runs.path)} onNavigate={onNavigate} className="text-xs text-link max-md:inline-flex max-md:min-h-11 max-md:items-center">Open automation</LinkTo>}
     </>
   );
 }
@@ -119,7 +119,7 @@ function Run({ run: { at, path, status, why, started = "", by }, onNavigate }: {
   const how = name ? `Started by ${name}` : HOW[started];
   return (
     <>
-      {path ? <LinkTo to={inApp(path)} onNavigate={onNavigate} className={LINK}>{hour}</LinkTo> : hour}
+      {inApp(path) ? <LinkTo to={inApp(path)} onNavigate={onNavigate} className={LINK}>{hour}</LinkTo> : hour}
       <span className={status === "failed" ? "font-medium text-destructive" : "text-muted-foreground"}>{STATES[status] ?? "Not finished"}</span>
       {why && <span className="text-muted-foreground wrap-anywhere">{why}</span>}
       {how && <span className="text-muted-foreground">{how}</span>}

@@ -2,8 +2,11 @@ package feedbackapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 
@@ -44,4 +47,75 @@ func stampMentions(e threads.ThreadEvent, mentions []string) threads.ThreadEvent
 	}
 	e.Metadata = merged
 	return e
+}
+
+// complete adds to a message what its writer sent beside the text: how it is
+// read, and its files (#3595). It writes the refusal itself.
+func (h *Handler) complete(w http.ResponseWriter, r *http.Request, e *threads.ThreadEvent, pageID string, with messageExtras) bool {
+	switch with.Format {
+	case "", threads.FormatMarkdown, threads.FormatPlain:
+		e.Format = with.Format
+	default:
+		httpjson.WriteError(w, http.StatusBadRequest, "format is markdown or plain")
+		return false
+	}
+	if len(with.Attachments) == 0 {
+		return true
+	}
+	if h.cfg.Discussion == nil || pageID == "" {
+		httpjson.WriteError(w, http.StatusBadRequest, "files are attached only to a message on a page, an epic or a work item of a project")
+		return false
+	}
+	files, err := h.cfg.Discussion.Attach(r, pageID, with.Attachments)
+	if err != nil {
+		h.logFailed(r.Context(), "attaching files to a message failed", err)
+		failWrite(w, err, "the files could not be attached; try again")
+		return false
+	}
+	e.Files = files
+	return true
+}
+
+// fill adds the files and the reactions of events as the caller reads them.
+func (h *Handler) fill(w http.ResponseWriter, r *http.Request, events []threads.ThreadEvent) bool {
+	if h.cfg.Discussion == nil {
+		return true
+	}
+	if err := h.cfg.Discussion.Fill(r, events); err != nil {
+		h.logFailed(r.Context(), "reading the files of messages failed", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to list events")
+		return false
+	}
+	return true
+}
+
+// logFailed logs a failure that is not a refusal of what was asked for.
+func (*Handler) logFailed(ctx context.Context, what string, err error) {
+	if _, refused := errors.AsType[*threads.RefusedError](err); refused || errors.Is(err, threads.ErrArchived) {
+		return
+	}
+	slog.ErrorContext(ctx, what, logKeyError, logsan.SanitizeForLog(err.Error()))
+}
+
+// standing is what a thread's page makes of the caller: nothing for a thread
+// about anything else. A page that cannot be judged is closed to them.
+func (h *Handler) standing(ctx context.Context, t *threads.Thread) threads.Standing {
+	if h.cfg.Discussion == nil || t == nil || t.KnowledgePageID == "" {
+		return threads.Standing{}
+	}
+	s, err := h.cfg.Discussion.Standing(ctx, t.KnowledgePageID)
+	if err != nil {
+		h.logFailed(ctx, "judging the reader of a project's page failed", err)
+		return threads.Standing{Closed: true}
+	}
+	return s
+}
+
+// namesOf is the names of files, which is all a notice says of them.
+func namesOf(files []threads.EventFile) []string {
+	names := make([]string, 0, len(files))
+	for _, f := range files {
+		names = append(names, f.Name)
+	}
+	return names
 }

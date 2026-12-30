@@ -88,7 +88,9 @@ func searchConn(ctx context.Context, policy RoutePolicy, c *conn, q searchFor) [
 	if len(q.vec) == 0 || embeddingsReady(c) != nil {
 		return tag(c.cfg.ConnectionName, resolve(byID, opranking.Filter(cands, q.query, q.limit)))
 	}
-	scored := opranking.Score(cands, q.query, q.vec, opranking.ModeHybrid)
+	scored := slices.DeleteFunc(opranking.Score(cands, q.query, q.vec, opranking.ModeHybrid), func(s opranking.Scored) bool {
+		return !s.Lexical && !opranking.Near(q.query, s.Score)
+	})
 	if q.limit > 0 && len(scored) > q.limit {
 		scored = scored[:q.limit]
 	}

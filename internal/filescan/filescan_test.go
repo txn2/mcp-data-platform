@@ -159,6 +159,13 @@ func TestAdmit(t *testing.T) {
 				t.Errorf("Admit = %v", err)
 			}
 		})
+		t.Run(name+", a stored file", func(t *testing.T) {
+			stored := File{Name: "x", Size: 1, Part: func(context.Context, int64, int64) ([]byte, error) { return []byte("x"), nil }}
+			err := New(nil, Config{Address: tc.addr}).AdmitFile(t.Context(), SourceDiscussion, stored)
+			if got := fmt.Sprint(err); tc.want == "" && err != nil || tc.want != "" && got != tc.want {
+				t.Errorf("AdmitFile = %v", err)
+			}
+		})
 	}
 	if err := New(nil, Config{}).AdmitUnread(t.Context(), Oversize); err != nil {
 		t.Errorf("no scanner, oversize: %v", err)

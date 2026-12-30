@@ -7,15 +7,29 @@ beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
 describe("the bar on the left (#3290)", () => {
-  it("starts with five sections, in their own order (#3641)", () => {
+  it("starts with six sections, in their own order (#3641, #3709)", () => {
     const { paths } = renderHook(() => useBar()).result.current;
-    expect(inBar(portalNavItems, paths, "/").map((s) => s.label)).toEqual(["Home", "Inbox", "Projects", "Assets", "Resources"]);
+    expect(inBar(portalNavItems, paths, "/").map((s) => s.label)).toEqual(["Home", "Inbox", "Work", "Projects", "Assets", "Resources"]);
   });
 
-  it("keeps a choice made before, but for My work, which is in the Inbox (#3639)", () => {
+  it("keeps a choice made before, with Work where My work was (#3709)", () => {
     localStorage.setItem("portal-bar", '["/", "/feedback", "/my-work", "/projects", "/knowledge", "/sites"]');
     const { result } = renderHook(() => useBar());
-    expect(result.current.paths).toEqual(["/", "/feedback", "/projects", "/knowledge", "/sites"]);
+    expect(result.current.paths).toEqual(["/", "/feedback", "/work", "/projects", "/knowledge", "/sites"]);
+  });
+
+  it("adds Work once to a bar chosen before it was a section, and leaves it out when it is taken out (#3709)", () => {
+    localStorage.setItem("portal-bar", '["/", "/feedback", "/projects"]');
+    const { result } = renderHook(() => useBar());
+    expect(result.current.paths).toEqual(["/", "/feedback", "/projects", "/work"]);
+    act(() => result.current.toggle("/work"));
+    expect(renderHook(() => useBar()).result.current.paths).toEqual(["/", "/feedback", "/projects"]);
+  });
+
+  it("does not push a section out of a full bar for it", () => {
+    const full = portalNavItems.map((s) => s.path).filter((p) => p !== "/work").slice(0, BAR_HOLDS);
+    localStorage.setItem("portal-bar", JSON.stringify(full));
+    expect(renderHook(() => useBar()).result.current.paths).toEqual(full);
   });
 
   it("keeps what the reader puts in it and takes out, for the next visit", () => {
@@ -38,7 +52,7 @@ describe("the bar on the left (#3290)", () => {
     localStorage.setItem("portal-bar", kept);
     const { paths } = renderHook(() => useBar()).result.current;
     for (const p of paths) expect(portalNavItems.map((s) => s.path)).toContain(p);
-    if (kept.startsWith("[")) expect(paths).toEqual(["/sites"]);
+    if (kept.startsWith("[")) expect(paths).toEqual(["/sites", "/work"]);
   });
 
   it("always shows Home and the section the reader is in, in the sections' own order", () => {

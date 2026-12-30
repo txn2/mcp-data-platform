@@ -229,9 +229,11 @@ describe("redirectFor", () => {
 
   // My work is a tab of the Inbox (#3639).
   it.each([
-    ["/my-work", "/feedback#work"],
-    ["/my-work/", "/feedback#work"],
-    ["/my-work?q=figures&late=1&project=prj_web&group=state", "/feedback?q=figures&late=1&project=prj_web&group=state#work"],
+    ["/my-work", "/work#my-work"],
+    ["/my-work/", "/work#my-work"],
+    ["/my-work?q=figures&late=1&project=prj_web&group=state", "/work?q=figures&f.due=late&f.due=today&f.project=prj_web&group=state#my-work"],
+    ["/feedback#work", "/work#my-work"],
+    ["/feedback?blocked=1&project=prj_web&project=prj_report&group=day#work", "/work?f.state=blocked&f.project=prj_web&f.project=prj_report#my-work"],
   ])("sends %s to the tab with the same filters", (from, to) => {
     expect(redirectFor(from)).toBe(to);
     expect(redirectFor(to)).toBeNull();

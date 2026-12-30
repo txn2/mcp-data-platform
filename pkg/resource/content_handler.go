@@ -109,7 +109,7 @@ func (h *Handler) resolveRevisable(w http.ResponseWriter, r *http.Request) (*Res
 // handleReplaceContent handles POST /api/v1/resources/{id}/content.
 //
 // @Summary      Replace resource content
-// @Description  Uploads new content for an existing resource, recording a version and keeping the resource ID, URI, and filename stable so existing references and prompt attachments keep resolving.
+// @Description  Uploads new content for an existing resource, recording a version and keeping the resource ID, URI, and filename stable so existing references and prompt attachments keep resolving. A new version of a file attached to a project's discussion is scanned as the file was, and one the scanner refuses answers 422 and leaves the file as it is.
 // @Tags         Resources
 // @Accept       multipart/form-data
 // @Produce      json
@@ -122,6 +122,7 @@ func (h *Handler) resolveRevisable(w http.ResponseWriter, r *http.Request) (*Res
 // @Failure      401  {object}  resource.errorResponse
 // @Failure      403  {object}  resource.errorResponse
 // @Failure      404  {object}  resource.errorResponse
+// @Failure      422  {object}  resource.errorResponse
 // @Failure      500  {object}  resource.errorResponse
 // @Failure      503  {object}  resource.errorResponse
 // @Security     ApiKeyAuth
@@ -176,16 +177,7 @@ func (h *Handler) handleReplaceContent(w http.ResponseWriter, r *http.Request) {
 		Index:         index,
 	})
 	if err != nil {
-		if refusal, caller := uploadRefusal(err, limit); caller {
-			writeError(w, http.StatusBadRequest, refusal)
-			return
-		}
-		var se *storageError
-		if errors.As(err, &se) {
-			writeError(w, http.StatusServiceUnavailable, se.Error())
-			return
-		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeUploadError(w, err, limit)
 		return
 	}
 
@@ -286,6 +278,10 @@ func ReviseContent(
 		_ = deps.S3Client.DeleteObject(ctx, deps.S3Bucket, key)
 		return res, nil, errContentUnchanged
 	}
+	if err := deps.admitRevision(ctx, *res, key, stored.size); err != nil {
+		deps.dropContent(ctx, key)
+		return nil, nil, err
+	}
 
 	// A revision keeps the policy the resource has unless the writer names
 	// one; an empty policy on the revision is what says so to the store.
@@ -341,6 +337,15 @@ func ReviseContent(
 		return nil, nil, fmt.Errorf("reading revised resource: %w", err)
 	}
 	return updated, version, nil
+}
+
+// admitRevision is AdmitRevision asked of the content just stored for res.
+func (d Deps) admitRevision(ctx context.Context, res Resource, key string, size int64) error {
+	if d.AdmitRevision == nil {
+		return nil
+	}
+	res.S3Key, res.SizeBytes = key, size
+	return d.AdmitRevision(ctx, &res)
 }
 
 // storeRevision writes a revision through the handler's own dependencies and
@@ -553,6 +558,7 @@ func (h *Handler) resolveVersion(w http.ResponseWriter, r *http.Request, res *Re
 // @Failure      401  {object}  resource.errorResponse
 // @Failure      403  {object}  resource.errorResponse
 // @Failure      404  {object}  resource.errorResponse
+// @Failure      422  {object}  resource.errorResponse
 // @Failure      500  {object}  resource.errorResponse
 // @Failure      503  {object}  resource.errorResponse
 // @Security     ApiKeyAuth
@@ -588,13 +594,9 @@ func (h *Handler) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 		// write routes: the cause is outside the platform and nothing was
 		// written, so retrying is the response, not checking for a half-made
 		// revision. There is no ceiling to reach -- the bytes came from a
-		// version this deployment already accepted.
-		var se *storageError
-		if errors.As(err, &se) {
-			writeError(w, http.StatusServiceUnavailable, se.Error())
-			return
-		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// version this deployment already accepted. A version of a discussion's
+		// file the scanner no longer finds clean is refused (#3595).
+		writeUploadError(w, err, 0)
 		return
 	}
 

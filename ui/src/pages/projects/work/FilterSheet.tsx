@@ -26,9 +26,11 @@ export function useDoers(items: WorkItem[], me: string): PickItem[] {
 const doerSource = (items: PickItem[]): PickSource => ({ word: ["person", "people"], placeholder: "Search people", items });
 
 /** What the board and the list are narrowed to. */
-export function FilterSheet({ filter, items, epics, me, onFilter, onClose }: {
+export function FilterSheet({ filter, items, held, epics, me, onFilter, onClose }: {
   filter: WorkFilter;
   items: WorkItem[];
+  /** The ones that fit the attributes chosen. */
+  held?: ReadonlySet<string>;
   epics: Epic[];
   me: string;
   onFilter: (filter: WorkFilter) => void;
@@ -37,7 +39,7 @@ export function FilterSheet({ filter, items, epics, me, onFilter, onClose }: {
   const [now, setNow] = useState(filter);
   const people = useDoers(items, me);
   const put = (more: Partial<WorkFilter>) => setNow({ ...now, ...more });
-  const n = items.filter(fits(now, me)).length;
+  const n = items.filter(fits(now, me, held)).length;
   return (
     <Sheet
       open

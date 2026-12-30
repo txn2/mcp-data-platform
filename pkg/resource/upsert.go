@@ -180,6 +180,11 @@ func writeUploadError(w http.ResponseWriter, err error, limit int64) {
 		writeError(w, http.StatusBadRequest, refusal)
 		return
 	}
+	if refused, ok := errors.AsType[refusedUpload](err); ok {
+		status, msg := refused.Refused()
+		writeError(w, status, msg)
+		return
+	}
 	if isInvalid(err) || IsInvalidScope(err) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

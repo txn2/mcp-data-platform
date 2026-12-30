@@ -28,6 +28,7 @@ import {
   PhoneCall,
   ScrollText,
   Settings,
+  SquareCheck,
   Table2,
   Tags,
   TextQuote,
@@ -57,7 +58,8 @@ export interface PortalSection extends NavItem {
 /** The portal's sections, by subject, in the order the bar and "All sections" show them (#3290). */
 export const portalNavItems: PortalSection[] = [
   { path: "/", label: "Home", icon: House, group: "Your work", purpose: "Your pending tasks, recent items, favorites and drafts." },
-  { path: "/feedback", label: "Inbox", icon: Inbox, group: "Your work", purpose: "Requests that need your answer, your work items, conversations and notifications." },
+  { path: "/feedback", label: "Inbox", icon: Inbox, group: "Your work", purpose: "Requests that need your answer, conversations and notifications." },
+  { path: "/work", label: "Work", icon: SquareCheck, group: "Your work", purpose: "Your work items and those of everyone, in all your projects." },
   { path: "/approvals", label: "Approvals", icon: BadgeCheck, group: "Your work", purpose: "Requests for your approval and requests you sent." },
   { path: "/activity", label: "Activity", icon: History, group: "Your work", purpose: "Your sessions, queries and API calls, including those of your assistants." },
   { path: "/projects", label: "Projects", icon: FolderKanban, group: "Projects and content", purpose: "A shared space for a team, with its work items, files, assets, sites and pages." },

@@ -41,6 +41,8 @@ type Deps struct {
 	// about.
 	Threads threads.ThreadStore
 	Reach   *threadreach.Reach
+	// Discussion is the files and reactions of what was said.
+	Discussion threads.Discussion
 	// Waiting is the Inbox's Waiting for you, whose rows show the
 	// conversation they are about.
 	Waiting *waiting.Service
@@ -88,7 +90,7 @@ func mountPages(mux *http.ServeMux, from source, d Deps) {
 	if d.Notify != nil {
 		(&notifyhttp.ListAPI{DB: db, Steps: d.Steps, UserEmail: callerEmail, Retention: from.inbox}).Mount(mux, d.Wrap)
 	}
-	talk := &conversations.API{DB: db, Threads: d.Threads, Reach: d.Reach}
+	talk := &conversations.API{DB: db, Threads: d.Threads, Reach: d.Reach, Discussion: d.Discussion}
 	talk.Mount(mux, d.Wrap)
 	d.Waiting.Describe(talk.Describe)
 	titles := &toollist.Names{Server: from.server}

@@ -1,6 +1,6 @@
 // Package sqlrank ranks a candidate set of rows in one PostgreSQL statement
 // (#2500): every row whose words answer the query, and every row whose blended
-// semantic score reaches opranking.ScoreFloor, paged with a count of all
+// semantic score reaches opranking.Floor, paged with a count of all
 // results. How a record is credited for the words it holds (#3188) is Words,
 // which the knowledge pages' search ranks with too.
 //
@@ -55,7 +55,7 @@ const lexRankNormalization = 1 | 32
 
 // BuildRanked renders a ranked statement over the candidates. A candidate is a
 // result when the query's words find it (Words), and so is one whose blended
-// semantic score reaches opranking.ScoreFloor: where the embedding model stops
+// semantic score reaches opranking.Floor: where the embedding model stops
 // telling related text from unrelated. The candidates are materialized and
 // scored by exact distance, because an HNSW scan filters after its
 // nearest-neighbor step and a narrow reach would keep few or none of the rows
@@ -147,7 +147,7 @@ func hybridParts(r Ranking, text, prefix, preferred string, vec int) parts {
 	}
 	p.worded = counts
 	p.score = Blend("c.semantic", "CASE WHEN "+counts+" THEN c.lexical ELSE 0 END")
-	p.keep = fmt.Sprintf("%s OR %g * c.semantic >= %g", counts, opranking.SemanticWeight, opranking.ScoreFloor)
+	p.keep = fmt.Sprintf("%s OR %g * c.semantic >= %g", counts, opranking.SemanticWeight, opranking.Floor(r.QueryText))
 	return p
 }
 

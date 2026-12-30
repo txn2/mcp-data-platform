@@ -10,16 +10,18 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
@@ -40,11 +42,26 @@ const (
 	month = 30
 )
 
+// MaxPage is the most work items one page has.
+const MaxPage = listquery.MaxPerPage
+
+// RefusedError is a filter, an order or a page the list cannot answer, in words
+// for its caller.
+type RefusedError = listquery.RefusedError
+
 // Service lists work items.
 type Service struct {
 	DB   *sql.DB
 	Work *workitem.Service
-	Now  func() time.Time
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+}
+
+func (s *Service) now() time.Time {
+	if s.Now == nil {
+		return time.Now()
+	}
+	return s.Now()
 }
 
 // Place is a project whose work is on the page.
@@ -52,6 +69,8 @@ type Place struct {
 	Name string `json:"name" example:"Harbor Street"`
 	// Status is active or archived: the work of an archived project is listed.
 	Status string `json:"status" example:"active"`
+	// Parent is the name of the project above, when the reader opens it.
+	Parent string `json:"parent,omitempty" example:"Stores"`
 	// CanWrite is whether the reader changes work here, and CanArchive whether
 	// they archive it.
 	CanWrite   bool `json:"can_write"`
@@ -64,52 +83,144 @@ type Page struct {
 	listquery.Counts
 	// Projects is each project the items are in, by id.
 	Projects map[string]Place `json:"projects"`
+	// Groups is each heading the matching items are under, those of every page,
+	// in the order of the list; empty when the list is not grouped.
+	Groups []Group `json:"groups"`
 }
 
 // Scope is which work items a list is of.
 type Scope struct {
 	// Project is one project; "" is every project the reader opens.
 	Project string
+	// Named are projects the caller names: one they do not open refuses the list,
+	// where a filter passes over it.
+	Named []string
 	// Archived lists the archive in place of the work in hand.
 	Archived bool
+	// Skip passes over the first items of the list.
+	Skip int
+	// Attributes is a filter by the items' attributes, beside those q names.
+	Attributes workattr.Filter
 }
 
-// List is the page r asks for. A project the reader does not open is
-// project.ErrNotFound.
-func (s *Service) List(ctx context.Context, actor project.Actor, in Scope, r *http.Request) (*Page, error) {
+// asked is a list of the work its reader may see, and what they ask of it.
+type asked struct {
+	listquery.SQL
+	req listquery.Request
+	by  grouping
+	// late is the condition of an open item past its day.
+	late  sq.Sqlizer
+	w     *workitem.Writer
+	opens []project.Summary
+}
+
+// ask reads what q asks of the work items of in. A project the reader does not
+// open is project.ErrNotFound.
+func (s *Service) ask(ctx context.Context, actor project.Actor, in Scope, q url.Values) (*asked, error) {
 	w, err := s.Work.Writing(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	opens := w.Projects()
+	a := &asked{w: w, opens: inTree(w.Projects())}
+	if err := a.within(in); err != nil {
+		return nil, err
+	}
+	attrs := in.Attributes
+	attrs.Address = q["attr"]
+	found, err := w.Found(ctx, in.Project, attrs)
+	if err != nil {
+		return nil, err
+	}
+	a.SQL = s.items(in, a.opens)
+	where, args := found.Where()
+	a.Reach = sq.And{a.Reach, sq.Expr("TRUE"+where, args...)}
+	if a.req, err = listquery.ReadQuery(q, a.Fields()); err != nil {
+		return nil, err
+	}
+	a.req.Skip = in.Skip
+	a.resolve(actor, q.Get("sub_projects") == "true")
+	if a.late, err = s.due([]string{dueLate}); err != nil {
+		return nil, err
+	}
+	if err := a.closedIn(q.Get("closed_in"), s.now()); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// within keeps the projects of a scope. One it names that the reader does not
+// open is project.ErrNotFound.
+func (a *asked) within(in Scope) error {
 	if in.Project != "" {
-		opens = slices.DeleteFunc(opens, func(p project.Summary) bool { return p.ID != in.Project })
-		if len(opens) == 0 {
-			return nil, project.ErrNotFound
+		a.opens = slices.DeleteFunc(a.opens, func(p project.Summary) bool { return p.ID != in.Project })
+		if len(a.opens) == 0 {
+			return project.ErrNotFound
 		}
 	}
-	list := s.items(in, opens)
-	req, err := listquery.Read(r, list.Fields())
-	if err != nil {
-		return nil, err
+	for _, id := range in.Named {
+		if !slices.ContainsFunc(a.opens, func(p project.Summary) bool { return p.ID == id }) {
+			return project.ErrNotFound
+		}
 	}
-	for i, who := range req.Filters[person] {
+	return nil
+}
+
+// resolve puts the reader's address for "me", and the projects below those
+// chosen when they are asked for.
+func (a *asked) resolve(actor project.Actor, below bool) {
+	if chosen := a.req.Filters[byProject]; below && len(chosen) > 0 {
+		a.req.Filters[byProject] = a.below(chosen)
+	}
+	for i, who := range a.req.Filters[person] {
 		if who == me {
-			req.Filters[person][i] = strings.ToLower(actor.Email)
+			a.req.Filters[person][i] = strings.ToLower(actor.Email)
 		}
 	}
-	out := &Page{Projects: map[string]Place{}}
-	if out.Counts, err = list.Count(ctx, s.DB, req); err != nil {
-		return nil, err
+}
+
+// closedIn leaves out the items closed before a time, and keeps every open one.
+func (a *asked) closedIn(value string, now time.Time) error {
+	if value == "" {
+		return nil
 	}
-	ids, err := s.ids(ctx, list, req)
+	p, err := listquery.Within(value, a.req.Zone, now)
+	if err != nil {
+		return err
+	}
+	a.Reach = sq.And{a.Reach, sq.Expr("("+isOpen+" OR st.set_at >= ?)", p.From)}
+	a.orderFirst(closedLast)
+	return nil
+}
+
+// List is the page q asks for, in the words of a list's address: beside those
+// of listquery, group puts the items under headings, and closed_in leaves out
+// the items closed before a time.
+func (s *Service) List(ctx context.Context, actor project.Actor, in Scope, q url.Values) (*Page, error) {
+	a, err := s.ask(ctx, actor, in, q)
 	if err != nil {
 		return nil, err
 	}
-	if out.Items, err = w.Page(ctx, ids); err != nil {
+	if by := q.Get("group"); by != "" {
+		if err := a.group(by, s.now()); err != nil {
+			return nil, err
+		}
+	}
+	out, ids := &Page{Items: []workitem.Item{}, Projects: map[string]Place{}, Groups: []Group{}}, []string{}
+	if len(a.opens) == 0 {
+		out.Counts = listquery.Counts{Filters: map[string][]listquery.Value{}, Page: a.req.Page, PerPage: a.req.PerPage}
+		return out, nil
+	}
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() (err error) { out.Counts, err = a.Count(gctx, s.DB, a.req); return err })
+	g.Go(func() (err error) { out.Groups, err = s.groups(gctx, a); return err })
+	g.Go(func() (err error) { ids, err = s.ids(gctx, a.SQL, a.req); return err })
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("list work items: %w", err)
+	}
+	if out.Items, err = a.w.Page(ctx, ids); err != nil {
 		return nil, err
 	}
-	name(out, w, opens)
+	name(out, a.w, a.opens)
 	return out, nil
 }
 
@@ -122,7 +233,8 @@ func name(out *Page, w *workitem.Writer, opens []project.Summary) {
 	}
 	for _, it := range out.Items {
 		write, archive := w.May(it.Project)
-		out.Projects[it.Project] = Place{Name: names[it.Project].Name, Status: names[it.Project].Status, CanWrite: write, CanArchive: archive}
+		in := names[it.Project]
+		out.Projects[it.Project] = Place{Name: in.Name, Status: in.Status, Parent: names[in.ParentID].Name, CanWrite: write, CanArchive: archive}
 	}
 	for i, v := range out.Filters[byProject] {
 		out.Filters[byProject][i].Label = names[v.Value].Name
@@ -151,7 +263,7 @@ var from = `project_work w
 	  JOIN portal_knowledge_pages pg ON pg.id = w.page_id AND pg.deleted_at IS NULL
 	  LEFT JOIN portal_knowledge_pages ep ON ep.id = w.epic_id` +
 	worksql.Value("st", "w.page_id", worksql.State) + worksql.Value("asg", "w.page_id", worksql.Assignee) +
-	worksql.Value("due", "w.page_id", worksql.Due) + worksql.Value("oc", "w.page_id", worksql.Outcome)
+	worksql.Value(byDue, "w.page_id", worksql.Due) + worksql.Value("oc", "w.page_id", worksql.Outcome)
 
 const (
 	closedAt = "(CASE WHEN st.text_value = '" + worksql.Closed + "' THEN st.set_at END)"
@@ -161,6 +273,8 @@ const (
 	order = "array_position(ARRAY['blocked', 'todo', 'backlog', 'closed'], " + worksql.StateKey + ")"
 	// byProject is the filter and the order by project.
 	byProject = "project"
+	byState   = "state"
+	byDue     = "due"
 	// discussion is what was said on the item, which only its team reads.
 	discussion = `(SELECT string_agg(concat_ws(' ', t.title, ev.body), ' ') FROM portal_threads t
 	                 LEFT JOIN portal_thread_events ev ON ev.thread_id = t.id AND ev.deleted_at IS NULL
@@ -169,10 +283,6 @@ const (
 
 // items is the work items of the projects opens names, as in says.
 func (s *Service) items(in Scope, opens []project.Summary) listquery.SQL {
-	ids := make([]string, 0, len(opens))
-	for _, p := range opens {
-		ids = append(ids, p.ID)
-	}
 	archived := "w.archived_at IS NULL"
 	columns := []string{"pr.work_key || '-' || w.number", "pg.title", "pg.body", discussion}
 	if in.Project == "" {
@@ -182,14 +292,14 @@ func (s *Service) items(in Scope, opens []project.Summary) listquery.SQL {
 		From: from, Interpreted: true,
 		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, columns...) },
 		Filters: map[string]listquery.Filter{
-			"epic": {Column: "w.epic_id"}, person: {Column: "asg.text_value"}, "state": {Column: worksql.StateKey},
-			"due":     {Match: s.due, Fixed: []string{dueLate, dueToday, dueWeek, dueMonth, dueNone}},
+			"epic": {Column: "w.epic_id"}, person: {Column: "asg.text_value"}, byState: {Column: worksql.StateKey},
+			byDue:     {Match: s.due, Fixed: []string{dueLate, dueToday, dueWeek, dueMonth, dueNone}},
 			"outcome": {Column: "CASE WHEN " + isOpen + " THEN 'backlog' ELSE replace(oc.text_value, 'ato_work_', '') END"},
 			"closed":  {Time: closedAt},
 		},
 		Sorts: map[string]string{
-			"due": "NULLIF(" + dueText + ", '')", "title": "LOWER(pg.title)", "reference": "w.number", "person": listquery.ByName("NULLIF(asg.text_value, '')"),
-			"state": order, "epic": "LOWER(ep.title)", "closed": closedAt, "changed": "GREATEST(pg.updated_at, w.changed_at)",
+			byDue: "NULLIF(" + dueText + ", '')", "title": "LOWER(pg.title)", "reference": "w.number", "person": listquery.ByName("NULLIF(asg.text_value, '')"),
+			byState: order, "epic": "LOWER(ep.title)", "closed": closedAt, "changed": "GREATEST(pg.updated_at, w.changed_at)",
 		},
 		Default: order + ", w.rank, w.number", Tie: "w.page_id",
 	}
@@ -203,13 +313,13 @@ func (s *Service) items(in Scope, opens []project.Summary) listquery.SQL {
 		out.Filters[byProject] = listquery.Filter{Column: "w.project_id"}
 		out.Sorts[byProject] = "LOWER(pr.name)"
 	}
-	out.Reach = sq.Expr("w.kind = 'work_item' AND w.project_id = ANY(?::text[]) AND "+archived, pq.Array(ids))
+	out.Reach = sq.Expr("w.kind = 'work_item' AND w.project_id = ANY(?::text[]) AND "+archived, pq.Array(idsOf(opens)))
 	return out
 }
 
 // due is the condition of the due filter's values: any of them.
 func (s *Service) due(values []string) (sq.Sqlizer, error) {
-	now := s.Now().UTC()
+	now := s.now().UTC()
 	day := func(n int) string { return now.AddDate(0, 0, n).Format(time.DateOnly) }
 	or := sq.Or{}
 	for _, v := range values {

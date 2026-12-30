@@ -61,7 +61,7 @@ describe("the board of a project", () => {
     showProjects(`${WORK}/WEB-23`);
     expect(await screen.findByText("Which week?")).toBeInTheDocument();
     expect(screen.getByText("The first one")).toBeInTheDocument();
-    expect(sent.filter((r) => r.path.includes("/threads"))).toHaveLength(1);
+    expect(sent.filter((r) => r.path.includes("/threads/of-page?"))).toHaveLength(1);
   });
 
   it("puts an item back that somebody else has changed, and says who", async () => {
@@ -200,6 +200,8 @@ describe("a work item", () => {
     serveProjects();
     showProjects(ITEM);
     expect(await screen.findByText(/The Pier has nobody at the desk/)).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "All" }), { button: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
     fireEvent.click(await screen.findByRole("button", { name: /changed the title/ }));
     expect(await screen.findByText("Choose locations")).toBeInTheDocument();
   });

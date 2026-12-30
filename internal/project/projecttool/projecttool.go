@@ -53,7 +53,7 @@ var Commands = []string{
 	CmdList, CmdGet, CmdCreate, CmdUpdate, CmdDelete, CmdSetMember, CmdRemoveMember,
 	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdUpdatePage, CmdAttributes, CmdProjectsOf,
 	CmdTimeline,
-	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdArchive, CmdRestore,
+	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkCounts, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdArchive, CmdRestore,
 	CmdStanding, CmdMyWork, CmdSetKey,
 }
 
@@ -176,6 +176,7 @@ const (
 	kType        = "type"
 	kDescription = "description"
 	kEnum        = "enum"
+	kMinimum     = "minimum"
 	kItems       = CmdItems
 	kKind        = "kind"
 	kProperties  = "properties"
@@ -200,6 +201,9 @@ func editsSchema() map[string]any {
 func schema() map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{kType: tString, kDescription: desc} }
 	props := attrtool.Properties("create, update", "projects (list)")
+	// Epics and work items take values and no group of their own (#3711).
+	props["attributes"] = attrtool.Properties("create, update, epic_create, epic_update, work_create, work_update",
+		"projects (list), epics (epics) or work items (work_list)")["attributes"]
 	maps.Copy(props, properties(str))
 	maps.Copy(props, timelineProperties(str))
 	maps.Copy(props, workProperties(str))
@@ -210,7 +214,7 @@ func schema() map[string]any {
 func properties(str func(string) map[string]any) map[string]any {
 	return map[string]any{
 		"command":    map[string]any{kType: tString, kEnum: Commands, kDescription: "The operation."},
-		"project":    str("The project's id (every command but list, create, attributes and projects_of; for work_get, work_update, epic_update and standing with ref, only to choose between two projects that share a key; my_work takes none)."),
+		"project":    str("The project's id (every command but list, create, attributes and projects_of; work_list and work_counts read every project you are on without it; for work_get, work_update, epic_update and standing with ref, only to choose between two projects that share a key; my_work takes none)."),
 		"name":       str("create, update: the project's name."),
 		kDescription: str("create, update: what the project is for."),
 		"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived, project.StatusAny}, kDescription: "update: archive or reopen (active or archived). list: the status listed (active when omitted, \"any\" for both)."},
@@ -239,17 +243,17 @@ func properties(str func(string) map[string]any) map[string]any {
 		"other":              str("relate, unrelate: the other project's id."),
 		"label":              str("relate: how the projects are related, e.g. \"same client\"."),
 		"label_other":        str("relate: what the other project reads, when it is not the same words: label \"needs\", label_other \"is needed by\"."),
-		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list: work items whose title, text or discussion holds this."),
+		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list, work_counts: work items with every word of this in their reference, title, text, discussion, project or epic."),
 		"page":               str("read_page, update_page: the page's id; the page about the project when omitted. add_page: the parent page's id."),
 		"title":              str("add_page: the page's title."),
 		"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
 		textpatch.FieldEdits: editsSchema(),
 		"base_version": map[string]any{
-			kType: tInteger, "minimum": 1,
+			kType: tInteger, kMinimum: 1,
 			kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written. epic_update, work_update: the version work_get answered; a change made since is refused, naming who made it and what.",
 		},
 		"include_sub_projects": map[string]any{
-			kType: tBoolean, kDescription: "items, timeline: also those of every sub-project below, each labeled with its project.",
+			kType: tBoolean, kDescription: "items, timeline, work_list, work_counts: also those of every sub-project below, each labeled with its project.",
 		},
 	}
 }

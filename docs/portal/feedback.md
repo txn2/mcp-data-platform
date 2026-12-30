@@ -9,13 +9,12 @@ signed-in person reaches it, and it opens on **Waiting for you**. Its tabs are:
 
 | Tab | What it lists |
 |-----|---------------|
-| **Waiting for you** | Everything that needs you to act, newest first, each acted on where it is listed. Its count is on the tab and on Home. |
-| **My work** | The open work items assigned to you in every project (#3639), what is overdue first. Its count is what is overdue or due today. See [My work](projects-work.md#my-work). A person of an external persona does not have it. |
+| **Waiting for you** | Everything that waits on you by name, newest first, each acted on where it is listed. Its count is on the tab and on Home. What anyone of a group can answer is listed below it. |
 | **Recent** | The latest activity on threads you can open: on assets, collections, prompts and knowledge pages. |
 | **General** | The General (standalone) channel's threads. |
 | **Notifications** | Everything you were told, emailed or not, with an unread count. |
 
-The number on **Inbox** in the bar is what waits for you plus your work items that are overdue or due today. Pointing at it says both.
+The number on **Inbox** in the bar is what waits for you (#3600). Your work items are on the [Work](projects-work.md#the-work-of-every-project) page, which has a number of its own (#3709); an old link to My work in the Inbox opens it.
 
 Recent, General and new feedback need your persona's portal Feedback area. A
 persona without it still has Waiting for you (its approval and access requests)
@@ -26,12 +25,43 @@ of notification are also emailed is set in [Settings](../server/notifications.md
 
 | Kind | When it is listed | Answered in place |
 |------|-------------------|-------------------|
-| **Approval** | A request you can decide, such as an agent's request to make a site public. | **Preview**, then **Approve**; **Decline…** with a reason |
+| **Approval** | A request that is assigned to you, such as your agent's request to make a site public. | **Preview**, then **Approve**; **Decline…** with a reason |
 | **Access request** | Someone asked for access to an item you own, to look at it or to change it. See [Requesting access](assets.md#requesting-access). | **Allow viewing**, **Allow editing**, **Decline…** with a reason if you give one |
 | **Feedback** | An open thread needing resolution on what you own or edit, or a General thread when the General feedback list reaches you. | **Answer**, **Mark as resolved**, or ask the author whether it is fixed |
 | **Mention** | A message names you and you have not read it. | **Answer**, **No answer needed** |
 | **Validation** | Someone asked you to confirm your feedback was resolved correctly. | **Yes, fixed**, or **No…** with what is still wrong |
-| **Insight** | An insight is waiting in the knowledge review queue (administrators). It names the page it would be added to, when one fits. | Opens the insight |
+
+### Who a request is assigned to
+
+Being allowed to decide something does not make it yours (#3600). An approval
+request is assigned to the first of these that applies:
+
+1. the people it names as approvers;
+2. the person who asked, when they can decide it themselves, such as an
+   administrator whose agent asked for it;
+3. the owner of the site, application, automation or file it is about, when they
+   can decide it;
+4. nobody in particular: the people of the persona it names, or the
+   administrators.
+
+An access request is assigned to the owner of the item, and to the administrators
+only when no owner can answer it. Someone who can no longer sign in is passed over.
+
+What is assigned to nobody in particular is in a group under the list,
+**Administrator requests**, or **Requests for** and the persona. The group is
+closed until you open it, says how many it holds, and is in no other number.
+When it is all that is left, the page says that nothing is waiting for you.
+
+This decides who is asked and not who may decide. **Approvals** lists every
+request you can decide, with who each is assigned to, and the page of a request
+says "Assigned to you", with the reason, or who else it is assigned to, above the
+buttons. A new request is announced to the people it is assigned to, and one for a
+group to everyone in the group.
+
+Insights to review are listed and counted in [Knowledge](knowledge.md), under
+**Insights**, and nowhere else.
+
+### Answering
 
 Each entry says what it is, who asked, what it is about, why it waits for you and
 since when. An answer is given in the row, and the row then says what happened
@@ -49,14 +79,19 @@ GET /api/v1/portal/waiting?limit=50&offset=0
 ```
 
 It answers `data` (each entry's `kind`, `id`, `title`, `asked_by`, `about`,
-`since`, `link`, and `record`, the source's own record), `total`, which is the
-one count the bar, the tab and Home show, and `unavailable`, the kinds that
-could not be read. A person of an external persona reaches it too, and every
+`since`, `link`, `waits_on`, and `record`, the source's own record), `total`,
+which is the one count the bar, the tab and Home show, `queues`, and
+`unavailable`, the kinds that could not be read. `waits_on` says who an approval
+or an access request waits on: `people` and `why` (`named`, `asked`, `owner` or
+`queue`), with `owned` for what an owner owns and `queue` for the group. `queues`
+is what waits on a group, each with its `name` (`administrators` or the personas),
+its own `total` and its newest entries in `data`; `total` leaves them out. A person of an external persona reaches it too, and every
 source applies their areas.
 
 `kind` keeps the entries of one kind (`approval`, `access_request`, `feedback`,
-`mention`, `validation` or `insight`) and leaves `total` and `kinds`, the count of
-each kind, as they are. Given several times, `total`, `kinds` and `unavailable`
+`mention` or `validation`) and leaves `total` and `kinds`, the count of
+each kind, as they are. `insight`, which releases before v1.201.0 had, is accepted
+and answers an empty list. Given several times, `total`, `kinds` and `unavailable`
 are of those kinds alone (#3655). The **Waiting for you** widget of
 [Home](home.md) reads it so, with the kinds chosen in its settings, and links to
 the rest.
@@ -116,7 +151,13 @@ The message box starts four lines high and the reply box one, and both grow with
 
 ## Writing a message
 
-A thread's messages are Markdown (#2214): emphasis, `code`, lists, headings, tables and links render as such, and a single line break is kept as written. Raw HTML is not rendered and a link with a script address is not followed. **Preview** above the composer shows the message as it will read, with the mentions that will be delivered as chips; **Write** goes back to editing. A notification email renders the message the same way.
+A thread's messages are Markdown (#2214): emphasis, `code`, lists, headings, tables and links render as such, and a single line break is kept as written. Raw HTML is not rendered and a link with a script address is not followed. **Preview** above the composer shows the message as it will read, with the mentions that will be delivered as chips; **Write** goes back to editing. A notification email renders the message the same way. A picture kept on another site is not loaded until you press **Load the picture**, since loading it tells that site who read the message; an email never loads one.
+
+In a project `#` offers its work items, and the number of one, such as WEB-42, is a link to it. A pasted address of the portal becomes a link with the name of what it opens. What you did not post is kept in your browser, for you and that item, also when the page is closed (#3596).
+
+Every message has the same menu: **Copy link** where it has an address, **Quote**, and for its author **Change** and **Delete…**. People react to it with one of six signs; nobody is notified of a reaction.
+
+On a page of a project a message takes files, kept in the project's Resources. See [Work and My work](projects-work.md).
 
 ## Mentioning a teammate
 
@@ -134,7 +175,7 @@ Being mentioned is its own kind of notification, separate from Feedback, so some
 
 ## Who hears about a reply
 
-A message notifies the item's owner, the people it is shared with, and everyone the thread involves: its author, everyone who has written in it, and everyone it mentions (#2512). Nobody is told of their own message, and a person who can no longer open the item is told nothing. Every notification is also in the **Notifications** tab of the Inbox, with an unread count on the tab and on the Inbox in the bar, so a reply or a mention reaches people whatever happens to its email.
+A message notifies the item's owner, the people it is shared with, and everyone the thread involves: its author, everyone who has written in it, and everyone it mentions (#2512). Nobody is told of their own message, and a person who can no longer open the item is told nothing: that is judged when the message is written and again when its email is sent. On a page of a project, its epics and work items among them, whoever follows it is told instead (#3596): the person who made it, its assignee or owner, everyone who wrote in it, and whoever chose **Follow**, without the ones who chose **Stop following**. What was said on a project's page leaves the Inbox of a person taken off the project's team, and comes back when they are added again. A notice names a message's files, at most five, and holds nothing of what is in them. Every notification is also in the **Notifications** tab of the Inbox, with an unread count on the tab and on the Inbox in the bar, so a reply or a mention reaches people whatever happens to its email.
 
 A status change tells the thread's author and the others in it who can still open it, with a sentence naming the change ("resolved your feedback on ..."), when its 10-minute undo window closes (#2908). The notice that the status changed says who will be told and when ("Resolved. ann@example.com and 2 other people in this thread are told at 3:10 PM."), and an undo inside the window tells nobody. A person of an external persona is never told about an internal thread.
 
@@ -152,9 +193,9 @@ A post has a page of its own: what the agent tried and what stopped it, or what 
 
 ## Editing and deleting a message
 
-The author of a message can edit it or delete it from the thread (#2514). An edited message shows **edited** and when; the text it had before is kept. A deleted message shows **Message deleted** in its place, so the replies after it still read in order, and its text is no longer returned anywhere: the thread, the lists, search and the notifications. Deleting the opening message of a thread nobody answered deletes the thread.
+The author of a message can edit it or delete it from the thread (#2514). An edited message shows **edited**, which opens the text it had before. Deleting asks first, and can be undone for a short time. A deleted message shows **This comment was deleted.** in its place, so the replies after it still read in order, and its text is no longer returned anywhere: the thread, the lists, search and the notifications. Deleting the opening message of a thread nobody answered deletes the thread.
 
-The item's owner or editor and an administrator can delete any message on it; only the author can edit one. Only messages can be changed: an approval, rejection, rating, status change or validation result records a decision and is never edited or deleted. Adding a mention by editing notifies the person newly named, once.
+The item's owner or editor and an administrator can delete any message on it; only the author can edit one. On a page of a project, its epics and work items among them, a Lead and an administrator can delete any message (#3596). Only messages can be changed: an approval, rejection, rating, status change or validation result records a decision and is never edited or deleted. Adding a mention by editing notifies the person newly named, once.
 
 A message has at most 2,000 characters, from the portal, the API and `manage_feedback` alike; a longer one is refused and nothing is changed (#3584). A longer message from before the limit stays as it is and can be read.
 

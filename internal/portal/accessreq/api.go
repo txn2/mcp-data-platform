@@ -405,10 +405,19 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, RequestList{Requests: reqs, Total: total})
 }
 
-// waitingOn chooses the requests user answers.
+// waitingOn chooses the requests user answers: an administrator every one, and
+// anybody else those that wait on them.
 func (d Deps) waitingOn(ctx context.Context, user *access.User) (f ListFilter, err error) {
-	f = ListFilter{Owner: user.Email, OwnerID: user.UserID, All: d.IsAdmin != nil && d.IsAdmin(user)}
-	if !f.All && d.Files != nil {
+	if d.IsAdmin != nil && d.IsAdmin(user) {
+		return ListFilter{Owner: user.Email, OwnerID: user.UserID, All: true}, nil
+	}
+	return d.asOwner(ctx, user)
+}
+
+// asOwner chooses the requests that wait on user by name.
+func (d Deps) asOwner(ctx context.Context, user *access.User) (f ListFilter, err error) {
+	f = ListFilter{Owner: user.Email, OwnerID: user.UserID}
+	if d.Files != nil {
 		if f.Files, err = d.Files(ctx, user); err != nil {
 			return f, fmt.Errorf("reading the files a person is asked about: %w", err)
 		}

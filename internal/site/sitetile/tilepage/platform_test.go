@@ -146,8 +146,8 @@ func TestCaptureRoutes_ServeAsThePagesAddress(t *testing.T) {
 
 // TestCapture_ReachesThePlatformsFormsAndSaysWhyNotTheRest: a captured site
 // page's request to the platform's address is answered by the capture's
-// routes as from the environment's address; a tile keeps the platform's
-// public routes and nothing else.
+// routes as from the environment's address, and a tile's is answered the same
+// (#3706); what neither reaches says so.
 func TestCapture_ReachesThePlatformsFormsAndSaysWhyNotTheRest(t *testing.T) {
 	m := &platformMux{}
 	rel := Release{Server: newGateway(), PlatformHost: "platform.example.com"}
@@ -162,11 +162,17 @@ func TestCapture_ReachesThePlatformsFormsAndSaysWhyNotTheRest(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, DeclinedReason, f.Reason)
 
-	tile := page(t, newGateway())
+	tile, err := Release{Store: releases{}, Server: newGateway(), PlatformHost: "platform.example.com", Routes: captureRoutes(m)}.Page(context.Background(), "s1", "dev", 3, platformRoutes)
+	require.NoError(t, err)
+	before := len(m.seen)
 	f, ok = tile.Substitute(form, false, nil)
 	require.True(t, ok)
-	assert.Equal(t, http.StatusNotFound, f.Status, "a tile reaches no endpoint")
-	assert.Empty(t, f.Reason)
+	assert.Less(t, f.Status, http.StatusBadRequest)
+	assert.Len(t, m.seen, before+1, "a form's page and an endpoint read, as a capture's")
+	f, ok = tile.Substitute(admin, false, nil)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusNotFound, f.Status)
+	assert.Equal(t, DeclinedReason, f.Reason)
 }
 
 func TestBackToPage_LeavesOtherAnswers(t *testing.T) {

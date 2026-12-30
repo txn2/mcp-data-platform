@@ -18,7 +18,7 @@ import (
 
 // caller is who calls, as the handler service reads them.
 func (h *Handle) caller(ctx context.Context) scripthandler.Caller {
-	c := scripthandler.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx), Roles: callerAuthor(ctx).Roles}
+	c := scripthandler.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx), Roles: callerAuthor(ctx).Roles, Agent: true}
 	if pc := middleware.GetPlatformContext(ctx); pc != nil {
 		c.Persona = pc.PersonaName
 	}

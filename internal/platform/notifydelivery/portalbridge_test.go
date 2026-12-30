@@ -775,6 +775,18 @@ func TestNotifyApprovalRequestAndDecision(t *testing.T) {
 	}
 }
 
+// #3600: an administrator is told of what their own assistant asks for, and of
+// nothing else they did themselves.
+func TestNotifyApprovalRequest_OfTheirOwnAssistant(t *testing.T) {
+	n, queue := bridgeUnderTest(t, PortalStores{}, "https://x.io")
+	n.NotifyApprovalRequest(context.Background(), []string{"Jane@b.io", "a2@b.io"}, AccessNotice{Actor: "jane@b.io", ItemTitle: "release 1", ItemID: "apr_1"})
+	n.NotifyApprovalDecision(context.Background(), AccessNotice{To: "jane@b.io", Actor: "jane@b.io", ItemTitle: "release 1", ItemID: "apr_1"})
+	rows := queue.snapshot()
+	if len(rows) != 2 || rows[0].Recipient != "jane@b.io" || !rows[0].Payload.OwnAgent || rows[1].Payload.OwnAgent {
+		t.Fatalf("rows: %+v", rows)
+	}
+}
+
 // #2725: a decided request's approver notices not sent yet are dropped by
 // kind and request id, and a failure to drop them is the notifier's own.
 func TestWithdrawApprovalRequest(t *testing.T) {

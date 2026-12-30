@@ -11,14 +11,14 @@ import { useLatest } from "@/lib/useLatest";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { ChangedWords } from "./compare";
-import { ActorPicture, Conversation, talkers, WriteMessage, type Talk } from "./discussion";
+import { ActorPicture } from "./discussion";
 import { Marked } from "./document-parts";
 import { boxClass } from "./field";
 import { Loading, NotLoaded, Note } from "./say";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
 import { Sheet } from "./sheet";
 import { Status } from "./status";
-import { Gap } from "./values";
+import { Gap, When } from "./values";
 
 /** How many entries are shown at first, and how many more each time. */
 const STEP = 50;
@@ -32,7 +32,7 @@ const PEOPLE = 30;
 const NO_FILTER: HistoryFilter = { words: "", kind: "", who: "" };
 
 export interface HistoryProps {
-  /** "History", "Comments and history", "Runs". */
+  /** "History", "Runs". */
   title: string;
   /** Newest first. */
   entries: HistoryEntry[];
@@ -56,9 +56,11 @@ export interface HistoryProps {
   onPutBack?: (entry: HistoryEntry) => Promise<void>;
   /** What the thing is now: "description" gives its text. */
   current?: (what: string) => string | undefined;
-  /** Lets people write and settle comments. */
-  talk?: Talk;
   now?: Date;
+  /** The oldest first. `entries` still come newest first. */
+  oldest?: boolean;
+  /** Part of something that has a frame and a heading. */
+  bare?: boolean;
 }
 
 /**
@@ -66,7 +68,7 @@ export interface HistoryProps {
  * its day. Before and after are one press away, and so is putting it back.
  */
 export function History(props: HistoryProps) {
-  const { title, loading, failed, onRetry } = props;
+  const { title, loading, failed, onRetry, bare } = props;
   const id = React.useId();
   const heading = React.useRef<HTMLHeadingElement>(null);
   const again = () => {
@@ -74,7 +76,7 @@ export function History(props: HistoryProps) {
     onRetry?.();
   };
   return (
-    <div role="group" aria-labelledby={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border bg-card p-3.5">
+    <div role="group" aria-labelledby={id} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3", !bare && "rounded-lg border bg-card p-3.5")}>
       {loading || failed ? (
         <>
           <h3 id={id} ref={heading} tabIndex={-1} className="font-semibold outline-none">{title}</h3>
@@ -86,7 +88,8 @@ export function History(props: HistoryProps) {
 }
 
 /** What the reader is looking for and how far down they are. */
-function useShown(entries: HistoryEntry[]) {
+function useShown(all: HistoryEntry[], oldest: boolean) {
+  const entries = React.useMemo(() => (oldest ? [...all].reverse() : all), [all, oldest]);
   const [filter, setFilter] = React.useState(NO_FILTER);
   const [count, setCount] = React.useState(STEP);
   const kept = React.useMemo(() => keepFitting(entries, filter), [entries, filter]);
@@ -100,10 +103,10 @@ function useShown(entries: HistoryEntry[]) {
 
 type Shown = ReturnType<typeof useShown>;
 
-function Loaded({ title, entries, kinds, none, end = "No earlier entries.", fresh, older, onPutBack, current, talk, now, id, heading }: HistoryProps & { id: string; heading: React.RefObject<HTMLHeadingElement | null> }) {
-  const shown = useShown(entries);
+function Loaded({ title, entries, kinds, none, end = "No earlier entries.", fresh, older, onPutBack, current, now, oldest, bare, id, heading }: HistoryProps & { id: string; heading: React.RefObject<HTMLHeadingElement | null> }) {
+  const shown = useShown(entries, Boolean(oldest));
   const clock = useClock(now);
-  const { open, flip, drafts, draft } = useOpened();
+  const { open, flip } = useOpened();
   const [putting, setPutting] = React.useState<HistoryEntry | null>(null);
   const find = React.useRef<HTMLInputElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
@@ -115,15 +118,14 @@ function Loaded({ title, entries, kinds, none, end = "No earlier entries.", fres
     // The first of the new ones is not drawn until the caller has added it.
     requestAnimationFrame(() => focusRow(list.current, 0));
   };
-  const row = { now: clock, words: shown.filter.words, open, flip, talk, drafts, draft, onPutBack: onPutBack && setPutting, current };
+  const row = { now: clock, words: shown.filter.words, open, flip, onPutBack: onPutBack && setPutting, current };
   const long = entries.length > FEW;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id={id} ref={heading} tabIndex={-1} className="flex-[1_1_8.75rem] font-semibold outline-none">{title}</h3>
+        <h3 id={id} ref={heading} tabIndex={-1} className={cn("flex-[1_1_8.75rem] font-semibold outline-none", bare && "sr-only")}>{title}</h3>
         {long && <Tools entries={entries} kinds={kinds} shown={shown} find={find} />}
       </div>
-      {talk && <Comment talk={talk} entries={entries} draft={drafts.new} onDraft={(t) => draft("new", t)} onPosted={shown.clear} />}
       <Fresh count={fresh?.count} onShow={show} />
       <Matches shown={shown} of={entries.length} onAll={() => { shown.clear(); find.current?.focus(); }} />
       <div ref={list} className="grid grid-cols-[minmax(0,1fr)]">
@@ -131,7 +133,7 @@ function Loaded({ title, entries, kinds, none, end = "No earlier entries.", fres
         {byDay(shown.lines, clock).map(({ day, lines }) => (
           <React.Fragment key={day}>
             <h4 className="mt-3.5 mb-0.5 text-xs font-semibold text-muted-foreground first:mt-0">{day}</h4>
-            <ul className="grid grid-cols-[minmax(0,1fr)] divide-y">{lines.map((line) => <Row key={line.id} line={line} {...row} />)}</ul>
+            <ul className="grid grid-cols-[minmax(0,1fr)] divide-y">{lines.map((line) => <Happened key={line.id} line={line} {...row} />)}</ul>
           </React.Fragment>
         ))}
       </div>
@@ -154,21 +156,33 @@ function useDone(closed: boolean, list: React.RefObject<HTMLElement | null>): ()
   return () => { pending.current = true; };
 }
 
-/** Which lines are open, and what was started and not posted. */
+/** Which lines are open. */
 function useOpened() {
   const [open, setOpen] = React.useState<ReadonlySet<string>>(new Set());
-  const [drafts, setDrafts] = React.useState<Record<string, string>>({});
   const flip = (key: string) => setOpen((was) => {
     const next = new Set(was);
     if (!next.delete(key)) next.add(key);
     return next;
   });
-  return { open, flip, drafts, draft: (key: string, text: string) => setDrafts((was) => ({ ...was, [key]: text })) };
+  return { open, flip };
 }
 
-/** Where a new comment is written. */
-function Comment({ talk, entries, draft = "", onDraft, onPosted }: { talk: Talk; entries: HistoryEntry[]; draft?: string; onDraft: (text: string) => void; /** What was posted may not fit what the reader was looking for. */ onPosted: () => void }) {
-  return <WriteMessage kind="new" draft={draft} onDraft={onDraft} onPost={(text) => talk.onPost(text).then(onPosted)} naming={talk.naming} names={talk.names} near={talkers(entries)} />;
+/**
+ * A few changes among other things, such as comments: a line each, without
+ * days. They open and are put back as in a history.
+ */
+export function Changes({ entries, all, onPutBack, current, now }: Pick<HistoryProps, "onPutBack" | "current" | "now"> & { entries: HistoryEntry[]; /** Every change of the thing, newest first. */ all: HistoryEntry[] }) {
+  const clock = useClock(now);
+  const { open, flip } = useOpened();
+  const [putting, setPutting] = React.useState<HistoryEntry | null>(null);
+  return (
+    <>
+      <ul className="grid grid-cols-[minmax(0,1fr)] divide-y">
+        {entries.map((entry) => <Happened key={entry.id} line={{ id: entry.id, entry, all: [entry] }} dated now={clock} words="" open={open} flip={flip} onPutBack={onPutBack && setPutting} current={current} />)}
+      </ul>
+      {putting && onPutBack && <PutBack entry={putting} entries={all} now={clock} current={current} onPutBack={onPutBack} onDone={() => undefined} onClose={() => setPutting(null)} />}
+    </>
+  );
 }
 
 function Fresh({ count = 0, onShow }: { count?: number; onShow: () => void }) {
@@ -280,22 +294,16 @@ interface RowProps {
   words: string;
   open: ReadonlySet<string>;
   flip: (id: string) => void;
-  talk?: Talk;
-  drafts: Record<string, string>;
-  draft: (id: string, text: string) => void;
+  /** Says the day as well, where no day stands above it. */
+  dated?: boolean;
   onPutBack?: (entry: HistoryEntry) => void;
   current?: (what: string) => string | undefined;
 }
 
-function Row(props: RowProps) {
-  const { line, now, words, talk, drafts, draft } = props;
-  const { entry } = line;
-  if (!entry.talk) return <Happened {...props} />;
-  return (
-    <li data-line tabIndex={-1} className="my-2 border-t-0 outline-none">
-      <Conversation entry={entry} talk={talk} now={now} find={words} hour={<Hour from={entry.at} to={entry.at} now={now} />} draft={drafts[entry.id] ?? ""} onDraft={(t) => draft(entry.id, t)} />
-    </li>
-  );
+/** From the first to the last of a line, whichever way they are listed. */
+function spanOf(all: HistoryEntry[]): { from: string; to: string } {
+  const [a, b] = [all[0]!.at, all[all.length - 1]!.at];
+  return a < b ? { from: a, to: b } : { from: b, to: a };
 }
 
 /** Whether there is more behind a line than its sentence. */
@@ -303,13 +311,13 @@ const hasInside = ({ all, entry }: HistoryLine) => all.length > 1 || entry.befor
 
 /** One change, or several that are the same. */
 function Happened(props: RowProps) {
-  const { line, now, words, open, flip } = props;
+  const { line, now, words, open, flip, dated } = props;
   const { entry, all } = line;
   const several = all.length > 1;
   const isOpen = hasInside(line) ? open.has(line.id) : undefined;
   return (
     <li data-line tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <Head entry={several ? { ...entry, did: entry.together?.(all.length) ?? entry.did, status: undefined, why: undefined } : entry} open={isOpen} onOpen={() => flip(line.id)} words={words} hour={<Hour from={all[all.length - 1]!.at} to={entry.at} now={now} />} />
+      <Head entry={several ? { ...entry, did: entry.together?.(all.length) ?? entry.did, status: undefined, why: undefined } : entry} open={isOpen} onOpen={() => flip(line.id)} words={words} hour={dated ? <When at={entry.at} now={now} /> : <Hour {...spanOf(all)} now={now} />} />
       {isOpen && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 pt-0.5 pr-1 pb-3 pl-5.5 md:pl-15">
           {several ? <Together line={line} now={now} words={words} /> : entry.read ? <ReadChange {...props} /> : <Change {...props} />}

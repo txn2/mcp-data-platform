@@ -19,6 +19,8 @@ import { ManagersLock } from "./ManagersLock";
 // in one go.
 
 interface Props {
+  /** Whether the reader may filter by what only managers see. Left out where that differs from one thing in the list to another. */
+  manages?: boolean;
   /** What the list holds. Without it, the attributes of every kind are offered. */
   kind?: AttributeKind;
   terms: string[];
@@ -31,7 +33,8 @@ interface Props {
 
 export function AttributeFilter(props: Props) {
   const [open, setOpen] = useState(false);
-  const groups = (useFilterGroups(props.kind).data ?? []).filter((g) => g.attributes.length > 0);
+  const hides = props.manages === false;
+  const groups = (useFilterGroups(props.kind).data ?? []).map((g) => (hides ? { ...g, attributes: g.attributes.filter((a) => a.visibility !== "managers") } : g)).filter((g) => g.attributes.length > 0);
   const used = props.terms.length;
   if (groups.length === 0 && used === 0) return null;
   return (
@@ -44,6 +47,9 @@ export function AttributeFilter(props: Props) {
     </>
   );
 }
+
+/** What else the attributes offered can be of. */
+const alsoOf = (kind: AttributeKind | undefined) => (kind === "project" || kind === "epic" ? "" : kind === "work_item" ? " or of its epic" : " or of its project");
 
 const nounsOf = (kind: AttributeKind | undefined): Nouns => (kind ? [KINDS[kind].noun, KINDS[kind].nouns] : ["item", "items"]);
 
@@ -62,7 +68,7 @@ function TermSheet({ kind, terms, onChange, nouns = nounsOf(kind), total, groups
       dirty={false}
       startAt="title"
       title={found ? found.attribute.label : "Filter by attribute"}
-      about={found ? found.group.label : `Attributes of the ${nouns[0]}${kind === "project" ? "" : " or of its project"}, such as a phase or a billing code`}
+      about={found ? found.group.label : `Attributes of the ${nouns[0]}${alsoOf(kind)}, such as a phase or a billing code`}
       footer={
         <>
           {terms.length > 0 && <Button type="button" variant="outline" onClick={() => onChange([])}>Clear all</Button>}

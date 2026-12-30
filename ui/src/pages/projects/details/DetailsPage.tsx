@@ -15,6 +15,7 @@ import { AboutCard } from "./AboutCard";
 import { EndCard } from "./EndCard";
 import { PlaceCard } from "./PlaceCard";
 import { RelatedCard } from "./RelatedCard";
+import { WorkAttributesCard } from "./WorkAttributesCard";
 
 /** What the project is called, its attributes, where it belongs, and how it ends (#3328). */
 export function DetailsPage(props: PartProps) {
@@ -27,6 +28,7 @@ export function DetailsPage(props: PartProps) {
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3">
           <AboutCard {...props} about={about.data} />
           <AttributesCard kind="project" id={project.id} onNavigate={onNavigate} onSeeChanges={() => onNavigate(`${toProject(project.id, "/timeline")}?view=log&range=all&what=project:attr`)} />
+          <WorkAttributesCard {...props} />
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 @4xl:w-72 @4xl:shrink-0">
           <PlaceCard {...props} />

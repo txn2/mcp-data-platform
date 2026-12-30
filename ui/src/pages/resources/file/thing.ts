@@ -24,6 +24,8 @@ export interface FileThing {
   can: boolean;
   /** They also move, share and delete it. */
   boss: boolean;
+  /** Deletes it. */
+  removes: boolean;
   shares: boolean;
   /** The reader has it only because somebody shared it. */
   shared: boolean;
@@ -72,6 +74,11 @@ function useVersions(id: string, enabled: boolean) {
   };
 }
 
+/** Who moves and shares a file. What a person attached to a project's
+ * discussion is theirs to change and delete, and stays where it is unless they
+ * write in the project (#3595). */
+const keeps = (file: Resource, where: Where, mine: boolean) => where.admin || where.mayAdd || (mine && file.scope !== "project");
+
 export function useFileThing(id: string, base: string) {
   const read = useOneFile(id, waitsForPicture);
   const versions = useVersions(id, Boolean(read.data));
@@ -83,12 +90,13 @@ export function useFileThing(id: string, base: string) {
   const mine = isMine(file, me);
   const share = useSharedResources(Boolean(file) && !mine).data?.find((s) => s.resource.id === id);
   if (!file) return { read, thing: undefined };
-  const boss = mine || where.admin || where.mayAdd;
+  const boss = keeps(file, where, mine);
   const thing: FileThing = {
     id, base, file, mine, boss, place, where,
+    removes: boss || mine,
     admin: base.startsWith("/admin"),
     kind: fileKindName({ contentType: file.mime_type, fileName: file.filename }),
-    can: boss || share?.permission === "editor",
+    can: boss || mine || share?.permission === "editor",
     shares: boss && sharing,
     shared: place.library === "shared",
     ...versions,
@@ -97,7 +105,7 @@ export function useFileThing(id: string, base: string) {
 }
 
 /** As the windows over a list of files know it. */
-export function asFileRow({ file, place, where, can, boss, current }: FileThing): FileRow {
+export function asFileRow({ file, place, where, can, boss, removes, current }: FileThing): FileRow {
   return {
     id: file.id,
     name: file.display_name,
@@ -122,6 +130,7 @@ export function asFileRow({ file, place, where, can, boss, current }: FileThing)
     new: false,
     may_change: can,
     may_move: boss,
+    may_delete: removes,
     projects: [],
     attributes: [],
   };

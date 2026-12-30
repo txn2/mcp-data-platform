@@ -185,7 +185,10 @@ const environmentColumns = `
 		       COALESCE((SELECT array_agg(d.hostname ORDER BY d.hostname) FROM site_domains d
 		                  WHERE d.site_id = e.site_id AND d.environment = e.name AND d.public), '{}'),
 		       COALESCE((SELECT t.failure FROM site_tiles t
-		                  WHERE t.site_id = e.site_id AND t.environment = e.name AND t.drawn_release = e.release_number), ''),
+		                  WHERE t.site_id = e.site_id AND t.environment = e.name AND t.drawn_release = e.release_number AND t.tile_key = ''), ''),
+		       (SELECT t.drawn_at FROM site_tiles t
+		         WHERE t.site_id = e.site_id AND t.environment = e.name AND t.drawn_release = e.release_number AND t.tile_key <> ''),
+		       EXISTS (SELECT 1 FROM site_tiles t WHERE t.site_id = e.site_id AND t.environment = e.name AND t.asked_at IS NOT NULL),
 		       COALESCE(a.id::text, ''), COALESCE(a.name, ''), e.access,
 		       e.content_failures, e.content_rendered_at, COALESCE(n.records, 0), COALESCE(n.pages, 0),
 		       e.render_id IS NOT NULL OR ` + servesContent + ``
@@ -246,16 +249,15 @@ func (s *Store) scanEnvironment(row interface{ Scan(dest ...any) error }, more .
 	var e site.Environment
 	var keep sql.NullInt64
 	e.PublicDomains = []string{}
-	var backAt, changedAt, foldersAt sql.NullTime
+	var backAt, changedAt, foldersAt, tileAt, renderedAt sql.NullTime
 	var media, failures []byte
-	var renderedAt sql.NullTime
 	var hasContent bool
 	content := &site.ContentStatus{}
 	var appID, appName string
 	if err := row.Scan(append([]any{
 		&e.Name, &e.Release, &e.RequiresApproval, &e.InternalView, &e.UpdatedBy, &e.UpdatedAt,
 		&keep, &e.Status, &e.StatusMessage, &backAt, &e.RedirectTo, &e.RedirectKeepPath,
-		&e.StatusChangedBy, &changedAt, &e.SharedCacheSeconds, &foldersAt, &media, &e.WhoMayRelease, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
+		&e.StatusChangedBy, &changedAt, &e.SharedCacheSeconds, &foldersAt, &media, &e.WhoMayRelease, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure, &tileAt, &e.TileAsked,
 		&appID, &appName, &e.Access, &failures, &renderedAt, &content.Records, &content.Pages, &hasContent,
 	}, more...)...); err != nil {
 		return e, fmt.Errorf("read environment: %w", err)
@@ -263,7 +265,7 @@ func (s *Store) scanEnvironment(row interface{ Scan(dest ...any) error }, more .
 	if appID != "" {
 		e.Application = &site.EnvironmentApplication{ID: appID, Name: appName}
 	}
-	e.BackAt, e.StatusChangedAt, e.FoldersChangedAt = timePtr(backAt), timePtr(changedAt), timePtr(foldersAt)
+	e.BackAt, e.StatusChangedAt, e.FoldersChangedAt, e.TileDrawnAt = timePtr(backAt), timePtr(changedAt), timePtr(foldersAt), timePtr(tileAt)
 	if err := json.Unmarshal(media, &e.Media); err != nil {
 		return e, fmt.Errorf("read an environment's folders: %w", err)
 	}

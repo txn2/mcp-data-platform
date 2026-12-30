@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+
+	"github.com/txn2/mcp-data-platform/internal/headless/scaledown"
 )
 
 const (
@@ -91,7 +93,8 @@ type FailedFile struct {
 	Reason string `json:"reason,omitempty" example:"refused"`
 }
 
-// Shot draws p as Render does, reporting the page beside its picture.
+// Shot draws p as Render does, reporting the page beside its picture. A page
+// with a Scale below 1 is one screen, reduced as Render reduces it.
 func (r *Renderer) Shot(ctx context.Context, p Page) (*Shot, error) {
 	noted := &drawn{asks: map[pausedAt]ask{}, seen: map[string]bool{}, failed: []FailedFile{}}
 	if p.ListLoaded {
@@ -109,6 +112,12 @@ func (r *Renderer) Shot(ctx context.Context, p Page) (*Shot, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if p.Scale > 0 && p.Scale < 1 {
+		if img, err = scaledown.PNG(img, p.Width, p.Height, p.Scale); err != nil {
+			return nil, fmt.Errorf("headless: reducing the picture: %w", err)
+		}
+		out.ContentType = "image/" + formatPNG
 	}
 	out.Image = img
 	out.Status, out.Failed = noted.report()
@@ -380,7 +389,7 @@ func (d *drawn) asked(session string, p pausedRequest, host string) {
 	if d.frame == "" {
 		d.frame = p.FrameID
 	}
-	a := ask{url: ListedURL(p.Request.URL, host), key: p.Request.URL, preflight: p.preflight(), page: p.ResourceType == "Document" && p.FrameID == d.frame}
+	a := ask{url: ListedURL(p.Request.URL, host), key: p.Request.URL, preflight: p.preflight(), page: p.ResourceType == typeDocument && p.FrameID == d.frame}
 	d.asks[pausedAt{session, p.RequestID}] = a
 }
 

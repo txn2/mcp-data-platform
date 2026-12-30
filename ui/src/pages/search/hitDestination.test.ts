@@ -36,4 +36,16 @@ describe("where a search result opens", () => {
   it("follows the address the server gave", () => {
     expect(hitDestination({ source: "assets", ref: "x", portal_url: "/assets/ast-9" })).toBe("/assets/ast-9");
   });
+
+  it("opens a full address of this portal on its page (#3715)", () => {
+    const at = (path: string) => `${window.location.origin}/portal${path}`;
+    expect(hitDestination({ source: "projects", ref: "p1", portal_url: at("/projects/p1") })).toBe("/projects/p1");
+    expect(hitDestination({ source: "work", ref: "w1", portal_url: at("/projects/p1/work/OPS-1") })).toBe("/projects/p1/work/OPS-1");
+  });
+
+  it("never opens another host as a page of the portal, and opens the item by what it is", () => {
+    expect(hitDestination({ source: "projects", ref: "p1", portal_url: "https://elsewhere.example/portal/projects/p1" })).toBe("/projects/p1");
+    expect(hitDestination({ source: "work", ref: "w1", portal_url: "https://elsewhere.example/portal/projects/p1/work/OPS-1" })).toBeNull();
+    expect(hitDestination({ source: "work", ref: "w1", portal_url: "javascript:alert(1)" })).toBeNull();
+  });
 });

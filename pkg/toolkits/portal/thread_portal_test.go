@@ -143,7 +143,7 @@ func TestThreadActions_GoThroughThePortalAsTheCaller(t *testing.T) {
 			input:  manageFeedbackInput{Action: fbActionReply, ThreadID: "t1", Body: "Fixed, @ana@example.com"},
 			routes: map[string]routeAnswer{"POST " + threadsRoute + "/t1/events": {201, `{"id":"e2","body":"Fixed"}`}},
 			sent:   []string{"POST " + threadsRoute + "/t1/events"},
-			body:   map[string]any{"event_type": "comment", "body": "Fixed, @ana@example.com"},
+			body:   map[string]any{"event_type": "comment", "body": "Fixed, @ana@example.com", "format": "markdown"},
 			check: func(t *testing.T, got map[string]any) {
 				t.Helper()
 				assert.Equal(t, "e2", got["id"])

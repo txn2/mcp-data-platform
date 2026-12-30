@@ -78,9 +78,11 @@ export interface WorkFilter {
   people: string[];
   due: DueChoice;
   states: WorkState[];
+  /** By attribute, as the server reads them: "planning.priority:is:high". */
+  attributes: string[];
 }
 
-export const NO_FILTER: WorkFilter = { q: "", epics: [], people: [], due: "", states: [] };
+export const NO_FILTER: WorkFilter = { q: "", epics: [], people: [], due: "", states: [], attributes: [] };
 
 export const DUE_CHOICES: { value: DueChoice; label: string }[] = [
   { value: "", label: "Any time" },
@@ -102,6 +104,7 @@ export function readFilter(location: string): WorkFilter {
     people: q.getAll("assignee").filter(Boolean),
     due: due === "today" ? due : (DUE_CHOICES.find((c) => c.value === due)?.value ?? ""),
     states: STATES.map((s) => s.id).filter((s) => q.getAll("state").includes(s)),
+    attributes: q.getAll("attr").filter(Boolean),
   };
 }
 
@@ -132,7 +135,7 @@ export function withKeys(location: string, keys: Record<string, string | string[
   return location.split("#")[0]!.split("?")[0]! + (text ? `?${text}` : "");
 }
 
-export const filterKeys = (f: WorkFilter) => ({ q: f.q, epic: f.epics, assignee: f.people, due: f.due, state: f.states });
+export const filterKeys = (f: WorkFilter) => ({ q: f.q, epic: f.epics, assignee: f.people, due: f.due, state: f.states, attr: f.attributes });
 
 const words = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -146,19 +149,22 @@ const DUE_FITS: Record<Exclude<DueChoice, "">, (x: WorkItem) => boolean> = {
 
 const isFor = (x: WorkItem, person: string, me: string) => (person === "none" ? !x.assignee : (person === "me" ? me : person) === x.assignee);
 
-export function fits(f: WorkFilter, me: string) {
+const isAt = (f: WorkFilter, x: WorkItem) => (f.due === "" || DUE_FITS[f.due](x)) && (f.states.length === 0 || f.states.includes(x.state));
+
+/** `held` is the items that fit the attributes, which the server says. Until it has, none does. */
+export function fits(f: WorkFilter, me: string, held?: ReadonlySet<string>) {
   const q = words(f.q.trim());
   return (x: WorkItem) =>
     (q === "" || words(`${x.title} ${x.reference}`).includes(q)) &&
     (f.epics.length === 0 || f.epics.some((e) => e === x.epic || e === x.epic_reference)) &&
     (f.people.length === 0 || f.people.some((p) => isFor(x, p, me))) &&
-    (f.due === "" || DUE_FITS[f.due](x)) &&
-    (f.states.length === 0 || f.states.includes(x.state));
+    isAt(f, x) &&
+    (f.attributes.length === 0 || Boolean(held?.has(x.id)));
 }
 
 export const isFiltered = (f: WorkFilter) => f.q.trim() !== "" || chosen(f);
 /** Whether anything but the search narrows it. */
-export const chosen = (f: WorkFilter) => f.epics.length > 0 || f.people.length > 0 || f.due !== "" || f.states.length > 0;
+export const chosen = (f: WorkFilter) => f.epics.length > 0 || f.people.length > 0 || f.due !== "" || f.states.length > 0 || f.attributes.length > 0;
 
 /* The list. */
 

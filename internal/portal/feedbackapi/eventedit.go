@@ -57,7 +57,7 @@ type deleteEventResponse struct {
 // editThreadEvent handles PATCH /api/v1/portal/threads/{id}/events/{eventID}.
 //
 // @Summary      Edit a message
-// @Description  Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept. A person the new text mentions who was not mentioned before is notified; nobody else is.
+// @Description  Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept, and read with GET .../revisions. The message keeps its format and its files. A person the new text mentions who was not mentioned before is notified; nobody else is.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -117,13 +117,17 @@ func (h *Handler) editThreadEvent(w http.ResponseWriter, r *http.Request) {
 			Mentioned: added, MentionsOnly: true,
 		})
 	}
-	httpjson.WriteJSON(w, http.StatusOK, edited)
+	one := []threads.ThreadEvent{*edited}
+	if !h.fill(w, r, one) {
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, one[0])
 }
 
 // deleteThreadEvent handles DELETE /api/v1/portal/threads/{id}/events/{eventID}.
 //
 // @Summary      Delete a message
-// @Description  Deletes a message. Its author, the target's owner or editor, and an administrator may delete one. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.
+// @Description  Deletes a message. Its author, the target's owner or editor, and an administrator may delete one; on a page of a project its author, a lead and an administrator. Its files stay in Resources: files_kept says how many the message had. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id       path  string  true  "Thread ID"
@@ -201,7 +205,7 @@ func (h *Handler) loadEventForChange(w http.ResponseWriter, r *http.Request) *ev
 func (h *Handler) moderatesTarget(r *http.Request, user *access.User, thread *threads.Thread) bool {
 	asTarget := *thread
 	asTarget.AuthorID = noAuthor
-	return h.access.CanModerateThread(r.Context(), user, &asTarget)
+	return h.canModerateThread(r.Context(), user, &asTarget)
 }
 
 // noAuthor is an author id no caller signs in with, so the thread-author arm
@@ -355,7 +359,7 @@ func (h *Handler) opens(ctx context.Context, before json.RawMessage) (d deleted,
 // what they wrote themselves, or what is said about something of theirs.
 func (h *Handler) mayRestore(ctx context.Context, _, _ string, before json.RawMessage) error {
 	d, user, err := h.opens(ctx, before)
-	if err == nil && !d.Mine && !h.access.CanModerateThread(ctx, user, d.on()) {
+	if err == nil && !d.Mine && !h.canModerateThread(ctx, user, d.on()) {
 		return undo.ErrNotAllowed
 	}
 	return err
@@ -375,7 +379,7 @@ func (h *Handler) mayTakeBack(ctx context.Context, _, _ string, before json.RawM
 	if err != nil {
 		return fmt.Errorf("reading the thread: %w", err)
 	}
-	if !h.access.CanModerateThread(ctx, user, thread) && !h.handlesGeneral(ctx, user, thread) {
+	if !h.canChangeStatus(ctx, user, thread) {
 		return undo.ErrNotAllowed
 	}
 	return nil

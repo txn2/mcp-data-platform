@@ -13,11 +13,12 @@ const DEFAULT_MAX_BYTES = 1024 * 1024 * 1024;
  * time it opens; until the answer arrives, and where it does not, the limit
  * the session started with applies.
  */
-export function useUploadLimit(): number {
+export function useUploadLimit(enabled = true): number {
   const started = useAuthStore((s) => s.user?.max_upload_bytes);
   const { data } = useQuery({
     queryKey: ["portal", "upload-limit"],
     queryFn: async () => (await apiFetch<{ max_upload_bytes?: number }>("/me")).max_upload_bytes ?? 0,
+    enabled,
     staleTime: 0,
     gcTime: 0,
     retry: false,

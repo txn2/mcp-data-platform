@@ -10,7 +10,7 @@ import { openHere } from "@/components/ui/list-name";
 import { Say } from "@/components/ui/say";
 import { inBase } from "@/lib/inApp";
 
-const PLACES: Record<string, [path: string, noun: string]> = { asset: ["/assets", "asset"], collection: ["/collections", "collection"], prompt: ["/prompts", "prompt"], knowledge_page: ["/knowledge/pages", "knowledge page"] };
+const PLACES: Record<string, [path: string, noun: string]> = { asset: ["/assets", "asset"], collection: ["/collections", "collection"], prompt: ["/prompts", "prompt"], knowledge_page: ["/knowledge/pages", "page"] };
 
 type About = FullConversation["about"];
 

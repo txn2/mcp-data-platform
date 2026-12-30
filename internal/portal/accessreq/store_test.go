@@ -100,7 +100,7 @@ func TestStoreReads(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 
 	mine := ListFilter{Owner: "o@example.com", Limit: 50}
-	mock.ExpectQuery("SELECT .* FROM access_requests").WillReturnRows(rows(time.Now().Add(time.Hour), "Totals", false, 240))
+	mock.ExpectQuery("SELECT .* FROM access_requests").WillReturnRows(rows(time.Now().Add(time.Hour), "Totals", false, "o@example.com", 240))
 	list, total, err := s.ListForOwner(ctx, mine)
 	require.NoError(t, err)
 	require.Len(t, list, 1)

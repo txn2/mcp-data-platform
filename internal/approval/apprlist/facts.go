@@ -176,47 +176,6 @@ func (s Lists) Page(ctx context.Context, actor approval.Actor, r *approval.Reque
 	return out, nil
 }
 
-// Waits is the newest requests that wait for actor's decision, at most most of
-// them, as their pages show them, and how many wait in all.
-func (s Lists) Waits(ctx context.Context, actor approval.Actor, most int, read func(context.Context, []string) ([]approval.Request, error)) ([]Page, int, error) {
-	items, total, err := s.Waiting(ctx, actor, most)
-	if err != nil || len(items) == 0 {
-		return nil, 0, err
-	}
-	ids := make([]string, len(items))
-	for i := range items {
-		ids[i] = items[i].ID
-	}
-	records, err := read(ctx, ids)
-	if err != nil {
-		return nil, 0, err
-	}
-	byID := map[string]*approval.Request{}
-	of := make([]*approval.Request, len(records))
-	for i := range records {
-		of[i], byID[records[i].ID] = &records[i], &records[i]
-	}
-	stands, err := s.stands(ctx, of)
-	if err != nil {
-		return nil, 0, err
-	}
-	names, err := s.names(ctx, of)
-	if err != nil {
-		return nil, 0, err
-	}
-	out := make([]Page, 0, len(items))
-	for _, item := range items {
-		r := byID[item.ID]
-		if r == nil {
-			continue // decided or deleted between the two reads
-		}
-		p := Page{Item: item, Request: r, Facts: stands[item.ID]}
-		p.Words = say(speech{p: &p, asker: names[r.RequesterEmail], reader: actor})
-		out = append(out, p)
-	}
-	return out, total, nil
-}
-
 // stands is what stands around each request, by its id.
 func (s Lists) stands(ctx context.Context, of []*approval.Request) (map[string]Facts, error) {
 	facts, err := s.facts(ctx, of)

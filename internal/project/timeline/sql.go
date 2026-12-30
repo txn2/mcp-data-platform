@@ -140,13 +140,14 @@ func fixed(q string) func(*args) string { return func(*args) string { return "\n
 func projectSQL(a *args) string {
 	managed, opens := "e.project_id "+among(a.managed()), a.opens()
 	return `
-	SELECT 'p' || e.id, e.created_at, 'project', e.action, e.actor, e.by_agent, e.project_id, e.subject_id, e.subject_kind, 0, 0,
-	       ` + epicTitle("e.from_value") + `, ` + epicTitle("e.to_value") + `, COALESCE(at.label, g.label, wp.title, ''),
+	SELECT 'p' || e.id, e.created_at, 'project', e.action, e.actor, e.by_agent, e.project_id, e.subject_id, e.subject_kind, CASE WHEN ` + ofWorkAttribute + ` THEN 1 ELSE 0 END, 0,
+	       CASE WHEN ` + ofWorkAttribute + ` THEN COALESCE(wp.title, '') ELSE ` + epicTitle("e.from_value") + ` END, ` + epicTitle("e.to_value") + `, COALESCE(at.label, g.label, wp.title, ''),
 	       CASE WHEN pw.page_id IS NULL THEN '' ELSE pj.work_key || '-' || pw.number END, CASE WHEN e.action = 'work_state' AND row_number() OVER (PARTITION BY e.action, e.subject_id ORDER BY e.id DESC) = 1 THEN COALESCE(oc.text_value, '') ELSE '' END
 	  FROM project_events e
 	  LEFT JOIN attributes at ON e.subject_kind = 'attribute' AND at.id = e.subject_id
 	  LEFT JOIN attribute_groups g ON e.subject_kind = 'attribute_group' AND g.id = e.subject_id
-	  LEFT JOIN portal_knowledge_pages wp ON e.subject_kind IN ('work_item', 'epic', 'project_page') AND wp.id = e.subject_id AND wp.project_id = e.project_id
+	  LEFT JOIN portal_knowledge_pages wp ON e.subject_kind IN ('work_item', 'epic', 'project_page', 'attribute')
+	       AND wp.id = CASE WHEN e.subject_kind = 'attribute' THEN e.from_value ELSE e.subject_id END AND wp.project_id = e.project_id
 	       AND (wp.deleted_at IS NULL OR e.subject_kind = 'project_page')
 	  LEFT JOIN project_work pw ON pw.page_id = wp.id
 	  JOIN projects pj ON pj.id = e.project_id` + worksql.Value("oc", "wp.id", worksql.Outcome) + `
@@ -158,6 +159,10 @@ func projectSQL(a *args) string {
 	   AND (e.action <> 'linked' OR e.subject_kind = 'secret' OR e.subject_kind || '/' || e.subject_id = ANY(` + opens + `))
 	   AND (e.action NOT IN ('related', 'unrelated') OR 'project/' || e.subject_id = ANY(` + opens + `))`
 }
+
+// ofWorkAttribute is a change to an attribute of an epic or a work item, whose
+// page the entry holds where another has the value before (#3711).
+const ofWorkAttribute = `(e.subject_kind = 'attribute' AND e.from_value <> '')`
 
 // epicTitle is a value of a change, with the epic's title for its id where a
 // work item went from one epic to another. Epics are pages of the same project.

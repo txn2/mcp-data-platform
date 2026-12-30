@@ -184,8 +184,13 @@ type Environment struct {
 	StatusMessage string `json:"message,omitempty"`
 	// TileFailure is why the release the environment serves could not be
 	// drawn as its tile, as the tile worker recorded it (#2664); empty while
-	// it is drawn, being drawn, or not tried yet.
+	// it is drawn, being drawn, or not tried yet, and while an earlier picture
+	// of the same release is there.
 	TileFailure string `json:"tile_failure,omitempty"`
+	// TileDrawnAt is when the tile there is was drawn, and TileAsked is true
+	// from when a person asked for a new one until it is there (#3706).
+	TileDrawnAt *time.Time `json:"tile_drawn_at,omitempty"`
+	TileAsked   bool       `json:"tile_asked,omitempty" example:"false"`
 	// BackAt is when an offline environment's visitors are told it is
 	// expected back.
 	BackAt *time.Time `json:"back_at,omitempty"`
@@ -209,6 +214,10 @@ type Environment struct {
 	// name, so its /endpoints/ answer 404 until it has one. Absent when
 	// nothing is wrong, and on a site that is no application's part.
 	Warning string `json:"warning,omitempty" example:"application my-cms has no environment named stage, so this environment's /endpoints/ answer 404 until my-cms has one: add it to the application, or remove stage from the site"`
+	// PromoteWarning says where the application is behind for a release that is
+	// promoted here now (#3707): the release each of the two environments runs
+	// and the migrations not applied here. Only for whoever manages the site.
+	PromoteWarning string `json:"promote_warning,omitempty" example:"Application my-cms runs release 1 in prod and release 2 in dev. Migration 3 is not applied in prod. Promote the application to prod as well."`
 	// Content is how its pages from content stand (#2955), absent when no
 	// folder it serves is content.
 	Content *ContentStatus `json:"content,omitempty"`

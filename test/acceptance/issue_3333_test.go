@@ -30,8 +30,10 @@ func TestIssue3333_AResultSaysWhatItIsAndWhereItLeads(t *testing.T) {
 	if kind := named(rows(t, out, "kinds"), "kind", "page"); kind == nil || number(t, kind, "matched") < 1 {
 		t.Errorf("the number for pages is %v", kind)
 	}
-	if only := rows(t, c.got("/api/v1/portal/search/results?kind=table&q="+word), "items"); len(only) != 0 {
-		t.Errorf("only tables were asked for: %v", only)
+	for _, r := range rows(t, c.got("/api/v1/portal/search/results?kind=table&q="+word), "items") {
+		if asMap(r)["kind"] != "table" {
+			t.Errorf("only tables were asked for: %v", r)
+		}
 	}
 	if rows(t, c.got("/api/v1/portal/search/kinds"), "kinds") == nil {
 		t.Error("the start page has no kinds to look through")

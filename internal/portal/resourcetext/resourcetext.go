@@ -202,7 +202,7 @@ func (s Service) patch(ctx context.Context, claims resource.Claims, req Request)
 	if errResult != nil {
 		return errResult
 	}
-	if !resource.CanModifyResource(claims, t.res) {
+	if !claims.CanChange(t.res) {
 		return middleware.UnauthorizedResult("you can read this file but not change it, so it cannot be patched",
 			"Ask for write access to its folder, or copy it with action=copy and patch the copy.")
 	}

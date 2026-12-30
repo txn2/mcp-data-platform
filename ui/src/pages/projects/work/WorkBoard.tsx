@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from "react";
-import { Archive, ArrowRight, Check, CircleAlert, Layers, UserX, X } from "lucide-react";
+import { Archive, ArrowRight, Check, CircleAlert, Layers, ListChecks, UserX, X } from "lucide-react";
 
+import { useAttributeGroups } from "@/api/portal/hooks/attributes";
 import type { Board as BoardData, WorkItem, WorkState } from "@/api/portal/hooks/work";
+import { columnsInUse, sayShown } from "@/components/attributes/workAttributes";
 import { Person } from "@/components/patterns/Person";
 import { Board, type BoardCard, type BoardColumn } from "@/components/ui/board";
 import { Button } from "@/components/ui/button";
@@ -16,12 +18,13 @@ import { capital, outcomeWord, sayDue, STATES } from "./workWords";
 
 const waitsFor = (x: WorkItem) => (x.blocked_by ? `Blocked by ${x.blocked_by.reference}, ${x.blocked_by.title}` : capital(x.blocked_reason ?? "") || "The blocking item was deleted");
 
-function linesOf(x: WorkItem, news: ReadonlySet<string>): BoardCard["lines"] {
+function linesOf(x: WorkItem, news: ReadonlySet<string>, holds: string): BoardCard["lines"] {
   return [
     ...(news.has(x.id) ? [{ icon: ArrowRight, text: "Just moved here by someone else" }] : []),
     ...(x.state === "blocked" ? [{ icon: CircleAlert, text: waitsFor(x), warn: true }] : []),
     ...(x.state === "closed" ? [{ icon: x.outcome === "dropped" ? X : Check, text: outcomeWord(x.outcome) }] : []),
     ...(x.assignee_off_team ? [{ icon: UserX, text: "Not on the team", warn: true }] : []),
+    ...(holds ? [{ icon: ListChecks, text: holds }] : []),
   ];
 }
 
@@ -58,6 +61,7 @@ export function WorkBoard({ board, desk, visible, startAt, whole, onWhole, onArc
   onNavigate: Navigate;
 }) {
   const news = useNews(board.items, desk.isMine);
+  const attributes = columnsInUse(useAttributeGroups("work_item").data, board.items);
   const items = useLatest(new Map(board.items.map((x) => [x.id, x])));
   const old = board.closed_hidden > 0 || whole;
   const some = board.items.some((x) => x.state === "closed") || board.closed_hidden > 0;
@@ -69,7 +73,7 @@ export function WorkBoard({ board, desk, visible, startAt, whole, onWhole, onArc
   );
   const columns: BoardColumn[] = STATES.map(({ id, title }) => ({ id, title, ...(id === "closed" && { note: old ? (whole ? "all" : "last 14 days") : undefined, foot: <div className="grid justify-items-center">{foot}</div> }) }));
   const cards = board.items.map((x): BoardCard => ({
-    id: x.id, in: x.state, title: x.title, code: x.reference, lines: linesOf(x, news), foot: <Foot item={x} />,
+    id: x.id, in: x.state, title: x.title, code: x.reference, lines: linesOf(x, news, sayShown(attributes, x)), foot: <Foot item={x} />,
     actions: board.can_write ? desk.menu(x) : undefined,
     remark: desk.refused[x.id] && { ...desk.refused[x.id]!, onOk: () => desk.dismiss(x.id) },
   }));

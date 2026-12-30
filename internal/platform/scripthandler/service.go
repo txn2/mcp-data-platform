@@ -92,6 +92,8 @@ type Caller struct {
 	// administrator approves runs with.
 	Persona string
 	Roles   []string
+	// Agent is true when an agent acts for the caller.
+	Agent bool
 }
 
 // Service carries out every handler operation, for every surface.

@@ -159,7 +159,7 @@ function SecretRow({ project, secret: s, admin, onNavigate }: { project: string;
   return (
     <li className={ROW}>
       <div className="min-w-0 flex-1">
-        {s.path ? <LinkTo to={inApp(s.path)} onNavigate={onNavigate} className="font-medium"><span className="wrap-anywhere">{name}</span></LinkTo> : <span className="font-medium wrap-anywhere">{name}</span>}
+        {inApp(s.path) ? <LinkTo to={inApp(s.path)} onNavigate={onNavigate} className="font-medium"><span className="wrap-anywhere">{name}</span></LinkTo> : <span className="font-medium wrap-anywhere">{name}</span>}
         <p className="text-xs wrap-anywhere text-muted-foreground"><AboutSecret secret={s} /></p>
         {s.not_stored && <p className="flex items-start gap-1 text-xs text-destructive"><TriangleAlert aria-hidden className="mt-0.5 size-3.25 shrink-0" />No value saved. Automations that use it will fail.</p>}
       </div>

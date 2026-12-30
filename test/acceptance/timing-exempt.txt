@@ -37,3 +37,7 @@ issue_3684_test.go:TestIssue3684_OneEmbeddingWhateverTheConnections the claim is
 issue_3686_test.go:TestIssue3686_ATableWithThousandsOfWritersIsReadPromptly the claim is a latency: a walk of 930 edges with 30 writers each answers within 5s, where one that follows each writer visits 810,000 paths
 issue_3698_test.go:TestIssue3698_TheFirstResultsDoNotWaitForTheEmbeddingServer the claim is a latency; an agent's search has the platform's own longest wait (5s plus the 5s allowance) as its bound with a margin, and the first results are the quickest of three against the second the ticket gives them
 issue_3700_test.go:TestIssue3700_AHangingDatabaseHoldsNoCallUp the claim is a latency: 60 calls end within 15s while the write of their records hangs for 20s
+issue_3596_test.go:TestIssue3596_FiveHundredCommentsOpenInUnderASecond the ticket's own bound: three reads of a page of 500 comments within 1s, which take some 100 ms on a workstation
+issue_3709_test.go:TestIssue3709_EachViewAnswersInTwoSecondsAtScale the ticket's own bound: a view of 20,000 work items within 2s
+issue_3716_test.go:TestIssue3716_ATypeListsWhatItsNumberCounted the claim is a latency: with the embedder silent an answer comes from the kept embedding and does not wait for its 10s limit
+issue_3716_test.go:TestIssue3716_AnAnswerWithoutMeaningSaysSoAndTheNextHasIt the claim is a latency: with the embedder silent a search answers by its 10s limit

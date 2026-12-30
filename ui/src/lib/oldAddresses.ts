@@ -41,3 +41,26 @@ export function promptRedirect(path: string): string | null {
   q.set("f.project", project);
   return `${pathname}?${q}${hash}`;
 }
+
+/**
+ * My work was a page of its own, and then a tab of the Inbox (#3261, #3639).
+ * What a link to it was narrowed to goes along in the words of the page Work
+ * (#3709), where "late" meant due today too.
+ */
+export function myWorkRedirect(path: string): string | null {
+  const { pathname, searchParams, hash } = new URL(path, "http://portal");
+  const was = /^\/my-work\/*$/.test(pathname) || (pathname === "/feedback" && hash === "#work");
+  if (!was) return null;
+  const now = myWorkQuery(searchParams);
+  return `/work${now.size ? `?${now}` : ""}#my-work`;
+}
+
+function myWorkQuery(q: URLSearchParams): URLSearchParams {
+  const now = new URLSearchParams();
+  if (q.get("q")) now.set("q", q.get("q")!);
+  if (q.has("late")) for (const due of ["late", "today"]) now.append("f.due", due);
+  if (q.has("blocked")) now.set("f.state", "blocked");
+  for (const project of q.getAll("project").filter(Boolean)) now.append("f.project", project);
+  if (["state", "project"].includes(q.get("group") ?? "")) now.set("group", q.get("group")!);
+  return now;
+}

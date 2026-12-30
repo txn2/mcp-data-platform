@@ -76,7 +76,7 @@ function rowOf(s: Stored): ProjectRow {
   };
 }
 
-const RANGES = ["money", "number", "whole_number", "date"];
+const RANGES = ["money", "number", "whole_number", "duration", "date"];
 
 /** The project attributes a list can be narrowed, ordered and shown by. */
 const listed = (rows: ProjectRow[]): ListedAttribute[] =>

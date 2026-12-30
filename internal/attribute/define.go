@@ -105,8 +105,8 @@ func (s *Service) SaveGroup(ctx context.Context, who Who, g Group, isNew bool) (
 
 // DeleteGroup deletes a group nothing uses, with its attributes and their
 // options. An item that has the group, or holds a value of one of its
-// attributes, refuses it; a group on every project is used only by the projects
-// that hold a value.
+// attributes, refuses it; a group on every project, epic or work item is used
+// only by the ones that hold a value.
 func (s *Service) DeleteGroup(ctx context.Context, who Who, key string) error {
 	if !who.Admin {
 		return errAdmin
@@ -152,7 +152,10 @@ func (s *Service) newGroup(ctx context.Context, who Who, groups []Group, g Group
 }
 
 func groupDetail(g *Group) map[string]any {
-	return map[string]any{"group": g.Key, fieldLabel: g.Label, "kinds": g.Kinds, "on_every_project": g.EveryProject, "visibility": g.Visibility}
+	return map[string]any{
+		"group": g.Key, fieldLabel: g.Label, "kinds": g.Kinds, "visibility": g.Visibility,
+		"on_every_project": g.EveryProject, "on_every_epic": g.EveryEpic, "on_every_work_item": g.EveryWorkItem,
+	}
 }
 
 func normalizeGroup(g *Group) error {
@@ -171,8 +174,10 @@ func normalizeGroup(g *Group) error {
 			return refused(fmt.Sprintf("there is no kind %q; a group applies to %s", k, strings.Join(Kinds, ", ")))
 		}
 	}
-	if g.EveryProject && !g.appliesTo(KindProject) {
-		return refused("a group on every project applies to projects")
+	for _, k := range Kinds {
+		if g.everywhere(k) && !g.appliesTo(k) {
+			return refused("a group on every " + strings.ReplaceAll(k, "_", " ") + " applies to " + KindWord(k))
+		}
 	}
 	return visibility(&g.Visibility, Readers)
 }
@@ -180,7 +185,7 @@ func normalizeGroup(g *Group) error {
 // Kinds are the kinds of item that can carry a group, in the order an
 // administrator is offered them.
 var Kinds = []string{
-	KindProject, "site", "application", "automation", "asset", "collection", "resource",
+	KindProject, KindEpic, KindWorkItem, "site", "application", "automation", "asset", "collection", "resource",
 	"resource_folder", "knowledge_page", "prompt", "connection", "webhook_source",
 }
 

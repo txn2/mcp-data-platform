@@ -49,7 +49,7 @@ function RollBack({ site, environment: e, asked, onClose }: Pick<DialogProps, "s
   return (
     <FormSheet title={`Roll back ${e.name}`} about={`${e.name} currently has release ${sayCount(e.release)}`} act={actOf(to)} acting="Rolling back…" fault="The release could not be rolled back" dirty={false} busy={roll.isPending} error={roll.error} onSubmit={send} onClose={onClose}>
       <p>{said(e)} No files are deleted. You can promote release {sayCount(e.release)} again later.</p>
-      {to && <BeforeAfter now={{ src: pictureOf(site.name, e.name, e.release), words: `Current: release ${sayCount(e.release)}` }} next={{ src: releasePicture(site.name, to, e.name), words: `New: release ${sayCount(to)}` }} />}
+      {to && <BeforeAfter now={{ src: pictureOf(site.name, e.name, e.release, e.tile_drawn_at), words: `Current: release ${sayCount(e.release)}` }} next={{ src: releasePicture(site.name, to, e.name), words: `New: release ${sayCount(to)}` }} />}
       {!earlier.data && <Unread failed={earlier.isError} onRetry={() => void earlier.refetch()} />}
       {options.length > 0 && <RadioField label="Release" value={String(to)} onChange={(v) => setPicked(Number(v))} options={options} />}
       {earlier.data && options.length === 0 && <p>There is no earlier release in {e.name} to go back to.</p>}

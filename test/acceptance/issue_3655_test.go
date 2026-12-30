@@ -36,6 +36,9 @@ func asked3655(t *testing.T, c *client, query string) (kinds []string, total flo
 	return kinds, total, out
 }
 
+// The kind insight is asked for as a page of an earlier release asks: nothing
+// is listed or counted of it (#3600).
+//
 // TestIssue3655_TheNumberIsOfTheChosenKinds: a person with an approval, an
 // access request, a thread and a mention waiting. All kinds named give the
 // Inbox's number; two give two; one keeps the number of all; and a kind that

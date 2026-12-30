@@ -67,6 +67,34 @@ func TestASettingThatEqualsItsDefaultIsNotKept(t *testing.T) {
 	assert.JSONEq(t, `"sun"`, string(w.Settings["start"]))
 }
 
+// Insights left Waiting for you (#3600). A widget the last release saved with
+// them keeps its other kinds, one that had nothing else lists every kind, and a
+// page of the last release that is still open can save.
+func TestARetiredKindIsPassedOver(t *testing.T) {
+	for saved, want := range map[string]string{
+		`["insight","mention"]`: `["mention"]`,
+		`["insight"]`:           "",
+		`["approval","access_request","feedback","mention","validation","insight"]`: "",
+	} {
+		for name, read := range map[string]func(w *Widget) bool{"stored": (*Widget).keep, "saved": func(w *Widget) bool { return w.check() == nil }} {
+			w := Widget{Kind: "waiting", Width: 4, Settings: map[string]json.RawMessage{"kinds": json.RawMessage(saved)}}
+			require.True(t, read(&w), name+saved)
+			if want == "" {
+				assert.Empty(t, w.Settings, name+saved)
+				continue
+			}
+			assert.JSONEq(t, want, string(w.Settings["kinds"]), name)
+		}
+	}
+	w := Widget{Kind: "waiting", Width: 4, Settings: map[string]json.RawMessage{"kinds": json.RawMessage(`["car","mention"]`)}}
+	assert.Error(t, w.check(), "a kind no release had is refused")
+	assert.True(t, w.keep())
+	assert.JSONEq(t, `["mention"]`, string(w.Settings["kinds"]), "and one a newer release stored is passed over")
+	w.Settings["kinds"] = json.RawMessage(`"mention"`)
+	assert.True(t, w.keep())
+	assert.Empty(t, w.Settings)
+}
+
 func TestKeepLeavesOutWhatThisReleaseDoesNotKnow(t *testing.T) {
 	var w Widget
 	require.NoError(t, json.Unmarshal([]byte(`{"kind":"work","column":4,"width":2,"settings":{"n":8,"show":"someday","color":"red"}}`), &w))

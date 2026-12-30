@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -214,10 +213,14 @@ func (t *Toolkit) handleReplyThread(ctx context.Context, input manageFeedbackInp
 	if input.ThreadID == "" {
 		return toolkit.ErrorResult(threadIDRequired), nil, nil
 	}
-	if strings.TrimSpace(input.Body) == "" {
-		return toolkit.ErrorResult("body is required for the reply action"), nil, nil
+	message, errText := input.message(fbActionReply)
+	if errText != "" {
+		return toolkit.ErrorResult(errText), nil, nil
 	}
-	raw, err := wirejson.Marshal(map[string]string{"event_type": portal.EventTypeComment, keyBody: input.Body})
+	raw, err := wirejson.Marshal(struct {
+		EventType string `json:"event_type"`
+		messagePayload
+	}{portal.EventTypeComment, message})
 	if err != nil {
 		return toolkit.ErrorResult("encoding the reply: " + err.Error()), nil, nil
 	}

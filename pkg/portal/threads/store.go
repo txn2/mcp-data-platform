@@ -211,6 +211,16 @@ type ThreadEvent struct {
 	// no body and no metadata, so its place in the timeline stays and its
 	// text reaches nobody.
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	// Format is how Body is read (#3596): markdown, or plain for a comment
+	// written on an epic or a work item before it was Markdown.
+	Format string `json:"format,omitempty" enums:"markdown,plain" example:"markdown"`
+	// Files are the files attached to the message, and Reactions who reacted
+	// with what. A write stores Files; a read adds both (Discussion).
+	Files     []EventFile `json:"files,omitempty"`
+	Reactions []Reaction  `json:"reactions,omitempty"`
+	// FilesKept is how many files a deleted message had, which stay in the
+	// project's Resources.
+	FilesKept int `json:"files_kept,omitempty"`
 }
 
 // ThreadWithMeta is a thread list row enriched with timeline aggregates so the
@@ -1193,18 +1203,18 @@ func threadUpdateSetMap(u ThreadUpdate) map[string]any {
 func insertEventTx(ctx context.Context, tx *sql.Tx, e *ThreadEvent) error {
 	query := `
 		INSERT INTO portal_thread_events
-		(id, thread_id, event_type, author_id, author_email, body, rating, parent_event_id, metadata)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		(id, thread_id, event_type, author_id, author_email, body, rating, parent_event_id, metadata, format)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING created_at
 	`
 	err := tx.QueryRowContext(ctx, query,
 		e.ID, e.ThreadID, e.EventType, e.AuthorID, e.AuthorEmail,
-		nullString(e.Body), nullIntPtr(e.Rating), nullString(e.ParentEventID), metadataOrEmpty(e.Metadata),
+		nullString(e.Body), nullIntPtr(e.Rating), nullString(e.ParentEventID), metadataOrEmpty(e.Metadata), nullString(e.Format),
 	).Scan(&e.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("inserting thread event: %w", err)
 	}
-	return nil
+	return attachTx(ctx, tx, e)
 }
 
 // touchThreadTx bumps a thread's updated_at within a transaction.
@@ -1284,7 +1294,7 @@ func scanThreadEvent(rows interface{ Scan(...any) error }) (ThreadEvent, error) 
 	var editedAt, deletedAt sql.NullTime
 	if err := rows.Scan(
 		&e.ID, &e.ThreadID, &e.EventType, &e.AuthorID, &e.AuthorEmail,
-		&body, &rating, &parentID, &metadata, &e.CreatedAt, &editedAt, &deletedAt,
+		&body, &rating, &parentID, &metadata, &e.CreatedAt, &editedAt, &deletedAt, &e.Format,
 	); err != nil {
 		return e, fmt.Errorf("scanning thread event row: %w", err)
 	}

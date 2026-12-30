@@ -9,6 +9,15 @@ import type { Widget } from "./contract";
 const INBOX = "/feedback#waiting";
 const ALL = Object.keys(WAITING_KINDS).length;
 
+/**
+ * The kinds to list. A widget saved before insights left the Inbox (#3600) can
+ * name them: they are passed over, and one that named nothing else lists all.
+ */
+export function chosenKinds(saved: string[]): WaitingKind[] {
+  const known = saved.filter((k): k is WaitingKind => k in WAITING_KINDS);
+  return known.length > 0 ? known : (Object.keys(WAITING_KINDS) as WaitingKind[]);
+}
+
 interface Waits {
   entries: WaitingEntry[];
   total: number;
@@ -25,7 +34,7 @@ function waitsOf({ data, total, kinds: counts, unavailable }: WaitingResult, cho
 /** What needs an answer from the reader (#3305, #3655), with the rest in the Inbox. */
 export const waiting: Widget<Waits> = {
   useRead: ({ kinds, n }, on) => {
-    const chosen = kinds as WaitingKind[];
+    const chosen = chosenKinds(kinds as string[]);
     const { data, isError, refetch } = useWaiting(Number(n), chosen.length === ALL ? "" : chosen, on);
     const key = chosen.join();
     const waits = useMemo(() => data && waitsOf(data, key.split(",") as WaitingKind[]), [data, key]);

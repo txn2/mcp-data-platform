@@ -116,6 +116,9 @@ func (p *ResourcesProvider) Search(ctx context.Context, q Query) ([]Hit, error) 
 	hits := make([]Hit, 0, len(scored))
 	byID := make(map[string]resource.Resource, len(scored))
 	for i := range scored {
+		if tooFar(q, scored[i].MeaningOnly, scored[i].Score) {
+			continue
+		}
 		r := scored[i].Resource
 		byID[r.ID] = r
 		hits = append(hits, Hit{
@@ -524,6 +527,9 @@ func (p *ResourcesProvider) folderHits(ctx context.Context, q Query) []Hit {
 	}
 	hits := make([]Hit, 0, len(folders))
 	for _, f := range folders {
+		if tooFar(q, f.MeaningOnly, f.Score) {
+			continue
+		}
 		hits = append(hits, Hit{
 			Text:   f.Summary + "\n" + folderListing(f),
 			Source: SourceResources,

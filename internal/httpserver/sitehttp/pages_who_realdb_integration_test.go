@@ -65,6 +65,7 @@ func whoMayAsk() map[string]asked {
 		"GET /environments/{name}/tile":               {path: "/environments/prod/tile", viewer: http.StatusNotFound},
 		"PUT /environments/{name}":                    {path: "/environments/prod", body: fields{"who_may_release": "nobody"}, viewer: refusedToViewers},
 		"DELETE /environments/{name}":                 {path: "/environments/qa", viewer: refusedToViewers},
+		"POST /environments/{name}/tile":              {path: "/environments/prod/tile", viewer: refusedToViewers},
 		"POST /environments/{name}/capture":           {path: "/environments/prod/capture", body: fields{"path": "/"}, viewer: http.StatusUnprocessableEntity},
 		"POST /environments/{name}/captures":          {path: "/environments/prod/captures", body: fields{"path": "/"}, viewer: http.StatusAccepted},
 		"GET /environments/{name}/capture-account":    {path: "/environments/prod/capture-account", viewer: http.StatusOK},

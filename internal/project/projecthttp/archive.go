@@ -8,6 +8,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 )
@@ -41,6 +42,7 @@ func (a *API) archive() *workarchive.Service {
 // @Param        closed_to      query  string   false  "Closed on or before this date"
 // @Param        archived_from  query  string   false  "Archived on or after this date"
 // @Param        archived_to    query  string   false  "Archived on or before this date"
+// @Param        attr           query  []string  false  "Only items whose attribute matches: <group>.<attribute>:<comparison>:<value>, each one given has to hold (#3711)"
 // @Param        sort           query  string   false  "The order; archived when left out"  Enums(archived, closed, reference, title)
 // @Param        order          query  string   false  "desc when left out"  Enums(asc, desc)
 // @Param        limit          query  integer  false  "Page size, 50 when left out and 200 at most"
@@ -65,6 +67,7 @@ func archiveFilter(r *http.Request) workitem.ItemFilter {
 	offset, _ := strconv.Atoi(in.Get("offset")) // anything else is the first page
 	return workitem.ItemFilter{
 		Epic: in.Get("epic"), Assignee: in.Get("assignee"), Query: in.Get("q"), Limit: limit,
+		Attributes: workattr.Filter{Address: in["attr"]},
 		Archive: workitem.ArchiveFilter{
 			Outcome: in.Get("outcome"), ClosedFrom: in.Get("closed_from"), ClosedTo: in.Get("closed_to"),
 			ArchivedFrom: in.Get("archived_from"), ArchivedTo: in.Get("archived_to"),
@@ -183,7 +186,8 @@ func reasonOf(err error) string {
 	var refusal *workitem.RefusedError
 	var missing *workitem.NotFoundError
 	var amb *workitem.AmbiguousError
-	if errors.As(err, &refusal) || errors.As(err, &missing) || errors.As(err, &amb) || errors.Is(err, workitem.ErrNotAllowed) {
+	var stale *workitem.ConflictError
+	if errors.As(err, &refusal) || errors.As(err, &stale) || errors.As(err, &missing) || errors.As(err, &amb) || errors.Is(err, workitem.ErrNotAllowed) {
 		return err.Error()
 	}
 	return "the change could not be saved; try again"

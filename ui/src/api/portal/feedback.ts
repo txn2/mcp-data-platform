@@ -127,6 +127,19 @@ export interface ThreadWithMeta extends Thread {
 }
 
 
+/** The reactions a message can get. */
+export type ReactionKind = "thumbs_up" | "celebrate" | "heart" | "smile" | "eyes" | "thanks";
+
+/** A file that came with a message: its name and a reference, which opens only for who may read it. */
+export interface EventFile {
+  resource_id: string;
+  name: string;
+  mime_type?: string;
+  size_bytes?: number;
+  /** Why it cannot be opened. Left out when it can. */
+  unavailable?: "deleted" | "no_access";
+}
+
 export interface ThreadEvent {
   id: string;
   thread_id: string;
@@ -142,6 +155,13 @@ export interface ThreadEvent {
   edited_at?: string;
   /** Set on a deleted message, which comes back with no body (#2514). */
   deleted_at?: string;
+  /** How the body is written. Plain is a comment on a work item from before they were Markdown (#3596). */
+  format?: "markdown" | "plain";
+  files?: EventFile[];
+  /** On a deleted message, how many of its files are still in Resources. */
+  files_kept?: number;
+  /** Each reaction and who gave it, by address. */
+  reactions?: { reaction: ReactionKind; by: string[] }[];
 }
 
 // Open-thread counts keyed by target id (for list-page badges).

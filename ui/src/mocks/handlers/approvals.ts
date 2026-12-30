@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 
 import type { ApprovalKind, ApprovalRequest } from "@/api/portal/hooks/approvals";
+import type { WaitsOn } from "@/api/portal/hooks/waiting";
 import type { RequestAnswer, RequestPage, RequestPart, RequestRow } from "@/api/portal/hooks/requests";
 import { ended, mockRecentCalls, mockRequests, mockVersionSource, outcomeOf, requestTypes, type MockRequest } from "../data/approvals";
 import { ME } from "../data/feedback";
@@ -29,6 +30,20 @@ const names = (email = "") => {
 const decides = (r: MockRequest) => r.status === "pending" && (administers() || (r.request.approvers ?? []).includes(ME));
 const sees = (r: MockRequest) => administers() || r.requested_by === ME || (r.request.approvers ?? []).includes(ME);
 const withdraws = (r: MockRequest) => r.status === "pending" && r.requested_by === ME && (r.type === "plan" || r.type === "file");
+/** Sites and applications of the reader. */
+const OWNED: Record<string, string> = { marketing: "site", shop: "application" };
+
+/** Who a request that waits is waiting on, by the server's rule (#3600). */
+export function waitsOn(r: MockRequest): WaitsOn | undefined {
+  if (r.status !== "pending") return undefined;
+  const people = (r.request.approvers ?? []).filter((a) => a.includes("@"));
+  if (people.length > 0) return { people, why: "named" };
+  if (!administers()) return { people: [], why: "queue", queue: "administrators" };
+  if (r.requested_by === ME) return { people: [ME], why: "asked" };
+  const owned = OWNED[r.request.site_name ?? r.request.application_name ?? ""];
+  return owned ? { people: [ME], why: "owner", owned } : { people: [], why: "queue", queue: "administrators" };
+}
+
 const inPart: Record<RequestPart, (r: MockRequest) => boolean> = { decide: decides, asked: (r) => r.requested_by === ME, all: sees };
 
 const text = (a = "", b = "") => a.localeCompare(b);
@@ -57,9 +72,9 @@ const listOf = (part: RequestPart): MockList<MockRequest> => ({
 });
 
 const rowOf = ({ id, type, asks, reason, status, requested_by, by_agent, created_at, expires_at, closed_at, decided_by, ...r }: MockRequest): RequestRow =>
-  ({ id, type, asks, reason, status, requested_by, by_agent, created_at, expires_at, closed_at, decided_by, can_decide: decides({ ...r, id, status } as MockRequest), can_withdraw: withdraws({ ...r, id, type, status, requested_by } as MockRequest) });
+  ({ id, type, asks, reason, status, requested_by, by_agent, created_at, expires_at, closed_at, decided_by, can_decide: decides({ ...r, id, status } as MockRequest), can_withdraw: withdraws({ ...r, id, type, status, requested_by } as MockRequest), waits_on: waitsOn({ ...r, id, status, requested_by } as MockRequest) });
 
-/** What waits for the reader, in the order it is shown. */
+/** What waits that the reader may decide. */
 export const mockWaitingRequests = (): MockRequest[] => requests.filter(decides);
 
 const pageOf = (r: MockRequest): RequestPage =>

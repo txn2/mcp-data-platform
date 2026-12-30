@@ -42,6 +42,11 @@ func (s *Search) ByWords(ctx context.Context, words string, _ int) ([]knowledge.
 		return nil, searchError(err)
 	}
 	found, err := s.finder.ForValue(ctx, who, held)
+	if middleware.GetPlatformContext(ctx) != nil {
+		// An assistant's plain search leaves work out, as the work source does.
+		delete(found, attribute.KindEpic)
+		delete(found, attribute.KindWorkItem)
+	}
 	return s.items(ctx, found), searchError(err)
 }
 
@@ -82,7 +87,7 @@ func (s *Search) items(ctx context.Context, found map[string][]work.Item) []know
 	if middleware.GetPlatformContext(ctx) != nil {
 		base = s.base
 	}
-	for _, kind := range work.KindOrder {
+	for _, kind := range work.Kinds {
 		for _, it := range found[kind] {
 			one := knowledge.AttributeItem{Kind: kind, ID: it.ID, Name: it.Name, Reference: reference(it.Item)}
 			if it.Path != "" {

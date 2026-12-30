@@ -134,7 +134,7 @@ test.describe("Mentions", () => {
 
     const message = page.getByPlaceholder("Enter your feedback");
     await message.fill("cc @marcus");
-    await expect(page.getByRole("listbox", { name: "People" })).toBeVisible();
+    await expect(page.getByRole("listbox", { name: "Suggestions" })).toBeVisible();
     await page.getByRole("option", { name: /Marcus Johnson/ }).click();
 
     await expect(message).toHaveValue("cc @marcus.johnson(example.com) ");

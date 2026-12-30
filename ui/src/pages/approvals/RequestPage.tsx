@@ -16,6 +16,7 @@ import { inBase } from "@/lib/inApp";
 import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/stores/auth";
 import { About } from "./About";
+import { Assigned } from "./Assigned";
 import { Decided, Waits } from "./Decision";
 import { ApproveSheet, DeclineSheet, type Settled, type SheetsProps } from "./DecideSheet";
 import { Subject } from "./subject/Subject";
@@ -98,6 +99,7 @@ function Request({ page, settled, onSettled, onNavigate }: RequestProps) {
         title={page.asks} 
         subtitle={<Asked page={page} name={name} />}
       />
+      <Assigned page={page} />
       <Reason text={page.reason} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
@@ -135,8 +137,8 @@ function Queue({ queue, onNavigate }: { queue: Page["queue"]; onNavigate: Naviga
   if (queue.position === 0 || queue.total < 2) return null;
   const go = (to?: string) => ({ disabled: !to, onClick: () => to && onNavigate(requestPath(to)) });
   return (
-    <nav aria-label="Requests waiting for you" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-1.5 max-md:py-2.5">
-      <span className="flex-1 max-md:basis-full">{queue.position} of {queue.total} waiting for you</span>
+    <nav aria-label="Requests to decide" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-1.5 max-md:py-2.5">
+      <span className="flex-1 max-md:basis-full">{queue.position} of {queue.total} to decide</span>
       <Button type="button" variant="outline" className="max-md:flex-1" {...go(queue.previous)}><ChevronLeft aria-hidden />Previous</Button>
       <Button type="button" variant="outline" className="max-md:flex-1" {...go(queue.next)}>Next<ChevronRight aria-hidden /></Button>
     </nav>

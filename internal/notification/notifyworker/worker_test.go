@@ -452,3 +452,33 @@ func TestWorker_Drain_FooterAndReplyToFromBranding(t *testing.T) {
 		t.Errorf("delivered email ReplyTo = %q; want the branding address", sent[0].ReplyTo)
 	}
 }
+
+// A row whose recipient may no longer be told of it is not sent and leaves the
+// queue; the others of its batch are (#3596).
+func TestWorker_Deliver_WithholdsWhatMayNotBeTold(t *testing.T) {
+	sender := &fakeSender{}
+	queue := &fakeQueueStore{}
+	w := testWorker(t, queue, &fakeSettingsStore{settings: enabledSettings()}, sender)
+	var withheld []int64
+	w.cfg.Told = func(_ context.Context, n notification.Notification) bool { return n.ID != 2 }
+	w.cfg.Withhold = func(_ context.Context, ids []int64) error {
+		withheld = append(withheld, ids...)
+		return errors.New("logged")
+	}
+	row := func(id int64, said string) notification.Notification {
+		return notification.Notification{ID: id, Recipient: "a@b.io", Category: notification.CategoryComment, Attempts: 1, Payload: notification.Payload{Kind: notification.KindComment, ItemTitle: "x", Message: said}}
+	}
+	_ = w.deliver(context.Background(), enabledSettings(), []notification.Notification{row(1, "kept"), row(2, "secret")})
+	_ = w.deliver(context.Background(), enabledSettings(), []notification.Notification{row(2, "secret")})
+	sent := sender.sentCopy()
+	if len(sent) != 1 || strings.Contains(sent[0].Text+sent[0].HTML, "secret") {
+		t.Fatalf("sent %+v", sent)
+	}
+	if !reflect.DeepEqual(withheld, []int64{2, 2}) {
+		t.Errorf("withheld %v", withheld)
+	}
+	w.cfg.Withhold = nil
+	if got := w.told(context.Background(), []notification.Notification{row(2, "x")}); len(got) != 0 {
+		t.Errorf("told %v", got)
+	}
+}

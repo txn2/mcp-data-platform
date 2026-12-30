@@ -90,6 +90,8 @@ type Caller struct {
 	Admin   bool
 	Persona string
 	Roles   []string
+	// Agent is true when an agent saves for the person.
+	Agent bool
 	// Resources is the saver as the managed-resource rules read them, the
 	// same claims a draft run of theirs reads its res: loads under (#3103):
 	// their user id, folder grants and acting-for. Nil builds them from the

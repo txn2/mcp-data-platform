@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -102,27 +101,8 @@ func (s *Service) SubmitCall(ctx context.Context, actor Actor, in CallRequest) (
 	if err := s.Store.Insert(ctx, r); err != nil {
 		return nil, fmt.Errorf("filing the request: %w", err)
 	}
-	s.notifyRequested(ctx, actor, r, func(ctx context.Context) []string { return s.callApprovers(ctx, r) })
+	s.notifyRequested(ctx, actor, r)
 	return r, nil
-}
-
-// callApprovers are who a call request is told to: each person its policies
-// named, once, and the administrators when they named no person.
-func (s *Service) callApprovers(ctx context.Context, r *Request) []string {
-	var out []string
-	for _, a := range r.Approvers {
-		if strings.Contains(a, "@") && !slices.Contains(out, strings.ToLower(a)) && !strings.EqualFold(a, r.RequesterEmail) {
-			out = append(out, strings.ToLower(a))
-		}
-	}
-	if len(out) == 0 && s.Approvers != nil {
-		for _, a := range s.Approvers(ctx) {
-			if !slices.Contains(out, a) {
-				out = append(out, a)
-			}
-		}
-	}
-	return out
 }
 
 // mayDecideCall refuses an actor who may not decide a call request: one who is
@@ -157,7 +137,7 @@ func namedApprover(actor Actor, r *Request) bool {
 // the file version it is about.
 func mayRead(actor Actor, r *Request) bool {
 	return actor.Admin || strings.EqualFold(r.RequesterEmail, actor.Email) || r.needs(actor.Email) ||
-		(approversDecide(r) && namedApprover(actor, r))
+		(r.ApproversDecide() && namedApprover(actor, r))
 }
 
 // decideCall records the decision on a call request: approved, an allowance
@@ -304,9 +284,9 @@ var purposeSentences = map[string]func(r *Request) string{
 	},
 }
 
-// approversDecide reports whether the approvers a request names decide it: a
+// ApproversDecide reports whether the approvers a request names decide it: a
 // held call (#2437), a plan (#2438) and a file version (#2439).
-func approversDecide(r *Request) bool {
+func (r *Request) ApproversDecide() bool {
 	return r.SubjectKind == SubjectCall || r.holdsRuns()
 }
 
@@ -324,7 +304,7 @@ func mayDecideNamed(actor Actor, r *Request) error {
 // by its requester unless an administrator (mayDecideNamed); every other
 // request by an administrator.
 func MayDecide(actor Actor, r *Request) bool {
-	if approversDecide(r) {
+	if r.ApproversDecide() {
 		return mayDecideNamed(actor, r) == nil
 	}
 	return actor.Admin

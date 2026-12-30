@@ -293,7 +293,10 @@ func TestRecorded(t *testing.T) {
 // inside the change's own transaction, with ids and no value (#3159).
 func TestProjectHistory(t *testing.T) {
 	who := attribute.Who{Email: lead}
-	assert.Nil(t, projectHistory(who, attribute.Changed{Kind: project.KindSite, ItemID: "acme-web"}), "a site keeps no project history")
+	assert.Nil(t, historyOf(who, attribute.Changed{Kind: project.KindSite, ItemID: "acme-web"}), "a site keeps no project history")
+	for _, kind := range []string{attribute.KindEpic, attribute.KindWorkItem} {
+		assert.NotNil(t, historyOf(who, attribute.Changed{Kind: kind, ItemID: "kp_a"}), "%s keeps a history of its own", kind)
+	}
 
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
@@ -306,7 +309,7 @@ func TestProjectHistory(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 4))
 	tx, err := db.BeginTx(context.Background(), nil)
 	require.NoError(t, err)
-	require.NoError(t, projectHistory(who, attribute.Changed{
+	require.NoError(t, historyOf(who, attribute.Changed{
 		Kind: attribute.KindProject, ItemID: "prj_a", GroupAdded: &attribute.Named{ID: "g1"}, GroupRemoved: &attribute.Named{ID: "g2"},
 		Attributes: []attribute.Named{{ID: "a1", Label: "Billing code"}, {ID: "a2", Label: "Hourly rate", ManagersOnly: true}},
 	})(context.Background(), tx))

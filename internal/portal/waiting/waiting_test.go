@@ -18,7 +18,9 @@ import (
 var t0 = time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 
 func fixed(kind string, entries ...Entry) Source {
-	return From(kind, func(*http.Request, *access.User, int) (Found, error) { return Found{entries, len(entries)}, nil })
+	return From(kind, func(*http.Request, *access.User, int) (Found, error) {
+		return Found{Entries: entries, Total: len(entries)}, nil
+	})
 }
 
 func failing(kind string) Source {
@@ -70,12 +72,12 @@ func TestList_NewestFirstAcrossSources(t *testing.T) {
 // TestList_AFailedSourceIsNamedAndTheRestServed holds the partial answer.
 func TestList_AFailedSourceIsNamedAndTheRestServed(t *testing.T) {
 	s := New()
-	s.Add(failing(KindInsight), fixed(KindFeedback, Entry{Kind: KindFeedback, ID: "th1", Since: t0}), failing(KindApproval))
+	s.Add(failing(KindValidation), fixed(KindFeedback, Entry{Kind: KindFeedback, ID: "th1", Since: t0}), failing(KindApproval))
 	rec, res := get(t, s, lee, "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Len(t, res.Data, 1)
 	assert.Equal(t, 1, res.Total)
-	assert.Equal(t, []string{KindApproval, KindInsight}, res.Unavailable)
+	assert.Equal(t, []string{KindApproval, KindValidation}, res.Unavailable)
 }
 
 // TestList_PagesAndBounds covers the page window, the limit's bounds and an
@@ -115,11 +117,11 @@ func TestList_CountsEveryKindBeyondThePage(t *testing.T) {
 	var asked int
 	s := New()
 	s.Add(
-		From(KindInsight, func(_ *http.Request, _ *access.User, most int) (Found, error) {
+		From(KindValidation, func(_ *http.Request, _ *access.User, most int) (Found, error) {
 			asked = most
 			out := Found{Total: 240}
 			for i := range most {
-				out.Entries = append(out.Entries, Entry{Kind: KindInsight, ID: fmt.Sprintf("i%03d", i), Since: t0})
+				out.Entries = append(out.Entries, Entry{Kind: KindValidation, ID: fmt.Sprintf("i%03d", i), Since: t0})
 			}
 			return out, nil
 		}),
@@ -129,7 +131,7 @@ func TestList_CountsEveryKindBeyondThePage(t *testing.T) {
 	_, res := get(t, s, lee, "?limit=50&offset=200")
 	assert.Equal(t, 250, asked)
 	assert.Equal(t, 241, res.Total)
-	assert.Equal(t, map[string]int{KindInsight: 240, KindMention: 1}, res.Kinds)
+	assert.Equal(t, map[string]int{KindValidation: 240, KindMention: 1}, res.Kinds)
 	require.NotEmpty(t, res.Data)
 	assert.Equal(t, "i200", res.Data[0].ID)
 
@@ -144,7 +146,7 @@ func TestList_CountsEveryKindBeyondThePage(t *testing.T) {
 func TestList_SeveralKindsLeaveTheOthersOut(t *testing.T) {
 	s := New()
 	s.Add(
-		From(KindInsight, func(*http.Request, *access.User, int) (Found, error) {
+		From(KindValidation, func(*http.Request, *access.User, int) (Found, error) {
 			t.Error("a kind that was not chosen was read")
 			return Found{}, nil
 		}),
@@ -162,6 +164,41 @@ func TestList_SeveralKindsLeaveTheOthersOut(t *testing.T) {
 	_, res = get(t, s, lee, "?kind=feedback&kind=approval")
 	assert.Equal(t, 2, res.Total)
 	assert.Equal(t, []string{KindApproval}, res.Unavailable, "a chosen kind that failed is named")
+}
+
+// A queue is counted apart from what waits on the reader (#3600): one of each
+// name across the sources, its entries newest first and no more than a page
+// has, and only of the kinds asked for.
+func TestList_QueuesAreCountedApart(t *testing.T) {
+	queued := func(kind string, total int, queues ...Queue) Source {
+		return From(kind, func(*http.Request, *access.User, int) (Found, error) { return Found{Total: total, Queues: queues}, nil })
+	}
+	s := New()
+	s.Add(
+		queued(KindApproval, 0,
+			Queue{Name: "finance", Total: 1, Entries: []Entry{{Kind: KindApproval, ID: "apr2", Since: t0}}},
+			Queue{Name: "administrators", Total: 7, Entries: []Entry{{Kind: KindApproval, ID: "apr1", Since: t0}}}),
+		queued(KindAccessRequest, 0,
+			Queue{Name: "administrators", Total: 2, Entries: []Entry{{Kind: KindAccessRequest, ID: "ar1", Since: t0.Add(time.Hour)}}},
+			Queue{Name: "sales"}),
+	)
+	_, res := get(t, s, lee, "")
+	assert.Zero(t, res.Total, "no number of the reader's holds a queue")
+	assert.Empty(t, res.Kinds)
+	assert.Empty(t, res.Data)
+	require.Len(t, res.Queues, 2, "a queue that is empty is not named")
+	assert.Equal(t, []any{"administrators", 9, "ar1", "finance", 1}, []any{res.Queues[0].Name, res.Queues[0].Total, res.Queues[0].Entries[0].ID, res.Queues[1].Name, res.Queues[1].Total})
+	assert.Len(t, res.Queues[0].Entries, 2)
+
+	_, res = get(t, s, lee, "?limit=1")
+	assert.Len(t, res.Queues[0].Entries, 1)
+	_, res = get(t, s, lee, "?kind=access_request")
+	require.Len(t, res.Queues, 1)
+	assert.Equal(t, 2, res.Queues[0].Total)
+	rec, res := get(t, s, lee, "?kind=insight")
+	assert.Equal(t, http.StatusOK, rec.Code, "a client of the last release still asks for insights")
+	assert.Empty(t, res.Data)
+	assert.Contains(t, rec.Body.String(), `"queues":[]`)
 }
 
 // TestServe_RefusesASignedOutCaller answers 401 with no user on the request.

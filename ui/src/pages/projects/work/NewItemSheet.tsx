@@ -3,9 +3,9 @@ import { SheetButtons } from "../parts";
 
 import { toastWithUndo, undoChange } from "@/api/changes";
 import { useNewItem, useWorkRefresh, type Epic, type WorkItem } from "@/api/portal/hooks/work";
+import { useNewAttributes, useWorkGroups } from "@/components/attributes/NewAttributes";
 import { DateField } from "@/components/ui/date-field";
 import { PickOneField } from "@/components/ui/picker";
-import { Note } from "@/components/ui/say";
 import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField, TextField } from "@/components/ui/text-field";
 import { afterEpic, QuickDays } from "./DeskSheets";
@@ -47,10 +47,11 @@ export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: 
   const { source } = usePeople(project);
   const make = useNewItem(project);
   const refresh = useWorkRefresh();
+  const own = useNewAttributes(useWorkGroups(project, "work_item"), make.error);
   const after = item.due && afterEpic(epics.find((e) => e.id === epic))(item.due);
 
   const send = () =>
-    make.mutate(toMake({ ...item, epic }), {
+    make.mutate({ ...toMake({ ...item, epic }), ...own.sent() }, {
       onSuccess: (made) => {
         onClose();
         toastWithUndo(`${made.reference} created${hides?.(made) ? ". It is hidden by your filters" : ""}`, made.undo && (() => undoChange(made.undo!)), () => void refresh(project), "Work item removed");
@@ -63,10 +64,10 @@ export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: 
       open
       onClose={onClose}
       title="New work item"
-      dirty={KEYS.some((k) => item[k] !== first[k])}
+      dirty={own.touched || KEYS.some((k) => item[k] !== first[k])}
       busy={make.isPending}
       onSubmit={send}
-      failure={make.isError && <Note tone="error" title="The work item could not be created">{make.error.message} Your entries are kept.</Note>}
+      failure={own.failure("The work item could not be created", " Your entries are kept.")}
       footer={<SheetButtons busy={make.isPending} doing="Creating…" onClose={onClose}>Create work item</SheetButtons>}
     >
       <TextField label="Title" required missing="Enter a title, such as “Order the tills”." max={TITLE_MAX} example="Order the tills" value={item.title} onChange={(title) => put({ title })} />
@@ -78,6 +79,7 @@ export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: 
       </div>
       <PickOneField label="Epic" required missing="Select an epic." help="An epic groups related work items. Use “Ongoing work” if no other epic applies." source={epicSource(epics, { adding: true })} known={epics.map((e) => epicItem(e))} value={epic} onChange={(id) => put({ epic: id })} />
       <TextAreaField label="Description" help="You can add images and tables later on the page of the work item." max={TEXT_MAX} value={item.text} onChange={(text) => put({ text })} />
+      {own.fields}
     </Sheet>
   );
 }

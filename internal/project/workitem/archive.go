@@ -5,64 +5,48 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
+	"github.com/txn2/mcp-data-platform/internal/project/workfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
-	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
 
-// Archived says which work items a list holds.
-type Archived int
+// The filters of a list, whose statements workfilter writes.
+type (
+	// ItemFilter is what a list of work items is narrowed to.
+	ItemFilter = workfilter.Items
+	// EpicFilter is what a list of epics is narrowed to.
+	EpicFilter = workfilter.Epics
+	// AttributeFilter is a filter by attributes, as a tool or an address writes it.
+	AttributeFilter = workattr.Filter
+	// ArchiveFilter narrows and orders a list of archived items.
+	ArchiveFilter = workfilter.Archive
+	// Archived says which work items a list holds.
+	Archived = workfilter.Archived
+)
 
 // The archived items a list leaves out, holds alone, or holds with the rest.
 const (
-	ArchivedOut Archived = iota
-	ArchivedOnly
-	ArchivedToo
+	ArchivedOut  = workfilter.ArchivedOut
+	ArchivedOnly = workfilter.ArchivedOnly
+	ArchivedToo  = workfilter.ArchivedToo
 )
 
 // The orders of an archive list.
 const (
-	SortArchived  = "archived"
-	SortClosed    = "closed"
-	SortReference = "reference"
-	SortTitle     = "title"
+	SortArchived  = workfilter.SortArchived
+	SortClosed    = workfilter.SortClosed
+	SortReference = workfilter.SortReference
+	SortTitle     = workfilter.SortTitle
 )
 
 // Sorts is every order of an archive list, the first the one used when none is
 // named.
-var Sorts = []string{SortArchived, SortClosed, SortReference, SortTitle}
+var Sorts = workfilter.Sorts
 
-const archivedAt = "w.archived_at"
-
-// sortSQL is what each order compares. The item's id settles a tie, so a page
-// never repeats or skips one.
-var sortSQL = map[string]string{
-	SortArchived:  archivedAt,
-	SortClosed:    "CASE WHEN st.text_value = 'ato_work_closed' THEN st.set_at END",
-	SortReference: "w.number",
-	SortTitle:     "LOWER(pg.title)",
-}
-
-// ArchiveFilter narrows and orders a list of archived items. A date is
-// YYYY-MM-DD, a day in UTC, and both ends of a range are in it.
-type ArchiveFilter struct {
-	// Outcome is done or dropped for closed items, backlog for the ones
-	// archived from Backlog.
-	Outcome string
-	// ClosedFrom and ClosedTo are when an item was closed, ArchivedFrom and
-	// ArchivedTo when it was archived.
-	ClosedFrom, ClosedTo, ArchivedFrom, ArchivedTo string
-	// Sort is one of Sorts, latest or last first unless Ascending.
-	Sort      string
-	Ascending bool
-	// Offset is how many items of the list to pass over.
-	Offset int
-}
-
-// checked is the filter with its words and dates checked.
-func (f ArchiveFilter) checked() (ArchiveFilter, error) {
+// checkedArchive is the filter with its words and dates checked.
+func checkedArchive(f ArchiveFilter) (ArchiveFilter, error) {
 	f.Outcome, f.Sort = strings.ToLower(strings.TrimSpace(f.Outcome)), strings.ToLower(strings.TrimSpace(f.Sort))
 	if f.Sort == "" {
 		f.Sort = SortArchived
@@ -82,61 +66,6 @@ func (f ArchiveFilter) checked() (ArchiveFilter, error) {
 	}
 	f.Offset = max(f.Offset, 0)
 	return f, nil
-}
-
-// archive adds which archived items the list holds to s, and narrows them.
-func (f *ItemFilter) archive(s *worksql.Statement) {
-	switch f.Archived {
-	case ArchivedToo:
-	case ArchivedOnly:
-		s.Keep("w.archived_at IS NOT NULL")
-		f.Archive.conditions(s)
-	default:
-		s.Keep("w.archived_at IS NULL")
-	}
-}
-
-func (f *ArchiveFilter) conditions(s *worksql.Statement) {
-	const closedAt = "st.text_value = 'ato_work_closed' AND st.set_at"
-	switch f.Outcome {
-	case "":
-	case StateBacklog:
-		s.Keep("NOT w.archived_closed")
-	default:
-		s.Where("oc.text_value = ", optionPrefixWork+f.Outcome, "")
-	}
-	for _, r := range []struct{ at, op, day string }{
-		{closedAt, " >= ", f.ClosedFrom},
-		{closedAt, " < ", dayAfter(f.ClosedTo)},
-		{archivedAt, " >= ", f.ArchivedFrom},
-		{archivedAt, " < ", dayAfter(f.ArchivedTo)},
-	} {
-		if r.day != "" {
-			s.Where(r.at+r.op, r.day+"T00:00:00Z", "::timestamptz")
-		}
-	}
-}
-
-// dayAfter is the day after a date, "" for none.
-func dayAfter(date string) string {
-	t, err := time.Parse(dateForm, date)
-	if err != nil {
-		return ""
-	}
-	return t.AddDate(0, 0, 1).Format(dateForm)
-}
-
-// order is the list's order: the board's, or the one an archive list names.
-func (f *ItemFilter) order() string {
-	by, ok := sortSQL[f.Archive.Sort]
-	if f.Archived != ArchivedOnly || !ok {
-		return itemOrder
-	}
-	way := " DESC"
-	if f.Archive.Ascending {
-		way = " ASC"
-	}
-	return " ORDER BY " + by + way + " NULLS LAST, w.page_id"
 }
 
 // stateRefusal refuses a word that is not a state, naming the ones there are.
@@ -181,7 +110,7 @@ func (s *Service) ArchiveOf(ctx context.Context, actor project.Actor, projectID 
 	if f, err = s.listFilter(ctx, r, f, projectID); err != nil {
 		return nil, err
 	}
-	if f.Archive, err = f.Archive.checked(); err != nil {
+	if f.Archive, err = checkedArchive(f.Archive); err != nil {
 		return nil, err
 	}
 	if f.Limit <= 0 {
@@ -190,6 +119,12 @@ func (s *Service) ArchiveOf(ctx context.Context, actor project.Actor, projectID 
 	f.Limit = min(f.Limit, maxArchivePage)
 	out := &ArchivePage{Limit: f.Limit, Offset: f.Archive.Offset, CanArchive: r.leads(projectID)}
 	if out.Items, err = s.items(ctx, r, f); err != nil {
+		return nil, err
+	}
+	if err := s.held(ctx, r, out.Items); err != nil {
+		return nil, err
+	}
+	if err := s.shown(ctx, r, out.Items); err != nil {
 		return nil, err
 	}
 	out.Total, err = s.countItems(ctx, r, f)

@@ -245,6 +245,9 @@ func (f *Finder) resolve(ctx context.Context, actor project.Actor, found *matche
 
 // items is the named items of kind that actor may open.
 func (f *Finder) items(ctx context.Context, actor project.Actor, kind string, ids []string) (map[string]project.Item, error) {
+	if isWork(kind) {
+		return f.workItems(ctx, actor, ids)
+	}
 	if kind != attribute.KindProject {
 		if f.Projects.Items == nil {
 			return map[string]project.Item{}, nil
@@ -269,6 +272,20 @@ func (f *Finder) items(ctx context.Context, actor project.Actor, kind string, id
 		}
 	}
 	return out, nil
+}
+
+// workItems is the epics or the work items with ids, of the projects actor opens.
+func (f *Finder) workItems(ctx context.Context, actor project.Actor, ids []string) (map[string]project.Item, error) {
+	t, err := f.tree(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	found, err := f.workOf(ctx, t, pageID, ids)
+	out := make(map[string]project.Item, len(found))
+	for _, p := range found {
+		out[p.item.ID] = p.item
+	}
+	return out, err
 }
 
 // firstLead is the address of the first Lead a project names, "" for none.
@@ -348,10 +365,6 @@ func (f *Finder) Matches(ctx context.Context, actor project.Actor, kind string, 
 	}
 	return open, len(found) - len(open), nil
 }
-
-// KindOrder is the order a page shows kinds in: projects, then a project's
-// own order.
-var KindOrder = append([]string{attribute.KindProject}, project.Kinds...)
 
 // Says is a reason as a sentence a person reads: "Billing code ACME-2041,
 // through Acme website".

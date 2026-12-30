@@ -14,9 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/d2render"
-
 	"github.com/google/uuid"
+	"github.com/txn2/mcp-data-platform/internal/d2render"
 
 	"github.com/txn2/mcp-data-platform/internal/contentviewer"
 	"github.com/txn2/mcp-data-platform/internal/exporttrunc"
@@ -46,6 +45,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
+	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 	"github.com/txn2/mcp-data-platform/pkg/ratelimit"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
@@ -284,6 +284,9 @@ type Deps struct {
 	AuditLogger middleware.AuditLogger
 	// FeedbackUndo brings back a deleted thread or message (#3307).
 	FeedbackUndo feedbackapi.Undo
+	// Discussion is the files and reactions of messages, and what a project's
+	// page makes of the caller (#3595, #3596). nil has neither.
+	Discussion threads.Discussion
 	// Authenticator resolves a logged-in user from a public (unauthenticated)
 	// request, for the shared links. Optional; nil reads everyone as anonymous.
 	Authenticator *Authenticator
@@ -499,6 +502,7 @@ func (h *Handler) feedbackConfig() feedbackapi.Config {
 		GeneralPeople:   h.deps.GeneralFeedbackPeople,
 		Audit:           h.deps.AuditLogger,
 		Undo:            h.deps.FeedbackUndo,
+		Discussion:      h.deps.Discussion,
 	}
 	if h.deps.PersonaResolver != nil {
 		cfg.PersonaName = func(roles []string) string {
@@ -2723,6 +2727,7 @@ func (h *Handler) searchMyMemories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	scored = embedding.Results(query, scored, func(m *memory.ScoredRecord) (bool, float64) { return m.MeaningOnly, m.Score })
 	results := make([]scoredMemoryRecord, 0, len(scored))
 	for i := range scored {
 		results = append(results, scoredMemoryRecord{Record: scored[i].Record, Score: scored[i].Score})
@@ -2787,6 +2792,7 @@ func (h *Handler) searchMyInsights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	scored = embedding.Results(query, scored, func(i *knowledge.ScoredInsight) (bool, float64) { return i.MeaningOnly, i.Score })
 	results := make([]scoredInsightRecord, 0, len(scored))
 	for i := range scored {
 		results = append(results, scoredInsightRecord{Insight: scored[i].Insight, Score: scored[i].Score})

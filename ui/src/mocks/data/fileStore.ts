@@ -223,7 +223,7 @@ export function rowOfFile(r: Resource): FileRow {
     description: r.description, kind, group, content_type: r.mime_type, size_bytes: r.size_bytes, tags: r.tags, version: head!.version, created_at: r.created_at, updated_at: r.updated_at,
     uploader_email: r.uploader_email, changed_by: head!.uploader_email, last_read_at: r.last_read_at ?? null, visible_from: r.visible_from, visible_until: r.visible_until,
     on_site: r.scope === "global" && SITE_FOLDERS.some((f) => r.path === f || r.path.startsWith(`${f}/`)), has_thumbnail: Boolean(r.thumbnail_s3_key), has_dark_thumbnail: Boolean(r.thumbnail_dark_s3_key),
-    new: fresh.has(r.id), may_change: may, may_move: may && library !== "shared", ...(share && !isAdmin() && { shared: share }), projects: linked, attributes: [],
+    new: fresh.has(r.id), may_change: may, may_move: may && library !== "shared", may_delete: may && library !== "shared", ...(share && !isAdmin() && { shared: share }), projects: linked, attributes: [],
   };
 }
 
@@ -234,7 +234,7 @@ export const isShared = (r: Resource) => shares.has(r.id);
 export const shareRow = (r: Resource): FileRow => {
   const { path: _path, library_name: _name, ...row } = rowOfFile(r);
   const shared = shares.get(r.id)!;
-  return { ...row, library: "shared", shared, may_change: shared.may === "change", may_move: false };
+  return { ...row, library: "shared", shared, may_change: shared.may === "change", may_move: false, may_delete: false };
 };
 
 /** A person's files are kept by their id, and asked for by their address too. */

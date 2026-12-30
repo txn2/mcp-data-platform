@@ -27,6 +27,17 @@ func (r *RefusedError) Retry() bool { return r.Verdict == VerdictError && !r.Too
 // the scanner says it is clean, or when the deployment has no scanner, and
 // anything else is a *RefusedError.
 func (s *Scanner) Admit(ctx context.Context, source string, data []byte) error {
+	return s.taken(ctx, source, func(cfg Config) Result { return scan(ctx, cfg, source, held(data)) })
+}
+
+// AdmitFile is Admit for a file that is stored already, read a part at a time
+// (#3595).
+func (s *Scanner) AdmitFile(ctx context.Context, source string, f File) error {
+	return s.taken(ctx, source, func(Config) Result { return s.ScanFile(ctx, source, f) })
+}
+
+// taken is the rule, for a scan the settings in force are given to.
+func (s *Scanner) taken(ctx context.Context, source string, scan func(Config) Result) error {
 	cfg, _, err := s.inForce(ctx)
 	if err != nil {
 		return &RefusedError{Result: s.settingsFailed(ctx, err)}
@@ -35,7 +46,7 @@ func (s *Scanner) Admit(ctx context.Context, source string, data []byte) error {
 		slog.WarnContext(ctx, "file scan: a file was taken unscanned, because no file scanner is set", "source", source)
 		return nil
 	}
-	if res := scan(ctx, cfg, source, held(data)); res.Verdict != VerdictClean {
+	if res := scan(cfg); res.Verdict != VerdictClean {
 		return &RefusedError{Result: res}
 	}
 	return nil

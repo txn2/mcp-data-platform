@@ -1,10 +1,8 @@
-import type { ItemConversation } from "@/api/portal/hooks/itemTalk";
 import { readWorkVersion, type Epic, type WorkChange, type WorkState } from "@/api/portal/hooks/work";
 import { did, type Actor, type HistoryEntry, type SentencePart } from "@/lib/discussion";
 import { sayDay, short, stateOf } from "../workWords";
 
-// The history of a work item or an epic, and what people say about it, as one
-// list (#3320, #3321).
+// The history of a work item or an epic (#3320, #3321).
 
 export interface Told {
   id: string;
@@ -54,6 +52,8 @@ const SAY: Record<string, (c: WorkChange, told: Told) => Said> = {
   epic_renamed: (c, told) => textSaid(c, told, "title"),
   work_described: (c, told) => textSaid(c, told, "description"),
   epic_described: (c, told) => textSaid(c, told, "description"),
+  // Its value is not in the history.
+  attribute_changed: ({ to }) => ({ kind: "field", did: did`changed ${to}` }),
 };
 SAY.epic_due = SAY.work_due!;
 
@@ -64,16 +64,4 @@ export function changesOf(history: WorkChange[] = [], told: Told): HistoryEntry[
     who: told.whoIs(c.actor, c.agent),
     ...(SAY[c.action]?.(c, told) ?? { kind: "field", did: did`changed it` }),
   }));
-}
-
-const SPOKEN = ["comment", "reply", "rating", "validation_result"];
-
-export function talkOf(conversations: ItemConversation[], whoIs: Told["whoIs"]): HistoryEntry[] {
-  return conversations.flatMap((c) => {
-    const messages = c.events.filter((e) => SPOKEN.includes(e.event_type) && e.body && !e.deleted_at).map((e) => ({ id: e.id, at: e.created_at, who: whoIs(e.author_email), text: e.body! }));
-    if (messages.length === 0) return [];
-    const last = messages[messages.length - 1]!;
-    const settled = c.status === "resolved" || c.status === "wont_fix" ? [...c.events].reverse().find((e) => e.event_type === "resolution") : undefined;
-    return [{ id: c.id, at: last.at, who: messages[0]!.who, kind: "talk", did: [], talk: { messages, ...(settled && { resolved: { who: whoIs(settled.author_email), at: settled.created_at } }) } }];
-  });
 }

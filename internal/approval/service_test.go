@@ -218,7 +218,7 @@ func service() (*Service, *memStore, *notices) {
 	st, n := newMem(), &notices{}
 	return &Service{
 		Store: st, Scripts: scripts(), IsForm: func(src string) bool { return strings.Contains(src, "def form_spec") },
-		Approvers: func(context.Context) []string { return []string{"admin@example.com"} }, Notifier: n,
+		Asked: askNamed, Notifier: n,
 		Now: func() time.Time { return time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC) },
 	}, st, n
 }
@@ -717,60 +717,74 @@ func TestSubmitEnvironment_Refusals(t *testing.T) {
 	})
 }
 
-// #2725: a request its requester can decide notifies no other approver when it
-// is filed, the requester is never emailed about their own request, and a
-// decision withdraws the approvers' notices not sent yet, the requester's own
-// decision included.
-func TestNotices_ARequestItsRequesterCanDecideAsksNobody(t *testing.T) {
-	ctx := context.Background()
-	svc, _, n := service()
-	svc.Approvers = func(context.Context) []string { return []string{"admin@example.com", "other-admin@example.com"} }
-
-	r, err := svc.SubmitRelease(ctx, admin, SubmitRelease{ReleaseID: "srel_9", Site: "docs", Number: 7, Target: "prod", Digest: "d7"})
-	require.NoError(t, err)
-	_, err = svc.SubmitEnvironment(ctx, admin, prodPublic)
-	require.NoError(t, err)
-	assert.Empty(t, n.requested, "an administrator's own request is told to no other administrator")
-
-	_, err = svc.Decide(ctx, admin, r.ID, DecisionApprove, "")
-	require.NoError(t, err)
-	assert.Equal(t, []string{r.ID}, n.withdrawn, "a self-approval withdraws any notice still queued")
-	assert.Empty(t, n.decided, "the requester is not told of their own decision")
+// askNamed stands for who a request waits on (apprwaits): those it names, and an
+// administrator when it names nobody.
+func askNamed(_ context.Context, _ Actor, r *Request) []string {
+	if len(r.Approvers) > 0 {
+		return r.Approvers
+	}
+	return []string{"admin@example.com"}
 }
 
-func TestNotices_ARequestFiledBySomeoneWhoCannotDecideItTellsEveryApproverButThem(t *testing.T) {
+// #2725: a decision withdraws the notices of a request that were not sent yet,
+// the requester's own decision included, and the requester is told of
+// everybody's but their own.
+func TestNotices_ADecisionWithdrawsWhatWasNotSent(t *testing.T) {
 	ctx := context.Background()
 	svc, _, n := service()
-	svc.Approvers = func(context.Context) []string {
-		return []string{"admin@example.com", "Jane@Example.com", "other-admin@example.com"}
-	}
+	own, err := svc.SubmitRelease(ctx, admin, SubmitRelease{ReleaseID: "srel_9", Site: "docs", Number: 7, Target: "prod", Digest: "d7"})
+	require.NoError(t, err)
+	_, err = svc.Decide(ctx, admin, own.ID, DecisionApprove, "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{own.ID}, n.withdrawn, "a self-approval withdraws any notice still queued")
+	assert.Empty(t, n.decided, "the requester is not told of their own decision")
+
 	r, err := svc.SubmitRelease(ctx, jane, prodRelease)
 	require.NoError(t, err)
-	assert.Equal(t, [][]string{{"admin@example.com", "other-admin@example.com"}}, n.requested,
-		"every approver is told, the requester never, whatever the case of their address")
-
 	_, err = svc.Decide(ctx, admin, r.ID, DecisionDeny, "not yet")
 	require.NoError(t, err)
-	assert.Equal(t, []string{r.ID}, n.withdrawn)
+	assert.Equal(t, []string{own.ID, r.ID}, n.withdrawn)
 	assert.Equal(t, []string{StatusDenied}, n.decided, "the requester is told")
 }
 
-func TestNotices_AnAdministratorsHeldCallStillAsksTheOthers(t *testing.T) {
+// TestNotices_GoToWhomTheRequestWaitsOn: who that is is asked of the stored
+// request, which its owner is read with (#3600), and of the one just filed when
+// it cannot be read back. Nobody asked is nobody told.
+func TestNotices_GoToWhomTheRequestWaitsOn(t *testing.T) {
 	ctx := context.Background()
-	svc, _, n := service()
-	_, err := svc.SubmitCall(ctx, admin, heldCall("carol@example.com", "admin@example.com"))
-	require.NoError(t, err)
-	assert.Equal(t, [][]string{{"carol@example.com"}}, n.requested,
-		"a requester never decides their own held call, so its approvers are told, the requester left out")
+	svc, st, n := service()
+	owners := []string{}
+	to := []string{"admin@example.com"}
+	svc.Asked = func(_ context.Context, by Actor, r *Request) []string {
+		assert.Equal(t, jane, by)
+		owners = append(owners, r.Owner)
+		return to
+	}
+	owning := &ownedStore{memStore: st}
+	svc.Store = owning
+	for i, target := range []string{"prod", "stage", "demo"} {
+		owning.failGet = map[int]error{1: errors.New("down")}[i]
+		if i == 2 {
+			to = nil
+		}
+		in := prodRelease
+		in.Target = target
+		_, err := svc.SubmitRelease(ctx, jane, in)
+		require.NoError(t, err)
+	}
+	assert.Equal(t, []string{"owner@example.com", "", "owner@example.com"}, owners)
+	assert.Equal(t, [][]string{{"admin@example.com"}, {"admin@example.com"}}, n.requested)
 }
 
-func TestNotices_NoApproverLeftAsksNobody(t *testing.T) {
-	ctx := context.Background()
-	svc, _, n := service()
-	svc.Approvers = func(context.Context) []string { return []string{"jane@example.com"} }
-	_, err := svc.SubmitRelease(ctx, jane, prodRelease)
-	require.NoError(t, err)
-	assert.Empty(t, n.requested)
+// ownedStore reads each request with an owner, as the database does.
+type ownedStore struct{ *memStore }
+
+func (s *ownedStore) Get(ctx context.Context, id string) (*Request, error) {
+	r, err := s.memStore.Get(ctx, id)
+	if err == nil {
+		r.Owner = "owner@example.com"
+	}
+	return r, err
 }
 
 // TestSettleRelease is #2873's second half: a release served in its target

@@ -5,7 +5,7 @@ package worklist
 import (
 	"context"
 	"database/sql"
-	"net/http/httptest"
+	"encoding/json"
 	"net/url"
 	"testing"
 	"time"
@@ -13,10 +13,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectstore"
 	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
@@ -64,9 +67,17 @@ func (w *world) add(in workitem.ItemInput) *workitem.Item {
 
 func (w *world) list(actor project.Actor, in Scope, query string) *Page {
 	w.t.Helper()
-	p, err := w.lists.List(context.Background(), actor, in, httptest.NewRequest("GET", "/list?"+query, nil))
+	p, err := w.lists.List(context.Background(), actor, in, words(w.t, query))
 	require.NoError(w.t, err, query)
 	return p
+}
+
+// words is a query string as a page sends it.
+func words(t *testing.T, query string) url.Values {
+	t.Helper()
+	v, err := url.ParseQuery(query)
+	require.NoError(t, err)
+	return v
 }
 
 func titles(p *Page) []string {
@@ -133,7 +144,7 @@ func TestAProjectsWorkIsListedRealDB(t *testing.T) {
 		assert.Equal(t, want, titles(w.list(sam, in, query)), query)
 	}
 	for _, bad := range []string{"f.due=soon", "sort=rank", "f.project=prj_p"} {
-		_, err := w.lists.List(context.Background(), sam, in, httptest.NewRequest("GET", "/list?"+bad, nil))
+		_, err := w.lists.List(context.Background(), sam, in, words(t, bad))
 		require.ErrorAs(t, err, new(*listquery.RefusedError), bad)
 	}
 	may := w.list(priya, in, "").Projects["prj_h"]
@@ -144,7 +155,7 @@ func TestAProjectsWorkIsListedRealDB(t *testing.T) {
 func TestSomeoneNotOnAProjectSeesAndCountsNoneOfItsWorkRealDB(t *testing.T) {
 	w := newWorld(t)
 	w.fill()
-	_, err := w.lists.List(context.Background(), sam, Scope{Project: "prj_p"}, httptest.NewRequest("GET", "/list", nil))
+	_, err := w.lists.List(context.Background(), sam, Scope{Project: "prj_p"}, url.Values{})
 	require.ErrorIs(t, err, project.ErrNotFound)
 	p := w.list(sam, Scope{}, "q=tills&f.project=prj_p&f.project=prj_h")
 	assert.Equal(t, []int{2, 5}, []int{p.Total, p.All})
@@ -179,3 +190,47 @@ func TestTheArchiveIsListedRealDB(t *testing.T) {
 	assert.Equal(t, map[string]int{"done": 1, "dropped": 1, "backlog": 1}, counts(p, "outcome"))
 	assert.Equal(t, 2, w.list(sam, Scope{Project: "prj_h"}, "").All, "what is left on the board")
 }
+
+// TestListByAttributesRealDB (#3711): a filter by an attribute narrows the list
+// and the numbers beside every other filter alike, and one that is refused
+// lists nothing.
+func TestListByAttributesRealDB(t *testing.T) {
+	w := newWorld(t)
+	attrs := &attribute.Service{Repo: attrstore.New(w.db), Access: everyone{}}
+	w.work.Attributes = &workattr.Service{Attributes: attrs}
+	_, err := attrs.SaveGroup(t.Context(), attribute.Who{Admin: true}, attribute.Group{Label: "Planning", Kinds: []string{"work_item"}, EveryWorkItem: true}, true)
+	require.NoError(t, err)
+	_, err = attrs.SaveConfirmed(t.Context(), attribute.Who{Admin: true}, "planning", attribute.Attribute{Label: "Priority", Type: attribute.TypeText, ShowInLists: true}, nil)
+	require.NoError(t, err)
+	w.add(workitem.ItemInput{Title: "One", State: "todo", Attributes: json.RawMessage(`{"planning":{"priority":"High"}}`)})
+	w.add(workitem.ItemInput{Title: "Two", State: "todo"})
+	ask := func(attr string) (*Page, error) {
+		return w.lists.List(t.Context(), sam, Scope{Project: "prj_h"}, url.Values{"attr": {attr}})
+	}
+	p, err := ask("planning.priority:is:high")
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 1}, []int{p.Total, p.All})
+	require.Len(t, p.Items, 1)
+	assert.Equal(t, []string{"High"}, p.Items[0].Shown[0].Values)
+	for _, v := range p.Filters["state"] {
+		if v.Value == "todo" {
+			assert.Equal(t, 1, v.Count)
+		}
+	}
+	_, err = ask("planning.nothing:set:")
+	var refused *attribute.RefusedError
+	require.ErrorAs(t, err, &refused)
+}
+
+// everyone manages every item.
+type everyone struct{}
+
+func (everyone) Levels(_ context.Context, _ attribute.Who, _ string, ids []string) (map[string]attribute.Level, error) {
+	out := map[string]attribute.Level{}
+	for _, id := range ids {
+		out[id] = attribute.Manage
+	}
+	return out, nil
+}
+
+func (everyone) Every(context.Context, string) ([]string, error) { return nil, nil }

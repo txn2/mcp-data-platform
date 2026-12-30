@@ -2,8 +2,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 
 import { bulk, type UndoTicket } from "@/api/changes";
 import { useServerList } from "@/api/list";
+import { askTerms } from "@/components/attributes/termList";
 import type { ListState } from "@/lib/list";
 import { apiFetch } from "../client";
+import type { AttributeChanges, AttributeGroupView, RowAttribute } from "./attributes";
 import { headerKey, projectPath, PROJECTS } from "./projectHeader";
 import type { ProjectRole, ProjectStatus } from "./projects";
 
@@ -17,8 +19,8 @@ export type WorkState = "backlog" | "todo" | "blocked" | "closed";
 export type WorkOutcome = "done" | "dropped";
 export type EpicStatus = "open" | "closed" | "active" | "archived";
 
-/** The states of a work item, in the board's order. */
-export const WORK_STATES: WorkState[] = ["backlog", "todo", "blocked", "closed"];
+/** Moving there asks something first: a reason, or how it ended. */
+export const STATES_THAT_ASK: WorkState[] = ["blocked", "closed"];
 
 export interface WorkRef {
   id: string;
@@ -49,7 +51,15 @@ export interface WorkCounts {
   blocked: number;
 }
 
-export interface Epic {
+/** The attributes of an epic or a work item (#3711). */
+interface WithAttributes {
+  /** Each group it has, on its own page. */
+  attributes?: AttributeGroupView[];
+  /** The values that lists show, in a list and on the board. */
+  shown?: RowAttribute[];
+}
+
+export interface Epic extends WithAttributes {
   id: string;
   reference: string;
   number: number;
@@ -75,7 +85,7 @@ export interface Epic {
   moved?: string[];
 }
 
-export interface WorkItem {
+export interface WorkItem extends WithAttributes {
   id: string;
   reference: string;
   number: number;
@@ -160,6 +170,7 @@ export interface NewItem {
   text?: string;
   assignee?: string;
   due?: string;
+  attributes?: AttributeChanges;
 }
 
 /** A new epic: dated, open until it is closed, or ongoing, with no due date. */
@@ -169,6 +180,7 @@ export interface NewEpic {
   ongoing?: boolean;
   owner?: string;
   due?: string;
+  attributes?: AttributeChanges;
 }
 
 /** A change: a field left out is kept, an empty string clears it. */
@@ -218,6 +230,22 @@ export function useBoard(project: string, whole = false) {
   });
 }
 
+/** The items of a board that fit some attribute filters, and how many older closed ones do. */
+export function useBoardHeld(project: string, whole: boolean, attributes: string[]) {
+  const query = new URLSearchParams([...attributes.map((a) => ["attr", a]), ...(whole ? [["closed", "all"]] : [])]);
+  return useQuery({
+    queryKey: [...boardKey(project), whole, attributes],
+    queryFn: () => apiFetch<Board>(`${projectPath(project)}/work?${query}`),
+    select: heldOf,
+    enabled: attributes.length > 0,
+    refetchInterval: (q) => (q.state.error ? false : (q.state.data?.poll_seconds || POLL_SECONDS) * 1000),
+    refetchIntervalInBackground: false,
+    retry: (n, e) => (e as { status?: number }).status !== 400 && twice(n, e),
+  });
+}
+
+const heldOf = (b: Board) => ({ ids: new Set(b.items.map((x) => x.id)), closedHidden: b.closed_hidden });
+
 export const readWork = (project: string, ref: string) => apiFetch<WorkView>(`${projectPath(project)}/work/${encodeURIComponent(ref)}`);
 
 export function useWork(project: string, ref: string, enabled = true) {
@@ -242,21 +270,64 @@ export interface TeamPerson {
 }
 
 /** Everyone work can be given to, also those on the team through a persona. */
-export const useProjectPeople = (project: string, enabled = true) =>
-  useQuery({ queryKey: [...PROJECTS, project, "people"], queryFn: () => apiFetch<{ people: TeamPerson[]; total: number }>(`${projectPath(project)}/people`), enabled, staleTime: 60_000 });
+export const projectPeople = (project: string) => ({ queryKey: [...PROJECTS, project, "people"], queryFn: () => apiFetch<{ people: TeamPerson[]; total: number }>(`${projectPath(project)}/people`), staleTime: 60_000 });
+export const useProjectPeople = (project: string, enabled = true) => useQuery({ ...projectPeople(project), enabled });
 
 interface WorkProjects {
   /** The projects the rows are in, and what the reader may do there. */
-  projects: Record<string, { name: string; status: ProjectStatus; can_write: boolean; can_archive: boolean }>;
+  projects: Record<string, { name: string; status: ProjectStatus; /** The name of the project above, when the reader opens it. */ parent?: string; can_write: boolean; can_archive: boolean }>;
 }
 
 /** The work items of a project, or the ones in its archive. */
 export const useWorkList = (project: string, state: ListState, { archived = false, ...more }: { archived?: boolean; perPage?: number; enabled?: boolean } = {}) =>
-  useServerList<WorkItem, WorkProjects>({ queryKey: [...WORK, project, "list"], path: `${projectPath(project)}/work/list${archived ? "?archived=true" : ""}`, state, people: [], ...more });
+  useServerList<WorkItem, WorkProjects>({ queryKey: [...WORK, project, "list"], people: [], ...askTerms(`${projectPath(project)}/work/list${archived ? "?archived=true" : ""}`, state), ...more });
 
-/** The work items of every project the reader opens. */
-export const useAllWork = (state: ListState, more: { perPage?: number; enabled?: boolean } = {}) =>
-  useServerList<WorkItem, WorkProjects>({ queryKey: [...WORK, "all"], path: "/work/list", state, refetchInterval: POLL_SECONDS * 4000, ...more });
+/** A heading of a grouped list, and how many items are under it on every page. */
+export interface WorkGroup {
+  /** An address, a project's id, a state, or when it is due: late, today, 7d, later, none, closed. Empty for nobody. */
+  key: string;
+  label?: string;
+  count: number;
+}
+
+/** The work items of every project the reader opens. `own` is what the list is asked beside its search and filters: group, closed_in. */
+export const useAllWork = (state: ListState, { own = "", ...more }: { own?: string; perPage?: number; enabled?: boolean } = {}) =>
+  useServerList<WorkItem, WorkProjects & { groups: WorkGroup[] }>({ queryKey: [...WORK, "all"], ...askTerms(`/work/list${own && `?${own}`}`, state), refetchInterval: POLL_SECONDS * 4000, ...more });
+
+/** How many work items there are, by where they stand. `open` is the first three together, `late` those of them past their due date. */
+export interface WorkTally {
+  open: number;
+  backlog: number;
+  todo: number;
+  blocked: number;
+  late: number;
+  closed: number;
+}
+
+export interface WorkSummaryRow extends WorkTally {
+  /** The person's address, empty for work assigned to nobody, or the project's id. */
+  key: string;
+  name: string;
+  /** The project above, when the reader opens it. */
+  parent?: string;
+}
+
+export interface WorkSummary {
+  by: "person" | "project";
+  rows: WorkSummaryRow[];
+  total: WorkTally;
+}
+
+/** How much work each person or each project has. `query` narrows it as the list is narrowed. */
+export const useWorkSummary = (by: WorkSummary["by"], query = "", enabled = true) =>
+  useQuery({
+    queryKey: [...WORK, "all", "summary", by, query],
+    queryFn: () => apiFetch<WorkSummary>(`/work/summary?by=${by}${query && `&${query}`}`),
+    placeholderData: keepPreviousData,
+    enabled,
+    refetchInterval: POLL_SECONDS * 4000,
+    refetchIntervalInBackground: false,
+  });
 
 /** The open work items of a project that fit some words. */
 export const findWork = (project: string, text: string, signal?: AbortSignal) => {
@@ -300,6 +371,32 @@ export function useChangeWork() {
 /** The same change for several items of a project. */
 export const changeWorkOf = (project: string, ids: Iterable<string>, patch: WorkPatch) => bulk(`${projectPath(project)}/work/bulk`, "change", ids, patch);
 
+/** One item of a change over several projects. */
+export type ItemPatch = WorkPatch & { ref: string };
+
+export interface ItemsChanged {
+  /** The ones changed, as they are now, without their text. */
+  items: WorkItem[];
+  /** The ones left as they were, each with why. */
+  refused: { ref: string; reason: string }[];
+}
+
+export const changeItems = (items: ItemPatch[]) => apiFetch<ItemsChanged>("/work/bulk", post({ items }));
+
+/** Changes work items of any projects at once, each by what the reader may do in its own. */
+export function useChangeItems() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: changeItems,
+    onSuccess: ({ items }) => items.forEach((x) => putItem(qc, x)),
+    onSettled: () => void Promise.all([qc.invalidateQueries({ queryKey: WORK }), qc.invalidateQueries({ queryKey: PROJECTS })]),
+  });
+}
+
+/** The epics of a project that take work. */
+export const useOpenEpics = (project: string) =>
+  useQuery({ queryKey: [...WORK, project, "epics"], queryFn: async () => (await apiFetch<{ epics: Epic[] }>(`${projectPath(project)}/epics?open=true`)).epics, enabled: project !== "" });
+
 export function useNewItem(project: string) {
   const refresh = useWorkRefresh();
   return useMutation({
@@ -340,7 +437,7 @@ export function useArchiveClosed(project: string) {
   });
 }
 
-/** What the Inbox says beside My work: how much of the reader's own work is late or due today. */
+/** What the bar says beside Work: how much of the reader's own work is late or due today, and how much is open. */
 export function useMyWorkCount(enabled = true) {
   return useQuery({
     queryKey: [...WORK, "mine", "count"],

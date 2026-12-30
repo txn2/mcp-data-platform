@@ -107,11 +107,12 @@ func TestThePagesAreForThoseSignedIn(t *testing.T) {
 		"/api/v1/portal/projects/list":             http.StatusUnauthorized,
 		"/api/v1/portal/projects/prj_1/items/list": http.StatusUnauthorized,
 		"/api/v1/portal/work/list":                 http.StatusUnauthorized,
+		"/api/v1/portal/work/summary":              http.StatusUnauthorized,
 		"/api/v1/portal/projects/prj_1/pages/list": http.StatusNotFound, // no knowledge store, no pages
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, http.NoBody))
 		assert.Equal(t, want, rec.Code, path)
 	}
-	assert.Equal(t, 3, wrapped, "every route is behind the sign-in")
+	assert.Equal(t, 4, wrapped, "every route is behind the sign-in")
 }

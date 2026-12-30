@@ -90,6 +90,12 @@ type Config struct {
 	// KeepAddress notes the address a message goes to when Address gave
 	// another one than the message names. Nil notes nothing.
 	KeepAddress func(ctx context.Context, ids []int64, address string) error
+	// Told reports whether the recipient of a row may still be told of it: a
+	// person who left a project since is not told what was said there (#3596).
+	// A row they may not is not sent, and Withhold leaves it out of the queue.
+	// Nil tells everybody.
+	Told     func(ctx context.Context, n notification.Notification) bool
+	Withhold func(ctx context.Context, ids []int64) error
 	// InboxRetention keeps a row addressed to a person, whatever its
 	// status. Zero is DefaultInboxRetention.
 	InboxRetention time.Duration
@@ -313,12 +319,36 @@ const (
 // delivery is labeled by its channel's kind.
 const kindEmail = "email"
 
+// told is the rows of batch whose recipient may still be told of them. The
+// others are not sent, whether or not they could be taken out of the queue: one
+// left in it is judged again.
+func (w *Worker) told(ctx context.Context, batch []notification.Notification) []notification.Notification {
+	if w.cfg.Told == nil {
+		return batch
+	}
+	keep, withheld := make([]notification.Notification, 0, len(batch)), []int64{}
+	for _, n := range batch {
+		if w.cfg.Told(ctx, n) {
+			keep = append(keep, n)
+			continue
+		}
+		withheld = append(withheld, n.ID)
+	}
+	if len(withheld) == 0 || w.cfg.Withhold == nil {
+		return keep
+	}
+	if err := w.cfg.Withhold(ctx, withheld); err != nil {
+		slog.ErrorContext(ctx, "notification: withholding failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
+	return keep
+}
+
 // deliver sends one claimed batch over the transport its destination names,
 // then resolves its rows. The attempt is counted by the transport's kind and
 // what became of it; the send's error is returned so the unit is counted as
 // one that failed.
 func (w *Worker) deliver(ctx context.Context, settings *smtp.Settings, batch []notification.Notification) error {
-	if len(batch) == 0 {
+	if batch = w.told(ctx, batch); len(batch) == 0 {
 		return nil
 	}
 	var (

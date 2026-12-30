@@ -3,7 +3,9 @@ package notifydelivery
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +37,10 @@ type PortalStores struct {
 	// message in it and everyone a message mentions (#2512). nil narrows the
 	// fan-out to the owner, the thread author and the grantees.
 	Participants ThreadParticipants
+	// Followers lists who follows a page of a project (#3596), who are then
+	// the ones told of what is said about it. nil tells the people each thread
+	// involves.
+	Followers PageFollowers
 	// Reach reports whether a person can open a thread's target now, by the
 	// rule the target's read applies (#2512). Every comment recipient passes
 	// it, so a person who lost access is told nothing. nil checks nobody.
@@ -68,6 +74,12 @@ type GeneralRecipients interface {
 // notifyalert.Sender.
 type ChannelSender interface {
 	Send(ctx context.Context, names []string, key string, p notification.Payload) int
+}
+
+// PageFollowers lists who follows a page of a project, and false for any other
+// page. Satisfied by internal/portal/discussion.Service.
+type PageFollowers interface {
+	Followers(ctx context.Context, pageID string) (people []string, ofProject bool, err error)
 }
 
 // ThreadParticipants lists the people a thread involves. Satisfied by the
@@ -221,6 +233,8 @@ func (n *PortalNotifier) assetsIn(ctx context.Context, ev portal.ShareEvent) int
 // told, Actor who acted, Message what that person wrote.
 type AccessNotice struct {
 	To, Actor, ItemTitle, ItemID, Message, Link string
+	// OwnAgent is whether To's own assistant made the request (#3600).
+	OwnAgent bool
 	// Kind and Owner are the item's, empty where the request is not for one.
 	Kind, Owner string
 	// Access is viewer or editor: what is asked for, or was given.
@@ -246,11 +260,12 @@ func (n *PortalNotifier) NotifyAccessDecision(ctx context.Context, a AccessNotic
 }
 
 // NotifyApprovalRequest tells each approver that a request waits on them
-// (#2437, #2494), once, with the link to the request.
+// (#2437, #2494), once, with the link to the request. Its own requester is among
+// them only when their assistant made it (apprwaits.People.Asked).
 func (n *PortalNotifier) NotifyApprovalRequest(ctx context.Context, approvers []string, a AccessNotice) {
 	a.Link = approval.PortalLink(n.baseURL, a.ItemID)
 	for _, to := range approvers {
-		a.To = to
+		a.To, a.OwnAgent = to, notification.NormalizeAddress(to) == notification.NormalizeAddress(a.Actor)
 		n.enqueueKind(ctx, notification.KindApprovalRequest, a, "approval request")
 	}
 }
@@ -279,7 +294,7 @@ func (n *PortalNotifier) enqueue(ctx context.Context, kind string, a AccessNotic
 
 func (n *PortalNotifier) enqueueKind(ctx context.Context, kind string, a AccessNotice, what string) {
 	p := notification.Payload{
-		Kind: kind, ItemID: a.ItemID, ItemTitle: a.ItemTitle, Actor: a.Actor, Message: a.Message, Link: a.Link,
+		Kind: kind, ItemID: a.ItemID, ItemTitle: a.ItemTitle, Actor: a.Actor, OwnAgent: a.OwnAgent, Message: a.Message, Link: a.Link,
 		Access: a.Access, Status: a.Status, Until: a.Until,
 	}
 	if a.Kind != "" {
@@ -344,7 +359,7 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 		ItemID:    thread.ID,
 		ItemTitle: target.title,
 		Actor:     msg.ActorEmail,
-		Message:   notification.Snippet(msg.Body),
+		Message:   withFiles(notification.Snippet(msg.Body), msg.Files),
 		Link:      threadLink(target, thread.ID),
 		EventID:   msg.EventID,
 		About:     target.about(),
@@ -396,6 +411,30 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 	if route.standalone && msg.Opened {
 		n.openedGeneral(ctx, msg, payload, route, len(queued)+len(notifiedByName))
 	}
+}
+
+// maxNamed is how many files a notice names.
+const maxNamed = 5
+
+// withFiles is a message with the names of its files under it, and never what
+// is in them (#3595).
+func withFiles(said string, files []string) string {
+	if len(files) == 0 {
+		return said
+	}
+	names := slices.Clone(files[:min(len(files), maxNamed)])
+	for i, name := range names {
+		names[i] = notification.Snippet(strings.Join(strings.Fields(name), " "))
+	}
+	and := ""
+	if more := len(files) - maxNamed; more > 0 {
+		and = fmt.Sprintf(" and %d more", more)
+	}
+	line := "Files: " + strings.Join(names, ", ") + and
+	if strings.TrimSpace(said) == "" {
+		return line
+	}
+	return said + "\n\n" + line
 }
 
 // generalRoute is who the General feedback list adds to a thread's fan-out.
@@ -458,9 +497,32 @@ func (n *PortalNotifier) openedGeneral(ctx context.Context, msg threads.MessageN
 	}
 }
 
+func lookupFailed(ctx context.Context, what string, err error) {
+	slog.WarnContext(ctx, "notification: reading who to tell failed", "what", what, // #nosec G706 -- structured slog call; error sanitized
+		logKeyError, logsan.SanitizeForLog(err.Error()))
+}
+
+// followers lists who follows the project page a thread is about, and false for
+// a thread about anything else.
+func (n *PortalNotifier) followers(ctx context.Context, thread *portal.Thread) ([]string, bool) {
+	if n.stores.Followers == nil || thread.KnowledgePageID == "" {
+		return nil, false
+	}
+	people, ofProject, err := n.stores.Followers.Followers(ctx, thread.KnowledgePageID)
+	if err != nil {
+		lookupFailed(ctx, "page followers", err)
+		return nil, false
+	}
+	return people, ofProject
+}
+
 // involved lists everyone attached to a thread: the target's owner, the
-// thread's author, its participants and the target's grantees.
+// thread's author, its participants and the target's grantees; for a page of a
+// project, whoever follows it.
 func (n *PortalNotifier) involved(ctx context.Context, thread *portal.Thread, owner string) []string {
+	if people, ofProject := n.followers(ctx, thread); ofProject {
+		return people
+	}
 	grantees := n.grantees(ctx, thread)
 	participants := n.participants(ctx, thread)
 	out := []string{owner, thread.AuthorEmail}
@@ -476,8 +538,7 @@ func (n *PortalNotifier) participants(ctx context.Context, thread *portal.Thread
 	}
 	people, err := n.stores.Participants.Participants(ctx, thread.ID)
 	if err != nil {
-		slog.WarnContext(ctx, "notification: thread participant lookup failed", // #nosec G706 -- structured slog call; error sanitized
-			logKeyError, logsan.SanitizeForLog(err.Error()))
+		lookupFailed(ctx, "thread participants", err)
 		return nil
 	}
 	return people
@@ -715,7 +776,7 @@ func (n *PortalNotifier) knowledgePageTarget(ctx context.Context, id string) *th
 		title: page.Title,
 		link:  notification.PortalLink(n.baseURL, "/knowledge/pages/"+page.ID),
 		owner: page.CreatedEmail,
-		kind:  "knowledge_page", id: page.ID,
+		kind:  aboutPage, id: page.ID,
 	}
 }
 

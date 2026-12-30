@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -389,4 +390,57 @@ func TestMessageLimitRealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, f.ask("lena", http.MethodPatch, event, long(3000), nil), "a longer one from before is saved unchanged")
 	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPatch, event, long(2999), nil))
+}
+
+// marked gives every message a file named after it, or fails.
+type marked struct {
+	threads.Discussion
+	err   error
+	calls int
+}
+
+func (m *marked) Fill(_ *http.Request, events []threads.ThreadEvent) error {
+	m.calls++
+	for i := range events {
+		events[i].Files = []threads.EventFile{{Name: "of " + events[i].ID}}
+	}
+	return m.err
+}
+
+// TestMessagesCarryTheirFilesRealDB (#3595): a conversation and the talk of a
+// page come with the files of each message, read once for all of them.
+func TestMessagesCarryTheirFilesRealDB(t *testing.T) {
+	f := newInbox(t)
+	_, err := f.db.Exec(`INSERT INTO portal_threads (id, target_type, knowledge_page_id, kind, title, status, author_id, author_email)
+		SELECT 't-second', target_type, knowledge_page_id, 'comment', 'Second', 'open', 'lena', 'lena@example.com' FROM portal_threads WHERE id = 't-page'`)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`INSERT INTO portal_thread_events (id, thread_id, event_type, author_id, author_email, body, created_at)
+		VALUES ('second', 't-second', 'comment', 'lena', 'lena@example.com', 'And the signs?', NOW() + interval '1 second')`)
+	require.NoError(t, err)
+	d := &marked{}
+	f.api.Discussion = d
+	const talk = "/api/v1/portal/threads/of-page?knowledge_page_id=kp"
+	const one = "/api/v1/portal/threads/t-page/conversation"
+
+	var got PageTalk
+	require.Equal(t, http.StatusOK, f.ask("priya", http.MethodGet, talk, "", &got))
+	require.Len(t, got.Items, 2)
+	assert.Equal(t, 1, d.calls)
+	for _, c := range got.Items {
+		require.NotEmpty(t, c.Events)
+		for _, e := range c.Events {
+			assert.Equal(t, c.ID, e.ThreadID)
+			assert.Equal(t, "of "+e.ID, e.Files[0].Name)
+		}
+	}
+	var c Conversation
+	require.Equal(t, http.StatusOK, f.ask("priya", http.MethodGet, one, "", &c))
+	assert.Equal(t, "of e7", c.Events[0].Files[0].Name)
+
+	d.err = errors.New("the library is away")
+	for _, path := range []string{talk, one} {
+		var problem map[string]any
+		assert.Equal(t, http.StatusInternalServerError, f.ask("priya", http.MethodGet, path, "", &problem))
+		assert.NotContains(t, problem["detail"], "library is away")
+	}
 }

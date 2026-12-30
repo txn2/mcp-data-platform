@@ -75,6 +75,7 @@ func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
 		mux.Handle("GET "+base+"/{id}/pages/{page}/versions/{version}", wrap(a.signedIn(a.pageVersion)))
 	}
 	mux.Handle("GET /api/v1/portal/work/list", wrap(a.signedIn(a.everyWork)))
+	mux.Handle("GET /api/v1/portal/work/summary", wrap(a.signedIn(a.workSummary)))
 }
 
 // signedIn gives a handler its caller, answering 401 when there is none.

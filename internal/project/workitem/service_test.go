@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
 
 var ctx = context.Background()
@@ -53,7 +54,7 @@ func TestGetAndAmbiguous(t *testing.T) {
 	assert.Len(t, amb.Matches, 2)
 
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_a", KindItem, "prj_1"}))
-	mock.ExpectQuery(qHistory).WithArgs("prj_1", "kp_a").WillReturnRows(history([3]string{"work_assigned", "", "sam@example.com"}))
+	mock.ExpectQuery(qHistory).WithArgs("prj_1", "kp_a", false).WillReturnRows(history([3]string{"work_assigned", "", "sam@example.com"}))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_a", project: "prj_1", title: "Fix the form", state: StateBlocked, reason: "Waiting", blockedBy: "kp_b", number: 4, due: "2026-12-01", assignee: "gone@example.com"}))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "The API", state: StateTodo, number: 3}))
 	mock.ExpectQuery(qItems).WithArgs(arr("prj_1", "prj_2"), "kp_a").WillReturnRows(itemRows(row{id: "kp_c", project: "prj_1", title: "The page", state: StateBlocked, number: 5, assignee: "sam@example.com"}))
@@ -138,7 +139,7 @@ func TestCreateItem(t *testing.T) {
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnResult(ok())
 	mock.ExpectExec("INSERT INTO project_work").WillReturnResult(ok())
 	mock.ExpectExec("INSERT INTO item_attribute_groups").WillReturnResult(ok())
-	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), arr("kp_new", "kp_new", "kp_new"), arr(attrState, attrAssignee, attrDue),
+	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), arr("kp_new", "kp_new", "kp_new"), arr(worksql.State, worksql.Assignee, worksql.Due),
 		arr("ato_work_todo", "sam@example.com", "2026-12-30"), arr("ato_work_todo", "sam@example.com", "2026-12-30"), "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1", "prj_1"), arr("work_created", "work_assigned", "work_due"), sqlmock.AnyArg(), false,
 		arr("work_item", "work_item", "work_item"), arr("kp_new", "kp_new", "kp_new"), arr("", "", ""), arr("todo", "sam@example.com", "2026-12-30"), "{f,f,f}").WillReturnResult(ok())
@@ -208,8 +209,8 @@ func TestUpdateItem(t *testing.T) {
 	mock.ExpectQuery(qBump).WithArgs("kp_a", 2, "dana@example.com", "work_state", "closed").WillReturnRows(bumped())
 	mock.ExpectQuery("UPDATE portal_knowledge_pages SET title").WillReturnRows(sqlmock.NewRows([]string{"v", "title", "body"}).AddRow(3, "t", "b"))
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnResult(ok())
-	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_a", attrState, "ato_work_closed", "ato_work_closed", "dana@example.com").WillReturnResult(ok())
-	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_a", attrOutcome, "ato_work_done", "ato_work_done", "dana@example.com").WillReturnResult(ok())
+	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_a", worksql.State, "ato_work_closed", "ato_work_closed", "dana@example.com").WillReturnResult(ok())
+	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_a", worksql.Outcome, "ato_work_done", "ato_work_done", "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec("UPDATE project_work SET epic_id").WillReturnResult(ok())
 	mock.ExpectExec("UPDATE project_work SET rank").WithArgs("kp_a", 9.0).WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1", "prj_1"), arr("work_state", "work_moved", "work_renamed"), sqlmock.AnyArg(), false, arr("work_item", "work_item", "work_item"),
@@ -341,7 +342,7 @@ func TestEpics(t *testing.T) {
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(dated))
 	mock.ExpectBegin()
 	mock.ExpectQuery(qBump).WillReturnRows(bumped())
-	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_s", attrEpicOwner, "sam@example.com", "sam@example.com", "dana@example.com").WillReturnResult(ok())
+	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_s", worksql.EpicOwner, "sam@example.com", "sam@example.com", "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec("UPDATE project_work SET sub_project_id").WithArgs("kp_s", "prj_sub").WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WillReturnResult(ok())
 	mock.ExpectCommit()

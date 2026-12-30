@@ -57,6 +57,7 @@ var holds = map[string]string{
 	"portal_favorites":          "Favorites",
 	"portal_knowledge_page":     "Knowledge pages",
 	"portal_opens":              "Recently opened items",
+	"portal_page_follows":       "Who follows an item",
 	"portal_servers":            "Platform instances",
 	"portal_share":              "Shared items",
 	"portal_thread":             "Feedback and comments",

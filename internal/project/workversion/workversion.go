@@ -105,7 +105,7 @@ const edited = "edited it"
 // plainWords is what a change did, where that names no value.
 var plainWords = map[string]string{
 	projectevent.WorkMoved: "moved it to another epic", Ranked: "moved it in its column", Waits: "changed its blocker",
-	projectevent.WorkRestored: "restored it from the archive", Edited: edited,
+	projectevent.WorkRestored: "restored it from the archive", Edited: edited, projectevent.AttributeSet: "changed its attributes",
 	projectevent.WorkRenamed: edited, projectevent.WorkDescribed: edited, projectevent.EpicRenamed: edited, projectevent.EpicDescribed: edited,
 }
 

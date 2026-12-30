@@ -89,6 +89,20 @@ func (w *Worker) render(ctx context.Context, page headless.Page) ([]byte, error)
 	return png, nil
 }
 
+// shoot is render for a page of a site, saying what the page did not get.
+func (w *Worker) shoot(ctx context.Context, page headless.Page) (*headless.Shot, error) {
+	rctx, cancel := w.renderCtx(ctx)
+	defer cancel()
+	shot, err := w.deps.Drawer.Shot(rctx, page)
+	if err != nil {
+		return nil, fmt.Errorf("rendering: %w", err)
+	}
+	if len(shot.Image) > portaldomain.MaxThumbnailBytes {
+		return nil, errTileTooLarge
+	}
+	return shot, nil
+}
+
 // readObject reads one object, bounded.
 func readObject(ctx context.Context, blobs Blobs, bucket, key string) ([]byte, error) {
 	sctx, cancel := context.WithTimeout(ctx, storageTimeout)

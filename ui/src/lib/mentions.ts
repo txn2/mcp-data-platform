@@ -77,30 +77,34 @@ export function splitBody(body: string): BodySegment[] {
   return segments;
 }
 
-/** An in-progress "@..." the caret sits in, which drives the type-ahead. */
+/** What opens the type-ahead: "@" names a person, "#" a work item. */
+export type Mark = "@" | "#";
+
+/** An in-progress "@..." or "#..." the caret sits in, which drives the type-ahead. */
 export interface MentionQuery {
-  /** What the user has typed after the "@". */
+  mark: Mark;
+  /** What the user has typed after the mark. */
   query: string;
-  /** Index of the "@" that opened it. */
+  /** Index of the mark that opened it. */
   start: number;
 }
 
-// A trigger runs from "@" to the caret and holds no whitespace or closing
+// A trigger runs from its mark to the caret and holds no whitespace or closing
 // paren: once either appears the user has moved on and the picker closes.
 const TRIGGER_STOP = /[\s()]/;
 
 /**
  * activeMentionQuery returns the mention being typed at the caret, or null.
- * The "@" must start the text or follow whitespace or an opening bracket, so
- * typing an email address never opens the picker.
+ * The mark must start the text or follow whitespace or an opening bracket, so
+ * typing an email address, or "##", never opens the picker.
  */
-export function activeMentionQuery(text: string, caret: number): MentionQuery | null {
+export function activeMentionQuery(text: string, caret: number, marks: readonly Mark[] = ["@"]): MentionQuery | null {
   for (let i = caret - 1; i >= 0 && caret - i <= 64; i--) {
     const ch = text[i]!;
-    if (ch === "@") {
+    if ((marks as readonly string[]).includes(ch)) {
       const before = i > 0 ? text[i - 1]! : "";
       if (before !== "" && !/[\s([{<]/.test(before)) return null;
-      return { query: text.slice(i + 1, caret), start: i };
+      return { mark: ch as Mark, query: text.slice(i + 1, caret), start: i };
     }
     if (TRIGGER_STOP.test(ch)) return null;
   }
@@ -111,15 +115,16 @@ export function activeMentionQuery(text: string, caret: number): MentionQuery | 
  * replaceMentionQuery swaps the in-progress "@..." for a finished token,
  * returning the new text and the caret position after it.
  */
-export function replaceMentionQuery(
-  text: string,
-  active: MentionQuery,
-  email: string,
-): { text: string; caret: number } {
+export function replaceMentionQuery(text: string, active: MentionQuery, email: string): { text: string; caret: number } {
   const token = formatMention(email);
   if (!token) return { text, caret: active.start + 1 + active.query.length };
+  return replaceQuery(text, active, token);
+}
+
+/** The text with `put` in place of what is being typed, and where the caret goes. */
+export function replaceQuery(text: string, active: MentionQuery, put: string): { text: string; caret: number } {
   const head = text.slice(0, active.start);
   const tail = text.slice(active.start + 1 + active.query.length);
   const withSpace = tail.startsWith(" ") ? "" : " ";
-  return { text: `${head}${token}${withSpace}${tail}`, caret: (head + token + withSpace).length };
+  return { text: `${head}${put}${withSpace}${tail}`, caret: (head + put + withSpace).length };
 }

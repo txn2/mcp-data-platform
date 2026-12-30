@@ -41,6 +41,7 @@ export type Do = (what: FileDoing["what"], items: Kept[]) => void;
 
 const mayChange = (i: Kept) => i.row.may_change;
 const mayMove = (i: Kept) => (i.kind === "file" ? i.row.may_move : i.row.may_change);
+const mayDelete = (i: Kept) => (i.kind === "file" ? i.row.may_delete : i.row.may_change);
 const isLocked = (i: Kept) => i.kind === "file" && i.row.shared !== undefined;
 
 const NEEDS_FOLDER = "Not available for files shared with you";
@@ -86,7 +87,7 @@ function actionsOf(i: Kept, rights: Rights, on: { onDo: Do; onDetails: () => voi
       ],
       ...changesOf(i, rights, on.onDo),
     ],
-    destructive: mayMove(i) ? [{ id: "trash", label: "Delete…", icon: Trash2, onSelect: () => on.onDo("trash", [i]) }] : [],
+    destructive: mayDelete(i) ? [{ id: "trash", label: "Delete…", icon: Trash2, onSelect: () => on.onDo("trash", [i]) }] : [],
   };
 }
 
@@ -98,8 +99,9 @@ function whyNotAll(items: Kept[]) {
   const folders = items.length > files.length && "Available only for files";
   const read = !items.some(mayChange) && NONE;
   const move = !items.some(mayMove) && (items.every(isLocked) ? NEEDS_FOLDER : NONE);
+  const remove = !items.some(mayDelete) && move;
   const zip = whyNoZip(items);
-  return { read, move, zip, project: folders, share: folders || (!files.some((f) => f.may_move) && move), untag: read || (!files.some((f) => f.tags.length) && "The selected files have no tags") };
+  return { read, move, remove, zip, project: folders, share: folders || (!files.some((f) => f.may_move) && move), untag: read || (!files.some((f) => f.tags.length) && "The selected files have no tags") };
 }
 
 /** What can be done with all that is chosen. */
@@ -111,7 +113,7 @@ function chosenActions(items: Kept[], { shares }: Rights, onDo: Do, onDownload: 
       [act("move", "Move…", FolderInput, why.move), act("tags", "Add tags…", Tag, why.read), { id: "download", label: "Download", icon: Download, reason: why.zip || undefined, onSelect: onDownload }],
       [act("untag", "Remove tags…", X, why.untag), ...(shares ? [act("share", "Share…", Share2, why.share)] : []), act("project", "Add to project…", FolderPlus, why.project), act("link", "Copy download link…", Link, why.zip)],
     ],
-    destructive: [act("trash", "Delete…", Trash2, why.move)],
+    destructive: [act("trash", "Delete…", Trash2, why.remove)],
   };
 }
 

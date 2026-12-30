@@ -180,3 +180,52 @@ describe("all results", () => {
     expect(screen.queryByText(/^No results/)).toBeNull();
   });
 });
+
+// What a search that compared words alone says (#3716).
+describe("while the embedding provider does not answer", () => {
+  const byMeaning = { source: "assets", ref: "a1", text: "Churn by region", score: 0.5, match: "meaning" };
+  const answer = (hits: object[], more: object = {}) => ({ groups: hits.length > 0 ? [{ source: "assets", hits }] : [], coverage: hits.length > 0 ? [{ source: "assets", matched: hits.length }] : [], count: hits.length, ranking: "hybrid", ...more });
+  const noMeaning = { ranking: "lexical", meaning_missing: true };
+  /** The service: what each search is answered, by whether it is of one kind. */
+  const service = (of: (kind: string | null, words: boolean) => object) =>
+    http.get(SEARCH, ({ request }) => {
+      const asked = new URL(request.url).searchParams;
+      return HttpResponse.json(of(asked.get("sources"), asked.get("by") === "words"));
+    });
+
+  it("keeps the assets the first search found by meaning, and says others are missing", async () => {
+    start(service((kind, words) => (words ? answer([]) : kind ? answer([], noMeaning) : answer([byMeaning]))));
+    show("/search?q=attrition");
+    await screen.findByText("Churn by region");
+    fireEvent.click(within(screen.getByRole("complementary", { name: "Types" })).getByRole("button", { name: /^Assets/ }));
+    expect(await screen.findByText("Results that are close in meaning are missing.")).toBeInTheDocument();
+    expect(screen.getByText("Churn by region")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("1 in Assets");
+    expect(screen.queryByText(/No results/)).toBeNull();
+  });
+
+  it("says what is missing instead of “No results”, and Try again shows it", async () => {
+    let up = false;
+    start(service((_, words) => (words ? answer([]) : up ? answer([byMeaning]) : answer([], noMeaning))));
+    show("/search?q=attrition");
+    expect(await screen.findByText("Results that are close in meaning are missing.")).toBeInTheDocument();
+    expect(screen.queryByText(/No results/)).toBeNull();
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Churn by region")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/are missing/)).toBeNull());
+  });
+
+  it("says “No results” where there is no embedding provider", async () => {
+    start(service(() => answer([], { ranking: "lexical" })));
+    show("/search?q=attrition");
+    expect(await screen.findByText("No results for “attrition”")).toBeInTheDocument();
+  });
+
+  it("counts a selected type by its own search", async () => {
+    start(service((kind, words) => (words || !kind ? answer([byMeaning]) : answer([byMeaning, { ...byMeaning, ref: "a2", text: "Customers who left" }]))));
+    show("/search?q=attrition&kind=assets");
+    expect(await screen.findByText("Customers who left")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("complementary", { name: "Types" })).getByRole("button", { name: /^Assets/ })).toHaveTextContent("Assets2"));
+  });
+});

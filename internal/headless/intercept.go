@@ -35,6 +35,9 @@ var forwardedResponseHeaders = []string{
 	"Cross-Origin-Resource-Policy", "Timing-Allow-Origin",
 }
 
+// typeDocument is the ResourceType of a page or a frame.
+const typeDocument = "Document"
+
 // pausedRequest is the part of a Fetch.requestPaused event a decision needs.
 type pausedRequest struct {
 	RequestID string `json:"requestId"`
@@ -68,6 +71,10 @@ func (rs *render) answer(m message) {
 		rs.refuse(ctx, m.SessionID, p.RequestID)
 		return
 	}
+	if rs.leaves(p, u) {
+		rs.refuse(ctx, m.SessionID, p.RequestID)
+		return
+	}
 	if !reads(p.Request.Method) {
 		rs.answerChange(ctx, pausedAt{m.SessionID, p.RequestID}, p, u)
 		return
@@ -90,6 +97,21 @@ func (rs *render) answer(m message) {
 	default:
 		rs.refuse(ctx, m.SessionID, p.RequestID)
 	}
+}
+
+// leaves reports whether p takes the page itself to an address Page.Stays does
+// not accept, and notes that it did.
+func (rs *render) leaves(p pausedRequest, u *url.URL) bool {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.mainFrame == "" {
+		rs.mainFrame = p.FrameID
+	}
+	if rs.page.Stays == nil || p.ResourceType != typeDocument || p.FrameID != rs.mainFrame || strings.EqualFold(u.Host, rs.host) || rs.page.Stays(u) {
+		return false
+	}
+	rs.gone = true
+	return true
 }
 
 // substitute answers a request the page's Substitute claims, and reports
@@ -430,8 +452,11 @@ func (rs *render) refuse(ctx context.Context, session, requestID string) {
 	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "BlockedByClient"}, nil) // a request whose page is gone has nobody to answer
 }
 
+// NotFetched is the Reason of a file the platform tried to get and did not.
+const NotFetched = "could not be fetched"
+
 // fail fails a request the platform tried and could not complete.
 func (rs *render) fail(ctx context.Context, session, requestID string) {
-	rs.drawn.answered(session, requestID, 0, "could not be fetched")
+	rs.drawn.answered(session, requestID, 0, NotFetched)
 	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "Failed"}, nil) // a request whose page is gone has nobody to answer
 }

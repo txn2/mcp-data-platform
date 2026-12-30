@@ -18,6 +18,8 @@ type PromoteRequest struct {
 	From, To string
 	Release  int
 	Reason   string
+	// Warning is what siteenv found the application to lack there (#3707); no caller gives it.
+	Warning string
 }
 
 // Promoted is what a promotion answers: the move, or the request it waits on.
@@ -27,6 +29,8 @@ type Promoted struct {
 	URL         string            `json:"address,omitempty"`
 	Status      string            `json:"status" example:"promoted"`
 	Approval    *approval.Request `json:"approval,omitempty"`
+	// Warning says where the site's application is behind there (#3707); the release moves all the same.
+	Warning string `json:"warning,omitempty" example:"Application my-cms has no release in prod, so its endpoints answer 404 there. dev runs release 2. Promote the application to prod as well."`
 	// DecidedBy is whose decision carried an agent's move out (#2643).
 	DecidedBy string `json:"decided_by,omitempty"`
 }
@@ -63,10 +67,10 @@ func (s *Service) Promote(ctx context.Context, actor Actor, req PromoteRequest) 
 			return nil, refusedBy(err)
 		}
 	}
-	out := &Promoted{Environment: target.Name, Release: rel.Number, Status: StatusPromoted, DecidedBy: actor.DecidedBy}
+	out := &Promoted{Environment: target.Name, Release: rel.Number, Status: StatusPromoted, DecidedBy: actor.DecidedBy, Warning: req.Warning}
 	if target.RequiresApproval {
 		waiting, err := s.approvedOrRequest(ctx, actor, approval.SubmitRelease{
-			ReleaseID: rel.ID, Site: st.Name, Number: rel.Number, Target: target.Name, Digest: rel.ManifestSHA256, Reason: req.Reason,
+			ReleaseID: rel.ID, Site: st.Name, Number: rel.Number, Target: target.Name, Digest: rel.ManifestSHA256, Reason: req.Reason, Warning: req.Warning,
 		})
 		if err != nil {
 			return nil, err

@@ -118,6 +118,9 @@ func (p *AssetsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 	hits := make([]Hit, 0, len(scored))
 	byID := make(map[string]portal.Asset, len(scored))
 	for i := range scored {
+		if tooFar(q, scored[i].MeaningOnly, scored[i].Score) {
+			continue
+		}
 		byID[scored[i].Asset.ID] = scored[i].Asset
 		hits = append(hits, Hit{
 			Text:      assetHitText(scored[i].Asset),

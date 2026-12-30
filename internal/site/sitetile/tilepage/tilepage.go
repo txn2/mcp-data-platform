@@ -22,6 +22,9 @@
 //   - every other hostname is a public file, fetched by the renderer through
 //     its egress guard (a CDN's script, a web font).
 //
+// The page is built by Capture, as `manage_site capture` builds one, so what a
+// person sees when they capture the start page is what the tile shows (#3706).
+//
 // Before #2681 the page served the release's files alone and refused every
 // other hostname, so a page built on a CDN's React drew blank and one that
 // fell back to index.html through _redirects drew an error.
@@ -80,9 +83,6 @@ const ready = `new Promise(function(done){
 // slash is the root of a site's paths.
 const slash = "/"
 
-// ErrNoDocument is a release with no page at its root to draw.
-var ErrNoDocument = errors.New("the release has no index.html at its root to draw")
-
 // Server answers a site's requests: sitegw.Gateway.
 type Server interface {
 	// Tile answers r for route's release as the environment's address does
@@ -119,69 +119,67 @@ type Release struct {
 	// Owner resolves the site's owner the page is drawn as; nil draws every
 	// page for nobody.
 	Owner Owner
+	// Origin is the origin an environment is reached at, "" for none; nil
+	// knows none. Routes is what the page reaches at the platform's address
+	// beside the platform's public routes, each called as nobody.
+	Origin func(ctx context.Context, st *site.Site, environment string) string
+	Routes CaptureRoutes
 }
 
-// Page is the page release number of the site's environment is drawn from.
+// Page is the page release number of the site's environment is drawn from: the
+// environment's start page through Capture, the one way a page of a site is
+// drawn (#3706), at a desktop screen reduced to a tile. A redirect inside the
+// site is followed, and one to another website is not. platform answers what
+// the page loads from the platform's public routes.
 func (r Release) Page(ctx context.Context, siteID, environment string, number int, platform Platform) (headless.Page, error) {
 	if r.Store == nil || r.Server == nil {
 		return headless.Page{}, errors.New("this deployment serves no sites")
 	}
-	route, owner, err := r.route(ctx, siteID, environment, number)
-	if err != nil {
-		return headless.Page{}, err
-	}
-	t := tile{ctx: ctx, server: r.Server, route: route, owner: owner, platformHost: r.PlatformHost, platform: platform}
-	root := t.serve(&url.URL{Path: slash}, nil)
-	if root.Status == http.StatusRequestEntityTooLarge {
-		return headless.Page{}, fmt.Errorf("the release's index.html is larger than the %d MiB a tile's page is read up to", headless.MaxFileBytes>>20)
-	}
-	if root.Status != http.StatusOK || !strings.Contains(strings.ToLower(root.ContentType), "html") {
-		return headless.Page{}, ErrNoDocument
-	}
-	return headless.Page{
-		Document: root.Body,
-		Files: func(p string, h http.Header) (headless.File, bool) {
-			return t.serve(&url.URL{Path: p}, h), true
-		},
-		Substitute:          t.substitute,
-		Ready:               ready,
-		Width:               pageWidth,
-		Height:              pageHeight,
-		Scale:               pageScale,
-		RequireSubresources: true,
-		Quiet:               quiet,
-		QuietMax:            quietMax,
-	}, nil
-}
-
-// route is what the environment's address serves with release number in
-// place of the one it serves now, and the owner the page is drawn as. The
-// application it is a part of is the environment's own, so its endpoints
-// run in the application environment they run in for a visitor.
-func (r Release) route(ctx context.Context, siteID, environment string, number int) (*site.Route, *epform.Viewer, error) {
 	st, err := r.Store.Get(ctx, siteID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("reading the site: %w", err)
+		return headless.Page{}, fmt.Errorf("reading the site: %w", err)
 	}
-	env, err := r.Store.RouteEnv(ctx, st.Name, environment)
+	route, err := r.route(ctx, st, environment, number)
 	if err != nil {
-		return nil, nil, fmt.Errorf("reading environment %s: %w", environment, err)
-	}
-	rel := env.Release
-	if rel == nil || rel.Number != number {
-		if rel, err = r.Store.Release(ctx, siteID, number); err != nil {
-			return nil, nil, fmt.Errorf("reading release %d: %w", number, err)
-		}
-	}
-	route := &site.Route{
-		SiteID: siteID, Site: st.Name, Environment: environment, Release: rel, Private: true,
-		PartOf: env.PartOf, PartOfEnvironment: env.PartOfEnvironment,
+		return headless.Page{}, err
 	}
 	var owner *epform.Viewer
 	if r.Owner != nil && st.OwnerEmail != "" {
 		owner = r.Owner(ctx, st.OwnerEmail)
 	}
-	return route, owner, nil
+	v := View{Address: slash, Width: pageWidth, Height: pageHeight}
+	if r.Origin != nil {
+		v.Origin = r.Origin(ctx, st, environment)
+	}
+	routes := r.Routes
+	routes.Public = platform
+	p := r.Capture(ctx, route, owner, v, routes)
+	p.Scale = pageScale
+	p.Stays = func(u *url.URL) bool {
+		id, served := r.Server.SiteOf(ctx, strings.ToLower(u.Hostname()))
+		return served && id == siteID
+	}
+	return p, nil
+}
+
+// route is what the environment's address serves with release number in
+// place of the one it serves now. The application it is a part of is the environment's own, so its endpoints
+// run in the application environment they run in for a visitor.
+func (r Release) route(ctx context.Context, st *site.Site, environment string, number int) (*site.Route, error) {
+	env, err := r.Store.RouteEnv(ctx, st.Name, environment)
+	if err != nil {
+		return nil, fmt.Errorf("reading environment %s: %w", environment, err)
+	}
+	rel := env.Release
+	if rel == nil || rel.Number != number {
+		if rel, err = r.Store.Release(ctx, st.ID, number); err != nil {
+			return nil, fmt.Errorf("reading release %d: %w", number, err)
+		}
+	}
+	return &site.Route{
+		SiteID: st.ID, Site: st.Name, Environment: environment, Release: rel, Private: true,
+		PartOf: env.PartOf, PartOfEnvironment: env.PartOfEnvironment,
+	}, nil
 }
 
 // tile is one page's answers.

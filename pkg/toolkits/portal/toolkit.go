@@ -313,6 +313,9 @@ type manageFeedbackInput struct {
 	Body         string `json:"body,omitempty"`
 	// EventID names the message edit and delete change (#2514).
 	EventID string `json:"event_id,omitempty"`
+	// Attachments are the files of the message create and reply write (#3595):
+	// ids or references of managed resources the caller can open.
+	Attachments []string `json:"attachments,omitempty"`
 
 	// create (#2371): the knowledge page a thread may hang off, and the
 	// thread's own fields as POST /api/v1/portal/threads takes them. Anchor

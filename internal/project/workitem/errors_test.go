@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
@@ -195,7 +196,7 @@ func TestEpicRulesMore(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS .* w.perpetual").WithArgs("prj_1", "kp_epic").WillReturnRows(sqlmock.NewRows([]string{"is"}).AddRow(true))
 	mock.ExpectQuery("UPDATE portal_knowledge_pages SET title").WillReturnRows(sqlmock.NewRows([]string{"v", "title", "body"}).AddRow(2, "t", "b"))
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnResult(ok())
-	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_epic", attrEpicStatus, "ato_epic_archived", "ato_epic_archived", "dana@example.com").WillReturnResult(ok())
+	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_epic", worksql.EpicStatus, "ato_epic_archived", "ato_epic_archived", "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WillReturnResult(ok())
 	mock.ExpectCommit()
 	archived := ongoingEpic

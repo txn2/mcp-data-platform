@@ -498,7 +498,7 @@ func TestRecords(t *testing.T) {
 	require.NoError(t, s.Set(ctx, lead, project, "a", raw(`"{}"`)))
 	require.NoError(t, s.Set(ctx, lead, project, "a", raw(`{"client-project": {}}`)))
 	require.Len(t, told, 2, "an edit that changes nothing records nothing")
-	assert.Equal(t, `set_attributes {"attributes":["client-project.billing-code","client-project.rate"],"group_added":"client-project","item":"a","kind":"project"}`, told[0])
+	assert.Equal(t, `set_attributes {"attributes_set":["client-project.billing-code","client-project.rate"],"group_added":"client-project","item":"a","kind":"project"}`, told[0])
 	assert.Equal(t, `set_attributes {"cleared":true,"group_removed":"client-project","item":"a","kind":"project"}`, told[1])
 	require.Len(t, history, 2)
 	assert.True(t, history[0].Attributes[1].ManagersOnly)

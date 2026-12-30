@@ -22,7 +22,7 @@ func TestBuildRankedNumbering(t *testing.T) {
 	assert.NotContains(t, hybrid, "r.*", "a candidate's vector and full text are read and not kept")
 	assert.Contains(t, hybrid, "embedding <=> $3")
 	assert.Equal(t, 1, strings.Count(hybrid, "<=>"), "a candidate's distance is read once")
-	assert.Contains(t, hybrid, ">= 0.45")
+	assert.Contains(t, hybrid, "0.6 * c.semantic >= 0.46", "one word asks for more than several do (#3717)")
 	assert.Contains(t, hybrid, "LIMIT 5 OFFSET 995")
 	assert.Len(t, args, 3)
 

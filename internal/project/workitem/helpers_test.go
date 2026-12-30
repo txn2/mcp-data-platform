@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
@@ -32,7 +33,7 @@ const (
 	qValue     = `INSERT INTO item_attribute_values`
 	qClear     = `DELETE FROM item_attribute_values`
 	qCount     = `SELECT COUNT\(\*\),`
-	qHistory   = `SELECT action, actor, by_agent`
+	qHistory   = `SELECT e.action, e.actor, e.by_agent`
 	qBump      = `UPDATE project_work SET version = version \+ 1`
 	qStale     = `SELECT w\.changed_by, w\.changed_action, w\.changed_to`
 	qEnd       = `SELECT COALESCE\(MAX\(rank\), 0\) \+ 1`
@@ -117,11 +118,11 @@ func itemRows(rows ...row) *sqlmock.Rows {
 	for _, x := range rows {
 		state := ""
 		if x.state != "" {
-			state = optionPrefixWork + x.state
+			state = worksql.OptionWork + x.state
 		}
 		outcome := ""
 		if x.outcome != "" {
-			outcome = optionPrefixWork + x.outcome
+			outcome = worksql.OptionWork + x.outcome
 		}
 		epic := x.epic
 		if epic == "" {
@@ -155,7 +156,7 @@ func epicRows(rows ...epicRow) *sqlmock.Rows {
 	for _, x := range rows {
 		status := ""
 		if x.status != "" {
-			status = optionPrefixEpic + x.status
+			status = worksql.OptionEpic + x.status
 		}
 		r.AddRow(x.id, x.project, "Acme website", "WEB", x.number, x.title, "", 1, x.perpetual, x.sub, status, "dana@example.com", x.due,
 			"dana@example.com", now, now, x.open+1, x.open, 1, 1, 0, 0)

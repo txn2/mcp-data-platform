@@ -227,10 +227,10 @@ func New(sites siteReader, routes routeReader) *Service {
 	return &Service{sites: sites, routes: routes, gate: capturegate.Shared()}
 }
 
-// envOrigin is the origin people reach the environment at, "" for an
+// Origin is the origin people reach the environment at, "" for an
 // environment with no address: what a browser there sends as the Origin of
 // the page's calls to the platform (#3074).
-func (s *Service) envOrigin(ctx context.Context, st *site.Site, env string) string {
+func (s *Service) Origin(ctx context.Context, st *site.Site, env string) string {
 	at, ok := s.sites.(addresser)
 	if !ok {
 		return ""
@@ -330,6 +330,15 @@ func (s *Service) Bind(d drawer, pages Pages) {
 	s.drawer, s.pages = d, pages
 }
 
+// Draws reports whether there is a renderer to draw pages in.
+func (s *Service) Draws() bool {
+	if s == nil {
+		return false
+	}
+	with, _ := s.bound()
+	return with != nil
+}
+
 func (s *Service) bound() (drawer, Pages) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -353,7 +362,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
-	origin := s.envOrigin(ctx, as.site, as.env)
+	origin := s.Origin(ctx, as.site, as.env)
 	route, err := s.route(ctx, as)
 	if err != nil {
 		return nil, err

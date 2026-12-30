@@ -27,6 +27,26 @@ func InstallRecipientGuard(base string, person PersonLookup, checker *access.Che
 	notification.SetGuard(RecipientGuard(base, person, checker))
 }
 
+// aboutPage is what a notice about a knowledge page, a project's epic or work
+// item among them, names as its item's kind.
+const aboutPage = "knowledge_page"
+
+// StillOpens is the judgment of a message about to be sent (#3596): what was
+// said on a page is told to nobody who cannot open the page any more, a person
+// taken off the project's team since it was written.
+func StillOpens(reach TargetReach) func(context.Context, notification.Notification) bool {
+	return func(ctx context.Context, n notification.Notification) bool {
+		about := n.Payload.About
+		if about == nil || about.Kind != aboutPage || !notification.IsThreadKind(n.Payload.Kind) {
+			return true
+		}
+		if _, channel := notification.ChannelName(n.Recipient); channel {
+			return true
+		}
+		return reach.CanOpen(ctx, n.Recipient, aboutPage, about.ID)
+	}
+}
+
 // RecipientGuard is the enqueuer's guard over a portal (#2907). A recipient
 // whose persona does not open the page a notification links to is linked to
 // their Inbox's Notifications tab, where the notification is, instead of a

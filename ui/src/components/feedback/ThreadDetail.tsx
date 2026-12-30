@@ -9,6 +9,7 @@ import {
   useUndoStatusChange,
   useUpdateThread,
 } from "@/api/portal/hooks";
+import { useDiscussionPlace } from "@/api/portal/hooks/discussion";
 import type { Thread, ThreadEvent, ThreadStatus } from "@/api/portal/types";
 import { useAuthStore } from "@/stores/auth";
 import type { PanelSheetState } from "@/components/layout/PageArea";
@@ -24,9 +25,10 @@ import { useGone } from "./useMarks";
 import { lastSaid } from "./thread/captureContent";
 import { CaptureInsightPanel } from "./thread/CaptureInsightPanel";
 import { KnowledgeChainPanel } from "./thread/KnowledgeChainPanel";
+import type { ComposerHandle } from "@/components/discussion/Composer";
 import { ReplyComposer } from "./thread/ReplyComposer";
 import { StatusMenu, undoableStatusEvent } from "./thread/StatusMenu";
-import { ThreadHeader } from "./thread/ThreadHeader";
+import { linkTo, ThreadHeader } from "./thread/ThreadHeader";
 import { countMessages, ThreadTimeline } from "./thread/ThreadTimeline";
 import { ValidationPanel } from "./thread/ValidationPanel";
 
@@ -240,8 +242,11 @@ function Conversation({ thread, canModerate, onBack, onDeleted, sheet, onClose, 
   const ask = useRequestValidation();
   const del = useDeleteThread();
   const [learning, setLearning] = useState(false);
+  const reply = useRef<ComposerHandle>(null);
+  const removes = useRemovesAny(thread, rights);
   const { scroll, follow, writing } = useFollow(events?.length ?? 0, !!sheet);
   const offers = offersOf(thread, events, rights, readOnly);
+  const writes = offers.reply && !learning;
 
   return (
     <>
@@ -262,18 +267,27 @@ function Conversation({ thread, canModerate, onBack, onDeleted, sheet, onClose, 
         <About thread={thread} />
         <OnTheList thread={thread} isAuthor={rights.isAuthor} />
         <NotDone deleting={del.error} changing={[status.undo.error, status.update.error, ask.error]} />
-        <Said thread={thread} read={eventsRead} rights={rights} status={status} readOnly={readOnly} onGone={onDeleted} />
+        <Said thread={thread} read={eventsRead} removes={removes} status={status} readOnly={readOnly} onGone={onDeleted} onQuote={writes ? (text) => reply.current?.quote(text) : undefined} />
         <Outcome thread={thread} events={events} rights={rights} names={names} readOnly={readOnly} />
         {learning && <CaptureInsightPanel threadId={thread.id} text={lastSaid(thread.title, events)} onClose={() => setLearning(false)} />}
       </div>
 
-      {offers.reply && !learning && <ReplyComposer threadId={thread.id} thread={thread} after={newestOf(events)} mayResolve={rights.mayChangeStatus} onPosted={follow} onWrite={writing} />}
+      {writes && <ReplyComposer ref={reply} near={writersOf(events)} threadId={thread.id} thread={thread} after={newestOf(events)} mayResolve={rights.mayChangeStatus} onPosted={follow} onWrite={writing} />}
     </>
   );
 }
 
+/** Everybody who wrote, the last first, each once. */
+const writersOf = (events: ThreadEvent[] = []) => [...new Set([...events].reverse().map((e) => e.author_email.toLowerCase()).filter(Boolean))];
+
 /** The last message the reader has seen, so that an answer cannot pass one they have not. */
 const newestOf = (events: ThreadEvent[] | undefined) => events?.[events.length - 1]?.id;
+
+/** Whether the reader deletes what others wrote: whoever keeps the item, and a Lead of the project. */
+function useRemovesAny(thread: Thread, rights: Rights): boolean {
+  const place = useDiscussionPlace(targetOfThread(thread));
+  return rights.owns || place?.leads === true;
+}
 
 /** What did not happen, and why. */
 function NotDone({ deleting, changing }: { deleting: Error | null; changing: (Error | null)[] }) {
@@ -305,14 +319,14 @@ const offersOf = (thread: Thread, events: ThreadEvent[] | undefined, rights: Rig
 const NotChanged = ({ error }: { error: Error | null }) => (error ? <Note tone="error">The message could not be changed: {whyNot(error)}</Note> : null);
 
 /** The messages, or that they could not be read. */
-function Said({ thread, read, rights, status, readOnly, onGone }: { /** The last message was deleted, and the conversation with it. */ onGone: () => void; thread: Thread; read: ReturnType<typeof useThreadEvents>; rights: Rights; status: ReturnType<typeof useStatusChange>; readOnly?: boolean }) {
+function Said({ thread, read, removes, status, readOnly, onGone, onQuote }: { onQuote?: (text: string) => void; /** The reader may delete what others wrote. */ removes: boolean; /** The last message was deleted, and the conversation with it. */ onGone: () => void; thread: Thread; read: ReturnType<typeof useThreadEvents>; status: ReturnType<typeof useStatusChange>; readOnly?: boolean }) {
   if (readFailed(read)) return <NotLoaded small what="This conversation" onRetry={() => void read.refetch()} />;
   return (
     <ThreadTimeline
       onGone={onGone}
       events={read.data}
       isLoading={read.isLoading}
-      {...(readOnly ? {} : { threadId: thread.id, canRemoveAny: rights.owns, undoableId: status.undoableId })}
+      {...(readOnly ? {} : { threadId: thread.id, canRemoveAny: removes, undoableId: status.undoableId, link: linkTo(thread), onQuote })}
       target={targetOfThread(thread)}
       onUndo={(eventId) => status.undo.mutate({ threadId: thread.id, eventId })}
       undoing={status.undo.isPending}

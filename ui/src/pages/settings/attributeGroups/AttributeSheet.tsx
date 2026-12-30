@@ -74,7 +74,7 @@ export function AttributeSheet({ group, attribute: a, version, onClose, onSaved,
           <TextField label="Help text" max={300} help="Shown next to the field." value={draft.help} onChange={(help) => set({ help })} />
           <RadioField label="Visible to" value={draft.visibility} onChange={(visibility) => set({ visibility })} options={[...VISIBILITY]} />
           <SwitchField label="Required" help="An empty field is marked “Missing”. People can still save." value={draft.required} onChange={(required) => set({ required })} />
-          <SwitchField label="Show as a column in lists" help="Adds a column to the lists of projects and other work." value={draft.show_in_lists} onChange={(show_in_lists) => set({ show_in_lists })} />
+          <SwitchField label="Show as a column in lists" help="Adds a column to the lists of projects and other work, and a line to the cards of a board." value={draft.show_in_lists} onChange={(show_in_lists) => set({ show_in_lists })} />
         </div>
       </Sheet>
       {losses.length > 0 && !alike && <Losses says={losses} busy={busy} onSave={() => void save()} onBack={() => setLosses([])} />}

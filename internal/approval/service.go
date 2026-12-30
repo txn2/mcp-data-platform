@@ -27,7 +27,7 @@ type Scripts interface {
 	GetVersion(ctx context.Context, scriptID string, version int) (*script.Version, error)
 }
 
-// Notifier tells approvers a request is waiting and a requester how theirs
+// Notifier tells those a request waits on that it does and a requester how theirs
 // was decided, and withdraws the approvers' notices of a decided request that
 // were not sent yet (#2725). Its failures are its own: a request stands
 // whether or not the mail went out.
@@ -64,11 +64,9 @@ type Service struct {
 	// IsForm reports whether a version's source defines a form; a
 	// form_public request names a form's version.
 	IsForm func(source string) bool
-	// Approvers lists the administrators' addresses; nil notifies nobody.
-	Approvers func(ctx context.Context) []string
-	// Members lists the people a persona named to approve a file version
-	// reaches (#2439); nil names nobody.
-	Members func(ctx context.Context, persona string) []string
+	// Asked is who is told that a request actor filed waits (#3600,
+	// apprwaits); nil tells nobody.
+	Asked func(ctx context.Context, actor Actor, r *Request) []string
 	// Opens is the file a reference or an address names, by its reference,
 	// when the caller ctx carries may read it at version (0 is the one they
 	// are served), and ErrNotFound when they may not; nil opens nothing.
@@ -147,7 +145,7 @@ func (s *Service) Submit(ctx context.Context, actor Actor, in Submit) (*Request,
 		}
 		return nil, fmt.Errorf("filing the request: %w", err)
 	}
-	s.notifyRequested(ctx, actor, r, s.Approvers)
+	s.notifyRequested(ctx, actor, r)
 	return r, nil
 }
 
@@ -186,7 +184,7 @@ func (s *Service) file(ctx context.Context, actor Actor, r *Request, pending fun
 		}
 		return nil, fmt.Errorf("filing the request: %w", err)
 	}
-	s.notifyRequested(ctx, actor, r, s.Approvers)
+	s.notifyRequested(ctx, actor, r)
 	return r, nil
 }
 
@@ -385,32 +383,20 @@ func (s *Service) record(ctx context.Context, actor Actor, cur *Request, d Decis
 	return r, nil
 }
 
-// requesterMayDecide reports whether the person filing r could decide it
-// themselves: an administrator, for every request but a held call or a plan,
-// which the approvers its policies named are always told of.
-func requesterMayDecide(actor Actor, r *Request) bool {
-	return actor.Admin && !approversDecide(r)
-}
-
-// notifyRequested tells the approvers a request waits on them (#2725), never
-// its requester, and nobody when the requester may decide it themselves: an
-// administrator who files and approves their own request sent every other
-// administrator a request already answered. One left waiting reaches them
-// through the approvals queue alert (#2437), as any request left waiting does.
-func (s *Service) notifyRequested(ctx context.Context, actor Actor, r *Request, approvers func(context.Context) []string) {
-	if s.Notifier == nil || approvers == nil || requesterMayDecide(actor, r) {
+// notifyRequested tells whoever a request waits on that it does.
+func (s *Service) notifyRequested(ctx context.Context, actor Actor, r *Request) {
+	if s.Notifier == nil || s.Asked == nil {
 		return
 	}
-	to := []string{}
-	for _, a := range approvers(ctx) {
-		if !strings.EqualFold(a, r.RequesterEmail) {
-			to = append(to, a)
-		}
+	filed := r
+	// Who owns what it is about, and whose automations need it, is read with
+	// the request.
+	if read, err := s.Store.Get(ctx, r.ID); err == nil {
+		filed = read
 	}
-	if len(to) == 0 {
-		return
+	if to := s.Asked(ctx, actor, filed); len(to) > 0 {
+		s.Notifier.Requested(ctx, r, to)
 	}
-	s.Notifier.Requested(ctx, r, to)
 }
 
 // statusOf is the status a decision moves a request to.
@@ -533,13 +519,16 @@ type SubmitRelease struct {
 	Target    string
 	Digest    string
 	Reason    string
+	// Warning is what the requester was told of the site's application (#3707),
+	// kept as the request's Rendering.
+	Warning string
 }
 
 func releaseRequest(actor Actor, in SubmitRelease, reason string) *Request {
 	return &Request{
 		ID: NewID(), SubjectKind: SubjectSiteRelease, Purpose: PurposeSitePromote, Version: in.Number,
 		SourceSHA256: in.Digest, RequesterEmail: actor.Email, RequesterPersona: actor.Persona, Reason: reason,
-		SiteReleaseID: in.ReleaseID, Target: in.Target, SiteName: in.Site,
+		SiteReleaseID: in.ReleaseID, Target: in.Target, SiteName: in.Site, Rendering: in.Warning,
 	}
 }
 

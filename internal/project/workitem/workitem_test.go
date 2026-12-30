@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
 
 func TestDates(t *testing.T) {
@@ -76,11 +77,9 @@ func TestHistoryHoldsValuesNeverText(t *testing.T) {
 }
 
 func TestMatchAndOptions(t *testing.T) {
-	assert.Equal(t, "todo", optionKey(optionPrefixWork, "ato_work_todo", ""))
-	assert.Equal(t, "backlog", optionKey(optionPrefixWork, "", StateBacklog))
+	assert.Equal(t, "todo", optionKey(worksql.OptionWork, "ato_work_todo", ""))
+	assert.Equal(t, "backlog", optionKey(worksql.OptionWork, "", StateBacklog))
 	assert.Empty(t, outcomeID(""))
-	assert.Equal(t, []string{"ato_work_todo"}, optionIDs(optionPrefixWork, []string{"todo"}))
-	assert.Equal(t, `50\% \_off\\`, likeEscape(`50% _off\`))
 }
 
 func TestStandingSentence(t *testing.T) {

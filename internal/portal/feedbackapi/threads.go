@@ -1,6 +1,7 @@
 package feedbackapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -57,6 +58,19 @@ type createThreadRequest struct {
 	// Visibility is internal (the default) or shared (#2227). A thread a
 	// person of an external persona opens is shared whatever this says.
 	Visibility string `json:"visibility" enums:"internal,shared" example:"internal"`
+	messageExtras
+}
+
+// messageExtras is what a message is written with beside its text.
+type messageExtras struct {
+	// Format is markdown when the text is written as Markdown. A message
+	// without it reads as plain text on an epic or a work item, and as Markdown
+	// everywhere else.
+	Format string `json:"format" enums:"markdown,plain" example:"markdown"`
+	// Attachments are the files of a message on a page of a project (#3595): the
+	// ids or references (mcp:resource:<id>) of resources the writer can open. One
+	// of another library is copied into the discussion's folder of the project.
+	Attachments []string `json:"attachments" example:"mcp:resource:3f0c9a52d1e84b7a"`
 }
 
 type appendEventRequest struct {
@@ -67,6 +81,7 @@ type appendEventRequest struct {
 	// After is the newest event the writer has read. When somebody else wrote
 	// or changed something since, nothing is written and 409 says what.
 	After string `json:"after" example:"evt_01HK7R8Z"`
+	messageExtras
 }
 
 type updateThreadRequest struct {
@@ -155,7 +170,7 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 // createThread handles POST /api/v1/portal/threads.
 //
 // @Summary      Create a feedback thread
-// @Description  Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 2,000 characters. The MCP tool manage_feedback opens a thread through this route with action=create.
+// @Description  Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 2,000 characters, and Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback opens a thread through this route with action=create.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -232,6 +247,9 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 		Body:        req.Body,
 		Rating:      req.Rating,
 	}
+	if !h.complete(w, r, &first, thread.KnowledgePageID, req.messageExtras) {
+		return
+	}
 
 	mentions := h.resolveMentions(r.Context(), &thread, req.Body, user.Email)
 	created, err := h.cfg.Threads.CreateThread(r.Context(), thread, stampMentions(first, mentions))
@@ -240,7 +258,7 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
-		Thread: created, EventID: first.ID, ActorEmail: user.Email, Body: req.Body, Mentioned: mentions, Opened: true,
+		Thread: created, EventID: first.ID, ActorEmail: user.Email, Body: req.Body, Mentioned: mentions, Files: namesOf(first.Files), Opened: true,
 	})
 	httpjson.WriteJSON(w, http.StatusCreated, created)
 }
@@ -270,7 +288,7 @@ func (h *Handler) getThread(w http.ResponseWriter, r *http.Request) {
 // listThreadEvents handles GET /api/v1/portal/threads/{id}/events.
 //
 // @Summary      List thread events
-// @Description  Returns a thread's event timeline (oldest first).
+// @Description  Returns a thread's event timeline (oldest first), each message with its format, reactions and files: a file is named by its resource id and read by its library's own rule, and one the caller cannot open, or that was deleted, has unavailable and no type or size.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id  path  string  true  "Thread ID"
@@ -293,6 +311,9 @@ func (h *Handler) listThreadEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	if events == nil {
 		events = []threads.ThreadEvent{}
+	}
+	if !h.fill(w, r, events) {
+		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"data": events})
 }
@@ -368,7 +389,7 @@ type appendedEvent struct {
 // appendThreadEvent handles POST /api/v1/portal/threads/{id}/events.
 //
 // @Summary      Add a thread event
-// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 2,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it.
+// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 2,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -407,8 +428,7 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mentions := h.resolveMentions(r.Context(), thread, req.Body, user.Email)
-	created, err := h.readUpTo(user, req.After).AppendEvent(r.Context(), stampMentions(threads.ThreadEvent{
+	event := threads.ThreadEvent{
 		ID:            threads.NewThreadID("evt"),
 		ThreadID:      thread.ID,
 		EventType:     eventType,
@@ -417,13 +437,18 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 		Body:          req.Body,
 		Rating:        req.Rating,
 		ParentEventID: req.ParentEventID,
-	}, mentions))
+	}
+	if !h.complete(w, r, &event, thread.KnowledgePageID, req.messageExtras) {
+		return
+	}
+	mentions := h.resolveMentions(r.Context(), thread, req.Body, user.Email)
+	created, err := h.readUpTo(user, req.After).AppendEvent(r.Context(), stampMentions(event, mentions))
 	if err != nil {
 		failWrite(w, err, "failed to append event")
 		return
 	}
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
-		Thread: thread, EventID: created.ID, ActorEmail: user.Email, Body: req.Body, Mentioned: mentions,
+		Thread: thread, EventID: created.ID, ActorEmail: user.Email, Body: req.Body, Mentioned: mentions, Files: namesOf(event.Files),
 	})
 	out := appendedEvent{ThreadEvent: created, ThreadStatus: thread.Status}
 	if now, err := h.cfg.Threads.GetThread(r.Context(), thread.ID); err == nil && now != nil {
@@ -435,7 +460,7 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 // updateThread handles PATCH /api/v1/portal/threads/{id} (status/resolution).
 //
 // @Summary      Update a feedback thread
-// @Description  Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.
+// @Description  Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a page of a project everybody who can open it resolves and reopens a thread, and only its author, a lead or an administrator changes the rest; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -642,6 +667,10 @@ func failWrite(w http.ResponseWriter, err error, msg string) {
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
+	if refused, ok := errors.AsType[*threads.RefusedError](err); ok {
+		httpjson.WriteError(w, refused.Status, refused.Msg)
+		return
+	}
 	httpjson.WriteError(w, http.StatusInternalServerError, msg)
 }
 
@@ -660,7 +689,12 @@ func (h *Handler) loadThreadForRead(w http.ResponseWriter, r *http.Request) (*ac
 		httpjson.WriteError(w, http.StatusNotFound, errThreadNotFound)
 		return nil, nil
 	}
-	if !h.canAccessThreadTarget(w, r, user, threadTarget{thread.TargetType, thread.AssetID, thread.CollectionID, thread.PromptID, thread.KnowledgePageID}) {
+	status, msg := h.threadTargetRefusal(r, user, threadTarget{thread.TargetType, thread.AssetID, thread.CollectionID, thread.PromptID, thread.KnowledgePageID})
+	if status == http.StatusNotFound && thread.KnowledgePageID != "" {
+		msg = errThreadNotFound // a page they cannot open reads as no thread at all
+	}
+	if status != 0 {
+		httpjson.WriteError(w, status, msg)
 		return nil, nil
 	}
 	return user, thread
@@ -674,18 +708,18 @@ func (h *Handler) loadThreadForModerate(w http.ResponseWriter, r *http.Request) 
 
 // loadThreadWhere loads the thread named in the path and verifies the caller
 // passes may, writing the error and returning nils when they do not.
-func (h *Handler) loadThreadWhere(w http.ResponseWriter, r *http.Request, may func(*http.Request, *access.User, *threads.Thread) bool) (*access.User, *threads.Thread) {
+func (h *Handler) loadThreadWhere(w http.ResponseWriter, r *http.Request, may func(context.Context, *access.User, *threads.Thread) bool) (*access.User, *threads.Thread) {
 	user := access.GetUser(r.Context())
 	if user == nil {
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
 		return nil, nil
 	}
 	thread, err := h.cfg.Threads.GetThread(r.Context(), r.PathValue(pathKeyID))
-	if err != nil || h.hiddenFrom(user, thread) {
+	if err != nil || h.hiddenFrom(user, thread) || h.standing(r.Context(), thread).Closed {
 		httpjson.WriteError(w, http.StatusNotFound, errThreadNotFound)
 		return nil, nil
 	}
-	if !may(r, user, thread) {
+	if !may(r.Context(), user, thread) {
 		httpjson.WriteError(w, http.StatusForbidden, "only the author, target owner, or an admin can modify this thread")
 		return nil, nil
 	}
@@ -761,9 +795,14 @@ var unavailableTargetMsg = map[string]string{
 }
 
 // canModerateThread reports whether the user may change a thread's status or
-// delete it: the thread author, an admin, or an owner/editor of the target.
-func (h *Handler) canModerateThread(r *http.Request, user *access.User, thread *threads.Thread) bool {
-	return h.access.CanModerateThread(r.Context(), user, thread)
+// delete it: the thread author, an admin, or an owner/editor of the target. On
+// a page of a project that is its author and the project's Leads (#3596): who
+// writes knowledge elsewhere says nothing about a project's discussion.
+func (h *Handler) canModerateThread(ctx context.Context, user *access.User, thread *threads.Thread) bool {
+	if s := h.standing(ctx, thread); s.Closed || s.ProjectID != "" {
+		return !s.Closed && (s.Leads || thread.AuthorID == user.UserID)
+	}
+	return h.access.CanModerateThread(ctx, user, thread)
 }
 
 func (h *Handler) userIsAdmin(user *access.User) bool {

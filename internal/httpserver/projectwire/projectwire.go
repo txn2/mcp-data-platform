@@ -43,6 +43,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/projectstore"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/internal/site/sitehistory"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
@@ -222,6 +223,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		Search: p.KnowledgeRouter(), PortalBase: strings.TrimRight(p.Config().Portal.PublicBaseURL, "/"),
 		Actor: caller,
 	})
+	works.Attributes = &workattr.Service{Attributes: svc.Attributes}
 	projectpagewire.Mount(mux, p, wrap, projectpagewire.Deps{
 		Service: svc, Store: store, External: external, Work: works, Links: takenOut(p.DB(), svc, d.Steps, caller, siteAccess),
 		Pages: ownPages(p, svc, d.Steps, caller),
@@ -236,6 +238,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 func attributesOf(p *platform.Platform, svc *project.Service, linkable *items) attributewire.Deps {
 	rules := linkable.rules()
 	rules[attribute.KindProject] = svc.AttributeLevels
+	workRules(rules, p.DB(), svc.AttributeLevels)
 	audited := recorderOf(p.Audit().Logger(), attributesTool)
 	return attributewire.Deps{
 		DB: p.DB(), Secrets: secretscan.Detector{Known: platformfeedbackwire.KnownValues(p)}, Record: audited,

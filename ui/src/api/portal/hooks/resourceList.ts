@@ -46,6 +46,8 @@ export interface FileRow {
   new: boolean;
   may_change: boolean;
   may_move: boolean;
+  /** Deleting it alone: what a person attached to a discussion is theirs to delete, and not to move. */
+  may_delete: boolean;
   shared?: { by: string; at: string; may: "read" | "change"; persona?: string };
   projects: NamedRef[];
   attributes: RowAttribute[];

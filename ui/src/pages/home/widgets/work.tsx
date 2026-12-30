@@ -3,7 +3,6 @@ import { CircleDot, Lock } from "lucide-react";
 import type { ServerList } from "@/api/list";
 import { useHomeList } from "@/api/portal/hooks/homeList";
 import { WORK, type WorkItem } from "@/api/portal/hooks/work";
-import { mineAddress } from "@/pages/projects/work/mine/mineWords";
 import { sayDay, today } from "@/pages/projects/work/workWords";
 import { toWork } from "@/pages/projects/words";
 import { plural } from "@/lib/values";
@@ -49,7 +48,7 @@ export const work: Widget<ServerList<WorkItem>> = {
       on,
     }),
   count: ({ items }) => items.length,
-  link: { label: "All my work", to: mineAddress({ q: "", late: false, blocked: false, projects: [], group: "day" }) },
+  link: { label: "All my work", to: "/work#my-work" },
   none: ({ show }) => NONE[String(show)]!,
   Show: ({ data, onNavigate }) => (
     <Rows>

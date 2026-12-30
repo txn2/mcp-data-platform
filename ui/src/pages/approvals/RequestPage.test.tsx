@@ -35,6 +35,21 @@ const start = async (name: "Approve…" | "Decline…") => {
 };
 
 describe("One request (#3332)", () => {
+  it("says who it is assigned to, above the buttons, and leaves those to everybody who may decide (#3600)", async () => {
+    open("apr_release_store");
+    expect(await screen.findByText("Assigned to you")).toBeInTheDocument();
+    expect(screen.getByText("You own this site.")).toBeInTheDocument();
+    cleanup();
+    open("apr_call_one");
+    expect(await screen.findByText("Assigned to Administrators")).toBeInTheDocument();
+    cleanup();
+    const page = { id: "r1", type: "site_public", asks: "Make “fair” public", status: "pending", requested_by: "lee@example.com", created_at: "2026-12-26T10:00:00Z", can_decide: true, can_withdraw: false, queue: { position: 0, total: 0 }, facts: { now: {}, done: false }, words: { approve: [], decline: "" }, request: { site_name: "fair" }, waits_on: { people: ["marcus.johnson@example.com"], why: "owner", owned: "site" } };
+    open("r1", http.get(`${API}/approvals/r1/page`, () => HttpResponse.json(page)));
+    expect(await screen.findByText("Assigned to Marcus Johnson")).toBeInTheDocument();
+    expect(screen.getByText("They own this site.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Approve…" }).length).toBeGreaterThan(0);
+  });
+
   it("says what a yes does, and that it does not carry a release out", async () => {
     const sent = open("apr_release_store");
     await heading("Put release 41 of “marketing” on production");

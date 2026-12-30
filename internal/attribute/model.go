@@ -16,8 +16,19 @@ import (
 	"time"
 )
 
-// KindProject is the one kind a group can be set to appear on everywhere.
-const KindProject = "project"
+// The kinds a group can be set to appear on everywhere. An epic and a work item
+// are known by their page's id, and carry the groups turned on for their
+// project (#3711); what the platform itself keeps of them is held by the page,
+// as a knowledge page's.
+const (
+	KindProject  = "project"
+	KindEpic     = "epic"
+	KindWorkItem = "work_item"
+)
+
+// ofProject reports whether an item of kind carries the groups its project has
+// on, and none of its own.
+func ofProject(kind string) bool { return kind == KindEpic || kind == KindWorkItem }
 
 // Who reads an attribute: everyone who reads the item, or the people who
 // manage it.
@@ -41,11 +52,13 @@ const (
 	TypeLink       = "link"
 	TypePerson     = "person"
 	TypeConnection = "connection"
+	// TypeDuration is a length of time in whole minutes (#3711).
+	TypeDuration = "duration"
 )
 
 // Types is every type, in the order an administrator is offered them.
 var Types = []string{
-	TypeText, TypeLongText, TypeWhole, TypeNumber, TypeMoney, TypeYesNo, TypeDate,
+	TypeText, TypeLongText, TypeWhole, TypeNumber, TypeMoney, TypeDuration, TypeYesNo, TypeDate,
 	TypeChoice, TypeEmail, TypePhone, TypeLink, TypePerson, TypeConnection,
 }
 
@@ -106,10 +119,14 @@ type Group struct {
 	Kinds []string `json:"kinds"`
 	// EveryProject makes the group appear on every project; otherwise it is
 	// added to the items it fits.
-	EveryProject bool        `json:"on_every_project"`
-	Position     int         `json:"position"`
-	Attributes   []Attribute `json:"attributes"`
-	UpdatedAt    time.Time   `json:"updated_at"`
+	EveryProject bool `json:"on_every_project"`
+	// EveryEpic and EveryWorkItem do the same for epics and work items; one that
+	// is not on all of them is turned on for a project by its Lead (#3711).
+	EveryEpic     bool        `json:"on_every_epic"`
+	EveryWorkItem bool        `json:"on_every_work_item"`
+	Position      int         `json:"position"`
+	Attributes    []Attribute `json:"attributes"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 	// Uses is how many items of each kind hold a value for one of the group's
 	// attributes, listed to administrators only.
 	Uses map[string]int `json:"uses,omitempty"`
@@ -163,7 +180,17 @@ type Option struct {
 func (g *Group) appliesTo(kind string) bool { return slices.Contains(g.Kinds, kind) }
 
 // everywhere reports whether every item of kind carries the group.
-func (g *Group) everywhere(kind string) bool { return g.EveryProject && kind == KindProject }
+func (g *Group) everywhere(kind string) bool {
+	switch kind {
+	case KindProject:
+		return g.EveryProject
+	case KindEpic:
+		return g.EveryEpic
+	case KindWorkItem:
+		return g.EveryWorkItem
+	}
+	return false
+}
 
 // managersOnly reports whether only the people who manage an item read a.
 func (a *Attribute) managersOnly() bool { return a.Visibility == Managers }

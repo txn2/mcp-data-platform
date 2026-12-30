@@ -333,7 +333,7 @@ func (p *CatalogProvider) indexCandidates(ctx context.Context, q Query) []catalo
 	}
 	out := make([]catalogCandidate, 0, len(hits))
 	for i := range hits {
-		if hits[i].URN == "" {
+		if hits[i].URN == "" || tooFar(q, hits[i].MeaningOnly, hits[i].Score) {
 			continue
 		}
 		out = append(out, catalogCandidate{

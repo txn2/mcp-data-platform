@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actorsOf, applyFormat, byDay, dayHeading, did, groupRepeats, hourOf, keepFitting, placesOf, takenBack, whyNot, type HistoryEntry } from "./discussion";
+import { withoutMarks, actorsOf, applyFormat, byDay, dayHeading, did, groupRepeats, hourOf, keepFitting, placesOf, takenBack, whyNot, type HistoryEntry } from "./discussion";
 
 const now = new Date(2026, 11, 23, 16, 0);
 const at = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
@@ -53,21 +53,18 @@ describe("repeats", () => {
 });
 
 describe("finding", () => {
-  const talk: HistoryEntry = {
-    id: "t", at: at(5), who: { name: "Marcus", email: "m@example.com" }, did: [], kind: "talk",
-    talk: { messages: [{ id: "1", at: at(5), who: { name: "Lena", email: "l@example.com" }, text: "Does this include the web shop?" }] },
-  };
+  const run: HistoryEntry = { id: "t", at: at(5), who: { name: "Lena", email: "l@example.com" }, did: did`started it`, kind: "run", status: "Failed", why: "The web shop did not answer" };
   const change: HistoryEntry = { id: "c", at: at(9), who: { name: "Priya" }, did: did`changed the ${"tags"}`, kind: "tags", what: "tags", before: "sales", after: "receipts" };
 
-  it("looks in names, sentences, values and comments, for every word", () => {
-    expect(lines([talk, change], { ...all, words: "SHOP lena" })).toEqual(["t"]);
-    expect(lines([talk, change], { ...all, words: "receipts priya" })).toEqual(["c"]);
-    expect(lines([talk, change], { ...all, words: "receipts lena" })).toEqual([]);
+  it("looks in names, sentences, reasons and values, for every word", () => {
+    expect(lines([run, change], { ...all, words: "SHOP lena" })).toEqual(["t"]);
+    expect(lines([run, change], { ...all, words: "receipts priya" })).toEqual(["c"]);
+    expect(lines([run, change], { ...all, words: "receipts lena" })).toEqual([]);
   });
 
-  it("offers everyone who did or said something, and finds both", () => {
-    expect(actorsOf([talk, change]).map((a) => a.who.name)).toEqual(["Marcus", "Lena", "Priya"]);
-    expect(lines([talk, change], { ...all, who: "person:l@example.com" })).toEqual(["t"]);
+  it("offers everyone who did something, and finds both", () => {
+    expect(actorsOf([run, change]).map((a) => a.who.name)).toEqual(["Lena", "Priya"]);
+    expect(lines([run, change], { ...all, who: "person:l@example.com" })).toEqual(["t"]);
   });
 
   it("marks each place once", () => {
@@ -104,4 +101,15 @@ it("says why something failed in the server’s words, or that no answer came", 
   expect(whyNot(new TypeError("Failed to fetch"))).toBe("the connection was lost.");
   expect(whyNot(new Error("this thread was deleted"))).toBe("this thread was deleted.");
   expect(whyNot(undefined)).toBe("the connection was lost.");
+});
+
+describe("withoutMarks", () => {
+  it.each([
+    ["Two tills by **Friday**, see the _plan_.", "Two tills by Friday, see the plan."],
+    ["**Fixed** the `join` in v2.", "Fixed the join in v2."],
+    ["See [the plan](https://example.com/a_b_c) and ![chart](x.png)", "See the plan and chart"],
+    ["## Steps\n> quoted\n- one", "Steps\nquoted\n- one"],
+    ["2 * 3 * 4, store_open_date and file_name_2", "2 * 3 * 4, store_open_date and file_name_2"],
+    ["**not closed, *nor this", "**not closed, *nor this"],
+  ])("%s", (written, said) => expect(withoutMarks(written)).toBe(said));
 });

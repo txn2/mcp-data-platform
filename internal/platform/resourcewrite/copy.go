@@ -154,10 +154,16 @@ func (w *Writer) Move(
 // stored reads a file's content from storage, a piece at a time where storage
 // can.
 func (w *Writer) stored(ctx context.Context, res *resource.Resource) (io.Reader, error) {
-	if ranges, ok := w.deps.S3Client.(RangeReader); ok {
-		return &storedReader{ctx: ctx, ranges: ranges, bucket: w.deps.S3Bucket, key: res.S3Key, size: res.SizeBytes}, nil
+	return Stored(ctx, w.deps.S3Client, w.deps.S3Bucket, res)
+}
+
+// Stored reads the content of res from the bucket, a piece at a time where
+// storage can.
+func Stored(ctx context.Context, objects resource.S3Client, bucket string, res *resource.Resource) (io.Reader, error) {
+	if ranges, ok := objects.(RangeReader); ok {
+		return &storedReader{ctx: ctx, ranges: ranges, bucket: bucket, key: res.S3Key, size: res.SizeBytes}, nil
 	}
-	body, _, err := w.deps.S3Client.GetObject(ctx, w.deps.S3Bucket, res.S3Key)
+	body, _, err := objects.GetObject(ctx, bucket, res.S3Key)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the file: %w", err)
 	}

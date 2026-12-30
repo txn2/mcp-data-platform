@@ -25,6 +25,10 @@ const (
 // No person's subject holds a unit separator, so it is nobody's.
 const Trash = "\x1ftrash"
 
+// Discussions is the folder of a project's library that holds the files of its
+// discussions, each in a folder of its own (#3595).
+const Discussions = "discussions"
+
 // JSON is All as a JSON array, for a tool schema written as text.
 const JSON = `["` + User + `", "` + Persona + `", "` + Project + `", "` + Global + `"]`
 

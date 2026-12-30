@@ -141,7 +141,7 @@ function Way({ to, onNavigate, plain = false, children, ...rest }: { to: string;
 /** After an answer: the next request that waits, or that there is none. */
 function Onward({ next, onNavigate }: { next?: string; onNavigate: Navigate }) {
   if (next) return <NextOne id={next} onNavigate={onNavigate} />;
-  return <p>No other requests are waiting for you. <Button type="button" variant="link" className="px-0" onClick={() => onNavigate("/approvals")}>Go to Approvals</Button></p>;
+  return <p>No other requests to decide. <Button type="button" variant="link" className="px-0" onClick={() => onNavigate("/approvals")}>Go to Approvals</Button></p>;
 }
 
 function NextOne({ id, onNavigate }: { id: string; onNavigate: Navigate }) {

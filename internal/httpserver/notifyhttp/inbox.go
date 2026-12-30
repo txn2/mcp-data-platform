@@ -41,7 +41,7 @@ const maxMarkRead = notification.MaxHistoryLimit
 // unreadCount handles GET /api/v1/portal/notifications/unread-count.
 //
 // @Summary      Count my unread notifications
-// @Description  Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. Self-scoped server-side. Works with no mail server configured.
+// @Description  Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. One about a page of a project the caller can no longer open is not counted. Self-scoped server-side. Works with no mail server configured.
 // @Tags         Notifications
 // @Produce      json
 // @Success      200  {object}  UnreadCountResponse
@@ -56,7 +56,7 @@ func (a *HistoryAPI) unreadCount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, err := a.Store.Count(r.Context(), notification.HistoryFilter{
-		Recipient: email, Unread: true, Inbox: true, ExceptKinds: hiddenKinds(r),
+		Recipient: email, Unread: true, Inbox: true, Opened: true, ExceptKinds: hiddenKinds(r),
 	})
 	if err != nil {
 		writePrefsError(w, http.StatusInternalServerError, "reading unread notifications failed")

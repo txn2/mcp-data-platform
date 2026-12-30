@@ -27,7 +27,7 @@ func (a *HistoryAPI) waitingMentions(r *http.Request, _ *access.User, most int) 
 	if email == "" {
 		return waiting.Found{}, nil
 	}
-	filter := notification.HistoryFilter{Recipient: email, Category: notification.CategoryMention, Unread: true, Inbox: true}
+	filter := notification.HistoryFilter{Recipient: email, Category: notification.CategoryMention, Unread: true, Inbox: true, Opened: true}
 	total, err := a.Store.Count(r.Context(), filter)
 	if err != nil {
 		return waiting.Found{}, fmt.Errorf("counting unread mentions: %w", err)

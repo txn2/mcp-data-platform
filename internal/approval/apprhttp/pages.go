@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +28,7 @@ func (h *handler) registerPages(mux *http.ServeMux, wrap func(http.Handler) http
 // pageOfList answers one part of the list.
 //
 // @Summary      List approval requests by part
-// @Description  A page of requests, each with what it asks for in a sentence and what the caller may do with it. part is decide (what waits for the caller's decision, what ends soonest first), asked (what the caller asked for) or all (everything they may read, which for an administrator is every request); the last two are newest first. parts counts each part, whole and with the same search and filters. q searches what is asked, the reason, who asked, who decided and the request's id. Filters: f.type, f.status (pending, approved, denied, withdrawn, expired), f.by (an address), f.at and f.closed (1h, 24h, 7d, 30d or days such as 2026-12-01..2026-12-05), f.decided_by (an address, not_yet, or nobody for a request that was taken back or ran out) and f.agent (yes, no). Sorts: name (what is asked), ends, at, closed, by and decided_by (by the name shown), status, type.
+// @Description  A page of requests, each with what it asks for in a sentence, what the caller may do with it and, while it waits, who it waits on (waits_on, #3600). part is decide (what waits for the caller's decision, what ends soonest first), asked (what the caller asked for) or all (everything they may read, which for an administrator is every request); the last two are newest first. parts counts each part, whole and with the same search and filters. q searches what is asked, the reason, who asked, who decided and the request's id. Filters: f.type, f.status (pending, approved, denied, withdrawn, expired), f.by (an address), f.at and f.closed (1h, 24h, 7d, 30d or days such as 2026-12-01..2026-12-05), f.decided_by (an address, not_yet, or nobody for a request that was taken back or ran out) and f.agent (yes, no). Sorts: name (what is asked), ends, at, closed, by and decided_by (by the name shown), status, type.
 // @Tags         Approvals
 // @Produce      json
 // @Param        part          query  string    false  "decide (default), asked or all"
@@ -86,7 +87,7 @@ func (h *handler) person(w http.ResponseWriter, r *http.Request) (approval.Actor
 // page answers one request as its page shows it.
 //
 // @Summary      Read the page of an approval request
-// @Description  One request with what is asked in a sentence, what a yes and a no do, how the thing it is about stands now, whether an approved change was carried out, what the caller may do, and where it stands among the requests that wait for them. words.blocked says why a request can only be declined: its file version or its connection was deleted since. A request the caller may not read answers as one that is not there.
+// @Description  One request with what is asked in a sentence, what a yes and a no do, how the thing it is about stands now, whether an approved change was carried out, what the caller may do, who it waits on (waits_on: the people it names, whoever asked when they may decide it, the owner of what it is about when they may, or a queue; #3600), and where it stands among the requests that wait for them. words.blocked says why a request can only be declined: its file version or its connection was deleted since. A request the caller may not read answers as one that is not there.
 // @Tags         Approvals
 // @Produce      json
 // @Param        id  path  string  true  "Request id"
@@ -269,8 +270,16 @@ func (h *handler) refuse(w http.ResponseWriter, r *http.Request, actor approval.
 }
 
 // waits reads the requests that wait for actor, as their pages show them.
-func (c Config) waits(ctx context.Context, actor approval.Actor, most int) ([]apprlist.Page, int, error) {
+func (c Config) waits(ctx context.Context, actor approval.Actor, most int) (apprlist.Waiting, error) {
 	return c.Lists.Waits(ctx, actor, most, func(ctx context.Context, ids []string) ([]approval.Request, error) {
-		return c.Service.List(ctx, actor, approval.Filter{IDs: ids, Limit: len(ids)})
+		out := make([]approval.Request, 0, len(ids))
+		for some := range slices.Chunk(ids, approval.MaxLimit) {
+			read, err := c.Service.List(ctx, actor, approval.Filter{IDs: some, Limit: len(some)})
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, read...)
+		}
+		return out, nil
 	})
 }

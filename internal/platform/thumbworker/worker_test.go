@@ -31,9 +31,21 @@ type fakeDrawer struct {
 	// results is consumed one per Render; past its end every render succeeds.
 	results []error
 	png     []byte
+	// shot is what a Shot reports beside its picture.
+	shot headless.Shot
 }
 
 func (d *fakeDrawer) Ping(context.Context) error { return d.pingErr }
+
+func (d *fakeDrawer) Shot(ctx context.Context, p headless.Page) (*headless.Shot, error) {
+	img, err := d.Render(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	out := d.shot
+	out.Image = img
+	return &out, nil
+}
 
 func (d *fakeDrawer) Render(_ context.Context, p headless.Page) ([]byte, error) {
 	d.mu.Lock()

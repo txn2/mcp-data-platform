@@ -174,8 +174,8 @@ func TestThreadStoreListEvents(t *testing.T) {
 	mock.ExpectQuery("FROM portal_thread_events WHERE thread_id").
 		WithArgs("thr_1").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "thread_id", "event_type", "author_id", "author_email", "body", "rating", "parent_event_id", "metadata", "created_at", "edited_at", "deleted_at",
-		}).AddRow("evt_1", "thr_1", EventTypeRating, "u1", "u1@example.com", "great", rating, nil, []byte(`{}`), now, nil, nil))
+			"id", "thread_id", "event_type", "author_id", "author_email", "body", "rating", "parent_event_id", "metadata", "created_at", "edited_at", "deleted_at", "format",
+		}).AddRow("evt_1", "thr_1", EventTypeRating, "u1", "u1@example.com", "great", rating, nil, []byte(`{}`), now, nil, nil, FormatMarkdown))
 
 	events, err := store.ListEvents(context.Background(), "thr_1")
 	require.NoError(t, err)

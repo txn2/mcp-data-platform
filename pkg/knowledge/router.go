@@ -70,6 +70,10 @@ type Result struct {
 	// ranked by words alone, so a thin answer is not "nothing exists". Empty
 	// for hybrid and entity rankings.
 	RankingNote string
+	// NoMeaning is true when only words were compared because the embedding
+	// provider there is did not answer: what is close in meaning is missing
+	// (#3716).
+	NoMeaning bool
 	// UnknownSources lists requested Sources names that match no known source (a
 	// typo or an unsupported source), so a caller is told why a narrowed search
 	// returned little or nothing instead of being silently given an empty result.
@@ -110,6 +114,8 @@ type Router struct {
 	connScope ConnectionScope
 	// attributes answers a search's attribute filter; nil has none.
 	attributes AttributeFinder
+	// recall keeps the vectors of the last queries (#3716).
+	recall recall
 }
 
 // NewRouter builds a router over an embedder, an optional lineage expander, and
@@ -396,6 +402,7 @@ func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 		Coverage:       coverage,
 		Ranking:        ranking,
 		RankingNote:    r.rankingNote(ranking, q),
+		NoMeaning:      ranking == rankingLexical && !q.ByWords && embedding.IsConfigured(r.embedder),
 		UnknownSources: unknownSources(q.Sources),
 		Failed:         r.missing(found.failed, q.Caller),
 	}, nil
@@ -412,7 +419,9 @@ func (r *Router) embedIntent(ctx context.Context, q Query) []float32 {
 	ectx, cancel := r.embedContext(ctx)
 	defer cancel()
 	vec, err := within(ectx, "embedding provider", func(ctx context.Context) ([]float32, error) {
-		return embedding.EmbedForSearch(ctx, r.embedder, q.Intent), nil
+		return r.recall.vector(ctx, embedding.ModelName(r.embedder), q.Intent, func(ctx context.Context) []float32 {
+			return embedding.EmbedForSearch(ctx, r.embedder, q.Intent)
+		}), nil
 	})
 	if err != nil {
 		return nil

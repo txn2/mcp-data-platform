@@ -479,6 +479,26 @@ Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms
 Privacy: https://example.com/privacy
 
+==== approval asked by the reader's own assistant
+From: Priya Shah via Data Platform
+Subject: Your approval is needed: Update opening hours
+
+Update opening hours
+
+Your assistant or one of your automations requests approval. The request is waiting for you or another approver.
+
+Review request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You are receiving this email because “Approvals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
 ==== approved
 From: Priya Shah via Data Platform
 Subject: Approved: Update opening hours

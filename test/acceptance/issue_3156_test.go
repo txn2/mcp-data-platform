@@ -346,16 +346,21 @@ func TestIssue3156_AManagersOnlyValueReachesManagersAlone(t *testing.T) {
 	}
 	noCanary(t, "the refusal", []byte(text), canary)
 	refusedRows2892(t, g.admin, g.lead.sessionID)
+	// Another rate: the one it holds, sent again, changes nothing (#3711).
+	rate = rate3156()
+	canary["rate changed"] = rate
 	portalWrite := map[string]any{"attributes": map[string]any{g.key: map[string]any{"rate": rate + " USD"}}}
 	if status, body := g.lead.rest(http.MethodPatch, "/api/v1/portal/item-attributes?kind=project&id="+a, jsonBody(t, portalWrite)); status != http.StatusOK {
 		t.Fatalf("setting the rate in the portal: %d %v", status, body)
 	}
 	pollUntil(t, "an audit row of the portal's change", 30*time.Second, func() (bool, string) {
 		rows := text2892(g.admin.list("/api/v1/admin/audit/events?tool_name=attributes&per_page=50"))
-		return strings.Contains(rows, "set_attributes") && strings.Contains(rows, g.at("rate")), rows
+		return strings.Contains(rows, `"attributes_set":["`+g.at("rate")+`"]`), rows
 	})
-	for table, row := range holding3156(t, rate) {
-		t.Errorf("the table %s holds the rate: %.300s", table, row)
+	for _, value := range canary {
+		for table, row := range holding3156(t, value) {
+			t.Errorf("the table %s holds the rate: %.300s", table, row)
+		}
 	}
 	noCanary(t, "the server log", []byte(platformLogs2709(t)), canary)
 	// Last, since the searcher's own words are kept as what they searched for.
@@ -631,7 +636,7 @@ func TestIssue3156_FieldsOfAnEarlierReleaseAreCarriedOver(t *testing.T) {
 	second := startSecond2412(t)
 	project := project2892(t, second.admin, "Acme website", "")
 	second.stop()
-	downTo322(t, second.platformDB())
+	downTo3156(t, second.platformDB(), 322)
 	platformPSQL3156(t, second.platformDB(), `
 		INSERT INTO project_fields (id, label, type, visibility, options, position, show_in_lists) VALUES
 			('fld_code', 'Billing code', 'text', 'team', '[]', 0, true),
@@ -696,10 +701,10 @@ func (s *second2412) config3156(t *testing.T) string {
 	return path
 }
 
-// downTo322 takes a deployment's database back to the release before.
-func downTo322(t *testing.T, db string) {
+// downTo3156 takes a deployment's database back to the schema of an earlier
+// release, whose last migration is before.
+func downTo3156(t *testing.T, db string, before int) {
 	t.Helper()
-	const before = 322
 	files, err := filepath.Glob("../../pkg/database/migrate/migrations/*.down.sql")
 	if err != nil {
 		t.Fatal(err)

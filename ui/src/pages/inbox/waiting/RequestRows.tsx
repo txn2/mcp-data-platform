@@ -5,7 +5,7 @@ import { accessAnswered, answerAccess, type AccessAnswer, type AccessRequest } f
 import { answerRequest, requestAnswered, type RequestAnswer, type RequestPage } from "@/api/portal/hooks/requests";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/say";
-import { asksPortal } from "@/lib/waiting";
+import { asksPortal, queueName, sayWhyOn } from "@/lib/waiting";
 import { inBase } from "@/lib/inApp";
 import { openHere } from "@/components/ui/list-name";
 import { sayWhen } from "@/lib/values";
@@ -16,10 +16,12 @@ import { WriteBox } from "./WriteBox";
 
 const NOUNS: Record<string, string> = { asset: "asset", collection: "collection", prompt: "prompt", resource: "resource", site: "site" };
 
-function sayAccess(r: AccessRequest): string {
+function sayAccess(r: AccessRequest, queued: boolean): string {
   if (r.target_type === "portal") return "requests more access to the portal.";
   if (r.target_type === "section") return `requests access to ${r.target_name || "a section of the portal"}.`;
-  return `requests permission to ${r.wanted === "editor" ? "edit" : "view"} your ${NOUNS[r.target_type]}.`;
+  const asks = `requests permission to ${r.wanted === "editor" ? "edit" : "view"}`;
+  const noun = NOUNS[r.target_type];
+  return queued ? `${asks} this ${noun}. No owner of the ${noun} can answer.` : `${asks} your ${noun}.`;
 }
 
 /** Somebody asks to open something of the reader's, or for a part of the portal. */
@@ -47,7 +49,7 @@ export function AccessRow(props: RowProps) {
   };
   return (
     <>
-      <Why who={who}>{sayAccess(r)}</Why>
+      <Why who={who}>{sayAccess(r, entry.waits_on?.why === "queue")}</Why>
       {r.message && <Words text={r.message} />}
       {r.gone && <Small>The item was deleted, so you can only decline this request.</Small>}
       {declining ? (
@@ -138,7 +140,7 @@ export function ApprovalRow(props: RowProps) {
   }
   return (
     <>
-      <Why who={who} agent={Boolean(r.by_agent)}>requests your approval.{!named.includes(me) && " You can decide this as an administrator."}</Why>
+      <Asks entry={entry} who={who} agent={Boolean(r.by_agent)} me={me} />
       {r.reason && <Words text={r.reason} />}
       {open === "see" && <What {...props} r={r} others={named.filter((a) => a !== me)} />}
       <Trouble failure={failure} first={null} />
@@ -148,6 +150,19 @@ export function ApprovalRow(props: RowProps) {
       </Actions>
     </>
   );
+}
+
+/** Who asks, and why it waits on the reader. */
+function Asks({ entry: { waits_on: on, asked_by }, who, agent, me }: { entry: RowProps["entry"]; who: string; agent: boolean; me: string }) {
+  if (asked_by?.toLowerCase() === me) return <OwnRequest on={on} agent={agent} me={me} />;
+  if (on?.why === "queue") return <Why who={who} agent={agent}>requests approval. {on.queue === "administrators" ? "Any administrator can decide." : `Anyone with the persona ${queueName(on.queue)} can decide.`}</Why>;
+  return <Why who={who} agent={agent}>requests your approval.{on?.why === "owner" && ` ${sayWhyOn(on, me)}`}</Why>;
+}
+
+/** A request of the reader's own, by their assistant or by themselves. */
+function OwnRequest({ on, agent, me }: { on: RowProps["entry"]["waits_on"]; agent: boolean; me: string }) {
+  const why = on?.why === "asked" ? "You can decide it." : on && sayWhyOn(on, me);
+  return <p>{agent ? "Your assistant requests your approval." : "You requested this."} {why}</p>;
 }
 
 function Decide({ blocked, busy, onApprove, onDecline }: { blocked: boolean; busy: string; onApprove: () => void; onDecline: () => void }) {

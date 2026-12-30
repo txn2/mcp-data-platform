@@ -15,7 +15,7 @@ import { refOf } from "@/lib/refScheme";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
-import { bestCount, bestFirst, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany, sayMissing } from "./hits";
+import { bestCount, bestFirst, countedBy, hiddenCount, hitHref, hitKey, hitWords, matchedIn, sayHowMany, sayMissing, withKnown } from "./hits";
 import { hitKind, KIND_GROUPS, kindOf, SEARCH_KINDS } from "./kinds";
 import { PORTAL, type Place } from "./places";
 import { Card, copy, ResultRow } from "./ResultRow";
@@ -56,10 +56,19 @@ function useResults(words: string, terms: string[], kind: string) {
   const matching = useMatchingPlaces(words);
   // A place of the portal has no attributes.
   const places = attributes ? NO_PLACES : matching;
+  const ran = [...words].length >= MIN_SEARCH_LEN || terms.length > 0;
+  return { places, ran, ...useFound(words, attributes, kind) };
+}
+
+/** The items of every type, and of the one chosen. */
+function useFound(words: string, attributes: string[] | undefined, kind: string) {
   const ofItems = kind !== "" && kind !== IN_PORTAL;
   const all = useSearch(words, { limit: MOST, attributes });
   const one = useSearch(ofItems ? words : "", { limit: MOST, attributes: ofItems ? attributes : undefined, sources: [kind] });
-  return { places, ofItems, all, shown: ofItems ? one : all, ran: [...words].length >= MIN_SEARCH_LEN || terms.length > 0 };
+  if (!ofItems) return { ofItems, shown: all, counted: all.data };
+  // A kind whose words alone were compared keeps what the first search found of it.
+  if (one.noMeaning) return { ofItems, shown: { ...one, data: withKnown(one.data, all.data, kind) }, counted: all.data };
+  return { ofItems, shown: one, counted: one.isFetching ? all.data : countedBy(all.data, one.data, kind) };
 }
 
 /** What was searched for, in words. */
@@ -70,13 +79,13 @@ function Results({ words, onNavigate }: { words: string; onNavigate: (path: stri
   const [terms, setTerms] = useAttributeParam();
   const [kind, setKind] = useKind();
   const [choosing, setChoosing] = useState(false);
-  const { places, ofItems, all, shown, ran } = useResults(words, terms, kind);
+  const { places, ofItems, counted, shown, ran } = useResults(words, terms, kind);
   const choose = (next: string) => {
     setKind(next);
     setChoosing(false);
   };
   if (!ran) return <NothingAsked filter={<AttributeFilter terms={terms} onChange={setTerms} />} />;
-  const kinds = <Kinds found={all.data} places={places.length} chosen={kind} onChoose={choose} />;
+  const kinds = <Kinds found={counted} places={places.length} chosen={kind} onChoose={choose} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
       <aside aria-label="Types" className="max-lg:hidden">{kinds}</aside>
@@ -91,7 +100,7 @@ function Results({ words, onNavigate }: { words: string; onNavigate: (path: stri
           <AttributeChips terms={terms} onChange={setTerms} />
         </div>
         {!ofItems && <InPortal places={places} words={words} onNavigate={onNavigate} />}
-        {kind !== IN_PORTAL && <Body besides={kind === "" && places.length > 0} found={shown.data} pending={shown.isPending} looking={shown.isFetching} missing={sayMissing(shown.missing)} error={shown.error} words={words} filters={terms.length} kind={kind} onKind={setKind} onUnfilter={() => setTerms([])} onRetry={() => void shown.refetch()} onNavigate={onNavigate} />}
+        {kind !== IN_PORTAL && <Body besides={kind === "" && places.length > 0} found={shown.data} pending={shown.isPending} looking={shown.isFetching} missing={sayMissing(shown)} error={shown.error} words={words} filters={terms.length} kind={kind} onKind={setKind} onUnfilter={() => setTerms([])} onRetry={() => void shown.refetch()} onNavigate={onNavigate} />}
       </div>
       <Sheet kind="small" open={choosing} onClose={() => setChoosing(false)} title="Types" startAt="title">{kinds}</Sheet>
     </div>
@@ -306,9 +315,9 @@ function EveryKind({ hits, found, words, onKind, onNavigate }: BodyProps & { hit
   );
 }
 
-function OneKind({ hits, found, kind, words, onNavigate }: BodyProps & { hits: SearchHit[] }) {
+function OneKind({ hits, found, kind, words, missing, onNavigate }: BodyProps & { hits: SearchHit[] }) {
   const total = found?.coverage.find((c) => c.source === kind);
-  const more = total && (total.matched > hits.length || total.matched_capped);
+  const more = !missing && total && (total.matched > hits.length || total.matched_capped);
   return (
     <>
       <Card label={kindOf(kind).many}>{hits.map((h) => <Hit key={hitKey(h)} hit={h} words={words} onNavigate={onNavigate} />)}</Card>

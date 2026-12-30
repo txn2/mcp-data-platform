@@ -5,7 +5,7 @@ import { one, RUNS } from "@/api/automations/keys";
 import type { ListState } from "@/lib/list";
 import { ApiError, apiFetch } from "../client";
 import { approvalsKey, type ApprovalRequest, type ApprovalStatus } from "./approvals";
-import { refreshWaiting } from "./waiting";
+import { refreshWaiting, type WaitsOn } from "./waiting";
 
 // Approvals (#3331, #3332): what waits for a person's decision, what they
 // asked for, and one request with what a yes and a no would do.
@@ -34,6 +34,8 @@ export interface RequestRow {
   decided_by?: string;
   can_decide: boolean;
   can_withdraw: boolean;
+  /** Who a request that waits is waiting on (#3600). */
+  waits_on?: WaitsOn;
 }
 
 /** What stands around a request: what is in use now, and what it would become. */

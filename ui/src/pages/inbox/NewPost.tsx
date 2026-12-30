@@ -5,7 +5,9 @@ import { ApiError } from "@/api/portal/client";
 import { deleteConversation, MESSAGE_MOST, useAlike, useConversationsChanged, usePost, useReachesSomeone, type Conversation } from "@/api/portal/hooks/conversations";
 import { useNames } from "@/api/portal/hooks/names";
 import type { ThreadKind } from "@/api/portal/types";
-import { MentionTextarea } from "@/components/feedback/MentionTextarea";
+import { newDraft } from "@/components/discussion/drafts";
+import { MessageField } from "@/components/discussion/MessageField";
+import { useWriting } from "@/components/discussion/useWriting";
 import { Button } from "@/components/ui/button";
 import { CheckField, RadioField } from "@/components/ui/choice-field";
 import { DialogClose } from "@/components/ui/dialog";
@@ -27,12 +29,15 @@ const failed = (e: unknown) =>
     ? "Your session has expired. Sign in again in another tab, then select Try again. Your text is kept."
     : `Your post could not be sent. ${whyNot(e)} Your text is kept.`;
 
+const GENERAL = { type: "standalone" as const };
+
 /** Writing something that everyone who works here can read. */
 export function NewPost({ onClose, onPosted, hrefOf }: { onClose: () => void; onPosted: (id: string) => void; /** The address of a post that says the same. */ hrefOf: (id: string) => string }) {
   const [kind, setKind] = useState<ThreadKind>("question");
-  const [text, setText] = useState("");
   const [must, setMust] = useState(false);
   const [empty, setEmpty] = useState(false);
+  const writing = useWriting({ target: GENERAL, draft: newDraft(GENERAL.type) });
+  const { text } = writing;
   const box = useRef<HTMLDivElement>(null);
   const post = usePost();
   const changed = useConversationsChanged();
@@ -42,10 +47,11 @@ export function NewPost({ onClose, onPosted, hrefOf }: { onClose: () => void; on
   const send = () => {
     setEmpty(!typed);
     if (!typed) box.current?.querySelector("textarea")?.focus();
-    if (!typed || post.isPending) return;
+    if (!typed || !writing.sendable || post.isPending) return;
     post.mutate({ kind, body: text.trim(), requires_resolution: must }, {
       onSuccess: ({ id }) => {
         sent();
+        writing.posted(text);
         onPosted(id);
         toastWithUndo("Posted", () => deleteConversation(id), changed, "Post removed");
       },
@@ -60,7 +66,7 @@ export function NewPost({ onClose, onPosted, hrefOf }: { onClose: () => void; on
       dirty={typed}
       busy={post.isPending}
       question={{ title: "Discard this post?", text: "Your post has not been sent.", leave: "Discard", stay: "Keep editing" }}
-      onClose={onClose}
+      onClose={() => { writing.giveUp(); onClose(); }}
       onSubmit={send}
       failure={post.isError && failed(post.error)}
       footer={<><DialogClose asChild><Button type="button" variant="outline" disabled={post.isPending}>Cancel</Button></DialogClose><Button type="submit" busy={post.isPending && "Posting…"}>{post.isError ? "Try again" : "Post"}</Button></>}
@@ -69,7 +75,7 @@ export function NewPost({ onClose, onPosted, hrefOf }: { onClose: () => void; on
       <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-1">
         <b aria-hidden className="font-semibold">Your message</b>
         <span className="text-xs text-muted-foreground">Up to {sayCount(MESSAGE_MOST)} characters. Type @ to mention someone.</span>
-        <MentionTextarea target={{ type: "standalone" }} value={text} onChange={(t) => { setText(t); setEmpty(false); }} rows={6} aria-label="Your message" />
+        <MessageField target={GENERAL} value={text} onChange={(t) => { writing.setText(t); setEmpty(false); }} rows={6} label="Your message" />
         {empty && <p role="alert" className="text-destructive">Enter a message.</p>}
       </div>
       <Alike text={text} hrefOf={hrefOf} />

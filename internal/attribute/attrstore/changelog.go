@@ -20,9 +20,9 @@ const (
 
 // updateGroup writes a group's own fields and records which of them changed.
 var updateGroup = configlog.Change{
-	Kind: configlog.KindSetting, Key: "'" + groupKey + "' || (written.row->>'key')", By: "$7",
+	Kind: configlog.KindSetting, Key: "'" + groupKey + "' || (written.row->>'key')", By: "$9",
 	Prior: `SELECT to_jsonb(g) AS row FROM attribute_groups g WHERE g.id = $1`,
-	Write: `UPDATE attribute_groups SET label = $2, description = $3, visibility = $4, kinds = $5, every_project = $6, updated_at = NOW()
+	Write: `UPDATE attribute_groups SET label = $2, description = $3, visibility = $4, kinds = $5, every_project = $6, every_epic = $7, every_work_item = $8, updated_at = NOW()
 	 WHERE id = $1 RETURNING to_jsonb(attribute_groups) AS row, updated_at`,
 }.SavedReturning("updated_at")
 

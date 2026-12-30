@@ -363,6 +363,10 @@ type Payload struct {
 	Yours bool `json:"yours,omitempty"`
 	// Actor is the email of the person who shared or commented.
 	Actor string `json:"actor"`
+	// OwnAgent marks a KindApprovalRequest row sent to the person whose own
+	// assistant or automation made the request (#3600): the one notice of their own that a
+	// person is sent, as they may not know of it.
+	OwnAgent bool `json:"own_agent,omitempty"`
 	// Message is an optional comment/feedback snippet.
 	Message string `json:"message,omitempty"`
 	// Link is the absolute portal deep link for the item.

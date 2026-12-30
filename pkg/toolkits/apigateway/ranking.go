@@ -281,7 +281,9 @@ func searchConn(ctx context.Context, policy RoutePolicy, c *conn, q searchFor) [
 		}
 		return out
 	}
-	scored := scoreOperations(c, visible, q.query, q.vec, RankingHybrid)
+	scored := slices.DeleteFunc(scoreOperations(c, visible, q.query, q.vec, RankingHybrid), func(s scoredOp) bool {
+		return !s.lexical && !opranking.Near(q.query, s.score)
+	})
 	sort.SliceStable(scored, func(i, j int) bool { return scored[i].score > scored[j].score })
 	scored = capScored(scored, q.limit)
 	out := make([]RankedOperation, len(scored))

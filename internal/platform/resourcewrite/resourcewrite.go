@@ -106,6 +106,9 @@ type Deps struct {
 	// IndexPolicy decides how a written file is indexed (#2111). Nil applies
 	// the built-in rules alone.
 	IndexPolicy *indexpolicy.Resolver
+	// AdmitRevision judges each new version before it is recorded (#3595). Nil
+	// judges none.
+	AdmitRevision func(ctx context.Context, res *resource.Resource) error
 }
 
 // New builds the writer, or nil when the deployment has no managed-resource
@@ -132,8 +135,8 @@ func New(d Deps) *Writer {
 			URIScheme:   d.URIScheme,
 			MaxVersions: d.MaxVersions,
 			Producers:   d.Producers,
-			IndexPolicy: d.IndexPolicy,
-			Folders:     folders, MoveRecorder: d.Moves, DeleteRecorder: d.Deletes, Trash: d.Trash,
+			IndexPolicy: d.IndexPolicy, AdmitRevision: d.AdmitRevision,
+			Folders: folders, MoveRecorder: d.Moves, DeleteRecorder: d.Deletes, Trash: d.Trash,
 		},
 		registered:   d.Registered,
 		unregistered: d.Unregistered,
@@ -178,7 +181,7 @@ func (w *Writer) Replace(
 	if err != nil {
 		return nil, 0, err
 	}
-	if !resource.CanModifyResource(claims, res) {
+	if !claims.CanChange(res) {
 		return nil, 0, fmt.Errorf("you cannot replace the content of a file in %s: %w",
 			ScopePhrase(res.Scope, res.ScopeID), ErrRefused)
 	}
@@ -205,7 +208,7 @@ func (w *Writer) Update(
 	if err != nil {
 		return nil, err
 	}
-	if !resource.CanModifyResource(claims, res) {
+	if !claims.CanChange(res) {
 		return nil, fmt.Errorf("you cannot change a file in %s: %w", ScopePhrase(res.Scope, res.ScopeID), ErrRefused)
 	}
 	if err := resource.UpdateFields(ctx, w.deps, &claims, res, u); err != nil {

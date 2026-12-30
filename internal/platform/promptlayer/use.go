@@ -212,6 +212,7 @@ func (h *Handle) useRanked(ctx context.Context, handle string, args map[string]s
 		slog.ErrorContext(ctx, "failed to resolve prompt", promptLogKey, handle, promptLogKeyErr, err)
 		return h.promptErrorDetail(ctx, "failed to resolve prompt", err), nil, nil
 	}
+	scored = nearPrompts(handle, scored)
 	switch {
 	case len(scored) == 0:
 		return promptErrorResult(fmt.Sprintf("no prompt matched %q; use the list command to browse", handle)), nil, nil

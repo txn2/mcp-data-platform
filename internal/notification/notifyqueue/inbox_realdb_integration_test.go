@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
 // TestInboxRealDB proves the portal's unread list (#2512) and the retraction
@@ -201,4 +202,65 @@ func TestExceptKindsRealDB(t *testing.T) {
 	n, err := store.Count(ctx, filter)
 	require.NoError(t, err)
 	require.Equal(t, 2, n)
+}
+
+// TestWhatIsNoLongerOpenRealDB (#3596): what was said on a page of a project is
+// listed and counted for nobody who cannot open the page now, comes back with
+// their access, and an email withheld for it leaves the queue.
+func TestWhatIsNoLongerOpenRealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO projects (id, name, created_by, work_key) VALUES ('p1', 'Stores', 'x', 'OPS')`,
+		`INSERT INTO portal_knowledge_pages (id, slug, title, body, project_id) VALUES ('kp_in', 'in', 'In', '', 'p1')`,
+		`INSERT INTO portal_knowledge_pages (id, slug, title, body) VALUES ('kp_free', 'free', 'Free', '')`,
+		`INSERT INTO portal_threads (id, target_type, knowledge_page_id, kind, title, status, author_id, author_email)
+			SELECT 'thr_' || id, 'knowledge_page', id, 'comment', '', 'open', 'x', 'x@example.com' FROM portal_knowledge_pages WHERE id IN ('kp_in', 'kp_free')`,
+	} {
+		_, err := db.Exec(q)
+		require.NoError(t, err, q)
+	}
+	for _, thread := range []string{"thr_kp_in", "thr_kp_free", "thr_gone"} {
+		require.NoError(t, store.Enqueue(ctx, notification.Notification{
+			Recipient: "b@example.com", Category: notification.CategoryComment, Payload: notification.Payload{Kind: notification.KindComment, ItemID: thread, Message: "in " + thread},
+		}))
+	}
+	// The thread is purged some time after it was deleted, and the notice stays.
+	require.NoError(t, store.Enqueue(ctx, notification.Notification{
+		Recipient: "b@example.com", Category: notification.CategoryComment,
+		Payload: notification.Payload{Kind: notification.KindComment, ItemID: "purged", About: &notification.About{Kind: "knowledge_page", ID: "kp_in"}},
+	}))
+	open := knowledgepage.ProjectAccess{Projects: []string{"p1"}}
+	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess { return open })
+	t.Cleanup(func() { knowledgepage.SetProjectScope(nil) })
+
+	filter := notification.HistoryFilter{Recipient: "b@example.com", Inbox: true, Opened: true}
+	about := func() []string {
+		rows, err := store.List(ctx, filter)
+		require.NoError(t, err)
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r.Payload.ItemID)
+		}
+		n, err := store.Count(ctx, filter)
+		require.NoError(t, err)
+		assert.Equal(t, len(out), n)
+		return out
+	}
+	assert.ElementsMatch(t, []string{"thr_kp_in", "thr_kp_free", "thr_gone", "purged"}, about())
+	open.Projects = []string{}
+	assert.ElementsMatch(t, []string{"thr_kp_free", "thr_gone"}, about())
+	open.All = true
+	assert.Len(t, about(), 4, "an administrator opens every page")
+
+	rows, err := store.List(ctx, filter)
+	require.NoError(t, err)
+	require.NoError(t, store.Withhold(ctx, []int64{rows[0].ID}))
+	pending := 0
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM notifications WHERE status = 'pending'`).Scan(&pending))
+	assert.Equal(t, 3, pending)
+	assert.Len(t, about(), 4, "it stays in the Inbox")
+	require.NoError(t, db.Close())
+	assert.Error(t, store.Withhold(ctx, []int64{1}))
 }

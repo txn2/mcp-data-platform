@@ -120,7 +120,7 @@ const errValidateOwn = "you are the author of this feedback; confirmation can be
 
 // viewOf is the thread with the caller's permissions on it.
 func (h *Handler) viewOf(r *http.Request, user *access.User, thread *threads.Thread) threadView {
-	status := h.canChangeStatus(r, user, thread)
+	status := h.canChangeStatus(r.Context(), user, thread)
 	author := isThreadAuthor(user, thread)
 	pending := thread.ValidationState == threads.ValidationStatePending
 	return threadView{Thread: thread, Permissions: threadPermissions{
@@ -132,9 +132,11 @@ func (h *Handler) viewOf(r *http.Request, user *access.User, thread *threads.Thr
 
 // canChangeStatus reports whether the user may change a thread's status: a
 // moderator, or on a General thread a person the General feedback list
-// reaches now (#2908), who is told of every post and so handles it.
-func (h *Handler) canChangeStatus(r *http.Request, user *access.User, thread *threads.Thread) bool {
-	return h.canModerateThread(r, user, thread) || h.handlesGeneral(r.Context(), user, thread)
+// reaches now (#2908), who is told of every post and so handles it. On a page
+// of a project everyone who opens it resolves a thread and opens it again
+// (#3596).
+func (h *Handler) canChangeStatus(ctx context.Context, user *access.User, thread *threads.Thread) bool {
+	return h.canModerateThread(ctx, user, thread) || h.handlesGeneral(ctx, user, thread) || h.standing(ctx, thread).ProjectID != ""
 }
 
 // handlesGeneral reports whether the user is on the General feedback list
@@ -167,7 +169,7 @@ func (h *Handler) loadThreadForStatus(w http.ResponseWriter, r *http.Request) (*
 // feedback list when it changes anything but the status: who sees the thread
 // and whether it needs resolution stay with its author and the moderators.
 func (h *Handler) statusOnly(w http.ResponseWriter, r *http.Request, user *access.User, thread *threads.Thread, req updateThreadRequest) bool {
-	if (req.RequiresResolution == nil && req.Visibility == nil) || h.canModerateThread(r, user, thread) {
+	if (req.RequiresResolution == nil && req.Visibility == nil) || h.canModerateThread(r.Context(), user, thread) {
 		return true
 	}
 	httpjson.WriteError(w, http.StatusForbidden, "people on the General feedback list can change only the status of a General thread")

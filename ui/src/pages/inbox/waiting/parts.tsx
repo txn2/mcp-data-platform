@@ -5,6 +5,7 @@ import { useNames } from "@/api/portal/hooks/names";
 import { MessageText } from "@/components/ui/discussion";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/say";
+import { withoutMarks } from "@/lib/discussion";
 import { scanMentions } from "@/lib/mentions";
 import type { Done, First } from "./useAnswer";
 
@@ -18,7 +19,8 @@ export const Why = ({ who, agent = false, children }: { who: string; agent?: boo
 const LONG = 220;
 
 /** What somebody wrote: three lines, and the rest on request. */
-export function Words({ text }: { text: string }) {
+export function Words({ text: written }: { text: string }) {
+  const text = withoutMarks(written);
   const [all, setAll] = useState(false);
   const long = text.length > LONG || text.split("\n").length > 3;
   const names = useNames(scanMentions(text).map((m) => m.email));
@@ -33,7 +35,7 @@ export function Words({ text }: { text: string }) {
 /** The start of a message in a sentence, with names in place of addresses. */
 export function Quote({ text }: { text: string }) {
   const names = useNames(scanMentions(text).map((m) => m.email));
-  return <>“<MessageText text={text.split("\n")[0]!.slice(0, 160)} names={names} />”</>;
+  return <>“<MessageText text={withoutMarks(text).split("\n")[0]!.slice(0, 160)} names={names} />”</>;
 }
 
 export const Small = ({ children }: { children: ReactNode }) => <p className="text-xs wrap-anywhere text-muted-foreground">{children}</p>;

@@ -13,7 +13,7 @@
 // switch because the switch is spread across six section components that each
 // own their own matching, and none of them can see whether another matched.
 
-import { catalogRedirect, referenceRedirect, promptRedirect } from "./oldAddresses";
+import { catalogRedirect, myWorkRedirect, promptRedirect, referenceRedirect } from "./oldAddresses";
 import { peopleRedirect } from "./peopleRedirect";
 
 /** ADMIN_PREFIX is the segment that makes a route the administrator's. */
@@ -105,6 +105,7 @@ export const KNOWN_ROUTES: readonly string[] = [
   "/scratch-tables",
   "/automations",
   "/applications",
+  "/work",
   "/projects",
   "/sites",
   "/approvals",
@@ -487,12 +488,6 @@ function projectRedirect(path: string): string | null {
   for (const [key, value] of q.getAll("attr").flatMap((attr) => attributeFilter(attr, "f.a:"))) q.append(key, value);
   q.delete("attr");
   return `${url.pathname}${q.size ? `?${q}` : ""}${url.hash}`;
-}
-
-/** My work was a page of its own until it became a tab of the Inbox (#3639). What it was narrowed to goes along. */
-function myWorkRedirect(path: string): string | null {
-  const { pathname, search } = new URL(path, "http://portal");
-  return /^\/my-work\/*$/.test(pathname) ? `/feedback${search}#work` : null;
 }
 
 /** Older emails name a request `/approvals?request=<id>`. */

@@ -4,13 +4,12 @@ import type { WaitingEntry, WaitingKind } from "@/api/portal/hooks/waiting";
 import { When } from "@/components/ui/values";
 import { WAITING_KINDS, waitingFrom, waitingId, waitingName } from "@/lib/waiting";
 import { FeedbackRow, MentionRow, ValidationRow } from "./ConversationRows";
-import { InsightRow } from "./InsightRow";
 import { Outcome } from "./parts";
 import { AccessRow, ApprovalRow } from "./RequestRows";
 import { useCursorHome, type Done, type RowProps } from "./useAnswer";
 
 const ROWS: Record<WaitingKind, React.ComponentType<RowProps>> = {
-  approval: ApprovalRow, access_request: AccessRow, feedback: FeedbackRow, mention: MentionRow, validation: ValidationRow, insight: InsightRow,
+  approval: ApprovalRow, access_request: AccessRow, feedback: FeedbackRow, mention: MentionRow, validation: ValidationRow,
 };
 
 export interface CardProps {

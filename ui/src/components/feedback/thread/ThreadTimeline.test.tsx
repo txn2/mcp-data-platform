@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+
+import { signIn } from "@/test/applicationHarness";
+import { renderWithQuery as render } from "@/test/serve";
 import type { ThreadEvent } from "@/api/portal/types";
 
 const editMutate = vi.fn();
@@ -7,7 +10,7 @@ const deleteMutate = vi.fn();
 
 vi.mock("@/api/portal/hooks", () => ({
   useEditThreadEvent: () => ({
-    mutate: editMutate,
+    mutateAsync: editMutate,
     isPending: false,
     isError: false,
   }),
@@ -20,11 +23,6 @@ vi.mock("@/api/portal/hooks", () => ({
   useMentionEligibility: vi.fn(() => ({})),
   useDirectoryUsers: vi.fn(() => ({ data: { users: [], total: 0 } })),
   useDirectoryNames: vi.fn(() => ({})),
-}));
-
-vi.mock("@/stores/auth", () => ({
-  useAuthStore: (sel: (s: { user: { email: string } }) => unknown) =>
-    sel({ user: { email: "me@example.com" } }),
 }));
 
 import { ThreadTimeline } from "./ThreadTimeline";
@@ -56,7 +54,7 @@ function show(events: ThreadEvent[], canRemoveAny = false) {
 
 // What a message's own menu offers, opened: nothing when it has no menu.
 function offered(): string[] {
-  const more = screen.queryByRole("button", { name: /^More actions/ });
+  const more = screen.queryByRole("button", { name: "More for this comment" });
   if (!more) return [];
   fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: "mouse" });
   return screen.getAllByRole("menuitem").map((i) => i.textContent ?? "");
@@ -67,7 +65,9 @@ function choose(name: string) {
 }
 
 beforeEach(() => {
-  editMutate.mockReset();
+  signIn("me@example.com", false);
+  localStorage.clear();
+  editMutate.mockReset().mockResolvedValue({});
   deleteMutate.mockReset();
 });
 afterEach(cleanup);
@@ -77,7 +77,7 @@ afterEach(cleanup);
 describe("ThreadTimeline message changes", () => {
   it("offers the author edit and delete on their own comment", () => {
     show([event()]);
-    expect(offered()).toEqual(["Edit", "Delete"]);
+    expect(offered()).toEqual(["Change", "Delete…"]);
   });
 
   it("offers nothing on someone else's comment", () => {
@@ -87,7 +87,7 @@ describe("ThreadTimeline message changes", () => {
 
   it("offers the target's owner delete but not edit on someone else's comment", () => {
     show([event({ author_email: "other@example.com" })], true);
-    expect(offered()).toEqual(["Delete"]);
+    expect(offered()).toEqual(["Delete…"]);
   });
 
   it("never offers to change an approval", () => {
@@ -97,7 +97,7 @@ describe("ThreadTimeline message changes", () => {
 
   it("shows a deleted message in its place, with no text and no actions", () => {
     show([event({ body: undefined, deleted_at: "2026-11-02T10:00:00Z" })]);
-    expect(screen.getByText("Message deleted")).toBeInTheDocument();
+    expect(screen.getByText("This comment was deleted.")).toBeInTheDocument();
     expect(offered()).toEqual([]);
   });
 
@@ -106,35 +106,39 @@ describe("ThreadTimeline message changes", () => {
     expect(screen.getByText(/edited/)).toBeInTheDocument();
   });
 
-  it("saves an edit", () => {
+  it("saves an edit", async () => {
     show([event()]);
-    choose("Edit");
-    fireEvent.change(screen.getByLabelText("Edit message"), {
+    choose("Change");
+    fireEvent.change(screen.getByLabelText("Change your comment"), {
       target: { value: "the Q4 total is wrong" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(editMutate).toHaveBeenCalledWith(
       { threadId: "t1", eventId: "evt_1", body: "the Q4 total is wrong" },
-      expect.anything(),
     );
+    await waitFor(() => expect(screen.queryByLabelText("Change your comment")).toBeNull());
   });
 
   it("cancels an edit", () => {
     show([event()]);
-    choose("Edit");
+    choose("Change");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("the total is wrong")).toBeInTheDocument();
     expect(editMutate).not.toHaveBeenCalled();
   });
 
-  it("deletes at once, since it can be brought back", () => {
-    show([event()]);
-    choose("Delete");
+  it("asks before it deletes, and says that the replies stay", () => {
+    show([event(), event({ id: "evt_2", author_email: "other@example.com", body: "so it is" })]);
+    fireEvent.pointerDown(screen.getAllByRole("button", { name: "More for this comment" })[0]!, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    expect(screen.getByRole("dialog", { name: "Delete this comment?" })).toHaveTextContent("Its reply stays.");
+    expect(deleteMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete it" }));
     expect(deleteMutate).toHaveBeenCalledWith({ threadId: "t1", eventId: "evt_1" }, expect.anything());
   });
 
   it("offers nothing without a thread to change", () => {
-    render(<ThreadTimeline events={[event()]} isLoading={false} />);
+    render(<ThreadTimeline events={[event()]} isLoading={false} target={{ type: "asset", id: "a1" }} />);
     expect(offered()).toEqual([]);
   });
 });
@@ -164,7 +168,7 @@ describe("ThreadTimeline lines and cards (#2532)", () => {
   });
 
   it("folds the middle of a long conversation away until it is asked for", () => {
-    render(<ThreadTimeline events={Array.from({ length: 30 }, (_x, i) => event({ id: `e${i}`, body: `Reply ${i}` }))} isLoading={false} />);
+    render(<ThreadTimeline events={Array.from({ length: 30 }, (_x, i) => event({ id: `e${i}`, body: `Reply ${i}` }))} isLoading={false} target={{ type: "asset", id: "a1" }} />);
     expect(screen.getAllByTestId(/^timeline-card/)).toHaveLength(11);
     expect(screen.getByText("Reply 0")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show 19 earlier replies" }));
@@ -175,6 +179,7 @@ describe("ThreadTimeline lines and cards (#2532)", () => {
     render(
       <ThreadTimeline
         isLoading={false}
+        target={{ type: "asset", id: "a1" }}
         events={[
           event({ event_type: "rating", rating: 4, body: undefined }),
           event({ id: "v", event_type: "validation_result", author_email: "sam@example.com", body: "Still three.", metadata: { result: "disputed" } }),

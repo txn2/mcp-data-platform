@@ -118,7 +118,7 @@ function useThings(words: string, on: boolean, isAdmin: boolean) {
     rows: bestFirst(current).flatMap((h) => ofHit(h, isAdmin)).slice(0, LISTED),
     busy,
     failed: search.isError && !busy,
-    missing: busy ? "" : sayMissing(search.missing),
+    missing: busy ? "" : sayMissing(search),
     hidden: hiddenCount(current),
     matched: current && matchedIn(current),
     retry: () => void search.refetch(),

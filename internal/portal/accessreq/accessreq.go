@@ -125,6 +125,8 @@ type Request struct {
 	// Gone is an item that was deleted since: the request can only be
 	// declined.
 	Gone bool `json:"gone,omitempty"`
+	// owner owns the item now, for a request read with its item.
+	owner string
 }
 
 // Settings is the stored configuration.

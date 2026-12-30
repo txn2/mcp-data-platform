@@ -80,7 +80,7 @@ function Row({ item: i, find, download, onTakeOut, onNavigate }: { item: ListedI
     <li className="flex min-w-0 items-center gap-2.5 border-t py-1 first:border-t-0">
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1 py-0.5">
-        <LinkTo to={i.path ? inApp(i.path) : kept.path} data-focus={`linked-${i.kind}:${i.id}`} onNavigate={onNavigate} className="font-medium"><span className="line-clamp-3 wrap-anywhere">{i.kind === "resource_folder" && <span className="sr-only">Folder </span>}<Marked text={name} find={find} /></span></LinkTo>
+        <LinkTo to={inApp(i.path) || kept.path} data-focus={`linked-${i.kind}:${i.id}`} onNavigate={onNavigate} className="font-medium"><span className="line-clamp-3 wrap-anywhere">{i.kind === "resource_folder" && <span className="sr-only">Folder </span>}<Marked text={name} find={find} /></span></LinkTo>
         <p className="text-xs wrap-anywhere text-muted-foreground">{kept.says}</p>
         <p className="text-xs text-muted-foreground md:hidden">{size && `${size} · `}{changed}</p>
       </div>
@@ -92,7 +92,7 @@ function Row({ item: i, find, download, onTakeOut, onNavigate }: { item: ListedI
 }
 
 function RowMenu({ item: i, name, kept, download, out, onNavigate }: { item: ListedItem; name: string; kept: string; download: Job; out?: () => void; onNavigate: Navigate }) {
-  const path = i.path ? inApp(i.path) : kept;
+  const path = inApp(i.path) || kept;
   return (
     <ActionMenu
       label={`More actions for ${name.slice(0, 80)}`}
