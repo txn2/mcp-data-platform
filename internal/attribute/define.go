@@ -73,7 +73,7 @@ func (s *Service) SaveGroup(ctx context.Context, who Who, g Group, isNew bool) (
 	if !who.Admin {
 		return nil, errAdmin
 	}
-	if err := normalizeGroup(&g); err != nil {
+	if err := s.normalizeGroup(&g); err != nil {
 		return nil, err
 	}
 	groups, err := s.Repo.Groups(ctx)
@@ -105,8 +105,8 @@ func (s *Service) SaveGroup(ctx context.Context, who Who, g Group, isNew bool) (
 
 // DeleteGroup deletes a group nothing uses, with its attributes and their
 // options. An item that has the group, or holds a value of one of its
-// attributes, refuses it; a group on every project is used only by the projects
-// that hold a value.
+// attributes, refuses it; a group on every project, epic or work item is used
+// only by the ones that hold a value.
 func (s *Service) DeleteGroup(ctx context.Context, who Who, key string) error {
 	if !who.Admin {
 		return errAdmin
@@ -152,10 +152,13 @@ func (s *Service) newGroup(ctx context.Context, who Who, groups []Group, g Group
 }
 
 func groupDetail(g *Group) map[string]any {
-	return map[string]any{"group": g.Key, fieldLabel: g.Label, "kinds": g.Kinds, "on_every_project": g.EveryProject, "visibility": g.Visibility}
+	return map[string]any{
+		"group": g.Key, fieldLabel: g.Label, "kinds": g.Kinds, "visibility": g.Visibility,
+		"on_every_project": g.EveryProject, "on_every_epic": g.EveryEpic, "on_every_work_item": g.EveryWorkItem,
+	}
 }
 
-func normalizeGroup(g *Group) error {
+func (s *Service) normalizeGroup(g *Group) error {
 	g.Label, g.Description, g.Uses = strings.TrimSpace(g.Label), strings.TrimSpace(g.Description), nil
 	if err := named("a group's name", g.Label); err != nil {
 		return err
@@ -166,21 +169,25 @@ func normalizeGroup(g *Group) error {
 	if len(g.Kinds) == 0 {
 		return refused("a group applies to at least one kind of item")
 	}
-	for _, k := range g.Kinds {
-		if !slices.Contains(Kinds, k) {
-			return refused(fmt.Sprintf("there is no kind %q; a group applies to %s", k, strings.Join(Kinds, ", ")))
-		}
+	if at := slices.IndexFunc(g.Kinds, func(k string) bool { return !s.takes(k) }); at >= 0 {
+		return refused(fmt.Sprintf("there is no kind %q; a group applies to %s", g.Kinds[at], strings.Join(Kinds, ", ")))
 	}
-	if g.EveryProject && !g.appliesTo(KindProject) {
-		return refused("a group on every project applies to projects")
+	for _, k := range Kinds {
+		if g.everywhere(k) && !g.appliesTo(k) {
+			return refused("a group on every " + strings.ReplaceAll(k, "_", " ") + " applies to " + KindWord(k))
+		}
 	}
 	return visibility(&g.Visibility, Readers)
 }
 
-// Kinds are the kinds of item that can carry a group, in the order an
-// administrator is offered them.
+// takes reports whether a group applies to a kind: entries alone for a log.
+func (s *Service) takes(k string) bool {
+	return s.Logs == (k == KindLogEntry) && (s.Logs || slices.Contains(Kinds, k))
+}
+
+// Kinds are the kinds of item that can carry a group, in the order offered.
 var Kinds = []string{
-	KindProject, "site", "application", "automation", "asset", "collection", "resource",
+	KindProject, KindEpic, KindWorkItem, "site", "application", "automation", "asset", "collection", "resource",
 	"resource_folder", "knowledge_page", "prompt", "connection", "webhook_source",
 }
 

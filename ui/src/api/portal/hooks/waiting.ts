@@ -7,7 +7,17 @@ import type { WaitingConversation } from "./conversations";
 // tab and Home show. Each entry carries its source's own record, which the
 // actions taken in place read.
 
-export type WaitingKind = "approval" | "access_request" | "feedback" | "mention" | "validation" | "insight";
+export type WaitingKind = "approval" | "access_request" | "feedback" | "mention" | "validation";
+
+/** Who something waits on, and why: people by name, or a queue any one of whose people may answer (#3600). */
+export interface WaitsOn {
+  people: string[];
+  why: "named" | "asked" | "owner" | "queue";
+  /** What an owner owns: site, application, automation, file, asset, collection or prompt. */
+  owned?: string;
+  /** "administrators", or the personas named, with a comma between two. */
+  queue?: string;
+}
 
 export interface WaitingAbout {
   type: string;
@@ -25,15 +35,25 @@ export interface WaitingEntry<R = unknown> {
   /** The portal path where the entry lives. */
   link: string;
   record: R;
+  /** Absent for a kind that is always the reader's own. */
+  waits_on?: WaitsOn;
   /** The conversation it is about, unless conversations could not be read. */
   conversation?: WaitingConversation;
 }
 
+/** What waits on nobody in particular. No badge counts it. */
+export interface WaitingQueue {
+  name: string;
+  total: number;
+  data: WaitingEntry[];
+}
+
 export interface WaitingResult {
   data: WaitingEntry[];
-  /** Everything that waits, whatever one kind is chosen, or what waits of several chosen kinds. */
+  /** Everything that waits on the reader by name, whatever one kind is chosen, or what waits of several chosen kinds. */
   total: number;
   kinds?: Partial<Record<WaitingKind, number>>;
+  queues?: WaitingQueue[];
   /** The kinds that could not be read this time. */
   unavailable: WaitingKind[];
   limit: number;

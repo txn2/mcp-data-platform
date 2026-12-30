@@ -125,7 +125,7 @@ func (s *Service) SubmitPlan(ctx context.Context, in SubmitPlan) (*Request, erro
 		return nil, fmt.Errorf("filing the plan: %w", err)
 	}
 	actor := Actor{Email: in.RequesterEmail, Persona: in.RequesterPersona, Admin: in.RequesterIsAnAdmin}
-	s.notifyRequested(ctx, actor, r, func(ctx context.Context) []string { return s.callApprovers(ctx, r) })
+	s.notifyRequested(ctx, actor, r)
 	return r, nil
 }
 

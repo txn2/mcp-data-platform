@@ -6,6 +6,8 @@ import (
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/retention"
 )
 
 // wireRetention starts the #1904 sweeps with the platform and stops them with
@@ -34,11 +36,11 @@ func TestWireRetention(t *testing.T) {
 	}
 }
 
-// The collection item sweep joins the retention loop only where there is one
+// A sweep the HTTP layer assembles joins the retention loop only where there is one
 // and the portal is on (#2752).
-func TestAddCollectionItemSweep(t *testing.T) {
-	run := func(context.Context) (int64, error) { return 0, nil }
-	(&Platform{config: &Config{}}).AddCollectionItemSweep(run) // no loop: nothing
+func TestAddSweeps(t *testing.T) {
+	run := retention.CollectionItems(func(context.Context) (int64, error) { return 0, nil })
+	(&Platform{config: &Config{}}).AddSweeps(run...) // no loop: nothing
 
 	db, _, err := sqlmock.New()
 	require.NoError(t, err)
@@ -48,6 +50,6 @@ func TestAddCollectionItemSweep(t *testing.T) {
 		p := &Platform{db: db, config: &Config{Portal: PortalConfig{Enabled: portal}}, lifecycle: NewLifecycle()}
 		wireRetention(p)
 		require.NotNil(t, p.retention)
-		p.AddCollectionItemSweep(run)
+		p.AddSweeps(run...)
 	}
 }

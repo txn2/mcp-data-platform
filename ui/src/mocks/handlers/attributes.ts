@@ -5,7 +5,7 @@ import type {
   AttributeWorkItem,
   ItemAttributeChange,
 } from "@/api/portal/hooks/attributes";
-import { cardOf, changeItem, definition, groupViews, groups, holding, valueID, valueText, versionOf } from "../data/attributeStore";
+import { cardOf, changeItem, definition, groupViews, groups, holding, switchesOf, turnGroup, valueID, valueText, versionOf } from "../data/attributeStore";
 import { itemNamed, projectNamed, leadOf, projectsWithin } from "./projects";
 
 // Attributes (#3156, #3157): the portal routes every kind's page and list
@@ -72,6 +72,12 @@ export function attributeHits(found: Found) {
 }
 
 export const attributeHandlers = [
+  http.get(`${PORTAL}/projects/:id/attribute-groups`, ({ params }) => HttpResponse.json({ groups: switchesOf(String(params.id)) })),
+  http.put(`${PORTAL}/projects/:id/attribute-groups/:group`, async ({ params, request }) => {
+    const { kind, on } = (await request.json()) as { kind: "epic" | "work_item"; on: boolean };
+    const said = turnGroup(String(params.id), String(params.group), kind, on);
+    return said ? bad(said) : HttpResponse.json({ groups: switchesOf(String(params.id)) });
+  }),
   http.get(`${PORTAL}/attribute-groups`, ({ request }) => {
     const kind = new URL(request.url).searchParams.get("kind");
     return HttpResponse.json({ groups: groups.filter((g) => !kind || g.kinds.includes(kind as AttributeKind)) });

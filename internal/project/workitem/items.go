@@ -3,16 +3,20 @@ package workitem
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
@@ -60,6 +64,8 @@ type ItemInput struct {
 	BlockedReason string
 	BlockedBy     string
 	Outcome       string
+	// Attributes is its values by group and attribute (#3711).
+	Attributes json.RawMessage
 }
 
 // ItemChange is a change to a work item. A nil field is left as it is; an
@@ -82,6 +88,8 @@ type ItemChange struct {
 	// item of its project, by reference or id.
 	Rank          *float64
 	Before, After string
+	// Attributes is new values by group and attribute; null clears one.
+	Attributes json.RawMessage
 }
 
 // textChange reports whether the change edits the text.
@@ -292,10 +300,15 @@ func (s *Service) applyItem(ctx context.Context, r *reader, cur *Item, c ItemCha
 	if err != nil {
 		return nil, err
 	}
-	if err := s.saveItem(ctx, cur, c, itemSave{title: title, text: text, by: r.actor.Email, epic: epic, v: v, was: was, rank: rank}); err != nil {
+	sets, err := s.Attributes.Plan(ctx, r.actor, KindItem, cur.ID, c.Attributes)
+	if err != nil {
 		return nil, err
 	}
-	return s.item(ctx, r, cur.ID, true)
+	if err := s.saveItem(ctx, cur, c, itemSave{title: title, text: text, by: r.actor.Email, epic: epic, v: v, was: was, rank: rank, sets: sets}); err != nil {
+		return nil, err
+	}
+	sets.Written(ctx)
+	return s.wholeItem(ctx, r, cur.ID)
 }
 
 // itemSave is what a change writes to a work item.
@@ -303,6 +316,7 @@ type itemSave struct {
 	title, text, by, epic string
 	v, was                values
 	rank                  *float64
+	sets                  *attribute.Planned
 }
 
 // events is the history a change to cur records, but for a change of its text.
@@ -313,7 +327,7 @@ func (e *itemSave) events(cur *Item, base projectevent.Event) []projectevent.Eve
 		moved.Action, moved.From, moved.To = projectevent.WorkMoved, cur.Epic, e.epic
 		events = append(events, moved)
 	}
-	return events
+	return append(events, workattr.Events(base, e.sets.Sets())...)
 }
 
 // saveItem writes a change to a work item and its history in one
@@ -344,6 +358,9 @@ func (s *Service) saveItem(ctx context.Context, cur *Item, c ItemChange, e itemS
 			events = append(events, workversion.Text(base, n, e.title != cur.Title, e.text != cur.Text)...)
 		}
 		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was); err != nil {
+			return nil, err
+		}
+		if err := e.sets.WriteIn(ctx, tx); err != nil {
 			return nil, err
 		}
 		return events, e.place(ctx, tx, cur)
@@ -446,8 +463,8 @@ func (s *Service) beside(ctx context.Context, r *reader, cur *Item, ref string, 
 		near, op, step = "MIN", ">", rankStep
 	}
 	var n sql.NullFloat64
-	if err := s.DB.QueryRowContext(ctx, besideSQL(near, op),
-		cur.Project, cur.ID, optionPrefixWork+x.State, x.Rank).Scan(&n); err != nil {
+	if err := s.DB.QueryRowContext(ctx, worksql.BesideSQL(near, op),
+		cur.Project, cur.ID, worksql.OptionWork+x.State, x.Rank).Scan(&n); err != nil {
 		return nil, fmt.Errorf("read work order: %w", err)
 	}
 	rank := x.Rank + step
@@ -480,6 +497,7 @@ type newItem struct {
 	at int
 	workpage.Page
 	values values
+	sets   *attribute.Planned
 }
 
 // CreateItem adds a work item to an epic. Member or Lead.
@@ -536,7 +554,12 @@ func (w *Writer) check(ctx context.Context, in ItemInput) (*newItem, error) {
 	if err := w.s.checkValues(ctx, w.r, itemAt{project: epic.Project}, &v, values{}); err != nil {
 		return nil, err
 	}
-	return &newItem{ID: w.s.newID(), Project: epic.Project, Title: title, Body: text, Epic: epic.ID, values: v}, nil
+	id := w.s.newID()
+	sets, err := w.s.Attributes.PlanNew(ctx, w.r.actor, attribute.NewWork{Kind: KindItem, ID: id, Project: epic.Project}, in.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	return &newItem{ID: id, Project: epic.Project, Title: title, Body: text, Epic: epic.ID, values: v, sets: sets}, nil
 }
 
 // placeFor is the epic a new item goes in, read once for the entries that
@@ -571,6 +594,9 @@ func (w *Writer) add(ctx context.Context, ready []newItem, out []Changed) {
 		}
 		return
 	}
+	for _, n := range ready {
+		n.sets.Written(ctx)
+	}
 	w.read(ctx, ready, out)
 }
 
@@ -581,6 +607,9 @@ func (w *Writer) read(ctx context.Context, written []newItem, out []Changed) {
 		ids[i] = n.ID
 	}
 	byID, err := w.ByID(ctx, ids)
+	if err == nil {
+		err = w.whole(ctx, byID, ids)
+	}
 	for _, n := range written {
 		it, ok := byID[n.ID]
 		switch {
@@ -592,6 +621,15 @@ func (w *Writer) read(ctx context.Context, written []newItem, out []Changed) {
 			out[n.at].Item = it
 		}
 	}
+}
+
+// whole fills in what each of the items holds.
+func (w *Writer) whole(ctx context.Context, byID map[string]*Item, ids []string) error {
+	of, err := w.s.Attributes.Of(ctx, w.r.actor, KindItem, ids)
+	for id, it := range byID {
+		it.Groups = of[id]
+	}
+	return err
 }
 
 // ByID is the work items with ids as they stand now, by id. One the caller does
@@ -624,8 +662,21 @@ func (w *Writer) Page(ctx context.Context, ids []string) ([]Item, error) {
 	}
 	list, err := w.s.items(ctx, w.r, ItemFilter{IDs: ids})
 	slices.SortFunc(list, func(a, b Item) int { return slices.Index(ids, a.ID) - slices.Index(ids, b.ID) })
+	if err != nil {
+		return nil, err
+	}
 	w.s.markOffTeam(ctx, list)
-	return list, err
+	return list, w.s.shown(ctx, w.r, list)
+}
+
+// Found is what a filter by attributes keeps of a list of the caller's work,
+// of one project or, with "", of every one they open (#3711).
+func (w *Writer) Found(ctx context.Context, projectID string, f workattr.Filter) (workattr.Held, error) {
+	of := []string{}
+	if projectID != "" {
+		of = append(of, projectID)
+	}
+	return w.s.Attributes.Find(ctx, w.r.actor, w.r.listOf(KindItem, of), f)
 }
 
 // addItems writes new work items, their values and their history. Epics are
@@ -647,7 +698,7 @@ func (s *Service) addItems(ctx context.Context, by string, list []newItem) error
 		if err != nil {
 			return nil, err
 		}
-		added := workpage.Pages{Kind: KindItem, Group: groupItem, By: by, List: make([]workpage.Page, len(list))}
+		added := workpage.Pages{Kind: KindItem, Group: worksql.GroupItem, By: by, List: make([]workpage.Page, len(list))}
 		start := []workpage.Value{}
 		events := []projectevent.Event{}
 		for i, n := range list {
@@ -660,7 +711,15 @@ func (s *Service) addItems(ctx context.Context, by string, list []newItem) error
 		if err := workpage.Insert(ctx, tx, added); err != nil {
 			return nil, err
 		}
-		return events, workpage.SetValues(ctx, tx, by, start)
+		if err := workpage.SetValues(ctx, tx, by, start); err != nil {
+			return nil, err
+		}
+		for _, n := range list {
+			if err := n.sets.WriteIn(ctx, tx); err != nil {
+				return nil, err
+			}
+		}
+		return events, nil
 	})
 }
 

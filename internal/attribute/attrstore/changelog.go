@@ -20,9 +20,9 @@ const (
 
 // updateGroup writes a group's own fields and records which of them changed.
 var updateGroup = configlog.Change{
-	Kind: configlog.KindSetting, Key: "'" + groupKey + "' || (written.row->>'key')", By: "$7",
+	Kind: configlog.KindSetting, Key: "'" + groupKey + "' || (written.row->>'key')", By: "$9",
 	Prior: `SELECT to_jsonb(g) AS row FROM attribute_groups g WHERE g.id = $1`,
-	Write: `UPDATE attribute_groups SET label = $2, description = $3, visibility = $4, kinds = $5, every_project = $6, updated_at = NOW()
+	Write: `UPDATE attribute_groups SET label = $2, description = $3, visibility = $4, kinds = $5, every_project = $6, every_epic = $7, every_work_item = $8, updated_at = NOW()
 	 WHERE id = $1 RETURNING to_jsonb(attribute_groups) AS row, updated_at`,
 }.SavedReturning("updated_at")
 
@@ -45,11 +45,14 @@ type groupChange struct {
 	fields              []string
 }
 
-// changed records a change of a group.
+// changed records a change of a group, once however many statements of one
+// transaction make the same one: changed_at is when that began.
 func changed(ctx context.Context, tx *sql.Tx, c groupChange) error {
 	return exec(ctx, tx, "record the change", `
 		INSERT INTO config_changelog (kind, key, action, fields, changed_by)
-		SELECT 'setting', '`+groupKey+`' || key, $2, $3, $4 FROM attribute_groups WHERE id = $1`,
+		SELECT 'setting', '`+groupKey+`' || key, $2, $3, $4 FROM attribute_groups g WHERE id = $1
+		   AND NOT EXISTS (SELECT 1 FROM config_changelog l WHERE l.kind = 'setting' AND l.key = '`+groupKey+`' || g.key
+		                      AND l.action = $2 AND l.fields = $3 AND l.changed_at = NOW())`,
 		c.groupID, c.action, pq.Array(append([]string{}, c.fields...)), c.by)
 }
 

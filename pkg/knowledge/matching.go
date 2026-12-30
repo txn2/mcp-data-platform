@@ -7,6 +7,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/txn2/mcp-data-platform/internal/opranking"
 )
 
 // How a hit matched, as Hit.Match says it, best first (#3589). A provider sets
@@ -219,6 +221,12 @@ var stopWords = func() map[string]bool {
 	}
 	return out
 }()
+
+// tooFar reports whether something found by its meaning alone is not near enough
+// to the query to be a result of it (#3717). What holds the words always is.
+func tooFar(q Query, meaningOnly bool, score float64) bool {
+	return meaningOnly && !opranking.Near(q.Intent, score)
+}
 
 // matchedBy is what a store that says whether a record's words were found makes
 // of Hit.Match.

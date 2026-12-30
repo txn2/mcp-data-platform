@@ -82,13 +82,19 @@ type PostgresStore struct{ db *sql.DB }
 // NewPostgresStore builds the store over db.
 func NewPostgresStore(db *sql.DB) *PostgresStore { return &PostgresStore{db: db} }
 
+// OwnerColumn is the owner of what a request is about, over ListFrom: the
+// site, the application, the script or the file, empty for a call.
+const OwnerColumn = `COALESCE(st.owner_email, ap.owner_email, s.owner_email,
+	(SELECT f.owner_email FROM portal_assets f WHERE r.file->>'kind' = 'asset' AND f.id = r.file->>'id'),
+	(SELECT f.uploader_email FROM resources f WHERE r.file->>'kind' = 'resource' AND f.id = r.file->>'id'), '')`
+
 const requestColumns = `r.id, r.subject_kind, r.purpose, COALESCE(r.script_id::text, ''), COALESCE(s.name, r.file->>'script', ''), r.version, r.source_sha256,
 	r.requester_email, r.requester_persona, r.reason, r.changes, r.status, r.decided_by, r.decided_at,
 	r.decision_comment, r.self_approved, r.created_at, COALESCE(r.site_release_id, ''), r.target, COALESCE(st.name, ''), COALESCE(r.site_id, ''),
 	r.decided_roles, r.call_tool, r.call_connection, r.call_operation, r.call_arguments, r.call_rendering, r.call_handlers,
 	r.approvers, r.calls_asked, r.calls_approved, r.calls_used, r.allowance_until,
 	COALESCE(r.application_id, ''), COALESCE(ap.name, ''), r.run_id, r.plan, r.expires_at,
-	r.file, r.decided_as_admin, r.by_agent`
+	r.file, r.decided_as_admin, r.by_agent, ` + OwnerColumn
 
 const requestFrom = ` FROM ` + ListFrom
 
@@ -462,7 +468,7 @@ func scanRequest(row rowScanner) (*Request, error) {
 		&r.DecisionComment, &r.SelfApproved, &r.CreatedAt, &r.SiteReleaseID, &r.Target, &r.SiteName, &r.SiteID,
 		pq.Array(&r.DecidedRoles), &r.CallTool, &r.CallConnection, &r.CallOperation, &args, &r.Rendering, &asked,
 		pq.Array(&r.Approvers), &r.CallsAsked, &r.CallsApproved, &r.CallsUsed, &until, &r.ApplicationID, &r.ApplicationName,
-		&r.RunID, &plan, &r.ExpiresAt, &file, &r.decidedAsAdmin, &r.ByAgent)
+		&r.RunID, &plan, &r.ExpiresAt, &file, &r.decidedAsAdmin, &r.ByAgent, &r.Owner)
 	if err != nil {
 		return nil, fmt.Errorf("reading a request: %w", err)
 	}

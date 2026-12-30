@@ -87,12 +87,12 @@ func timelineProperties(str func(string) map[string]any) map[string]any {
 		}
 	}
 	return map[string]any{
-		"from":    str("timeline: the first day (2026-12-01) or time (2026-12-01T09:00:00Z)."),
-		"to":      str("timeline: the last day, or the time entries are before."),
+		"from":    str("timeline: the first day (2026-12-01) or time (2026-12-01T09:00:00Z). log_list, report: the first day."),
+		"to":      str("timeline: the last day, or the time entries are before. log_list, report: the last day."),
 		"kinds":   list("timeline: only entries of these kinds; a list, or the list as a string of JSON.", timeline.Kinds),
 		"actions": list("timeline: only these actions; a list, or the list as a string of JSON.", timeline.Actions),
 		"actor":   str("timeline: only what this person, by email, or an agent for them did."),
-		"limit":   map[string]any{kType: tInteger, "minimum": 1, "maximum": timeline.MaxLimit, kDescription: "timeline: how many entries (50 when omitted). work_list: how many work items."},
+		"limit":   map[string]any{kType: tInteger, kMinimum: 1, "maximum": timeline.MaxLimit, kDescription: "timeline: how many entries (50 when omitted). work_list: how many work items. log_list, and report with row or column: how many entries."},
 		"cursor":  str("timeline: next_cursor of the page before."),
 	}
 }

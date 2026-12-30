@@ -6,9 +6,9 @@ import type { WaitingEntry } from "@/api/portal/hooks/waiting";
 import { mockAssets } from "../data/assets";
 import { mockCollections } from "../data/collections";
 import { ME, type MockThread } from "../data/feedback";
-import { mockAccessRequests, mockNotifications, mockPortalRequests, mockWaitingInsights } from "../data/inbox";
+import { mockAccessRequests, mockNotifications, mockPortalRequests } from "../data/inbox";
 import { mockList, type MockList } from "../serverList";
-import { mockWaitingRequests } from "./approvals";
+import { mockWaitingRequests, waitsOn } from "./approvals";
 import { mockUndo } from "./shared";
 import { mockConversations, waitingConversationOf } from "./threads";
 
@@ -39,18 +39,19 @@ function askTitle(r: AccessRequest) {
   return `${r.requester_email} asks to open ${r.target_name}`;
 }
 
-/** Everything that waits, the newest first. */
+/** Everything the reader may answer, the newest first, with who it waits on. */
 function waiting() {
   const threads = mockConversations();
   const mentions = notices.filter((n) => n.category === "mention" && n.unread);
   const entries = [
     ...mockWaitingRequests().map((r) => ({
-      kind: "approval", id: r.id, title: r.asks, asked_by: r.requested_by, since: r.created_at, link: `/portal/approvals/${r.id}`,
+      kind: "approval", id: r.id, title: r.asks, asked_by: r.requested_by, since: r.created_at, link: `/portal/approvals/${r.id}`, waits_on: waitsOn(r),
       record: { ...r.request, asks: r.asks, type: r.type, facts: r.facts, words: r.words },
     })),
     ...forMe().map((r) => ({
       kind: "access_request", id: r.id, title: askTitle(r), asked_by: r.requester_email, about: { type: r.target_type, id: r.target_id, title: r.target_name }, since: r.created_at,
       link: r.target_type === "portal" || r.target_type === "section" ? `/portal/admin/users/${encodeURIComponent(r.requester_email)}` : `/portal/${r.target_type}s/${r.target_id}`, record: r,
+      waits_on: r.owner_email ? { people: [ME], why: "owner", owned: r.target_type } : { people: [], why: "queue", queue: "administrators" },
     })),
     ...threads.filter((t) => t.status === "open" && t.requires_resolution && t.about.type !== "standalone").map((t) => ({ ...onThread("feedback", t), asked_by: t.author_email })),
     ...threads.filter((t) => t.validation_state === "pending").map((t) => onThread("validation", t)),
@@ -58,7 +59,6 @@ function waiting() {
       const t = threads.find((x) => x.id === n.thread_id);
       return t ? [{ ...onThread("mention", t), id: String(n.id), title: n.subject, asked_by: n.actor, since: n.received_at, record: n }] : [];
     }),
-    ...mockWaitingInsights().map((i) => ({ kind: "insight", id: i.id, title: i.insight_text.split("\n")[0]!, asked_by: i.captured_by, since: i.created_at, link: "/portal/knowledge#review", record: i })),
   ];
   return (entries as unknown as WaitingEntry[]).sort((a, b) => b.since.localeCompare(a.since));
 }
@@ -122,12 +122,16 @@ export const inboxHandlers = [
     const asked = new URL(request.url).searchParams;
     const chosen = asked.getAll("kind").filter(Boolean);
     // One kind leaves the numbers of the others, several do not.
-    const all = waiting().filter((e) => chosen.length < 2 || chosen.includes(e.kind));
+    const read = waiting();
+    const all = read.filter((e) => (chosen.length < 2 || chosen.includes(e.kind)) && (!e.waits_on || e.waits_on.people.includes(ME)));
     const kinds: Record<string, number> = {};
     for (const e of all) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
     const [limit, offset] = [Number(asked.get("limit") ?? 50), Number(asked.get("offset") ?? 0)];
-    const of = all.filter((e) => chosen.length === 0 || chosen.includes(e.kind));
-    return HttpResponse.json({ data: of.slice(offset, offset + limit), total: all.length, kinds, unavailable: [], limit, offset });
+    const shown = (e: WaitingEntry) => chosen.length === 0 || chosen.includes(e.kind);
+    const of = all.filter(shown);
+    const queued = read.filter((e) => e.waits_on?.why === "queue" && shown(e));
+    const queues = queued.length > 0 ? [{ name: "administrators", total: queued.length, data: queued.slice(0, limit) }] : [];
+    return HttpResponse.json({ data: of.slice(offset, offset + limit), total: all.length, kinds, queues, unavailable: [], limit, offset });
   }),
 
   http.get(`${BASE}/access-requests`, ({ request }) => {

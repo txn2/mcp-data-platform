@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/api/portal/hooks", () => ({
   useDirectoryNames: vi.fn(),
@@ -102,5 +102,44 @@ describe("CommentBody Markdown (#2214)", () => {
   it("chips a delivered mention inside emphasis", () => {
     render(<CommentBody body="**ping @marcus.johnson(example.com)**" mentions={["marcus.johnson@example.com"]} />);
     expect(screen.getByText("@Marcus Johnson")).toBeInTheDocument();
+  });
+});
+
+describe("CommentBody of any discussion (#3596)", () => {
+  it.each([
+    ["<script>alert(1)</script>\n\nafter", "script"],
+    ["<svg onload=alert(1)></svg>after", "svg"],
+    ["<iframe src=https://example.com></iframe>\n\nafter", "iframe"],
+    ["<a href=\"javascript:alert(1)\" onclick=alert(1)>x</a>after", "a[href], [onclick]"],
+    ["[x](javascript:alert(1)) [y](JaVaScRiPt:alert(1)) [z](data:text/html,<script>alert(1)</script>) after", "a[href^='java' i], a[href^='data' i]"],
+    ["![x](javascript:alert(1)) after", "img, button"],
+  ])("does nothing with %s", (body, forbidden) => {
+    const { container } = render(<CommentBody body={body} />);
+    expect(container.querySelector(forbidden)).toBeNull();
+    expect(container.textContent).toContain("after");
+  });
+
+  it("loads a picture from elsewhere only when it is asked for", () => {
+    const { container } = render(<CommentBody body="![The desk](https://pictures.example.com/desk.png)" />);
+    expect(container.querySelector("img")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Load the picture from pictures.example.com: The desk" }));
+    expect(container.querySelector("img")).toHaveAttribute("src", "https://pictures.example.com/desk.png");
+    expect(container.querySelector("img")).toHaveAttribute("referrerpolicy", "no-referrer");
+  });
+
+  it("makes the number of a work item a link in its own project, and nothing else", () => {
+    const { container } = render(<CommentBody body="OPS-27 waits, not XOPS-27, OPS-27b or `OPS-28`" refs={{ key: "OPS", project: "prj 1" }} />);
+    const links = [...container.querySelectorAll("a")];
+    expect(links.map((a) => a.textContent)).toEqual(["OPS-27"]);
+    expect(links[0]!.getAttribute("href")).toMatch(/\/projects\/prj%201\/work\/OPS-27$/);
+    expect(links[0]).not.toHaveAttribute("target");
+  });
+
+  it("shows a comment from before Markdown as it was typed", () => {
+    const old = "2 * 3 * 4 = 24\n_low_ stock, see <b>north</b>\n1. not a list\n# not a heading";
+    const { container } = render(<CommentBody plain body={old} />);
+    expect(screen.getByTestId("comment-body").textContent).toBe(old);
+    expect(container.querySelector("em, strong, b, ol, h1")).toBeNull();
+    expect(screen.getByTestId("comment-body")).toHaveClass("whitespace-pre-wrap");
   });
 });

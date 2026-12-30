@@ -91,10 +91,12 @@ func TestIssue3306_APersonAsksForMoreOfThePortal(t *testing.T) {
 		t.Fatalf("asking: %d %v", status, out)
 	}
 	id := asString(out["id"])
-	if entry2907(t, admin, "access_request", id) == nil {
+	// It waits on the administrators together, not on one of them (#3600).
+	if queued3600(t, admin, id) == nil {
 		t.Error("no administrator sees the request")
 	}
-	if entry2907(t, connectAs(t, devPeerAPIKey), "access_request", id) != nil {
+	peer := connectAs(t, devPeerAPIKey)
+	if entry2907(t, peer, "access_request", id) != nil || queued3600(t, peer, id) != nil {
 		t.Error("a member sees it")
 	}
 	if status, out := admin.rest(http.MethodPost, requests3306+id+"/decline", jsonBody(t, map[string]any{"reason": "Ask again in January."})); status != http.StatusOK {

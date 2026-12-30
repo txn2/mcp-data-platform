@@ -66,7 +66,7 @@ describe("what is typed", () => {
     ["sender address", "Sender address, In Settings, Email"],
     ["delivery history", "Delivery history, In Admin, Dashboard"],
     ["storage", "Storage, In Admin"],
-    ["my work", "My work, In Inbox"],
+    ["my work", "My work, In Work"],
     ["possible dup", "Possible duplicates, In Assets"],
     ["knowledge trash", "Trash, In Knowledge"],
     ["  UNUSED ", "Unused, In Assets"],
@@ -110,7 +110,7 @@ describe("what a person cannot open", () => {
   it("follows what the persona has", () => {
     const paths = (access: PortalAccess, reviews = false) => placesFor(resolvePortal(access), false, reviews).map((p) => p.path);
     const outside = paths(people[1]![1]);
-    for (const hidden of ["/projects", "/feedback#work", "/feedback#general", "/knowledge", "/knowledge/memory", "/automations", "/automations/runs", "/sites", "/prompts"]) expect(outside).not.toContain(hidden);
+    for (const hidden of ["/projects", "/work", "/work#my-work", "/feedback#general", "/knowledge", "/knowledge/memory", "/automations", "/automations/runs", "/sites", "/prompts"]) expect(outside).not.toContain(hidden);
     expect(outside).toContain("/feedback#notifications");
     const reader = paths(people[2]![1]);
     expect(reader).toContain("/knowledge/pages");

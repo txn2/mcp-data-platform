@@ -465,7 +465,15 @@ it serves, and `dev`, which has nothing before it, to the site's newest release.
 linked part is otherwise moved only by promote and rollback here. A promotion into an
 environment that is a part of an application is refused when the release's
 `_application` file declares a contract range that excludes the application's
-contract version (see [Applications](applications.md#the-compatibility-contract)). Pins are read before any environment moves, so an
+contract version (see [Applications](applications.md#the-compatibility-contract)).
+When the application runs an older release there than where the site's release comes
+from, or none, the promote goes through and says so (#3707): `warning` in the answer
+of `manage_site promote` and of the portal's route, the promote sheet, and the request
+an approver reads name both releases and the migrations not applied there. The
+environment carries it as `promote_warning` before the promote and as `warning` after
+it, with a link to the application on its card, until the application is promoted. A
+release of the application made after the site was promoted does not warn by itself.
+Pins are read before any environment moves, so an
 application holding both `stage` and `prod` moves each one step in one release, as
 promoting each would. Application rollback is unchanged.
 
@@ -1863,7 +1871,8 @@ part `<site>/default` is added as `<site>/dev`.
 |---|---|
 | `GET /api/v1/portal/shared-sites` | The environments a share to the caller's verified email or persona opens, each `{site, environment, address, online, message?}`, in site name order; `[]` for none. Every signed-in person, external included; nothing else of those sites is named (#2718) |
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites the caller manages or can open an environment of that `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
-| `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
+| `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; the picture another environment the caller may open has of the same release while it has none (#3706); 404 for none, no release, offline or redirecting, or one the caller may not open (#2658) |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/tile` | Has the picture drawn again, for whoever manages the site (#3706). 204; 422 where nothing draws or no release is shown |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
 | `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, `drawn_at` and `settled`, and `pictures`, each with its own `image`, when there are several |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/capture-account` | The application account the caller's captures are drawn as (#3006): `{needed, confirmed, email, name, issuer, confirmed_at?, signed_in, address}`, `address` being where to sign in and confirm it |
@@ -1964,11 +1973,31 @@ A tile waits for the fonts and for the images in the 1280x960 frame it is drawn
 from, and for nothing else (#2677): an image below the fold, a
 `loading="lazy"` one included, a slide parked off the canvas or a
 `content-visibility: auto` section cannot change a pixel of the tile and is not
-waited on. A page that does not finish drawing before the render deadline is
-the release's failure, recorded on its first attempt; the Sites list carries
-the reason as the environment's `tile_failure`, and its tile reads "Can't draw"
-with the reason beneath it (on a small tile, as its hover title). Only a
-renderer that stops answering is tried again (#2664).
+waited on.
+
+A tile is the picture `capture` takes of the environment's `/` (#3706). A
+redirect inside the site is followed, to another address of the same site too; a
+page that goes to any other website is not followed there, and that is recorded.
+A call that fails does not stop the picture, and a page still busy after 45
+seconds is drawn as it stands. The page's own application is reached as in a
+capture, with every write refused.
+
+What could not be drawn is recorded as the environment's `tile_failure`, on the
+first attempt when the page is the reason and after five when the renderer did
+not answer (#2664). It is drawn again with no new release: after 15 minutes, 1
+hour, 4 hours, 16 hours, and then once a day. A picture that lacks something that
+may arrive later, because a call answered 5xx or 429 or a host did not answer, is
+stored and drawn again on the same schedule, five times at most. A picture of the
+release stays while it is drawn again. Tiles recorded by v1.200.2, failures
+included, are drawn again after the upgrade (renderer generation 5).
+
+While an environment has no picture of the release it serves, it shows the one
+another environment has of the same release, if the reader may open that
+environment too. Whoever manages the site can have it drawn again: **Create
+preview** on a card that has none, **Create preview again** in the card's menu, or
+`POST /api/v1/portal/sites/{site}/environments/{name}/tile`, which answers 204,
+and 422 where nothing draws or the environment shows no release. The card shows
+the new picture when it is there (`tile_asked`, `tile_drawn_at`).
 
 A file the page loads is answered up to 16 MiB, a range from its start for a
 video, and a release's `index.html` larger than that is recorded as a tile that

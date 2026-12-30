@@ -11,6 +11,7 @@ import { NumberField } from "@/components/ui/quantity-field";
 import { TextAreaField, TextField } from "@/components/ui/text-field";
 import { addressItem, usePeopleSource } from "@/lib/pickerPeople";
 import { LABELED_TYPES } from "./attributeFormat";
+import { DURATION_FORMS, durationProblem } from "./duration";
 import { newEntry, type DraftEntry, type EditableAttribute } from "./attributeDraft";
 
 // The field each attribute is filled in with, by its type.
@@ -94,6 +95,7 @@ const ONE: Record<EditableAttribute["type"], React.ComponentType<OneProps>> = {
   whole_number: numeric(false),
   number: numeric(true),
   money: Money,
+  duration: ({ label, help, required, error, text, onText }) => <TextField label={label} help={help ? `${help} ${DURATION_FORMS}.` : DURATION_FORMS} required={required} error={error} example="1h 30m" value={text} onChange={onText} check={durationProblem} />,
   yes_no: ({ label, help, required, error, text, onText }) => <SegmentField label={label} help={help} required={required} error={error} value={text} onChange={onText} options={YES_NO} />,
   date: ({ label, help, required, error, text, onText }) => <DateField label={label} help={help} required={required} error={error} value={text} onChange={onText} />,
   choice: ChoiceOne,

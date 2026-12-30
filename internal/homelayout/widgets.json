@@ -37,19 +37,17 @@
        "value": "validation",
        "label": "Fixes to confirm",
        "external": true
-      },
-      {
-       "value": "insight",
-       "label": "Insights"
       }
+     ],
+     "retired": [
+      "insight"
      ],
      "default": [
       "approval",
       "access_request",
       "feedback",
       "mention",
-      "validation",
-      "insight"
+      "validation"
      ]
     },
     {

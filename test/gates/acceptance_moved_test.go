@@ -68,9 +68,8 @@ func TestMovingDeclarationsAwayChangesNoneLeftBehind(t *testing.T) {
 	}
 }
 
-// A stale recording of a file the diff leaves alone is the pull request's
-// Acceptance (changed criteria) job to repeat, in parallel on fresh stacks:
-// the local check names the tickets and passes. A changed acceptance file
+// A stale recording of a file the diff leaves alone is the pull request's E2E
+// Nightly to repeat, which a merge waits on: the local check names the tickets and passes. A changed acceptance file
 // with no passing run still fails it, and ACCEPTANCE_STALE_STRICT=1 asks for
 // the unchanged ones here too.
 func TestAnUnchangedStaleTicketIsLeftToCI(t *testing.T) {
@@ -91,7 +90,7 @@ func TestAnUnchangedStaleTicketIsLeftToCI(t *testing.T) {
 	}
 
 	out, ok := run(false)
-	if !ok || !strings.Contains(out, "Acceptance (changed criteria) job runs them") || !strings.Contains(out, "#9201, #9202") {
+	if !ok || !strings.Contains(out, "E2E Nightly runs them before the merge") || !strings.Contains(out, "#9201, #9202") {
 		t.Errorf("the unchanged stale tickets were not left to CI: ok %v\n%s", ok, out)
 	}
 	if out, ok = run(false, "test/acceptance/issue_9201_test.go"); ok || !strings.Contains(out, "#9201") {

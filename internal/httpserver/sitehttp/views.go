@@ -3,20 +3,15 @@ package sitehttp
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-	"github.com/txn2/mcp-data-platform/internal/logsan"
-	"github.com/txn2/mcp-data-platform/internal/objectobs"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
-	"github.com/txn2/mcp-data-platform/internal/site/sitetile"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
 	"github.com/txn2/mcp-data-platform/internal/undo"
-	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
 
 // SiteLimits is what a release may hold, shown before an upload.
@@ -231,80 +226,4 @@ func siteTraffic(by map[string]sitetraffic.Counts, st *site.Site) *SiteTraffic {
 	}
 	t := sitetraffic.TotalsOf(c)
 	return &SiteTraffic{Requests: t.Requests, P95: t.P95}
-}
-
-// errNoTile answers an environment with no tile to show: none drawn yet for
-// the release it serves, none it may have, or one the caller may not open.
-const errNoTile = "this environment has no tile to show"
-
-// tile serves an environment's tile.
-//
-// @Summary      An environment's tile
-// @Description  The picture of the release an environment serves (#2658), drawn by the tile worker from the release's own files and redrawn when the release changes. Answered only to someone who may open the environment, by the rule its addresses apply; an environment with no release, offline or redirecting, or whose tile for its current release is not drawn yet, answers 404, which the portal shows as a placeholder.
-// @Tags         Sites
-// @Produce      png
-// @Param        site  path  string  true  "Site name or id"
-// @Param        name  path  string  true  "Environment"
-// @Success      200
-// @Failure      401  {object}  httpjson.ProblemDetail
-// @Failure      404  {object}  httpjson.ProblemDetail
-// @Security     ApiKeyAuth
-// @Security     BearerAuth
-// @Router       /portal/sites/{site}/environments/{name}/tile [get]
-func (a *portalAPI) tile(w http.ResponseWriter, r *http.Request) {
-	ss, r, ok := a.siteAndScope(w, r)
-	if !ok {
-		return
-	}
-	body, ok := a.tileOf(r.Context(), ss, r.PathValue("name"))
-	if !ok {
-		httpjson.WriteError(w, http.StatusNotFound, errNoTile)
-		return
-	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=300")
-	_, _ = w.Write(body) // #nosec G705 -- a PNG the tile worker drew, served as image/png with nosniff
-}
-
-// tileOf is the tile of the environment the caller names, when they may open
-// it and it is drawn for the release the environment serves now. A tile of
-// another release is not shown: the portal says it is being drawn rather than
-// show a picture of what the environment no longer serves.
-func (a *portalAPI) tileOf(ctx context.Context, ss *scopedSite, raw string) ([]byte, bool) {
-	name, _ := site.CanonicalEnvironment(raw)
-	env := ss.Environment(name)
-	tiles := a.d.Runtime.Tiles
-	if env == nil || !ss.scope.sees(name) || env.Release == 0 || !env.Online() || tiles == nil {
-		return nil, false
-	}
-	t, err := tiles.Get(ctx, ss.ID, name)
-	if err != nil || t.Key == "" || t.Release != env.Release {
-		return nil, false
-	}
-	body, _, err := a.svc().Objects.GetObject(ctx, a.svc().Bucket, t.Key)
-	if err != nil {
-		tileUnread(ctx, tiles, tileRef{site: ss.ID, environment: name, key: t.Key}, err)
-		return nil, false
-	}
-	return body, true
-}
-
-// tileRef names one environment's recorded tile object.
-type tileRef struct{ site, environment, key string }
-
-// tileUnread handles a recorded tile whose object could not be read. One that
-// is gone is forgotten, so the worker draws it again rather than the portal
-// saying "not drawn yet" until the release changes (#2701); any other failure
-// is logged and the row kept.
-func tileUnread(ctx context.Context, tiles *sitetile.Store, t tileRef, err error) {
-	if objectobs.Reason(err) != observability.StorageReasonNotFound {
-		slog.WarnContext(ctx, "sites: reading a tile failed", "site", t.site,
-			"environment", logsan.SanitizeForLog(t.environment), "error", logsan.SanitizeForLog(err.Error()))
-		return
-	}
-	if ferr := tiles.Forget(ctx, t.site, t.environment, t.key); ferr != nil {
-		slog.WarnContext(ctx, "sites: forgetting a missing tile failed", "site", t.site,
-			"environment", logsan.SanitizeForLog(t.environment), "error", logsan.SanitizeForLog(ferr.Error()))
-	}
 }

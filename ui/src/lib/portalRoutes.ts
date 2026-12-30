@@ -13,7 +13,7 @@
 // switch because the switch is spread across six section components that each
 // own their own matching, and none of them can see whether another matched.
 
-import { catalogRedirect, referenceRedirect, promptRedirect } from "./oldAddresses";
+import { catalogRedirect, myWorkRedirect, promptRedirect, referenceRedirect } from "./oldAddresses";
 import { peopleRedirect } from "./peopleRedirect";
 
 /** ADMIN_PREFIX is the segment that makes a route the administrator's. */
@@ -23,7 +23,7 @@ const ADMIN_PREFIX = "/admin";
 export const SITE_TABS = ["environments", "files", "media", "releases", "branches", "release", "traffic", "access", "domains", "history"] as const;
 
 /** PROJECT_TABS are a project's tabs past Overview, each its own address under the project (#3558). */
-export const PROJECT_TABS = ["work", "timeline", "knowledge", "resources", "team", "details"] as const;
+export const PROJECT_TABS = ["work", "timeline", "reports", "knowledge", "resources", "team", "details"] as const;
 
 /**
  * PROJECT_PAGES are the addresses under a tab that name something in it: one
@@ -105,6 +105,7 @@ export const KNOWN_ROUTES: readonly string[] = [
   "/scratch-tables",
   "/automations",
   "/applications",
+  "/work",
   "/projects",
   "/sites",
   "/approvals",
@@ -487,12 +488,6 @@ function projectRedirect(path: string): string | null {
   for (const [key, value] of q.getAll("attr").flatMap((attr) => attributeFilter(attr, "f.a:"))) q.append(key, value);
   q.delete("attr");
   return `${url.pathname}${q.size ? `?${q}` : ""}${url.hash}`;
-}
-
-/** My work was a page of its own until it became a tab of the Inbox (#3639). What it was narrowed to goes along. */
-function myWorkRedirect(path: string): string | null {
-  const { pathname, search } = new URL(path, "http://portal");
-  return /^\/my-work\/*$/.test(pathname) ? `/feedback${search}#work` : null;
 }
 
 /** Older emails name a request `/approvals?request=<id>`. */

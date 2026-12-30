@@ -220,7 +220,10 @@ func (w *Worker) giveUp(ctx context.Context, j job, last error) {
 
 // errStoppedRenderer is the reason recorded for a document whose attempt
 // took the renderer down.
-var errStoppedRenderer = errors.New("drawing this stopped the renderer (it ran out of memory or crashed), so it is not tried again until it changes")
+var errStoppedRenderer = errors.New("drawing this stopped the renderer (it ran out of memory or crashed)" + untilItChanges)
+
+// untilItChanges ends the reason of a document that is left until then.
+const untilItChanges = ", so it is not tried again until it changes"
 
 // stoppedTheRenderer reports whether an attempt that did not finish took the
 // renderer down: it ended with the renderer gone, the renderer still does not

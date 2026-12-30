@@ -7,12 +7,15 @@ import { IconButton } from "@/components/ui/button";
 import { openHere } from "@/components/ui/list-name";
 import { inBase } from "@/lib/inApp";
 import { plural } from "@/lib/values";
+import { BudgetFacts } from "../../logs/BudgetFacts";
 import { PersonName } from "../../parts";
 import { toProject, type Navigate } from "../../words";
 import { DaySheet, laterThan, PersonSheet } from "../DeskSheets";
 import { useSayName } from "../usePeople";
 import { EpicProgress } from "../WorkList";
 import { isShut, nearDay, sayDay, short, today } from "../workWords";
+import { AttributeFacts } from "./AttributeFacts";
+import { TalkFacts } from "./TalkFacts";
 import { Fact } from "./ThingHead";
 import { useEpicChange } from "./useEpicChange";
 
@@ -49,8 +52,11 @@ export function Facts({ epic: e, can, onOpen, onNavigate }: { epic: Epic; can: b
       <Fact label="Owner" change={change("Change owner", "who")}>{e.owner ? <Person email={e.owner} /> : <Unset>No owner</Unset>}</Fact>
       {!e.perpetual && <Fact label="Due" change={change("Change due date", "due")} sub={!isShut(e) && <Later epic={e} />}><DueDay epic={e} /></Fact>}
       <Fact label="Type" sub={e.perpetual ? "For work items that do not belong to another epic." : "Close the epic when the work is finished."}>{e.perpetual ? "Ongoing" : "Fixed"}</Fact>
+      <AttributeFacts kind="epic" thing={e} can={can} />
+      <BudgetFacts kind="epic" id={e.id} />
       {e.sub_project && <BecameProject {...e.sub_project} onNavigate={onNavigate} />}
       <Fact label="Created"><PersonName email={e.created_by} />, {sayDay(e.created_at)}</Fact>
+      <TalkFacts id={e.id} onNavigate={onNavigate} />
     </>
   );
 }

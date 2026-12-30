@@ -28,6 +28,18 @@ async function choose(more: string, item: string) {
 }
 
 describe("a group of attributes", () => {
+  it("is put on every work item, and says so for each kind on its own", async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Add group" })[0]!);
+    const sheet = await screen.findByRole("dialog", { name: "Add group" });
+    fireEvent.change(within(sheet).getByRole("textbox", { name: /^Name/ }), { target: { value: "Sprint board" } });
+    expect(within(sheet).queryByRole("switch", { name: "Add to every work item" })).toBeNull();
+    fireEvent.click(within(sheet).getByRole("checkbox", { name: /^Work items/ }));
+    fireEvent.click(within(sheet).getByRole("switch", { name: "Add to every work item" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("region", { name: "Sprint board" }, WAIT)).toHaveTextContent("Every work item, and projects that add it");
+    expect(changes()[0]!.body).toMatchObject({ kinds: ["project", "work_item"], on_every_project: false, on_every_epic: false, on_every_work_item: true });
+  });
+
   it("that is in use cannot be deleted, and the page says where it is used", async () => {
     await choose(`More actions for ${USED}`, "Delete…");
     const said = await screen.findByRole("dialog", { name: `${USED} is in use` });

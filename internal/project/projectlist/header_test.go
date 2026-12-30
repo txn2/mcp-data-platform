@@ -96,6 +96,12 @@ func TestColumn_DatesNumbersAndHiddenValues(t *testing.T) {
 	assert.Equal(t, []string{"2026-12-01", "..2026-12-20"}, day.values(first, []string{"2026-12-20..", "..2026-12-20", ".."}))
 	assert.Negative(t, day.compare(*first, *second))
 
+	length := &Column{Name: "a:plan.x", Type: attribute.TypeDuration, Range: true}
+	short, long := row(value("1", "45m", "45m")), row(value("2", "2h", "2h"))
+	assert.Equal(t, []string{"45m", "..90m"}, length.values(short, []string{"1h..", "..90m", "1..2"}))
+	assert.Equal(t, []string{"2h", "1h.."}, length.values(long, []string{"1h..", "..90m", "soon.."}))
+	assert.Negative(t, length.compare(*short, *long), "45 minutes is shorter than 2 hours")
+
 	number := &Column{Name: "a:plan.x", Type: attribute.TypeNumber, Range: true}
 	nine, ten := row(value("1", "9", json.Number("9"))), row(value("2", "10", json.Number("10")))
 	assert.Equal(t, []string{"9", "5..9.5"}, number.values(nine, []string{"5..9.5", "10..20"}))

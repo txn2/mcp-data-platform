@@ -1,7 +1,6 @@
 import { http, HttpResponse } from "msw";
 
 import type { Correction, InsightDetail } from "@/api/portal/hooks/insights";
-import { mockFits } from "../data/inbox";
 import { ago, changeInsight, LONG_TABLE, ME, mockInsight, mockInsights, mockRelatedPages, mockTableNow, tableOf, takeInsightBack } from "../data/insights";
 import { mockList, mockPlace, type MockList } from "../serverList";
 import { mockUndo } from "./shared";
@@ -98,8 +97,6 @@ export const insightHandlers = [
     return HttpResponse.json({ items, hidden: one.hidden_tables, different });
   }),
   http.get(`${PATH}/:id/pages`, ({ params }) => {
-    const fits = mockFits[String(params.id)];
-    if (fits) return HttpResponse.json({ items: fits });
     const one = shown(String(params.id));
     return one && reviews() ? HttpResponse.json({ items: mockRelatedPages(one) }) : gone();
   }),

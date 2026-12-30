@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
@@ -117,7 +118,9 @@ type Handle struct {
 	// personas is whether a persona exists and who it reaches, for an alert
 	// routed to one (#2909).
 	personasMu sync.RWMutex
-	personas   notifyalert.Personas
+	// told judges a row again before it is sent, once TellOnly set it.
+	told     atomic.Pointer[func(context.Context, notification.Notification) bool]
+	personas notifyalert.Personas
 }
 
 // New composes the substrate. Returns nil when cfg.DB is nil (no database:
@@ -164,12 +167,27 @@ func New(cfg Config) (*Handle, error) {
 		Attachments:    cfg.Attachments,
 		Address:        mailbox(cfg.DB),
 		KeepAddress:    queue.KeepAddress,
+		Told:           h.mayTell,
+		Withhold:       queue.Withhold,
 		PurgeEvery:     PurgeInterval(os.Getenv(EnvPurgeInterval)),
 	})
 	if cfg.DSN != "" {
 		h.listener = notifyqueue.NewListener(cfg.DSN, h.worker)
 	}
 	return h, nil
+}
+
+// TellOnly has each message judged again before it is sent: one still names a
+// person who may be told of it. Nil-safe.
+func (h *Handle) TellOnly(who func(ctx context.Context, n notification.Notification) bool) {
+	if h != nil {
+		h.told.Store(&who)
+	}
+}
+
+func (h *Handle) mayTell(ctx context.Context, n notification.Notification) bool {
+	who := h.told.Load()
+	return who == nil || (*who)(ctx, n)
 }
 
 // Start launches the send worker and, when configured, the LISTEN adapter.

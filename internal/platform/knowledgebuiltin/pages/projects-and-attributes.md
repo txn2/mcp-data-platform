@@ -73,6 +73,10 @@ when you name no epic.
    for a status update, not a list of every item.
 2. `command=my_work` is what is assigned to the person you work for, across
    their projects. `command=work_list assignee=me late=true` is their late work.
+   Without `project`, `work_list` answers the work of every project they can
+   open, a page at a time: read `total`, and the next page from `offset`.
+   `command=work_counts` says how many items each person has in each state, or
+   each project with `by=project`: use it for "who has what", not a list.
 3. `command=work_create` adds work; `work_items` adds several in one call.
    `command=work_update ref=WEB-42 state=todo` changes one.
 
@@ -90,9 +94,20 @@ when you name no epic.
   set it.
 - Assign only people on the project's team. Viewers read; Members and Leads
   change work.
+- Comment on an epic or a work item with `manage_feedback action=create
+  knowledge_page_id=<id>`, in Markdown. `OPS-42` in the text links to that
+  item. `attachments` takes files as `mcp:resource:<id>`: one of the project's
+  library is attached as it is, one from elsewhere is copied into the
+  discussion's folder. Everyone who follows the item is told.
 - Send `base_version`, the `version` you read, when a person is changing the
   same work: a change made since is refused, saying who made it and what.
   Read the item again before you retry.
+- Epics and work items have attributes when their project has a group on for
+  them. `work_get`, `work_list` and `epics` return each one's `attributes` with
+  the groups it has; set values with `attributes` on `epic_create`,
+  `epic_update`, `work_create` and `work_update`, or in an entry of
+  `work_items`. A Lead turns a group on in the portal, on the project's Details
+  page: `add_group` is for the project itself.
 - An epic made with `ongoing=true` has no due date and is never closed.
 - `work_archive` takes closed and backlog items off the board, by `ref` or
   several in `work_items`, and `work_restore` brings them back. Only a Lead
@@ -107,6 +122,42 @@ when you name no epic.
   reference or what was said in an item's discussion.
 - A reference you cannot open answers as one that does not exist. Say you
   found no such item, and leave it there.
+
+## Record time, expenses and other entries
+
+An administrator may have defined logs: what people record on a project, an
+epic or a work item, such as time or expenses. `manage_project command=logs`
+lists them with their fields. An empty list means that this deployment records
+nothing, so say so and do not write the figures elsewhere.
+
+1. `command=logs ref=WEB-42` (or `project=<id>`) says what is recorded there,
+   what is left of a budget, and which logs you may record in.
+2. `command=log_add` records an entry, or several in `entries`. It answers the
+   day it used and the new totals: tell the person both.
+3. `command=log_list person=me` lists entries. `log_update` and `log_remove`
+   take the `entry`'s id and change your own, or any as a Lead.
+4. `command=report` adds up a field, or counts entries, by `rows` and `columns`
+   between two days. Read its `choices` for what it can show.
+
+```json
+{"command": "log_add", "project": "prj_7c1f", "log": "time", "entries": [
+  {"ref": "WEB-42", "values": {"hours": "1h 30m"}, "note": "Questions"},
+  {"ref": "WEB-43", "values": {"hours": "45m"}, "day": "2026-12-18"}]}
+{"command": "report", "log": "time", "rows": "person", "columns": "month",
+ "from": "2026-10-01", "to": "2026-12-31"}
+```
+
+- An entry is of the person you work for. Give `person` only when they ask to
+  record for somebody else: that takes a Lead, or a log that lets Members.
+- An entry equal to one there is not recorded: it comes back in `existing`. Ask
+  whether it happened twice before you send it again with `again=true`.
+- When you copy entries from another system, give each its `key` there. Sent
+  again, it is recorded once.
+- One wrong entry refuses the whole list, and the message says which.
+- A budget is a guide: an entry past it is recorded, and the answer says by how
+  much it is over. Tell the person.
+- A report covers the projects you can open. Say so when you give a total.
+  Amounts in several currencies are not added up: choose one with `currency`.
 
 ## Read and set attributes
 
@@ -124,6 +175,8 @@ key, type and options. Use those keys.
 
 - One value is written as itself, several as an array, and an entry with a
   label as an object of `value` and `label`. `null` clears an attribute.
+- A length of time is `1h 30m`, `1.5h`, `90m` or `1:30`. Always write the unit:
+  `2` is refused, since it may be hours or minutes. Ask when you were not told.
 - A date is `YYYY-MM-DD`, a phone number is in international form, a choice is
   one of the listed options or an alias of one.
 - One bad value refuses the whole change, and the message names the attribute.
@@ -161,7 +214,8 @@ work linked to those projects:
 Each result's `matched` says which attribute matched and, when it came through
 a project, which project. The tests are `is`, `contains`, `before`, `after`,
 `between` (with `from` and `to`), `set` and `not_set`. The list command of each
-tool above takes the same filter.
+tool above takes the same filter, and so do `work_list` and `epics`: a work item
+is found by its own attributes and by those of its epic.
 
 An attribute you are not shown is one you may not see, or one that does not
 exist: the answer is the same for both. Say that you found no such attribute,

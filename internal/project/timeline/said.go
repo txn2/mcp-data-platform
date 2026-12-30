@@ -56,6 +56,14 @@ func (v *view) sentence(r *row) []Part {
 		return sentenceOfWork(r)
 	case r.subject == projectevent.SubjectPage:
 		return sentenceOfPage(r)
+	case changesWorkAttribute(r):
+		return []Part{text("edited the attribute "), thing(r.note, "", gone), text(" of "), itemOf(r)}
+	case r.subject == projectevent.SubjectLogEntry:
+		on := Part{Name: theProject, Path: projectPath(r.project, "")}
+		if r.n > 0 {
+			on = itemOf(r)
+		}
+		return []Part{text("%s", entryVerbs[r.action]), thing(r.note, "", aLog), text(" on "), on}
 	}
 	switch r.action {
 	case projectevent.MemberAdded, projectevent.RoleChanged, projectevent.MemberGone:
@@ -64,6 +72,11 @@ func (v *view) sentence(r *row) []Part {
 		return v.sentenceOfPlace(r)
 	}
 	return sentenceOfRecord(r)
+}
+
+// itemOf is the epic or work item whose attribute or entry r is of.
+func itemOf(r *row) Part {
+	return thing(strings.TrimSpace(r.ref+space+r.from), workPath(r), oneGone)
 }
 
 // sentenceOfPage is a page of the project that was moved, deleted or brought
@@ -130,12 +143,26 @@ func sentenceOfRecord(r *row) []Part {
 		return []Part{text("restored "), {Name: theProject, Path: details}}
 	case projectevent.KeyChanged:
 		return []Part{text("changed the work item prefix from %s to ", r.from), {Name: r.to, Path: details}}
-	case projectevent.GroupAdded:
-		return []Part{text("added the attribute group "), thing(r.note, details, gone)}
-	case projectevent.GroupRemoved:
-		return []Part{text("removed the attribute group "), thing(r.note, details, gone)}
+	case projectevent.GroupAdded, projectevent.GroupRemoved:
+		return sentenceOfGroup(r, details)
+	case projectevent.LogOn, projectevent.LogOff:
+		return []Part{text("turned %s ", strings.TrimPrefix(r.action, "log_")), thing(r.note, details, aLog)}
 	}
 	return []Part{text("edited the attribute "), thing(r.note, details, gone)}
+}
+
+// sentenceOfGroup is an attribute group added or removed, on the project or on
+// its epics or work items.
+func sentenceOfGroup(r *row, details string) []Part {
+	verb := "added"
+	if r.action == projectevent.GroupRemoved {
+		verb = "removed"
+	}
+	out := []Part{text("%s the attribute group ", verb), thing(r.note, details, gone)}
+	if r.to != "" {
+		out = append(out, text("%s%s", onOff(r), theirKind(r.to)))
+	}
+	return out
 }
 
 // sentenceOfWork is a change to an epic or a work item. The two differ in what

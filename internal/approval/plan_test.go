@@ -81,7 +81,7 @@ func planService(t *testing.T) planned {
 	n, w := &planNotices{}, &waiting{}
 	s := &Service{
 		Store: q, Notifier: n, Runs: w, Now: func() time.Time { return at },
-		Approvers: func(context.Context) []string { return []string{"admin@example.com"} },
+		Asked: askNamed,
 	}
 	return planned{Service: s, queue: q, notices: n, runs: w}
 }

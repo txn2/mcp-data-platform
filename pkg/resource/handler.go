@@ -133,6 +133,15 @@ type Deps struct {
 	DeleteRecorder deleteRecorder
 	// Trash keeps a deleted file; nil deletes it for good.
 	Trash trash
+	// Discussion is where a file named filename goes that is uploaded into the
+	// discussion of a project's page (#3595): its library, folder and filename,
+	// and what admits it. An error with a Refused method is what the caller is
+	// answered with. Nil answers such an upload 503.
+	Discussion func(ctx context.Context, claims *Claims, pageID, filename string) (*NewResource, error)
+	// AdmitRevision judges the stored content of a file's next version before
+	// it is recorded, as NewResource.Admit does a new file (#3595): an error
+	// deletes the content and is the revision's. Nil judges nothing.
+	AdmitRevision func(ctx context.Context, res *Resource) error
 	// Producers records what wrote each resource (#1569): the script, session
 	// or person behind the create and behind every content revision since.
 	// Absent on a deployment with no database, which records nothing and
@@ -150,6 +159,12 @@ type Deps struct {
 	// whole marks a selection holding folders, whose files are bounded by
 	// bytes rather than count (#3153).
 	ZipLink func(ctx context.Context, by, name string, folder ScopeFilter, path string, files []*Resource, whole bool, expires string) (url string, expiresAt time.Time, err error)
+}
+
+// refusedUpload is an upload turned away, with the status it is answered with.
+type refusedUpload interface {
+	error
+	Refused() (status int, msg string)
 }
 
 // ClaimsExtractor extracts resource Claims from an HTTP request.
@@ -645,15 +660,16 @@ type facetsResponse struct { //nolint:unused // swagger model
 // handleCreate handles POST /api/v1/resources.
 //
 // @Summary      Create resource
-// @Description  Upload a new managed resource with metadata and file content. The file part must be the last part of the multipart form: it is streamed to blob storage where the walk finds it, so every metadata field has to arrive before it.
+// @Description  Upload a new managed resource with metadata and file content. A file for a discussion is scanned, and one the scanner refuses answers 422 and is not kept. The file part must be the last part of the multipart form: it is streamed to blob storage where the walk finds it, so every metadata field has to arrive before it.
 // @Tags         Resources
 // @Accept       multipart/form-data
 // @Produce      json
 // @Param        file         formData  file    true   "File to upload; at most the upload limit set in Admin > Settings > Resources, else resources.managed.max_upload_bytes (default 1 GiB)"
-// @Param        display_name formData  string  true   "Human-readable display name"
-// @Param        scope        formData  string  true   "Visibility scope"  Enums(global, persona, user, project)
+// @Param        discussion   formData  string  false  "Attach the file to a comment: the id of the project's epic, work item or page it is about. The file goes in that discussion's folder of the project's library, discussions/<reference>, whoever in the project adds it; it takes no scope, scope_id, path or if_exists, and display_name is the file's own name when absent. It is deleted after a day unless a comment is posted with it"
+// @Param        display_name formData  string  false  "Human-readable display name; required without discussion"
+// @Param        scope        formData  string  false  "Visibility scope; required without discussion"  Enums(global, persona, user, project)
 // @Param        scope_id     formData  string  false  "Persona name or user sub (required for persona/user scopes)"
-// @Param        path         formData  string  true   "Folder path inside the library (e.g. runbooks, datasets/media-manager)"
+// @Param        path         formData  string  false  "Folder path inside the library (e.g. runbooks, datasets/media-manager)"
 // @Param        description  formData  string  false  "Optional description"
 // @Param        tags         formData  []string false  "Optional tags" collectionFormat(multi)
 // @Param        if_exists    formData  string  false  "What happens when this library, folder and filename already hold a resource: fail (the default) answers 409; skip_unchanged answers 200 with outcome unchanged when the bytes are the ones stored (nothing is written) and otherwise records them as that resource's next version (outcome revised), leaving its name, description and tags as they are"  Enums(fail, skip_unchanged)
@@ -666,6 +682,7 @@ type facetsResponse struct { //nolint:unused // swagger model
 // @Failure      401  {object}  resource.errorResponse
 // @Failure      403  {object}  resource.errorResponse
 // @Failure      409  {object}  resource.errorResponse
+// @Failure      422  {object}  resource.errorResponse
 // @Failure      500  {object}  resource.errorResponse
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -692,13 +709,9 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	// precede the file part: the walk stopped at the file, so everything the
 	// route validates is already in hand, and a create that was never going to
 	// be allowed is refused without carrying the file anywhere.
-	input, err := validateCreateInput(fields)
+	input, admit, err := h.filing(r.Context(), claims, fields, file)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if !claims.CanWriteFolder(input.scope, input.scopeID, input.path) {
-		writeError(w, http.StatusForbidden, "insufficient permissions for scope")
+		writeUploadError(w, err, limit)
 		return
 	}
 	if input.skipUnchanged {
@@ -709,6 +722,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := CreateResource(r.Context(), h.deps, claims, NewResource{
+		Admit: admit,
 		Scope: input.scope, ScopeID: input.scopeID,
 		Path: input.path, Filename: file.filename, OriginalFilename: file.given,
 		DisplayName: input.displayName, Description: input.description,
@@ -722,6 +736,67 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, createdResource{Resource: res, Outcome: outcomeCreated})
 	h.notifyCreate(res)
+}
+
+// refusedError is an upload refused before it is stored.
+type refusedError struct {
+	status int
+	msg    string
+}
+
+func (e *refusedError) Error() string { return e.msg }
+
+// Refused is the status and the words the uploader is answered with.
+func (e *refusedError) Refused() (status int, msg string) { return e.status, e.msg }
+
+// filing is where an upload is filed, and what admits it there: as its form
+// says when the caller may write there, or where the discussion it names does.
+func (h *Handler) filing(ctx context.Context, claims *Claims, fields url.Values, file *uploadStream) (*createInput, func(context.Context, *Resource) error, error) {
+	var admit func(context.Context, *Resource) error
+	page := fields.Get("discussion")
+	if page != "" {
+		to, err := h.place(ctx, claims, page, fields, file)
+		if err != nil {
+			return nil, nil, err
+		}
+		admit = to.Admit
+	}
+	input, err := validateCreateInput(fields)
+	if err != nil {
+		return nil, nil, &refusedError{http.StatusBadRequest, err.Error()}
+	}
+	if page == "" && !claims.CanWriteFolder(input.scope, input.scopeID, input.path) {
+		return nil, nil, &refusedError{http.StatusForbidden, "insufficient permissions for scope"}
+	}
+	return input, admit, nil
+}
+
+// place files an upload that names a discussion: where it goes is the
+// discussion's to say, never the form's (#3595).
+func (h *Handler) place(ctx context.Context, claims *Claims, page string, fields url.Values, file *uploadStream) (*NewResource, error) {
+	if h.deps.Discussion == nil {
+		return nil, &refusedError{http.StatusServiceUnavailable, "files cannot be attached to a discussion here"}
+	}
+	for _, field := range []string{"scope", "scope_id", "path", ifExistsField} {
+		if fields.Has(field) {
+			return nil, &refusedError{http.StatusBadRequest, "a file uploaded into a discussion takes no " + field}
+		}
+	}
+	to, err := h.deps.Discussion(ctx, claims, page, file.filename)
+	if err != nil {
+		return nil, fmt.Errorf("placing a discussion's file: %w", err)
+	}
+	file.filename = to.Filename
+	fields.Set("scope", string(to.Scope))
+	fields.Set("scope_id", to.ScopeID)
+	fields.Set("path", to.Path)
+	if fields.Get("display_name") == "" {
+		fields.Set("display_name", cmp.Or(file.given, to.Filename))
+	}
+	if fields.Get("description") == "" {
+		fields.Set("description", to.Description)
+	}
+	return to, nil
 }
 
 // --- List ---
@@ -1260,7 +1335,7 @@ func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !CanModifyResource(*claims, res) {
+	if !claims.CanChange(res) {
 		writeError(w, http.StatusForbidden, "insufficient permissions")
 		return
 	}

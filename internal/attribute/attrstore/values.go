@@ -42,23 +42,20 @@ func (s *Store) read(ctx context.Context, q string, args ...any) ([]attribute.En
 	return out, err
 }
 
-// outOfTrash leaves the rows of an item in Trash out, row being the table's
+// outOfTrash leaves the rows of an item in Trash, and of an epic or a work item
+// whose page was deleted, out, row being the table's
 // alias: the item keeps its attributes for a restore, and until then no list,
 // search, count or filter finds it by them (#3357).
 func outOfTrash(row string) string {
 	return ` NOT EXISTS (SELECT 1 FROM portal_assets d WHERE ` + row + `.item_kind = 'asset' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)
 	   AND NOT EXISTS (SELECT 1 FROM portal_collections d WHERE ` + row + `.item_kind = 'collection' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)
 	   AND NOT EXISTS (SELECT 1 FROM resources d WHERE ` + row + `.item_kind = 'resource' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)
-	   AND NOT EXISTS (SELECT 1 FROM portal_knowledge_pages d WHERE ` + row + `.item_kind = 'knowledge_page' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)`
+	   AND NOT EXISTS (SELECT 1 FROM portal_knowledge_pages d WHERE ` + row + `.item_kind = 'knowledge_page' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)
+	   AND (` + row + `.item_kind NOT IN ('epic', 'work_item') OR EXISTS (SELECT 1 FROM project_work d WHERE d.page_id = ` + row + `.item_id))`
 }
 
-// Carried is the ids of the groups added to each item.
-func (s *Store) Carried(ctx context.Context, kind string, ids []string) (map[string][]string, error) {
-	return s.pairs(ctx, `SELECT item_id, group_id FROM item_attribute_groups WHERE item_kind = $1 AND item_id = ANY($2) ORDER BY item_id, group_id`,
-		kind, pq.Array(ids))
-}
-
-var carriersSQL = `SELECT g.item_kind, g.item_id FROM item_attribute_groups g WHERE g.group_id = $1 AND` + outOfTrash("g") + ` ORDER BY g.item_kind, g.item_id`
+var carriersSQL = `SELECT g.item_kind, g.item_id FROM item_attribute_groups g WHERE g.group_id = $1 AND` + outOfTrash("g") + `
+	  AND` + ofPages("g", "g.group_id") + ` ORDER BY g.item_kind, g.item_id`
 
 // Carriers is the items a group was added to, by kind.
 func (s *Store) Carriers(ctx context.Context, groupID string) (map[string][]string, error) {
@@ -108,6 +105,7 @@ var holdersQuery = `
 	  AND ($8::numeric IS NULL OR v.number_value < $8 OR (v.number_value = $8 AND NOT $9))
 	  AND ($10::text = '' OR v.currency = $10)
 	  AND` + outOfTrash("v") + `
+	  AND` + ofPages("v", groupOfValue) + `
 	ORDER BY v.item_kind, v.item_id, v.position`
 
 // Holders is the values a test matches.
@@ -117,7 +115,7 @@ func (s *Store) Holders(ctx context.Context, t attribute.Test) ([]attribute.Entr
 	switch t.Type {
 	case attribute.TypeLongText:
 		longWords = t.Contains
-	case attribute.TypeWhole, attribute.TypeNumber, attribute.TypeMoney:
+	case attribute.TypeWhole, attribute.TypeNumber, attribute.TypeMoney, attribute.TypeDuration:
 		from, to = number(t.From), number(t.To)
 	default:
 		dateFrom, dateTo = t.From, t.To
@@ -139,7 +137,7 @@ const minSpoken = 3
 // case, $2 the choices it names, $3 the phone number it is, $4 how many and $5
 // the shortest value looked for inside a sentence.
 var foundQuery = `
-	WHERE ((v.search_text <> '' AND (v.search_tsv @@ ` + ftsquery.AllWordsAsWritten("$1") + `
+	WHERE v.item_kind <> 'log_entry' AND ((v.search_text <> '' AND (v.search_tsv @@ ` + ftsquery.AllWordsAsWritten("$1") + `
 	        OR CASE WHEN length(v.match_text) >= $5 AND strpos($1, v.match_text) > 0
 	                THEN $1 ~ ('(^|[^[:alnum:]])' ||
 	                     regexp_replace(v.match_text, '([^[:alnum:]])', '\\\1', 'g') || '($|[^[:alnum:]])')
@@ -147,6 +145,7 @@ var foundQuery = `
 	   OR (v.text_value = ANY($2) AND v.match_text = v.text_value)
 	   OR ($3 <> '' AND v.search_text <> '' AND v.match_text = $3))
 	  AND` + outOfTrash("v") + `
+	  AND` + ofPages("v", groupOfValue) + `
 	ORDER BY v.set_at DESC, v.id LIMIT $4`
 
 // Found is the values a text search matches: one holding the search's words,
@@ -175,35 +174,34 @@ func phoneIn(words string) string {
 	return digits
 }
 
-// Write applies one change to an item in one transaction. An archived work
-// item, a knowledge page here, keeps the attributes it has (#3575).
+// Write applies one change to an item in one transaction. An archived work item
+// keeps the attributes it has (#3575).
 func (s *Store) Write(ctx context.Context, w attribute.Change) error {
-	return s.within(ctx, func(tx *sql.Tx) error {
-		if err := notArchived(ctx, tx, w); err != nil {
+	return s.within(ctx, func(tx *sql.Tx) error { return s.WriteIn(ctx, tx, w) })
+}
+
+// WriteIn is Write inside a transaction of the caller's.
+func (*Store) WriteIn(ctx context.Context, tx *sql.Tx, w attribute.Change) error {
+	for _, step := range []func(context.Context, *sql.Tx, attribute.Change) error{notArchived, unchanged, lockGroups, writeGroups, writeValues} {
+		if err := step(ctx, tx, w); err != nil {
 			return err
 		}
-		if err := unchanged(ctx, tx, w); err != nil {
+	}
+	if w.Then == nil {
+		return nil
+	}
+	return w.Then(ctx, tx)
+}
+
+// writeValues writes the entries of each attribute set, and what a search reads
+// of them.
+func writeValues(ctx context.Context, tx *sql.Tx, w attribute.Change) error {
+	for id, entries := range w.Set {
+		if err := replace(ctx, tx, w, id, entries); err != nil {
 			return err
 		}
-		if err := lockGroups(ctx, tx, w); err != nil {
-			return err
-		}
-		if err := writeGroups(ctx, tx, w); err != nil {
-			return err
-		}
-		for id, entries := range w.Set {
-			if err := replace(ctx, tx, w, id, entries); err != nil {
-				return err
-			}
-		}
-		if err := exec(ctx, tx, "record what search reads", searchText+` AND v.item_kind = $1 AND v.item_id = $2`, w.Kind, w.ItemID); err != nil {
-			return err
-		}
-		if w.Then == nil {
-			return nil
-		}
-		return w.Then(ctx, tx)
-	})
+	}
+	return exec(ctx, tx, "record what search reads", searchText+` AND v.item_kind = $1 AND v.item_id = $2`, w.Kind, w.ItemID)
 }
 
 // unchanged holds the item's attributes until the change is made, so that two
@@ -221,21 +219,27 @@ func unchanged(ctx context.Context, tx *sql.Tx, w attribute.Change) error {
 	if err != nil {
 		return err
 	}
-	var added []string
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(array_agg(group_id), '{}') FROM item_attribute_groups WHERE item_kind = $1 AND item_id = $2`,
-		w.Kind, w.ItemID).Scan(pq.Array(&added)); err != nil {
-		return fmt.Errorf("read the item's attribute groups: %w", err)
+	added, err := carriedNow(ctx, tx, w.Kind, w.ItemID)
+	if err != nil {
+		return err
 	}
 	version, by, at := w.Current(held, added)
 	return basedon.Check(ctx, version, by, at)
 }
 
-// kindPage is the kind an epic and a work item are, among the item kinds.
+// kindPage is what an epic and a work item are beneath.
 const kindPage = "knowledge_page"
 
 func notArchived(ctx context.Context, tx *sql.Tx, w attribute.Change) error {
-	if w.Kind != kindPage {
+	if w.Kind != kindPage && !isWork(w.Kind) {
 		return nil
+	}
+	if isWork(w.Kind) {
+		// A change of the item itself holds its row before its attributes
+		// (worklock), so this one does too.
+		if err := exec(ctx, tx, "hold the work item", `SELECT 1 FROM project_work WHERE page_id = $1 FOR UPDATE`, w.ItemID); err != nil {
+			return err
+		}
 	}
 	err := archivedwork.Page(ctx, tx, w.ItemID)
 	if errors.Is(err, archivedwork.ErrArchived) {

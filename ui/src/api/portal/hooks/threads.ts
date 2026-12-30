@@ -170,6 +170,10 @@ export interface CreateThreadInput {
   title?: string;
   requires_resolution?: boolean;
   body: string;
+  /** How the text is read. The server's own choice when it is left out. */
+  format?: "markdown" | "plain";
+  /** References to the files that go with it. */
+  attachments?: string[];
   rating?: number;
 }
 
@@ -240,6 +244,8 @@ export interface AppendThreadEventInput {
   threadId: string;
   event_type?: ThreadEventType;
   body?: string;
+  format?: "markdown" | "plain";
+  attachments?: string[];
   rating?: number;
   parent_event_id?: string;
   /** The newest event the reader has seen: refused when somebody else wrote since. */
@@ -323,22 +329,22 @@ export interface DeleteThreadEventResult {
   undo?: UndoTicket;
 }
 
-/** What was deleted can be brought back for ten minutes, so it is not asked about first. */
-function deleted(qc: QueryClient, what: "Conversation" | "Message", undo: UndoTicket | undefined) {
+/** What was deleted can be brought back for ten minutes. */
+function deleted(qc: QueryClient, what: "Conversation" | "Comment", undo: UndoTicket | undefined) {
   refreshThreads(qc);
   toastWithUndo(`${what} deleted`, undo && (() => undoChange(undo)), () => refreshThreads(qc), `${what} restored`);
 }
 
 // useDeleteThreadEvent deletes a message (#2514): its author's, or any on a
 // target the person owns or edits. The server decides.
-export function useDeleteThreadEvent() {
+export function useDeleteThreadEvent(whole: "Conversation" | "Comment" = "Conversation") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ threadId, eventId }: { threadId: string; eventId: string }) =>
       apiFetch<DeleteThreadEventResult>(`/threads/${threadId}/events/${eventId}`, {
         method: "DELETE",
       }),
-    onSuccess: (res) => deleted(qc, res.thread_deleted ? "Conversation" : "Message", res.undo),
+    onSuccess: (res) => deleted(qc, res.thread_deleted ? whole : "Comment", res.undo),
   });
 }
 

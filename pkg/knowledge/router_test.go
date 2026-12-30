@@ -209,6 +209,56 @@ func (downEmbedder) Embed(context.Context, string) ([]float32, error) {
 	return nil, errors.New("embedder busy")
 }
 
+// countingEmbedder counts what it is asked, and answers while up.
+type countingEmbedder struct {
+	fakeEmbedder
+	asked int
+	up    bool
+}
+
+func (e *countingEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
+	e.asked++
+	if !e.up {
+		return nil, errors.New("embedder busy")
+	}
+	return e.fakeEmbedder.Embed(ctx, text)
+}
+
+// The search of one type after that of all types asks the embedder nothing and
+// ranks by meaning too, though the embedder has stopped answering. One that had
+// no answer says that results by meaning are missing, and asks again (#3716).
+func TestRouter_SameWordsAgain(t *testing.T) {
+	e := &countingEmbedder{}
+	r := NewRouter(e, nil, &fakeProvider{name: SourceAssets, scope: ScopeShared})
+	search := func(q Query) Result {
+		t.Helper()
+		res, err := r.Search(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := search(Query{Intent: "attrition"}); !res.NoMeaning || res.Ranking != rankingLexical {
+		t.Fatalf("with the embedder down: no meaning %v, ranking %s", res.NoMeaning, res.Ranking)
+	}
+	if search(Query{Intent: "attrition", ByWords: true}).NoMeaning {
+		t.Error("a search that asked for words alone misses nothing")
+	}
+	e.up = true
+	if res := search(Query{Intent: "attrition"}); res.NoMeaning || res.Ranking != rankingHybrid {
+		t.Fatalf("once it answers: no meaning %v, ranking %s", res.NoMeaning, res.Ranking)
+	}
+	e.up = false
+	asked := e.asked
+	if res := search(Query{Intent: " attrition ", Sources: []string{SourceAssets}}); res.Ranking != rankingHybrid || e.asked != asked {
+		t.Errorf("the same words again: ranking %s, %d more asked", res.Ranking, e.asked-asked)
+	}
+	without, err := NewRouter(nil, nil, &fakeProvider{name: "p", scope: ScopeShared}).Search(context.Background(), Query{Intent: "attrition"})
+	if err != nil || without.NoMeaning {
+		t.Errorf("without a provider nothing is missing: %v, %v", without.NoMeaning, err)
+	}
+}
+
 func TestRouter_HybridWithEmbedder(t *testing.T) {
 	var got Query
 	p := &captureProvider{scope: ScopeShared, sink: &got}

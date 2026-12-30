@@ -19,6 +19,7 @@ import { TABLE_PARTS } from "@/pages/scratch-tables/words";
 import { SEARCH_WORDS } from "@/pages/settings/searchWords";
 import { SECTION_GROUPS, sectionPath, settingPath, type SectionId } from "@/pages/settings/sectionList";
 import { partPath as webhookPath, PARTS as WEBHOOK_PARTS, USUAL, type Part as WebhookPart } from "@/pages/webhooks/list/address";
+import { WORK_PARTS } from "@/pages/work/address";
 import { OTHER_WORDS } from "./otherWords";
 
 // Every place of the portal with an address of its own, for the search (#3640).
@@ -56,7 +57,8 @@ type TabsOf = (reader: Reader) => Tab[];
 
 /** The tabs of each section, by its address. */
 const SECTION_TABS: Record<string, TabsOf> = {
-  "/feedback": ({ portal }) => INBOX_TABS.filter((t) => hasTab(t.id, { talks: portal.feedback, work: !portal.external })).map((t) => ({ label: t.label, path: inboxTabPath(t.id) })),
+  "/feedback": ({ portal }) => INBOX_TABS.filter((t) => hasTab(t.id, portal.feedback)).map((t) => ({ label: t.label, path: inboxTabPath(t.id) })),
+  "/work": () => WORK_PARTS.map((p) => ({ label: p.label, path: `/work#${p.id}` })),
   // Whether somebody else is ever asked to decide, only the server knows: they find the page.
   "/approvals": ({ isAdmin }) => REQUEST_PARTS.filter((p) => isAdmin || p === "asked").map((p) => ({ label: nameOfPart(p), path: requestsPath(p) })),
   "/activity": () => ACTIVITY_TABS,

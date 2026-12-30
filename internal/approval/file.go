@@ -156,7 +156,7 @@ func (s *Service) SubmitFile(ctx context.Context, in SubmitFile) (*Request, erro
 	if err != nil {
 		return nil, fmt.Errorf("filing the request: %w", err)
 	}
-	s.notifyRequested(ctx, Actor{Email: in.Owner}, r, func(ctx context.Context) []string { return s.fileApprovers(ctx, r) })
+	s.notifyRequested(ctx, Actor{Email: in.Owner}, r)
 	return r, nil
 }
 
@@ -176,36 +176,6 @@ func (s *Service) pendingFile(ctx context.Context, r *Request) (*Request, error)
 		return d, err
 	}
 	return nil, ErrPending
-}
-
-// fileApprovers are who a file request is told to: each person named, the
-// people of each persona named, and the administrators when that is nobody.
-func (s *Service) fileApprovers(ctx context.Context, r *Request) []string {
-	out := []string{}
-	for _, a := range r.Approvers {
-		switch {
-		case strings.Contains(a, "@"):
-			out = append(out, a)
-		case a != Administrators && s.Members != nil:
-			out = append(out, s.Members(ctx, a)...)
-		}
-	}
-	named := each(out)
-	if s.Approvers == nil || len(named) > 0 && !slices.Contains(r.Approvers, Administrators) {
-		return named
-	}
-	return each(append(out, s.Approvers(ctx)...))
-}
-
-// each is every address of people once, in the order they were named.
-func each(people []string) []string {
-	out := []string{}
-	for _, p := range people {
-		if p = strings.ToLower(p); p != "" && !slices.Contains(out, p) {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 // fileStore is the half of the store file requests need beside a request's

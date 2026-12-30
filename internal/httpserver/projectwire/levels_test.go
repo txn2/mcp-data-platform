@@ -2,13 +2,16 @@ package projectwire
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/attributewire"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/site"
@@ -170,4 +173,57 @@ func TestLevels_WithoutAStore(t *testing.T) {
 		_, err := judged().rules()[kind](context.Background(), who, []string{"broken"})
 		require.Error(t, err, kind)
 	}
+}
+
+// TestWorkRulesFollowTheProject (#3711): an epic or a work item is judged by its
+// project, its page is only read as a knowledge page, and what cannot be read
+// grants nothing.
+func TestWorkRulesFollowTheProject(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	down := errors.New("db down")
+	levels := func(level attribute.Level, err error) attributewire.Rule {
+		return func(_ context.Context, _ project.Actor, ids []string) (map[string]attribute.Level, error) {
+			out := map[string]attribute.Level{}
+			for _, id := range ids {
+				if id != "prj_closed" {
+					out[id] = level
+				}
+			}
+			return out, err
+		}
+	}
+	rules := map[string]attributewire.Rule{project.KindKnowledgePage: levels(attribute.Manage, nil)}
+	workRules(rules, db, levels(attribute.Write, nil))
+	ask := func(kind string, ids ...string) (map[string]attribute.Level, error) {
+		return rules[kind](context.Background(), project.Actor{Email: "dana@example.com"}, ids)
+	}
+	rows := func() *sqlmock.Rows { return sqlmock.NewRows([]string{"page_id", "project_id"}) }
+	const read = "SELECT page_id, project_id FROM project_work"
+
+	mock.ExpectQuery(read).WillReturnRows(rows().AddRow("kp_a", "prj_a").AddRow("kp_b", "prj_a").AddRow("kp_c", "prj_closed"))
+	got, err := ask(attribute.KindWorkItem, "kp_a", "kp_b", "kp_c", "kp_none")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]attribute.Level{"kp_a": attribute.Write, "kp_b": attribute.Write}, got)
+	mock.ExpectQuery(read).WillReturnRows(rows().AddRow("kp_a", "prj_a"))
+	got, err = ask(project.KindKnowledgePage, "kp_a", "kp_notes")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]attribute.Level{"kp_a": attribute.Read, "kp_notes": attribute.Manage}, got)
+
+	mock.ExpectQuery(read).WillReturnError(down)
+	got, err = ask(attribute.KindEpic, "kp_a")
+	require.ErrorIs(t, err, down)
+	assert.Empty(t, got)
+	mock.ExpectQuery(read).WillReturnRows(rows().AddRow("kp_a", nil))
+	_, err = ask(attribute.KindEpic, "kp_a")
+	require.Error(t, err)
+	mock.ExpectQuery(read).WillReturnRows(rows().AddRow("kp_a", "prj_a").RowError(0, down))
+	_, err = ask(project.KindKnowledgePage, "kp_a")
+	require.ErrorIs(t, err, down)
+	rules[project.KindKnowledgePage] = levels(attribute.Manage, down)
+	workRules(rules, db, levels(attribute.Write, nil))
+	_, err = ask(project.KindKnowledgePage, "kp_a")
+	require.ErrorIs(t, err, down)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }

@@ -167,6 +167,13 @@ export const SEARCH_WORDS: Record<SectionId, Searched> = {
       one("options", "Choice options", "option merge spelling", "Each choice attribute has its own options. Open the attribute’s menu and select Edit."),
     ],
   },
+  logs: {
+    words: "entries record log field budget report add up",
+    settings: [
+      one("log-fields", "Fields of a log", "field type option unit required", "Open a log to see its fields. Use New log to create one."),
+      one("log-budget", "Budget of a log", "budget compare used left over attribute", "Open a log that has a field that adds up."),
+    ],
+  },
   resources: {
     words: "folder zip download upload archive extract size limit",
     settings: [

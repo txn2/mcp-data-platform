@@ -1,20 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+
+import { signIn } from "@/test/applicationHarness";
+import { renderWithQuery as render } from "@/test/serve";
 
 const append = vi.fn();
 const update = vi.fn();
 
 vi.mock("@/api/portal/hooks", () => ({
-  useAppendThreadEvent: () => ({ mutate: append, isPending: false, isError: false }),
+  useAppendThreadEvent: () => ({ mutateAsync: append, isPending: false, isError: false }),
   useUpdateThread: () => ({ mutate: update, isPending: false, isError: false }),
   useMentionCandidates: vi.fn(() => ({ data: { candidates: [] } })),
   useMentionEligibility: vi.fn(() => ({})),
   useDirectoryUsers: vi.fn(() => ({ data: { users: [], total: 0 } })),
   useDirectoryNames: vi.fn(() => ({})),
-}));
-
-vi.mock("@/stores/auth", () => ({
-  useAuthStore: (sel: (s: { user: { email: string } }) => unknown) => sel({ user: { email: "me@example.com" } }),
 }));
 
 import type { Thread } from "@/api/portal/types";
@@ -26,10 +25,11 @@ const thread = {
 } as Thread;
 
 beforeEach(() => {
-  append.mockReset();
+  signIn("me@example.com", false);
+  append.mockReset().mockResolvedValue({ id: "e1" });
   update.mockReset();
   try {
-    sessionStorage.clear();
+    localStorage.clear();
   } catch {
     // no storage in this environment
   }
@@ -41,35 +41,34 @@ describe("ReplyComposer (#2532)", () => {
     expect(screen.getByLabelText("Reply")).toHaveAttribute("rows", "1");
     expect(screen.queryByRole("button")).toBeNull();
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "bold" } });
-    for (const name of ["Bold", "Italic", "Code", "Link", "List", "Preview", "Reply", "Reply and resolve"]) {
+    for (const name of ["Bold", "Italic", "Code", "Link", "List", "Write", "Preview", "Reply", "Reply and resolve"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
   });
 
-  it("opens a closed thread again for someone who may, and says what happens for everyone else", () => {
-    append.mockImplementation((_input, opts: { onSuccess: () => void }) => opts.onSuccess());
+  it("opens a closed thread again for someone who may, and says what happens for everyone else", async () => {
     const closed = { ...thread, status: "resolved" } as Thread;
     const { unmount } = render(<ReplyComposer threadId="t1" thread={closed} mayResolve />);
     expect(screen.getByText("This thread is closed. A reply reopens it.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "still off" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
-    expect(update).toHaveBeenCalledWith({ id: "t1", status: "open" });
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ id: "t1", status: "open" }));
     unmount();
     update.mockReset();
     render(<ReplyComposer threadId="t1" thread={closed} mayResolve={false} />);
     expect(screen.getByText("This thread is closed. Your reply does not reopen it.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "still off" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    await waitFor(() => expect(screen.getByLabelText("Reply")).toHaveValue(""));
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("replies and resolves for a moderator, writing the comment and the resolution", () => {
-    append.mockImplementation((_input, opts: { onSuccess: () => void }) => opts.onSuccess());
+  it("replies and resolves for a moderator, writing the comment and the resolution", async () => {
     render(<ReplyComposer threadId="t1" thread={thread} mayResolve />);
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: " fixed in v3 " } });
     fireEvent.click(screen.getByRole("button", { name: "Reply and resolve" }));
-    expect(append).toHaveBeenCalledWith({ threadId: "t1", event_type: "comment", body: "fixed in v3" }, expect.anything());
-    expect(update).toHaveBeenCalledWith({ id: "t1", status: "resolved" });
+    expect(append).toHaveBeenCalledWith({ threadId: "t1", event_type: "comment", format: "markdown", body: "fixed in v3" });
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ id: "t1", status: "resolved" }));
     expect(screen.getByLabelText("Reply")).toHaveValue("");
   });
 

@@ -21,7 +21,10 @@ type Changed struct {
 	GroupAdded   *Named
 	GroupRemoved *Named
 	Cleared      bool
-	Attributes   []Named
+	// For is the kind of the project's own items a group was turned on or off
+	// for, "" for a change of the item itself.
+	For        string
+	Attributes []Named
 }
 
 // Named names a group or an attribute.
@@ -31,6 +34,10 @@ type Named struct {
 	Label string `json:"label"`
 	// ManagersOnly is an attribute only the people who manage the item read.
 	ManagersOnly bool `json:"managers_only,omitempty"`
+	// Before and After are what an attribute held, in words, for the history of
+	// one a log is compared with (#3713). Nothing else keeps them.
+	Before string `json:"-"`
+	After  string `json:"-"`
 }
 
 // Edit is what a caller changes on one item.
@@ -75,7 +82,7 @@ func (s *Service) Plan(ctx context.Context, who Who, kind, id string, in Edit) (
 	if level < Write {
 		return nil, notAllowed("only someone who can change this item sets its attributes")
 	}
-	return s.checked(ctx, who, target{kind, id, level}, in)
+	return s.checked(ctx, who, target{kind: kind, id: id, level: level}, in)
 }
 
 // PlanNew is Plan for an item who is about to make and will manage.
@@ -86,7 +93,27 @@ func (s *Service) PlanNew(ctx context.Context, who Who, kind, id string, in Edit
 	if who.External && !who.Admin {
 		return nil, notAllowed("attributes are not available to you")
 	}
-	return s.checked(ctx, who, target{kind, id, Manage}, in)
+	return s.checked(ctx, who, target{kind: kind, id: id, level: Manage}, in)
+}
+
+// NewWork is an epic or a work item who is about to make in a project.
+type NewWork struct{ Kind, ID, Project string }
+
+// PlanWork is Plan for an epic or a work item that is not there yet: it carries
+// the groups its project has on, and who may set on it what they may on the
+// project's others.
+func (s *Service) PlanWork(ctx context.Context, who Who, of NewWork, in Edit) (*Planned, error) {
+	if in.Nothing() {
+		return &Planned{}, nil
+	}
+	level, err := s.level(ctx, who, KindProject, of.Project)
+	if err != nil {
+		return nil, err
+	}
+	if level < Write {
+		return nil, notAllowed("only someone who can change this project's work sets its attributes")
+	}
+	return s.checked(ctx, who, target{kind: of.Kind, id: of.ID, level: level, project: of.Project}, in)
 }
 
 // Planned is a checked edit, ready to write.
@@ -95,22 +122,51 @@ type Planned struct {
 	w   *writing
 }
 
+// nothing reports whether the plan changes nothing.
+func (p *Planned) nothing() bool {
+	return p == nil || p.w == nil || (p.w.change.AddGroup == "" && p.w.change.RemoveGroup == "" && len(p.w.change.Set) == 0)
+}
+
+// Sets is the attributes the plan changes.
+func (p *Planned) Sets() []Named {
+	if p.nothing() {
+		return nil
+	}
+	return p.w.changed.Attributes
+}
+
+// WriteIn makes the planned change inside tx, a change of the item itself whose
+// history and version its author keeps. Written follows once tx is committed.
+func (p *Planned) WriteIn(ctx context.Context, tx *sql.Tx) error {
+	if p.nothing() {
+		return nil
+	}
+	in := p.w.change
+	in.Current = nil // the version a caller began from is the item's own
+	return p.w.service.Repo.WriteIn(ctx, tx, in)
+}
+
+// Written keeps a change WriteIn made in the audit log.
+func (p *Planned) Written(ctx context.Context) {
+	if !p.nothing() {
+		p.w.service.record(ctx, p.who, "set_attributes", p.w.changed.detail())
+	}
+}
+
 // Write makes the planned change; one that changes nothing writes nothing.
 func (p *Planned) Write(ctx context.Context) error {
-	if p == nil || p.w == nil || (p.w.change.AddGroup == "" && p.w.change.RemoveGroup == "" && len(p.w.change.Set) == 0) {
+	if p.nothing() {
 		return nil
 	}
 	s := p.w.service
-	if s.History != nil {
-		p.w.change.Then = s.History(p.who, p.w.changed)
-	}
+	p.w.change.Then = s.history(p.who, p.w.changed)
 	p.w.change.Current = func(held []Entry, added []string) (version, by string, at time.Time) {
 		return sight{p.who, p.w.level}.version(p.w.groups, added, held)
 	}
 	if err := s.Repo.Write(ctx, p.w.change); err != nil {
 		return err
 	}
-	s.record(ctx, p.who, "set_attributes", p.w.changed.detail())
+	p.Written(ctx)
 	return nil
 }
 
@@ -118,6 +174,8 @@ func (p *Planned) Write(ctx context.Context) error {
 type target struct {
 	kind, id string
 	level    Level
+	// project is where an epic or a work item that is not there yet goes.
+	project string
 }
 
 func (s *Service) checked(ctx context.Context, who Who, of target, in Edit) (*Planned, error) {
@@ -144,6 +202,11 @@ func (s *Service) writing(ctx context.Context, who Who, of target) (*writing, er
 	if err != nil {
 		return nil, err
 	}
+	if of.project != "" {
+		if added[of.id], err = s.turnedOn(ctx, of.project, of.kind); err != nil {
+			return nil, err
+		}
+	}
 	return &writing{
 		service: s, level: of.level, kind: of.kind, groups: groups, added: added[of.id], held: held[of.id],
 		change:  Change{Kind: of.kind, ItemID: of.id, By: who.Email, Set: map[string][]Entry{}},
@@ -151,9 +214,12 @@ func (s *Service) writing(ctx context.Context, who Who, of target) (*writing, er
 	}, nil
 }
 
-// detail is the change as the audit log keeps it: names, never a value.
+// detail is the change by names, never a value: the audit log empties "attributes".
 func (c Changed) detail() map[string]any {
 	out := map[string]any{"kind": c.Kind, "item": c.ItemID}
+	if c.For != "" {
+		out["for"] = c.For
+	}
 	if c.GroupAdded != nil {
 		out["group_added"] = c.GroupAdded.Key
 	}
@@ -165,7 +231,7 @@ func (c Changed) detail() map[string]any {
 		for _, a := range c.Attributes {
 			names = append(names, a.Key)
 		}
-		out["attributes"] = names
+		out["attributes_set"] = names
 	}
 	return out
 }
@@ -201,6 +267,9 @@ type writing struct {
 
 // group checks the groups the edit adds and removes.
 func (w *writing) group(in Edit) error {
+	if ofProject(w.kind) && (in.AddGroup != "" || in.RemoveGroup != "") {
+		return refused("the attributes of " + KindWord(w.kind) + " are turned on and off for the whole project, in its Settings")
+	}
 	if (in.AddGroup != "" || in.RemoveGroup != "") && w.level < Manage {
 		return notAllowed("only someone who manages this item adds or removes an attribute group")
 	}
@@ -302,13 +371,29 @@ func (w *writing) value(ctx context.Context, groupKey, key string, v any) ([]sec
 		}
 		return nil, err
 	}
-	w.change.Set[a.ID] = set
-	w.changed.Attributes = append(w.changed.Attributes, Named{ID: a.ID, Key: groupKey + "." + a.Key, Label: a.Label, ManagersOnly: a.managersOnly()})
+	if !slices.EqualFunc(set, entriesOf(w.held, a.ID), sameEntry) {
+		w.change.Set[a.ID] = set
+		w.changed.Attributes = append(w.changed.Attributes, Named{ID: a.ID, Key: groupKey + "." + a.Key, Label: a.Label, ManagersOnly: a.managersOnly(), Before: saidOf(a, entriesOf(w.held, a.ID)), After: saidOf(a, set)})
+	}
 	scan := make([]secretscan.Field, 0, len(set))
 	for _, e := range set {
 		scan = append(scan, secretscan.Field{Name: a.Label, Value: strings.Join([]string{e.Text, e.Display, e.Label}, " ")})
 	}
 	return scan, nil
+}
+
+// saidOf is what an attribute that adds up holds in words, "" for any other.
+func saidOf(a *Attribute, held []Entry) string {
+	if len(held) != 1 || held[0].Number == "" {
+		return ""
+	}
+	return held[0].shown(a)
+}
+
+// sameEntry reports whether an entry sent is the one held: setting it again
+// changes nothing.
+func sameEntry(sent, held Entry) bool {
+	return sameValue(sent, held) && sent.Label == held.Label && sent.Display == held.Display
 }
 
 // settable is the attribute a caller may set, refused alike when there is none
@@ -353,6 +438,20 @@ func (w *writing) entries(ctx context.Context, a *Attribute, v any) ([]Entry, er
 		}
 	}
 	return set, nil
+}
+
+// Read checks what a caller sends for one field of an entry as a value of an
+// item is checked. held is what the entry holds for it.
+func (s *Service) Read(ctx context.Context, a *Attribute, raw json.RawMessage, held []Entry) ([]Entry, error) {
+	v, err := decoded(raw)
+	if err != nil {
+		return nil, refused(a.Label + " is one value")
+	}
+	w := &writing{service: s, held: held}
+	if err := w.noSecrets(ctx, []secretscan.Field{{Name: a.Label, Value: fmt.Sprint(v)}}); err != nil {
+		return nil, err
+	}
+	return w.entries(ctx, a, v)
 }
 
 func (w *writing) noSecrets(ctx context.Context, fields []secretscan.Field) error {

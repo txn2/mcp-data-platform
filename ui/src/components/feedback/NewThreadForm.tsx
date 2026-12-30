@@ -2,18 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { Quote as QuoteIcon } from "lucide-react";
 import { useCreateThread, type CreateThreadInput } from "@/api/portal/hooks";
 import type { FeedbackTarget, TextQuoteAnchor, ThreadKind, ThreadVisibility } from "@/api/portal/types";
+import { newDraft } from "@/components/discussion/drafts";
+import { MessageField } from "@/components/discussion/MessageField";
+import { useWriting } from "@/components/discussion/useWriting";
 import { Button } from "@/components/ui/button";
 import { CheckField, ListField, RadioField } from "@/components/ui/choice-field";
 import { Note } from "@/components/ui/say";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { whyNot } from "@/lib/discussion";
 import { useDraft, useLeave } from "./draftGuard";
-import { MentionTextarea } from "./MentionTextarea";
 import { THREAD_KINDS } from "./meta";
 import { choosePassage, passages } from "./passages";
 import { Quote } from "./Quote";
 import { StarsField } from "./Stars";
-import { SEND_KEY } from "./thread/ReplyComposer";
 import { ThreadHead, type PanelFrame } from "./ThreadHead";
 
 interface Props extends PanelFrame {
@@ -50,23 +51,26 @@ const ASKS: Partial<Record<ThreadKind, { label: string; optional?: boolean; send
 };
 const PLAIN = { label: "Message", optional: false, send: "Post" };
 
+type Writing = ReturnType<typeof useWriting>;
+
 interface Draft {
   kind: ThreadKind;
-  body: string;
   stars: number;
   quote: TextQuoteAnchor | null;
   visibility: ThreadVisibility;
   must: boolean;
 }
 
-const isReady = (d: Draft) => (d.kind === "rating" ? d.stars > 0 : Boolean(ASKS[d.kind]?.optional) || d.body.trim() !== "");
+const isReady = (d: Draft, w: Writing) => w.sendable && (d.kind === "rating" ? d.stars > 0 : Boolean(ASKS[d.kind]?.optional) || !w.empty);
 const NOT_POSTED = { title: "Discard your message?", text: "It has not been posted." };
 
 /** The draft as the server takes it. An external person chooses nothing about who sees it (#2227). */
-function toInput(d: Draft, target: FeedbackTarget, external: boolean): CreateThreadInput {
+function toInput(d: Draft, w: Writing, target: FeedbackTarget, external: boolean): CreateThreadInput {
   return {
     kind: d.kind,
-    body: d.body.trim(),
+    body: w.text.trim(),
+    format: "markdown",
+    ...w.attachments,
     // A decline stands until the owner has settled it.
     requires_resolution: d.must || d.kind === "rejection",
     ...(d.kind === "rating" ? { rating: d.stars } : {}),
@@ -84,14 +88,20 @@ export function NewThreadForm({ target, availableAnchor, onCancel, onCreated, sh
   const { external } = usePortalAccess();
   const create = useCreateThread();
   const about = HAS_PASSAGES.includes(target.type);
-  const [draft, setDraft] = useState<Draft>({ kind: "comment", body: "", stars: 0, quote: about ? availableAnchor : null, visibility: "internal", must: false });
+  const [draft, setDraft] = useState<Draft>({ kind: "comment", stars: 0, quote: about ? availableAnchor : null, visibility: "internal", must: false });
+  const writing = useWriting({ target, draft: newDraft(target.type === "standalone" ? target.type : target.id) });
   const set = (next: Partial<Draft>) => setDraft((was) => ({ ...was, ...next }));
   const pointing = usePointing(about, availableAnchor, (quote) => set({ quote }), sheet);
-  useDraft(!create.isSuccess && hasWork(draft, pointing) ? NOT_POSTED : null);
+  useDraft(!create.isSuccess && hasWork(draft, writing, pointing) ? { ...NOT_POSTED, drop: writing.giveUp } : null);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isReady(draft) || create.isPending) return;
-    create.mutate(toInput(draft, target, external), { onSuccess: (thread) => onCreated(thread.id) });
+    if (!isReady(draft, writing) || create.isPending) return;
+    create.mutate(toInput(draft, writing, target, external), {
+      onSuccess: (thread) => {
+        writing.posted(writing.text);
+        onCreated(thread.id);
+      },
+    });
   };
 
   return (
@@ -105,23 +115,26 @@ export function NewThreadForm({ target, availableAnchor, onCancel, onCreated, sh
       <div hidden={pointing.on} className="min-h-0 flex-1 overflow-auto">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-3 md:p-4">
           {create.isError && <Note tone="error">Your feedback could not be posted: {whyNot(create.error)} Your text is kept.</Note>}
-          <Message target={target} draft={draft} external={external} onChange={set} />
+          <Message target={target} draft={draft} writing={writing} external={external} onChange={set} />
           {about && <Passage quote={draft.quote} pointing={pointing} onRemove={() => set({ quote: null })} />}
           {external
             ? <p className="text-xs text-muted-foreground">Visible to the owner and anyone with this link.</p>
             : <Choices draft={draft} onChange={set} />}
         </div>
       </div>
-      <Send hidden={pointing.on} draft={draft} busy={create.isPending} again={create.isError} onCancel={onCancel} />
+      <Send hidden={pointing.on} draft={draft} ready={isReady(draft, writing)} busy={create.isPending} again={create.isError} onCancel={onCancel} />
     </form>
   );
 }
 
-const hasWork = (d: Draft, pointing: Pointing) => d.body.trim() !== "" || d.stars > 0 || pointing.chose;
+const hasWork = (d: Draft, w: Writing, pointing: Pointing) => w.changed || d.stars > 0 || pointing.chose;
 const asksFor = (d: Draft) => ({ ...PLAIN, ...ASKS[d.kind] });
 
+/** What sends a message, as it is written on the reader's keyboard. */
+const SEND_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter";
+
 /** What kind it is, and what is said. An external person approves nothing. */
-function Message({ target, draft, external, onChange }: { target: FeedbackTarget; draft: Draft; external: boolean; onChange: (next: Partial<Draft>) => void }) {
+function Message({ target, draft, writing, external, onChange }: { target: FeedbackTarget; draft: Draft; writing: Writing; external: boolean; onChange: (next: Partial<Draft>) => void }) {
   const kinds = THREAD_KINDS.filter((k) => !external || (k.value !== "approval" && k.value !== "rejection"));
   const { label } = asksFor(draft);
   return (
@@ -130,20 +143,20 @@ function Message({ target, draft, external, onChange }: { target: FeedbackTarget
       {draft.kind === "rating" && <div className="grid gap-1"><b className="font-semibold">Rating</b><StarsField value={draft.stars} onChange={(stars) => onChange({ stars })} /></div>}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
         <b aria-hidden className="font-semibold">{label}</b>
-        <MentionTextarea target={target} value={draft.body} onChange={(body) => onChange({ body })} rows={4} tools placeholder={draft.kind === "question" ? "Enter your question" : "Enter your feedback"} aria-label={label} />
+        <MessageField target={target} value={writing.text} onChange={writing.setText} files={writing.files} rows={4} placeholder={draft.kind === "question" ? "Enter your question" : "Enter your feedback"} label={label} />
       </div>
     </>
   );
 }
 
-function Send({ hidden, draft, busy, again, onCancel }: { hidden: boolean; draft: Draft; busy: boolean; again: boolean; onCancel: () => void }) {
+function Send({ hidden, draft, ready, busy, again, onCancel }: { hidden: boolean; draft: Draft; ready: boolean; busy: boolean; again: boolean; onCancel: () => void }) {
   const leave = useLeave();
   return (
     <div hidden={hidden} className="flex-none border-t px-3 py-2.5 md:px-4">
       <div className="flex items-center justify-end gap-2">
         <span className="mr-auto text-xs text-muted-foreground max-md:hidden">{SEND_KEY} posts</span>
         <Button type="button" variant="outline" disabled={busy} onClick={() => leave(onCancel)}>Cancel</Button>
-        <Button type="submit" disabled={!isReady(draft)} busy={busy && "Posting…"}>{again ? "Try again" : asksFor(draft).send}</Button>
+        <Button type="submit" disabled={!ready} busy={busy && "Posting…"}>{again ? "Try again" : asksFor(draft).send}</Button>
       </div>
     </div>
   );

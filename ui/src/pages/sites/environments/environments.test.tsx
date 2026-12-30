@@ -84,6 +84,74 @@ describe("promoting", () => {
   });
 });
 
+describe("the preview", () => {
+  const NONE = "No preview available";
+  const lose = (site?: string) => Object.assign(env("prod", site), { drawFailure: "It did not load." });
+  // The browser says that a picture did not load; jsdom loads none.
+  const lost = async () => {
+    const prod = await card("prod");
+    fireEvent.error(await within(prod).findByAltText("Preview of the home page in prod"));
+    await within(prod).findByText(NONE);
+    return prod;
+  };
+
+  it("is created again from a card that has none, and shown without a reload", async () => {
+    lose();
+    const sent = open("/sites/marketing");
+    const prod = await lost();
+    await press("Create preview");
+    await waitFor(() => expect(said()).toBe("Creating a new preview of prod"));
+    expect(changes(sent)[0]?.path).toMatch(/environments\/prod\/tile$/);
+    await within(prod).findByText("Creating preview");
+    await within(prod).findByAltText("Preview of the home page in prod", undefined, { timeout: 8000 });
+  }, 12_000);
+
+  it("is created again from the menu of a card that has one", async () => {
+    const sent = open("/sites/marketing");
+    await within(await card("prod")).findByAltText("Preview of the home page in prod");
+    await menu("More actions for prod", "Create preview again");
+    await waitFor(() => expect(said()).toBe("Creating a new preview of prod"));
+    expect(changes(sent)).toHaveLength(1);
+  });
+
+  it("says why it was not", async () => {
+    lose();
+    open("/sites/marketing", http.post("*/environments/prod/tile", () => HttpResponse.json({ detail: "This platform has no renderer running." }, { status: 422 })));
+    await lost();
+    await press("Create preview");
+    await waitFor(() => expect(said()).toMatch(/could not be created.*no renderer running/i));
+  });
+
+  it("is not offered to somebody who may only open the site", async () => {
+    begin(false);
+    lose("staff-handbook");
+    open("/sites/staff-handbook");
+    const prod = await lost();
+    expect(within(prod).queryByRole("button", { name: "Create preview" })).toBeNull();
+  });
+});
+
+describe("an application that is behind", () => {
+  const SAYS = "Application shop has no release in prod, so its endpoints answer 404 there. dev runs release 2. Promote the application to prod as well.";
+
+  it("is said before the promote, which stays possible", async () => {
+    env("prod").behind = SAYS;
+    open("/sites/marketing");
+    await press("Promote release 41 to prod…");
+    const sheet = await screen.findByRole("dialog");
+    await within(sheet).findByText("The application is behind");
+    expect(sheet).toHaveTextContent(SAYS);
+    expect(within(sheet).getByRole("button", { name: "Promote to prod" })).toBeEnabled();
+  });
+
+  it("is not said where nothing is", async () => {
+    open("/sites/marketing");
+    await press("Promote release 41 to prod…");
+    await screen.findByRole("dialog");
+    expect(screen.queryByText("The application is behind")).toBeNull();
+  });
+});
+
 describe("going back", () => {
   it("advises the release before, shows both pictures, and moves back at once", async () => {
     const sent = open("/sites/marketing");

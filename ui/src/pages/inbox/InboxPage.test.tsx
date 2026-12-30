@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toasts } from "@/components/ui/toast";
 import { hushToast } from "@/lib/toast";
 import { approvalHandlers } from "@/mocks/handlers/approvals";
-import { insightHandlers } from "@/mocks/handlers/insights";
 import { inboxHandlers } from "@/mocks/handlers/inbox";
 import { sharedHandlers } from "@/mocks/handlers/shared";
 import { threadHandlers } from "@/mocks/handlers/threads";
@@ -26,7 +25,7 @@ afterEach(() => {
 });
 
 function open(address: string, ...first: HttpHandler[]) {
-  const sent = serve(...first, ...inboxHandlers, ...insightHandlers, ...threadHandlers, ...approvalHandlers, ...sharedHandlers);
+  const sent = serve(...first, ...inboxHandlers, ...threadHandlers, ...approvalHandlers, ...sharedHandlers);
   renderAt(address, (at) => <><InboxPage {...at} /><Toasts /></>);
   return sent;
 }
@@ -59,11 +58,44 @@ describe("Waiting for you (#3306)", () => {
     expect(within(row).getByRole("button", { name: "Decline…" })).toBeInTheDocument();
   });
 
-  it("names the page an insight would be added to, and says nothing where none fits", async () => {
-    const sent = open("/feedback");
-    expect(await within(await card(/Store 14 closed/)).findByText(/If approved, it is added to “/)).toHaveTextContent("If approved, it is added to “How we count a sale”.");
-    await waitFor(() => expect(sent.some((r) => r.path.endsWith("/insights/ins-wait-2/pages"))).toBe(true));
-    expect(within(await card(/A return is counted/)).queryByText(/If approved, it is added to “/)).toBeNull();
+  it("keeps what any administrator may answer in a group of its own, closed and in no number", async () => {
+    open("/feedback");
+    const own = await screen.findByRole("list", { name: "Waiting for you" });
+    const group = await screen.findByRole("region", { name: "Administrator requests" });
+    const toggle = within(group).getByRole("button", { name: /^Administrator requests ?\d+$/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(group).queryByRole("listitem")).toBeNull();
+    const counted = () => Number(/\d+$/.exec(screen.getByRole("tab", { name: /^Waiting for you/ }).textContent!)![0]);
+    await waitFor(() => expect(counted()).toBe(within(own).getAllByRole("listitem").length));
+    const before = counted();
+    fireEvent.click(toggle);
+    const row = (await within(group).findByRole("heading", { level: 2, name: "More access to the portal" })).closest("li")!;
+    expect(within(own).queryByText("More access to the portal")).toBeNull();
+    expect(await card(/Open version 2 of “order-intake”/)).toHaveTextContent("requests approval. Any administrator can decide.");
+    // An answer given there stays in its place, and changes no number of the reader's.
+    press(row, "Confirm access granted");
+    expect(await within(row).findByRole("status")).toHaveTextContent("was notified that access was granted.");
+    expect(counted()).toBe(before);
+  });
+
+  it("opens the group for a link to one of its rows", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    open("/feedback?open=access_request-ar-5#waiting");
+    expect(await screen.findByRole("button", { name: /^Administrator requests/, expanded: true })).toBeInTheDocument();
+  });
+
+  it("says that nothing waits when only a group has requests", async () => {
+    const queued = { kind: "access_request", id: "ar-9", title: "", asked_by: "kim@example.com", about: { type: "asset", id: "a", title: "Weekly numbers" }, since: "2026-12-26T10:00:00Z", link: "", waits_on: { people: [], why: "queue", queue: "finance, sales" }, record: { id: "ar-9", target_type: "asset", target_id: "a", requester_email: "kim@example.com" } };
+    open("/feedback", http.get(`${API}/waiting`, () => HttpResponse.json({ data: [], total: 0, kinds: {}, queues: [{ name: "finance, sales", total: 1, data: [queued] }], unavailable: [] })));
+    expect(await screen.findByText("Nothing is waiting for you")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Waiting for you/ })).toHaveTextContent(/^Waiting for you$/);
+    fireEvent.click(screen.getByRole("button", { name: /^Requests for finance or sales/ }));
+    expect(await card(/Weekly numbers/)).toHaveTextContent("requests permission to view this asset. No owner of the asset can answer.");
+  });
+
+  it("says why a request waits on the reader", async () => {
+    open("/feedback");
+    expect(await card(/Put release 41/)).toHaveTextContent("requests your approval. You own this site.");
   });
 
   it("offers to say why not, keeps what was typed, and says who was first", async () => {

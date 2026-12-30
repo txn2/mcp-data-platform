@@ -7,6 +7,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
 
@@ -26,24 +27,30 @@ func SQLSamples() map[string]string {
 	unassigned := ItemFilter{Assignee: "none", Query: "refunds"}
 	items := func(f ItemFilter, body string) string {
 		st := &worksql.Statement{Args: []any{pq.Array([]string{"prj_1"})}}
-		f.conditions(st, "2026-12-22")
-		return itemsSQL(body, st, f.order(), " LIMIT "+st.Arg(10)+" OFFSET "+st.Arg(0))
+		f.Conditions(st, "2026-12-22")
+		return worksql.ItemsSQL(body, st, f.Order(), " LIMIT "+st.Arg(10)+" OFFSET "+st.Arg(0))
 	}
 	epics := func(f EpicFilter, body string) string {
 		st := &worksql.Statement{Args: []any{pq.Array([]string{"prj_1"}), "2026-12-22", since}}
-		f.conditions(st)
-		return epicsSQL(body, st, " LIMIT "+st.Arg(10))
+		f.Conditions(st)
+		return worksql.EpicsSQL(body, st, " LIMIT "+st.Arg(10))
 	}
 	count := func(f ItemFilter) string {
 		st := &worksql.Statement{Args: []any{pq.Array([]string{"prj_1"})}}
-		f.conditions(st, "2026-12-22")
-		return countSQL(st)
+		f.Conditions(st, "2026-12-22")
+		return worksql.CountSQL(st)
 	}
 	byRef := &worksql.Statement{Args: []any{pq.Array([]string{"prj_1"})}}
 	byRef.Where("pr.work_key = ", "WEB", "")
 	byRef.Where("w.number = ", 42, "")
 	byRef.Where("w.project_id = ", "prj_1", "")
+	held := workattr.Sample()
+	byAttribute := ItemFilter{Found: held}
 	return map[string]string{
+		"historySQL":            worksql.HistorySQL,
+		"itemsSQL/by-attribute": items(byAttribute, "''"),
+		"countSQL/by-attribute": count(byAttribute),
+		"epicsSQL/by-attribute": epics(EpicFilter{Found: held[:1]}, "''"),
 		"itemsSQL/every-filter": items(allItems, "pg.body"),
 		"itemsSQL/unassigned":   items(unassigned, "''"),
 		"itemsSQL/archived":     items(archived, "''"),
@@ -54,12 +61,12 @@ func SQLSamples() map[string]string {
 		"countSQL/every-filter": count(allItems),
 		"countSQL/archived":     count(archived),
 		"countSQL/none":         count(ItemFilter{}),
-		"openCountSQL":          openCountSQL(),
-		"matchingSQL":           matchingSQL(byRef),
-		"atRiskSQL":             atRiskSQL(),
-		"besideSQL/before":      besideSQL("MAX", "<"),
-		"besideSQL/after":       besideSQL("MIN", ">"),
-		"epicStatusSQL":         epicStatusSQL(),
-		"epicOpenSQL":           epicOpenSQL(),
+		"openCountSQL":          worksql.OpenCountSQL(),
+		"matchingSQL":           worksql.MatchingSQL(byRef),
+		"atRiskSQL":             worksql.AtRiskSQL(),
+		"besideSQL/before":      worksql.BesideSQL("MAX", "<"),
+		"besideSQL/after":       worksql.BesideSQL("MIN", ">"),
+		"epicStatusSQL":         worksql.EpicStatusSQL(),
+		"epicOpenSQL":           worksql.EpicOpenSQL(),
 	}
 }

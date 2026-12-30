@@ -18,6 +18,7 @@ export const pageTitles: Record<string, string> = {
   "/apis": "APIs",
   "/applications": "Applications",
   "/projects": "Projects",
+  "/work": "Work",
   "/sites": "Sites",
   "/approvals": "Approvals",
   "/collections": "Collections",

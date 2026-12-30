@@ -74,7 +74,7 @@ export function AttributeSheet({ group, attribute: a, version, onClose, onSaved,
           <TextField label="Help text" max={300} help="Shown next to the field." value={draft.help} onChange={(help) => set({ help })} />
           <RadioField label="Visible to" value={draft.visibility} onChange={(visibility) => set({ visibility })} options={[...VISIBILITY]} />
           <SwitchField label="Required" help="An empty field is marked “Missing”. People can still save." value={draft.required} onChange={(required) => set({ required })} />
-          <SwitchField label="Show as a column in lists" help="Adds a column to the lists of projects and other work." value={draft.show_in_lists} onChange={(show_in_lists) => set({ show_in_lists })} />
+          <SwitchField label="Show as a column in lists" help="Adds a column to the lists of projects and other work, and a line to the cards of a board." value={draft.show_in_lists} onChange={(show_in_lists) => set({ show_in_lists })} />
         </div>
       </Sheet>
       {losses.length > 0 && !alike && <Losses says={losses} busy={busy} onSave={() => void save()} onBack={() => setLosses([])} />}
@@ -107,12 +107,19 @@ function TypeField({ draft, set, group, uses }: PartProps & { group: CatalogGrou
 /** What only some types have. */
 function TypeSettings({ draft, set }: PartProps) {
   const { type } = draft;
+  if (isNumber(type) || type === "money") return <NumberSettings draft={draft} set={set} />;
+  if (!SEVERAL_TYPES.includes(type)) return null;
+  return <SwitchField label="Allow multiple values" help={LABELED_TYPES.includes(type) ? "Each value can have a label, such as Mobile or Office." : undefined} value={draft.multiple} onChange={(multiple) => set({ multiple })} />;
+}
+
+/** The unit of a number, or the currency an amount starts with. Nothing for another type. */
+export function NumberSettings({ draft, set }: PartProps) {
+  const { type } = draft;
   if (isNumber(type)) return <TextField label="Unit" max={20} example="m²" help="Shown after the number." value={draft.unit} onChange={(unit) => set({ unit })} />;
   if (type === "money") {
     const known = draft.currency && !CURRENCIES.some((c) => c.id === draft.currency) ? [{ id: draft.currency, name: draft.currency }] : undefined;
     const accept = (text: string) => (/^[a-z]{3}$/i.test(text.trim()) ? { id: text.trim().toUpperCase(), name: text.trim().toUpperCase() } : null);
     return <PickOneField label="Default currency" help="People can choose a different one." source={{ word: ["currency", "currencies"], placeholder: "Search currencies", items: CURRENCIES, accept, hint: "For other currencies, enter the three-letter code." }} known={known} value={draft.currency || null} onChange={(currency) => set({ currency: currency ?? "" })} />;
   }
-  if (!SEVERAL_TYPES.includes(type)) return null;
-  return <SwitchField label="Allow multiple values" help={LABELED_TYPES.includes(type) ? "Each value can have a label, such as Mobile or Office." : undefined} value={draft.multiple} onChange={(multiple) => set({ multiple })} />;
+  return null;
 }

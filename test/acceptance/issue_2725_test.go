@@ -12,7 +12,8 @@ import (
 )
 
 // Acceptance for #2725: an administrator's request they can decide
-// themselves asks no other administrator and never the requester; a request
+// themselves asks no other administrator, and the requester only when their
+// agent made it (#3600); a request
 // from someone who cannot decide it still notifies every approver; the email
 // links to that request; a decided request reads who decided it; and the
 // recent decisions are listed under the queue's read rule.
@@ -24,7 +25,8 @@ import (
 // notice is written in the same call that files the request.
 //
 // Wire forms: manage_approval submit and decide take their arguments as the
-// literal tools/call params (version as a JSON number); the portal's
+// literal tools/call params (version as a JSON number); POST
+// /api/v1/portal/approvals takes a JSON object with version as a number;
 // GET /api/v1/portal/approvals/{id} and
 // GET /api/v1/portal/approvals?decided_since=<RFC 3339> take no body, and
 // decided_since is sent once as a valid time and once as a value that is not.
@@ -46,6 +48,12 @@ func issue2725Submit(t *testing.T, c *client, prefix string) (id, name string) {
 	return id, name
 }
 
+// asksApproval reports a notice that asks the reader to approve what: of
+// somebody else's request, or of their own assistant's (#3600).
+func asksApproval(subject, what string) bool {
+	return strings.Contains(subject, "requests your approval: "+what) || strings.Contains(subject, "Your approval is needed: "+what)
+}
+
 // issue2725Notices are the approval_request notices for version 1 of the
 // form name, by recipient, and the links they carry.
 func issue2725Notices(t *testing.T, admin *client, name string) (map[string]int, []string) {
@@ -55,12 +63,12 @@ func issue2725Notices(t *testing.T, admin *client, name string) (map[string]int,
 		t.Fatalf("reading the notification history: %d %v", status, body)
 	}
 	rows, _ := body["data"].([]any)
-	want := fmt.Sprintf("requests your approval: Version 1 of the form %s", name)
+	want := "Version 1 of the form " + name
 	got := map[string]int{}
 	var links []string
 	for _, r := range rows {
 		row, _ := r.(map[string]any)
-		if !strings.Contains(fmt.Sprint(row["subject"]), want) {
+		if !asksApproval(fmt.Sprint(row["subject"]), want) {
 			continue
 		}
 		got[fmt.Sprint(row["recipient"])]++
@@ -69,20 +77,31 @@ func issue2725Notices(t *testing.T, admin *client, name string) (map[string]int,
 	return got, links
 }
 
-// TestIssue2725_AnAdministratorsOwnRequestAsksNobody: an administrator's
-// request that they approve themselves sends no approval_request notice to any
-// administrator, the requester included.
+// TestIssue2725_AnAdministratorsOwnRequestAsksNobody: a request that an
+// administrator makes in the portal, and may approve themselves, sends no
+// approval_request notice to anyone, the requester included. One their agent
+// makes is told to them alone, for they may not know of it (#3600).
 func TestIssue2725_AnAdministratorsOwnRequestAsksNobody(t *testing.T) {
 	admin := connect(t)
-	id, name := issue2725Submit(t, admin, "acc-2725-own")
+	name := issue2494Save(t, admin, "acc-2725-portal")
+	t.Cleanup(func() { _, _, _ = admin.callRaw("manage_script", map[string]any{"command": "delete", "name": name}) })
+	status, filed := admin.rest(http.MethodPost, "/api/v1/portal/approvals", jsonBody(t, map[string]any{"script": name, "version": 1, "reason": "Acceptance 2725."}))
+	if status != http.StatusOK || filed["status"] != "pending" {
+		t.Fatalf("asking in the portal: %d %v", status, filed)
+	}
 	if notices, _ := issue2725Notices(t, admin, name); len(notices) != 0 {
 		t.Fatalf("an administrator's own request notified %v", notices)
+	}
+
+	id, byAgent := issue2725Submit(t, admin, "acc-2725-own")
+	if notices, _ := issue2725Notices(t, admin, byAgent); len(notices) != 1 || notices[devAdminEmail2907] != 1 {
+		t.Fatalf("a request of the administrator's agent notified %v; want the administrator, once", notices)
 	}
 	decided := admin.call("manage_approval", map[string]any{"command": "decide", "id": id, "decision": "approve"})
 	if decided["status"] != "approved" || decided["self_approved"] != true {
 		t.Fatalf("self-approval: %v", decided)
 	}
-	if notices, _ := issue2725Notices(t, admin, name); len(notices) != 0 {
+	if notices, _ := issue2725Notices(t, admin, byAgent); len(notices) != 1 {
 		t.Fatalf("the self-approved request notified %v after its decision", notices)
 	}
 }

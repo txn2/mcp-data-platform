@@ -36,6 +36,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/attachhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/automationwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/changesethttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/discussionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/embedwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/feedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formpublishwire"
@@ -65,7 +66,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/thumbwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/userkeywire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/versionhttp"
-	"github.com/txn2/mcp-data-platform/internal/httpserver/waitingwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/webhookwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/knowledgebuiltin"
@@ -84,6 +84,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi"
+	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/producedview"
 	"github.com/txn2/mcp-data-platform/internal/savedat"
@@ -103,6 +104,8 @@ type portalParts struct {
 	notify   *notifydelivery.Handle
 	webhooks *webhookwire.Webhooks
 	steps    *undo.Steps
+	// discussions are filled here, and given their files by the resources API.
+	discussions *discussionwire.Discussions
 	// uiAvailable reports whether this binary carries a frontend build, so the
 	// portal application is actually served at /portal/. Passed in rather than
 	// read here for the same reason mountPortalUI takes it: it is a property of
@@ -222,13 +225,14 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 
 	// What is waiting on the person (#2907): each feature below adds its
 	// source as it is mounted, and the portal handler serves the list.
-	deps.Waiting = waitingwire.New(p.KnowledgeInsightStore(), isAdmin)
+	deps.Waiting = waiting.New()
 
 	// Who a mention and a reply reach (#2512), after the persona resolver.
 	reach := feedbackwire.Wire(&deps, feedbackwire.Sources{
 		Directory: p.UserStore(), Audit: p.Audit().Logger(), HasDatabase: p.DB() != nil,
 		Undo: feedbackapi.Undo{Steps: steps, DB: p.DB()},
 	})
+	built.discussions.Portal(&deps, p, reach, p.Config().FileScan) // files, reactions and following (#3595, #3596)
 	general := notifywire.WirePortalNotifications(&deps, p, notify, mentionhttp.Audience(p.DB()), reach)
 	collectionsweepwire.Wire(p, reach, deps.ShareStore) // items owners cannot open, swept (#2752)
 
@@ -308,8 +312,9 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 	})
 	homewire.Mount(mux, p, homewire.Deps{ // Home, Inbox and Activity (#3305 to #3314)
 		Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), Steps: steps, Notify: notify, Promoter: deps.CallPromoter,
-		Threads: p.PortalThreadStore(), Reach: reach, Waiting: deps.Waiting, APIs: apis,
+		Threads: p.PortalThreadStore(), Discussion: deps.Discussion, Reach: reach, Waiting: deps.Waiting, APIs: apis,
 	})
+	built.discussions.Mount(mux, wrap)
 	generalfeedbackwire.Mount(mux, general, wrap, adminAuthIfEnabled(p), adminEmail)
 	// What agents report the platform could not do for them (#2820): bound to
 	// manage_feedback action=report, its settings and posts in the admin API.
@@ -596,7 +601,7 @@ func promptVersionDeps(p *platform.Platform) (versionhttp.Deps, bool) {
 }
 
 // mountResourcesAPI registers the managed resources REST API on the mux if enabled.
-func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydelivery.Handle) {
+func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydelivery.Handle, discussions *discussionwire.Discussions) {
 	if p == nil || p.ResourceStore() == nil {
 		return
 	}
@@ -678,6 +683,7 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 	// External files (#2290): the caller's level reaches external folders.
 	external := externalfiles.New(externalfiles.NewStore(p.DB()), p.PersonaRegistry().GetForRoles)
 	claims := shares.Bind(external.Bind(extractClaims))
+	discussions.Library(p, &deps, claims) // the files of a comment (#3595)
 	handler := resource.NewHandler(deps, claims, nil)
 	resourceupload.MountPortalFrom(mux, p.ToolkitRegistry().All(), claims) // the Resources page's upload links (#2844)
 	shares.Register(mux, func() func(http.Handler) http.Handler { return buildAdminAuth(p) })

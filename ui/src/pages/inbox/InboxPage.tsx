@@ -1,13 +1,11 @@
 import { useMemo, useState } from "react";
 
 import { useUnreadNotificationCount, useWaiting } from "@/api/portal/hooks";
-import { useMyWorkCount } from "@/api/portal/hooks/work";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { sayCount } from "@/lib/values";
-import { MyWork } from "@/pages/projects/work/mine/MyWork";
 import { ConversationPanel } from "./ConversationPanel";
 import { GeneralTab } from "./GeneralTab";
 import type { TabProps } from "./listing";
@@ -18,23 +16,23 @@ import { hasTab, INBOX_TABS, useInboxAddress, type InboxTab, type Navigate } fro
 import { WaitingTab } from "./waiting/WaitingTab";
 
 /**
- * The Inbox (#3306 to #3309): what needs the reader, the work assigned to them
- * (#3639), what is being said, and what they were told. The address names the tab, what is searched for in it,
- * and the conversation that is open. What only one tab can do stands in that
+ * The Inbox (#3306 to #3309): what needs the reader, what is being said, and
+ * what they were told. The work assigned to them is on the page Work (#3709).
+ * The address names the tab, what is searched for in it, and the conversation
+ * that is open. What only one tab can do stands in that
  * tab, so that the tabs do not move when another is opened (#3625).
  */
 export function InboxPage({ currentPath, onNavigate }: { currentPath: string; onNavigate: Navigate }) {
-  const { feedback: talks, external } = usePortalAccess();
-  const may = useMemo(() => ({ talks, work: !external }), [talks, external]);
-  const at = useInboxAddress(currentPath, onNavigate, may);
+  const { feedback: talks } = usePortalAccess();
+  const at = useInboxAddress(currentPath, onNavigate, talks);
   const [writing, setWriting] = useState(false);
-  const counts: Partial<Record<InboxTab, number>> = { waiting: useWaiting().data?.total, work: useMyWorkCount(may.work).data?.due, notifications: useUnreadNotificationCount().data?.unread };
+  const counts: Partial<Record<InboxTab, number>> = { waiting: useWaiting().data?.total, notifications: useUnreadNotificationCount().data?.unread };
   const list: TabProps = { state: at.state, onState: at.onState, hrefOf: at.hrefOf, onConversation: at.onConversation };
   const posted = (id: string) => {
     setWriting(false);
     at.onConversation(id);
   };
-  const shown = useMemo(() => INBOX_TABS.filter((t) => hasTab(t.id, may)), [may]);
+  const shown = useMemo(() => INBOX_TABS.filter((t) => hasTab(t.id, talks)), [talks]);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <PageHeader title="Inbox" />
@@ -43,7 +41,6 @@ export function InboxPage({ currentPath, onNavigate }: { currentPath: string; on
           {shown.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}<Count n={counts[t.id]} /></TabsTrigger>)}
         </TabsList>
         <TabsContent value="waiting"><WaitingTab open={at.open} onConversation={at.onConversation} onNavigate={onNavigate} /></TabsContent>
-        {may.work && <TabsContent value="work"><MyWork location={currentPath} onNavigate={onNavigate} /></TabsContent>}
         <TabsContent value="recent"><RecentTab {...list} /></TabsContent>
         <TabsContent value="general"><GeneralTab {...list} onWrite={() => setWriting(true)} /></TabsContent>
         <TabsContent value="notifications"><NotificationsTab {...list} onNavigate={onNavigate} /></TabsContent>

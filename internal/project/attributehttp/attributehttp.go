@@ -57,6 +57,8 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	route("GET "+portal+"attribute-values-in-use", a.valuesInUse)
 	route("GET "+portal+"attribute-labels-in-use", a.labelsInUse)
 	route("POST "+portal+"attribute-value-id", a.valueID)
+	route("GET "+portal+"projects/{id}/attribute-groups", a.switches)
+	route("PUT "+portal+"projects/{id}/attribute-groups/{group}", a.turn)
 	if adminWrap == nil {
 		return
 	}
@@ -341,7 +343,7 @@ func (a *API) work(r *http.Request, who project.Actor) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return WorkAnswer{Filters: looked(terms, items), Kinds: work.KindOrder, Items: items}, nil
+	return WorkAnswer{Filters: looked(terms, items), Kinds: work.Kinds, Items: items}, nil
 }
 
 // looked is each term with the value as one of the items found shows it.

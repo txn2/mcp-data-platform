@@ -63,16 +63,16 @@ func (s *Service) items(ctx context.Context, r *reader, f ItemFilter) ([]Item, e
 	}
 	today := day(s.now()).Format(dateForm)
 	st := &worksql.Statement{Args: []any{pq.Array(r.ids)}}
-	f.conditions(st, today)
+	f.Conditions(st, today)
 	body := "''"
 	if f.Body {
 		body = "pg.body"
 	}
-	order, limit := f.order(), ""
+	order, limit := f.Order(), ""
 	if f.Limit > 0 {
 		limit = " LIMIT " + st.Arg(f.Limit) + " OFFSET " + st.Arg(f.Archive.Offset)
 	}
-	rows, err := s.DB.QueryContext(ctx, itemsSQL(body, st, order, limit), st.Args...)
+	rows, err := s.DB.QueryContext(ctx, worksql.ItemsSQL(body, st, order, limit), st.Args...)
 	if err != nil {
 		return nil, fmt.Errorf("read work items: %w", err)
 	}
@@ -98,9 +98,9 @@ func (s *Service) countItems(ctx context.Context, r *reader, f ItemFilter) (int,
 		return 0, nil
 	}
 	st := &worksql.Statement{Args: []any{pq.Array(r.ids)}}
-	f.conditions(st, day(s.now()).Format(dateForm))
+	f.Conditions(st, day(s.now()).Format(dateForm))
 	var n int
-	if err := s.DB.QueryRowContext(ctx, countSQL(st), st.Args...).Scan(&n); err != nil {
+	if err := s.DB.QueryRowContext(ctx, worksql.CountSQL(st), st.Args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count work items: %w", err)
 	}
 	return n, nil
@@ -119,11 +119,11 @@ func scanItem(rows *sql.Rows) (Item, error) {
 	if epicN > 0 {
 		it.EpicRef = workref.New(key, epicN)
 	}
-	if state == optionDoing {
-		state = optionPrefixWork + StateTodo
+	if state == worksql.Doing {
+		state = worksql.OptionWork + StateTodo
 	}
-	it.State = optionKey(optionPrefixWork, state, StateBacklog)
-	it.Outcome = optionKey(optionPrefixWork, outcome, "")
+	it.State = optionKey(worksql.OptionWork, state, StateBacklog)
+	it.Outcome = optionKey(worksql.OptionWork, outcome, "")
 	if blockedBy != "" {
 		it.BlockedBy = &Ref{ID: blockedBy}
 	}
@@ -194,7 +194,7 @@ func (s *Service) epicList(ctx context.Context, r *reader, f EpicFilter) ([]Epic
 	}
 	now := s.now()
 	st := &worksql.Statement{Args: []any{pq.Array(r.ids), day(now).Format(dateForm), now.Add(-LatelyDays * 24 * time.Hour)}}
-	f.conditions(st)
+	f.Conditions(st)
 	body := "''"
 	if f.Body {
 		body = "pg.body"
@@ -203,7 +203,7 @@ func (s *Service) epicList(ctx context.Context, r *reader, f EpicFilter) ([]Epic
 	if f.Limit > 0 {
 		limit = " LIMIT " + st.Arg(f.Limit)
 	}
-	rows, err := s.DB.QueryContext(ctx, epicsSQL(body, st, limit), st.Args...)
+	rows, err := s.DB.QueryContext(ctx, worksql.EpicsSQL(body, st, limit), st.Args...)
 	if err != nil {
 		return nil, fmt.Errorf("read epics: %w", err)
 	}
@@ -244,7 +244,7 @@ func scanEpic(rows *sql.Rows) (scannedEpic, error) {
 	if e.Perpetual {
 		fallback = EpicActive
 	}
-	e.Status = optionKey(optionPrefixEpic, status, fallback)
+	e.Status = optionKey(worksql.OptionEpic, status, fallback)
 	e.AtRisk = []Ref{}
 	return e, nil
 }
@@ -271,7 +271,7 @@ func (s *Service) atRisk(ctx context.Context, r *reader, epics []Epic) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := s.DB.QueryContext(ctx, atRiskSQL(), pq.Array(ids), pq.Array(r.ids))
+	rows, err := s.DB.QueryContext(ctx, worksql.AtRiskSQL(), pq.Array(ids), pq.Array(r.ids))
 	if err != nil {
 		return fmt.Errorf("read work at risk: %w", err)
 	}

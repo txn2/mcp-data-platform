@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyqueue"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -89,6 +90,9 @@ func shown(r *http.Request, email string) sq.And {
 	if hidden := hiddenKinds(r); len(hidden) > 0 {
 		out = append(out, sq.Expr("COALESCE(n.payload->>'kind', '') <> ALL(?::text[])", pq.Array(hidden)))
 	}
+	if reads := notifyqueue.ReachedPages(r.Context(), "n"); reads != nil {
+		out = append(out, reads)
+	}
 	return out
 }
 
@@ -115,7 +119,7 @@ func notifications(r *http.Request, email string) listquery.SQL {
 // list answers a page of the caller's notifications.
 //
 // @Summary      List my notifications
-// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation.
+// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out.
 // @Tags         Notifications
 // @Produce      json
 // @Param        q           query  string    false  "Words"

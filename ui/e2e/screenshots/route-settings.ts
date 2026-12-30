@@ -32,6 +32,7 @@ export const settingsRoutes: ScreenshotRoute[] = [
   section("sites"),
   section("embed-hosts"),
   section("attributes"),
+  section("logs"),
   section("resources"),
   section("bot-checks"),
   section("integrations"),

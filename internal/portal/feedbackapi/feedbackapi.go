@@ -141,6 +141,9 @@ type Config struct {
 	// GeneralPeople is who the General feedback list reaches now (#2603).
 	// They change a General thread's status (#2908). nil names nobody.
 	GeneralPeople func(ctx context.Context) []string
+	// Discussion is the files of a message and the reactions to it, and what a
+	// project's page makes of the caller (#3595, #3596). nil has none of them.
+	Discussion threads.Discussion
 	// Undo takes back a deleted thread or message (#3307). A zero one deletes
 	// for good.
 	Undo Undo

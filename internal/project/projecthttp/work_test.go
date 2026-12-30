@@ -105,7 +105,14 @@ func TestWorkRoutesAnswerAHiddenProjectAsMissing(t *testing.T) {
 		code, _ = h.do("", tc.method, tc.path, tc.body)
 		assert.Equal(t, http.StatusUnauthorized, code, tc.path)
 	}
-	code, out := h.do(stranger, http.MethodGet, "/api/v1/portal/my-work", nil)
+	code, out := h.do(stranger, http.MethodPost, "/api/v1/portal/work/bulk", ItemPatches{Items: []ItemPatch{{Ref: "WEB-1"}}})
+	assert.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []any{map[string]any{"ref": "WEB-1", "reason": `no epic or work item "WEB-1" in a project you are on the team of`}}, out["refused"])
+	for who, want := range map[string]int{"": http.StatusUnauthorized, stranger: http.StatusBadRequest} {
+		code, _ = h.do(who, http.MethodPost, "/api/v1/portal/work/bulk", ItemPatches{})
+		assert.Equal(t, want, code)
+	}
+	code, out = h.do(stranger, http.MethodGet, "/api/v1/portal/my-work", nil)
 	assert.Equal(t, http.StatusOK, code)
 	assert.InDelta(t, 0, out["count"], 0)
 	code, out = h.do(stranger, http.MethodGet, "/api/v1/portal/my-work/count", nil)

@@ -27,6 +27,9 @@ func (t *Toolkit) handleEditMessage(ctx context.Context, input manageFeedbackInp
 	if strings.TrimSpace(input.Body) == "" {
 		return toolkit.ErrorResult("body is required for the edit action"), nil, nil
 	}
+	if len(input.Attachments) > 0 {
+		return toolkit.ErrorResult("edit changes a message's text and not its files; attach a file with action=reply"), nil, nil
+	}
 	raw, err := wirejson.Marshal(map[string]string{keyBody: input.Body})
 	if err != nil {
 		return toolkit.ErrorResult("encoding the message: " + err.Error()), nil, nil

@@ -23,7 +23,7 @@ Knowledge pages are facts to be searched and combined into new answers. A file y
 
 ## Search all
 
-One search covers every source you can open: the catalog with its glossary, tags and domains, knowledge pages, your memories, insights, assets, resources, prompts, scripts, API endpoints and connections. It is the federation behind the `search` tool, served at `GET /api/v1/portal/search`. It ranks by meaning when an embedding provider is configured; otherwise it compares words, and the page says so.
+One search covers every source you can open: the catalog with its glossary, tags and domains, knowledge pages, your memories, insights, assets, resources, prompts, scripts, API endpoints and connections. It is the federation behind the `search` tool, served at `GET /api/v1/portal/search`. It ranks by meaning when an embedding provider is configured; otherwise it compares words, and the page says so. When the embedding server did not answer, the page says that results close in meaning are missing and offers **Try again** (#3716). What is far from the words in meaning is not a result, so a made-up word finds nothing (#3717).
 
 Results stand under their kind, and one kind can be shown alone. The page says how much is hidden from you and which sources did not answer, so that an empty result is not mistaken for "nobody wrote about it". The filter for [attributes](attributes.md#in-search) finds work by what it holds, with words or without any.
 

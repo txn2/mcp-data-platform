@@ -147,7 +147,7 @@ func recorded(mock sqlmock.Sqlmock, projectID, action string) {
 func recordedAll(mock sqlmock.Sqlmock, action string, projectIDs ...string) {
 	some := sqlmock.AnyArg()
 	actions := slices.Repeat([]string{action}, len(projectIDs))
-	mock.ExpectExec("INSERT INTO project_events").WithArgs(`{"`+strings.Join(projectIDs, `","`)+`"}`, `{"`+strings.Join(actions, `","`)+`"}`, some, some, some, some, some, some, some).
+	mock.ExpectExec("INSERT INTO project_events").WithArgs(`{"`+strings.Join(projectIDs, `","`)+`"}`, `{"`+strings.Join(actions, `","`)+`"}`, some, some, some, some, some, some, some, some, some).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 }
 

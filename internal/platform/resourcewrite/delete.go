@@ -53,7 +53,7 @@ func (w *Writer) remove(ctx context.Context, id string, claims resource.Claims, 
 	if err != nil {
 		return nil, err
 	}
-	if !resource.CanModifyResource(claims, res) {
+	if !claims.CanChange(res) {
 		return nil, fmt.Errorf("you cannot delete a file in %s: %w",
 			ScopePhrase(res.Scope, res.ScopeID), ErrRefused)
 	}

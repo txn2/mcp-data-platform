@@ -42,6 +42,7 @@ const content = {
   sites: section(() => import("./content/Sites").then((m) => ({ default: m.Sites }))),
   "embed-hosts": section(() => import("./content/EmbedHosts").then((m) => ({ default: m.EmbedHosts }))),
   attributes: section(() => import("./attributeGroups/Attributes").then((m) => ({ default: m.Attributes }))),
+  logs: section(() => import("./logs/Logs").then((m) => ({ default: m.Logs }))),
   resources: section(() => import("./content/Resources").then((m) => ({ default: m.Resources }))),
 };
 

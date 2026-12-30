@@ -87,6 +87,7 @@ const (
 	lockAssetSources      int64 = 4713210112
 	lockFeedbackPrompts   int64 = 4713210113
 	lockFilesDeleted      int64 = 4713210114
+	lockDiscussionUploads int64 = 4713210115
 	lockFormSends         int64 = 4713210118
 )
 
@@ -117,6 +118,15 @@ func CollectionItems(remove func(ctx context.Context) (int64, error)) []Sweep {
 		return nil
 	}
 	return []Sweep{{Name: "collection_items", LockKey: lockCollectionItems, Run: remove}}
+}
+
+// DiscussionUploads is the sweep that deletes the files attached to a comment
+// nobody posted for a day (#3595), run by remove. Nothing without one.
+func DiscussionUploads(remove func(ctx context.Context) (int64, error)) []Sweep {
+	if remove == nil {
+		return nil
+	}
+	return []Sweep{{Name: "discussion_uploads", LockKey: lockDiscussionUploads, Run: remove}}
 }
 
 // PortalDeleted is the sweep that purges portal items deleted more than days

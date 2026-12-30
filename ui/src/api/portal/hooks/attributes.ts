@@ -22,6 +22,8 @@ export const ATTRIBUTE_KINDS = [
   "prompt",
   "connection",
   "webhook_source",
+  "epic",
+  "work_item",
 ] as const;
 export type AttributeKind = (typeof ATTRIBUTE_KINDS)[number];
 
@@ -31,6 +33,7 @@ export type AttributeType =
   | "whole_number"
   | "number"
   | "money"
+  | "duration"
   | "yes_no"
   | "date"
   | "choice"
@@ -84,6 +87,8 @@ export interface AttributeGroup {
   visibility: AttributeVisibility;
   kinds: AttributeKind[];
   on_every_project: boolean;
+  on_every_epic?: boolean;
+  on_every_work_item?: boolean;
   attributes: AttributeDefinition[];
   /** How many items of each kind hold a value, sent to administrators only. */
   uses?: Partial<Record<AttributeKind, number>>;
@@ -121,6 +126,14 @@ export interface AttributeView {
   values: AttributeValue[];
   set_by?: string;
   set_at?: string;
+}
+
+/** What a row of a list says of an attribute that lists show. */
+export interface RowAttribute {
+  /** "attr.<group>.<attribute>" */
+  filter: string;
+  label: string;
+  values: string[];
 }
 
 export interface AttributeGroupView {
@@ -199,20 +212,21 @@ export function useAttributeGroups(kind: AttributeKind | undefined, enabled = tr
   });
 }
 
-/** The kinds listed on another kind's page: folders are listed beside files. */
-const LISTED_WITH: Partial<Record<AttributeKind, AttributeKind[]>> = { resource: ["resource_folder"] };
+/** The kinds whose attributes narrow another kind's list: folders are listed beside files, and a work item is found by its epic's. */
+const LISTED_WITH: Partial<Record<AttributeKind, AttributeKind[]>> = { resource: ["resource_folder", "project"], work_item: ["epic"], epic: [] };
 
 /**
  * useFilterGroups is the groups a kind's list is filtered by: the ones its
  * items can carry, and the ones their projects can, since an item is found
- * through its project's values too. No kind is every group.
+ * through its project's values too. A work item is found by its own and its
+ * epic's. No kind is every group.
  */
 export function useFilterGroups(kind: AttributeKind | undefined, enabled = true) {
   const groups = useAttributeGroups(undefined, enabled);
   const { data } = groups;
   const own = useMemo(() => {
     if (!kind) return data;
-    const of = [kind, "project" as const, ...(LISTED_WITH[kind] ?? [])];
+    const of = [kind, ...(LISTED_WITH[kind] ?? ["project" as const])];
     return data?.filter((g) => g.kinds.some((k) => of.includes(k)));
   }, [data, kind]);
   return { ...groups, data: own };
@@ -239,10 +253,46 @@ export function useChangeAttributes(kind: AttributeKind, id: string) {
     onSuccess: (card) => {
       qc.setQueryData(key, card);
       void qc.invalidateQueries({ queryKey: attributesKey });
+      // One of them can be a budget.
+      void qc.invalidateQueries({ queryKey: ["logs"] });
       if (kind === "project") void qc.invalidateQueries({ queryKey: ["projects"] });
+      // Its version and its history are the item's own.
+      if (kind === "epic" || kind === "work_item") void qc.invalidateQueries({ queryKey: ["work"] });
     },
   });
   return { ...change, /** Reads what somebody else saved. */ reread: () => void qc.invalidateQueries({ queryKey: key }) };
+}
+
+/** A group that the epics or the work items of a project can carry. */
+export interface AttributeSwitch {
+  group: string;
+  label: string;
+  description: string;
+  kind: "epic" | "work_item";
+  attributes: { key: string; label: string }[];
+  on: boolean;
+  /** An administrator put it on every project. */
+  everywhere: boolean;
+}
+
+const switchesPath = (project: string) => `/projects/${encodeURIComponent(project)}/attribute-groups`;
+const switchesKey = (project: string) => [...attributesKey, "switches", project] as const;
+
+/** Which groups are on for the epics and the work items of a project. */
+export const useAttributeSwitches = (project: string) =>
+  useQuery({ queryKey: switchesKey(project), queryFn: () => apiFetch<{ groups: AttributeSwitch[] }>(switchesPath(project)).then((r) => r.groups) });
+
+/** Turns one of them on or off. The sub-projects can follow, so everything about work is read again. */
+export function useTurnAttributes(project: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ group, kind, on }: Pick<AttributeSwitch, "group" | "kind" | "on">) =>
+      apiFetch<{ groups: AttributeSwitch[] }>(`${switchesPath(project)}/${encodeURIComponent(group)}`, { method: "PUT", body: JSON.stringify({ kind, on }) }),
+    onSuccess: ({ groups }) => {
+      qc.setQueryData(switchesKey(project), groups);
+      for (const key of [attributesKey, ["work"], ["logs"]]) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
 }
 
 /** What people called the entries of an attribute so far, such as Mobile. */

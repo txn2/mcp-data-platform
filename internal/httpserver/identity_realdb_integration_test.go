@@ -248,6 +248,9 @@ func everyKind() map[string]taken {
 	client, persona := admins, admins
 	client.adas = `{"name":"Gemini","redirect_uris":["https://app.example.com/callback"],"after":"1"}`
 	persona.adas = `[{"name":"nobody","after":"1"}]`
+	entry := func(id string) string {
+		return `{"project":"` + id + `","person":"bo@example.com","row":{"log_id":"x","item_kind":"work_item","item_id":"x"},"values":[],"versions":[]}`
+	}
 	archived := inProject
 	archived.subject, archived.leesSubject = "prj_ada", "prj_lee"
 	return map[string]taken{
@@ -269,6 +272,7 @@ func everyKind() map[string]taken {
 		"knowledge_page_confirmed": {subject: "x", leesSubject: "x", lees: `{}`, adas: `{}`, area: true},
 		"catalog-definition":       {subject: "urn:li:tag:x", leesSubject: "urn:li:tag:x", lees: `{}`, adas: `{}`, area: true},
 		"project_item_taken_out":   inProject, "project_work_created": inProject, "project_page_deleted": inProject, "project_work_archived": archived,
+		"log_entry_removed":         {subject: "ent_ada", leesSubject: "ent_lee", lees: entry("prj_lee"), adas: entry("prj_ada")},
 		"access-request-answer":     {subject: "ar_ada", leesSubject: "ar_lee", lees: `{}`, adas: `{}`},
 		"access-request-withdrawal": {subject: "x", leesSubject: "x", lees: `{}`, adas: `{}`, noPersonaYet: true},
 		"notifications-read":        {subject: "x", leesSubject: "x", lees: `"2026-01-01T00:00:00Z"`, adas: `"2026-01-01T00:00:00Z"`},

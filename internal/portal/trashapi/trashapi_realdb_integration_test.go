@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,7 +32,12 @@ import (
 
 const day = 24 * time.Hour
 
-type blobs struct{ held map[string]string }
+// blobs is a store in memory. Items are purged at the same time, as objects are
+// deleted from S3.
+type blobs struct {
+	mu   *sync.Mutex
+	held map[string]string
+}
 
 func (blobs) PutObject(context.Context, string, string, []byte, string) error { return nil }
 
@@ -40,10 +46,14 @@ func (blobs) PutObjectStream(context.Context, string, string, io.Reader, string)
 }
 
 func (b blobs) GetObject(_ context.Context, _, key string) (body []byte, contentType string, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return []byte(b.held[key]), "text/csv", nil
 }
 
 func (b blobs) DeleteObject(_ context.Context, _, key string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	delete(b.held, key)
 	return nil
 }
@@ -102,7 +112,7 @@ func (w *world) list(user, query string) (trashapi.Page, []string) {
 // and file, one of them in a library everybody reads.
 func deleted(t *testing.T) *world {
 	db := testdb.New(t)
-	w := &world{t: t, db: db, objects: blobs{map[string]string{"k/a1": "store,sales\n", "f1/x.csv": "a,b\n", "f2/x.csv": "c\n"}}}
+	w := &world{t: t, db: db, objects: blobs{&sync.Mutex{}, map[string]string{"k/a1": "store,sales\n", "f1/x.csv": "a,b\n", "f2/x.csv": "c\n"}}}
 	w.exec(`INSERT INTO users (email, first_name, last_name, source) VALUES ('ann@example.com','Ann','Lee','test'), ('ben@example.com','Ben','Ortiz','test')`)
 	w.exec(`INSERT INTO portal_assets (id, owner_id, owner_email, name, description, content_type, s3_bucket, s3_key, size_bytes, tags, provenance, deleted_at, deleted_by) VALUES
 		('a1','ann','ann@example.com','Old pricing','','text/csv','b','k/a1',10,'[]','{}',NOW() - INTERVAL '1 day','ben@example.com'),

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { trashed } from "@/mocks/data/fileStore";
 import { choose, openPage, signIn } from "@/pages/assets/testLibrary";
+import { SentFiles } from "@/test/sentFiles";
 import { FilesPage } from "./FilesPage";
 import { endJob } from "./uploading";
 
@@ -60,34 +61,13 @@ describe("Resources", () => {
     await waitFor(() => expect(window.location.pathname).not.toMatch(/nowhere/));
   });
 
-  /** The upload's request, which jsdom cannot send with a file in it, as a fetch that the handlers answer. */
-  class Sent {
-    status = 0;
-    statusText = "";
-    responseText = "";
-    withCredentials = false;
-    upload = {};
-    onload = () => {};
-    private to = "";
-    open(_: string, url: string) { this.to = url; }
-    setRequestHeader() {}
-    abort() {}
-    send(body: FormData) {
-      void fetch(this.to, { method: "POST", body }).then(async (res) => {
-        this.status = res.status;
-        this.responseText = await res.text();
-        this.onload();
-      });
-    }
-  }
-
   const asked = (name: string | RegExp) => screen.findByRole("dialog", { name });
   const upload = () => fireEvent.click(screen.getByRole("button", { name: "Upload" }));
   const give = (box: HTMLElement, ...names: string[]) =>
     fireEvent.change(box.querySelector<HTMLInputElement>("input[type=file]:not([webkitdirectory])")!, { target: { files: names.map((n) => new File([`about ${n}`], n, { type: "text/plain" })) } });
 
   it("uploads to the top level of a library without asking for a folder, and marks the files", async () => {
-    vi.stubGlobal("XMLHttpRequest", Sent);
+    vi.stubGlobal("XMLHttpRequest", SentFiles);
     const sent = open("/resources/lib/global");
     await file("documentation");
     upload();

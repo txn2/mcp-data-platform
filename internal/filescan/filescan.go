@@ -39,6 +39,8 @@ const (
 	SourceScript = "script"
 	SourceForm   = "form"
 	SourceNotify = "notify"
+	// SourceDiscussion is a file attached to a comment (#3595).
+	SourceDiscussion = "discussion"
 )
 
 // SettingsSection is the platform_settings section an administrator's

@@ -128,12 +128,12 @@ func isWork(kind string) bool {
 	return kind == projectevent.SubjectEpic || kind == projectevent.SubjectWorkItem
 }
 
-// asWork names the pages of holding that are epics and work items by their own
-// kind.
+// asWork reads the epics and work items of holding, and names by its own kind
+// one that is there as the page beneath it.
 func (f *Finder) asWork(ctx context.Context, t tree, holding []attribute.Match, pages map[key]project.Item) error {
 	ids := []string{}
 	for _, h := range holding {
-		if h.Kind == project.KindKnowledgePage {
+		if h.Kind == project.KindKnowledgePage || isWork(h.Kind) {
 			ids = append(ids, h.ItemID)
 		}
 	}

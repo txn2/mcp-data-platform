@@ -21,6 +21,8 @@ export interface GroupInput {
   visibility: AttributeVisibility;
   kinds: AttributeKind[];
   on_every_project: boolean;
+  on_every_epic: boolean;
+  on_every_work_item: boolean;
   new?: boolean;
 }
 

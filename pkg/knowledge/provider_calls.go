@@ -69,6 +69,9 @@ func (p *CallsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 
 	hits := make([]Hit, 0, len(scored))
 	for i := range scored {
+		if tooFar(q, scored[i].MeaningOnly, scored[i].Score) {
+			continue
+		}
 		rec := scored[i].Record
 		hits = append(hits, Hit{
 			Text:      callHitText(rec),

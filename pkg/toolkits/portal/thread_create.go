@@ -58,8 +58,28 @@ type createThreadPayload struct {
 	Anchor             json.RawMessage `json:"anchor,omitempty"`
 	TargetVersion      int             `json:"target_version,omitempty"`
 	RequiresResolution bool            `json:"requires_resolution"`
-	Body               string          `json:"body"`
 	Visibility         string          `json:"visibility,omitempty"`
+	messagePayload
+}
+
+// formatMarkdown is the value the routes take for a text written as Markdown.
+const formatMarkdown = "markdown"
+
+// messagePayload is what the portal's routes take of a message: its text, which
+// an agent writes as Markdown, and its files (#3595).
+type messagePayload struct {
+	Body        string   `json:"body"`
+	Format      string   `json:"format"`
+	Attachments []string `json:"attachments,omitempty"`
+}
+
+// message is the message a create or a reply writes, and what is wrong with it
+// when it says nothing.
+func (in manageFeedbackInput) message(action string) (payload messagePayload, errText string) {
+	if strings.TrimSpace(in.Body) == "" && len(in.Attachments) == 0 {
+		return messagePayload{}, "body is required for the " + action + " action, or attachments"
+	}
+	return messagePayload{Body: in.Body, Format: formatMarkdown, Attachments: in.Attachments}, ""
 }
 
 // SetSelfHandler installs the platform's own HTTP handler, through which
@@ -155,6 +175,7 @@ func threadField(input manageFeedbackInput) string {
 		set  bool
 	}{
 		{"body", input.Body != ""},
+		{"attachments", len(input.Attachments) > 0},
 		{"target_type", input.TargetType != ""},
 		{"asset_id", input.AssetID != ""},
 		{fieldCollectionID, input.CollectionID != ""},
@@ -190,13 +211,15 @@ func (t *Toolkit) handleCreateThread(ctx context.Context, input manageFeedbackIn
 	if !ok || caller.UserID == "" {
 		return toolkit.ErrorResult("opening a feedback thread needs a signed-in caller"), nil, nil
 	}
-	if strings.TrimSpace(input.Body) == "" {
-		return toolkit.ErrorResult("body is required for the create action"), nil, nil
+	message, errText := input.message(fbActionCreate)
+	if errText != "" {
+		return toolkit.ErrorResult(errText), nil, nil
 	}
 	payload, errText := createPayload(input)
 	if errText != "" {
 		return toolkit.ErrorResult(errText), nil, nil
 	}
+	payload.messagePayload = message
 	raw, err := wirejson.Marshal(payload)
 	if err != nil {
 		return toolkit.ErrorResult("encoding the thread: " + err.Error()), nil, nil
@@ -215,9 +238,10 @@ func (t *Toolkit) handleCreateThread(ctx context.Context, input manageFeedbackIn
 	return toolkit.JSONResultTyped(thread)
 }
 
-// createPayload builds the portal request from the tool input, or returns
-// what is wrong with the input. The target is named by exactly one object id
-// or target_type=standalone; target_type may also name the id's own kind.
+// createPayload builds the portal request, but for its message, from the tool
+// input, or returns what is wrong with the input. The target is named by
+// exactly one object id or target_type=standalone; target_type may also name
+// the id's own kind.
 func createPayload(input manageFeedbackInput) (payload createThreadPayload, errText string) {
 	targetType, ok := createTarget(input)
 	if !ok {
@@ -244,7 +268,6 @@ func createPayload(input manageFeedbackInput) (payload createThreadPayload, errT
 		Anchor:             anchor,
 		TargetVersion:      input.TargetVersion,
 		RequiresResolution: input.RequiresResolution != nil && *input.RequiresResolution,
-		Body:               input.Body,
 		Visibility:         input.Visibility,
 	}, ""
 }

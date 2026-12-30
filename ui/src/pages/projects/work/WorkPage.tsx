@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Plus, Search, SquareCheck } from "lucide-react";
 
-import { type Board, type Epic, useBoard, type WorkItem } from "@/api/portal/hooks/work";
+import { type Board, type Epic, useBoard, useBoardHeld, type WorkItem } from "@/api/portal/hooks/work";
+import { FilterRefused } from "@/components/attributes/AttributeChips";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Loading, NotLoaded, Say } from "@/components/ui/say";
@@ -9,11 +10,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { plural } from "@/lib/values";
 import { useAsked } from "../frame/useAsked";
+import { ProjectFigures } from "../logs/ProjectFigures";
 import type { PartProps } from "../words";
 import { ArchiveClosedSheet } from "./ArchiveClosedSheet";
 import { NewEpicSheet } from "./NewEpicSheet";
 import { NewItemSheet } from "./NewItemSheet";
-import { useDesk } from "./useDesk";
+import { useDesk, type Desk } from "./useDesk";
 import { useMe } from "./usePeople";
 import { WorkArchive } from "./WorkArchive";
 import { WorkBoard } from "./WorkBoard";
@@ -36,7 +38,7 @@ export function WorkPage({ project, may, location, onNavigate }: PartProps) {
     if (isError) return <Card className="px-5 py-0"><NotLoaded what="The work items" onRetry={() => { if (!isFetching) void refetch(); }} /></Card>;
     return <><div><ViewSwitch view={view} onView={onView} /></div><Waiting board={view === "board"} /></>;
   }
-  return <Loaded board={data} view={view} location={location} go={go} onView={onView} onNew={sheets.open} onNavigate={onNavigate} sheets={sheets.drawn} />;
+  return <Loaded board={data} view={view} location={location} go={go} onView={onView} onNew={sheets.open} onNavigate={onNavigate} sheets={sheets.drawn} leads={may.lead} />;
 }
 
 /** The archive starts with the epics and people chosen on the board. After that each keeps its own. */
@@ -44,7 +46,7 @@ function viewAddress(location: string, to: View): string {
   const f = readFilter(location);
   const plain = location.split("?")[0]!;
   if (to !== "archive") return withKeys(readView(location) === "archive" ? plain : location, { view: to === "list" ? to : "" });
-  return withKeys(plain, { view: "archive", q: f.q, epic: f.epics, assignee: f.people });
+  return withKeys(plain, { view: "archive", q: f.q, epic: f.epics, assignee: f.people, attr: f.attributes });
 }
 
 const ADDS = ["item", "epic"] as const;
@@ -61,7 +63,8 @@ function useSheets(project: string, board: Board | undefined, location: string, 
   const [own, setOwn] = useState<Opened>(null);
   const [made, setMade] = useState<WorkItem | null>(null);
   const me = useMe();
-  const filter = readFilter(location);
+  // Whether a new item fits the attributes chosen is known once it is on the board.
+  const filter = { ...readFilter(location), attributes: [] };
   const now: Opened = own ?? ADDS.find((a) => a === asked) ?? null;
   const shut = () => { setOwn(null); if (asked) close(); };
   const epics = board?.epics ?? NO_EPICS;
@@ -78,43 +81,69 @@ function useSheets(project: string, board: Board | undefined, location: string, 
   };
 }
 
-function Loaded({ board, view, location, go, onView, onNew, onNavigate, sheets }: {
+interface LoadedProps {
   board: Board;
   view: View;
   location: string;
+  /** The reader leads the project. */
+  leads: boolean;
   go: (keys: Record<string, string | string[]>) => void;
   onView: (view: View) => void;
   onNew: (what: Opened) => void;
   onNavigate: PartProps["onNavigate"];
   sheets: React.ReactNode;
-}) {
+}
+
+/** The board as the filters leave it. The server says which items fit the attributes, and how many older closed ones do. */
+function useFiltered(whole: Board, filter: WorkFilter, all: boolean, me: string) {
+  const held = useBoardHeld(whole.project, all, filter.attributes);
+  const ids = held.data?.ids;
+  const keeps = useMemo(() => (isFiltered(filter) ? fits(filter, me, ids) : undefined), [filter, me, ids]);
+  const asks = filter.attributes.length > 0;
+  return {
+    board: asks && held.data ? { ...whole, closed_hidden: held.data.closedHidden } : whole,
+    held: ids,
+    keeps,
+    shown: keeps ? whole.items.filter(keeps) : whole.items,
+    refused: asks && !held.data ? held.error : null,
+    waits: asks && held.isPending,
+  };
+}
+
+function Loaded(props: LoadedProps) {
+  const { view, location, leads, go, onView, onNew, sheets } = props;
   const me = useMe();
   const search = location.split("?")[1] ?? "";
   const filter = useMemo(() => readFilter(`?${search}`), [search]);
   const look = readLook(location);
-  const filtered = isFiltered(filter);
-  const keeps = useMemo(() => (isFiltered(filter) ? fits(filter, me) : undefined), [filter, me]);
-  const shown = keeps ? board.items.filter(keeps) : board.items;
+  const filtered = useFiltered(props.board, filter, look.all, me);
+  const { board, keeps, held, shown } = filtered;
   const desk = useDesk({ mayWrite: () => board.can_write, mayArchive: () => board.can_archive, epics: board.epics, hides: keeps && ((x) => !keeps(x)) });
   const onFilter = (f: WorkFilter) => go(filterKeys(f));
-  const tools = <WorkTools view={view} filter={filter} items={board.items} epics={board.epics} me={me} can={board.can_write} onView={onView} onFilter={onFilter} onNew={onNew} />;
-  let body;
-  if (view === "board" && isEmpty(board)) body = <NothingYet can={board.can_write} onAdd={() => onNew("item")} />;
-  else if (filtered && shown.length === 0) body = <NothingFits filter={filter} board={board} me={me} onAll={() => onFilter(NO_FILTER)} />;
-  else if (view === "list") {
-    body = <WorkList board={board} items={shown} filtered={filtered} find={filter.q} desk={desk} look={look} onLook={go} onArchiveClosed={() => onNew("closed")} onNavigate={onNavigate} />;
-  } else {
-    body = <WorkBoard board={board} desk={desk} visible={keeps} startAt={firstColumn(board)} whole={look.all} onWhole={(all) => go({ closed: all ? "all" : "" })} onArchiveClosed={() => onNew("closed")} onNavigate={onNavigate} />;
-  }
   return (
     <>
-      {tools}
-      {body}
+      <ProjectFigures project={board.project} />
+      <WorkTools view={view} filter={filter} items={board.items} held={held} shown={shown.length} leads={leads} epics={board.epics} me={me} can={board.can_write} onView={onView} onFilter={onFilter} onNew={onNew} />
+      <Body {...props} {...filtered} filter={filter} me={me} desk={desk} look={look} onFilter={onFilter} />
       {!board.can_write && <p className="text-muted-foreground">You can view work items and comment. To make changes, ask a lead to make you a member.</p>}
       {desk.sheets}
       {sheets}
     </>
   );
+}
+
+type BodyProps = LoadedProps & ReturnType<typeof useFiltered> & { filter: WorkFilter; me: string; desk: Desk; look: ReturnType<typeof readLook>; onFilter: (filter: WorkFilter) => void };
+
+/** The board or the list, or why there is none. */
+function Body(props: BodyProps) {
+  const { board, view, filter, me, desk, look, shown, keeps, refused, waits, go, onFilter, onNew, onNavigate } = props;
+  if (view === "board" && isEmpty(board)) return <NothingYet can={board.can_write} onAdd={() => onNew("item")} />;
+  if (refused) return <FilterRefused error={refused} nouns="work items" />;
+  if (waits) return <Waiting board={view === "board"} />;
+  if (keeps && shown.length === 0) return <NothingFits filter={filter} board={board} me={me} onAll={() => onFilter(NO_FILTER)} />;
+  const shared = { board, desk, onArchiveClosed: () => onNew("closed"), onNavigate };
+  if (view === "list") return <WorkList {...shared} items={shown} filtered={keeps !== undefined} find={filter.q} look={look} onLook={go} />;
+  return <WorkBoard {...shared} visible={keeps} startAt={firstColumn(board)} whole={look.all} onWhole={(all) => go({ closed: all ? "all" : "" })} />;
 }
 
 const isEmpty = (board: Board) => board.items.length === 0 && board.closed_hidden === 0;

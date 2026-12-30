@@ -18,7 +18,8 @@ import (
 // 390 px is ui/src/pages/work's test, over the same routes.
 //
 // Wire forms: manage_project my_work, work_list and standing take project,
-// assignee and epic as JSON strings and late as a JSON boolean; work_items is
+// assignee and epic as JSON strings, late as a JSON boolean and limit as a
+// JSON number; work_items is
 // sent as a JSON array of objects. search takes intent as a JSON string and
 // sources as a JSON array of strings, with and without "work". GET
 // /api/v1/portal/my-work and /my-work/count take no parameters; PATCH
@@ -115,7 +116,7 @@ func TestIssue3261_AnAgentGetsTheCallersLateWorkInOneCall(t *testing.T) {
 	w.member(t, emailPeer2892, "member")
 	late := asString(w.item(t, map[string]any{"title": "Overdue", "assignee": emailPeer2892, "due": day3261(-1)})["reference"])
 	w.item(t, map[string]any{"title": "Not yet", "assignee": emailPeer2892, "due": day3261(5)})
-	list := rows3187(t, w.peer.call("manage_project", map[string]any{"command": "work_list", "assignee": "me", "late": true}), "work_items")
+	list := rows3187(t, w.peer.call("manage_project", map[string]any{"command": "work_list", "assignee": "me", "late": true, "limit": 200}), "work_items")
 	found := false
 	for _, it := range list {
 		if it["late"] != true || asString(it["reference"]) == "" || asString(it["project_name"]) == "" {

@@ -3,6 +3,7 @@ package notifydelivery
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -36,8 +37,7 @@ func (n *PortalNotifier) NotifyThreadStatus(ctx context.Context, sn threads.Stat
 		Actor: sn.ActorEmail, Link: threadLink(target, thread.ID), EventID: sn.EventID, Status: sn.Status,
 		About: target.about(),
 	}
-	people := n.audienceOf(ctx, thread, n.reachable(ctx, thread,
-		notification.RecipientsExcluding(sn.ActorEmail, append([]string{thread.AuthorEmail}, n.participants(ctx, thread)...)...)))
+	people := n.audienceOf(ctx, thread, n.reachable(ctx, thread, notification.RecipientsExcluding(sn.ActorEmail, n.tookPart(ctx, thread)...)))
 	author := notification.NormalizeAddress(thread.AuthorEmail)
 	var others []string
 	for _, p := range people {
@@ -56,6 +56,18 @@ func (n *PortalNotifier) NotifyThreadStatus(ctx context.Context, sn threads.Stat
 	}
 	told.Others = len(n.enq.NotifyFanoutAt(ctx, others, notification.CategoryComment, payload, at))
 	return told
+}
+
+// tookPart is a thread's author and participants, but on a page of a project
+// only the ones who still follow it.
+func (n *PortalNotifier) tookPart(ctx context.Context, thread *threads.Thread) []string {
+	people := append([]string{thread.AuthorEmail}, n.participants(ctx, thread)...)
+	followers, ofProject := n.followers(ctx, thread)
+	if !ofProject {
+		return people
+	}
+	follows := addressSet(followers)
+	return slices.DeleteFunc(people, func(p string) bool { return !follows[notification.NormalizeAddress(p)] })
 }
 
 // WithdrawThreadStatus deletes the unsent notice of a status change that was

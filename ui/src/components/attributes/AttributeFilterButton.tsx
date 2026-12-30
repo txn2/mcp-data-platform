@@ -12,6 +12,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { sayTotal, type Nouns } from "@/lib/list";
 import { cn } from "@/lib/utils";
 import { plural } from "@/lib/values";
+import { DURATION_FORMS, minutesOf } from "./duration";
 import { isTurned, MAX_ATTRIBUTES, NOT_FILLED_IN, readEnds, sayChosen, writeEnds, type Ends } from "./attributeList";
 
 // The filter for what the things in a list hold. It stays open, so several can
@@ -144,15 +145,17 @@ function Between({ attribute: a, chosen, none, onChange }: { attribute: ListedAt
   const [ends, setEnds] = useState<Ends>(() => readEnds(chosen.find((v) => readEnds(v))) ?? { from: "", to: "", currency: a.type === "money" ? (a.currency ?? "USD") : undefined });
   const blank = chosen.includes("");
   const isDay = a.type === "date";
+  const isLength = a.type === "duration";
   const tell = (next: Ends, withBlank = blank) => {
     setEnds(next);
-    const whole = (v: string) => v === "" || (isDay ? v >= "1900" : !Number.isNaN(Number(v)));
+    const reads = (v: string) => (isLength ? minutesOf(v) !== null : !Number.isNaN(Number(v)));
+    const whole = (v: string) => v === "" || (isDay ? v >= "1900" : reads(v));
     if (whole(next.from) && whole(next.to)) onChange([...writeEnds(a, next), ...(withBlank ? [""] : [])]);
   };
   const box = (key: "from" | "to", label: string) => (
     <label className="grid min-w-0 flex-1 gap-1 text-muted-foreground">
       {label}
-      <Input type={isDay ? "date" : "text"} inputMode={isDay ? undefined : "decimal"} value={ends[key]} onChange={(e) => tell({ ...ends, [key]: isDay ? e.target.value : e.target.value.replace(/[^\d.]/g, "") })} />
+      <Input type={isDay ? "date" : "text"} inputMode={isDay || isLength ? undefined : "decimal"} placeholder={isLength ? "1h 30m" : undefined} value={ends[key]} onChange={(e) => tell({ ...ends, [key]: isDay || isLength ? e.target.value : e.target.value.replace(/[^\d.]/g, "") })} />
     </label>
   );
   return (
@@ -168,6 +171,7 @@ function Between({ attribute: a, chosen, none, onChange }: { attribute: ListedAt
         </div>
       )}
       <p role="status" className="text-muted-foreground empty:hidden">{isTurned(a, ends) ? `The first is ${isDay ? "later" : "larger"} than the second. The two values will be swapped.` : ""}</p>
+      {isLength && <p className="text-muted-foreground">{DURATION_FORMS}</p>}
       <p className="text-muted-foreground">Leave one of them empty for {isDay ? "“before” or “after”" : "“at most” or “at least”"}.</p>
       {none && <FilterChoices filter={{ id: a.name, label: a.label, options: [{ ...none, label: NOT_FILLED_IN }] }} chosen={blank ? [""] : []} onChange={(v) => tell(ends, v.length > 0)} />}
     </div>

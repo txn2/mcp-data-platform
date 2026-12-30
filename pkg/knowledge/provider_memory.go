@@ -152,6 +152,9 @@ func (p *MemoryProvider) searchByText(ctx context.Context, q Query, seen map[str
 
 	hits := make([]Hit, 0, len(scored))
 	for i := range scored {
+		if tooFar(q, scored[i].MeaningOnly, scored[i].Score) {
+			continue
+		}
 		if seen[scored[i].Record.ID] {
 			continue
 		}

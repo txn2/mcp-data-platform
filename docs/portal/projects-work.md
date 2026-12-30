@@ -1,14 +1,14 @@
 ---
-description: "A project's Work page and My work: the board, the list and the archive, moving and writing work items, epics, and the work assigned to you across projects."
+description: "A project's work and the Work page: the board, the list and the archive, moving and writing work items, epics, and the work of every project by person, by project and as a list."
 ---
 
-# Work and My work
+# Work
 
 A project holds its work as **epics** and **work items** (#3259). An epic groups related work items. It either **has an end date** and is closed when its work is finished, or is **ongoing** and is archived when it is no longer needed. Every project starts with an ongoing epic, **Ongoing work**, for whatever fits no other. A work item belongs to one epic and is in one of four states: **Backlog**, **To Do**, **Blocked** or **Closed**. Each epic and work item has a number made of the project's key and a count, such as `WEB-42`.
 
-Everything here is shown only to people on the project's team. A project you cannot open is answered as one that does not exist, on its board, on an item's page and in My work alike.
+Everything here is shown only to people on the project's team. A project you cannot open is answered as one that does not exist, on its board, on an item's page and on the Work page alike.
 
-## The Work page
+## A project's work
 
 Open a project and choose **Work** (#3260). It has three views, **Board**, **List** and **Archive**, picked at the top left. [The archive](#the-archive) holds what was taken off the board.
 
@@ -17,13 +17,15 @@ Open a project and choose **Work** (#3260). It has three views, **Board**, **Lis
 - what a Blocked item waits for: the reason given, or the number of the other work item;
 - how a Closed item ended: **Done** or **Dropped**;
 - that its day has passed, such as **Was due yesterday**;
-- **Not on the team** when the person who does it can no longer open the project.
+- **Not on the team** when the person who does it can no longer open the project;
+- the [attributes](attributes.md) marked Show in lists, such as **Priority: High** (#3711);
+- how much of its [budget](logs.md#budgets) is used, when it has one (#3713).
 
 Each column is in the order the team put its cards in. Closed holds what was closed in the last 14 days; **Show 3 closed earlier** at its foot shows the rest, and **Show only the last 14 days** goes back. On a phone the board shows one column at a time, and the buttons above it pick the column.
 
-**List.** The epics, each with its progress and its work items below it. Epics that are closed or archived are shown with **Show closed and archived epics**.
+**List.** The epics, each with its progress and its work items below it. The attributes marked Show in lists are columns, up to three; more of them, and all of them on a narrow window, are under the item's title. Epics that are closed or archived are shown with **Show closed and archived epics**.
 
-**Finding work.** The box finds a word of a title or a number. **Mine** and **Overdue** are buttons beside it, and **Filters** holds the epic, the person, the day and the state. What you choose is kept in the page's address, so **Copy link** gives someone else the same view, and coming back from an item returns to it.
+**Finding work.** The box finds a word of a title or a number. **Mine** and **Overdue** are buttons beside it, and **Filters** holds the epic, the person, the day and the state. **Attributes** filters by any attribute of the work items or of their epics that you can see. It is there when the project has one. What you choose is kept in the page's address, so **Copy link** gives someone else the same view, and coming back from an item returns to it.
 
 The page reads itself again every 15 seconds while it is in view, so what someone else moves appears without reloading.
 
@@ -47,23 +49,36 @@ The card moves at once, and **Undo** takes the move back. If someone changed the
 
 ## Adding work
 
-**New work item** needs only a title. Who does it, the day (**Today**, **Tomorrow** or **Next Monday** in one press), the epic and a description can be given there or later. It goes to Backlog, and you stay on the board.
+**New work item** needs only a title. Who does it, the day (**Today**, **Tomorrow** or **Next Monday** in one press), the epic, a description and the attributes can be given there or later. It goes to Backlog, and you stay on the board.
 
-**New epic** asks for a name and whether it has an end date or is ongoing, which cannot be changed later. Who looks after it (you, unless you choose someone), its end date and a description are optional.
+**New epic** asks for a name and whether it has an end date or is ongoing, which cannot be changed later. Who looks after it (you, unless you choose someone), its end date, a description and the attributes are optional.
 
 ## A work item's page
 
-Choose a card's title. The page shows the title, the state and the description, and beside them who does it, the day, the epic, and who made it and when. Each of these is changed where it stands. **Edit** changes the title and the description. **Picture** in the editor adds one to the text: a new file, which is saved in the **pictures** folder of the project's Resources, or one that is there already. The menu has **Duplicate…**, the number to copy, and **Archive…**.
+Choose a card's title. The page shows the title, the state and the description, and beside them who does it, the day, the epic, its attributes, and who made it and when. Each of these is changed where it stands. **Edit** changes the title and the description. **Picture** in the editor adds one to the text: a new file, which is saved in the **pictures** folder of the project's Resources, or one that is there already. The menu has **Duplicate…**, the number to copy, and **Archive…**.
 
 If someone else saves the title or description while you are writing, your text stays. The page says who changed it and shows the differences, and you choose **Save mine** or **Use the new version**.
 
-**Comments and history** is one list, by day: what people wrote and every change of the state, the person, the day, the epic and the text, with who made it and whether an assistant made it for them. An older title or description can be put back from there. Comments can be answered and can mention people on the team.
+**The discussion** is the same on an epic and a work item, and its parts are the ones every feedback thread has (#3596). **Comments** shows what people wrote, **History** every change of the state, the person, the day, the epic, the attributes and the text, with who made it and whether an assistant made it for them, and **All** both together, with several changes in a row on one line that opens. The newest is first; **Oldest first** turns it around and is remembered in your browser. An older title or description can be put back from the history.
+
+- **Write** in the box beside the newest comment. The text is Markdown, with formatting tools and a preview. `@` names people on the team, `#` a work item of the project, and a pasted address of the portal becomes a link with the name of what it opens. What you did not post stays in your browser, for you and that item, when you close the page.
+- **Reply** under a comment. Of more than three replies the last two are shown, with the others one press away. **Resolve** folds a comment to one line for everyone; a reply, or **Open again**, opens it. Everyone who can open the project resolves and opens comments again.
+- **The menu of a comment** copies its link, quotes it, makes a work item from it, and lets its author change or delete it. A changed comment says **edited**, which shows what it said before. A Lead can delete anyone's. People react with one of six signs.
+- **New comments by others** wait behind a button such as "2 new comments", so the page does not move while you read.
+- **Following.** Whoever made the item, is assigned to it, owns it or wrote in it follows it and is told of new comments. **Follow** and **Stop following** are on the page, with who follows. A person who stopped is still told when a comment names them. Someone taken off the team is told nothing more, and what they were told before leaves their Inbox.
+- **Older comments** are shown as they were typed: a comment from before this release is plain text with its line breaks, and a `*` or `<` in it is that character.
+
+**Files in the discussion** (#3595). A comment takes up to 20 files: **Attach**, dropping them on the box, or pasting a picture. Uploading starts at once, and the comment can be posted when its files are there. A file that is not taken says why and the text stays. **From Resources** attaches a file the project already has, without a copy. A picture shows in the comment; any other file shows its name, type and size and opens in the viewer. **Files** beside the item lists everything attached to it.
+
+The files are kept in the project's Resources, in **discussions** under the item's number (`discussions/web-42`), as ordinary files with versions, a place in search and the upload limit of Resources, and each is checked by the [file scanner](../server/file-scanning.md) when one is set. They stay there when the item moves to another epic, is archived, or the comment is deleted. A deleted file leaves "This file was deleted" in the comment. A file that was uploaded and never posted is deleted after a day. A Viewer attaches files here and nowhere else in the library, and changes or deletes only their own.
+
+**Logged** lists what was recorded on the item, such as hours or expenses, with what is left of its budget. See [Logs and reports](logs.md) (#3712).
 
 **Back to Work** returns to the view you came from.
 
 ## An epic's page
 
-An epic's page shows its description, its work items, how much of it is closed, who looks after it and its end date. It says which items are late and which are due after the epic ends.
+An epic's page shows its description, its work items, how much of it is closed, who looks after it, its end date and its attributes. It says which items are late and which are due after the epic ends.
 
 **Close…** ends an epic with an end date. When work in it is still open, the page asks which epic to move that work to, and moves and closes in one step. **Archive…** ends an ongoing one. **Reopen** and **Reactivate** take that back. A project keeps at least one ongoing epic, so the only one cannot be archived; the page says so.
 
@@ -76,7 +91,7 @@ A Lead takes finished and abandoned work off the board by archiving it (#3575). 
 
 An archived item leaves the board, the list and My work. It keeps its state, how it ended, its epic, number, text, discussion and history. A closed one still counts in its epic's progress; one archived from Backlog does not count, so it does not keep an epic from being closed.
 
-The **Archive** view is a table of them, newest first. Search it by title, text, discussion or number, and filter it by epic, person, how it ended, and when it was closed or archived. Everyone who can open the project can read it.
+The **Archive** view is a table of them, newest first. Search it by title, text, discussion or number, and filter it by epic, person, how it ended, when it was closed or archived, and by attributes. Everyone who can open the project can read it.
 
 A Lead chooses **Restore** on one item, or selects several. Each goes back to the end of the column it was in. An item archived from Backlog stays in the archive while its epic is closed or archived, and the page says so.
 
@@ -86,21 +101,44 @@ An archived item's page says so, and by whom and when. It can be read but not ch
 
 A Viewer sees the board, the list, the archive and every page, and joins discussions. The page says "You can view work items and comment. To make changes, ask a lead to make you a member." There is nothing to press that would be refused.
 
-## My work
+## The work of every project
 
-**My work** is a tab of the [Inbox](feedback.md) (#3639). It lists the open work items assigned to you in every project you can open (#3261), under **Overdue**, **Today**, **Next 7 days**, **Later** and **No due date**. On a wide screen, **Group** arranges them by project or by state instead. **Closed in the last 14 days** is at the foot.
+**Work** in the bar shows the work of every project you can open (#3709), the ones below them and archived projects included. It has three views, and the address keeps the view, the filters, the grouping and the order, so **Copy link** sends someone what you see, limited to their own projects.
 
-**Due or overdue** and **Blocked** show only those, **Projects** keeps the projects you choose, and the box finds a title, a number, a project or an epic. Change the state or the day of an item in its row; Blocked and Closed ask the same questions as on the board.
+### My work
 
-The tab shows how many of your work items are overdue or due today, and the Inbox in the bar adds them to what waits for you. Both are read again every 15 seconds while the page is in view and show nothing when there are none. The old address `/portal/my-work`, with its filters, leads to the tab. Nobody is sent a message when work is assigned or changes.
+**My work** lists every open work item assigned to you, with or without a due date, under **Overdue**, **Today**, **Next 7 days**, **Later** and **No due date**, or by project or status. Its tab shows how many there are. The number on **Work** in the bar is those that are overdue or due today; it is read again every 15 seconds while the page is in view.
 
-People of an external persona do not have Projects or My work.
+### Summary
+
+**Summary** has a row for each person, and one for **Not assigned**, or a row for each project, with a project's sub-projects under it. Each row counts **Open**, **Backlog**, **To Do**, **Blocked**, **Overdue** and **Closed** in the last 14 days; 7, 30 and 90 days can be chosen. The last row counts everything. A number opens the items it counts in All work. Only people and projects that have work are listed.
+
+### All work
+
+**All work** lists the work items by person, project, status or due date, or without groups. Search looks in titles, numbers, descriptions, discussions, projects and epics. Filter by:
+
+- **Person**, one or several, **Not assigned** among them;
+- **Project**: choosing one chooses the projects below it, and each can be left out;
+- **Epic**;
+- the status, and the due date. Closed items are those of the chosen number of days.
+
+A row shows the number and title, the project and epic, who does it, the status, the due date and when it last changed. A blocked item says what it waits for and for how long.
+
+### My entries and Reports
+
+When a log is in use in a project you can open, **My entries** has what you recorded and **Reports** adds up the entries of all your projects. See [Logs and reports](logs.md).
+
+### Changing work items
+
+Change the status, the person or the due date in the row; Blocked and Closed ask the same questions as on the board. Or select several, of any projects, and **Assign**, set the **Status** or set the **Due date** in one step, up to 200 at a time. Each is allowed by your role in its own project. The ones that could not be changed stay selected and are listed with the reason, and **Undo** takes back the others, except what someone changed since. A Viewer reads the work of the project and changes none of it.
+
+The old addresses `/portal/my-work` and My work in the Inbox lead to My work here, with their filters. Nobody is sent a message when work is assigned or changes. People of an external persona do not have Projects or Work.
 
 ## My work and the Calendar on Home
 
 Two widgets of Home show work across projects. What you choose for them in **Edit Home** decides what they hold.
 
-**My work** (#3656) lists the open work items assigned to you by due date: overdue ones first, in red, those of today in bold, and those without a due date last. A blocked item says what it waits for. It shows **Overdue and today**, which holds the same items as the number at My work in the Inbox, **Overdue and next 7 days**, or **All open work**, of all your projects or of one.
+**My work** (#3656) lists the open work items assigned to you by due date: overdue ones first, in red, those of today in bold, and those without a due date last. A blocked item says what it waits for. It shows **Overdue and today**, which holds the same items as the number at Work in the bar, **Overdue and next 7 days**, or **All open work**, of all your projects or of one.
 
 **Calendar** (#3657) shows what has a day, by **Month**, by **Week** or as the **Next 14 days**:
 

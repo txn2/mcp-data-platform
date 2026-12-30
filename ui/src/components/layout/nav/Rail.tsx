@@ -56,7 +56,9 @@ export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen
   );
 }
 
-const ON_A_PHONE = ["/", "/feedback", "/projects", "/assets"];
+const ON_A_PHONE = ["/", "/feedback", "/work", "/projects"];
+/** Someone outside the organization has no Work and no Projects. */
+const FROM_OUTSIDE = ["/", "/feedback", "/assets"];
 
 /** The badges of what is behind More, as one. */
 function behindMore(badges: Record<string, NavBadge>, shown: PortalSection[]): NavBadge | undefined {
@@ -67,12 +69,11 @@ function behindMore(badges: Record<string, NavBadge>, shown: PortalSection[]): N
 
 /** On a phone, the bar at the bottom, where a thumb reaches it. */
 export function PhoneBar({ sections, at, badges, open, onOpen, onGo, onSearch }: Omit<Props, "isAdmin"> & { onSearch: () => void }) {
-  // Someone outside the organization has no Projects, and gets Assets in its place.
-  const shown = ON_A_PHONE.flatMap((path) => sections.find((s) => s.path === path) ?? []).slice(0, 3);
+  const shown = (sections.some((s) => s.path === "/work") ? ON_A_PHONE : FROM_OUTSIDE).flatMap((path) => sections.find((s) => s.path === path) ?? []);
   const here = sectionAt(sections, at);
   const elsewhere = !shown.some((s) => s.path === here) && !at.startsWith("/search");
   return (
-    <nav aria-label="Sections" className="grid grid-cols-5 border-t bg-card p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
+    <nav aria-label="Sections" className="grid auto-cols-fr grid-flow-col border-t bg-card p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
       {shown.map((s) => (
         <BarButton key={s.path} phone icon={s.icon} label={s.label} badge={badges[s.path]} on={s.path === here} aria-current={s.path === here ? "page" : undefined} onClick={() => onGo(s.path)} />
       ))}

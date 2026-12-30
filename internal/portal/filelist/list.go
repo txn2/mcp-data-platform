@@ -57,9 +57,11 @@ type Row struct {
 	// from somebody outside that nobody but them has.
 	New bool `json:"new"`
 	// MayChange is a new name, description, tags and content; MayMove is that,
-	// and to move, share and delete it.
+	// and to move, share and delete it. MayDelete is to delete it alone: a file
+	// a Viewer attached to a discussion is theirs to delete and not to move.
 	MayChange bool   `json:"may_change"`
 	MayMove   bool   `json:"may_move"`
+	MayDelete bool   `json:"may_delete"`
 	Shared    *Share `json:"shared,omitempty"`
 	Found     *Found `json:"found,omitempty"`
 	// Upload is set in the list by upload, on a row that stands for several
@@ -525,6 +527,7 @@ func (c Caller) judge(rows []Row, files []*resource.Resource) {
 		r := &rows[i]
 		r.MayMove = resource.CanModifyResource(claims, f)
 		r.MayChange = resource.CanEditResource(claims, f)
+		r.MayDelete = claims.CanChange(f)
 		lib := resource.ScopeFilter{Scope: f.Scope, ScopeID: f.ScopeID}
 		r.Library = nameOf(lib, own)
 		if r.Library == Mine {

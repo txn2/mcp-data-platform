@@ -333,7 +333,7 @@ func (a ApprovalVersions) Source(ctx context.Context, sc *script.Script, version
 }
 
 func actorOf(c Caller) approval.Actor {
-	return approval.Actor{Email: c.Email, Persona: c.Persona, Admin: c.Admin, Roles: c.Roles}
+	return approval.Actor{Email: c.Email, Persona: c.Persona, Admin: c.Admin, Roles: c.Roles, Agent: c.Agent}
 }
 
 // VersionSaved is what a landed save of sc does to its tool-call handlers:
@@ -349,7 +349,7 @@ func (s *Service) VersionSaved(ctx context.Context, sc *script.Script, caller sc
 	if err != nil || len(held) == 0 {
 		return nil
 	}
-	actor := approval.Actor{Email: caller.Email, Persona: caller.Persona, Admin: caller.Admin, Roles: caller.Roles}
+	actor := approval.Actor{Email: caller.Email, Persona: caller.Persona, Admin: caller.Admin, Roles: caller.Roles, Agent: caller.Agent}
 	did, err := s.Approvals.HandlerVersionSaved(ctx, actor, sc, sc.Version, base)
 	if err != nil {
 		slog.WarnContext(ctx, "handlers: recording a handler version's approval failed", "script", sc.Name,

@@ -50,6 +50,9 @@ type Request struct {
 	Desc bool
 	// Page is from 1.
 	Page, PerPage int
+	// Skip is how many items stand before the first page, for a caller that
+	// counts items and not pages.
+	Skip int
 	// Zone is the caller's time zone, which the days of a filter are in.
 	Zone *time.Location
 	// past is how many items after the page are read too (PastPage).
@@ -86,8 +89,10 @@ type Fields struct {
 // Read reads a request and refuses a filter or an order the list does not
 // have: an address that filters by a misspelled name would otherwise show the
 // whole list as if it were the answer.
-func Read(r *http.Request, has Fields) (Request, error) {
-	in := r.URL.Query()
+func Read(r *http.Request, has Fields) (Request, error) { return ReadQuery(r.URL.Query(), has) }
+
+// ReadQuery is Read for a caller that is not a request, such as a tool.
+func ReadQuery(in url.Values, has Fields) (Request, error) {
 	out := Request{Query: strings.TrimSpace(in.Get("q")), PerPage: DefaultPerPage, Page: 1}
 	if longest := cmp.Or(has.MaxSearch, maxSearch); len([]rune(out.Query)) > longest {
 		return out, refused("the search has more than %d characters", longest)
@@ -118,7 +123,7 @@ func readFilters(in url.Values, has []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	for key, values := range in {
 		name, ok := strings.CutPrefix(key, filterPrefix)
-		if !ok {
+		if !ok || len(values) == 0 {
 			continue
 		}
 		if !slices.Contains(has, name) {
@@ -167,7 +172,7 @@ func number(raw string, usual, most int, name string) (int, error) {
 // Narrowed reports whether the request shows only part of the list.
 func (r Request) Narrowed() bool { return r.Query != "" || len(r.Filters) > 0 }
 
-func (r Request) offset() int { return (r.Page - 1) * r.PerPage }
+func (r Request) offset() int { return (r.Page-1)*r.PerPage + r.Skip }
 
 // without is the request with one filter left open.
 func (r Request) without(filter string) Request {

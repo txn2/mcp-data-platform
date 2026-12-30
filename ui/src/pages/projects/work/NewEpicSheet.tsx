@@ -3,10 +3,10 @@ import { SheetButtons } from "../parts";
 
 import { toastWithUndo, undoChange } from "@/api/changes";
 import { useNewEpic, useWorkRefresh, type Epic } from "@/api/portal/hooks/work";
+import { useNewAttributes, useWorkGroups } from "@/components/attributes/NewAttributes";
 import { RadioField } from "@/components/ui/choice-field";
 import { DateField } from "@/components/ui/date-field";
 import { PickOneField } from "@/components/ui/picker";
-import { Note } from "@/components/ui/say";
 import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField, TextField } from "@/components/ui/text-field";
 import { usePeople } from "./usePeople";
@@ -30,8 +30,10 @@ export function NewEpicSheet({ project, ongoing = false, said = "", onClose, onM
   const [text, setText] = useState("");
   const make = useNewEpic(project);
   const refresh = useWorkRefresh();
+  const own = useNewAttributes(useWorkGroups(project, "epic"), make.error);
+  const ends = kind === "dated" ? due : "";
   const send = () =>
-    make.mutate({ title: title.trim(), text: text.trim() || undefined, ongoing: kind === "on", owner: owner ?? undefined, due: kind === "on" ? undefined : due || undefined }, {
+    make.mutate({ title: title.trim(), text: text.trim() || undefined, ongoing: kind === "on", owner: owner ?? undefined, due: ends || undefined, ...own.sent() }, {
       onSuccess: (made) => {
         onClose();
         toastWithUndo(`Epic “${short(title.trim(), 40)}” created${said}`, made.undo && (() => undoChange(made.undo!)), () => void refresh(project), "Epic removed");
@@ -43,10 +45,10 @@ export function NewEpicSheet({ project, ongoing = false, said = "", onClose, onM
       open
       onClose={onClose}
       title="New epic"
-      dirty={Boolean(title || due || text || owner)}
+      dirty={[own.touched, title, due, text, owner].some(Boolean)}
       busy={make.isPending}
       onSubmit={send}
-      failure={make.isError && <Note tone="error" title="The epic could not be created">{make.error.message} Your entries are kept.</Note>}
+      failure={own.failure("The epic could not be created", " Your entries are kept.")}
       footer={<SheetButtons busy={make.isPending} doing="Creating…" onClose={onClose}>Create epic</SheetButtons>}
     >
       <p>An epic groups related work items and shows their progress.</p>
@@ -61,6 +63,7 @@ export function NewEpicSheet({ project, ongoing = false, said = "", onClose, onM
       />
       <PickOneField label="Owner" empty="You" source={source} value={owner} onChange={setOwner} />
       <TextAreaField label="Description" max={TEXT_MAX} value={text} onChange={setText} />
+      {own.fields}
     </Sheet>
   );
 }

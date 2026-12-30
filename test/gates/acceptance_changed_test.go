@@ -42,7 +42,9 @@ func TestAPullRequestNamesTheCriteriaItChanges(t *testing.T) {
 	if got != "2179,2228" {
 		t.Errorf("tickets = %q, want 2179,2228", got)
 	}
-	if got := prTickets(t, "pkg/portal/handler.go", "dev/start.sh"); got != "" {
+	// A file that calls a changed tool is left to the E2E Nightly, which runs
+	// every criterion of the pull request's commit before it merges.
+	if got := prTickets(t, "pkg/portal/handler.go", "internal/project/projecttool/projecttool.go", "dev/start.sh"); got != "" {
 		t.Errorf("no criteria changed: tickets = %q, want none", got)
 	}
 }

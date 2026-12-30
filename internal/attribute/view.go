@@ -72,6 +72,17 @@ func (v sight) reads(a *Attribute) bool {
 	return v.level >= Manage || (v.level >= Read && !a.managersOnly())
 }
 
+// offered is the attributes of g that v reads and that take values.
+func (v sight) offered(g *Group) []Choice {
+	out := []Choice{}
+	for i := range g.Attributes {
+		if a := &g.Attributes[i]; !a.Retired && v.reads(a) {
+			out = append(out, Choice{Key: a.Key, Label: a.Label})
+		}
+	}
+	return out
+}
+
 // Of is an item's attributes as who sees them, ErrNotFound when they do not
 // read the item.
 func (s *Service) Of(ctx context.Context, who Who, kind, id string) (*Card, error) {
@@ -92,7 +103,7 @@ func (s *Service) Of(ctx context.Context, who Who, kind, id string) (*Card, erro
 		CanWrite: level >= Write, CanManage: level >= Manage, Addable: []GroupRef{},
 	}
 	out.Version, _, _ = sight{who, level}.version(groups, added[id], held[id])
-	if out.CanManage {
+	if out.CanManage && !ofProject(kind) {
 		out.Addable = addable(groups, kind, added[id])
 	}
 	return out, nil
@@ -148,7 +159,7 @@ func addable(groups []Group, kind string, added []string) []GroupRef {
 	out := []GroupRef{}
 	for i := range groups {
 		g := &groups[i]
-		if g.appliesTo(kind) && !carries(g, kind, added) {
+		if g.appliesTo(kind) && !g.Builtin && !carries(g, kind, added) {
 			out = append(out, GroupRef{Key: g.Key, Label: g.Label, Description: g.Description})
 		}
 	}
@@ -209,6 +220,11 @@ func (s *Service) viewOf(ctx context.Context, v sight, a *Attribute, held []Entr
 	return out
 }
 
+// Show is a value as who reads it.
+func (s *Service) Show(ctx context.Context, who Who, a *Attribute, e Entry) ValueView {
+	return s.valueView(ctx, who, a, e)
+}
+
 func (s *Service) valueView(ctx context.Context, who Who, a *Attribute, e Entry) ValueView {
 	if s.hidden(ctx, who, a, e) {
 		return ValueView{Hidden: true}
@@ -248,9 +264,11 @@ func (s *Service) Definitions(ctx context.Context, who Who, kind string) ([]Grou
 		if kind != "" && !g.appliesTo(kind) {
 			continue
 		}
-		manages, err := s.managesOne(ctx, who, &g)
-		if err != nil {
-			return nil, err
+		manages := false
+		if slices.ContainsFunc(g.Attributes, func(a Attribute) bool { return a.managersOnly() && !a.Retired }) {
+			if manages, err = s.managesOne(ctx, who, &g); err != nil {
+				return nil, err
+			}
 		}
 		g.Attributes = slices.DeleteFunc(slices.Clone(g.Attributes), func(a Attribute) bool {
 			return a.Retired || (a.managersOnly() && !manages)

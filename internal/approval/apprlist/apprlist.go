@@ -13,13 +13,16 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
+	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/waitson"
 )
 
 // The parts of the list: what waits for the reader's decision, what the reader
@@ -93,6 +96,9 @@ type Item struct {
 	// CanDecide and CanWithdraw are what the reader may do now.
 	CanDecide   bool `json:"can_decide"`
 	CanWithdraw bool `json:"can_withdraw"`
+	// WaitsOn is who a request that waits is waiting on (#3600), absent for one
+	// that does not. Being asked grants nothing: can_decide says who may.
+	WaitsOn *waitson.On `json:"waits_on,omitempty"`
 }
 
 // Part is how many requests one part of the list holds, and how many of them
@@ -119,6 +125,9 @@ type Lists struct {
 	// Disconnected are the requests whose connection was deleted since
 	// (approval.Service).
 	Disconnected func(ctx context.Context, of []*approval.Request) map[string]bool
+	// WaitsOn is who each request that waits is waiting on, by its id, for a
+	// reader (approval.Service).
+	WaitsOn func(ctx context.Context, reader approval.Actor, of []*approval.Request) map[string]waitson.On
 }
 
 // The filters and orders named more than once.
@@ -261,6 +270,33 @@ func (s Lists) part(ctx context.Context, actor approval.Actor, part string, req 
 	return out, err
 }
 
+// askedColumns are what says who a request waits on (approval.Service.WaitsOn).
+var askedColumns = []string{
+	requestID, status, "r.subject_kind", "r.requester_email", "r.approvers", approval.OwnerColumn,
+	`ARRAY(SELECT DISTINCT n.owner_email FROM script_runs w JOIN scripts n ON n.id = w.script_id WHERE r.subject_kind = 'file_version' AND w.request_id = r.id)`,
+}
+
+// asking is a request as far as who it waits on, scanned from askedColumns.
+type asking struct {
+	approval.Request
+	needed []string
+}
+
+func (a *asking) into() []any {
+	return []any{&a.ID, &a.Status, &a.SubjectKind, &a.RequesterEmail, pq.Array(&a.Approvers), &a.Owner, pq.Array(&a.needed)}
+}
+
+func (a *asking) request() *approval.Request {
+	r := a.Request
+	if r.SubjectKind == approval.SubjectFile {
+		r.File = &approval.File{}
+		for _, owner := range a.needed {
+			r.File.NeededBy = append(r.File.NeededBy, approval.FileNeed{Owner: owner})
+		}
+	}
+	return &r
+}
+
 // itemColumns are what an item reads, beside what its reader may do.
 var itemColumns = []string{
 	requestID, kind, asks, "r.reason", status, "r.requester_email", "r.by_agent", requestedAt, "r.expires_at",
@@ -270,7 +306,7 @@ var itemColumns = []string{
 
 // itemsSQL is a page of the list l with what actor may do with each request.
 func itemsSQL(actor approval.Actor, l listquery.SQL, req listquery.Request) (sq.SelectBuilder, error) {
-	q, err := l.Rows(req, itemColumns...)
+	q, err := l.Rows(req, slices.Concat(itemColumns, askedColumns)...)
 	if err != nil {
 		return q, fmt.Errorf("asking for requests: %w", err)
 	}
@@ -282,29 +318,38 @@ func (s Lists) items(ctx context.Context, actor approval.Actor, l listquery.SQL,
 	if err != nil {
 		return nil, err
 	}
-	out := []Item{}
+	out, of := []Item{}, []*approval.Request{}
 	err = l.Read(ctx, s.DB, q, func(rows *sql.Rows) error {
-		var i Item
-		if err := rows.Scan(&i.ID, &i.Type, &i.Asks, &i.Reason, &i.Status, &i.RequestedBy, &i.ByAgent, &i.CreatedAt, &i.ExpiresAt,
-			&i.DecidedBy, &i.ClosedAt, &i.CanDecide, &i.CanWithdraw); err != nil {
+		var (
+			i Item
+			a asking
+		)
+		if err := rows.Scan(slices.Concat([]any{
+			&i.ID, &i.Type, &i.Asks, &i.Reason, &i.Status, &i.RequestedBy, &i.ByAgent, &i.CreatedAt, &i.ExpiresAt, &i.DecidedBy, &i.ClosedAt,
+		}, a.into(), []any{&i.CanDecide, &i.CanWithdraw})...); err != nil {
 			return fmt.Errorf("reading a request: %w", err)
 		}
-		out = append(out, i)
+		out, of = append(out, i), append(of, a.request())
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	waits := s.waitsOn(ctx, actor, of)
+	for i := range out {
+		if on, ok := waits[out[i].ID]; ok {
+			out[i].WaitsOn = &on
+		}
+	}
+	return out, nil
 }
 
-// Waiting is the newest requests that wait for actor's decision, at most most
-// of them, and how many wait in all.
-func (s Lists) Waiting(ctx context.Context, actor approval.Actor, most int) (items []Item, total int, err error) {
-	l := listOf(PartDecide, actor)
-	part, err := s.part(ctx, actor, PartDecide, listquery.Request{})
-	if err != nil || part.All == 0 {
-		return []Item{}, 0, err
+// waitsOn is who each request waits on, nobody's without a rule.
+func (s Lists) waitsOn(ctx context.Context, actor approval.Actor, of []*approval.Request) map[string]waitson.On {
+	if s.WaitsOn == nil {
+		return nil
 	}
-	items, err = s.items(ctx, actor, l, listquery.Request{Page: 1, PerPage: most, Sort: "at", Desc: true})
-	return items, part.All, err
+	return s.WaitsOn(ctx, actor, of)
 }
 
 // one is a request actor may read, ErrNotFound for any other.

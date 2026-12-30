@@ -148,8 +148,19 @@ export const siteListHandlers = [
   })),
   http.get(`${SITES_BASE}/:site/environments/:name/tile`, forSite("open", (s, _r, { name }) => {
     const e = openEnvironments(s).find((x) => x.name === name);
-    if (!e || !e.release) return problem(404, "there is no picture yet");
+    if (!e || !e.release || e.drawFailure) return problem(404, "there is no picture yet");
     return new HttpResponse(drawing(s.name.length + (e.release % 2)), { headers: { "Content-Type": "image/svg+xml" } });
+  })),
+  http.post(`${SITES_BASE}/:site/environments/:name/tile`, forSite("manage", (s, _r, { name }) => {
+    const e = envOf(s, name!);
+    if (!e?.release) return problem(422, "This environment is not online with a release, so there is no page to show.");
+    e.drawAsked = true;
+    delete e.drawFailure;
+    setTimeout(() => {
+      e.drawAsked = false;
+      e.drawnAt = new Date().toISOString();
+    }, 1500);
+    return new HttpResponse(null, { status: 204 });
   })),
   http.get(`${SITES_BASE}/:site/requests`, forSite("open", (s) => HttpResponse.json({ items: manages(s) ? s.requests.filter((r) => !r.hidden) : [] }))),
   http.post(`${SITES_BASE}/:site/requests/:id/carry-out`, forSite("manage", (s, _r, { id }) => {

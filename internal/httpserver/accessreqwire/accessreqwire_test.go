@@ -527,3 +527,13 @@ func TestMayGive(t *testing.T) {
 		assert.False(t, st.mayGive(ctx, owner, item[0], item[1]), item)
 	}
 }
+
+// A project's Lead is who its team says, and nobody where there are no teams.
+func TestLeads(t *testing.T) {
+	ctx := context.Background()
+	assert.False(t, Leads(ctx, "lena@example.com", nil, "prj_1"))
+	projectTeam(t)
+	assert.True(t, Leads(ctx, "lena@example.com", nil, "prj_1"))
+	assert.False(t, Leads(ctx, "lena@example.com", nil, "prj_2"))
+	assert.False(t, Leads(ctx, "mo@example.com", nil, "prj_1"))
+}

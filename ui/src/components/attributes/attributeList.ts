@@ -3,6 +3,7 @@ import type { ListColumn } from "@/components/ui/list-columns";
 import type { AttributeGroupView, AttributeView } from "@/api/portal/hooks/attributes";
 import type { ListedAttribute } from "@/api/portal/hooks/projectList";
 import { sayNumber, sayDate } from "@/lib/values";
+import { minutesOf, sayMinutes } from "./duration";
 
 // The attributes of a list: its columns, and what a filter by one says. In the
 // address each is `f.a:<group>.<attribute>`, a value or two ends.
@@ -10,7 +11,7 @@ import { sayNumber, sayDate } from "@/lib/values";
 export const NOT_FILLED_IN = "Not set";
 export const MAX_ATTRIBUTES = 10;
 
-const NUMBERS = ["whole_number", "number", "money"];
+const NUMBERS = ["whole_number", "number", "money", "duration"];
 const SIGNS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
 
 const day = (iso: string) => sayDate(new Date(`${iso}T12:00:00`));
@@ -19,11 +20,17 @@ const day = (iso: string) => sayDate(new Date(`${iso}T12:00:00`));
 export function sayValue(a: Pick<ListedAttribute, "type" | "unit">, text: string, currency?: string): string {
   if (a.type === "date") return /^\d{4}-\d{2}-\d{2}$/.test(text) ? day(text) : text;
   if (a.type === "money") return sayMoney(text, currency);
+  if (a.type === "duration") return sayLength(text);
   if (NUMBERS.includes(a.type)) {
     const n = Number(text.replace(/[^\d.-]/g, ""));
     return `${Number.isNaN(n) ? text : sayNumber(n)}${a.unit ? ` ${a.unit}` : ""}`;
   }
   return text;
+}
+
+function sayLength(text: string): string {
+  const minutes = minutesOf(text);
+  return minutes === null ? text : sayMinutes(minutes);
 }
 
 function sayMoney(text: string, currency?: string): string {
@@ -53,8 +60,10 @@ export function writeEnds(a: ListedAttribute, ends: Ends): string[] {
   return from || to ? [[from, to, ...(ends.currency ? [ends.currency] : [])].join("..")] : [];
 }
 
+const amountOf = (a: ListedAttribute, end: string) => (a.type === "duration" ? (minutesOf(end) ?? NaN) : Number(end));
+
 /** Whether the first end is after the second. They are then read the other way round. */
-export const isTurned = (a: ListedAttribute, { from, to }: Ends) => from !== "" && to !== "" && (a.type === "date" ? from > to : Number(from) > Number(to));
+export const isTurned = (a: ListedAttribute, { from, to }: Ends) => from !== "" && to !== "" && (a.type === "date" ? from > to : amountOf(a, from) > amountOf(a, to));
 
 const sayBetween = (words: [string, string], a: string, b: string) => {
   if (a && b) return a === b ? a : `${a} to ${b}`;

@@ -43,7 +43,7 @@ func (a Adapter) Search(ctx context.Context, q portal.SearchQuery) (portal.Searc
 	if err != nil {
 		return portal.SearchResult{}, fmt.Errorf("knowledge search: %w", err)
 	}
-	out := portal.SearchResult{Ranking: res.Ranking, UnknownSources: res.UnknownSources, Failed: named(ctx, res.Failed)}
+	out := portal.SearchResult{Ranking: res.Ranking, UnknownSources: res.UnknownSources, Failed: named(ctx, res.Failed), NoMeaning: res.NoMeaning}
 	for _, g := range res.Groups {
 		hits := make([]portal.SearchHit, 0, len(g.Hits))
 		for _, hit := range g.Hits {

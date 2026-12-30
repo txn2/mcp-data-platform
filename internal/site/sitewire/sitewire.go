@@ -38,6 +38,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
+	"github.com/txn2/mcp-data-platform/internal/application/envfacts"
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
@@ -280,6 +281,9 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		PortalHost: site.NormalizeHost(portal.Hostname()), ReservedHosts: append(reservedHosts(d.ReservedURLs), d.Config.ReservedHostnames...), CookieDomain: d.CookieDomain,
 		PublicScheme: scheme(portal), PublicPort: portal.Port(),
 	}
+	svc.Lag = func(ctx context.Context, p application.EnvPlaces) (application.EnvLag, error) {
+		return envfacts.LagOf(ctx, d.DB, p)
+	}
 	if d.Objects != nil && d.Config.IsEnabled() {
 		svc.Objects = d.Objects
 	}
@@ -326,8 +330,10 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	typechecks := typecheckQueue(d, svc)
 	if typechecks != nil {
 		svc.AfterPublish = sitetypecheck.AfterPublish(typechecks, svc)
+		// Left unset without one: a nil queue in the interface is not nil, and a
+		// publish then failed after it had released.
+		tool.Typechecks = typechecks
 	}
-	tool.Typechecks = typechecks
 	sitetool.UseGuideStore(sgpostgres.Shared(d.DB, 24*time.Hour))
 	tool.Register(server)
 	rt := &Runtime{

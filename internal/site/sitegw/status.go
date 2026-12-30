@@ -118,6 +118,9 @@ func (g *Gateway) tileEndpoint(w http.ResponseWriter, r *http.Request, route *si
 	case owner == nil:
 		httpjson.WriteError(w, http.StatusUnauthorized, "sign in to use this endpoint")
 	default:
+		// A tile is drawn again on its own, so a run that wrote would write
+		// again each time (#3706).
+		r = r.WithContext(scriptsession.WithNoWrites(r.Context()))
 		caller := &eprun.Caller{UserID: owner.UserID, Email: owner.Email, AuthType: eprun.AuthTypeSiteTile, Admin: owner.Admin, Persona: owner.Persona}
 		g.deps.Pages.runSiteEndpoint(w, r, route, func(*http.Request) (*eprun.Caller, error) { return caller, nil }, true)
 	}

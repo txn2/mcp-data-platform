@@ -150,7 +150,8 @@ type ListFilter struct {
 	// who may give access to it.
 	Files                []string
 	TargetType, TargetID string
-	Limit                int
+	// Limit is the most requests listed, 0 for all of them.
+	Limit int
 }
 
 // items are the names and owners of what the requests are for, one join for
@@ -168,7 +169,8 @@ const items = ` LEFT JOIN portal_assets a ON r.target_type = 'asset' AND a.id = 
 func (s *Store) ListForOwner(ctx context.Context, f ListFilter) ([]Request, int, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+columns+`, COALESCE(a.name, c.name, NULLIF(p.display_name, ''), p.name, f.display_name, s.name, ''),
-		   r.target_type NOT IN ('portal', 'section') AND COALESCE(a.id, c.id, p.id::text, f.id, s.id) IS NULL, count(*) OVER ()
+		   r.target_type NOT IN ('portal', 'section') AND COALESCE(a.id, c.id, p.id::text, f.id, s.id) IS NULL,
+		   COALESCE(a.owner_email, c.owner_email, p.owner_email, s.owner_email, r.owner_email), count(*) OVER ()
 		 FROM access_requests r`+items+`
 		 WHERE r.status = 'pending' AND r.expires_at > $1
 		   AND ($2 OR $3 <> '' AND r.target_type NOT IN ('portal', 'section') AND (
@@ -176,7 +178,7 @@ func (s *Store) ListForOwner(ctx context.Context, f ListFilter) ([]Request, int,
 		     OR f.id = ANY($7)))
 		   AND ($8 = '' OR r.requester_id <> $8) AND ($3 = '' OR lower(r.requester_email) <> lower($3))
 		   AND ($4 = '' OR (r.target_type = $4 AND r.target_id = $5))
-		 ORDER BY r.created_at DESC, r.id LIMIT $6`,
+		 ORDER BY r.created_at DESC, r.id LIMIT NULLIF($6, 0)`,
 		s.now(), f.All, f.Owner, f.TargetType, f.TargetID, f.Limit, pq.StringArray(f.Files), f.OwnerID)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing access requests: %w", err)
@@ -184,13 +186,13 @@ func (s *Store) ListForOwner(ctx context.Context, f ListFilter) ([]Request, int,
 	defer func() { _ = rows.Close() }()
 	out, total := []Request{}, 0
 	for rows.Next() {
-		var name string
+		var name, owner string
 		var gone bool
-		r, err := scan(rows, &name, &gone, &total)
+		r, err := scan(rows, &name, &gone, &owner, &total)
 		if err != nil {
 			return nil, 0, fmt.Errorf("reading access request: %w", err)
 		}
-		r.TargetName, r.Gone = name, gone
+		r.TargetName, r.Gone, r.owner = name, gone, owner
 		if r.TargetType == TargetSection {
 			r.TargetName = sectionNames[r.TargetID]
 		}

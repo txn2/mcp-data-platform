@@ -812,7 +812,7 @@ func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (a
 	if err != nil || !ok || res == nil {
 		return out, err
 	}
-	t.ops().MarkUnmatched(ctx, res.Site)
+	t.ops().Mark(ctx, a, res.Site)
 	if name, _ := site.CanonicalEnvironment(in.Environment); len(in.Media) > 0 && res.Site != nil {
 		if env := res.Site.Environment(name); env != nil {
 			return environmentFolders{EnvironmentResult: res, FoldersOpenTo: env.FoldersOpen()}, nil
@@ -942,7 +942,7 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 // describe is what get answers of a site the caller knows of.
 func (t *Tool) describe(ctx context.Context, actor sitesvc.Actor, seen *sitesvc.Seen) (any, error) {
 	st := &seen.Site
-	t.ops().MarkUnmatched(ctx, st)
+	t.ops().Mark(ctx, actor, st)
 	domains, err := t.Service.Store.SiteDomains(ctx, st.ID)
 	if err != nil {
 		return nil, fmt.Errorf("listing domains: %w", err)

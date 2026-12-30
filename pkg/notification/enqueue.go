@@ -196,7 +196,7 @@ func (e *Enqueuer) enqueue(ctx context.Context, recipient, category string, p Pa
 	// also what the row stores, so the preference lookup below and the queue
 	// key agree on the person.
 	recipient = NormalizeAddress(recipient)
-	if recipient == "" || recipient == NormalizeAddress(p.Actor) {
+	if recipient == "" || (recipient == NormalizeAddress(p.Actor) && !p.OwnAgent) {
 		return false, nil
 	}
 	// An address the platform minted for a keyless API key is an identity, not

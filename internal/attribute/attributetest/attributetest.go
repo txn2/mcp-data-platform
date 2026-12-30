@@ -5,6 +5,7 @@ package attributetest
 
 import (
 	"context"
+	"database/sql"
 	"math/big"
 	"slices"
 	"strings"
@@ -21,6 +22,12 @@ type Memory struct {
 	groups []attribute.Group
 	added  map[[2]string][]string
 	held   []attribute.Entry
+
+	// In is the project each epic and work item is in, by kind and id, and
+	// Under the project each project is in.
+	In       map[[2]string]string
+	Under    map[string]string
+	switches []attribute.Switch
 }
 
 // At is when every value is set.
@@ -180,13 +187,75 @@ func (m *Memory) Counts(context.Context) (attribute.Counts, error) {
 }
 
 // Carried is the groups added to items.
-func (m *Memory) Carried(_ context.Context, kind string, ids []string) (map[string][]string, error) {
+func (m *Memory) Carried(ctx context.Context, kind string, ids []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	for _, id := range ids {
-		if g := m.added[[2]string{kind, id}]; len(g) > 0 {
+		item := [2]string{kind, id}
+		if g := m.added[item]; len(g) > 0 {
 			out[id] = slices.Clone(g)
 		}
+		for i := range m.groups {
+			if in, there := m.In[item]; there && m.on(ctx, in, kind, m.groups[i].ID) {
+				out[id] = append(out[id], m.groups[i].ID)
+			}
+		}
 	}
+	return out, m.Err
+}
+
+// Switches is the nearest choice for each group and kind of a project.
+func (m *Memory) Switches(_ context.Context, project string) ([]attribute.Switch, error) {
+	out := []attribute.Switch{}
+	for at := project; at != ""; at = m.Under[at] {
+		for _, s := range m.switches {
+			if s.Project == at && !slices.ContainsFunc(out, func(o attribute.Switch) bool { return o.GroupID == s.GroupID && o.Kind == s.Kind }) {
+				out = append(out, s)
+			}
+		}
+	}
+	return out, m.Err
+}
+
+// Turn records a choice.
+func (m *Memory) Turn(ctx context.Context, to attribute.Switch, _ string, then func(context.Context, *sql.Tx) error) error {
+	if m.Err != nil {
+		return m.Err
+	}
+	m.switches = append(slices.DeleteFunc(m.switches, func(s attribute.Switch) bool {
+		return s.Project == to.Project && s.GroupID == to.GroupID && s.Kind == to.Kind
+	}), to)
+	if then != nil {
+		return then(ctx, nil)
+	}
+	return nil
+}
+
+// on reports whether a group is on for a project's items of kind.
+func (m *Memory) on(ctx context.Context, project, kind, groupID string) bool {
+	chosen, _ := m.Switches(ctx, project)
+	return slices.ContainsFunc(chosen, func(s attribute.Switch) bool { return s.GroupID == groupID && s.Kind == kind && s.On })
+}
+
+// OnIn is the projects a group is on in.
+func (m *Memory) OnIn(ctx context.Context, groupID string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for item, project := range m.In {
+		if m.on(ctx, project, item[0], groupID) && !slices.Contains(out[item[0]], project) {
+			out[item[0]] = append(out[item[0]], project)
+		}
+	}
+	return out, m.Err
+}
+
+// Work is the epics or the work items of the projects a group is on in.
+func (m *Memory) Work(ctx context.Context, kind, groupID string) ([]string, error) {
+	out := []string{}
+	for item, project := range m.In {
+		if item[0] == kind && (groupID == "" || m.on(ctx, project, kind, groupID)) {
+			out = append(out, item[1])
+		}
+	}
+	slices.Sort(out)
 	return out, m.Err
 }
 
@@ -278,6 +347,11 @@ func (m *Memory) Found(_ context.Context, words string, options []string, limit 
 		}
 	}
 	return out, m.Err
+}
+
+// WriteIn is Write: memory has no transactions.
+func (m *Memory) WriteIn(ctx context.Context, _ *sql.Tx, w attribute.Change) error {
+	return m.Write(ctx, w)
 }
 
 // Write applies a change.

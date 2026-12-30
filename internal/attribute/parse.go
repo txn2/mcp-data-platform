@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/attribute/duration"
 )
 
 const (
@@ -125,6 +127,7 @@ var parsers = map[string]parser{
 	TypeLongText:   parseLongText,
 	TypeWhole:      parseWhole,
 	TypeNumber:     parseNumber,
+	TypeDuration:   parseDuration,
 	TypeYesNo:      parseYesNo,
 	TypeDate:       parseDate,
 	TypeEmail:      parseEmail,
@@ -203,6 +206,16 @@ func parseNumber(a *Attribute, s string) (e Entry, says string) {
 		return Entry{}, " is a number, such as 12.5"
 	}
 	return Entry{Number: decimal(s)}, ""
+}
+
+// parseDuration reads 1h 30m, 1.5h, 90m or 1:30 as whole minutes. A number
+// with no unit is refused: it could be hours or minutes.
+func parseDuration(_ *Attribute, s string) (e Entry, says string) {
+	minutes, err := duration.Parse(s)
+	if err != nil {
+		return Entry{}, " is a length of time: " + err.Error()
+	}
+	return Entry{Number: strconv.Itoa(minutes)}, ""
 }
 
 // withoutUnit is s without the attribute's unit written after the number.

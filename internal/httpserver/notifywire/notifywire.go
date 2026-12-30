@@ -206,6 +206,9 @@ func WirePortalNotifications(deps *portal.Deps, p *platform.Platform, notify *no
 		stores.Events = events
 	}
 	stores.General = general
+	if followers, ok := deps.Discussion.(notifydelivery.PageFollowers); ok {
+		stores.Followers = followers // who is told of what is said about a project's page (#3596)
+	}
 	// The people the list reaches handle General threads, so they change
 	// their status (#2908).
 	deps.GeneralFeedbackPeople = func(ctx context.Context) []string {
@@ -220,6 +223,7 @@ func WirePortalNotifications(deps *portal.Deps, p *platform.Platform, notify *no
 	// writes it: the script worker and the notify tool build their own.
 	if reach != nil {
 		notifydelivery.InstallRecipientGuard(p.Config().Portal.PublicBaseURL, reach.KnownPerson, reach.Access())
+		notify.TellOnly(notifydelivery.StillOpens(reach))
 	}
 	if bridge := notify.PortalNotifier(stores, p.Config().Portal.PublicBaseURL); bridge != nil {
 		deps.Notifier = bridge

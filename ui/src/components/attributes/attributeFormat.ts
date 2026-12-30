@@ -1,4 +1,4 @@
-import { BookOpen, Box, FileCode, FileUp, Folder, FolderKanban, Globe, LayoutGrid, Library, MessageSquare, Plug, Webhook, type LucideIcon } from "lucide-react";
+import { BookOpen, Box, FileCode, FileUp, Folder, FolderKanban, Globe, Layers, LayoutGrid, Library, MessageSquare, Plug, SquareCheck, Webhook, type LucideIcon } from "lucide-react";
 import type { AttributeKind, AttributeType, AttributeValue, AttributeView } from "@/api/portal/hooks/attributes";
 import { sayDayAndYear } from "@/lib/values";
 
@@ -10,7 +10,7 @@ import { sayDayAndYear } from "@/lib/values";
 export const SEVERAL_TYPES: AttributeType[] = ["text", "choice", "email", "phone", "link", "person"];
 /** The types whose values each carry a label, such as Mobile. */
 export const LABELED_TYPES: AttributeType[] = ["email", "phone", "link", "person"];
-export const NUMBER_TYPES: AttributeType[] = ["whole_number", "number", "money"];
+export const NUMBER_TYPES: AttributeType[] = ["whole_number", "number", "money", "duration"];
 
 export interface KindWords {
   icon: LucideIcon;
@@ -36,6 +36,8 @@ export const KINDS: Record<AttributeKind, KindWords> = {
   prompt: { icon: MessageSquare, one: "Prompt", many: "Prompts", noun: "prompt", nouns: "prompts", readers: "People who can open it" },
   connection: { icon: Plug, one: "Connection", many: "Connections", noun: "connection", nouns: "connections", readers: "Administrators" },
   webhook_source: { icon: Webhook, one: "Webhook source", many: "Webhook sources", noun: "webhook source", nouns: "webhook sources", readers: "Administrators" },
+  epic: { icon: Layers, one: "Epic", many: "Epics", noun: "epic", nouns: "epics", readers: "Project team" },
+  work_item: { icon: SquareCheck, one: "Work item", many: "Work items", noun: "work item", nouns: "work items", readers: "Project team" },
 };
 
 /** An attribute as an address and a filter name it. */

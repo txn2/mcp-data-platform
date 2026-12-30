@@ -57,7 +57,7 @@ func Build(p *platform.Platform, routes http.Handler) *thumbworker.Worker {
 	if p == nil {
 		return nil
 	}
-	return assemble(p, routes, contentviewer.TileEntryURL(), sitePage(p))
+	return assemble(p, routes, contentviewer.TileEntryURL(), sitePage(p, routes))
 }
 
 // tileCacheBytes bounds the memory the tile page's gateway holds file bytes
@@ -68,8 +68,8 @@ const tileCacheBytes = 32 << 20
 // deployment that serves no sites. The page is answered by a gateway of its
 // own over the same store, objects and media the serving layer reads, so a
 // tile shows the release as the environment's address serves it (#2681).
-func sitePage(p *platform.Platform) thumbworker.SitePage {
-	rel, ok := siteRelease(p)
+func sitePage(p *platform.Platform, routes http.Handler) thumbworker.SitePage {
+	rel, ok := siteRelease(p, routes)
 	if !ok {
 		return nil
 	}
@@ -93,10 +93,10 @@ func BindCaptures(p *platform.Platform, routes http.Handler) {
 	// What a captured page reaches at the platform's address beyond the
 	// public routes: a form's page and an endpoint read, writes refused
 	// (#3074), and an endpoint a page may write to when its writes run
-	// (#3186). A tile and a PDF reach neither.
+	// (#3186). A PDF reaches neither.
 	reach := tilepage.CaptureRoutes{Routes: routes, Public: public, Host: platformHost(p)}
 	assetcapture.Default().Bind(renderer, assetcapture.Files(public), reach)
-	rel, ok := siteRelease(p)
+	rel, ok := siteRelease(p, routes)
 	if !ok {
 		return
 	}
@@ -120,8 +120,9 @@ func hostOf(address string) string {
 }
 
 // siteRelease is where a drawn page of a site is read and served from, false
-// where the deployment serves none.
-func siteRelease(p *platform.Platform) (tilepage.Release, bool) {
+// where the deployment serves none. A tile's page reaches the platform's routes
+// through routes.
+func siteRelease(p *platform.Platform, routes http.Handler) (tilepage.Release, bool) {
 	e := p.Endpoints()
 	if e == nil || e.Sites == nil || !e.Sites.Serving() {
 		return tilepage.Release{}, false
@@ -143,7 +144,10 @@ func siteRelease(p *platform.Platform) (tilepage.Release, bool) {
 		Store: rt.Store, Objects: objects, Bucket: p.Config().Portal.S3Bucket, Config: cfg, Live: rt.Live, Media: rt.Media,
 		Pages: sitepages.ForTiles(p), NoDiskCache: true,
 	})
-	return tilepage.Release{Store: rt.Store, Server: gw, PlatformHost: platformHost(p), Owner: sitepages.TileOwner(p)}, true
+	return tilepage.Release{
+		Store: rt.Store, Server: gw, PlatformHost: platformHost(p), Owner: sitepages.TileOwner(p),
+		Origin: rt.Captures.Origin, Routes: tilepage.CaptureRoutes{Routes: routes, Host: platformHost(p)},
+	}, true
 }
 
 // ScriptTiles is the reader a script's tile is served from (#1909): the tile

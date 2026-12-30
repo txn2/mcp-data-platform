@@ -3,6 +3,7 @@ package toolsearch
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -119,6 +120,37 @@ func TestRankTools_SemanticPath(t *testing.T) {
 	// A search without the intent's embedding ranks by words, and asks the index nothing.
 	if got := r.RankTools(context.Background(), "run read-only sql", nil, nil, 5); len(got) == 0 || got[0].Name != "trino_query" {
 		t.Errorf("fallback = %+v", got)
+	}
+}
+
+// The index gives every tool a similarity. Only those near enough to the intent,
+// or that hold all of its words, are results (#3717).
+func TestRankTools_LeavesOutWhatIsTooFar(t *testing.T) {
+	names := func(intent string) []string {
+		db, mock, err := sqlmock.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		mock.ExpectQuery("ORDER BY embedding").WillReturnRows(sqlmock.NewRows([]string{"tool_name", "score"}).
+			AddRow("trino_query", 0.48).AddRow("manage_site", 0.40).AddRow("manage_asset", 0.39))
+		r, store := ranker(), toolsindex.NewStore(db)
+		r.Index = func() *toolsindex.Store { return store }
+		ranked := r.RankTools(context.Background(), intent, []float32{1}, nil, 5)
+		out := make([]string, 0, len(ranked))
+		for _, m := range ranked {
+			out = append(out, m.Name)
+		}
+		return out
+	}
+	if got := names("zxqvkplorb"); len(got) != 0 {
+		t.Errorf("a made-up word found %v", got)
+	}
+	if got := names("how many rows are there"); !slices.Equal(got, []string{"trino_query"}) {
+		t.Errorf("a question found %v, want the near tool alone", got)
+	}
+	if got := names("portal"); !slices.Equal(got, []string{"manage_asset"}) {
+		t.Errorf("a word found %v, want the tool that holds it", got)
 	}
 }
 

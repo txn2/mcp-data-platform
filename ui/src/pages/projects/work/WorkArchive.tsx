@@ -4,13 +4,16 @@ import { Archive, ArchiveRestore, Copy } from "lucide-react";
 import { toastWithUndo } from "@/api/changes";
 import { useArchiveItems, useWorkList, type ArchiveResult, type Epic, type WorkItem } from "@/api/portal/hooks/work";
 import { useNames } from "@/api/portal/hooks/names";
+import { useAttributeGroups, useFilterGroups } from "@/api/portal/hooks/attributes";
+import { AttributeTermButton } from "@/components/attributes/AttributeTermButton";
+import { termFilters, useTermAddress } from "@/components/attributes/termList";
+import { workColumns } from "@/components/attributes/workAttributes";
 import { Button } from "@/components/ui/button";
 import { ListPage, type ListColumn, type ListRow } from "@/components/ui/list";
 import { Note } from "@/components/ui/say";
 import { When } from "@/components/ui/values";
 import { copyText } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
-import { useListAddress } from "@/lib/useListAddress";
 import { useSelection } from "@/lib/useSelection";
 import { plural, sayWhen } from "@/lib/values";
 import { toWork, type Navigate } from "../words";
@@ -30,7 +33,9 @@ export function WorkArchive({ project, epics, boss, location, onView, onNavigate
   onView: (view: View) => void;
   onNavigate: Navigate;
 }) {
-  const [state, onState] = useListAddress(location, onNavigate);
+  const [state, onState] = useTermAddress(location, onNavigate);
+  const { data: groups } = useAttributeGroups("work_item");
+  const { data: filterable } = useFilterGroups("work_item");
   const list = useWorkList(project, state, { archived: true, perPage: 50 });
   const chosen = useSelection(list.rows, (x) => x.id);
   const { restore, refused, busy, forget } = useRestore(project, chosen.clear);
@@ -46,6 +51,7 @@ export function WorkArchive({ project, epics, boss, location, onView, onNavigate
     { id: "closed", label: "Closed", text: (x) => (x.state === "closed" ? sayWhen(new Date(x.state_at)) : "Not closed"), cell: (x) => (x.state === "closed" ? <When at={x.state_at} /> : <span className="text-muted-foreground">Not closed</span>), width: 104, order: "time" },
     { id: "archived", label: "Archived", text: (x) => sayWhen(new Date(x.archived_at!)), cell: (x) => <When at={x.archived_at!} />, width: 104, order: "time" },
     { id: "by", label: "Archived by", text: (x) => nameOf(x.archived_by), width: 130, hidden: true },
+    ...workColumns<WorkItem>(groups),
     ...(boss ? [{ id: "restore", label: "Restore", text: (x: WorkItem) => `Restore ${x.reference}`, cell: (x: WorkItem) => <Button type="button" variant="link" className="px-1" aria-label={`Restore ${short(x.title)}`} onClick={() => restore([x])}>Restore</Button>, width: 84 }] : []),
   ];
   const rowOf = (x: WorkItem): ListRow => ({
@@ -83,7 +89,9 @@ export function WorkArchive({ project, epics, boss, location, onView, onNavigate
         { id: "outcome", label: "Outcome", options: list.choices("outcome", (v) => OUTCOMES[v]) },
         { id: "closed", label: "Closed", kind: "days", options: list.choices("closed") },
         { id: "archived", label: "Archived", kind: "days", options: list.choices("archived") },
+        ...termFilters(state.filters, filterable),
       ]}
+      tools={<AttributeTermButton kind="work_item" manages={boss} filters={state.filters} onFilters={(filters) => onState({ ...state, page: 1, filters })} nouns={["archived item", "archived items"]} total={list.total} />}
       selection={boss ? { ids: chosen.ids, onChange: chosen.onChange, max: 200, running: busy ? "Restoring…" : undefined, actions: [[{ id: "restore", label: "Restore", icon: ArchiveRestore, onSelect: () => restore(chosen.items) }]] } : undefined}
       notes={refused && (
         <Note tone="warn" title={refused.length === 1 ? "The item could not be restored" : `${plural(refused.length, "item")} could not be restored`}>

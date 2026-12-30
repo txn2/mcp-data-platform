@@ -39,7 +39,10 @@ const DESTINATIONS: Record<string, Opens> = {
 
 export function hitDestination(hit: Pick<SearchHit, "source" | "ref" | "portal_url">, isAdmin = false): string | null {
   // An item found by its attributes names its own page (#3156).
-  if (hit.portal_url) return inApp(hit.portal_url);
+  // One of another host, such as the public address read through a private one,
+  // is opened by what it is.
+  const own = inApp(hit.portal_url);
+  if (own) return own;
   const opens = DESTINATIONS[hit.source] ?? (isAdmin ? FOR_ADMINS[hit.source] : undefined);
   return opens?.(hit.ref) ?? null;
 }

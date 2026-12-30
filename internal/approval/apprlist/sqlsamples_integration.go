@@ -15,6 +15,7 @@ func SQLSamples() map[string]string {
 		out["around "+purpose] = stmt
 	}
 	actor := approval.Actor{Email: "ann@example.com", Persona: "finance"}
+	out["decidable"] = listquery.Render(decidableSQL(listOf(PartDecide, actor)))
 	for _, part := range []string{PartDecide, PartAsked, PartAll} {
 		l := listOf(part, actor)
 		out[part] = l.Sample(itemColumns...)

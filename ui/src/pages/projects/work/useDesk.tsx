@@ -1,16 +1,20 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Archive, ArrowRight, CalendarDays, Copy, Pencil, User } from "lucide-react";
+import { Archive, ArrowRight, CalendarDays, ClipboardList, Copy, Pencil, User } from "lucide-react";
 
 import { toastWithUndo } from "@/api/changes";
 import { deleteConversation } from "@/api/portal/hooks/conversations";
 import { useCreateThread } from "@/api/portal/hooks/threads";
+import { useLogs, type Log } from "@/api/portal/hooks/logs";
 import { patchWork, useArchiveItems, useChangeWork, useWorkRefresh, type Epic, type WorkItem, type WorkPatch, type WorkState } from "@/api/portal/hooks/work";
+import { isLogged } from "@/components/logs/logWords";
 import type { Action } from "@/components/ui/action-menu";
 import { isFinal, type Refusal } from "@/lib/boardMoves";
 import { copyText } from "@/lib/copyLink";
 import { toast } from "@/lib/toast";
 import { useLatest } from "@/lib/useLatest";
 import { AskSheet } from "../frame/AskSheet";
+import { LogSheet } from "../logs/LogSheet";
+import { ofItem } from "../logs/targets";
 import { actions } from "../words";
 import { afterEpic, DaySheet, EpicSheet, PersonSheet } from "./DeskSheets";
 import { BlockedSheet, ClosedSheet, type MoveAnswer } from "./MoveQuestions";
@@ -28,7 +32,7 @@ export interface DeskOptions {
 
 type Ask =
   | { what: "blocked" | "closed"; item: WorkItem; answer: (a: MoveAnswer | null) => void }
-  | { what: "reason" | "who" | "due" | "epic" | "archive"; item: WorkItem };
+  | { what: "reason" | "who" | "due" | "epic" | "archive" | "log"; item: WorkItem };
 
 export interface Place {
   state: WorkState;
@@ -46,7 +50,7 @@ export interface Desk {
   go: (item: WorkItem, state: WorkState) => Promise<void>;
   /** Saves some facts of an item. Rejects with a sentence. */
   set: (item: WorkItem, patch: WorkPatch) => Promise<void>;
-  open: (what: "reason" | "who" | "due" | "epic" | "archive", item: WorkItem) => void;
+  open: (what: "reason" | "who" | "due" | "epic" | "archive" | "log", item: WorkItem) => void;
   menu: (item: WorkItem) => Action[];
   /** The other states, as actions of a menu. */
   states: (item: WorkItem) => Action[];
@@ -71,6 +75,10 @@ function backTo(was: WorkItem, { before, after }: Partial<Place>): WorkPatch {
   };
 }
 
+/** Records an entry on it, where a log is in use for its project. */
+const logAction = (logs: Log[], write: boolean, x: WorkItem, onSelect: () => void): Action | false =>
+  write && !x.archived_at && logs.some((l) => isLogged(l, "work_item", x.project)) && { id: "log", label: "Log…", icon: ClipboardList, onSelect };
+
 /** Everything that is done to a work item where it is listed, the same on the board, in a list, in an epic and in My work. */
 export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false }: DeskOptions): Desk {
   const change = useChangeWork();
@@ -86,6 +94,7 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
   // The newest known of each item, for an Undo or a second try that comes later.
   const latest = useRef(new Map<string, WorkItem>());
   const why = useWhy();
+  const logs = useLogs();
   const hidden = useLatest(hides);
 
   const say = (id: string, refusal?: Refusal) => setRefused(({ [id]: _gone, ...rest }) => (refusal ? { ...rest, [id]: refusal } : rest));
@@ -176,6 +185,7 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
     const write = mayWrite(item);
     const rest = item.state === "closed" || item.state === "backlog";
     return actions(
+      logAction(logs, write, item, () => open("log", item)),
       write && { id: "who", label: item.assignee ? "Change assignee…" : "Assign…", icon: User, onSelect: () => open("who", item) },
       write && { id: "due", label: item.due ? "Change due date…" : "Set due date…", icon: CalendarDays, onSelect: () => open("due", item) },
       write && item.state === "blocked" && { id: "reason", label: "Change reason…", icon: Pencil, onSelect: () => open("reason", item) },
@@ -204,6 +214,7 @@ function Sheets({ asked, epics, saving, onClose, onSave }: { asked: Ask; epics: 
   const { item, what } = asked;
   const fact = { about: `“${short(item.title)}”`, busy: saving.busy, failure: saving.failure, onClose };
   const sayName = useSayName();
+  if (what === "log") return <LogSheet start={{ on: ofItem(item) }} project={item.project} onClose={onClose} />;
   if (what === "blocked" || what === "closed") {
     const Ask = what === "blocked" ? BlockedSheet : ClosedSheet;
     return <Ask item={item} onAnswer={(a) => { onClose(); asked.answer(a); }} />;

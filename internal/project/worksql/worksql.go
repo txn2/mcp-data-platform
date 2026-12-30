@@ -37,13 +37,28 @@ func (s *Statement) And() string {
 
 // The built-in attributes of a work item, and the state that ends it.
 const (
-	State    = "atr_work_state"
-	Assignee = "atr_work_assignee"
-	Due      = "atr_work_due"
-	Outcome  = "atr_work_outcome"
-	Closed   = "ato_work_closed"
-	Done     = "ato_work_done"
-	Dropped  = "ato_work_dropped"
+	State         = "atr_work_state"
+	Assignee      = "atr_work_assignee"
+	Due           = "atr_work_due"
+	BlockedReason = "atr_work_blocked_reason"
+	BlockedBy     = "atr_work_blocked_by"
+	Outcome       = "atr_work_outcome"
+	Closed        = "ato_work_closed"
+	Done          = "ato_work_done"
+	Dropped       = "ato_work_dropped"
+)
+
+// The built-in groups (migration 000335), and what their options' ids start
+// with, before the option's key.
+const (
+	GroupItem  = "agr_project_work_item"
+	GroupEpic  = "agr_project_epic"
+	OptionWork = "ato_work_"
+	OptionEpic = "ato_epic_"
+	// Doing is the state v1.196 and before had between To Do and Blocked.
+	// Migration 000341 left none; a replica still on that version may write one
+	// during an upgrade, and it reads as To Do.
+	Doing = "ato_work_doing"
 )
 
 // The built-in attributes of an epic, and the statuses that end it.
@@ -64,6 +79,24 @@ const (
 func Value(alias, of, attr string) string {
 	return " LEFT JOIN LATERAL (SELECT v.text_value, v.set_at FROM item_attribute_values v WHERE v.item_kind = 'knowledge_page' AND v.item_id = " + of +
 		" AND v.attribute_id || '' = '" + attr + "' AND v.position = 0 LIMIT 1) " + alias + " ON TRUE"
+}
+
+// Held is a built-in attribute to join and the alias its value has.
+type Held struct{ Alias, Attr string }
+
+// Values joins several built-in attributes as Value joins one, each with
+// text_value and set_at. The item's values are read once for all of them: with
+// a read for each, a list of 20,000 items took more than twice as long (#3709).
+// An attribute has one value at position 0, so its greatest is that one.
+func Values(of string, held ...Held) string {
+	read, named := make([]string, 0, len(held)), strings.Builder{}
+	for _, h := range held {
+		only := " FILTER (WHERE v.attribute_id = '" + h.Attr + "') AS " + h.Alias
+		read = append(read, "max(v.text_value)"+only, "max(v.set_at)"+only+"_at")
+		_, _ = named.WriteString(" CROSS JOIN LATERAL (SELECT held." + h.Alias + " AS text_value, held." + h.Alias + "_at AS set_at) " + h.Alias)
+	}
+	return " CROSS JOIN LATERAL (SELECT " + strings.Join(read, ", ") +
+		" FROM item_attribute_values v WHERE v.item_kind = 'knowledge_page' AND v.item_id = " + of + " AND v.position = 0) held" + named.String()
 }
 
 // StateKey is the key of the state joined as st: backlog for an item that holds

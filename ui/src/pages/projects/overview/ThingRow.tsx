@@ -30,7 +30,7 @@ const SITE = {
 /** One thing of the project: what it is, whose, and when it changed. */
 export function ThingRow({ item: i, find, onNavigate, ...menu }: RowProps & { item: ListedItem }) {
   const { icon: Icon } = KINDS[i.kind];
-  const path = i.path ? inApp(i.path) : "";
+  const path = inApp(i.path);
   const person = personOf(i);
   const at = changedAt(i);
   const name = <span className="line-clamp-3 wrap-anywhere"><Marked text={i.name || "No name"} find={find} /></span>;

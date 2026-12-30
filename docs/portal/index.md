@@ -21,6 +21,14 @@ catalogs, and the activity of everyone using it.
 
 ![The admin Dashboard](../images/screenshots/light/admin-admin-dashboard-light.webp#only-light)![The admin Dashboard](../images/screenshots/dark/admin-admin-dashboard-dark.webp#only-dark)
 
+## Password managers
+
+1Password does not open over the portal's forms: the page tells it to skip every
+field (`data-1p-ignore`, #3718). Many forms ask for a person or an email address,
+and it took them for a sign-in. It does not fill or save the portal's secret
+fields either, such as a connection's password: paste those. Signing in with an
+identity provider happens on the provider's own page, where it works as usual.
+
 ## The tour
 
 Every screen the portal serves is covered here.
@@ -39,6 +47,8 @@ Every screen the portal serves is covered here.
 | [Attributes](attributes.md) | Billing codes, contacts and other details on projects and other work: filling them in, filtering lists by them, and all work with one value |
 | [Automations](scripts.md) | Work that runs on a schedule or on request, built as scripts: a script's schedule, source, versions, runs, and state |
 | [Inbox](feedback.md) | Everything addressed to you: what is waiting on you, the feedback you take part in, and every notification, emailed or not |
+| [Logs and reports](logs.md) | Recording time, expenses or anything else on projects, epics and work items, budgets, and reports with CSV |
+| [Work](projects-work.md) | The work items of a project, and of every project by person, by project and as a list |
 | [Knowledge and Memory](knowledge.md) | Promoted pages, the catalog, the graph, insights, and captured memory |
 | [Prompts](prompts.md) | The prompt library, collections, authoring, versions, and diffs |
 | [Scratch tables](scratch-tables.md) | The files that can be queried, whether each is up to date, and what to do when one is not |
@@ -67,7 +77,7 @@ platform are documented alongside them:
 
 ## Finding your way
 
-The bar on the left holds the sections you use most, each an icon with its name, and the number of things waiting where there are any. It starts with Home, Inbox, Projects, Assets and Resources (#3641). What waits in a section that is not in the bar, such as insights to review in Knowledge, is counted on **More**. **More** opens **All sections**: every section of the portal by subject (Your work, Projects and content, Knowledge and data), each with a sentence that says what it is for. A pin beside a section puts it in the bar or takes it out, and the bar is the same after a reload. **Favorites** lists what you starred: projects, knowledge pages, prompts, automations, applications and sites as well as assets, collections and views (#3654). The star stands beside the name on the page of each and in each row of its list. A file has none. Administrators also have **Admin**, which opens the administration pages by subject.
+The bar on the left holds the sections you use most, each an icon with its name, and the number of things waiting where there are any. It starts with Home, Inbox, Work, Projects, Assets and Resources (#3641, #3709). The numbers count what waits on you: at Inbox what is assigned to you, and at Work your work items that are overdue or due today. When one of them is not in the bar, its number is on **More**. **More** opens **All sections**: every section of the portal by subject (Your work, Projects and content, Knowledge and data), each with a sentence that says what it is for. A pin beside a section puts it in the bar or takes it out, and the bar is the same after a reload. **Favorites** lists what you starred: projects, knowledge pages, prompts, automations, applications and sites as well as assets, collections and views (#3654). The star stands beside the name on the page of each and in each row of its list. A file has none. Administrators also have **Admin**, which opens the administration pages by subject.
 
 Beside the bar, a section with more than one page has a panel that lists them. It can be hidden, stays hidden, and comes back with the button at the top of the page. On a narrower window it opens over the page instead.
 

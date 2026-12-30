@@ -32,6 +32,10 @@ type GroupInput struct {
 	// Kinds are the kinds of item that can carry the group.
 	Kinds        []string `json:"kinds"`
 	EveryProject bool     `json:"on_every_project"`
+	// EveryEpic and EveryWorkItem put it on the epics and the work items of every
+	// project (#3711). Left out they are false.
+	EveryEpic     bool `json:"on_every_epic"`
+	EveryWorkItem bool `json:"on_every_work_item"`
 	// New confirms a name that looks like one in use.
 	New bool `json:"new,omitempty"`
 }
@@ -43,6 +47,7 @@ func (a *API) save(r *http.Request, who project.Actor, key string) (any, error) 
 	}
 	return a.Attributes.SaveGroup(r.Context(), attribute.Who(who), attribute.Group{
 		Key: key, Label: in.Label, Description: in.Description, Visibility: in.Visibility, Kinds: in.Kinds, EveryProject: in.EveryProject,
+		EveryEpic: in.EveryEpic, EveryWorkItem: in.EveryWorkItem,
 	}, in.New)
 }
 
@@ -65,7 +70,7 @@ func (a *API) addGroup(r *http.Request, who project.Actor) (any, error) { return
 // saveGroup handles PUT /api/v1/admin/attribute-groups/{group}.
 //
 // @Summary      Change an attribute group
-// @Description  Changes a group's name, description, default visibility, the kinds it applies to and whether every project carries it (#3156). A changed name that looks like one in use is answered 409 with the names, and accepted with new set. A kind taken off hides the group on its items and keeps their values.
+// @Description  Changes a group's name, description, default visibility, the kinds it applies to and whether every project, every epic or every work item carries it (#3156, #3711). A changed name that looks like one in use is answered 409 with the names, and accepted with new set. A kind taken off hides the group on its items and keeps their values.
 // @Tags         Attributes
 // @Accept       json
 // @Produce      json

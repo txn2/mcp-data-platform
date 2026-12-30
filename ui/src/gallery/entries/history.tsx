@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { History, type HistoryProps } from "@/components/ui/history";
-import type { NamedPerson, Naming, Talk } from "@/components/ui/discussion";
+import { FormatBar, MessageBox, type NamedPerson, type NamedWork, type Naming } from "@/components/ui/discussion";
 import { did, type Actor, type HistoryEntry } from "@/lib/discussion";
 import { LONG_NAME, LONG_WORD, type GalleryEntry } from "../types";
 
@@ -59,44 +59,35 @@ function TableHistory({ refuse, readOnly, first = TABLE }: { refuse?: boolean; r
 }
 
 const WORK: HistoryEntry[] = [
-  { id: "w1", at: at(25), who: you, kind: "talk", did: [], talk: { messages: [{ id: "m1", at: at(25), who: you, text: "The till at the back door still sends its numbers twice. @priya.shah(example.com), can you look before Friday?" }] } },
   { id: "w2", at: at(70), who: priya, kind: "state", did: did`moved it to ${"To Do"}`, what: "state", before: "Backlog", after: "To Do" },
   { id: "w3", at: at(75), who: priya, kind: "field", did: did`set the date to ${"December 30"}`, what: "date", before: "", after: "December 30" },
   { id: "w4", at: at(1600), who: { ...priya, kind: "assistant" }, kind: "link", did: did`linked the automation ${"Nightly store report"}`, opens: { label: "Nightly store report", href: "#nightly-store-report" } },
-  { id: "w5", at: at(1660), who: lena, kind: "talk", did: [], talk: { resolved: { who: lena, at: at(1660) }, messages: [{ id: "m2", at: at(1700), who: lena, text: "Does this include the web shop?" }, { id: "m3", at: at(1680), who: priya, text: "No, it has its own table. I will say so in the description." }, { id: "m4", at: at(1660), who: lena, text: "Good, thank you." }] } },
   { id: "w6", at: at(2900), who: you, kind: "field", did: did`gave it to ${"Priya Shah"}`, what: "person", before: "", after: "Priya Shah" },
   { id: "w7", at: at(2905), who: you, kind: "state", did: did`created this work item` },
 ];
 
-function useNames(): { naming: Naming; names: Record<string, string> } {
-  const [query, setQuery] = useState<string | null>(null);
-  const word = (query ?? "").toLowerCase();
-  const people = query === null ? [] : PEOPLE.filter((p) => p.name!.toLowerCase().split(" ").some((w) => w.startsWith(word)));
-  return { naming: { people, onNaming: setQuery }, names: Object.fromEntries(PEOPLE.map((p) => [p.email, p.name!])) };
+const WorkHistory = () => <History now={NOW} title="History" entries={WORK} none="No changes yet." kinds={[{ value: "state", label: "State" }, { value: "field", label: "Dates and people" }, { value: "link", label: "Links" }]} />;
+
+const ITEMS: NamedWork[] = [{ reference: "OPS-27", title: "Order the tills" }, { reference: "OPS-28", title: "Install the tills" }, { reference: "OPS-31", title: LONG_NAME }];
+
+/** The people and work items that fit what is typed after an @ or a #. */
+function useNamed(): Naming {
+  const [query, setQuery] = useState<{ text: string; mark: string } | null>(null);
+  const word = (query?.text ?? "").toLowerCase();
+  const people = query?.mark === "@" ? PEOPLE.filter((p) => p.name!.toLowerCase().split(" ").some((w) => w.startsWith(word))) : [];
+  const work = query?.mark === "#" ? ITEMS.filter((w) => `${w.reference} ${w.title}`.toLowerCase().includes(word)) : [];
+  return { people, work, onNaming: (text, mark = "@") => setQuery(text === null ? null : { text, mark }) };
 }
 
-function WorkHistory({ refuse }: { refuse?: boolean }) {
-  const [entries, setEntries] = useState(WORK);
-  const named = useNames();
-  const server = useServer(refuse);
-  const talk: Talk = {
-    ...named,
-    mayResolve: () => true,
-    onPost: async (text, id) => {
-      await server();
-      const said = { id: `m${Date.now()}`, at: at(0), who: you, text };
-      setEntries((was) => {
-        const old = was.find((e) => e.id === id);
-        const next: HistoryEntry = { id: old?.id ?? `c${was.length}`, at: said.at, who: you, kind: "talk", did: [], talk: { messages: [...(old?.talk?.messages ?? []), said] } };
-        return [next, ...was.filter((e) => e !== old)];
-      });
-    },
-    onResolve: async (id) => {
-      await server();
-      setEntries((was) => was.map((e) => (e.id === id ? { ...e, talk: { messages: e.talk!.messages, resolved: { who: you, at: at(0) } } } : e)));
-    },
-  };
-  return <History now={NOW} title="Comments and history" entries={entries} none="No changes yet." kinds={[{ value: "talk", label: "Comments" }, { value: "state", label: "State" }, { value: "field", label: "Dates and people" }, { value: "link", label: "Links" }]} talk={talk} />;
+function Writing() {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState("");
+  return (
+    <div className="grid gap-1.5">
+      <FormatBar area={area} value={text} onChange={setText} names />
+      <MessageBox areaRef={area} label="Write a comment" placeholder="Write a comment. @ names someone, # a work item." rows={3} value={text} onChange={setText} naming={useNamed()} />
+    </div>
+  );
 }
 
 const run = (i: number, who = auto("The schedule"), status = "Done", why = `${39 + (i % 9)} s`): HistoryEntry => ({
@@ -133,13 +124,13 @@ export const history: GalleryEntry = {
   id: "history-and-discussion",
   title: "History and discussion",
   covers: ["history", "discussion"],
-  use: "What happened to one thing, on its page. Where people also talk about it, comments stand among the changes.",
+  use: "What happened to one thing, on its page, and the box in which people write about it.",
   avoid: "Not for comments about a passage of something people read: use the feedback panel. Not for a text with numbered versions to compare. Not when people sort, choose several or need columns: use a list.",
   specimens: [
     { name: "A table: its history", show: () => <div className="w-full"><TableHistory /></div> },
     { name: "Putting back is refused once", show: () => <div className="w-full"><TableHistory refuse first={TABLE.slice(0, 3)} /></div> },
-    { name: "A work item: comments and history", show: () => <div className="w-full"><WorkHistory /></div> },
-    { name: "Posting is refused once", show: () => <div className="w-full"><WorkHistory refuse /></div> },
+    { name: "A work item: its history", show: () => <div className="w-full"><WorkHistory /></div> },
+    { name: "Writing a comment", show: () => <div className="w-full"><Writing /></div> },
     { name: "An automation: its runs", show: () => <div className="w-full"><Runs refuse /></div> },
     { name: "New while you read", show: () => <div className="w-full"><Fresh /></div> },
     { name: "Someone who can only read, longest", show: () => <div className="w-full"><TableHistory readOnly first={LONGEST} /></div> },

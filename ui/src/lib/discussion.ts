@@ -24,13 +24,6 @@ export interface Actor {
   you?: boolean;
 }
 
-export interface Message {
-  id: string;
-  at: string;
-  who: Actor;
-  text: string;
-}
-
 export interface HistoryEntry {
   id: string;
   at: string;
@@ -55,8 +48,6 @@ export interface HistoryEntry {
   together?: (count: number) => SentencePart[];
   /** Where the entry leads. */
   opens?: { label: string; href: string; onOpen?: () => void };
-  /** People talking. `did` is then not shown. */
-  talk?: { messages: Message[]; resolved?: { who: Actor; at: string } };
 }
 
 export function actorName(who: Actor): string {
@@ -98,13 +89,12 @@ const wordsOf = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean
 
 /** Everything an entry says, which is what Find looks in. */
 function textOf(e: HistoryEntry): string {
-  const talk = e.talk?.messages.map((m) => `${actorName(m.who)} ${m.text}`) ?? [];
-  return [actorName(e.who), e.who.kind === "assistant" ? "with an assistant" : "", ...e.did.map((p) => p.text), e.status, e.why, e.before, e.after, ...talk].filter(Boolean).join(" ").toLowerCase();
+  return [actorName(e.who), e.who.kind === "assistant" ? "with an assistant" : "", ...e.did.map((p) => p.text), e.status, e.why, e.before, e.after].filter(Boolean).join(" ").toLowerCase();
 }
 
 function fits(e: HistoryEntry, { words, kind, who }: HistoryFilter): boolean {
   if (kind && e.kind !== kind) return false;
-  if (who && actorKey(e.who) !== who && !e.talk?.messages.some((m) => actorKey(m.who) === who)) return false;
+  if (who && actorKey(e.who) !== who) return false;
   const text = words.trim() ? textOf(e) : "";
   return wordsOf(words).every((w) => text.includes(w));
 }
@@ -166,13 +156,11 @@ export function byDay(lines: HistoryLine[], now: Date): { day: string; lines: Hi
   return out;
 }
 
-/** Everyone who did or said something, each once, in the order they appear. */
+/** Everyone who did something, each once, in the order they appear. */
 export function actorsOf(entries: HistoryEntry[]): { key: string; who: Actor }[] {
   const seen = new Map<string, Actor>();
-  for (const e of entries) {
-    for (const who of [e.who, ...(e.talk?.messages.map((m) => m.who) ?? [])]) {
-      if (!seen.has(actorKey(who))) seen.set(actorKey(who), who);
-    }
+  for (const { who } of entries) {
+    if (!seen.has(actorKey(who))) seen.set(actorKey(who), who);
   }
   return [...seen].map(([key, who]) => ({ key, who }));
 }
@@ -237,3 +225,14 @@ export function whyNot(error: unknown): string {
   if (error instanceof TypeError || !(error instanceof Error) || !error.message) return "the connection was lost.";
   return /[.!?]$/.test(error.message) ? error.message : `${error.message}.`;
 }
+
+const MARKS: [RegExp, string][] = [
+  [/!?\[([^\]\n]*)\]\([^)\s]*\)/g, "$1"],
+  [/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2"],
+  [/(^|[\s(“"])[*_](?=\S)([^*_\n]+?)(?<=\S)[*_](?=$|[\s.,;:!?)”"])/gm, "$1$2"],
+  [/`([^`\n]+)`/g, "$1"],
+  [/^(?:#{1,6}|>) +/gm, ""],
+];
+
+/** A message without the marks of its formatting, for a line or a quote that shows it as text. */
+export const withoutMarks = (text: string): string => MARKS.reduce((said, [mark, to]) => said.replace(mark, to), text);

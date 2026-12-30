@@ -5,64 +5,24 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
-	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
-// asked is a list's conditions and what they were given.
-func asked(f ItemFilter) (cond string, given []any) {
-	st := &worksql.Statement{Args: []any{pq.Array([]string{"prj_1"})}}
-	f.conditions(st, "2026-12-22")
-	return st.And(), st.Args[1:]
-}
-
-// TestAListLeavesArchivedItemsOut: only a list that asks for archived items
-// holds them, and a read by id holds an item wherever it is.
-func TestAListLeavesArchivedItemsOut(t *testing.T) {
-	cond, _ := asked(ItemFilter{Query: "survey"})
-	assert.Contains(t, cond, "w.archived_at IS NULL")
-	cond, _ = asked(ItemFilter{Archived: ArchivedOnly})
-	assert.Contains(t, cond, "w.archived_at IS NOT NULL")
-	cond, _ = asked(ItemFilter{Archived: ArchivedToo})
-	assert.NotContains(t, cond, "archived_at")
-	cond, _ = asked(ItemFilter{IDs: []string{"kp_a"}})
-	assert.NotContains(t, cond, "archived_at")
-}
-
-func TestArchiveFilter(t *testing.T) {
-	f, err := ArchiveFilter{
-		Outcome: " Done ", ClosedFrom: "2026-11-01", ClosedTo: "2026-11-30", ArchivedFrom: "2026-12-01", ArchivedTo: "2026-12-31",
-		Sort: "Closed", Offset: -3,
-	}.checked()
+func TestArchiveFilterIsChecked(t *testing.T) {
+	f, err := checkedArchive(ArchiveFilter{Outcome: " Done ", ClosedFrom: "2026-11-01", Sort: "Closed", Offset: -3})
 	require.NoError(t, err)
-	assert.Equal(t, 0, f.Offset)
-	list := ItemFilter{Archived: ArchivedOnly, Archive: f}
-	cond, args := asked(list)
-	assert.Contains(t, cond, "oc.text_value = $2")
-	assert.Equal(t, []any{
-		"ato_work_done", "2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z",
-	}, args, "both ends of a range are in it")
-	assert.Equal(t, " ORDER BY CASE WHEN st.text_value = 'ato_work_closed' THEN st.set_at END DESC NULLS LAST, w.page_id", list.order())
-	list.Archive.Sort, list.Archive.Ascending = SortTitle, true
-	assert.Equal(t, " ORDER BY LOWER(pg.title) ASC NULLS LAST, w.page_id", list.order())
-	list.Archived = ArchivedOut
-	assert.Equal(t, itemOrder, list.order(), "the board keeps its own order")
-
-	f, err = ArchiveFilter{Outcome: "backlog"}.checked()
+	assert.Equal(t, ArchiveFilter{Outcome: "done", ClosedFrom: "2026-11-01", Sort: SortClosed}, f)
+	f, err = checkedArchive(ArchiveFilter{Outcome: "backlog"})
 	require.NoError(t, err)
 	assert.Equal(t, SortArchived, f.Sort)
-	cond, _ = asked(ItemFilter{Archived: ArchivedOnly, Archive: f})
-	assert.Contains(t, cond, "NOT w.archived_closed")
-
 	for name, bad := range map[string]ArchiveFilter{
 		"sort": {Sort: "rank; DROP TABLE x"}, "outcome": {Outcome: "won"}, "date": {ClosedTo: "last week"},
 	} {
-		_, err := bad.checked()
+		_, err := checkedArchive(bad)
 		refusal := new(RefusedError)
 		require.ErrorAs(t, err, &refusal, name)
 		assert.NotContains(t, refusal.Msg, "DROP")

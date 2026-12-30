@@ -113,7 +113,7 @@ func get(ctx context.Context, db querier, id, lock string) (*resource.Resource, 
 // May is whether the caller may restore or remove a file in Trash: they could
 // open and change it where it was.
 func May(claims resource.Claims, was *resource.Resource) bool {
-	return resource.CanAccessResource(claims, was) && resource.CanModifyResource(claims, was)
+	return resource.CanAccessResource(claims, was) && claims.CanChange(was)
 }
 
 const (

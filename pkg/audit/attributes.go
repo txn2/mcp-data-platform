@@ -10,6 +10,11 @@ import (
 // with (#3156), an object or a string of JSON holding one.
 const attributesKey = "attributes"
 
+// workItemsKey is the list of work items a manage_project call makes or
+// changes, each with attributes of its own (#3711): a list, or a string of JSON
+// holding one.
+const workItemsKey = "work_items"
+
 // A call through an API connection names the operation by one of these.
 const (
 	pathKey      = "path"
@@ -18,7 +23,7 @@ const (
 
 // attributeRoutes are the platform's own routes whose request carries
 // attribute values, as a call through an API connection names them.
-var attributeRoutes = []string{"/item-attributes", "/attribute-value-id", "/attribute-matches", "/attribute-work", "/portal/projects"}
+var attributeRoutes = []string{"/item-attributes", "/attribute-value-id", "/attribute-matches", "/attribute-work", "/portal/projects", "/portal/work", "/portal/search"}
 
 // attributeValueKeys are what those routes carry a value under, beside
 // attributes: a value to name, and a filter written in the query.
@@ -35,7 +40,10 @@ func withoutAttributeValues(params map[string]any) map[string]any {
 	if v, sent := params[attributesKey]; sent {
 		params[attributesKey] = attributeNames(v)
 	}
-	if !namesAttributeRoute(params) {
+	if v, sent := params[workItemsKey]; sent {
+		params[workItemsKey] = withoutValuesInEach(v)
+	}
+	if !namesRoute(params, attributeRoutes) {
 		return params
 	}
 	for k, v := range params {
@@ -49,10 +57,33 @@ func withoutAttributeValues(params map[string]any) map[string]any {
 	return params
 }
 
-func namesAttributeRoute(params map[string]any) bool {
+// withoutValuesInEach is a list of work items without the attribute values in
+// them. Text that is no list of JSON is replaced whole: a value may be in it.
+func withoutValuesInEach(v any) any {
+	if text, isText := v.(string); isText {
+		var doc []any
+		if json.Unmarshal([]byte(text), &doc) != nil {
+			return redactedSentinel
+		}
+		v = doc
+	}
+	entries, ok := v.([]any)
+	if !ok {
+		return withoutValuesIn(v)
+	}
+	out := make([]any, len(entries))
+	for i, e := range entries {
+		out[i] = withoutValuesIn(e)
+	}
+	return out
+}
+
+// namesRoute reports whether a call through an API connection is to one of the
+// platform's own routes, by its path or its operation.
+func namesRoute(params map[string]any, routes []string) bool {
 	for _, key := range []string{pathKey, operationKey} {
 		route, _ := params[key].(string)
-		for _, r := range attributeRoutes {
+		for _, r := range routes {
 			if strings.Contains(route, r) {
 				return true
 			}

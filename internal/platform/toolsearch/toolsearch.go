@@ -24,6 +24,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/opranking"
 	"github.com/txn2/mcp-data-platform/internal/toolhelp"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/tools/toolsindex"
@@ -61,7 +62,7 @@ func (r *Ranker) RankTools(ctx context.Context, intent string, queryVec []float3
 	if byName == nil {
 		return nil
 	}
-	scored := r.semantic(ctx, queryVec, byName)
+	scored := r.semantic(ctx, intent, queryVec, byName)
 	if scored == nil {
 		scored = lexical(intent, byName)
 	}
@@ -90,8 +91,10 @@ func (r *Ranker) callable(ctx context.Context, roles []string) map[string]*mcp.T
 	return byName
 }
 
-// semantic ranks by the tools index, or nil when it is not available.
-func (r *Ranker) semantic(ctx context.Context, queryVec []float32, byName map[string]*mcp.Tool) []Match {
+// semantic ranks by the tools index, or nil when it is not available: the tools
+// that hold every word of the intent, and those near enough to it in meaning
+// (#3717).
+func (r *Ranker) semantic(ctx context.Context, intent string, queryVec []float32, byName map[string]*mcp.Tool) []Match {
 	if len(queryVec) == 0 || r.Index == nil {
 		return nil
 	}
@@ -103,9 +106,11 @@ func (r *Ranker) semantic(ctx context.Context, queryVec []float32, byName map[st
 	if err != nil || len(ranked) == 0 {
 		return nil
 	}
+	words := opranking.Tokens(intent)
 	out := make([]Match, 0, len(ranked))
 	for _, s := range ranked {
-		if t, ok := byName[s.ToolName]; ok {
+		t, ok := byName[s.ToolName]
+		if ok && (opranking.MatchesAll([]string{t.Name, t.Description}, words) || opranking.NearCosine(intent, s.Score)) {
 			out = append(out, Match{Name: t.Name, Description: t.Description, Score: s.Score})
 		}
 	}

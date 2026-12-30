@@ -64,6 +64,9 @@ type SearchResult struct {
 	// Failed is the sources that did not answer and that the caller may use
 	// (#3699).
 	Failed []string
+	// NoMeaning is true when only words were compared because the embedding
+	// provider did not answer (#3716).
+	NoMeaning bool
 }
 
 // SearchGroup is one source's slice of the balanced display set.
@@ -133,6 +136,9 @@ type searchResponse struct {
 	// FailedSources did not answer: their results are missing, so an empty
 	// answer with any of them does not mean that nothing matches.
 	FailedSources []string `json:"failed_sources,omitempty" example:"assets,scripts"`
+	// MeaningMissing is true when the embedding provider did not answer, so only
+	// words were compared: results close in meaning are missing.
+	MeaningMissing bool `json:"meaning_missing,omitempty" example:"false"`
 }
 
 // search handles GET /api/v1/portal/search. It is a thin REST adapter over the
@@ -141,7 +147,7 @@ type searchResponse struct {
 // unchanged. No new ranking or allocation logic lives here.
 //
 // @Summary      Unified knowledge search
-// @Description  One query fans across every source the caller can access (projects, sites, applications, collections, epics and work items, catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced. by=words compares words alone and answers in about a second, whatever the embedding provider does; without it, results close in meaning are found too. failed_sources names the sources that did not answer, whose results are missing.
+// @Description  One query fans across every source the caller can access (projects, sites, applications, collections, epics and work items, catalog, context documents, knowledge pages, memory, insights, feedback, assets, prompts, endpoints, connections), grouped by source and scope-enforced. by=words compares words alone and answers in about a second, whatever the embedding provider does; without it, results close in meaning are found too. failed_sources names the sources that did not answer, whose results are missing. meaning_missing is true when the embedding provider did not answer in time, so results close in meaning are missing; by=words never sets it.
 // @Tags         Knowledge
 // @Produce      json
 // @Param        q            query  string  false  "Natural-language intent"
@@ -216,6 +222,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		UnknownSources: res.UnknownSources,
 		WithheldNotice: res.WithheldNotice,
 		FailedSources:  res.Failed,
+		MeaningMissing: res.NoMeaning,
 	})
 }
 

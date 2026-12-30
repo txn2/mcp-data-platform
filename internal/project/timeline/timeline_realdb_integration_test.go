@@ -396,6 +396,53 @@ func TestAttributesRealDB(t *testing.T) {
 	assert.Len(t, list(t, s, priya, Query{Actions: []string{projectevent.AttributeSet}}), 1)
 }
 
+// TestWorkAttributesRealDB (#3711): a change to an attribute of a work item
+// names the attribute and the item it is on, and a group turned on for the work
+// of the project says so.
+func TestWorkAttributesRealDB(t *testing.T) {
+	s, db, _ := acme(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO attribute_groups (id, key, label, kinds) VALUES ('g1', 'planning', 'Planning', '{work_item,epic}')`,
+		`INSERT INTO attributes (id, group_id, key, label, type, visibility) VALUES ('a1', 'g1', 'effort', 'Effort', 'duration', 'readers'), ('a2', 'g1', 'margin', 'Margin', 'text', 'managers')`,
+		`INSERT INTO portal_knowledge_pages (id, title, project_id, work_kind) VALUES ('kp_x', 'Order the tills', 'prj_a', 'work_item')`,
+		`INSERT INTO project_work (page_id, project_id, kind, number, epic_id) SELECT 'kp_x', 'prj_a', 'work_item', 77, (SELECT page_id FROM project_work WHERE project_id = 'prj_a' AND kind = 'epic' LIMIT 1)`,
+	} {
+		_, err := db.Exec(q)
+		require.NoError(t, err, q)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	event := func(action, subject, id, from, to string) projectevent.Event {
+		return projectevent.Event{Project: "prj_a", Action: action, Actor: dana, SubjectKind: subject, SubjectID: id, From: from, To: to, ManagersOnly: id == "a2"}
+	}
+	require.NoError(t, projectevent.Write(ctx, tx,
+		event(projectevent.GroupAdded, projectevent.SubjectGroup, "g1", "", "work_item"), event(projectevent.GroupRemoved, projectevent.SubjectGroup, "g1", "", "epic"),
+		event(projectevent.AttributeSet, projectevent.SubjectAttribute, "a1", "kp_x", ""), event(projectevent.AttributeSet, projectevent.SubjectAttribute, "a2", "kp_x", ""),
+		event(projectevent.AttributeSet, projectevent.SubjectAttribute, "a1", "kp_gone", "")))
+	require.NoError(t, tx.Commit())
+	all := strings.Join(lines(list(t, s, dana, Query{})), "\n")
+	for _, want := range []string{"Added Planning to the work items", "Removed Planning from the epics", "Changed Effort of Order the tills", "Changed Margin of Order the tills", "Changed Effort of an item that no longer exists"} {
+		assert.Contains(t, all, want)
+	}
+	assert.NotContains(t, everything(t, s, priya, Query{}), "Margin")
+
+	r := func(action, subject, note, from, to string, n int) *row {
+		return &row{kind: KindProject, action: action, subject: subject, project: "prj_a", note: note, from: from, to: to, ref: "ACME-77", n: n}
+	}
+	say := func(r *row) string {
+		var out strings.Builder
+		for _, p := range (&view{}).sentence(r) {
+			out.WriteString(p.Text + p.Name)
+		}
+		return out.String()
+	}
+	assert.Equal(t, "edited the attribute Effort of ACME-77 Order the tills", say(r(projectevent.AttributeSet, projectevent.SubjectAttribute, "Effort", "Order the tills", "", 1)))
+	assert.Equal(t, "added the attribute group Planning to the work items", say(r(projectevent.GroupAdded, projectevent.SubjectGroup, "Planning", "", "work_item", 0)))
+	assert.Equal(t, "removed the attribute group Planning from the epics", say(r(projectevent.GroupRemoved, projectevent.SubjectGroup, "Planning", "", "epic", 0)))
+	assert.Equal(t, "removed the attribute group Planning", say(r(projectevent.GroupRemoved, projectevent.SubjectGroup, "Planning", "", "", 0)))
+}
+
 // TestPagingRealDB: pages go to the end with nothing repeated and nothing left
 // out, where many entries share one time and others arrive while paging.
 func TestPagingRealDB(t *testing.T) {

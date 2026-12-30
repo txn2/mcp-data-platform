@@ -41,11 +41,11 @@ describe("what was searched lately (#3291)", () => {
 
 describe("the kinds that did not answer (#3699)", () => {
   it("are named as the portal names them, a long list cut short", () => {
-    expect(sayMissing([])).toBe("");
-    expect(sayMissing([""])).toBe("Some results are missing.");
-    expect(sayMissing(["assets"])).toBe("Results are missing from Assets.");
-    expect(sayMissing(["projects", "sites", "work"])).toBe("Results are missing from Projects, Sites and Epics and work items.");
-    expect(sayMissing(["projects", "sites", "assets", "memory", "scripts", "prompts"])).toBe("Results are missing from Projects, Sites, Assets and 3 more types.");
+    expect(sayMissing({ missing: [], noMeaning: false })).toBe("");
+    expect(sayMissing({ missing: [""], noMeaning: false })).toBe("Some results are missing.");
+    expect(sayMissing({ missing: ["assets"], noMeaning: false })).toBe("Results are missing from Assets.");
+    expect(sayMissing({ missing: ["projects", "sites", "work"], noMeaning: false })).toBe("Results are missing from Projects, Sites and Epics and work items.");
+    expect(sayMissing({ missing: ["projects", "sites", "assets", "memory", "scripts", "prompts"], noMeaning: false })).toBe("Results are missing from Projects, Sites, Assets and 3 more types.");
   });
 });
 

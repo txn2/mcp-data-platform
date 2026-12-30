@@ -53,7 +53,9 @@ type AgentMove struct {
 	DevAddress string `json:"dev_address,omitempty"`
 	// Changed is what the move changes for the environment's visitors.
 	Changed *sitesvc.Comparison `json:"changed,omitempty"`
-	Reason  string              `json:"-"`
+	// Warning says where the site's application is behind there (#3707).
+	Warning string `json:"warning,omitempty"`
+	Reason  string `json:"-"`
 }
 
 // Key names the move exactly: an answer or approval for one release, target
@@ -84,6 +86,9 @@ func (m AgentMove) Question() string {
 		if names := firstNames(c, maxNamed); names != "" {
 			fmt.Fprintf(&b, " %s", names)
 		}
+	}
+	if m.Warning != "" {
+		fmt.Fprintf(&b, " %s", m.Warning)
 	}
 	return b.String()
 }
@@ -175,7 +180,7 @@ func (o Ops) RequestMove(ctx context.Context, actor sitesvc.Actor, m AgentMove) 
 		})
 	default:
 		r, err = o.Approvals.SubmitRelease(ctx, who, approval.SubmitRelease{
-			ReleaseID: m.ReleaseID, Site: m.Site, Number: m.Release, Target: m.Target, Digest: m.Digest, Reason: reason,
+			ReleaseID: m.ReleaseID, Site: m.Site, Number: m.Release, Target: m.Target, Digest: m.Digest, Reason: reason, Warning: m.Warning,
 		})
 	}
 	if err != nil {
@@ -217,6 +222,12 @@ func (o Ops) Promote(ctx context.Context, actor sitesvc.Actor, req sitesvc.Promo
 	if err := o.takesReleases(ctx, actor, req.Site); err != nil {
 		return nil, err
 	}
+	// Whoever may not promote is refused below, and is told nothing of the
+	// application.
+	if st, err := o.Managed(ctx, actor, req.Site); err == nil {
+		to, _ := site.CanonicalEnvironment(req.To)
+		req.Warning = o.promoteWarning(ctx, st, to)
+	}
 	if actor.Agent {
 		decided, release, err := o.promoteDecision(ctx, actor, req)
 		if err != nil {
@@ -250,7 +261,9 @@ func (o Ops) promoteDecision(ctx context.Context, actor sitesvc.Actor, req sites
 			return "", 0, refusedBy(err) // as the service words it (#2679)
 		}
 	}
-	decided, err = o.decision(ctx, actor, target, o.moveOf(ctx, moving{st: st, env: target, kind: MovePromote, rel: rel, reason: req.Reason}))
+	m := o.moveOf(ctx, moving{st: st, env: target, kind: MovePromote, rel: rel, reason: req.Reason})
+	m.Warning = req.Warning
+	decided, err = o.decision(ctx, actor, target, m)
 	return decided, rel.Number, err
 }
 

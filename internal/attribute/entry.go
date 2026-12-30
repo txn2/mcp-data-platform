@@ -3,10 +3,13 @@ package attribute
 import (
 	"encoding/json"
 	"math/big"
+	"strconv"
 	"strings"
 	"time"
 
 	"golang.org/x/text/currency"
+
+	"github.com/txn2/mcp-data-platform/internal/attribute/duration"
 )
 
 // Entry is one value an item holds for an attribute, as it is stored.
@@ -20,7 +23,8 @@ type Entry struct {
 	// the option's id, the number in international form, the connection's name.
 	// Numbers and amounts leave it empty.
 	Text string
-	// Number is a number, or an amount in the currency's minor units.
+	// Number is a number, an amount in the currency's minor units, or a length
+	// of time in minutes.
 	Number   string
 	Currency string
 	// Display is the value as it was typed, where that differs from Text.
@@ -35,7 +39,7 @@ type Entry struct {
 // store to index. A long text has none: it is found by its words.
 func (e Entry) Match(typ string) string {
 	switch typ {
-	case TypeLongText, TypeWhole, TypeNumber, TypeMoney:
+	case TypeLongText, TypeWhole, TypeNumber, TypeMoney, TypeDuration:
 		return ""
 	case TypeChoice, TypeDate, TypeYesNo, TypePhone:
 		return e.Text
@@ -101,6 +105,8 @@ func (e Entry) typed(a *Attribute) any {
 	switch a.Type {
 	case TypeWhole, TypeNumber:
 		return json.Number(e.Number)
+	case TypeDuration:
+		return e.duration()
 	case TypeMoney:
 		return Amount{Amount: json.Number(major(e.Number, e.Currency)), Currency: e.Currency}
 	case TypeYesNo:
@@ -118,6 +124,8 @@ func (e Entry) shown(a *Attribute) string {
 	switch a.Type {
 	case TypeWhole, TypeNumber:
 		return strings.TrimSpace(e.Number + " " + a.Unit)
+	case TypeDuration:
+		return e.duration()
 	case TypeMoney:
 		return major(e.Number, e.Currency) + " " + e.Currency
 	case TypeYesNo:
@@ -134,6 +142,13 @@ func (e Entry) shown(a *Attribute) string {
 		return e.Display
 	}
 	return e.Text
+}
+
+// duration is a length of time as it is shown, which is also a form it is typed
+// in: a caller that sends back what it read changes nothing.
+func (e Entry) duration() string {
+	minutes, _ := strconv.Atoi(e.Number)
+	return duration.Text(minutes)
 }
 
 // The stored forms of yes and no.

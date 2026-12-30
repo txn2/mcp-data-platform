@@ -99,19 +99,19 @@ func TestMarkReadAbout(t *testing.T) {
 }
 
 func TestHistoryWhereUnread(t *testing.T) {
-	clause, args := historyWhere(notification.HistoryFilter{Recipient: "a@b.io", Unread: true})
+	clause, args := historyWhere(context.Background(), notification.HistoryFilter{Recipient: "a@b.io", Unread: true})
 	if clause != " WHERE recipient = $1 AND read_at IS NULL" || len(args) != 1 {
 		t.Errorf("clause = %q args = %v", clause, args)
 	}
-	clause, _ = historyWhere(notification.HistoryFilter{Recipient: "a@b.io", Inbox: true})
+	clause, _ = historyWhere(context.Background(), notification.HistoryFilter{Recipient: "a@b.io", Inbox: true})
 	if clause != " WHERE recipient = $1 AND visible_at <= NOW()" {
 		t.Errorf("Inbox clause = %q", clause)
 	}
-	clause, _ = historyWhere(notification.HistoryFilter{Emails: true})
+	clause, _ = historyWhere(context.Background(), notification.HistoryFilter{Emails: true})
 	if clause != " WHERE status <> 'inbox'" {
 		t.Errorf("Emails clause = %q", clause)
 	}
-	clause, args = historyWhere(notification.HistoryFilter{Recipient: "a@b.io", ExceptKinds: []string{"comment", "mention"}})
+	clause, args = historyWhere(context.Background(), notification.HistoryFilter{Recipient: "a@b.io", ExceptKinds: []string{"comment", "mention"}})
 	if clause != " WHERE recipient = $1 AND COALESCE(payload->>'kind', '') <> ALL($2)" || len(args) != 2 {
 		t.Errorf("ExceptKinds clause = %q args = %v", clause, args)
 	}

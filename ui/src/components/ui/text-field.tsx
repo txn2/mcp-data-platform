@@ -1,3 +1,5 @@
+import { Search } from "lucide-react";
+
 import { afterPress } from "@/lib/afterPress";
 import { showNumber } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
@@ -101,5 +103,15 @@ export function TextAreaField({ rows = 3, code, ...props }: TextProps & { rows?:
         onBlur={() => afterPress(leave)}
       />
     </Field>
+  );
+}
+
+/** Looks for something in what is on the page. */
+export function SearchBox({ label, value, className, onChange }: { label: string; value: string; className?: string; onChange: (typed: string) => void }) {
+  return (
+    <div className={cn("relative min-w-0", className)}>
+      <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <input type="search" aria-label={label} placeholder={label} className={cn(boxClass, "pl-8")} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
   );
 }

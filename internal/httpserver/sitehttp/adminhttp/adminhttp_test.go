@@ -43,7 +43,7 @@ var (
 	errBoom         = errors.New("pq: " + secretText + " refused")
 	adminDomainCols = []string{"hostname", "site_id", "name", "environment", "application_id", "application", "created_by", "created_at", "public", "access_changed_at", "is_primary", "mode", "redirects_to", "primary_public"}
 	adminSiteCols   = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at", "branch"}
-	adminEnvCols    = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "shared_cache_seconds", "folders_changed_at", "media", "who_may_release", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access", "content_failures", "content_rendered_at", "records", "pages", "has_content", "site_id"}
+	adminEnvCols    = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "shared_cache_seconds", "folders_changed_at", "media", "who_may_release", "kept", "public_domains", "tile_failure", "tile_drawn_at", "tile_asked", "application_id", "application_name", "access", "content_failures", "content_rendered_at", "records", "pages", "has_content", "site_id"}
 	stamp           = time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 )
 
@@ -124,7 +124,7 @@ func (f *adminFixture) expectSites(names ...string) {
 	f.mock.ExpectQuery(regexp.QuoteMeta("FROM sites ORDER BY name")).WillReturnRows(rows)
 	envs := sqlmock.NewRows(adminEnvCols)
 	for _, n := range names {
-		envs.AddRow("dev", 1, false, false, "", stamp, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", "", "", "platform", "[]", nil, 0, 0, false, "site_"+n)
+		envs.AddRow("dev", 1, false, false, "", stamp, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", nil, false, "", "", "platform", "[]", nil, 0, 0, false, "site_"+n)
 	}
 	f.mock.ExpectQuery(regexp.QuoteMeta("FROM site_environments")).WillReturnRows(envs)
 }

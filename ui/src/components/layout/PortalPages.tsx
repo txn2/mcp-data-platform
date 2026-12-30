@@ -48,6 +48,7 @@ const ScratchTableRoutes = lazyPage(() =>
   })),
 );
 const InboxPage = lazyPage(() => import("@/pages/inbox/InboxPage").then((m) => ({ default: m.InboxPage })));
+const WorkPage = lazyPage(() => import("@/pages/work/WorkPage").then((m) => ({ default: m.WorkPage })));
 const ProfilePage = lazyPage(() => import("@/pages/profile/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 const YourSettingsPage = lazyPage(() => import("@/pages/your-settings/YourSettingsPage").then((m) => ({ default: m.YourSettingsPage })));
 // The operation browser (#1478). The same component serves the administrator's
@@ -112,6 +113,7 @@ const PAGES: PortalPage[] = [
   { at: under("/scratch-tables"), draw: (s) => <ScratchTableRoutes route={s.route} currentPath={s.currentPath} onNavigate={s.navigate} /> },
   { at: "/apis", draw: (s) => <ApisPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
   { at: "/feedback", draw: (s) => <InboxPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
+  { at: "/work", draw: (s) => <WorkPage currentPath={s.currentPath} onNavigate={s.navigate} /> },
   { at: "/settings", draw: (s) => <YourSettingsPage onNavigate={s.navigate} /> },
   { at: "/profile", draw: (s) => <ProfilePage onNavigate={s.navigate} /> },
   // The page list and each page (#709), and the catalog (#719), are addresses

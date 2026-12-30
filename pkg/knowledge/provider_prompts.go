@@ -67,6 +67,9 @@ func (p *PromptsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 
 	hits := make([]Hit, 0, len(scored))
 	for i := range scored {
+		if tooFar(q, scored[i].MeaningOnly, scored[i].Score) {
+			continue
+		}
 		hits = append(hits, Hit{
 			Text:      promptHitText(scored[i].Prompt),
 			Source:    SourcePrompts,

@@ -241,6 +241,11 @@ type Page struct {
 	// origin before a request of the page's (#3186); ok false refuses it. It
 	// changes nothing; the write it is asked for is refused.
 	Preflight func(u *url.URL, header http.Header) (File, bool)
+	// Stays, when set, reports whether an address on another host that the
+	// page itself goes to, by a redirect or its own script, is still the page.
+	// One that is not is never loaded, and ends the render with ErrLeft
+	// (#3706). A frame inside the page is not asked about.
+	Stays func(u *url.URL) bool
 }
 
 // What a Shot does, in its order, after the page has loaded.
@@ -261,6 +266,9 @@ func (p Page) at(stage string) {
 // renderer is up, so a caller tries the document again later rather than
 // recording it as not drawable.
 var ErrIncomplete = errors.New("a file the document needs could not be fetched")
+
+// ErrLeft marks a page that went to an address Page.Stays does not accept.
+var ErrLeft = errors.New("the page goes to another website")
 
 // Renderer draws pages in the headless Chrome at endpoint.
 type Renderer struct {
@@ -335,6 +343,10 @@ type render struct {
 	// unsettled is true for a page taken as it stood when SettleWithin
 	// passed (#3112).
 	unsettled bool
+	// mainFrame is the frame the page itself loads in, which makes the first
+	// request, and gone is true once it went where Page.Stays does not accept.
+	mainFrame string
+	gone      bool
 }
 
 // Render draws p and returns the screenshot as a PNG.
@@ -390,13 +402,7 @@ func (r *Renderer) drawNoting(ctx context.Context, p Page, noted *drawn, capture
 	if err != nil {
 		return nil, err
 	}
-	if err := rs.navigate(ctx, session); err != nil {
-		return nil, err
-	}
-	if err := rs.settleWithin(ctx, session); err != nil {
-		return nil, err
-	}
-	if err := rs.drawnWhole(ctx, session); err != nil {
+	if err := rs.arrive(ctx, session); err != nil {
 		return nil, err
 	}
 	rs.snap(ctx)
@@ -519,6 +525,24 @@ func (rs *render) navigate(ctx context.Context, session string) error {
 		return fmt.Errorf("headless: the page did not load: %s", nav.ErrorText)
 	}
 	return nil
+}
+
+// arrive loads the page and waits until it is drawn. A page that went to
+// another website fails with ErrLeft, whatever that did to the wait.
+func (rs *render) arrive(ctx context.Context, session string) error {
+	err := rs.navigate(ctx, session)
+	if err == nil {
+		err = rs.settleWithin(ctx, session)
+	}
+	if err == nil {
+		err = rs.drawnWhole(ctx, session)
+	}
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.gone {
+		return ErrLeft
+	}
+	return err
 }
 
 // settle waits for the page to be drawn: its readiness promise, and for a

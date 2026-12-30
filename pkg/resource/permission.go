@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
@@ -246,7 +247,7 @@ func canMoveToLibrary(c Claims, scope Scope, scopeID, path string) bool {
 // A write grant covering the resource's folder is that authority in one
 // subtree of Global (#2684). In a project's folder only the team role decides:
 // a person who left the team, or became a Viewer, changes no file there, their
-// own uploads included (#3567).
+// own uploads included (#3567); what they attached to a discussion is CanChange's.
 func CanModifyResource(c Claims, r *Resource) bool {
 	if r.Scope != ScopeProject && uploadedByCaller(c, r) {
 		return true
@@ -303,12 +304,22 @@ func externalFolder(c Claims, scope Scope, scopeID string) bool {
 	return scope == ScopeUser && scopeID != "" && c.ExternalFolder != nil && c.ExternalFolder(scopeID)
 }
 
+// CanChange reports whether the caller may rename, describe, revise and
+// delete the file: what CanModifyResource allows, and a file they attached to a
+// discussion themselves, whatever their role in the project, for as long as
+// they are in it (#3595). Where the file is and who else reads it stay
+// CanModifyResource's.
+func (c Claims) CanChange(r *Resource) bool {
+	return CanModifyResource(c, r) || r.Scope == ScopeProject &&
+		strings.HasPrefix(r.Path, libscope.Discussions+"/") && uploadedByCaller(c, r) && CanReadResource(c, r)
+}
+
 // CanEditResource reports whether the caller may rename the resource, change
 // its description and tags, and write a new version of its content: what
-// CanModifyResource allows, and an editor share (#2258). Moving and deleting
-// it stay CanModifyResource's.
+// CanChange allows, and an editor share (#2258). Moving and deleting it
+// are not an editor share's.
 func CanEditResource(c Claims, r *Resource) bool {
-	return CanModifyResource(c, r) || shared(c, r) == sharePermissionEditor
+	return c.CanChange(r) || shared(c, r) == sharePermissionEditor
 }
 
 // sharePermissionEditor is the share permission that edits.

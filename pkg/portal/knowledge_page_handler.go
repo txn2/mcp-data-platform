@@ -10,7 +10,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-
+	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
@@ -377,6 +377,7 @@ func (h *Handler) searchKnowledgePages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "knowledge page search failed")
 		return
 	}
+	results = embedding.Results(query, results, func(p *knowledgepage.ScoredPage) (bool, float64) { return p.MeaningOnly, p.Score })
 	if results == nil {
 		results = []knowledgepage.ScoredPage{}
 	}

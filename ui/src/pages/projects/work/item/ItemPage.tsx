@@ -13,13 +13,19 @@ import type { HistoryEntry } from "@/lib/discussion";
 import { inBase } from "@/lib/inApp";
 import { toast } from "@/lib/toast";
 import { sayMomentInFull } from "@/lib/values";
+import { BudgetFacts } from "../../logs/BudgetFacts";
+import { LogButton } from "../../logs/LogButton";
+import { LoggedCard } from "../../logs/LoggedCard";
+import { ofItem } from "../../logs/targets";
 import { PersonName } from "../../parts";
 import { actions, toWork, type May, type Navigate } from "../../words";
 import { NewItemSheet, type ItemStart } from "../NewItemSheet";
 import { StateMenu } from "../StateMenu";
 import { useDesk, type Desk } from "../useDesk";
 import { capital, isShut, outcomeWord, sayDay, sayDue, short, stateOf, STATES, today } from "../workWords";
+import { AttributeFacts } from "./AttributeFacts";
 import { ItemStory } from "./ItemStory";
+import { TalkFacts } from "./TalkFacts";
 import { Fact, LateTag, OnlyRead, Tag, ThingBody, ThingHead } from "./ThingHead";
 import { News } from "./News";
 import { Written } from "./Written";
@@ -42,7 +48,7 @@ export function ItemPage({ item: x, epics, may, onNavigate }: ItemProps) {
 
   const menu = [
     actions(
-      { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(toWork(x.project, x.reference)) },
+      { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(toWork(x.project, x.reference))) },
       { id: "number", label: `Copy ${x.reference}`, icon: Copy, onSelect: () => copyText(x.reference, "The number", `${x.reference} copied`) },
     ),
     actions(
@@ -61,7 +67,7 @@ export function ItemPage({ item: x, epics, may, onNavigate }: ItemProps) {
         archived={shelved}
         tags={<Tags item={x} />}
         onNavigate={onNavigate}
-        actions={<><StateMenu main item={x} can={can} busy={desk.isMoving(x.id)} onState={(s) => void desk.go(x, s)} /><ActionMenu label="More actions for this work item" groups={menu} /></>}
+        actions={<><LogButton main on={ofItem(x)} project={x.project} /><StateMenu main item={x} can={can} busy={desk.isMoving(x.id)} onState={(s) => void desk.go(x, s)} /><ActionMenu label="More actions for this work item" groups={menu} /></>}
       />
       {shelved && <Shelved item={x} boss={may.lead} epics={epics} />}
       <News told={{ id: x.id, epic: false, epics }} history={x.history} />
@@ -69,7 +75,8 @@ export function ItemPage({ item: x, epics, may, onNavigate }: ItemProps) {
       {isStuck(x) && <Waits item={x} can={can} desk={desk} onNavigate={onNavigate} />}
       <ThingBody facts={<Facts item={x} can={can} desk={desk} epics={epics} onNavigate={onNavigate} />}>
         <Written thing={x} can={can} editing={editing && can} onEditing={setEditing} onNavigate={onNavigate} />
-        <ItemStory id={x.id} history={x.history} epics={epics} can={can} closed={x.archived_at && ARCHIVED} onPutBack={can ? putBack.send : undefined} current={putBack.current} />
+        <LoggedCard kind="work_item" id={x.id} onNavigate={onNavigate} />
+        <ItemStory id={x.id} project={x.project} reference={x.reference} history={x.history} epics={epics} writes={may.write} closed={x.archived_at && ARCHIVED} onNavigate={onNavigate} onPutBack={can ? putBack.send : undefined} current={putBack.current} />
       </ThingBody>
       <OnlyRead may={may} />
       {desk.sheets}
@@ -154,8 +161,11 @@ function Facts({ item: x, can, desk, epics, onNavigate }: { item: WorkItem; can:
         {x.due ? <span className={x.late ? "font-medium text-destructive" : ""}>{capital(sayDue(x))}</span> : <Unset>No due date</Unset>}
       </Fact>
       <Fact label="Epic" change={pencil("Change epic", "epic")} sub={sayEpicEnd(epic)}>{x.epic_title}</Fact>
+      <AttributeFacts kind="work_item" thing={x} can={can} />
+      <BudgetFacts kind="work_item" id={x.id} />
       <Waiting item={x} onNavigate={onNavigate} />
       <Fact label="Created"><PersonName email={x.created_by} />, <span title={sayMomentInFull(new Date(x.created_at))}>{sayDay(x.created_at)}</span></Fact>
+      <TalkFacts id={x.id} closed={Boolean(x.archived_at)} onNavigate={onNavigate} />
     </>
   );
 }

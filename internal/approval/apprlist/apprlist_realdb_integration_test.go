@@ -14,11 +14,13 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprwaits"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestatus"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/internal/waitson"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -52,7 +54,16 @@ func seeded(t *testing.T) queue {
 	scripts := scriptstore.New(db)
 	q := queue{Lists: Lists{DB: db}, id: map[string]string{}, t: t}
 	q.svc = &approval.Service{Store: approval.NewPostgresStore(db), Scripts: scripts}
-	q.Disconnected = q.svc.Disconnected
+	asked := apprwaits.People{
+		Approvers: func(context.Context) []string { return []string{"root@example.com", "boss@example.com"} },
+		Members: func(_ context.Context, persona string) []string {
+			if persona == "finance" {
+				return []string{"dana@example.com"}
+			}
+			return nil
+		},
+	}
+	q.Disconnected, q.WaitsOn = q.svc.Disconnected, asked.WaitsOn
 	q.exec(`INSERT INTO users (email, first_name, last_name) VALUES ('sam@example.com', 'Zoe', 'Ortiz'), ('kim@example.com', 'Ada', 'Park')`)
 	sc := &script.Script{Name: "guard", Source: "def check(call):\n    return None\n", OwnerEmail: sam.Email, Enabled: true}
 	require.NoError(t, scripts.Create(ctx, sc, script.Author{Email: sam.Email}))
@@ -122,6 +133,54 @@ func (q queue) list(actor approval.Actor, part string, req listquery.Request) *L
 	got, err := q.List(context.Background(), actor, part, req)
 	require.NoError(q.t, err)
 	return got
+}
+
+func (q queue) waits(actor approval.Actor, most int) Waiting {
+	q.t.Helper()
+	got, err := q.Waits(context.Background(), actor, most, func(ctx context.Context, ids []string) ([]approval.Request, error) {
+		return q.svc.List(ctx, actor, approval.Filter{IDs: ids, Limit: len(ids)})
+	})
+	require.NoError(q.t, err)
+	return got
+}
+
+// TestRealDB_ARequestWaitsOnItsOwner is #3600: what an administrator owns waits
+// on them, whoever asked, and is in no queue of the others; what they asked for
+// waits on them; and a request nobody owns, or whose owner may not decide, is
+// the administrators'.
+func TestRealDB_ARequestWaitsOnItsOwner(t *testing.T) {
+	q := seeded(t)
+	boss := approval.Actor{Email: "Boss@example.com", Admin: true}
+	assert.Zero(t, q.waits(boss, 50).Total, "a member owns all of it")
+	q.exec(`UPDATE sites SET owner_email = 'boss@example.com'`)
+	q.exec(`UPDATE applications SET owner_email = 'boss@example.com'`)
+	owned := q.waits(boss, 50)
+	assert.Equal(t, 8, owned.Total)
+	for _, p := range owned.Pages {
+		noun := "application"
+		if strings.HasPrefix(p.Request.SubjectKind, "site") {
+			noun = "site"
+		}
+		assert.Equal(t, waitson.ByName(waitson.Owner, noun, "boss@example.com"), *p.WaitsOn, p.Asks)
+	}
+	others := q.waits(admin, 50)
+	assert.Zero(t, others.Total)
+	assert.Equal(t, 3, others.Queues[0].Total, "the script's own requests are nobody's")
+	assert.Len(t, q.list(admin, PartDecide, all).Items, len(asked), "and every administrator may still decide them all")
+
+	q.exec(`UPDATE scripts SET owner_email = 'boss@example.com'`)
+	assert.Equal(t, 12, q.waits(boss, 50).Total, "the plan among them: its owner may decide it, before its persona is asked")
+	q.exec(`UPDATE approval_requests SET requester_email = 'root@example.com' WHERE id = $1`, q.id["release"])
+	assert.Equal(t, 11, q.waits(boss, 50).Total)
+	mine := q.waits(admin, 50)
+	assert.Equal(t, 1, mine.Total)
+	assert.Equal(t, waitson.ByName(waitson.Asked, "", "root@example.com"), *mine.Pages[0].WaitsOn)
+
+	// A file is its owner's by the row it is.
+	q.exec(`INSERT INTO portal_assets (id, owner_id, owner_email, name, content_type, s3_bucket, s3_key) VALUES ('as_1', 'boss', 'boss@example.com', 'prices.csv', 'text/csv', 'b', 'k')`)
+	q.exec(`UPDATE approval_requests SET approvers = '{}', file = jsonb_set(jsonb_set(file, '{kind}', '"asset"'), '{id}', '"as_1"') WHERE id = $1`, q.id["file"])
+	q.exec(`UPDATE scripts SET owner_email = 'sam@example.com'`)
+	assert.Equal(t, waitson.ByName(waitson.Owner, "file", "boss@example.com"), *q.page(boss, "file").WaitsOn)
 }
 
 func (q queue) page(actor approval.Actor, key string) *Page {
@@ -220,13 +279,22 @@ func TestRealDB_ThePartsHoldWhatEachReaderMaySee(t *testing.T) {
 		assert.Equal(t, Part{All: len(read), Total: len(read)}, every.Parts[PartAll], name)
 		assert.Equal(t, Part{All: len(decide), Total: len(decide)}, every.Parts[PartDecide], name)
 		assert.Equal(t, len(read), every.All, name)
-		waits, total, err := q.Waits(ctx, actor, 2, func(ctx context.Context, ids []string) ([]approval.Request, error) {
-			return q.svc.List(ctx, actor, approval.Filter{IDs: ids, Limit: len(ids)})
-		})
-		require.NoError(t, err)
-		assert.Equal(t, len(decide), total, name)
-		assert.Len(t, waits, min(2, len(decide)), name)
-		for _, w := range waits {
+		wait := map[string]map[string]int{
+			"named by persona": {"": 1, "finance": 1}, // the call names her, and the plan her persona
+			"named":            {"": 1},
+			"administrator":    {waitson.Administrators: len(asked) - 3, "finance": 1},
+		}[name]
+		waits := q.waits(actor, 2)
+		assert.Equal(t, wait[""], waits.Total, name)
+		assert.Len(t, waits.Pages, min(2, wait[""]), name)
+		shown := waits.Pages
+		for _, group := range waits.Queues {
+			assert.Equal(t, wait[group.Name], group.Total, name+" "+group.Name)
+			assert.Len(t, group.Pages, min(2, group.Total))
+			shown = append(shown, group.Pages...)
+		}
+		for _, w := range shown {
+			assert.Equal(t, w.WaitsOn, q.page(actor, q.keys(&List{Items: []Item{w.Item}})[0]).WaitsOn)
 			assert.Equal(t, asked[q.keys(&List{Items: []Item{w.Item}})[0]][1], w.Asks)
 			assert.NotEmpty(t, w.Words.Approve)
 		}
@@ -407,7 +475,7 @@ func TestRealDB_ADeletedConnectionBlocks(t *testing.T) {
 		assert.True(t, p.CanDecide, "it can be declined")
 	}
 	assert.Empty(t, q.page(admin, "release").Words.Blocked)
-	waits, _, err := q.Waits(ctx, admin, 50, func(ctx context.Context, ids []string) (out []approval.Request, _ error) {
+	waits, err := q.Waits(ctx, admin, 50, func(ctx context.Context, ids []string) (out []approval.Request, _ error) {
 		for _, id := range ids {
 			r, err := q.svc.Get(ctx, admin, id)
 			require.NoError(t, err)
@@ -417,12 +485,16 @@ func TestRealDB_ADeletedConnectionBlocks(t *testing.T) {
 	})
 	require.NoError(t, err)
 	blocked := 0
-	for _, p := range waits {
+	shown := waits.Pages
+	for _, group := range waits.Queues {
+		shown = append(shown, group.Pages...)
+	}
+	for _, p := range shown {
 		if p.Words.Blocked == "The connection has been deleted." {
 			blocked++
 		}
 	}
-	assert.Equal(t, 2, blocked)
+	assert.Equal(t, 1, blocked, "the plan, in the queue: the call waits on the person it names")
 	_, err = q.svc.Decide(ctx, admin, q.id["call"], approval.DecisionApprove, "")
 	require.ErrorContains(t, err, "the connection has been deleted, so the request can only be declined")
 	_, err = q.svc.Decide(ctx, admin, q.id["call"], approval.DecisionDeny, "It is gone")

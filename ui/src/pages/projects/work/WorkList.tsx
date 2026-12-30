@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { Archive, ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
 
+import { useAttributeGroups } from "@/api/portal/hooks/attributes";
 import { useName } from "@/api/portal/hooks/names";
 import type { Board, Epic, WorkItem } from "@/api/portal/hooks/work";
+import { columnsInUse } from "@/components/attributes/workAttributes";
+import { LoggedFigure } from "@/components/logs/Figures";
+import { budgetIn } from "@/components/logs/logWords";
 import { Button, IconButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CheckField } from "@/components/ui/choice-field";
@@ -12,7 +16,7 @@ import { inBase } from "@/lib/inApp";
 import { plural, sayCount } from "@/lib/values";
 import { cn } from "@/lib/utils";
 import { toWork, type Navigate } from "../words";
-import { ItemRow } from "./ItemRow";
+import { anyLogged, ItemRow, RowHead, type RowColumn } from "./ItemRow";
 import type { Desk } from "./useDesk";
 import { byDay, EPIC_ORDERS, isShut, orderEpics, sayDay, sayRisk, short, today, type EpicOrder, type Grouping } from "./workWords";
 
@@ -45,8 +49,9 @@ export interface WorkListProps {
 }
 
 /** The work of a project epic by epic, or all of it by day (#3319). */
-export function WorkList(props: WorkListProps) {
-  const { board, onArchiveClosed } = props;
+export function WorkList(given: WorkListProps) {
+  const { board, onArchiveClosed } = given;
+  const props = { ...given, logs: anyLogged(board.items), columns: columnsInUse(useAttributeGroups("work_item").data, board.items) };
   const archives = board.can_archive && (board.closed_hidden > 0 || board.items.some((x) => x.state === "closed"));
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -55,6 +60,8 @@ export function WorkList(props: WorkListProps) {
     </div>
   );
 }
+
+type Shown = WorkListProps & { /** The attributes that lists show. */ columns: RowColumn[]; logs: boolean };
 
 /** How much there is, and how it is put together. */
 function Head({ count, look, onLook, children }: { count: string; children?: React.ReactNode } & Pick<WorkListProps, "look" | "onLook">) {
@@ -68,7 +75,7 @@ function Head({ count, look, onLook, children }: { count: string; children?: Rea
   );
 }
 
-function ByEpic(props: WorkListProps) {
+function ByEpic(props: Shown) {
   const { board, items, filtered, look, onLook } = props;
   const shut = board.epics.filter(isShut).length;
   const withWork = new Set(items.map((x) => x.epic));
@@ -99,20 +106,21 @@ function Choose({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
-function Flat({ board, items, find, desk, look, onLook, onNavigate }: WorkListProps) {
+function Flat({ board, items, columns, logs, find, desk, look, onLook, onNavigate }: Shown) {
   const [n, setN] = useState(FLAT);
   return (
     <>
       <Head count={plural(items.length, "work item")} look={look} onLook={onLook} />
       <Card className="gap-0 px-3 py-1">
-        <ul className="grid grid-cols-[minmax(0,1fr)]">{[...items].sort(byDay).slice(0, n).map((x) => <ItemRow key={x.id} item={x} can={board.can_write} desk={desk} find={find} onNavigate={onNavigate} />)}</ul>
+        <RowHead columns={columns} logs={logs} menu={board.can_write} />
+        <ul className="grid grid-cols-[minmax(0,1fr)]">{[...items].sort(byDay).slice(0, n).map((x) => <ItemRow key={x.id} item={x} columns={columns} logs={logs} can={board.can_write} desk={desk} find={find} onNavigate={onNavigate} />)}</ul>
         <ShowMore left={items.length - n} onMore={() => setN(n + MORE)} />
       </Card>
     </>
   );
 }
 
-function EpicCard({ epic: e, open, onFlip, board, items, find, desk, onNavigate }: WorkListProps & { epic: Epic; open: boolean; onFlip: () => void }) {
+function EpicCard({ epic: e, open, onFlip, board, items, columns, logs, find, desk, onNavigate }: Shown & { epic: Epic; open: boolean; onFlip: () => void }) {
   const [n, setN] = useState(FIRST);
   const mine = items.filter((x) => x.epic === e.id).sort(byDay);
   const risk = isShut(e) ? "" : sayRisk(e);
@@ -127,14 +135,26 @@ function EpicCard({ epic: e, open, onFlip, board, items, find, desk, onNavigate 
             <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="flex w-fit max-w-full items-center rounded-sm font-medium outline-none hover:text-link hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring max-md:min-h-11"><span className="line-clamp-2 wrap-anywhere">{e.title}</span></a>
             <EpicLine epic={e} />
           </div>
+          <EpicFigure epic={e} asks={board.epics.some((x) => budgetIn(x.logged))} />
           <EpicProgress epic={e} />
         </div>
       </div>
       {risk && <p className="flex gap-1.5 px-1 py-1 text-destructive md:pl-2.5"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>{risk}.</span></p>}
       {open && (mine.length > 0
-        ? <><ul className="mt-1 grid grid-cols-[minmax(0,1fr)] border-t md:ml-7">{mine.slice(0, n).map((x) => <ItemRow key={x.id} item={x} can={board.can_write} desk={desk} find={find} onNavigate={onNavigate} />)}</ul><div className="md:ml-7"><ShowMore left={mine.length - n} onMore={() => setN(n + MORE)} /></div></>
+        ? <><div className="mt-1 border-t md:ml-7"><RowHead columns={columns} logs={logs} menu={board.can_write} /><ul className="grid grid-cols-[minmax(0,1fr)]">{mine.slice(0, n).map((x) => <ItemRow key={x.id} item={x} columns={columns} logs={logs} can={board.can_write} desk={desk} find={find} onNavigate={onNavigate} />)}</ul></div><div className="md:ml-7"><ShowMore left={mine.length - n} onMore={() => setN(n + MORE)} /></div></>
         : <p className="py-2 text-muted-foreground md:pl-10">{e.counts.total > 0 ? "No work items of this epic are on the board. Open the epic to see all of them." : "No work items yet."}</p>)}
     </Card>
+  );
+}
+
+/** What is logged on the epic, against its budget. One without says so where others have one. */
+function EpicFigure({ epic: { logged = [] }, asks }: { epic: Epic; asks: boolean }) {
+  if (logged.length === 0 && !asks) return null;
+  return (
+    <span className="grid w-full shrink-0 md:w-56">
+      <LoggedFigure logged={logged} />
+      {asks && !budgetIn(logged) && <span className="text-xs text-muted-foreground">No budget</span>}
+    </span>
   );
 }
 

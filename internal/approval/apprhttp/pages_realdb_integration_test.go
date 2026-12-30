@@ -15,9 +15,11 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprlist"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprwaits"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/internal/waitson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
@@ -48,7 +50,7 @@ func pagesOf(t *testing.T) pages {
 		return reference, nil
 	}
 	p.cfg = Config{
-		Service: svc, Audit: p.audit, Lists: &apprlist.Lists{DB: db, Disconnected: svc.Disconnected},
+		Service: svc, Audit: p.audit, Lists: &apprlist.Lists{DB: db, Disconnected: svc.Disconnected, WaitsOn: (apprwaits.People{}).WaitsOn},
 		Actor: func(r *http.Request) *approval.Actor {
 			who := r.Header.Get("X-User")
 			if who == "" {
@@ -182,16 +184,17 @@ func TestRealDB_AFileIsOpenedByWhoMay(t *testing.T) {
 	assert.Empty(t, page.DecidedBy, "nobody decided a request that was taken back")
 }
 
-// TestRealDB_WaitingHoldsWhatThePersonMayDecide is the approval entries of the
+// TestRealDB_WaitingHoldsWhatWaitsOnThePerson is the approval entries of the
 // Inbox (#2907, #3306): a request naming the person whatever their areas, and
 // what a yes and a no do.
-func TestRealDB_WaitingHoldsWhatThePersonMayDecide(t *testing.T) {
+func TestRealDB_WaitingHoldsWhatWaitsOnThePerson(t *testing.T) {
 	p := pagesOf(t)
 	id := p.held("kim@example.com")
 	p.held("dana@example.com")
 	off := false
 	areas := persona.FullPortalAccess()
 	areas.Automations = &off
+	queued := map[string][]string{}
 	found := func(who string, most int) []string {
 		r := httptest.NewRequestWithContext(portalperm.WithAccess(context.Background(), areas), http.MethodGet, "/", http.NoBody)
 		r.Header.Set("X-User", who)
@@ -210,12 +213,28 @@ func TestRealDB_WaitingHoldsWhatThePersonMayDecide(t *testing.T) {
 			assert.Contains(t, string(raw), `"asks":"Allow 5 more`)
 			assert.Contains(t, string(raw), `"requester_email":"sam@example.com"`, "the record its own route answers")
 		}
-		if who == "root@example.com" {
-			assert.Equal(t, 2, got.Total)
+		assert.Equal(t, len(out), got.Total)
+		for _, q := range got.Queues {
+			queued[who+" "+q.Name] = []string{}
+			for _, e := range q.Entries {
+				queued[who+" "+q.Name] = append(queued[who+" "+q.Name], e.ID)
+				assert.Equal(t, waitson.InQueue(), *e.WaitsOn)
+			}
 		}
 		return out
 	}
 	assert.Equal(t, []string{id}, found("kim@example.com", 50))
 	assert.Empty(t, found("sam@example.com", 50))
-	assert.Len(t, found("root@example.com", 1), 1, "the newest, with the number of all")
+	assert.Empty(t, found("root@example.com", 50), "a request that names somebody else does not wait on an administrator (#3600)")
+	assert.Empty(t, queued)
+	unnamed := p.held()
+	assert.Empty(t, found("root@example.com", 50))
+	assert.Equal(t, []string{id}, found("kim@example.com", 50))
+	assert.Equal(t, map[string][]string{"root@example.com administrators": {unnamed}}, queued, "and one that names nobody is in the administrators' queue")
+
+	// The page and the list say who each waits on.
+	var page apprlist.Page
+	require.Equal(t, 200, p.call("root@example.com", "GET", "/"+id+"/page", "", &page))
+	assert.Equal(t, waitson.ByName(waitson.Named, "", "kim@example.com"), *page.WaitsOn)
+	assert.True(t, page.CanDecide, "who is asked changes, and not who may")
 }

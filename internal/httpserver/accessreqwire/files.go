@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync/atomic"
 
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelevel"
 	"github.com/txn2/mcp-data-platform/internal/platform/iam"
-	"github.com/txn2/mcp-data-platform/internal/platform/resourcetrash"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/accessreq"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
@@ -33,6 +33,13 @@ var installed atomic.Pointer[Teams]
 
 // InstallTeams sets the reader of project teams.
 func InstallTeams(t Teams) { installed.Store(&t) }
+
+// Leads reports whether a person leads a project now, no one without a reader
+// of project teams.
+func Leads(ctx context.Context, email string, personas []string, projectID string) bool {
+	t := installed.Load()
+	return t != nil && slices.Contains((*t).Led(ctx, email, personas), projectID)
+}
 
 // files says who gives access to a file, and who is asked to.
 type files struct {
@@ -66,7 +73,9 @@ func (f *files) judge(ctx context.Context, u *access.User) func(*resource.Resour
 		return none
 	}
 	f.external.Reach(ctx, claims)
-	return func(r *resource.Resource) bool { return resourcetrash.May(*claims, r) }
+	return func(r *resource.Resource) bool {
+		return resource.CanAccessResource(*claims, r) && resource.CanModifyResource(*claims, r)
+	}
 }
 
 // recorded is judge for somebody who is not asking: by each set of roles the

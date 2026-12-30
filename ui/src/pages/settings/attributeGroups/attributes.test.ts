@@ -48,6 +48,9 @@ describe("a group", () => {
   it("says where it is", () => {
     expect(sayWhere(group())).toBe("Every project, and sites that add it");
     expect(sayWhere(group({ on_every_project: false, kinds: ["asset", "resource_folder"] }))).toBe("Can be added to assets and resource folders");
+    expect(sayWhere(group({ on_every_project: false, kinds: ["epic", "work_item"] }))).toBe("Epics and work items of projects that turn it on");
+    expect(sayWhere(group({ kinds: ["project", "site", "epic", "work_item"], on_every_epic: true }))).toBe("Every project and epic, sites that add it, and work items of projects that turn it on");
+    expect(sayWhere(group({ on_every_project: false, kinds: ["work_item"], on_every_work_item: true }))).toBe("Every work item");
   });
 
   it("is found by its attributes, their options and other spellings", () => {

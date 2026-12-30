@@ -23,7 +23,7 @@ func TestStore(t *testing.T) {
 	st := NewStore(db)
 	ctx := context.Background()
 
-	mock.ExpectQuery(`WITH due AS`).WithArgs(Renderer, float64(60), 5, 3).
+	mock.ExpectQuery(`WITH due AS`).WithArgs(Renderer, float64(60), 5, 3, retryFirst).
 		WillReturnRows(sqlmock.NewRows([]string{"site_id", "environment", "attempt_release", "attempts"}).AddRow("s1", "prod", 4, 1))
 	work, err := st.Claim(ctx, Renderer, time.Minute, 5, 3)
 	require.NoError(t, err)
@@ -32,29 +32,30 @@ func TestStore(t *testing.T) {
 	_, err = st.Claim(ctx, Renderer, time.Minute, 5, 3)
 	require.Error(t, err)
 
-	mock.ExpectExec(`UPDATE site_tiles SET drawn_release = \$3, tile_key = \$4`).WithArgs("s1", "prod", 4, "k", Renderer).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE site_tiles SET drawn_release = \$3, tile_key = \$4`).WithArgs("s1", "prod", 4, "k", Renderer, true, redraws).WillReturnResult(sqlmock.NewResult(0, 1))
 	one := Work{SiteID: "s1", Environment: "prod", Release: 4}
-	require.NoError(t, st.Record(ctx, one, "k", Renderer))
+	require.NoError(t, st.Record(ctx, one, "k", Renderer, true))
 	mock.ExpectExec(`failure = \$4`).WithArgs("s1", "prod", 4, "no page", Renderer).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, st.RecordFailure(ctx, one, "no page", Renderer))
 	mock.ExpectExec(`SET lease_until = now\(\)`).WithArgs("s1", "prod", float64(30)).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, st.Hold(ctx, "s1", "prod", 30*time.Second))
 
-	mock.ExpectExec(`SET drawn_release = NULL, tile_key = '', attempt_release = NULL, attempts = 0 WHERE site_id = \$1 AND environment = \$2 AND tile_key = \$3`).
+	mock.ExpectExec(`SET drawn_release = NULL, tile_key = '', attempt_release = NULL, attempts = 0, retry_at = NULL WHERE site_id = \$1 AND environment = \$2 AND tile_key = \$3`).
 		WithArgs("s1", "prod", "k").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, st.Forget(ctx, "s1", "prod", "k"))
 
-	mock.ExpectQuery(`SELECT drawn_release, tile_key, failure FROM site_tiles`).WithArgs("s1", "prod").
-		WillReturnRows(sqlmock.NewRows([]string{"r", "k", "f"}).AddRow(4, "k", ""))
-	got, err := st.Get(ctx, "s1", "prod")
+	mock.ExpectExec(`INSERT INTO site_tiles \(site_id, environment, asked_at\)`).WithArgs("s1", "prod").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, st.Ask(ctx, "s1", "prod"))
+	mock.ExpectQuery(`SELECT environment, drawn_release, tile_key FROM site_tiles`).WithArgs("s1").
+		WillReturnRows(sqlmock.NewRows([]string{"e", "r", "k"}).AddRow("dev", 5, "k5").AddRow("prod", 4, "k"))
+	got, err := st.Tiles(ctx, "s1")
 	require.NoError(t, err)
-	assert.Equal(t, &Tile{Release: 4, Key: "k"}, got)
-	mock.ExpectQuery(`SELECT drawn_release`).WillReturnRows(sqlmock.NewRows([]string{"r", "k", "f"}))
-	_, err = st.Get(ctx, "s1", "dev")
-	require.ErrorIs(t, err, ErrNoTile)
+	assert.Equal(t, map[string]Tile{"dev": {Release: 5, Key: "k5"}, "prod": {Release: 4, Key: "k"}}, got)
+	mock.ExpectExec(`INSERT INTO site_tiles`).WillReturnError(errors.New("db down"))
+	require.Error(t, st.Ask(ctx, "s1", "prod"))
 
 	for _, fail := range []func() error{
-		func() error { return st.Record(ctx, one, "k", 1) },
+		func() error { return st.Record(ctx, one, "k", 1, true) },
 		func() error { return st.RecordFailure(ctx, one, "r", 1) },
 		func() error { return st.Hold(ctx, "s", "e", time.Second) },
 		func() error { return st.Forget(ctx, "s", "e", "k") },
@@ -62,8 +63,8 @@ func TestStore(t *testing.T) {
 		mock.ExpectExec(`UPDATE site_tiles`).WillReturnError(errors.New("db down"))
 		require.Error(t, fail())
 	}
-	mock.ExpectQuery(`SELECT drawn_release`).WillReturnError(errors.New("db down"))
-	_, err = st.Get(ctx, "s", "e")
+	mock.ExpectQuery(`SELECT environment, drawn_release`).WillReturnError(errors.New("db down"))
+	_, err = st.Tiles(ctx, "s")
 	require.Error(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

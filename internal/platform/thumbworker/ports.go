@@ -19,6 +19,7 @@ import (
 type Drawer interface {
 	Ping(ctx context.Context) error
 	Render(ctx context.Context, p headless.Page) ([]byte, error)
+	Shot(ctx context.Context, p headless.Page) (*headless.Shot, error)
 }
 
 // Blobs is object storage.

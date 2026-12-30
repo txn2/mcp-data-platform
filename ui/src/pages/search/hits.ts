@@ -1,3 +1,4 @@
+import { laidOver } from "@/api/portal/hooks/knowledge-pages";
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
 import { plural, sayCount } from "@/lib/values";
 import { hitDestination } from "./hitDestination";
@@ -41,11 +42,17 @@ export const hiddenCount = (found: SearchResponse | undefined) => (found?.covera
 
 const LISTED_KINDS = 4;
 
+const NO_MEANING = "Results that are close in meaning are missing.";
+
 /**
- * sayMissing says which kinds did not answer, in the words the portal has for
- * them (#3699), or "" when all did.
+ * sayMissing says what a search came back without: the kinds that did not
+ * answer (#3699), and what is close in meaning when only words were compared
+ * (#3716). "" when nothing is missing.
  */
-export function sayMissing(sources: string[]): string {
+export const sayMissing = ({ missing, noMeaning }: { missing: string[]; noMeaning: boolean }) =>
+  [sayKinds(missing), noMeaning && NO_MEANING].filter(Boolean).join(" ");
+
+function sayKinds(sources: string[]): string {
   if (sources.length === 0) return "";
   const names = [...new Set(sources.filter(Boolean).map((s) => kindOf(s).many))];
   if (names.length === 0) return "Some results are missing.";
@@ -59,6 +66,22 @@ export interface Matched {
   n: number;
   /** The service stopped counting. */
   more: boolean;
+}
+
+/**
+ * withKnown is one kind's results when only its words were compared, with those
+ * of the kind that the search of every kind found before by meaning (#3716).
+ */
+export function withKnown(one: SearchResponse | undefined, all: SearchResponse | undefined, kind: string): SearchResponse | undefined {
+  if (!one || !all) return one;
+  return laidOver(one, { ...all, groups: all.groups.filter((g) => g.source === kind), coverage: all.coverage.filter((c) => c.source === kind) });
+}
+
+/** countedBy is how many there are of each kind, that of one kind from the search of that kind. */
+export function countedBy(all: SearchResponse | undefined, one: SearchResponse | undefined, kind: string): SearchResponse | undefined {
+  const own = one?.coverage.find((c) => c.source === kind);
+  if (!all || !own) return all;
+  return { ...all, coverage: [...all.coverage.filter((c) => c.source !== kind), own] };
 }
 
 /** How many items match in all. */

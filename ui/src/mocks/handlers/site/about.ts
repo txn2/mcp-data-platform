@@ -45,6 +45,7 @@ const environmentView = (s: MockSite, e: MockEnvironment): SiteEnvironment => ({
   name: e.name, release: e.release, requires_approval: e.requiresApproval, who_may_release: e.mayRelease, public_domains: s.domains.filter((d) => d.environment === e.name && d.public && d.mode !== "redirect").map((d) => d.hostname),
   internal_view: e.internal, access: e.access, keep_releases: e.keep, keep_releases_default: e.keepDefault, releases_kept: Math.min(e.keep || e.release, e.release), folders: manages(s) ? foldersOf(s, e) : undefined, shared_cache_seconds: e.cache,
   status: e.status, message: e.message, back_at: e.backAt, redirect_to: e.redirectTo, keep_path: e.keepPath, status_changed_by: e.changedBy, status_changed_at: e.changedAt,
+  tile_failure: e.drawFailure, tile_drawn_at: e.drawnAt, tile_asked: e.drawAsked, promote_warning: manages(s) ? e.behind : undefined,
   application: s.applications.filter((a) => a.environments.includes(e.name)).map(({ id, name }) => ({ id, name }))[0],
 });
 

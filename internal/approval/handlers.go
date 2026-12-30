@@ -155,7 +155,7 @@ func (s *Service) fileSaved(ctx context.Context, actor Actor, sc *script.Script,
 	}
 	out.Request = id
 	if r, err := s.Store.Get(ctx, id); err == nil {
-		s.notifyRequested(ctx, actor, r, s.Approvers)
+		s.notifyRequested(ctx, actor, r)
 	}
 	return nil
 }
@@ -201,7 +201,7 @@ func (s *Service) handlerRequest(ctx context.Context, actor Actor, sc *script.Sc
 	r := &Request{
 		ID: NewID(), SubjectKind: SubjectScriptVersion, Purpose: PurposeCallHandler, ScriptID: sc.ID, ScriptName: sc.Name,
 		Version: version, SourceSHA256: SourceHash(v.Source), RequesterEmail: actor.Email, RequesterPersona: actor.Persona,
-		Reason: reason,
+		Reason: reason, ByAgent: actor.Agent,
 	}
 	if r.Changes, err = s.changesSince(ctx, sc.ID, PurposeCallHandler, v); err != nil {
 		return "", err

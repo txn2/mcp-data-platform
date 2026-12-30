@@ -2,7 +2,6 @@ package attribute
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -50,10 +49,16 @@ func (s *Service) lacking(ctx context.Context, who Who, t Term, kinds []string) 
 			continue
 		}
 		ids := carriers[kind]
-		if t.group.everywhere(kind) {
-			if ids, err = s.Access.Every(ctx, kind); err != nil {
-				return nil, fmt.Errorf("reading every %s: %w", kind, err)
-			}
+		switch {
+		case ofProject(kind) && t.group.everywhere(kind):
+			ids, err = s.Repo.Work(ctx, kind, "")
+		case ofProject(kind):
+			ids, err = s.Repo.Work(ctx, kind, t.group.ID)
+		case t.group.everywhere(kind):
+			ids, err = s.every(ctx, kind)
+		}
+		if err != nil {
+			return nil, err
 		}
 		lacks, err := s.lackingOf(ctx, who, t, kind, ids)
 		if err != nil {

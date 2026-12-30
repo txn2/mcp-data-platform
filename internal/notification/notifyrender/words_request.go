@@ -16,7 +16,9 @@ const (
 	answerPending  = "pending"
 )
 
-// approvalLetter asks the reader to approve something (#2437).
+// approvalLetter asks the reader to approve something (#2437). Their own
+// assistant or automation may have asked for it (#3600): the letter says so
+// rather than name them to themselves.
 func approvalLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	what := capital(p.ItemTitle)
@@ -25,9 +27,13 @@ func approvalLetter(n notification.Notification, f facts) letter {
 		waits += ". It expires on " + f.day(p.Until)
 		until = "Expires on " + f.day(p.Until) + fullStop
 	}
+	subject, asks := f.who(p.Actor)+" requests your approval: ", f.full(p.Actor)+" requests approval. "
+	if mine(p.Actor, n.Recipient) {
+		subject, asks = "Your approval is needed: ", "Your assistant or one of your automations requests approval. "
+	}
 	return letter{
-		Person: p.Actor, Subject: f.who(p.Actor) + " requests your approval: " + cut(oneLine(what), shorterName),
-		Pre: until, Heading: what, Paras: []para{say(f.full(p.Actor) + " requests approval. " + waits + fullStop)},
+		Person: p.Actor, Subject: subject + cut(oneLine(what), shorterName),
+		Pre: until, Heading: what, Paras: []para{say(asks + waits + fullStop)},
 		Quote: cut(p.Message, quoteLength), Button: "Review request", Do: review, Extra: quotedIf(oneLine(p.Message)), Needs: true,
 	}
 }

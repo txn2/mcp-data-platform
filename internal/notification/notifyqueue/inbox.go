@@ -99,6 +99,16 @@ func (s *PostgresStore) RetractEvent(ctx context.Context, eventID string) error 
 	return nil
 }
 
+// Withhold keeps claimed rows from being sent: they stay in their recipients'
+// Inboxes, which show them only while the recipient opens what they are about.
+func (s *PostgresStore) Withhold(ctx context.Context, ids []int64) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE notifications SET status = $2 WHERE id = ANY($1)`,
+		pq.Array(ids), notification.StatusInbox); err != nil {
+		return fmt.Errorf("withholding notifications: %w", err)
+	}
+	return nil
+}
+
 // DropPending stops the not-yet-sent email of one kind about one item and
 // returns how many rows it stopped: an approval request decided before its
 // approvers' notices went out sends none (#2725). The rows stay in their

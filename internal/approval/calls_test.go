@@ -28,8 +28,8 @@ func heldCall(approvers ...string) CallRequest {
 	}
 }
 
-// TestSubmitCall files a held call, told to each person its policies named
-// once (never the requester), and to the administrators when none was named.
+// TestSubmitCall files a held call and tells those it waits on, by whom its
+// policies named and with none named.
 func TestSubmitCall(t *testing.T) {
 	svc, _, n := service()
 	r, err := svc.SubmitCall(context.Background(), jane, heldCall("Carol@example.com", "carol@example.com", "jane@example.com", "finance-leads"))
@@ -37,7 +37,7 @@ func TestSubmitCall(t *testing.T) {
 	assert.Equal(t, SubjectCall, r.SubjectKind)
 	assert.Equal(t, PurposeCallAllowance, r.Purpose)
 	assert.Equal(t, 2, r.CallsAsked)
-	assert.Equal(t, []string{"carol@example.com"}, n.requested[0], "each person once, never the requester; a persona is not mailed")
+	assert.Equal(t, r.Approvers, n.requested[0], "whom apprwaits names is told")
 
 	_, err = svc.SubmitCall(context.Background(), jane, heldCall())
 	require.NoError(t, err)

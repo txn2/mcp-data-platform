@@ -171,7 +171,7 @@ func (s *Store) SetRender(ctx context.Context, e ContentEnvironment, r site.Rend
 			 WHERE site_id = $1 AND name = $2 AND release_number = $3 AND COALESCE(render_id, '') = $6
 			RETURNING site_id, name),
 		untiled AS (
-			UPDATE site_tiles t SET drawn_release = NULL, tile_key = '', attempt_release = NULL, attempts = 0
+			UPDATE site_tiles t SET drawn_release = NULL, tile_key = '', attempt_release = NULL, attempts = 0, retry_at = NULL
 			  FROM moved m WHERE $9 AND t.site_id = m.site_id AND t.environment = m.name)
 		SELECT EXISTS (SELECT 1 FROM moved)`,
 		e.SiteID, e.Name, e.Release, r.ID, r.Stamp, e.RenderID, failures, timeArg(r.Next), r.Hid).Scan(&moved)

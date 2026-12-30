@@ -21,13 +21,10 @@ import (
 // as a JSON array of objects of strings; the portal list takes q as a query
 // parameter.
 
-// stuckPage2664 never reports itself drawn: the image in the frame decodes
-// with a promise that never settles.
-const stuckPage2664 = `<!doctype html><html><head><script>
-HTMLImageElement.prototype.decode = function () { return new Promise(function () {}); };
-</script></head><body><h1>stuck</h1>
-<img width="200" height="100" alt="pixel" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
-</body></html>`
+// stuckPage2664 never lets the browser draw it: its script does not end. A page
+// that is only never quiet is drawn as it stands (#3706).
+const stuckPage2664 = `<!doctype html><html><body><h1>stuck</h1>
+<script>for (;;) {}</script></body></html>`
 
 // renderFailures2664 sums thumbnail_render_failures_total for kind site and
 // reason over every replica.

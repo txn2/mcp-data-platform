@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { screen, fireEvent, act } from "@testing-library/react";
+
+import { signIn } from "@/test/applicationHarness";
+import { renderWithQuery as render } from "@/test/serve";
 
 vi.mock("@/api/portal/hooks", () => ({
   useMentionCandidates: vi.fn(),
   useMentionEligibility: vi.fn(() => ({})),
   useDirectoryNames: vi.fn(() => ({ "marcus.johnson@example.com": "Marcus Johnson" })),
-}));
-
-vi.mock("@/stores/auth", () => ({
-  useAuthStore: (sel: (s: { user: { email: string } }) => unknown) =>
-    sel({ user: { email: "sarah.chen@example.com" } }),
 }));
 
 import { COMPOSER_MAX_HEIGHT_PX, MentionTextarea } from "./MentionTextarea";
@@ -50,6 +48,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  signIn("sarah.chen@example.com", false);
   vi.useFakeTimers();
   mockCandidates.mockReturnValue({ data: { candidates: [marcus] } } as never);
   mockEligibility.mockReturnValue({});
@@ -147,14 +146,15 @@ describe("MentionTextarea preview (#2214)", () => {
     expect(preview.querySelector("strong")).toHaveTextContent("Done");
     expect(screen.getByText("@Marcus Johnson")).toBeInTheDocument();
     expect(screen.getByLabelText("Reply")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
     expect(screen.queryByTestId("comment-preview")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Reply")).toBeVisible();
   });
 
-  it("offers no preview while there is nothing to see", () => {
+  it("says that there is nothing to see yet", () => {
     render(<Harness />);
-    expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.getByTestId("comment-preview")).toHaveTextContent("Nothing to show yet.");
   });
 });
 

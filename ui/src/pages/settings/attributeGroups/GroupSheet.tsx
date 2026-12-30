@@ -13,7 +13,7 @@ import { toast } from "@/lib/toast";
 import { sayCount } from "@/lib/values";
 import { Alike } from "./Questions";
 import { useNamedSave } from "./useNamedSave";
-import { held, inOrder, listed, VISIBILITY } from "./words";
+import { EVERY, held, inOrder, listed, VISIBILITY } from "./words";
 
 interface Props {
   /** The one that is changed. Left out for a new one. */
@@ -28,8 +28,18 @@ interface Props {
 const LETTER = /[\p{L}\p{N}]/u;
 export const nameProblem = (v: string) => (LETTER.test(v) ? "" : "The name needs at least one letter or number.");
 
-const BLANK: GroupInput = { label: "", description: "", visibility: "readers", kinds: ["project"], on_every_project: false };
-const draftOf = (g?: CatalogGroup): GroupInput => (g ? { label: g.label, description: g.description, visibility: g.visibility, kinds: g.kinds, on_every_project: Boolean(g.on_every_project) } : BLANK);
+const BLANK: GroupInput = { label: "", description: "", visibility: "readers", kinds: ["project"], on_every_project: false, on_every_epic: false, on_every_work_item: false };
+const draftOf = (g?: CatalogGroup): GroupInput => (g ? { label: g.label, description: g.description, visibility: g.visibility, kinds: g.kinds, on_every_project: Boolean(g.on_every_project), on_every_epic: Boolean(g.on_every_epic), on_every_work_item: Boolean(g.on_every_work_item) } : BLANK);
+
+/** Where a group can be on all of a kind, and who decides it elsewhere. */
+const ALL_OF = [
+  { kind: "project", label: "Add to every project", help: "If this is off, a Lead can add the group to individual projects." },
+  { kind: "epic", label: "Add to every epic", help: "If this is off, a Lead can turn the group on for the epics of a project." },
+  { kind: "work_item", label: "Add to every work item", help: "If this is off, a Lead can turn the group on for the work items of a project." },
+] as const;
+
+/** Only what a kind the group is available for says. */
+const everyOf = (d: GroupInput) => Object.fromEntries(ALL_OF.map(({ kind }) => [EVERY[kind], d.kinds.includes(kind) && d[EVERY[kind]]]));
 
 const seenBy = (kind: AttributeKind) => KINDS[kind].readers.charAt(0).toLowerCase() + KINDS[kind].readers.slice(1);
 const EVERYONE: AttributeKind[] = ["application", "automation"];
@@ -43,7 +53,7 @@ export function GroupSheet({ group, version, onClose, onSaved, onOpen }: Props) 
   const set = (part: Partial<GroupInput>) => setDraft({ ...draft, ...part });
   const label = draft.label.trim();
   const submit = async (isNew = false) => {
-    const input = { ...draft, label, description: draft.description.trim(), on_every_project: draft.kinds.includes("project") && draft.on_every_project, ...(isNew ? { new: true } : {}) };
+    const input = { ...draft, label, description: draft.description.trim(), ...everyOf(draft), ...(isNew ? { new: true } : {}) };
     const saved = await send((v) => put.mutateAsync({ key: group?.key, version: v, input }));
     if (!saved) return;
     toast({ text: group ? `${label} was saved` : `${label} was added. You can now add attributes` });
@@ -74,7 +84,7 @@ export function GroupSheet({ group, version, onClose, onSaved, onOpen }: Props) 
             options={ATTRIBUTE_KINDS.map((k) => ({ value: k, label: KINDS[k].many, help: `Visible to: ${seenBy(k)}${group?.uses?.[k] ? `. Filled in on ${sayCount(group.uses[k])}` : ""}` }))}
           />
           <WhereNotes kinds={draft.kinds} group={group} />
-          {draft.kinds.includes("project") && <SwitchField label="Add to every project" help="If this is off, a Lead can add the group to individual projects." value={draft.on_every_project} onChange={(on_every_project) => set({ on_every_project })} />}
+          {ALL_OF.filter(({ kind }) => draft.kinds.includes(kind)).map(({ kind, label, help }) => <SwitchField key={kind} label={label} help={help} value={draft[EVERY[kind]]} onChange={(on) => set({ [EVERY[kind]]: on })} />)}
           <RadioField label="Default visibility of new attributes" value={draft.visibility} onChange={(visibility) => set({ visibility })} options={[...VISIBILITY]} />
         </div>
       </Sheet>

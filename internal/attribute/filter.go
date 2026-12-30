@@ -53,6 +53,15 @@ func (t Term) Name() string { return name(&t.group, &t.attr) }
 // Label is the attribute's label.
 func (t Term) Label() string { return t.attr.Label }
 
+// On reports whether items of kind can hold the attribute.
+func (t Term) On(kind string) bool { return t.group.appliesTo(kind) }
+
+// ManagersOnly reports whether only the people who manage an item read it.
+func (t Term) ManagersOnly() bool { return t.attr.managersOnly() }
+
+// Refused answers a filter the caller may not use, as if there were no attribute.
+func (t Term) Refused() error { return errNoFilter(t.Name()) }
+
 // condition is a filter's test as a caller writes it.
 type condition struct {
 	Op    string `json:"op"`
@@ -301,8 +310,8 @@ func equalTo(t Test, e Entry) Test {
 
 // numeric are the types compared as numbers, ordered those with an order.
 var (
-	numeric = []string{TypeWhole, TypeNumber, TypeMoney}
-	ordered = []string{TypeWhole, TypeNumber, TypeMoney, TypeDate}
+	numeric = []string{TypeWhole, TypeNumber, TypeMoney, TypeDuration}
+	ordered = append([]string{TypeDate}, numeric...)
 	textual = []string{TypeText, TypeLongText, TypeEmail, TypeLink}
 )
 

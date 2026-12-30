@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcescan"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/retention"
@@ -1927,7 +1929,8 @@ func (p *Platform) initManagedResources() error {
 		Limits:     resourcelimits.New(p.db, p.config.Resources.Managed.Limits()),
 		Registered: p.RegisterManagedResource, Unregistered: p.UnregisterManagedResource,
 		Attachments: prompt.AsAttachmentStore(p.PromptStore()), Moves: rec, Deletes: rec,
-		IndexPolicy: p.config.Resources.Index.Resolver(), Buckets: bucketsource.FromToolkits(p.toolkitRegistry, p.personaRegistry),
+		AdmitRevision: resourcescan.Discussion(filescan.New(p.db, p.config.FileScan), handle.S3Client(), p.config.Resources.Managed.S3Bucket),
+		IndexPolicy:   p.config.Resources.Index.Resolver(), Buckets: bucketsource.FromToolkits(p.toolkitRegistry, p.personaRegistry),
 	}
 	if trash := p.keepDeletedFiles(); trash != nil {
 		writes.Trash = trash

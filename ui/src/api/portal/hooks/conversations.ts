@@ -99,7 +99,7 @@ type Changed = Thread & { undo?: UndoTicket; status_notice?: StatusTold };
 
 // Each says the newest event the reader has seen, `after`. When somebody else
 // wrote since, nothing is saved, and overtakenBy says what they wrote.
-export const answerConversation = (id: string, body: string, after?: string) => send<ThreadEvent>(`${at(id)}/events`, "POST", { event_type: "comment", body, after });
+export const answerConversation = (id: string, body: string, after?: string) => send<ThreadEvent>(`${at(id)}/events`, "POST", { event_type: "comment", body, format: "markdown", after });
 export const setConversationStatus = (id: string, status: ThreadStatus, after?: string) => send<Changed>(at(id), "PATCH", { status, after });
 export const askWhetherFixed = (id: string, after?: string) => send<Changed>(`${at(id)}/validation-request${after ? `?after=${encodeURIComponent(after)}` : ""}`, "POST");
 export const sayWhetherFixed = (id: string, result: "validated" | "disputed", reason?: string) => send<Changed>(`${at(id)}/validation`, "POST", { result, reason });

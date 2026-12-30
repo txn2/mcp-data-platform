@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/retention"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/collectionsweep"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
@@ -23,7 +24,7 @@ import (
 type Platform interface {
 	DB() *sql.DB
 	APIKeyAuthenticator() *auth.APIKeyAuthenticator
-	AddCollectionItemSweep(remove func(ctx context.Context) (int64, error))
+	AddSweeps(sweeps ...retention.Sweep)
 }
 
 // Wire adds the sweep when the database, the decision and a share store that
@@ -38,7 +39,7 @@ func Wire(p Platform, reach *threadreach.Reach, shares any) {
 		people.keys = keys.ListKeys
 	}
 	if sweep := collectionsweep.New(p.DB(), people, reach.Access(), grants); sweep != nil {
-		p.AddCollectionItemSweep(sweep.Run)
+		p.AddSweeps(retention.CollectionItems(sweep.Run)...)
 	}
 }
 

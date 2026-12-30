@@ -92,7 +92,9 @@ graph LR
    portal's read applies (ownership, an email share, a persona share, a
    collection share; on an asset or a collection, being an administrator is
    not access, as the portal's pages hold, #3100), so a person who lost access
-   is told nothing; a message that was deleted makes nobody a participant. Each row
+   is told nothing; a message that was deleted makes nobody a participant. On a page of a
+   project the people who follow it are told instead of these (#3596), and whether
+   a recipient still opens the page is asked again when the email is sent. Each row
    names the message it is about, and deleting the message drops its rows not
    yet sent and removes its text from the rest (#2514). Anyone the comment @-mentioned is notified in the
    mention category instead, so one comment never sends the same person two
@@ -1010,7 +1012,7 @@ Each kind has its own choice: **At once** (one email per event, the default),
 | Kind | `categories` key | What it covers |
 |------|------------------|----------------|
 | Shares | `share` | An asset, collection, prompt, file or site shared with you. |
-| Feedback | `comment` | Comments, status changes, validation requests and their answers on threads about what you own or is shared with you, and on threads you took part in. |
+| Feedback | `comment` | Comments, status changes, validation requests and their answers on threads about what you own or is shared with you, and on threads you took part in; and comments on a project's page, epic or work item that you follow. |
 | Mentions | `mention` | Someone names you with an @-mention. |
 | Approvals | `approval` | A request for you to decide (access to an item you own, an administrator's approval), the answer to yours (#2876), what a reviewer decided about an insight your assistant noted, and the approvals queue waiting past its threshold. |
 | Alerts | `alert` | The platform's alerts you are named on, directly or through a persona, that are none of the kinds here: storage, webhooks, application databases, API changes and platform feedback among them. |

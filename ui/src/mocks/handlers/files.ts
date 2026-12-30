@@ -10,6 +10,7 @@ import { fixtureTile, resourceTileSVG } from "../data/resourceTile";
 import { isAdmin } from "../data/siteStore";
 import { stale } from "./answers";
 import { moveMockFolder } from "./folderMoves";
+import { placeOfPage } from "../data/discussions";
 
 // One file of Resources: its content, versions and picture, and the folders
 // that files are kept in.
@@ -82,8 +83,11 @@ async function upload(form: FormData) {
   const ending = /\.[^.]+$/.exec(filename)?.[0] ?? "";
   if (NOT_TAKEN.includes(ending)) return refused(400, `invalid filename: file extension "${ending}" is not allowed`);
   const field = (name: string, or = "") => String(form.get(name) ?? or);
-  const lib = { scope: field("scope", "user") as Resource["scope"], scope_id: field("scope_id") };
-  const path = field("path");
+  const talk = form.has("discussion") ? placeOfPage(field("discussion")) : undefined;
+  if (form.has("discussion") && !talk) return refused(404, "knowledge page not found");
+  if (filename.includes("infected")) return refused(422, "The file scanner found something in this file.");
+  const lib = talk ? { scope: "project" as const, scope_id: talk.project } : { scope: field("scope", "user") as Resource["scope"], scope_id: field("scope_id") };
+  const path = talk ? talk.folder : field("path");
   const text = await file.text();
   const there = allFiles.find((r) => !trashed.has(r.id) && r.scope === lib.scope && r.scope_id === lib.scope_id && r.path === path && r.filename === filename);
   if (there) {

@@ -223,7 +223,7 @@ func holds(text string, words []string) bool {
 // lineSQL is every change the scope's reader sees in its time, each with the
 // line's kind and what it is, "" where its kinds have none.
 func (s *scope) lineSQL(a *args) string {
-	return `(SELECT c.*, CASE WHEN c.kind = 'project' AND c.subject IN ('work_item', 'epic') THEN 'work' WHEN c.subject = 'project_page' THEN 'knowledge_page' ELSE c.kind END AS line, ` + whatSQL + ` AS what
+	return `(SELECT c.*, CASE WHEN c.kind = 'project' AND c.subject IN ('work_item', 'epic', 'log_entry') THEN 'work' WHEN c.subject = 'project_page' THEN 'knowledge_page' ELSE c.kind END AS line, ` + whatSQL + ` AS what
 		FROM (` + s.base.changes(a) + `) c) l`
 }
 

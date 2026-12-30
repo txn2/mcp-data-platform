@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 )
 
@@ -69,6 +70,7 @@ func workTool(t *testing.T, open ...project.Summary) (*Tool, sqlmock.Sqlmock) {
 	tool, _ := newTool(t)
 	tool.PortalBase = "https://portal.example.com"
 	tool.Work = &workitem.Service{DB: db, Projects: openProjects(open), Now: func() time.Time { return time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC) }}
+	tool.Archive = &workarchive.Service{DB: db, Work: tool.Work}
 	return tool, mock
 }
 
@@ -91,7 +93,9 @@ func TestWorkCommandsAnswerAHiddenProjectAsMissing(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"command": CmdEpics}, `{"epics":[]}`},
-		{map[string]any{"command": CmdWorkList, "project": "prj_1"}, `{"work_items":[]}`},
+		{map[string]any{"command": CmdWorkList, "project": "prj_1"}, `no project "prj_1" that you are on the team of`},
+		{map[string]any{"command": CmdWorkList}, `"total":0,"work_items":[]`},
+		{map[string]any{"command": CmdWorkCounts}, `"rows":[]`},
 		{map[string]any{"command": CmdWorkGet, "ref": "WEB-1"}, `no epic or work item "WEB-1" in a project you are on the team of`},
 		{map[string]any{"command": CmdWorkUpdate, "ref": "WEB-1", "state": "blocked", "blocked_reason": "waiting"}, `no epic or work item "WEB-1"`},
 		{map[string]any{"command": CmdArchive, "ref": "WEB-1"}, `no epic or work item "WEB-1"`},

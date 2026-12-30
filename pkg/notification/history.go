@@ -33,6 +33,9 @@ type HistoryFilter struct {
 	// ExceptKinds leaves out the rows of these payload kinds: a persona
 	// without the Feedback area is shown no thread's notifications (#2907).
 	ExceptKinds []string
+	// Opened leaves out the rows about what was said on a page the caller on
+	// the context cannot open now (#3596).
+	Opened bool
 	// Emails scopes the listing to rows that were to be emailed or posted,
 	// leaving out the rows a recipient chose not to have emailed (#2906):
 	// the administrators' delivery history.

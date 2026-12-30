@@ -389,6 +389,10 @@ func say(s speech) Words {
 		return Words{Approve: []string{}}
 	}
 	out := Words{Approve: w.yes(s), Warning: w.warning, Decline: w.no(s)}
+	if s.p.Type == TypeRelease {
+		// What the site's application lacked there when it was asked (#3707).
+		out.Warning = s.p.Request.Rendering
+	}
 	if w.allows != "" {
 		out.Approve = append([]string{s.allowed(w)}, out.Approve...)
 	}

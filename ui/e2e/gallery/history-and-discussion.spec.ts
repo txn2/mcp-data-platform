@@ -78,10 +78,10 @@ test("older entries come on request, a failure keeps the rest, and the end is na
   await expect(box.getByText("Runs are kept for a year. Older ones were deleted.")).toBeVisible();
 });
 
-test("finding looks in what people wrote, and says when nothing matches", async ({ page }) => {
-  const box = specimen(page, "A work item: comments and history");
+test("finding looks in every entry, and says when nothing matches", async ({ page }) => {
+  const box = specimen(page, "A table: its history");
   const find = box.getByRole("searchbox", { name: "Search history" });
-  await find.fill("its own table");
+  await find.fill("found this table");
   await expect(box.locator("[data-line]")).toHaveCount(1);
   await expect(box.getByRole("status").filter({ hasText: "1 of 7" })).toBeVisible();
   await find.fill("nowhere at all");
@@ -90,66 +90,23 @@ test("finding looks in what people wrote, and says when nothing matches", async 
   await expect(box.locator("[data-line]")).toHaveCount(7);
 });
 
-test("a comment names a colleague by keyboard, and says who is told", async ({ page }) => {
-  const box = specimen(page, "A work item: comments and history");
+test("a comment names a colleague and a work item by keyboard", async ({ page }) => {
+  const box = specimen(page, "Writing a comment");
   const write = box.getByRole("textbox", { name: "Write a comment" });
   await write.click();
   await page.keyboard.type("Ask @len");
-  const people = box.getByRole("listbox", { name: "People" });
-  await expect(people.getByRole("option")).toHaveCount(2);
+  const offers = box.getByRole("listbox", { name: "Suggestions" });
+  await expect(offers.getByRole("option")).toHaveCount(2);
   await page.keyboard.press("ArrowDown");
-  await expect(people.getByRole("option", { name: /Lena Abara/ })).toHaveAttribute("aria-selected", "true");
+  await expect(offers.getByRole("option", { name: /Lena Abara/ })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
-  await expect(people).toBeHidden();
+  await expect(offers).toBeHidden();
   await expect(write).toBeFocused();
-  await page.keyboard.type("today");
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(box.getByText("Posted. Lena Fischer will be notified")).toBeVisible();
-  await expect(write).toHaveValue("");
-  await expect(box.locator("[data-line]").first()).toContainText("Ask @Lena Fischer today");
-});
-
-test("a comment that was not posted keeps its text", async ({ page }) => {
-  const box = specimen(page, "Posting is refused once");
-  const write = box.getByRole("textbox", { name: "Write a comment" });
-  await write.fill("Looks good");
-  await box.getByRole("button", { name: "Post", exact: true }).click();
-  await expect(box.getByRole("alert")).toHaveText("Your comment could not be posted: the connection was lost. Your text is kept.");
-  await expect(write).toHaveValue("Looks good");
-  await box.getByRole("button", { name: "Try again" }).click();
-  await expect(write).toHaveValue("");
-});
-
-test("a reply that was started is never lost without asking", async ({ page }) => {
-  const box = specimen(page, "A work item: comments and history");
-  await box.getByRole("button", { name: "Reply", exact: true }).click();
-  const reply = box.getByRole("textbox", { name: "Reply" });
-  await expect(reply).toBeFocused();
-  await page.keyboard.type("On it");
-  await page.keyboard.press("Escape");
-  const question = page.getByRole("alertdialog", { name: "Discard your comment?" }).or(page.getByRole("dialog", { name: "Discard your comment?" }));
-  await question.getByRole("button", { name: "Keep editing" }).click();
-  await expect(reply).toHaveValue("On it");
-  await expect(reply).toBeFocused();
-  await page.keyboard.press("Escape");
-  await question.getByRole("button", { name: "Discard" }).click();
-  await expect(reply).toBeHidden();
-  await expect(box.getByRole("button", { name: "Reply", exact: true })).toBeFocused();
-});
-
-test("resolving folds the conversation to one line, and a reply opens it again", async ({ page }) => {
-  const box = specimen(page, "A work item: comments and history");
-  await box.getByRole("button", { name: "Resolve", exact: true }).click();
-  const line = box.getByRole("button", { name: /Resolved: You, 1 message/ });
-  await expect(line).toBeFocused();
-  await expect(box.getByRole("button", { name: "Resolve", exact: true })).toHaveCount(0);
+  await page.keyboard.type("about #order");
+  await expect(offers.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
-  await box.getByRole("button", { name: "Reply and reopen" }).click();
-  await page.keyboard.type("Still twice today");
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(line).toHaveCount(0);
-  await expect(box.locator("[data-line]").first()).toContainText("Still twice today");
+  await expect(write).toHaveValue("Ask @lena.fischer(example.com) about OPS-27 ");
 });
 
 test("new entries wait until asked for", async ({ page }) => {

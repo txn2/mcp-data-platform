@@ -65,6 +65,17 @@ type NewResource struct {
 	// VisibleFrom and VisibleUntil are when sites show the file (#3253), each
 	// an ISO 8601 time with its zone; naming neither is always.
 	VisibleFrom, VisibleUntil *string
+	// Admit judges the stored content before the resource exists (#3595): an
+	// error deletes the content and is the create's. Nil judges nothing.
+	Admit func(ctx context.Context, res *Resource) error
+}
+
+// admitted is Admit asked of res.
+func (in NewResource) admitted(ctx context.Context, res *Resource) error {
+	if in.Admit == nil {
+		return nil
+	}
+	return in.Admit(ctx, res)
 }
 
 // CreateResource stores the blob, inserts the metadata row, and records the
@@ -134,7 +145,7 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 		Scope: string(in.Scope), Origin: originOf(claims, in.Origin),
 	}, in.Index)
 	if err != nil {
-		_ = deps.S3Client.DeleteObject(ctx, deps.S3Bucket, s3Key)
+		deps.dropContent(ctx, s3Key)
 		return nil, err
 	}
 	res := Resource{
@@ -148,11 +159,12 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 	}
 	res.VisibleFrom, res.VisibleUntil = times.Over(nil, nil)
 
+	if err := in.admitted(ctx, &res); err != nil {
+		deps.dropContent(ctx, s3Key)
+		return nil, err
+	}
 	if err := deps.Store.Insert(ctx, res); err != nil {
-		// Clean up orphaned S3 blob.
-		if deps.S3Client != nil {
-			_ = deps.S3Client.DeleteObject(ctx, deps.S3Bucket, s3Key)
-		}
+		deps.dropContent(ctx, s3Key)
 		if strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "unique") {
 			return nil, &conflictError{msg: "a resource with this library, folder, and filename already exists"}
 		}
@@ -164,6 +176,16 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 	recordInitialVersion(ctx, deps, saved, claims, initialVersion{sha: stored.sha256, metadata: in.Metadata})
 	noteProducer(ctx, deps, claims, producedby.Write{TargetID: saved.ID, Created: true, Version: 1})
 	return saved, nil
+}
+
+// dropContent removes the stored content of a resource that is not to be.
+func (d Deps) dropContent(ctx context.Context, key string) {
+	if d.S3Client == nil {
+		return
+	}
+	if err := d.S3Client.DeleteObject(context.WithoutCancel(ctx), d.S3Bucket, key); err != nil {
+		slog.Warn("resource upload: content left behind", msgError, logsan.SanitizeForLog(err.Error()))
+	}
 }
 
 // schemeOf is the URI scheme a deployment files its resources under.

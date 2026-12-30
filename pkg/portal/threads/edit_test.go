@@ -14,7 +14,7 @@ import (
 
 var eventColumns = []string{
 	"id", "thread_id", "event_type", "author_id", "author_email", "body", "rating",
-	"parent_event_id", "metadata", "created_at", "edited_at", "deleted_at",
+	"parent_event_id", "metadata", "created_at", "edited_at", "deleted_at", "format",
 }
 
 func lockRows(eventType string, deleted bool) *sqlmock.Rows {
@@ -32,7 +32,7 @@ func TestGetEvent(t *testing.T) {
 	mock.ExpectQuery("FROM portal_thread_events WHERE thread_id = \\$1 AND id = \\$2").
 		WithArgs("thr_1", "evt_1").
 		WillReturnRows(sqlmock.NewRows(eventColumns).
-			AddRow("evt_1", "thr_1", EventTypeComment, "u1", "u1@x.io", nil, nil, nil, []byte(`{}`), now, nil, now))
+			AddRow("evt_1", "thr_1", EventTypeComment, "u1", "u1@x.io", nil, nil, nil, []byte(`{}`), now, nil, now, FormatPlain))
 	got, err := store.GetEvent(context.Background(), "thr_1", "evt_1")
 	require.NoError(t, err)
 	assert.Empty(t, got.Body, "a deleted message reads without its text")
@@ -62,7 +62,7 @@ func TestEditEvent_KeepsThePreviousText(t *testing.T) {
 	mock.ExpectQuery("UPDATE portal_thread_events SET body").
 		WithArgs("thr_1", "evt_1", sql.NullString{String: "new text", Valid: true}, []byte(`{}`)).
 		WillReturnRows(sqlmock.NewRows(eventColumns).
-			AddRow("evt_1", "thr_1", EventTypeComment, "u1", "u1@x.io", "new text", nil, nil, []byte(`{}`), now, now, nil))
+			AddRow("evt_1", "thr_1", EventTypeComment, "u1", "u1@x.io", "new text", nil, nil, []byte(`{}`), now, now, nil, FormatPlain))
 	mock.ExpectCommit()
 
 	got, err := store.EditEvent(context.Background(), EventEdit{

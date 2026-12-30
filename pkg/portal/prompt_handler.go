@@ -9,10 +9,10 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
+	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
@@ -221,6 +221,7 @@ func (h *Handler) searchMyPrompts(w http.ResponseWriter, r *http.Request) {
 		writePortalError(w, http.StatusInternalServerError, "failed to search prompts")
 		return
 	}
+	scored = embedding.Results(query, scored, func(p *prompt.ScoredPrompt) (bool, float64) { return p.MeaningOnly, p.Score })
 	// Ingested static prompts (source=system) are searchable for agents via the
 	// MCP manage_prompt tool, but the portal surfaces them in its dedicated
 	// system-prompt list rather than in a user's own prompt search.

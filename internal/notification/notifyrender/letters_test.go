@@ -162,6 +162,7 @@ func letters() []sent {
 			Message: "The new hours start on January 2.", Until: theDay.AddDate(0, 0, 7),
 		})},
 		{"approval asked, no end", approve(notification.KindApprovalRequest, "", "")},
+		{"approval asked by the reader's own assistant", to(priya, approve(notification.KindApprovalRequest, "", ""))},
 		{"approved", approve(notification.KindApprovalDecision, "approved", "")},
 		{"not approved", approve(notification.KindApprovalDecision, "denied", "Two stores are missing. Add them and ask again.")},
 		{"nobody answered", approve(notification.KindApprovalDecision, "expired", "")},

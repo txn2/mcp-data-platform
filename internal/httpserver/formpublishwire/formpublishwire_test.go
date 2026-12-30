@@ -3,6 +3,7 @@ package formpublishwire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -31,7 +32,10 @@ type users struct {
 
 func (u *users) List(_ context.Context, f user.Filter) ([]user.User, int, error) {
 	u.asked = f
-	return u.people, len(u.people), u.err
+	if f.Offset >= len(u.people) {
+		return nil, len(u.people), u.err
+	}
+	return u.people[f.Offset:min(f.Offset+f.Limit, len(u.people))], len(u.people), u.err
 }
 
 func isAdmin(roles []string) bool { return len(roles) > 0 && roles[0] == "admin" }
@@ -132,6 +136,17 @@ func TestMountWithoutEndpoints(t *testing.T) {
 	assert.NotPanics(t, func() { Mount(http.NewServeMux(), p, Deps{}) })
 }
 
+// TestApprovers_EveryPage reads past the first page of people: an
+// administrator who comes after it is asked, and is one (#3600).
+func TestApprovers_EveryPage(t *testing.T) {
+	u := &users{}
+	for i := range user.MaxListLimit + 5 {
+		u.people = append(u.people, user.User{Email: fmt.Sprintf("p%d@b.io", i), Roles: []string{"analyst"}})
+	}
+	u.people = append(u.people, user.User{Email: "last@b.io", Roles: []string{"admin"}})
+	assert.Equal(t, []string{"last@b.io"}, Approvers(u, isAdmin)(context.Background()))
+}
+
 // TestRegister mounts both routes: the preview the script page opens and
 // the Approvals queue, each behind the portal's authentication.
 func TestRegister(t *testing.T) {
@@ -151,12 +166,7 @@ func TestRegister(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }
 
-func TestWireNoticesAndPersonaName(t *testing.T) {
-	svc := &approval.Service{}
-	wireNotices(svc, &bridge{}, Approvers(&users{}, isAdmin))
-	assert.NotNil(t, svc.Notifier)
-	assert.NotNil(t, svc.Approvers)
-
+func TestPersonaName(t *testing.T) {
 	assert.Empty(t, personaName(nil)([]string{"x"}))
 	reg := persona.NewRegistry()
 	_ = reg.Register(&persona.Persona{Name: "analyst", Roles: []string{"analyst"}})

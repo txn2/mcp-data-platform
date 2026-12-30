@@ -51,6 +51,20 @@ describe("A file", () => {
     expect(screen.getByRole("button", { name: "Global" })).toBeTruthy();
   });
 
+  it.each([
+    ["their own", ME, true],
+    ["anybody else's", "dana.kim@example.com", false],
+  ])("attached to a project's discussion: a Viewer deletes %s only, and moves or shares none (#3595)", async (_, uploader_email, deletes) => {
+    localStorage.setItem("mock-persona", "analyst");
+    signIn(false);
+    const attached = { ...fileNamed(TEXT)!, scope: "project", scope_id: "prj_supplier", path: "discussions/sup-1", uploader_email, uploader_sub: uploader_email };
+    open(TEXT, { first: [http.get(`${AT}/${TEXT}`, () => HttpResponse.json(attached))] });
+    await screen.findByRole("heading", { level: 1 });
+    const offered = await items();
+    expect(offered.includes("Delete…")).toBe(deletes);
+    expect(offered.filter((i) => /^(Move|Share)/.test(i ?? ""))).toEqual([]);
+  });
+
   it("is no longer new once it is open", async () => {
     const { sent } = open(TEXT);
     await waitFor(() => expect(sent.filter((r) => r.path === `/api/v1/portal/resources/${TEXT}/opened`)).toHaveLength(1));

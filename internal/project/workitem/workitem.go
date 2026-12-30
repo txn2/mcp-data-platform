@@ -24,6 +24,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logview"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
 )
 
@@ -64,28 +67,6 @@ const OngoingTitle = "Ongoing work"
 
 // LatelyDays is how far back "lately closed" reaches.
 const LatelyDays = 14
-
-// The fixed ids of the built-in groups' attributes and options (migration
-// 000335).
-const (
-	attrState         = "atr_work_state"
-	attrAssignee      = "atr_work_assignee"
-	attrDue           = "atr_work_due"
-	attrBlockedReason = "atr_work_blocked_reason"
-	attrBlockedBy     = "atr_work_blocked_by"
-	attrOutcome       = "atr_work_outcome"
-	attrEpicStatus    = "atr_epic_status"
-	attrEpicOwner     = "atr_epic_owner"
-	attrEpicDue       = "atr_epic_due"
-	groupItem         = "agr_project_work_item"
-	groupEpic         = "agr_project_epic"
-	optionPrefixWork  = "ato_work_"
-	optionPrefixEpic  = "ato_epic_"
-	// optionDoing is the state v1.196 and before had between To Do and
-	// Blocked. Migration 000341 left none; a replica still on that version
-	// may write one during an upgrade, and it reads as To Do.
-	optionDoing = "ato_work_doing"
-)
 
 // dateForm is how a due date is written and read.
 const dateForm = "2006-01-02"
@@ -193,6 +174,7 @@ type Epic struct {
 	// History is each change of status, owner and due date, oldest first,
 	// read with one epic and never in a list.
 	History []Change `json:"history,omitempty"`
+	Attributes
 }
 
 // SubProject is the project an epic led to.
@@ -263,16 +245,32 @@ type Item struct {
 	ArchivedBy string     `json:"archived_by,omitempty" example:"dana@example.com"`
 	CreatedBy  string     `json:"created_by"`
 	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
-	PortalURL  string     `json:"portal_url,omitempty"`
+	// UpdatedAt is the last change of its text or of a value such as its state.
+	UpdatedAt time.Time `json:"updated_at"`
+	PortalURL string    `json:"portal_url,omitempty"`
 	// Waiting is the open work items blocked by this one, read with one item
 	// and never in a list (#3320).
 	Waiting []Ref `json:"waiting,omitempty"`
 	// History is each change of state, assignee, due date, epic, title and
 	// text, oldest first, read with one item and never in a list: what its
 	// discussion shows between the replies. A change of title or text has the
-	// page's version before and after as its values.
+	// page's version before and after as its values, and a change of an
+	// attribute its label as To (#3711).
 	History []Change `json:"history,omitempty"`
+	Attributes
+}
+
+// Attributes is what an epic or a work item holds of the groups an
+// administrator defines (#3711), as its reader sees them.
+type Attributes struct {
+	// Groups is each group with its values: all of a group's attributes on an
+	// item read alone, and in a tool's list only the ones that hold a value.
+	Groups []attribute.GroupView `json:"attributes,omitzero"`
+	// Shown is the values a list of the portal has a column for.
+	Shown []linkfilter.RowAttribute `json:"shown,omitzero"`
+	// Logged is what is recorded on it, and beneath an epic, in each log, with
+	// its budget (#3713): in a list alone, and left out where there are no logs.
+	Logged []logview.Logged `json:"logged,omitzero"`
 }
 
 // Change is one recorded change of an epic or a work item: the value before
@@ -284,6 +282,13 @@ type Change struct {
 	From   string    `json:"from"`
 	To     string    `json:"to"`
 	At     time.Time `json:"at"`
+	// Entry is the entry of a log a change is about, whose log is To (#3712).
+	Entry string `json:"entry,omitempty" example:"ent_91b2..."`
+	// Before and After are what an attribute held that a log is compared with
+	// (#3713), for a reader of the attribute: "" for nothing, and both left out
+	// for any other change.
+	Before *string `json:"before,omitempty" example:"8h"`
+	After  *string `json:"after,omitempty" example:"12h"`
 }
 
 // open reports whether the item is not closed.

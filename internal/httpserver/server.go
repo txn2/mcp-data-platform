@@ -38,6 +38,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/consentwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/corshttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/discussionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/endpointwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/exportwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formwire"
@@ -316,13 +317,14 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// on. The admin API mounted just above is the loopback surface it targets.
 
 	// Mount portal API if enabled
-	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, uiAvailable: ui.Available()}); err != nil {
+	discussions := &discussionwire.Discussions{}
+	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, discussions: discussions, uiAvailable: ui.Available()}); err != nil {
 		return err
 	}
 	slog.DebugContext(ctx, "changes that can be taken back", "kinds", steps.Kinds())
 
 	// Mount managed resources API if enabled
-	mountResourcesAPI(mux, p, notify)
+	mountResourcesAPI(mux, p, notify, discussions)
 
 	// Mount the REST gateway shim if an apigateway toolkit is loaded.
 	// Exposes api_invoke_endpoint over plain HTTP for non-MCP clients

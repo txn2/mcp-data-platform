@@ -72,7 +72,7 @@ test("a knowledge page's thread is in Recent", async ({ page }) => {
   await page.goto("/portal/feedback#recent");
   const row = page.getByRole("listitem").filter({ hasText: env("THREAD_BODY") });
   await row.getByRole("link").click();
-  await expect(page.getByRole("dialog").getByRole("link", { name: "Open knowledge page" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Open page", exact: true })).toBeVisible();
 });
 
 test("a person on the General feedback list resolves a General thread", async ({ page }) => {

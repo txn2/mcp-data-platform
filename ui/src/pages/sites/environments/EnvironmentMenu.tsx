@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowRightLeft, Ban, Camera, CircleCheck, Pencil, Settings, Share2, SquareCheck, Trash2, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Ban, Camera, CircleCheck, Image, Pencil, Settings, Share2, SquareCheck, Trash2, Undo2 } from "lucide-react";
 
 import { useSiteDone } from "@/api/sites/base";
 import { useChangeEnvironment } from "@/api/sites/environments";
@@ -8,6 +8,7 @@ import { toast } from "@/lib/toast";
 import { sayCount } from "@/lib/values";
 import { useSiteDialog, type DialogKind } from "../frame/dialogs";
 import { wordsOf } from "../words";
+import { useAnotherPicture } from "./anotherPicture";
 
 const FIXED = "The dev and prod environments are required";
 const EMPTY = "No release yet";
@@ -45,18 +46,20 @@ export function EnvironmentMenu({ site, environment: e }: { site: Site; environm
   const ask = useSiteDialog();
   const change = useChangeEnvironment(site.name);
   const done = useSiteDone(site.name);
+  const again = useAnotherPicture(site, e);
   const open: Open = (kind) => () => ask({ kind, environment: e.name });
   const menu = { label: `More actions for ${e.name}`, heading: e.name };
   if (!mayChange(site)) return <ActionMenu {...menu} groups={[looksOf(e, open)]} />;
   const said = e.release ? `${e.name} is online with release ${sayCount(e.release)}` : `${e.name} is online. It has no release yet.`;
   const online = () => change.mutate({ name: e.name, status: "online" }, { onSuccess: (a) => done(said, a.undo), onError: (x) => toast({ text: `${e.name} could not be brought online. ${wordsOf(x)}` }) });
+  const picture: Action[] = again ? [{ id: "picture", label: "Create preview again", icon: Image, reason: again.busy ? "A new preview is being created" : undefined, onSelect: again.ask }] : [];
   const fixed = [0, site.environments.length - 1].includes(site.environments.indexOf(e)) ? FIXED : undefined;
   const move: Action[] = !fixed && site.environments.length > 3 ? [{ id: "move", label: "Move…", icon: ArrowRightLeft, onSelect: open("move") }] : [];
   const place: Action[] = [...move, { id: "rename", label: "Rename…", icon: Pencil, reason: fixed, onSelect: open("rename") }];
   return (
     <ActionMenu
       {...menu}
-      groups={[settingsOf(e, open), looksOf(e, open), visitorsOf(e, open, online), place].filter((g) => g.length > 0)}
+      groups={[settingsOf(e, open), [...looksOf(e, open), ...picture], visitorsOf(e, open, online), place].filter((g) => g.length > 0)}
       destructive={[{ id: "remove", label: "Remove…", icon: Trash2, reason: fixed, onSelect: open("remove") }]}
     />
   );

@@ -70,7 +70,7 @@ export function useMayMakeTable({ file, can }: Pick<FileThing, "file" | "can">):
 
 /** Everything else, in the order of how often it is needed. */
 export function Menu({ thing, docActions, onText, onDo }: { thing: FileThing; docActions: DocAction[]; /** Left out where there is no text to change. */ onText?: () => void; onDo: (what: FileDoingHere) => void }) {
-  const { file, can, boss, admin, base, id } = thing;
+  const { file, can, boss, removes, admin, base, id } = thing;
   const tables = useMayMakeTable(thing);
   const changes = [
     ...(can ? [line("edit", "Name, description, tags…", Pencil, () => onDo("edit"))] : []),
@@ -85,5 +85,5 @@ export function Menu({ thing, docActions, onText, onDo }: { thing: FileThing; do
     line("link", "Copy link", Link, () => copyLink(inBase(`${base}/${encodeURIComponent(id)}`))),
     ...(file.uri ? [line("address", "Copy reference", Link, () => copyText(file.uri, "The reference"))] : []),
   ];
-  return <ActionMenu label="More actions" groups={[document, changes, others].filter((g) => g.length > 0)} destructive={boss ? [line("trash", "Delete…", Trash2, () => onDo("trash"))] : []} />;
+  return <ActionMenu label="More actions" groups={[document, changes, others].filter((g) => g.length > 0)} destructive={removes ? [line("trash", "Delete…", Trash2, () => onDo("trash"))] : []} />;
 }

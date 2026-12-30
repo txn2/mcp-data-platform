@@ -465,4 +465,6 @@ export interface SearchResponse {
   withheld_notice?: string;
   /** The sources that did not answer, whose results are missing (#3699). */
   failed_sources?: string[];
+  /** Only words were compared, because the embedding provider did not answer (#3716). */
+  meaning_missing?: boolean;
 }

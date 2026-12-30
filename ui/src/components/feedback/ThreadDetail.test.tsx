@@ -1,17 +1,20 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { screen } from "@testing-library/react";
+
+import { signIn } from "@/test/applicationHarness";
+import { renderWithQuery as render } from "@/test/serve";
 
 vi.mock("@/api/portal/hooks", () => ({
   useThread: vi.fn(),
   useMarkReadAbout: vi.fn(),
   useThreadEvents: vi.fn(() => ({ data: [], isLoading: false })),
   useThreadChain: vi.fn(),
-  useAppendThreadEvent: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useAppendThreadEvent: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false, isError: false })),
   useUpdateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useUndoStatusChange: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useDirectoryNames: vi.fn(() => ({})),
   useDeleteThreadEvent: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
-  useEditThreadEvent: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useEditThreadEvent: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false, isError: false })),
   STATUS_UNDO_MS: 600_000,
   useDeleteThread: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false })),
   useRespondValidation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
@@ -21,11 +24,6 @@ vi.mock("@/api/portal/hooks", () => ({
   useMentionCandidates: vi.fn(() => ({ data: { candidates: [] } })),
   useMentionEligibility: vi.fn(() => ({})),
   useDirectoryUsers: vi.fn(() => ({ data: { users: [], total: 0 } })),
-}));
-
-vi.mock("@/stores/auth", () => ({
-  useAuthStore: (sel: (s: { user: { email: string; is_admin: boolean } }) => unknown) =>
-    sel({ user: { email: "viewer@example.com", is_admin: false } }),
 }));
 
 import { act, cleanup, fireEvent } from "@testing-library/react";
@@ -47,6 +45,8 @@ const mockUseRequestValidation = vi.mocked(useRequestValidation);
 const mockUseUpdateThread = vi.mocked(useUpdateThread);
 const mockUseThreadChain = vi.mocked(useThreadChain);
 const mockUseRespondValidation = vi.mocked(useRespondValidation);
+
+beforeEach(() => signIn("viewer@example.com", false));
 
 function baseThread(overrides: Record<string, unknown> = {}) {
   return {
@@ -290,7 +290,7 @@ describe("ThreadDetail of a discussion that is only read (#3575)", () => {
   };
 
   it("offers its author no reply, edit, status change or validation", () => {
-    expect(show(false)).toContain("More actions for your message");
+    expect(show(false)).toContain("More for this comment");
     expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0);
     cleanup();
     const buttons = show(true);

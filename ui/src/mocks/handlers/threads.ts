@@ -4,6 +4,8 @@ import type { Conversation, FullConversation, WaitingConversation } from "@/api/
 import type { ThreadEvent, ThreadStatus } from "@/api/portal/types";
 import { ME, mockThreadChains, mockThreadEvents, mockThreads, type MockThread } from "../data/feedback";
 import { mockList, type MockList } from "../serverList";
+import { attached } from "../data/discussions";
+import { discussionHandlers, keepBefore } from "./discussion";
 import { mockUndo } from "./shared";
 
 // Conversations: the lists of the Inbox, one conversation with what can be
@@ -120,7 +122,16 @@ const withMeta = (t: MockThread) => {
 const page = (data: unknown[]) => HttpResponse.json({ data, total: data.length, limit: 50, offset: 0 });
 const TARGETS = ["asset_id", "collection_id", "prompt_id", "knowledge_page_id"] as const;
 
+interface Sent {
+  body?: string;
+  format?: ThreadEvent["format"];
+  attachments?: string[];
+}
+
+const ofPage = (id: string) => mockConversations().filter((t) => t.knowledge_page_id === id);
+
 export const threadHandlers = [
+  ...discussionHandlers((id, event) => (find(id) ? eventsOf(id).find((e) => e.id === event && !e.deleted_at) : undefined), (id) => ofPage(id).flatMap((t) => eventsOf(t.id))),
   http.get(`${BASE}/threads/list`, ({ request }) => mockList(request, rows(false), RECENT)),
   http.get(`${BASE}/threads/general`, ({ request }) => mockList(request, rows(true), POSTS)),
   http.get(`${BASE}/threads/general/alike`, ({ request }) => {
@@ -147,21 +158,21 @@ export const threadHandlers = [
       .map(withMeta));
   }),
   http.post(`${BASE}/threads`, async ({ request }) => {
-    const { body, rating, ...sent } = (await request.json()) as Partial<MockThread> & { body?: string; rating?: number };
-    if (!body?.trim() && !rating) return problem(400, "a message is required");
+    const { body, rating, format, attachments, ...sent } = (await request.json()) as Partial<MockThread> & Sent & { rating?: number };
+    if (!body?.trim() && !rating && !attachments?.length) return problem(400, "a message is required");
     const now = new Date().toISOString();
     const type = sent.target_type ?? "standalone";
     const field = TARGETS.find((f) => sent[f]);
     const t = { status: "open", requires_resolution: false, validation_state: "none", ...sent, id: `thr-new-${++made}`, author_id: ME, author_email: ME, created_at: now, updated_at: now, unread: false, about: { type, id: field && sent[field], name: undefined } } as MockThread;
     threads.unshift(t);
-    add(t, { body, rating });
+    add(t, { body, rating, format, files: attached(attachments) });
     return HttpResponse.json(viewOf(t), { status: 201 });
   }),
 
   http.get(`${BASE}/threads/of-page`, ({ request }) => {
     const url = new URL(request.url);
     const [page, per] = [Number(url.searchParams.get("page") ?? 1), Number(url.searchParams.get("per_page") ?? 50)];
-    const here = mockConversations().filter((t) => t.knowledge_page_id === url.searchParams.get("knowledge_page_id")).map((t) => ({ id: t.id, kind: t.kind, status: t.status, excerpt: conversationOf(t).excerpt, events: eventsOf(t.id), last: conversationOf(t).last_at }));
+    const here = ofPage(url.searchParams.get("knowledge_page_id") ?? "").map((t) => ({ id: t.id, kind: t.kind, status: t.status, excerpt: conversationOf(t).excerpt, events: eventsOf(t.id), last: conversationOf(t).last_at }));
     here.sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
     return HttpResponse.json({ items: here.slice((page - 1) * per, page * per), total: here.length, all: here.length, page, per_page: per });
   }),
@@ -213,16 +224,17 @@ export const threadHandlers = [
   http.post(`${BASE}/threads/:id/events`, async ({ params, request }) => {
     const t = find(params.id);
     if (!t) return missing();
-    const { after, ...sent } = (await request.json()) as Partial<ThreadEvent> & { after?: string };
+    const { after, attachments, ...sent } = (await request.json()) as Partial<ThreadEvent> & Sent & { after?: string };
     const late = overtaken(t, after);
     if (late) return late;
     if (t.about.gone) return problem(409, "what this thread is about was deleted");
-    return HttpResponse.json({ ...add(t, sent), thread_status: t.status }, { status: 201 });
+    return HttpResponse.json({ ...add(t, { ...sent, files: attached(attachments) }), thread_status: t.status }, { status: 201 });
   }),
   http.patch(`${BASE}/threads/:id/events/:event`, async ({ params, request }) => {
     const e = eventsOf(String(params.id)).find((x) => x.id === params.event);
     if (!e) return problem(404, "message not found");
     if (!SAID.includes(e.event_type)) return problem(409, "only comment and reply text can be edited or deleted");
+    keepBefore(e);
     return HttpResponse.json(Object.assign(e, { body: ((await request.json()) as ThreadEvent).body, edited_at: new Date().toISOString() }));
   }),
   http.delete(`${BASE}/threads/:id/events/:event`, ({ params }) => {
@@ -230,10 +242,10 @@ export const threadHandlers = [
     const e = t && eventsOf(t.id).find((x) => x.id === params.event);
     if (!t || !e) return problem(404, "message not found");
     const was = { ...e };
-    Object.assign(e, { body: undefined, metadata: undefined, deleted_at: new Date().toISOString() });
+    Object.assign(e, { body: undefined, metadata: undefined, reactions: undefined, files_kept: e.files?.length || undefined, files: undefined, deleted_at: new Date().toISOString() });
     const last = said(t.id).length === 0;
     if (last) t.deleted_at = e.deleted_at;
-    const undo = mockUndo(() => { Object.assign(e, was, { deleted_at: undefined }); if (last) t.deleted_at = undefined; });
+    const undo = mockUndo(() => { Object.assign(e, was, { deleted_at: undefined, files_kept: undefined }); if (last) t.deleted_at = undefined; });
     return HttpResponse.json({ event_id: e.id, deleted: true, thread_deleted: last, undo });
   }),
   http.post(`${BASE}/threads/:id/events/:event/undo`, ({ params }) => {

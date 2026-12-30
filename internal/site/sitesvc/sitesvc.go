@@ -70,6 +70,8 @@ type Service struct {
 	Live      *siteconfig.Live
 	Apps      Applications
 	Approvals Approvals
+	// Lag is how far an application is behind in one environment (envfacts.LagOf, #3707); nil warns of nothing.
+	Lag func(ctx context.Context, p application.EnvPlaces) (application.EnvLag, error)
 	// IdentityOf is siteaccess.Checker's: the provider an application environment names (#2878).
 	IdentityOf func(ctx context.Context, appID, env string) (issuer, client string, ok bool)
 	// CheckPromote refuses a promotion of a release into an environment the

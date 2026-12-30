@@ -44,6 +44,10 @@ func mount(t *testing.T) mounted {
 		Server: platform.ServerConfig{Name: "test"}, Semantic: platform.SemanticConfig{Provider: "noop"}, Query: platform.QueryConfig{Provider: "noop"},
 		Database: platform.DatabaseConfig{DSN: dsn}, Portal: platform.PortalConfig{Enabled: &on},
 		Resources: platform.ResourcesConfig{Managed: platform.ManagedResourcesCfg{Enabled: &on}},
+		Sessions:  platform.SessionsConfig{Handles: platform.SessionHandlesConfig{Enabled: new(bool)}},
+		Auth: platform.AuthConfig{APIKeys: platform.APIKeyAuthConfig{Enabled: true, Keys: []platform.APIKeyDef{
+			{Key: "key-" + priya, Name: "priya", Email: priya, Roles: []string{"web"}}, {Key: "key-" + sam, Name: "sam", Email: sam, Roles: []string{"web"}},
+		}}},
 		Personas: platform.PersonasConfig{Definitions: map[string]platform.PersonaDef{
 			"web-team": {DisplayName: "Web team", Roles: []string{"web"}, Tools: platform.ToolRulesDef{Allow: []string{"*"}}},
 			"client":   {DisplayName: "Client", Roles: []string{"client"}, External: true},

@@ -5,6 +5,7 @@ import { useNames } from "@/api/portal/hooks/names";
 import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, THREAD_KINDS } from "@/components/feedback/meta";
 import { MessageText } from "@/components/ui/discussion";
 import { Status } from "@/components/ui/status";
+import { withoutMarks } from "@/lib/discussion";
 import { scanMentions } from "@/lib/mentions";
 import { plural } from "@/lib/values";
 import { StreamRow, StreamRows } from "./Stream";
@@ -21,7 +22,7 @@ export function ConversationList({ label, rows, find, hrefOf, onOpen }: { label:
   return (
     <StreamRows label={label}>
       {rows.map((c) => {
-        const said = <MessageText text={saidOf(c)} names={names} find={find} />;
+        const said = <MessageText text={withoutMarks(saidOf(c))} names={names} find={find} />;
         const general = c.about.type === "standalone";
         return (
           <StreamRow

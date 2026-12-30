@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { screen, fireEvent, cleanup } from "@testing-library/react";
+
+import { renderWithQuery as render } from "@/test/serve";
 
 const { mutate } = vi.hoisted(() => ({ mutate: vi.fn() }));
 vi.mock("@/api/portal/hooks", () => ({
@@ -14,6 +16,7 @@ import { NewThreadForm } from "./NewThreadForm";
 afterEach(() => {
   cleanup();
   mutate.mockReset();
+  localStorage.clear();
 });
 
 function open() {

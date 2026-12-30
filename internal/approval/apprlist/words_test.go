@@ -37,6 +37,16 @@ func TestACallSaysHowManyAreAllowedAndUsed(t *testing.T) {
 	assert.Equal(t, "The call was not made.", saying(TypeCall, "denied", "sam@example.com", call(1, 0, 0), Facts{}).Outcome)
 }
 
+// The approver of a site release reads what its application lacks there
+// (#3707), and nothing where it lacks nothing.
+func TestASiteReleaseSaysWhatItsApplicationLacks(t *testing.T) {
+	behind := "Application shop has no release in prod, so its endpoints answer 404 there."
+	r := &approval.Request{SiteName: "web", Target: "prod", Version: 3, Rendering: behind}
+	assert.Equal(t, behind, saying(TypeRelease, "pending", "root@example.com", r, Facts{}).Warning)
+	r.Rendering = ""
+	assert.Empty(t, saying(TypeRelease, "pending", "root@example.com", r, Facts{}).Warning)
+}
+
 func TestARunSaysWhatWasSent(t *testing.T) {
 	plan := func(p approval.Plan) *approval.Request {
 		return &approval.Request{ScriptName: "mailer", Plan: &p}

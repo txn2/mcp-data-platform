@@ -7,6 +7,7 @@ import { Button, IconButton } from "@/components/ui/button";
 import { openHere } from "@/components/ui/list-name";
 import { Say } from "@/components/ui/say";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { withoutMarks } from "@/lib/discussion";
 import { inApp, inBase } from "@/lib/inApp";
 import { EMPTY_LIST, isNarrowed, type ListState } from "@/lib/list";
 import { categoryLabel, NOTIFICATION_CATEGORIES } from "@/lib/notificationCategories";
@@ -180,7 +181,7 @@ function Notice({ n, name, find, onConversation, onNavigate }: { n: Notification
       freshWord="Unread"
       title={<MessageText text={title} find={find} />}
       at={n.received_at}
-      text={n.excerpt && <MessageText text={n.excerpt} find={find} />}
+      text={n.excerpt && <MessageText text={n.thread_id ? withoutMarks(n.excerpt) : n.excerpt} find={find} />}
       facts={mark.isError ? <span role="alert" className="text-destructive">The notification could not be updated. Try again.</span> : <span>{factsOf(n, way)}</span>}
       href={way.href}
       away={Boolean(way.host)}

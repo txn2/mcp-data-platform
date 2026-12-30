@@ -63,6 +63,12 @@ export interface MockEnvironment {
   keep: number;
   keepDefault: boolean;
   cache: number;
+  /** Its picture: when it was drawn, what failed last, and that a new one was asked for. */
+  drawnAt?: string;
+  drawFailure?: string;
+  drawAsked?: boolean;
+  /** What its application lacks for a release that is promoted here. */
+  behind?: string;
   /** Folders of its own, by address. */
   own: (FolderPlace & { prefix: string })[];
 }

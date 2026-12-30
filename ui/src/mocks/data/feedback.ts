@@ -94,9 +94,13 @@ const starts: Start[] = [
   {
     id: "thr-work-1", kind: "comment", about: { type: "knowledge_page", id: "kp_wi_23", name: "Pick which locations take bookings" }, status: "answered",
     lines: [
-      { who: MARCUS, ago: 5 * DAY, body: "The Pier has nobody at the desk on Sundays. Shall we leave it out for now?" },
-      { who: ME, ago: 5 * DAY - 40, body: "Yes. It can come in **January**." },
+      { who: MARCUS, ago: 5 * DAY, body: "The Pier has nobody at the desk on Sundays. Shall we leave it out for now?", reactions: [{ reaction: "eyes", by: [ME] }] },
+      { who: ME, ago: 5 * DAY - 40, body: "Yes. It can come in **January**, before the reminders go out.", format: "markdown", reactions: [{ reaction: "thumbs_up", by: [MARCUS] }] },
     ],
+  },
+  {
+    id: "thr-work-2", kind: "comment", about: { type: "knowledge_page", id: "kp_wi_23", name: "Pick which locations take bookings" },
+    lines: [{ who: LISA, ago: 7 * DAY, body: "Opening hours, as I wrote them down:\nPier: 9 to 5\n*Harbor Street*: 8 to 6, <closed on Mondays>", format: "plain" }],
   },
   { id: "thr-rating", kind: "rating", about: Q3, status: "resolved", lines: [{ who: CARLOS, ago: 10 * DAY, event_type: "rating", rating: 4, body: "Clear, and quick to read." }] },
   { id: "thr-gone", kind: "correction", about: GONE, status: "wont_fix", lines: [{ who: MARCUS, ago: 12 * DAY, body: "East is missing a store." }, { who: ME, ago: 11 * DAY, body: "That store closed in spring." }] },

@@ -21,6 +21,7 @@ internal/platform/resourcereclass	resources
 internal/platform/resourcetemplates	resources
 internal/platform/resourceupload	resources
 internal/platform/resourcetrash	resources
+internal/platform/resourcescan	resources
 internal/platform/resourcewrite	resources
 pkg/resource	resources
 internal/attribute/...	projects
@@ -467,6 +468,7 @@ internal/upstreamretry	shared
 internal/upstreamwarn	shared
 internal/useragent	shared
 internal/vendorlinks	shared
+internal/waitson	shared
 internal/wirejson	shared
 internal/xlsxread	shared
 internal/xmltree	shared

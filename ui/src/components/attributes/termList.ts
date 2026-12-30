@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import type { AttributeGroup, AttributeType } from "@/api/portal/hooks/attributes";
+import type { AttributeGroup, AttributeType, RowAttribute } from "@/api/portal/hooks/attributes";
 import type { ListColumn } from "@/components/ui/list-columns";
 import type { ListFilter } from "@/components/ui/list-filters";
 import { inBase } from "@/lib/inApp";
@@ -95,26 +95,27 @@ export const termFilters = (filters: Filters, groups: AttributeGroup[] = []): Li
     return { id: OWN + term.attribute, label: termText(term, groups), kind: "only", elsewhere: true, options: [] };
   });
 
-/** What a row of a list says of its attributes. */
-export interface RowAttribute {
-  /** "attr.<group>.<attribute>" */
-  filter: string;
-  label: string;
-  values: string[];
-}
+export type { RowAttribute };
 
 const typeText = (type: AttributeType, unit: string | undefined, values: string[]) => values.map((v) => sayValue({ type, unit: undefined }, unit ? v.replace(` ${unit}`, "") : v)).join(", ");
 
-/** A column for each attribute that lists show. They wait in "Columns and sort". */
-export const termColumns = <R extends { attributes?: RowAttribute[] }>(groups: AttributeGroup[] = [], kind: AttributeGroup["kinds"][number]): ListColumn<R>[] =>
+interface Columns<R> {
+  /** They wait in "Columns and sort". */
+  hidden?: boolean;
+  /** Where a row has them, when that is not `attributes`. */
+  of?: (row: R) => RowAttribute[] | undefined;
+}
+
+/** A column for each attribute that lists show. */
+export const termColumns = <R extends object>(groups: AttributeGroup[] = [], kind: AttributeGroup["kinds"][number], { hidden = true, of = (row) => (row as { attributes?: RowAttribute[] }).attributes }: Columns<R> = {}): ListColumn<R>[] =>
   groups.filter((g) => g.kinds.includes(kind)).flatMap((g) => g.attributes.filter((a) => a.show_in_lists && !a.retired).map((a) => {
     const id = `attr.${attributeRef(g.key, a.key)}`;
     return {
       id,
       label: a.label,
-      text: (row: R) => typeText(a.type, a.unit, row.attributes?.find((x) => x.filter === id)?.values ?? []) || "None",
+      text: (row: R) => typeText(a.type, a.unit, of(row)?.find((x) => x.filter === id)?.values ?? []) || "None",
       width: 110,
-      hidden: true,
+      hidden,
     };
   }));
 

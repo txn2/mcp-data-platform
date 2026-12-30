@@ -13,12 +13,12 @@ import type { Navigate } from "./words";
 // Small pieces the pages of a project are made of.
 
 /** One subject of a page, under its heading. */
-export function PartCard({ title, count, side, className, children }: { title: string; count?: number; side?: React.ReactNode; className?: string; children: React.ReactNode }) {
+export function PartCard({ title, count, said, side, className, children }: { title: string; count?: number; /** Beside the title, in place of a count: "16 entries". */ said?: string; side?: React.ReactNode; className?: string; children: React.ReactNode }) {
   const id = useId();
   return (
     <Card role="region" aria-labelledby={id} className={cn("grid grid-cols-[minmax(0,1fr)] content-start gap-1.5 px-3.5 py-3", className)}>
       <div className="flex min-h-control flex-wrap items-center justify-between gap-x-2">
-        <h3 id={id} className="font-semibold">{title}{count !== undefined && <span className="ml-1.5 font-normal text-muted-foreground">{sayCount(count)}</span>}</h3>
+        <h3 id={id} className="font-semibold">{title}{count !== undefined && <span className="ml-1.5 font-normal text-muted-foreground">{sayCount(count)}</span>}{said && <>{" "}<span className="ml-1 font-normal text-muted-foreground">{said}</span></>}</h3>
         {side && <div className="flex items-center gap-1">{side}</div>}
       </div>
       {children}

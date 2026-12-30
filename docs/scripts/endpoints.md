@@ -551,7 +551,7 @@ it for signed-in people. To serve it to people who are
 not signed in, the owner asks for a version to be approved, at any time, well
 before going public: **Request public access** on the script's page, or
 `manage_approval` `submit` with the script and version. Each administrator is
-notified once. The request fixes the version by the sha256 of its source and
+notified once; when the owner is an administrator, only they are. The request fixes the version by the sha256 of its source and
 names what changed since the version approved before. An administrator reads
 it under **Approvals** (or `manage_approval` `get`), previews that version, and
 approves or denies it; the requester is notified. Administrators decide every

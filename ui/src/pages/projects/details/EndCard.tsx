@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useLogged, useLogs } from "@/api/portal/hooks/logs";
 import { deleteProject, useProjectChange } from "@/api/portal/hooks/projectDetails";
 import { useArchiveProject, type ProjectHeader } from "@/api/portal/hooks/projectHeader";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { plural, sayCount } from "@/lib/values";
 import { AskSheet } from "../frame/AskSheet";
 import { ArchiveQuestion } from "../frame/ProjectMenus";
 import { PartCard, SheetButtons } from "../parts";
+import { LoggedAtEnd } from "./LoggedAtEnd";
 import { shorten, type Navigate, type PartProps } from "../words";
 
 /** Archives or deletes the project. */
@@ -50,6 +52,7 @@ const TYPED = 40;
 function DeleteSheet({ project: { id, name, open }, onClose, onNavigate }: { project: ProjectHeader; onClose: () => void; onNavigate: Navigate }) {
   const [typed, setTyped] = useState("");
   const word = name.length > TYPED ? "delete" : name;
+  const logged = useLogged("project", id, useLogs().length > 0);
   const right = typed.trim().toLowerCase() === word.trim().toLowerCase();
   const del = useProjectChange(() => deleteProject(id));
   const go = () => del.mutate(undefined, {
@@ -68,13 +71,14 @@ function DeleteSheet({ project: { id, name, open }, onClose, onNavigate }: { pro
       onClose={onClose}
       onSubmit={go}
       failure={del.error && <Note tone="error" title="The project could not be deleted">{del.error.message}</Note>}
-      footer={<SheetButtons busy={del.isPending} doing="Deleting…" danger disabled={!right} onClose={onClose}>Delete project</SheetButtons>}
+      footer={<SheetButtons busy={del.isPending} doing="Deleting…" danger disabled={!right || logged.isLoading} onClose={onClose}>Delete project</SheetButtons>}
     >
       <ul className="grid list-disc gap-1 pl-4.5">
         <li><b>Deleted:</b> epics and work items{open > 0 && `, ${sayCount(open)} of them still open`}, knowledge pages of this project, the team, the attributes and the timeline.</li>
         <li><b>Access removed:</b> the team loses access to sites shared through this project.</li>
         <li><b>Kept:</b> linked items, and the project’s files in Resources. Only administrators can move those files afterwards.</li>
       </ul>
+      <LoggedAtEnd project={id} read={logged} />
       <p>This cannot be undone.</p>
       <TextField label={`Type “${word}” to confirm`} required value={typed} onChange={setTyped} />
     </Sheet>

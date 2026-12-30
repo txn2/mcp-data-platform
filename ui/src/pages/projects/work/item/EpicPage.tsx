@@ -6,8 +6,12 @@ import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/say";
 import { copyLink, copyText } from "@/lib/copyLink";
+import { inBase } from "@/lib/inApp";
 import { toast } from "@/lib/toast";
 import { plural } from "@/lib/values";
+import { LogButton } from "../../logs/LogButton";
+import { LoggedCard } from "../../logs/LoggedCard";
+import { ofEpic } from "../../logs/targets";
 import { actions, toProject, toWork, type May, type Navigate } from "../../words";
 import { NewEpicSheet } from "../NewEpicSheet";
 import { NewItemSheet } from "../NewItemSheet";
@@ -34,7 +38,7 @@ export function EpicPage({ epic: e, board, whole, onWhole, may, onNavigate }: { 
   const desk = useDesk({ mayWrite: () => can, mayArchive: () => may.lead, epics: board.epics });
 
   const menu = [actions(
-    { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(toWork(e.project, e.reference)) },
+    { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(toWork(e.project, e.reference))) },
     { id: "number", label: `Copy ${e.reference}`, icon: Copy, onSelect: () => copyText(e.reference, "The number", `${e.reference} copied`) },
     { id: "board", label: "Show on board", icon: SquareKanban, onSelect: () => onNavigate(toProject(e.project, `/work?epic=${encodeURIComponent(e.id)}`)) },
     can && { id: "edit", label: "Edit name and description", icon: Pencil, onSelect: () => setEditing(true) },
@@ -47,7 +51,7 @@ export function EpicPage({ epic: e, board, whole, onWhole, may, onNavigate }: { 
         title={e.title}
         tags={<Tags epic={e} />}
         onNavigate={onNavigate}
-        actions={<>{can && <End epic={e} onEnd={() => setOpened("end")} />}<ActionMenu label="More actions for this epic" groups={menu} /></>}
+        actions={<><LogButton on={ofEpic(e)} project={e.project} />{can && <End epic={e} onEnd={() => setOpened("end")} />}<ActionMenu label="More actions for this epic" groups={menu} /></>}
       />
       <News told={{ id: e.id, epic: true, epics: board.epics }} history={e.history} />
       {isShut(e) && e.counts.open > 0 && <StillOpen epic={e} />}
@@ -55,7 +59,8 @@ export function EpicPage({ epic: e, board, whole, onWhole, may, onNavigate }: { 
         <AtRisk epic={e} items={board.items} onNavigate={onNavigate} />
         <Written thing={e} can={can} editing={editing && can} onEditing={setEditing} onNavigate={onNavigate} />
         <EpicWork epic={e} board={board} whole={whole} onWhole={onWhole} can={can} desk={desk} onNew={() => setOpened("item")} onNavigate={onNavigate} />
-        <ItemStory id={e.id} epic history={e.history} epics={board.epics} can={can} />
+        <LoggedCard kind="epic" id={e.id} onNavigate={onNavigate} />
+        <ItemStory id={e.id} project={e.project} reference={e.reference} epic history={e.history} epics={board.epics} writes={can} onNavigate={onNavigate} />
       </ThingBody>
       <OnlyRead may={may} />
       {desk.sheets}

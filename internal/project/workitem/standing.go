@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
 
 // Standing is how a project's work, or one epic's, stands (#3261): what an
@@ -277,7 +278,7 @@ func (s *Service) CountOf(ctx context.Context, actor project.Actor) (*Count, err
 	if err != nil || len(r.ids) == 0 {
 		return out, err
 	}
-	err = s.DB.QueryRowContext(ctx, openCountSQL(),
+	err = s.DB.QueryRowContext(ctx, worksql.OpenCountSQL(),
 		pq.Array(r.ids), strings.ToLower(actor.Email), day(s.now()).Format(dateForm)).
 		Scan(&out.Open, &out.Late, &out.Due)
 	if err != nil {

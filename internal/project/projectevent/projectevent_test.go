@@ -20,7 +20,7 @@ func TestWrite(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectExec("INSERT INTO project_events").WithArgs(`{"prj_a","prj_a"}`, `{"linked","renamed"}`, `{"dana@example.com","dana@example.com"}`, true,
-		`{"site",""}`, `{"acme",""}`, `{"","Acme"}`, `{"","Acme website"}`, "{f,t}").WillReturnResult(sqlmock.NewResult(0, 2))
+		`{"site",""}`, `{"acme",""}`, `{"","Acme"}`, `{"","Acme website"}`, "{f,t}", `{"",""}`, `{"",""}`).WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectExec("INSERT INTO project_events").WillReturnError(errors.New("no room"))
 	tx, err := db.BeginTx(context.Background(), nil)
 	require.NoError(t, err)

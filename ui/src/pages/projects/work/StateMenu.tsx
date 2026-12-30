@@ -1,13 +1,10 @@
 import { ChevronDown } from "lucide-react";
 
-import type { WorkItem, WorkState } from "@/api/portal/hooks/work";
+import { STATES_THAT_ASK, type WorkItem, type WorkState } from "@/api/portal/hooks/work";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { short, stateOf, STATES } from "./workWords";
-
-/** Moving there asks something first. */
-const asks = (state: WorkState) => state === "blocked" || state === "closed";
 
 /** The state of an item, which changes it where the reader may. */
 export function StateMenu({ item, can, busy, main = false, word: always = false, onState }: {
@@ -34,7 +31,7 @@ export function StateMenu({ item, can, busy, main = false, word: always = false,
       </DropdownMenuTrigger>
       <DropdownMenuContent align={as.align} className="w-52">
         <DropdownMenuRadioGroup value={item.state} onValueChange={(v) => onState(v as WorkState)}>
-          {STATES.map((s) => <DropdownMenuRadioItem key={s.id} value={s.id}><s.icon aria-hidden className={s.look} />{s.title}{asks(s.id) && "…"}</DropdownMenuRadioItem>)}
+          {STATES.map((s) => <DropdownMenuRadioItem key={s.id} value={s.id}><s.icon aria-hidden className={s.look} />{s.title}{STATES_THAT_ASK.includes(s.id) && "…"}</DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

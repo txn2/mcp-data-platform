@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprhttp"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprlist"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprwaits"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
@@ -45,16 +46,21 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	if e == nil || p.DB() == nil {
 		return
 	}
-	if bridge := d.Notify.PortalNotifier(notifydelivery.PortalStores{}, p.Config().Portal.PublicBaseURL); bridge != nil {
-		users := user.NewPostgresStore(p.DB())
-		wireNotices(e.Approvals, bridge, Administrators(p, d.IsAdmin))
-		e.Approvals.Members = func(ctx context.Context, name string) []string {
+	// Who a request waits on is worked out whether or not anybody is told.
+	users := user.NewPostgresStore(p.DB())
+	asked := apprwaits.People{
+		Approvers: Administrators(p, d.IsAdmin), Left: people.Left(p.BoundPrincipals()),
+		Members: func(ctx context.Context, name string) []string {
 			return p.PersonaRegistry().Members(ctx, people.Directory(users, p.BoundPrincipals()), name)
-		}
+		},
+	}
+	e.Approvals.Asked = asked.Asked
+	if bridge := d.Notify.PortalNotifier(notifydelivery.PortalStores{}, p.Config().Portal.PublicBaseURL); bridge != nil {
+		e.Approvals.Notifier = Notifier{Bridge: bridge}
 	}
 	e.Approvals.Connections = connections(p.ToolkitRegistry().All, platform.StoredConnections(p))
 	register(mux, d, routes{
-		approvals: e.Approvals, previews: e.Previews, db: p.DB(), personaOf: personaName(p.PersonaRegistry()),
+		approvals: e.Approvals, previews: e.Previews, db: p.DB(), personaOf: personaName(p.PersonaRegistry()), asked: asked,
 		audit: p.Audit().Logger(), recent: recentCalls(e.CallHandlers, p.DB()),
 	})
 }
@@ -62,13 +68,6 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 // Administrators lists whom a request that administrators answer is told to.
 func Administrators(p *platform.Platform, isAdmin func([]string) bool) func(ctx context.Context) []string {
 	return Approvers(user.NewPostgresStore(p.DB()), isAdmin, keyAdmins(p.Config().Auth.APIKeys.Keys, isAdmin)...)
-}
-
-// wireNotices points the queue's emails at bridge, telling the
-// administrators.
-func wireNotices(svc *approval.Service, bridge Bridge, administrators func(ctx context.Context) []string) {
-	svc.Notifier = Notifier{Bridge: bridge}
-	svc.Approvers = administrators
 }
 
 // keyAdmins are the addresses of the configured API keys whose roles make
@@ -103,6 +102,7 @@ type routes struct {
 	previews  *eppreview.Previews
 	db        *sql.DB
 	personaOf func([]string) string
+	asked     apprwaits.People
 	audit     middleware.AuditLogger
 	recent    func(ctx context.Context, r *approval.Request) ([]apprhttp.RecentCall, error)
 }
@@ -129,7 +129,7 @@ func recentCalls(rt *callrun.Runtime, db *sql.DB) func(ctx context.Context, r *a
 // register mounts the preview route and the Approvals routes behind d.Wrap.
 func register(mux *http.ServeMux, d Deps, r routes) {
 	(&eppreview.Portal{Previews: r.previews, Scripts: scriptstore.New(r.db), Opener: Opener(d.IsAdmin)}).Register(mux, d.Wrap)
-	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent, As: as(d.IsAdmin, r.personaOf), Lists: &apprlist.Lists{DB: r.db, Disconnected: r.approvals.Disconnected}}
+	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent, As: as(d.IsAdmin, r.personaOf), Lists: &apprlist.Lists{DB: r.db, Disconnected: r.approvals.Disconnected, WaitsOn: r.asked.WaitsOn}}
 	apprhttp.Register(mux, d.Wrap, cfg)
 	d.Waiting.Add(apprhttp.WaitingSource(cfg))
 }
@@ -192,17 +192,23 @@ func Approvers(users Users, isAdmin func([]string) bool, configured ...string) f
 		for _, email := range configured {
 			add(email)
 		}
-		people, _, err := users.List(ctx, user.Filter{ConfirmedOnly: true, Limit: user.MaxListLimit})
-		if err != nil {
-			slog.WarnContext(ctx, "approvals: listing administrators failed", "error", logsan.SanitizeForLog(err.Error()))
-			return out
-		}
-		for _, u := range people {
-			if isAdmin(u.Roles) {
-				add(u.Email)
+		// The store answers at most a page at a time, and a platform has more
+		// people than one holds.
+		for offset := 0; ; offset += user.MaxListLimit {
+			listed, _, err := users.List(ctx, user.Filter{ConfirmedOnly: true, Limit: user.MaxListLimit, Offset: offset})
+			if err != nil {
+				slog.WarnContext(ctx, "approvals: listing administrators failed", "error", logsan.SanitizeForLog(err.Error()))
+				return out
+			}
+			for _, u := range listed {
+				if isAdmin(u.Roles) {
+					add(u.Email)
+				}
+			}
+			if len(listed) < user.MaxListLimit {
+				return out
 			}
 		}
-		return out
 	}
 }
 

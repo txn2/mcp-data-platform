@@ -4,7 +4,7 @@ import { ago } from "./approvals";
 import { ME } from "./feedback";
 
 // What reaches the Inbox of the demo's reader apart from conversations and
-// approvals: requests for access, insights and notifications.
+// approvals: requests for access and notifications.
 
 const DAY = 24;
 
@@ -21,22 +21,6 @@ export const mockAccessRequests: AccessRequest[] = [
 export const mockPortalRequests: AccessRequest[] = [
   ask("ar-4", 4, "olivia.brooks@example.com", { target_type: "portal", target_id: "", target_name: "the portal" }, { wanted: "more", owner_email: "", message: "I took over the store reports from Brian and cannot see Automations." }),
   ask("ar-5", 30, "thomas.nguyen@example.com", { target_type: "section", target_id: "sites", target_name: "Sites" }, { owner_email: "" }),
-];
-
-export interface MockInsight {
-  id: string;
-  insight_text: string;
-  captured_by: string;
-  source: string;
-  created_at: string;
-}
-
-/** The page that an insight of the Inbox would be added to. */
-export const mockFits: Record<string, { id: string; title: string }[]> = { "ins-wait-1": [{ id: "kp-seed-1", title: "How we count a sale" }], "ins-wait-2": [] };
-
-export const mockWaitingInsights = (): MockInsight[] => [
-  { id: "ins-wait-1", insight_text: "Store 14 closed on September 30, so its sales are missing after that day.\nCompare the third quarter without it.", captured_by: "amanda.lee@example.com", source: "assistant", created_at: ago(11) },
-  { id: "ins-wait-2", insight_text: "A return is counted on the day it comes back, not on the day of the sale.", captured_by: "lisa.chang@example.com", source: "user", created_at: ago(70) },
 ];
 
 type Notice = Partial<NotificationItem> & Pick<NotificationItem, "category" | "subject"> & { hours: number };

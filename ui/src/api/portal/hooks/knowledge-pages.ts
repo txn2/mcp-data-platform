@@ -138,10 +138,10 @@ export function useSearch(query: string, params: SearchParams = {}) {
 
 /** How a search came out: pending until there is something to show, failed only when there is nothing at all. */
 function outcome(data: SearchResponse | undefined, full: { isError: boolean; error: Error | null; data?: SearchResponse }) {
-  if (!data) return { isPending: !full.isError, isError: full.isError, error: full.error, missing: [] };
+  if (!data) return { isPending: !full.isError, isError: full.isError, error: full.error, missing: [], noMeaning: false };
   /** The kinds without an answer; "" stands for not knowing which. */
   const missing = full.isError ? [""] : (full.data?.failed_sources ?? []);
-  return { isPending: false, isError: false, error: null, missing };
+  return { isPending: false, isError: false, error: null, missing, noMeaning: Boolean(full.data?.meaning_missing) };
 }
 
 // --- Knowledge pages (#633) ---

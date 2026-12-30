@@ -52,7 +52,7 @@ func TestHistoryWhereBindsEveryFilter(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			clause, args := historyWhere(tc.filter)
+			clause, args := historyWhere(context.Background(), tc.filter)
 			if clause != tc.wantClause {
 				t.Errorf("clause = %q, want %q", clause, tc.wantClause)
 			}
@@ -72,7 +72,7 @@ func TestHistoryWhereBindsEveryFilter(t *testing.T) {
 // binding exists for: a value carrying SQL never reaches the clause text.
 func TestHistoryWhereDoesNotInterpolate(t *testing.T) {
 	hostile := "x@b.io' OR 1=1 --"
-	clause, args := historyWhere(notification.HistoryFilter{Recipient: hostile})
+	clause, args := historyWhere(context.Background(), notification.HistoryFilter{Recipient: hostile})
 	if strings.Contains(clause, "OR 1=1") {
 		t.Errorf("filter value reached the SQL text: %q", clause)
 	}

@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { useLatest } from "@/lib/useLatest";
 
 /** What is asked before something a person wrote is lost. */
 export interface DraftQuestion {
   title: string;
   text: string;
+  /** Runs when the person lets it go. */
+  drop?: () => void;
 }
 
 interface Guard {
@@ -19,7 +22,8 @@ const Drafts = createContext<Guard>({ hold: () => () => {}, leave: (go) => go() 
 export function useDraft(question: DraftQuestion | null) {
   const { hold } = useContext(Drafts);
   const { title, text } = question ?? {};
-  useEffect(() => (title && text ? hold({ title, text }) : undefined), [hold, title, text]);
+  const latest = useLatest(question?.drop);
+  useEffect(() => (title && text ? hold({ title, text, drop: () => latest.current?.() }) : undefined), [hold, title, text, latest]);
 }
 
 /** Runs what closes something a person may be writing in, after asking. */
@@ -58,7 +62,7 @@ export function useDraftGuard() {
             onClose={() => setAsked(null)}
             footer={
               <>
-                <Button type="button" variant="outline" onClick={() => { setAsked(null); asked.go(); }}>Discard</Button>
+                <Button type="button" variant="outline" onClick={() => { setAsked(null); asked.question.drop?.(); asked.go(); }}>Discard</Button>
                 <Button type="button" onClick={() => setAsked(null)}>Keep editing</Button>
               </>
             }

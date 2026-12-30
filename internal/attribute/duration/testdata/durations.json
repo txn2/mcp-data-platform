@@ -1,0 +1,28 @@
+{
+  "typed": [
+    {"text": "1h 30m", "minutes": 90, "shown": "1h 30m"},
+    {"text": "1.5h", "minutes": 90, "shown": "1h 30m"},
+    {"text": "90m", "minutes": 90, "shown": "1h 30m"},
+    {"text": "1:30", "minutes": 90, "shown": "1h 30m"},
+    {"text": "1h30m", "minutes": 90, "shown": "1h 30m"},
+    {"text": " 1 H 30 M ", "minutes": 90, "shown": "1h 30m"},
+    {"text": "01:30", "minutes": 90, "shown": "1h 30m"},
+    {"text": "0:05", "minutes": 5, "shown": "5m"},
+    {"text": "45m", "minutes": 45, "shown": "45m"},
+    {"text": "2h", "minutes": 120, "shown": "2h"},
+    {"text": "2.0h", "minutes": 120, "shown": "2h"},
+    {"text": ".5h", "minutes": 30, "shown": "30m"},
+    {"text": "0.33h", "minutes": 20, "shown": "20m"},
+    {"text": "1.55h", "minutes": 93, "shown": "1h 33m"},
+    {"text": "0m", "minutes": 0, "shown": "0m"},
+    {"text": "1h 90m", "minutes": 150, "shown": "2h 30m"},
+    {"text": "1234h 5m", "minutes": 74045, "shown": "1,234h 5m"},
+    {"text": "1,234h 5m", "minutes": 74045, "shown": "1,234h 5m"},
+    {"text": "999999h", "minutes": 59999940, "shown": "999,999h"}
+  ],
+  "noUnit": ["2", "2.5", "90", " 15 ", "0", "1,200"],
+  "refused": [
+    "", "h", "m", "1:3", "1:60", "1:300", "-1h", "+1h", "1h -5m", "30m 1h", "1.5m", "1d", "1h 30", "1:30h", "1.5.5h", "two hours",
+    "1000000h", "1,000,000h", "12,34h", "1h\n30m", "1e3h"
+  ]
+}

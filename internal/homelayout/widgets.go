@@ -47,9 +47,12 @@ type choice struct {
 }
 
 type setting struct {
-	Key     string          `json:"key"`
-	Type    string          `json:"type"`
-	Choices []choice        `json:"choices"`
+	Key     string   `json:"key"`
+	Type    string   `json:"type"`
+	Choices []choice `json:"choices"`
+	// Retired are kinds an earlier release offered: they are passed over in a
+	// save from a page that is still open.
+	Retired []string        `json:"retired"`
 	Default json.RawMessage `json:"default"`
 }
 
@@ -106,6 +109,10 @@ func (w *Widget) check() error {
 		if !known {
 			return fmt.Errorf("the widget %s has no setting %q", w.Kind, key)
 		}
+		if len(s.Retired) > 0 {
+			value = s.only(value, func(kind string) bool { return !slices.Contains(s.Retired, kind) })
+			w.Settings[key] = value
+		}
 		if !s.takes(value) {
 			return fmt.Errorf("the setting %s of the widget %s does not take this value", key, w.Kind)
 		}
@@ -128,11 +135,35 @@ func (w *Widget) keep() bool {
 		return false
 	}
 	for key, value := range w.Settings {
-		if s, known := settings[key]; !known || !s.takes(value) {
+		s, known := settings[key]
+		if known && s.Type == typeKinds {
+			value = s.only(value, s.offersKind)
+			w.Settings[key] = value
+		}
+		if !known || !s.takes(value) || s.isDefault(value) {
 			delete(w.Settings, key)
 		}
 	}
 	return true
+}
+
+// only is a list of kinds without those keep refuses, and the default when that
+// leaves none: a widget that listed only insights lists everything (#3600). A
+// value that is no list of kinds is left for takes to refuse.
+func (s setting) only(value json.RawMessage, keep func(string) bool) json.RawMessage {
+	var some []string
+	if json.Unmarshal(value, &some) != nil || len(some) == 0 {
+		return value
+	}
+	some = slices.DeleteFunc(some, func(kind string) bool { return !keep(kind) })
+	if len(some) == 0 {
+		return s.Default
+	}
+	raw, err := json.Marshal(some)
+	if err != nil {
+		return value
+	}
+	return raw
 }
 
 // takes reports whether the setting can have the value.
@@ -161,13 +192,17 @@ func (s setting) takesKinds(value json.RawMessage) bool {
 	}
 	seen := map[string]bool{}
 	for _, one := range some {
-		raw, err := json.Marshal(one)
-		if err != nil || seen[one] || !s.offers(raw) {
+		if seen[one] || !s.offersKind(one) {
 			return false
 		}
 		seen[one] = true
 	}
 	return true
+}
+
+func (s setting) offersKind(kind string) bool {
+	raw, err := json.Marshal(kind)
+	return err == nil && s.offers(raw)
 }
 
 func (s setting) offers(value json.RawMessage) bool {

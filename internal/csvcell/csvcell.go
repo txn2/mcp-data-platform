@@ -8,17 +8,20 @@ import (
 	"encoding/csv"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 )
 
+var negative = regexp.MustCompile(`^-\d+(\.\d+)?$`)
+
 // Text is s as a cell. A value a spreadsheet would read as a formula is
 // prefixed with an apostrophe, so opening the file runs nothing its writer
-// typed.
+// typed. A negative number is only a number, and stays one.
 func Text(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if s != "" && !negative.MatchString(s) && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
 		return "'" + s
 	}
 	return s

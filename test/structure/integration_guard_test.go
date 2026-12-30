@@ -110,10 +110,11 @@ func TestIntegrationTestsAreExecuted(t *testing.T) {
 // recreates that directory while this walk runs; a walk that descended into it
 // would fail on "lstat _dist: no such file or directory" over a directory that
 // never held a test. "dist" stays pruned for the same reason: it is the
-// directory an older GoReleaser config left behind on a checkout.
+// directory an older GoReleaser config left behind on a checkout. "build" is what
+// the gates write to, ignored by git.
 func skipWalkDir(name string) bool {
 	switch name {
-	case ".git", "node_modules", "vendor", "testdata", "dist":
+	case ".git", "node_modules", "vendor", "testdata", "dist", "build":
 		return true
 	}
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")

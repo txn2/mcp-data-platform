@@ -278,11 +278,16 @@ out, or the call it stopped at.
 
 Who is emailed about any request in the queue (#2725):
 
-- the requester is never emailed about their own request;
-- a request its requester can decide notifies no other approver when it is
-  filed: an administrator's own request, other than a held call, which its
-  requester never decides. Left waiting, it reaches the others through the
-  Approvals queue alert below, as any request left waiting does;
+- the people the request is assigned to (#3600): the people it names as
+  approvers, else the requester when they can decide it, else the owner of what
+  it is about when they can, else everyone who may decide it: the people of the
+  persona it names, or the administrators. See
+  [Who a request is assigned to](../portal/feedback.md#who-a-request-is-assigned-to);
+- a requester who can decide the request is emailed when their agent filed it,
+  since they may not know of it, and not when they filed it themselves in the
+  portal. No other approver is emailed then; left waiting, it reaches them
+  through the Approvals queue alert below, as any request left waiting does. A
+  requester who cannot decide it is never emailed about their own request;
 - a notification still waiting to be sent when its request is decided is not
   sent;
 - each email links to its request, `/portal/approvals/<id>` (#2907), which

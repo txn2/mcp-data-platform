@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Link, ListFilter, Plus } from "lucide-react";
 
+import { useFilterGroups } from "@/api/portal/hooks/attributes";
 import type { Epic, WorkItem } from "@/api/portal/hooks/work";
+import { AttributeFilter } from "@/components/attributes/AttributeFilter";
+import { parseTerm, termText } from "@/components/attributes/attributeTerms";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { FiltersInUse, type InUse } from "@/components/ui/list-filters";
@@ -33,15 +36,20 @@ interface ToolsProps {
   view: View;
   filter: WorkFilter;
   items: WorkItem[];
+  /** The ones that fit the attributes chosen, and how many fit everything. */
+  held?: ReadonlySet<string>;
+  shown: number;
   epics: Epic[];
   me: string;
   can: boolean;
+  /** The reader leads the project, and filters by what only Leads see. */
+  leads: boolean;
   onView: (view: View) => void;
   onFilter: (filter: WorkFilter) => void;
   onNew: (what: "item" | "epic") => void;
 }
 
-export function WorkTools({ view, filter, items, epics, me, can, onView, onFilter, onNew }: ToolsProps) {
+export function WorkTools({ view, filter, items, held, shown, epics, me, can, leads, onView, onFilter, onNew }: ToolsProps) {
   const [open, setOpen] = useState(false);
   const mine = items.filter((x) => x.state !== "closed" && x.assignee?.toLowerCase() === me).length;
   const late = items.filter((x) => x.late).length;
@@ -56,6 +64,7 @@ export function WorkTools({ view, filter, items, epics, me, can, onView, onFilte
             {(mine > 0 || yours) && <Quick label="Mine" count={mine} on={yours} onFlip={() => onFilter({ ...filter, people: yours ? [] : ["me"] })} />}
             {(late > 0 || lates) && <Quick label="Overdue" count={late} on={lates} onFlip={() => onFilter({ ...filter, due: lates ? "" : "late" })} />}
             <Button type="button" variant="outline" className="max-md:w-11" onClick={() => setOpen(true)}><ListFilter aria-hidden /><span className="max-md:sr-only">Filters</span></Button>
+            <AttributeFilter kind="work_item" manages={leads} terms={filter.attributes} total={shown} onChange={(attributes) => onFilter({ ...filter, attributes })} />
           </>
         )}
         {/* On a phone the Add button of the project does this. */}
@@ -67,7 +76,7 @@ export function WorkTools({ view, filter, items, epics, me, can, onView, onFilte
         )}
       </div>
       <InUseRow filter={filter} items={items} epics={epics} me={me} onFilter={onFilter} />
-      {open && <FilterSheet filter={filter} items={items} epics={epics} me={me} onFilter={onFilter} onClose={() => setOpen(false)} />}
+      {open && <FilterSheet filter={filter} items={items} held={held} epics={epics} me={me} onFilter={onFilter} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -78,11 +87,13 @@ const orMore = (names: string[]) => (names.length > 2 ? `${names.slice(0, 2).joi
 export function useSaidFilters(filter: WorkFilter, items: WorkItem[], epics: Epic[], me: string): { id: keyof WorkFilter; label: string }[] {
   const people = useDoers(items, me);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? id;
+  const groups = useFilterGroups("work_item", filter.attributes.length > 0).data;
   const said: [keyof WorkFilter, string | false][] = [
     ["epics", filter.epics.length > 0 && `Epic: ${orMore(filter.epics.map((id) => short(epics.find((e) => e.id === id || e.reference === id)?.title ?? id, 40)))}`],
     ["people", filter.people.length > 0 && `Assignee:  ${orMore(filter.people.map(nameOf))}`],
     ["due", filter.due !== "" && `Due: ${(DUE_CHOICES.find((c) => c.value === filter.due)?.label ?? "Today").toLowerCase()}`],
     ["states", filter.states.length > 0 && filter.states.map((s) => stateOf(s).title).join(" or ")],
+    ["attributes", groups !== undefined && filter.attributes.map((t) => termText(parseTerm(t), groups)).join(", ")],
   ];
   return said.flatMap(([id, label]) => (label ? [{ id, label }] : []));
 }

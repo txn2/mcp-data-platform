@@ -15,6 +15,8 @@ export interface FilterChoice {
   /** How many rows it would leave, with the other filters as they are. */
   count?: number;
   help?: string;
+  /** How far below another choice it is, which is seen while nothing is searched for. */
+  depth?: number;
 }
 
 export interface ListFilter {
@@ -68,7 +70,7 @@ export function FilterChoices(props: ChoicesProps) {
       {all.length > MANY && <Input type="search" aria-label={`Search ${filter.label}`} placeholder="Search" className="m-1 w-[calc(100%-0.5rem)]" value={find} onChange={(e) => setFind(e.target.value)} />}
       <div role={one ? "radiogroup" : "group"} aria-label={filter.label}>
         {shown.map((o) => (
-          <label key={o.value} className={CHOICE}>
+          <label key={o.value} className={CHOICE} style={o.depth && !find.trim() ? { paddingLeft: `${0.5 + o.depth * 1.25}rem` } : undefined}>
             <input type={one ? "radio" : "checkbox"} name={one ? name : undefined} className={TICK} checked={chosen.includes(o.value)} onChange={(e) => flip(o.value, e.target.checked)} />
             <span className="min-w-0 flex-1 wrap-anywhere">
               {said(o)}

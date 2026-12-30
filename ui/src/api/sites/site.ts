@@ -54,9 +54,16 @@ export interface SiteEnvironment {
   keep_path?: boolean;
   status_changed_by?: string;
   status_changed_at?: string;
+  /** Why the last try to draw its picture failed. The picture before it can still be there. */
   tile_failure?: string;
+  /** When the picture there is was drawn. */
+  tile_drawn_at?: string;
+  /** Somebody asked for a new picture, and it is not there yet. */
+  tile_asked?: boolean;
   /** What does not fit between it and the application that uses it. */
   warning?: string;
+  /** What its application lacks for a release that is promoted here now. */
+  promote_warning?: string;
   application?: { id: string; name: string };
 }
 
@@ -131,7 +138,11 @@ export interface SiteFacts {
 }
 
 export function useSite(site: string, enabled = true) {
-  return useQuery({ queryKey: [...siteKey(site), "detail"], queryFn: () => apiFetch<Site>(sitePath(site)), enabled });
+  return useQuery({
+    queryKey: [...siteKey(site), "detail"], queryFn: () => apiFetch<Site>(sitePath(site)), enabled,
+    // A picture that was asked for is shown as soon as it is there.
+    refetchInterval: (q) => (q.state.data?.environments.some((e) => e.tile_asked) ? 3000 : false),
+  });
 }
 
 /** Answers "not found" also to somebody who can open nothing of the site. */
@@ -154,9 +165,11 @@ export const statusOf = (e: Pick<SiteEnvironment, "status">): EnvironmentStatus 
 export const isReadOnly = (site: Pick<Site, "branch">) => site.branch !== undefined && site.branch.status !== "open";
 export const mayChange = (site: Site) => site.permissions.manage && !isReadOnly(site);
 
-/** The picture of an environment. The release in it draws a new one after a change. */
-export const pictureOf = (site: string, environment: string, release: number) =>
-  `/api/v1/portal/sites/${encodeURIComponent(site)}/environments/${encodeURIComponent(environment)}/tile?r=${release}`;
+/** The picture of an environment. Its address changes with the release, and with each new picture where `drawn` says when it was made. */
+export const pictureOf = (site: string, environment: string, release: number, drawn?: string) =>
+  `/api/v1/portal/sites/${encodeURIComponent(site)}/environments/${encodeURIComponent(environment)}/tile?r=${release}${drawn ? `&d=${encodeURIComponent(drawn)}` : ""}`;
+
+export const useNewPicture = (site: string) => useMutation({ mutationFn: (environment: string) => post(`${sitePath(site)}/environments/${encodeURIComponent(environment)}/tile`) });
 
 /** What a name becomes, and why it cannot be used. */
 export interface NameCheck {

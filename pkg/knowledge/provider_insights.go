@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
-	"github.com/txn2/mcp-data-platform/internal/tableavail"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/query"
@@ -132,7 +132,7 @@ func (p *InsightsProvider) markVerifiable(ctx context.Context, hits []Hit, calle
 	for i := range hits {
 		sets = append(sets, hits[i].EntityURNs)
 	}
-	urns := reachableURNs(tableavail.Distinct(sets...), caller)
+	urns := reachableURNs(slices.Concat(sets...), caller)
 	if len(urns) == 0 {
 		return hits
 	}
@@ -160,7 +160,7 @@ func (p *InsightsProvider) markVerifiable(ctx context.Context, hits []Hit, calle
 func reachableURNs(urns []string, caller Caller) []string {
 	out := make([]string, 0, len(urns))
 	for _, urn := range urns {
-		if caller.allowsURN(urn) {
+		if urn != "" && !slices.Contains(out, urn) && caller.allowsURN(urn) {
 			out = append(out, urn)
 		}
 	}
@@ -297,6 +297,9 @@ func (p *InsightsProvider) searchByText(ctx context.Context, q Query, seen map[s
 
 	hits := make([]Hit, 0, len(scored))
 	for i := range scored {
+		if tooFar(q, scored[i].MeaningOnly, scored[i].Score) {
+			continue
+		}
 		if seen[scored[i].Insight.ID] {
 			continue
 		}
@@ -394,7 +397,7 @@ func (p *InsightsProvider) verifiableFor(ctx context.Context, urns []string, cal
 	if p.verifier == nil || len(urns) == 0 {
 		return nil
 	}
-	reachable := reachableURNs(tableavail.Distinct(urns), caller)
+	reachable := reachableURNs(urns, caller)
 	if len(reachable) == 0 {
 		return nil
 	}
