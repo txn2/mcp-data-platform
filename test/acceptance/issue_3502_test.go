@@ -35,8 +35,9 @@ func facts3502(c *client, id string) map[string]any {
 func TestIssue3502_EverySectionOpensAndSaysWhetherItCanBeSaved(t *testing.T) {
 	c := connect(t)
 	list := rows(t, c.got(sections3502), "sections")
-	if len(list) != 25 {
-		t.Errorf("Settings lists %d sections, want 25", len(list))
+	// A floor: the exact number is held by the settings test in internal/httpserver.
+	if len(list) < 26 {
+		t.Errorf("Settings lists %d sections, want at least 26", len(list))
 	}
 	for _, s := range list {
 		view := section3502(c, asString(s["id"]))
