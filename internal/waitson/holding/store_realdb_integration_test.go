@@ -5,6 +5,7 @@ package holding
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -28,11 +29,16 @@ func exec(t *testing.T, db *sql.DB, statement string, args ...any) {
 func requests(t *testing.T) (*Store, *sql.DB) {
 	t.Helper()
 	db := testdb.New(t)
+	ask(t, db)
+	return NewStore(db), db
+}
+
+func ask(t *testing.T, db *sql.DB) {
+	t.Helper()
 	exec(t, db, `INSERT INTO approval_requests (id, subject_kind, purpose, requester_email, source_sha256, version, call_tool, call_connection, calls_asked)
 		VALUES ('apr_1', 'call', 'call_allowance', 'sam@example.com', 'x', 0, 'api_invoke_endpoint', 'mail', 1)`)
 	exec(t, db, `INSERT INTO access_requests (id, target_type, target_id, requester_id, requester_email, owner_email, message, wanted, expires_at)
 		VALUES ('ar_1', 'portal', '', 'u-sam', 'sam@example.com', '', '', 'viewer', NOW() + INTERVAL '30 days')`)
-	return NewStore(db), db
 }
 
 var kinds = map[string]string{KindApproval: "apr_1", KindAccessRequest: "ar_1"}
@@ -183,4 +189,41 @@ func TestStoreRealDB_Reminders(t *testing.T) {
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), states["apr_1"].Reminded[ann], time.Minute)
 	assert.Zero(t, states["apr_1"].Seq, "being reminded makes it nobody's by hand")
+}
+
+// TestStoreRealDB_Stops: who has a request is never told from a database that
+// stopped, and a change that was not kept says so; of a kind nobody takes there
+// is nothing.
+func TestStoreRealDB_Stops(t *testing.T) {
+	db, dsn := testdb.NewWithDSN(t)
+	ask(t, db)
+	down, stops := testdb.Stopping(t, dsn)
+	s := NewStore(down)
+	for kind, id := range kinds {
+		stops.EachRead(t, kind, func() error {
+			_, states := s.States(ctx, kind, []string{id})
+			_, held := s.Held(ctx, kind, "lena@example.com")
+			_, history := s.History(ctx, kind, id)
+			_, changed := s.Change(ctx, kind, id, 0, Change{What: ChangeTaken, Holder: "lena@example.com", By: "lena@example.com"})
+			_, reminded := s.Remind(ctx, kind, id, "lena@example.com", "sam@example.com")
+			_, once := s.RemindOnce(ctx, kind, id, "lena@example.com")
+			return errors.Join(states, held, history, changed, reminded, once, s.Forget(ctx, kind, id, "lena@example.com", true))
+		})
+	}
+	const other = "invoice"
+	states, err := s.States(ctx, other, []string{"i1"})
+	require.NoError(t, err)
+	assert.Empty(t, states)
+	history, err := s.History(ctx, other, "i1")
+	require.NoError(t, err)
+	assert.Empty(t, history)
+	held, err := s.Held(ctx, other, "lena@example.com")
+	require.NoError(t, err)
+	assert.Empty(t, held)
+	_, changed := s.Change(ctx, other, "i1", 0, Change{})
+	_, reminded := s.Remind(ctx, other, "i1", "lena@example.com", "")
+	_, once := s.RemindOnce(ctx, other, "i1", "lena@example.com")
+	for _, err := range []error{changed, reminded, once, s.Forget(ctx, other, "i1", "lena@example.com", false)} {
+		require.ErrorIs(t, err, errKind)
+	}
 }

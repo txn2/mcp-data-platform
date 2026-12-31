@@ -93,6 +93,11 @@ func (t *telling) readLinked(ctx context.Context) error {
 
 func (t *telling) openedWork() []string { return slices.Sorted(maps.Keys(t.linked)) }
 
+// seenSQL is the ones of ids that a reader's timeline has.
+func seenSQL(a *change.Args, ids []int64) string {
+	return `SELECT substr(c.key, 2)::bigint, c.from_value, c.to_value FROM (` + change.OfProjects(a, ids) + `) AS c(` + change.Columns + `)`
+}
+
 // readSeen finds the changes the actor's own timeline has.
 func (t *telling) readSeen(ctx context.Context) error {
 	t.seen = map[int64][2]string{}
@@ -106,8 +111,7 @@ func (t *telling) readSeen(ctx context.Context) error {
 		return nil
 	}
 	a := t.args()
-	stmt := `SELECT substr(c.key, 2)::bigint, c.from_value, c.to_value FROM (` + change.OfProjects(a, ids) + `) AS c(` + change.Columns + `)`
-	return t.each(ctx, "the changes", stmt, a.Values, func(scan scan) error {
+	return t.each(ctx, "the changes", seenSQL(a, ids), a.Values, func(scan scan) error {
 		var id int64
 		var from, to string
 		err := scan(&id, &from, &to)
@@ -157,6 +161,16 @@ func (t *telling) readItems(ctx context.Context) error {
 	})
 }
 
+// commentsSQL is the ones of ids that a reader reads, "" for a reader of none.
+func commentsSQL(a *change.Args, ids []string) string {
+	of := change.Comments(a, ids)
+	if of == "" {
+		return ""
+	}
+	return `SELECT c.id, c.thread_id, left(COALESCE(c.body, ''), ` + a.Add("length", maxComment+1) + `::int), m.project, m.item, m.from_value
+	          FROM (` + of + `) AS m(` + change.Columns + `) JOIN portal_thread_events c ON c.id = substr(m.key, 3)`
+}
+
 // readComments reads what was written, for a reader of discussions. A page of the
 // project that is no epic or work item is named as one.
 func (t *telling) readComments(ctx context.Context) error {
@@ -166,12 +180,10 @@ func (t *telling) readComments(ctx context.Context) error {
 		return nil
 	}
 	a := t.args()
-	stmt := change.Comments(a, ids)
+	stmt := commentsSQL(a, ids)
 	if stmt == "" {
 		return nil
 	}
-	stmt = `SELECT c.id, c.thread_id, left(COALESCE(c.body, ''), ` + a.Add("length", maxComment+1) + `::int), m.project, m.item, m.from_value
-	          FROM (` + stmt + `) AS m(` + change.Columns + `) JOIN portal_thread_events c ON c.id = substr(m.key, 3)`
 	return t.each(ctx, "the comments", stmt, a.Values, func(scan scan) error {
 		var c Comment
 		var in, page, title string

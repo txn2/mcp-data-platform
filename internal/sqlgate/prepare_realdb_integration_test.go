@@ -85,6 +85,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/records"
 	"github.com/txn2/mcp-data-platform/internal/portal/shareditems"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
+	"github.com/txn2/mcp-data-platform/internal/project/happened"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist"
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages"
@@ -216,6 +217,7 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter":     {linkfilter.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist":    {projectlist.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages":   {projectpages.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/project/happened":       {happened.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/project/timeline":       {timeline.SQLSamples, 4},
 	// change writes the statements of timeline, which renders them with its filters.
 	"github.com/txn2/mcp-data-platform/internal/project/timeline/change": {timeline.SQLSamples, 5},
