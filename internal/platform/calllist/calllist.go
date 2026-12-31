@@ -137,7 +137,7 @@ type List struct {
 const personExpr = "COALESCE(NULLIF(r.user_email, ''), r.user_id)"
 
 func (s scope) calls() listquery.SQL {
-	from, words := callrecord.ListFrom, []string{"r.purpose", "r.statement", "r.method", "r.path", "r.operation_id"}
+	from, words, who := callrecord.ListFrom, []string{"r.purpose", "r.statement", "r.method", "r.path", "r.operation_id"}, []listquery.Owner(nil)
 	l := listquery.SQL{
 		Interpreted: true,
 		Reach:       s.reach(),
@@ -158,13 +158,14 @@ func (s scope) calls() listquery.SQL {
 	}
 	if s.all {
 		from += " LEFT JOIN users u ON u.email = lower(r.user_email)"
-		words = append(words, "r.user_email", "r.user_id", "u.first_name", "u.last_name")
+		words = append(words, "u.first_name", "u.last_name")
+		who = []listquery.Owner{{Address: "r.user_email", Name: "r.user_id"}}
 		l.Filters["person"] = listquery.Filter{Column: personExpr}
 		// By the name that is shown, or the address of somebody without one.
 		l.Sorts["person"] = "LOWER(COALESCE(NULLIF(TRIM(concat_ws(' ', u.first_name, u.last_name)), ''), " + personExpr + "))"
 	}
 	l.From = from
-	l.Search = func(text string) sq.Sqlizer { return listquery.Contains(text, words...) }
+	l.Search = func(text string) sq.Sqlizer { return listquery.Owned(text, who, words...) }
 	return l
 }
 

@@ -4,11 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // A question mark is a parameter to the statement builder. One that is an
@@ -59,8 +60,12 @@ type SQL struct {
 	Reach sq.Sqlizer
 	// Search is the condition for the words that were typed.
 	Search func(text string) sq.Sqlizer
-	// Best orders by how well an item matches the words, used while searching
-	// when no order was chosen.
+	// Named are the expressions of what an item is called. While words are typed
+	// and no order is chosen, the best match by name is first. A list in the
+	// order of time has none.
+	Named []string
+	// Best orders by how else an item matches the words, after Named. It may be
+	// nil for words that say nothing about it.
 	Best    func(text string) sq.Sqlizer
 	Filters map[string]Filter
 	// Sorts are the expressions a person can order by.
@@ -68,6 +73,9 @@ type SQL struct {
 	// First, when it is set, is an expression that stands before every order: the
 	// items it holds for come first.
 	First sq.Sqlizer
+	// Group, when it is set, is the order of the groups the items are shown in.
+	// Every other order is that of the items within a group.
+	Group string
 	// Default is the order without one being chosen, and Tie the unique column
 	// that keeps an item from standing on two pages.
 	Default, Tie string
@@ -90,21 +98,19 @@ func (l SQL) Read(ctx context.Context, db *sql.DB, q sq.SelectBuilder, each func
 	if !l.Interpreted {
 		return readRows(ctx, db, q, each)
 	}
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return notRead(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, overLargeTable); err != nil {
-		return notRead(err)
-	}
-	return readRows(ctx, tx, q, each)
+	return Interpreted(ctx, db, func(tx *sql.Tx) error { return readRows(ctx, tx, q, each) })
 }
 
-// overLargeTable is what the statements of an Interpreted list run with. A
+// Interpreted runs read as the statements of an Interpreted list are run, for
+// the statements over a large table that are no list.
+func Interpreted(ctx context.Context, db *sql.DB, read func(tx *sql.Tx) error) error {
+	return nojit.Under(ctx, db, overLargeTable, read)
+}
+
+// overLargeTable is what Interpreted statements run with. A
 // hash that several processes share is kept in /dev/shm, which is 64 MB in a
 // container that does not say more, so each keeps its own.
-const overLargeTable = "SET LOCAL jit = off; SET LOCAL work_mem = '16MB'; SET LOCAL parallel_tuple_cost = 0.01; SET LOCAL enable_parallel_hash = off"
+const overLargeTable = nojit.Off + "; SET LOCAL work_mem = '16MB'; SET LOCAL parallel_tuple_cost = 0.01; SET LOCAL enable_parallel_hash = off"
 
 func readRows(ctx context.Context, on sq.QueryerContext, q sq.SelectBuilder, each func(*sql.Rows) error) error {
 	query, args, err := q.ToSql()
@@ -137,20 +143,6 @@ func (l SQL) Fields() Fields {
 	}
 	return has
 }
-
-// Contains is the condition that every word of text is in one of the columns,
-// in any letters. A percent sign and an underscore stand for themselves.
-func Contains(text string, columns ...string) sq.Sqlizer {
-	joined := "concat_ws(E'\\n', " + strings.Join(columns, ", ") + ")"
-	words := strings.Fields(text)
-	and := make(sq.And, 0, len(words))
-	for _, w := range words {
-		and = append(and, sq.Expr(joined+" ILIKE ?", "%"+likeText.Replace(w)+"%"))
-	}
-	return and
-}
-
-var likeText = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 func (l SQL) where(req Request) (sq.And, error) {
 	if l.Reach == nil {
@@ -228,13 +220,16 @@ func (l SQL) Rows(req Request, columns ...string) (sq.SelectBuilder, error) {
 	if l.First != nil {
 		q = q.OrderByClause(sq.ConcatExpr("(", l.First, ") DESC"))
 	}
+	if l.Group != "" {
+		q = q.OrderBy(l.Group)
+	}
 	switch by, chosen := l.Sorts[req.Sort]; {
 	case chosen && req.Desc:
 		q = q.OrderBy(by + " DESC NULLS LAST")
 	case chosen:
 		q = q.OrderBy(by + " ASC NULLS LAST")
-	case req.Query != "" && l.Best != nil:
-		q = q.OrderByClause(l.Best(req.Query))
+	case req.Query != "":
+		q = l.bestFirst(q, req.Query)
 	}
 	if l.Default != "" {
 		q = q.OrderBy(l.Default)

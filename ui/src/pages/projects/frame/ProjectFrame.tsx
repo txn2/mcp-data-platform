@@ -2,7 +2,6 @@ import { useState } from "react";
 import { ArchiveRestore } from "lucide-react";
 
 import { useArchiveProject, useProjectHeader, projectDeleted, type ProjectHeader } from "@/api/portal/hooks/projectHeader";
-import { useLogs } from "@/api/portal/hooks/logs";
 import { RecordOpen } from "@/components/library/RecordOpen";
 import { StarOf } from "@/components/library/StarOf";
 import { PaneButton } from "@/components/patterns/PaneButton";
@@ -46,7 +45,6 @@ export function ProjectFrame({ id, part, thing, onNavigate, children }: {
 }) {
   const { data, error, isFetching, refetch } = useProjectHeader(id);
   usePlaceName(data?.name);
-  const parts = useParts(part);
   if (error && !(data && isPassing(error))) return <ProjectLost deleted={projectDeleted(error)} missing={isMissing(error)} busy={isFetching} onAgain={() => void refetch()} onNavigate={onNavigate} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
@@ -54,7 +52,7 @@ export function ProjectFrame({ id, part, thing, onNavigate, children }: {
       {data ? <Head project={data} part={part} thing={thing} onNavigate={onNavigate} /> : <Waiting part={part} onNavigate={onNavigate} />}
       <Tabs value={part} onValueChange={(to) => onNavigate(toProject(id, PARTS.find(([p]) => p === to)![2]))}>
         <TabsList aria-label="Project sections">
-          {parts.map(([p, label]) => <TabsTrigger key={p} value={p}>{label}<TabCount project={data} part={p} /></TabsTrigger>)}
+          {PARTS.map(([p, label]) => <TabsTrigger key={p} value={p}>{label}<TabCount project={data} part={p} /></TabsTrigger>)}
         </TabsList>
         <TabsContent value={part} className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
           {data && children(data, mayDo(data.role))}
@@ -62,12 +60,6 @@ export function ProjectFrame({ id, part, thing, onNavigate, children }: {
       </Tabs>
     </div>
   );
-}
-
-/** Reports are about what is logged: without a log there are none. */
-function useParts(open: Part) {
-  const any = useLogs().length > 0;
-  return PARTS.filter(([p]) => any || p !== "reports" || open === p);
 }
 
 const statusOf = (e: unknown) => (e as { status?: number } | null)?.status ?? 0;
@@ -105,7 +97,7 @@ function Head({ project: p, part, thing, onNavigate }: { project: ProjectHeader;
           {p.status === "archived" && <span className="rounded-sm bg-muted px-1.5 text-xs font-medium">Archived</span>}
         </div>
         <PaneButton />
-        <ProjectLogButton project={p} write={may.write && !thing} />
+        {!phone && <ProjectLogButton project={p} write={may.write && !thing} />}
         {may.write && <AddMenu project={p} may={may} main={part === "overview" || part === "details"} onNavigate={onNavigate} />}
         <MoreMenu project={p} may={may} onNavigate={onNavigate} />
       </div>

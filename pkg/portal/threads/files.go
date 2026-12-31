@@ -58,11 +58,27 @@ type Standing struct {
 type Discussion interface {
 	// Fill adds the files and the reactions of events.
 	Fill(r *http.Request, events []ThreadEvent) error
-	// Attach is the files named by references, for a message the caller is
-	// about to write on a page: a *RefusedError when one cannot be attached.
-	Attach(r *http.Request, pageID string, references []string) ([]EventFile, error)
+	// Attach is the files of a message the caller is about to write on a page.
+	// It is a *RefusedError when a file that is attached cannot be.
+	Attach(r *http.Request, pageID string, m Attaching) (Attached, error)
 	// Standing is what the page makes of the caller on ctx.
 	Standing(ctx context.Context, pageID string) (Standing, error)
+}
+
+// Attaching is a message whose files are looked for: the ones References name,
+// and the pictures that stand in Body. Has are the resources it holds already.
+type Attaching struct {
+	Body       string
+	References []string
+	Has        []string
+}
+
+// Attached is the files a message gains, and its text with each picture named
+// by the file that everybody in the project can open. A picture of a file the
+// writer cannot open stays as it was written, and no file is attached for it.
+type Attached struct {
+	Files []EventFile
+	Body  string
 }
 
 // RefusedError is a write refused for what it asks for, with the status and the
@@ -77,8 +93,8 @@ func (e *RefusedError) Error() string { return e.Msg }
 // Refused is the status and the words the caller is answered with.
 func (e *RefusedError) Refused() (status int, msg string) { return e.Status, e.Msg }
 
-// attachTx records the files of an event, and takes them off the list of
-// uploads that wait to be posted.
+// attachTx records the files of an event after the ones it has, and takes them
+// off the list of uploads that wait to be posted.
 func attachTx(ctx context.Context, tx *sql.Tx, e *ThreadEvent) error {
 	if len(e.Files) == 0 {
 		return nil
@@ -87,7 +103,8 @@ func attachTx(ctx context.Context, tx *sql.Tx, e *ThreadEvent) error {
 	for i, f := range e.Files {
 		ids[i] = f.ResourceID
 		if _, err := tx.ExecContext(ctx, `INSERT INTO portal_thread_files (page_id, event_id, resource_id, name, position, added_by)
-			SELECT t.knowledge_page_id, $1, $2, $3, $4, $5 FROM portal_threads t WHERE t.id = $6 AND t.knowledge_page_id IS NOT NULL
+			SELECT t.knowledge_page_id, $1, $2, $3, $4 + COALESCE((SELECT MAX(f.position) + 1 FROM portal_thread_files f WHERE f.event_id = $1), 0), $5
+			  FROM portal_threads t WHERE t.id = $6 AND t.knowledge_page_id IS NOT NULL
 			ON CONFLICT (event_id, resource_id) DO NOTHING`,
 			e.ID, f.ResourceID, f.Name, i, e.AuthorEmail, e.ThreadID); err != nil {
 			return fmt.Errorf("attaching a file to a message: %w", err)
@@ -95,6 +112,17 @@ func attachTx(ctx context.Context, tx *sql.Tx, e *ThreadEvent) error {
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM portal_thread_uploads WHERE resource_id = ANY($1)`, pq.Array(ids)); err != nil {
 		return fmt.Errorf("posting the files of a message: %w", err)
+	}
+	return nil
+}
+
+// detachTx takes files off an event. They stay where they are kept.
+func detachTx(ctx context.Context, tx *sql.Tx, eventID string, resourceIDs []string) error {
+	if len(resourceIDs) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM portal_thread_files WHERE event_id = $1 AND resource_id = ANY($2)`, eventID, pq.Array(resourceIDs)); err != nil {
+		return fmt.Errorf("taking a file off a message: %w", err)
 	}
 	return nil
 }

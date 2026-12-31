@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -67,6 +68,12 @@ type Service struct {
 	// Asked is who is told that a request actor filed waits (#3600,
 	// apprwaits); nil tells nobody.
 	Asked func(ctx context.Context, actor Actor, r *Request) []string
+	// Tell fills in who each request that waits is waiting on and where it
+	// opens, for an agent of actor (#3710, apprwaits.Teller); nil tells
+	// nothing. Changes is who took, handed over and put back a request; nil
+	// knows of none.
+	Tell    func(ctx context.Context, actor Actor, of ...*Request)
+	Changes func(ctx context.Context, id string) ([]holding.Change, error)
 	// Opens is the file a reference or an address names, by its reference,
 	// when the caller ctx carries may read it at version (0 is the one they
 	// are served), and ErrNotFound when they may not; nil opens nothing.
@@ -146,7 +153,7 @@ func (s *Service) Submit(ctx context.Context, actor Actor, in Submit) (*Request,
 		return nil, fmt.Errorf("filing the request: %w", err)
 	}
 	s.notifyRequested(ctx, actor, r)
-	return r, nil
+	return s.filed(ctx, actor, r), nil
 }
 
 // checkSubmit refuses a request that names no person or no purpose this
@@ -179,13 +186,32 @@ func requesterReason(actor Actor, reason string) (string, error) {
 func (s *Service) file(ctx context.Context, actor Actor, r *Request, pending func() (*Request, error)) (*Request, error) {
 	r.ByAgent = actor.Agent
 	if err := s.Store.Insert(ctx, r); err != nil {
-		if errors.Is(err, ErrPending) {
-			return pending()
+		if !errors.Is(err, ErrPending) {
+			return nil, fmt.Errorf("filing the request: %w", err)
 		}
-		return nil, fmt.Errorf("filing the request: %w", err)
+		waits, err := pending()
+		if err != nil {
+			return nil, err
+		}
+		return s.filed(ctx, actor, waits), nil
 	}
 	s.notifyRequested(ctx, actor, r)
-	return r, nil
+	return s.filed(ctx, actor, r), nil
+}
+
+// filed is r, which waits now, with who it waits on for the agent that asked.
+// Who owns what it is about is read with the request.
+func (s *Service) filed(ctx context.Context, actor Actor, r *Request) *Request {
+	if s.Tell == nil || !actor.Agent {
+		return r
+	}
+	read, err := s.Store.Get(ctx, r.ID)
+	if err != nil || !mayRead(actor, read) {
+		return r // it is filed, and says no more than that
+	}
+	s.Tell(ctx, actor, read)
+	r.WaitsOn, r.URL = read.WaitsOn, read.URL
+	return r
 }
 
 // subject reads the script and version a request names, refusing anyone but

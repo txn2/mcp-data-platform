@@ -38,10 +38,12 @@ function labelOf(step: string, at: Date): string {
   if (/m$|h$/.test(step)) return sayHour(at).replace(":00", "");
   if (step.endsWith("y")) return String(at.getFullYear());
   if (step.endsWith("mo")) return sayMonth(at);
-  return sayDay(at).replace(/, \d{4}$/, "");
+  return dayAlone(at);
 }
 
 const FINEST = "15m";
+const inDay = (step: string) => /\dm$|h$/.test(step);
+const dayAlone = (at: Date) => sayDay(at).replace(/, \d{4}$/, "");
 
 export function TimeDrawing({ project, asked, cell, phone, onCell, onCloser }: { project: string; asked: TimelineAsked; cell: ChosenCell | null; phone: boolean; onCell: (cell: ChosenCell | null) => void; onCloser: (from: Date, to: Date) => void }) {
   const { box, columns, room } = useRoom(phone);
@@ -61,7 +63,7 @@ export function TimeDrawing({ project, asked, cell, phone, onCell, onCloser }: {
 function Drawn({ table: { cuts, step, rows }, room, cell, onCell, onCloser }: { table: TimelineTable; room: number; cell: ChosenCell | null; onCell: (cell: ChosenCell | null) => void; onCloser: (from: Date, to: Date) => void }) {
   const starts = cuts.map((c) => new Date(c));
   const now = new Date();
-  const columns = starts.slice(0, -1).map((from, i): TimeColumn => ({ id: cuts[i]!, label: labelOf(step, from), says: saySpan(from, starts[i + 1]!), now: from <= now && now < starts[i + 1]! }));
+  const columns = starts.slice(0, -1).map((from, i): TimeColumn => ({ id: cuts[i]!, label: labelOf(step, from), says: saySpan(from, starts[i + 1]!), now: from <= now && now < starts[i + 1]!, day: inDay(step) ? dayAlone(from) : undefined }));
   const every = Math.max(1, Math.ceil(LABEL / (room / Math.max(1, columns.length))));
   const known = KINDS.flatMap((k) => {
     const row = rows.find((r) => r.kind === k.id);

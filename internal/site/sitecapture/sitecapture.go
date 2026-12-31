@@ -122,6 +122,7 @@ type Result struct {
 	NotFound bool `json:"not_found"`
 	// Failed is each file the page asked for and did not get.
 	Failed []headless.FailedFile `json:"failed"`
+	Blocks
 	// Notes says the above in words.
 	Notes []string `json:"notes"`
 	// Settled is false when the page was still busy at the deadline and was
@@ -393,6 +394,8 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 		out.read(shot, v, len(views) > 1)
 		out.DrawnAt = drawnAt(host, v.Address)
 	}
+	out.Blocks = blocksOf(out.Blocked)
+	out.Notes = append(out.Notes, blockedNotes(out.Blocks)...)
 	if out.DrawnAt == "" {
 		out.Notes = append(out.Notes, NoAddressNote)
 	}
@@ -459,7 +462,7 @@ func (d drawing) at(ctx context.Context, v sized) (*headless.Shot, string, error
 	page := d.pages(ctx, d.route, d.viewer, v.View)
 	d.look.Apply(&page)
 	page.Places, page.Stage = d.places, d.stage
-	page.SettleWithin = DrawTimeout
+	page.SettleWithin, page.ListBlocked = DrawTimeout, true
 	shot, err := d.with.Shot(ctx, page)
 	if err != nil {
 		return nil, "", drawFailed(ctx, v.Address, err)
@@ -661,6 +664,7 @@ func (r *Result) read(shot *headless.Shot, v sized, several bool) {
 	}
 	r.Pictures = append(r.Pictures, pictures...)
 	r.Failed = mergeFailed(r.Failed, shot.Failed)
+	r.Blocked = mergeBlocked(r.Blocked, shot.Blocked)
 	r.Settled = r.Settled && !shot.Unsettled
 	drawn := DrawnHeight(shot)
 	r.CutOff = r.CutOff || (v.FullHeight > 0 && shot.PageHeight > drawn)
@@ -726,15 +730,29 @@ func notesOf(shot *headless.Shot, v sized, drawn int) []string {
 	if v.FullHeight > 0 {
 		notes = append(notes, PartsNotes(len(shot.Parts), drawn, shot.PageHeight)...)
 	}
-	if shot.Unsettled {
-		notes = append(notes, UnsettledNote)
-	}
+	notes = append(notes, SettledNotes(shot)...)
 	return append(notes, ReportNotes(shot)...)
 }
 
 // UnsettledNote is what a capture says of a page still busy at the deadline
-// (#3112).
-var UnsettledNote = fmt.Sprintf("The page had not settled after %d seconds (an animation or a script that never stops): this picture is the page as it stood then.", int(DrawTimeout/time.Second))
+// (#3112), and UnfinishedMapNote of one whose map was not drawn by then
+// (#3729).
+var (
+	UnsettledNote     = fmt.Sprintf("The page had not settled after %d seconds (an animation or a script that never stops): this picture is the page as it stood then.", int(DrawTimeout/time.Second))
+	UnfinishedMapNote = fmt.Sprintf("A map on the page was not finished after %d seconds: this picture is the page as it stood then. A map whose tiles or data do not arrive, or that never stops moving, is not finished.", int(DrawTimeout/time.Second))
+)
+
+// SettledNotes says why a page was taken as it stood, nothing for one that
+// settled.
+func SettledNotes(shot *headless.Shot) []string {
+	switch {
+	case shot.MapsUnfinished:
+		return []string{UnfinishedMapNote}
+	case shot.Unsettled:
+		return []string{UnsettledNote}
+	}
+	return nil
+}
 
 // ReportNotes says what the accessibility rules found, in words (#3076).
 func ReportNotes(shot *headless.Shot) []string {

@@ -2,13 +2,16 @@ package callrecord
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/pgvector/pgvector-go"
+
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // A recorded call is findable two ways: by the words its author wrote (the
@@ -235,22 +238,17 @@ func fuse(vector, lexical []Scored, limit int) []Scored {
 
 // scanScored reads a search statement's rows: a record and its relevance.
 func (s *PostgresStore) scanScored(ctx context.Context, query string, args []any, limit int) ([]Scored, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("searching call records: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	scored := make([]Scored, 0, listCapacity(limit))
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		rec, score, err := scanRecordWithScore(rows)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		scored = append(scored, Scored{Record: rec, Score: score})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating call record search: %w", err)
+		return nil
+	}, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("searching call records: %w", err)
 	}
 	return scored, nil
 }

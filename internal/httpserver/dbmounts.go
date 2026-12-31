@@ -43,6 +43,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/generalfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/guestwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/holderwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/homewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/insightpageshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/integrationwire"
@@ -84,6 +85,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi"
+	"github.com/txn2/mcp-data-platform/internal/portal/holder"
 	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/producedview"
@@ -106,6 +108,9 @@ type portalParts struct {
 	steps    *undo.Steps
 	// discussions are filled here, and given their files by the resources API.
 	discussions *discussionwire.Discussions
+	// holders is given each kind of request that can be taken or handed over
+	// (#3710), nil without a database.
+	holders *holder.Service
 	// uiAvailable reports whether this binary carries a frontend build, so the
 	// portal application is actually served at /portal/. Passed in rather than
 	// read here for the same reason mountPortalUI takes it: it is a property of
@@ -304,7 +309,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 	})
 	insightpageshttp.Mount(mux, p, adminAuthIfEnabled(p)) // #3042
 	accessreqwire.Mount(mux, p, accessreqwire.Deps{
-		Wrap: wrap, IsAdmin: isAdmin, Notify: notify, AdminWrap: adminAuthIfEnabled(p), Author: adminEmail, Waiting: deps.Waiting,
+		Wrap: wrap, IsAdmin: isAdmin, Notify: notify, AdminWrap: adminAuthIfEnabled(p), Author: adminEmail, Waiting: deps.Waiting, Holder: built.holders,
 		SignedIn: portal.RequirePortalAuth(portalAuth), Steps: steps,
 		Portal: func(u *portal.User) (persona.PortalAccess, bool) {
 			return knowledge.Portal(u), deps.PersonaResolver(u.Roles) != nil
@@ -323,7 +328,9 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 	platformfeedbackwire.Mount(mux, platformFeedback, adminAuthIfEnabled(p), adminEmail)
 	// A form's preview and the Approvals queue its public use is approved
 	// through (#2494, #2437).
-	formpublishwire.Mount(mux, p, formpublishwire.Deps{Wrap: wrap, IsAdmin: isAdmin, Notify: notify, Waiting: deps.Waiting})
+	formpublishwire.Mount(mux, p, formpublishwire.Deps{Wrap: wrap, IsAdmin: isAdmin, Notify: notify, Waiting: deps.Waiting, Holder: built.holders})
+	built.holders.Register(mux, wrap) // whose a waiting request is by hand (#3710)
+	platform.SetWaiting(p, holderwire.Briefing(deps.Waiting, knowledge.Portal, p.Config().Portal.PublicBaseURL))
 	// Table registration serves both the portal's assets and the managed
 	// resources API, so it is mounted once here rather than beside each.
 	tablewire.Mount(mux, p, wrap, isAdmin, deps.PersonaResolver)

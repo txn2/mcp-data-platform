@@ -104,8 +104,7 @@ func TestAppendProvenanceCaptureOntoALegacyRow_RealDB(t *testing.T) {
 // A row whose provenance column is JSON null or holds a captures key of the
 // wrong type still gets its capture, rather than the append vanishing.
 func TestAppendProvenanceCaptureOntoAMalformedRow_RealDB(t *testing.T) {
-	// One container for both shapes: each subtest owns its own asset row, and
-	// the real-DB gate starts a container per test as it is.
+	// One database for both shapes: each subtest owns its own asset row.
 	db := testdb.New(t)
 	store := &postgresAssetStore{db: db}
 	ctx := context.Background()

@@ -65,11 +65,12 @@ func (g *group) add(id string, most int) {
 }
 
 // split puts each request the reader may decide where it waits: with them, in
-// its queue, or nowhere of theirs, when it waits on somebody else by name.
-func (s Lists) split(ctx context.Context, actor approval.Actor, of []*approval.Request, most int) (mine *group, queues []*group) {
+// its queue, also when somebody has it by hand or left it too long (#3710), or
+// nowhere of theirs, when it waits on somebody else by name.
+func (s Lists) split(ctx context.Context, actor approval.Actor, of []*approval.Request, most int) (mine *group, queues []*group, err error) {
 	mine = &group{}
 	named := map[string]*group{}
-	waits := s.waitsOn(ctx, actor, of)
+	waits, err := s.waitsOn(ctx, actor, of)
 	for _, r := range of {
 		on := waits[r.ID]
 		switch {
@@ -84,7 +85,7 @@ func (s Lists) split(ctx context.Context, actor approval.Actor, of []*approval.R
 			q.add(r.ID, most)
 		}
 	}
-	return mine, queues
+	return mine, queues, err
 }
 
 // Waits is what waits for actor, at most most requests of each group, as their
@@ -94,7 +95,10 @@ func (s Lists) Waits(ctx context.Context, actor approval.Actor, most int, read R
 	if err != nil || len(of) == 0 {
 		return Waiting{}, err
 	}
-	mine, queues := s.split(ctx, actor, of, most)
+	mine, queues, err := s.split(ctx, actor, of, most)
+	if err != nil {
+		return Waiting{}, err
+	}
 	ids := append([]string{}, mine.ids...)
 	for _, q := range queues {
 		ids = append(ids, q.ids...)
@@ -161,4 +165,10 @@ func (s Lists) pages(ctx context.Context, actor approval.Actor, ids []string, re
 		out[item.ID] = p
 	}
 	return out, nil
+}
+
+// Pending is every request that waits, newest first, with no more than what
+// says who it waits on.
+func (s Lists) Pending(ctx context.Context) ([]*approval.Request, error) {
+	return s.decidable(ctx, approval.Actor{Admin: true})
 }

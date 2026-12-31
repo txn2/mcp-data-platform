@@ -17,8 +17,9 @@ const CHIP = "flex max-w-full min-w-0 items-center gap-2 rounded-md border bg-ca
 export const sayKind = (name: string, size?: number): string => [fileKind(name).word, size && formatBytes(size)].filter(Boolean).join(", ");
 
 /** The files of a message that is being written: how far each is, and taking it out. */
-export function WaitingFiles({ files }: { files: Attachments }) {
-  const { ready, moving, over } = files;
+export function WaitingFiles({ files, placed, onDrop }: { files: Attachments; /** The ones that stand in the text, which are seen there. */ placed: ReadonlySet<string>; /** One that was still on its way was taken out. */ onDrop: (file: UploadFile) => void }) {
+  const { moving, over } = files;
+  const ready = files.ready.filter((f) => !placed.has(f.id));
   if (ready.length + moving.length === 0 && !over) return null;
   return (
     <div className="px-3 pb-2">
@@ -26,7 +27,7 @@ export function WaitingFiles({ files }: { files: Attachments }) {
         {ready.map((f) => (
           <Chip key={f.id} name={f.name} say={`${sayKind(f.name, f.size)}${f.library ? ", from Resources" : ""}`} onDrop={() => files.drop(f.id)} />
         ))}
-        {moving.map((f) => <Moving key={f.id} file={f} onAgain={() => files.again(f.id)} onDrop={() => files.drop(f.id)} />)}
+        {moving.map((f) => <Moving key={f.id} file={f} onAgain={() => files.again(f.id)} onDrop={() => { files.drop(f.id); onDrop(f); }} />)}
       </ul>
       {over && <p role="alert" className="mt-1 text-xs text-destructive">A comment takes at most 20 files. The others were left out.</p>}
     </div>
@@ -55,11 +56,12 @@ function Chip({ name, say, bad, onAgain, onDrop }: { name: string; say: React.Re
 
 const GONE = { deleted: "This file was deleted", no_access: "You do not have access to this file" };
 /** The page of a file, which is its viewer. It opens only for who may read it. */
-const pageOf = (f: EventFile) => inBase(`/resources/${encodeURIComponent(f.resource_id)}`);
-const contentOf = (f: EventFile) => `/api/v1/resources/${encodeURIComponent(f.resource_id)}/content`;
+export const pageOf = (f: Pick<EventFile, "resource_id">) => inBase(`/resources/${encodeURIComponent(f.resource_id)}`);
+export const contentOf = (f: Pick<EventFile, "resource_id">) => `/api/v1/resources/${encodeURIComponent(f.resource_id)}/content`;
 
 /** The files that came with a comment. A picture shows, any other file says what it is. */
-export function CommentFiles({ files = [] }: { files?: EventFile[] }) {
+export function CommentFiles({ files: all = [], placed }: { files?: EventFile[]; /** The ones that stand in the text, which are seen there. */ placed: ReadonlySet<string> }) {
+  const files = all.filter((f) => !placed.has(f.resource_id));
   if (files.length === 0) return null;
   return (
     <ul aria-label="Files" className="mt-1.5 flex flex-wrap items-start gap-2">

@@ -41,7 +41,7 @@ const maxMarkRead = notification.MaxHistoryLimit
 // unreadCount handles GET /api/v1/portal/notifications/unread-count.
 //
 // @Summary      Count my unread notifications
-// @Description  Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. One about a page of a project the caller can no longer open is not counted. Self-scoped server-side. Works with no mail server configured.
+// @Description  Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. One about a page of a project the caller can no longer open is not counted, nor one about a budget the caller may not read. Self-scoped server-side. Works with no mail server configured.
 // @Tags         Notifications
 // @Produce      json
 // @Success      200  {object}  UnreadCountResponse

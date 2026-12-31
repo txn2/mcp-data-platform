@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/basedon"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // Record is a stored key as the administrators' page shows it (#3486): never
@@ -213,23 +214,19 @@ func (s *PostgresStore) FileKeyUses(ctx context.Context) (map[string]time.Time, 
 // that made them, each key's own only: not those of one that had its name
 // before.
 func (s *PostgresStore) CallsThisWeek(ctx context.Context) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.api_key, count(*) FROM audit_logs a LEFT JOIN api_keys k ON k.name = a.api_key
-		WHERE a.timestamp >= NOW() - INTERVAL '7 days' AND a.api_key <> '' AND (k.created_at IS NULL OR a.timestamp >= k.created_at)
-		GROUP BY a.api_key`)
-	if err != nil {
-		return nil, fmt.Errorf("counting the calls of api keys: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	out := map[string]int{}
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var name string
 		var n int
 		if err := rows.Scan(&name, &n); err != nil {
-			return nil, fmt.Errorf("counting the calls of api keys: %w", err)
+			return fmt.Errorf("counting the calls of api keys: %w", err)
 		}
 		out[name] = n
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, `SELECT a.api_key, count(*) FROM audit_logs a LEFT JOIN api_keys k ON k.name = a.api_key
+		WHERE a.timestamp >= NOW() - INTERVAL '7 days' AND a.api_key <> '' AND (k.created_at IS NULL OR a.timestamp >= k.created_at)
+		GROUP BY a.api_key`)
+	if err != nil {
 		return nil, fmt.Errorf("counting the calls of api keys: %w", err)
 	}
 	return out, nil

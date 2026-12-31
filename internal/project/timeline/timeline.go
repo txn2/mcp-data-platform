@@ -17,13 +17,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
+
+	"golang.org/x/sync/errgroup"
+
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog"
 	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // KindProject is the project's own changes, beside the kinds of work that keep
 // a history.
-const KindProject = "project"
+const KindProject = change.KindProject
 
 // Kinds is what an entry can be of, in the order the timeline draws them.
 var Kinds = []string{
@@ -31,22 +37,8 @@ var Kinds = []string{
 	project.KindAsset, project.KindKnowledgePage, project.KindResource, project.KindPrompt,
 }
 
-// The actions of linked work. A project's own are projectevent's.
-const (
-	ActionPublished   = "published"
-	ActionUnpublished = "unpublished"
-	ActionPromoted    = "promoted"
-	ActionRolledBack  = "rolled_back"
-	ActionReleased    = "released"
-	ActionImported    = "imported"
-	ActionSaved       = "saved"
-	ActionRestored    = "restored"
-	ActionApproved    = "approved"
-	ActionMarked      = "marked"
-	ActionVerified    = "verified"
-	ActionEnvironment = "environment_changed"
-	ActionRan         = "ran"
-)
+// Actions is every action an entry has, a project's own first.
+var Actions = change.Actions
 
 // Limits of one page.
 const (
@@ -77,6 +69,11 @@ type Entry struct {
 	Name    string `json:"name,omitempty" example:"acme-preview"`
 	// Note is the note or change summary written with the change.
 	Note string `json:"note,omitempty" example:"Booking form on the home page"`
+	// Comment is what somebody wrote in a discussion. It is their text, and none
+	// of it is in Summary.
+	Comment *discussed.Comment `json:"comment,omitempty"`
+	// Automation is the automation that made the change, in place of an actor.
+	Automation *By `json:"automation,omitempty"`
 	// Path is where it happened in the portal, and Link what is there.
 	Path      string `json:"path,omitempty" example:"/portal/sites/acme-preview/releases/14"`
 	Link      string `json:"link,omitempty" example:"release"`
@@ -126,6 +123,8 @@ type Query struct {
 	Zone *time.Location
 	// FailedFirst puts a run row's failed runs before its others.
 	FailedFirst bool
+	// lines is a query of the Timeline page, whose versions may make one line.
+	lines bool
 }
 
 // Reach is how far the history of one item is shown to a reader who opens it:
@@ -163,6 +162,13 @@ type Service struct {
 	// Why says for a person why a run failed, of what started it, its cause and
 	// its error (#3322). An administrator reads every error.
 	Why func(admin bool, trigger, cause, text string) string
+	// Discussions is whether a person reads discussions, and only those shared
+	// with people outside the organization, by the rule a discussion itself is
+	// opened by (#3735). With none, the timeline has no comments.
+	Discussions func(actor project.Actor) (reads, sharedOnly bool)
+	// Logs reads what the entries of logbooks hold, as a person may read it.
+	// With none, an entry is named and nothing is said of what it holds.
+	Logs *worklog.Service
 }
 
 func refused(format string, args ...any) error {
@@ -232,8 +238,30 @@ func (s *Service) List(ctx context.Context, actor project.Actor, q Query) (*Page
 		rows = rows[:q.Limit]
 		out.NextCursor = rows[q.Limit-1].cursor()
 	}
+	if err := s.complete(ctx, v, rows); err != nil {
+		return nil, err
+	}
 	for i := range rows {
 		out.Entries = append(out.Entries, v.entry(&rows[i]))
 	}
 	return out, nil
+}
+
+// complete reads what the rows of an answer say beside themselves: how comments
+// begin, what entries hold, and the names of automations. It is read for the
+// rows that are shown, as it is now, and kept nowhere.
+func (s *Service) complete(ctx context.Context, v *view, rows []row) error {
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return s.comments(gctx, v, rows) })
+	g.Go(func() error { return s.facts(gctx, v, rows) })
+	if err := g.Wait(); err != nil {
+		return fmt.Errorf("read what the timeline names: %w", err)
+	}
+	return nil
+}
+
+// facts is complete without the comments, whose texts a search does not read.
+func (s *Service) facts(ctx context.Context, v *view, rows []row) error {
+	return both(ctx, func(ctx context.Context) error { return s.recorded(ctx, v, rows) },
+		func(ctx context.Context) error { return s.automations(ctx, v, rows) })
 }

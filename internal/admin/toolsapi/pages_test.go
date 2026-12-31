@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/configlog/changemade"
 	"github.com/txn2/mcp-data-platform/internal/configlog/changewords"
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/internal/period"
 	"github.com/txn2/mcp-data-platform/internal/platform/callnumbers"
 	"github.com/txn2/mcp-data-platform/internal/toollist"
@@ -84,11 +85,13 @@ func counted(t *testing.T, rows *sqlmock.Rows, fails error) func(*Config) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
+	nojittest.Opens(mock)
 	q := mock.ExpectQuery("audit_logs")
 	q.WillReturnRows(rows)
 	if fails != nil {
 		q.WillReturnError(fails)
 	}
+	mock.ExpectCommit()
 	return func(c *Config) {
 		c.Calls = &callnumbers.Log{DB: db, Titles: func(context.Context) toollist.Titles { return nil }}
 	}

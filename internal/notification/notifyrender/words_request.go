@@ -38,6 +38,37 @@ func approvalLetter(n notification.Notification, f facts) letter {
 	}
 }
 
+// handedLetter says that somebody handed the reader a waiting request (#3710).
+func handedLetter(n notification.Notification, f facts) letter {
+	p := n.Payload
+	what := capital(p.ItemTitle)
+	first := f.full(p.Actor) + " handed this request to you"
+	if p.Message != "" {
+		first += " with this message:"
+	} else {
+		first += fullStop
+	}
+	return letter{
+		Person: p.Actor, Subject: f.who(p.Actor) + " handed you a request: " + cut(oneLine(what), shorterName),
+		Pre: "It is waiting for your decision.", Heading: what, Paras: []para{say(first)},
+		Quote: cut(p.Message, quoteLength), Button: "Review request", Do: review, Extra: quotedIf(oneLine(p.Message)), Needs: true,
+	}
+}
+
+// reminderLetter reminds the reader of a request that waits on them (#3710).
+func reminderLetter(n notification.Notification, f facts) letter {
+	p := n.Payload
+	what := capital(p.ItemTitle)
+	first := "This request is still waiting for your decision."
+	if p.Actor != "" {
+		first = f.full(p.Actor) + " reminds you of this request. It is waiting for your decision."
+	}
+	return letter{
+		Person: p.Actor, Subject: "Reminder: " + cut(oneLine(what), subjectName), Pre: "It is waiting for your decision.",
+		Heading: what, Paras: []para{say(first)}, Button: "Review request", Do: review, Needs: true,
+	}
+}
+
 // approvedLetter is how a request for approval ended.
 func approvedLetter(n notification.Notification, f facts) letter {
 	p := n.Payload

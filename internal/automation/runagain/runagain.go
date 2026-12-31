@@ -27,11 +27,16 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
+	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
 const maxBody = 64 << 10
+
+// For is what an earlier run was started for, each nil when it was not: a webhook
+// event, a file's version or what happened in a project.
+type For struct{ Event, Data, ProjectEvent map[string]any }
 
 // Deps is what the routes read.
 type Deps struct {
@@ -43,7 +48,7 @@ type Deps struct {
 	// started now.
 	Current func(ctx context.Context, scriptID string) (version *script.Version, refusal string, err error)
 	// Start starts the automation in the path, answering for it.
-	Start func(w http.ResponseWriter, r *http.Request, params, event, data map[string]any)
+	Start func(w http.ResponseWriter, r *http.Request, params map[string]any, of For)
 	// Who is the address of the signed-in person, empty for nobody.
 	Who func(*http.Request) string
 	// Keep is how long a finished run is kept.
@@ -190,7 +195,7 @@ type Wrong struct {
 
 // Event is what started a run.
 type Event struct {
-	Kind       string `json:"kind" example:"webhook" enums:"webhook,data"`
+	Kind       string `json:"kind" example:"webhook" enums:"webhook,data,project"`
 	Source     string `json:"source,omitempty" example:"shop-orders"`
 	ID         string `json:"id,omitempty" example:"evt_81"`
 	ReceivedAt string `json:"received_at,omitempty" example:"2026-12-14T07:00:00Z"`
@@ -249,6 +254,8 @@ func eventOf(run *script.Run) *Event {
 		return &Event{Kind: "webhook", Source: text(run.Event, scriptevents.KeySource), ID: text(run.Event, scriptevents.KeyID), ReceivedAt: text(run.Event, scriptevents.KeyReceivedAt)}
 	case run.Data != nil:
 		return &Event{Kind: "data", Source: text(run.Data, "name"), ID: text(run.Data, "reference")}
+	case run.ProjectEvent != nil:
+		return &Event{Kind: runstate.TriggerProject}
 	}
 	return nil
 }
@@ -361,11 +368,11 @@ func (a *api) again(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, refusal)
 		return
 	}
-	var event, data map[string]any
+	var of For
 	if body.WithEvent {
-		event, data = run.Event, run.Data
+		of = For{Event: run.Event, Data: run.Data, ProjectEvent: run.ProjectEvent}
 	}
-	a.Start(w, r, values, event, data)
+	a.Start(w, r, values, of)
 }
 
 // valuesFor is the values the new run gets, or why it cannot be started.

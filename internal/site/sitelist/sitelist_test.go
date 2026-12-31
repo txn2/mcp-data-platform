@@ -3,6 +3,7 @@ package sitelist
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -25,6 +26,14 @@ func envs(dev, prod int, status string) []site.Environment {
 // What a row says is different, the most serious first.
 func TestNotes(t *testing.T) {
 	broken := []site.Domain{{Hostname: "www.example.org", Environment: "prod"}}
+	waits := []site.Domain{{
+		Hostname: "www.example.org", Environment: "prod", Certificate: &site.Certificate{State: site.CertIssued},
+		Routing: &site.Routing{Status: "pending", PendingSince: new(time.Now().Add(-2 * time.Hour)), Overdue: true},
+	}}
+	began := []site.Domain{{
+		Hostname: "www.example.org", Environment: "prod", Certificate: &site.Certificate{Addresses: []string{"192.0.2.1"}},
+		Routing: &site.Routing{Status: "pending", PendingSince: new(time.Now().Add(-2 * time.Minute))},
+	}}
 	for name, c := range map[string]struct {
 		st      site.Site
 		domains []site.Domain
@@ -42,6 +51,10 @@ func TestNotes(t *testing.T) {
 			st: site.Site{Environments: envs(3, 1, site.StatusOffline)}, domains: broken,
 			want: []Note{{Kind: NoteDomain, Environment: "prod"}, {Kind: NoteOffline, Environment: "prod"}},
 		},
+		"a domain that waits": {st: site.Site{Environments: envs(3, 3, site.StatusOnline)}, domains: began, want: []Note{}, picture: "prod"},
+		"a domain that waits over an hour": {
+			st: site.Site{Environments: envs(3, 3, site.StatusOnline)}, domains: waits, want: []Note{{Kind: NoteDomain, Environment: "prod"}}, picture: "prod",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := rowOf(&c.st, c.domains, site.Addressing{Scheme: "https", PagesDomain: "pages.example.net"}, time.Now())
@@ -55,7 +68,7 @@ func TestOrderAndFilters(t *testing.T) {
 	n := func(v int64) *int64 { return &v }
 	rows := []Site{
 		{ID: "1", Name: "careers", OwnerEmail: "sam@example.com", OpenTo: openPeople, Requests: n(5), Projects: []project.Ref{{ID: "p1", Name: "Jobs"}, {ID: "p2", Name: "Brand"}}},
-		{ID: "2", Name: "shop", OwnerEmail: "jo@example.com", OpenTo: openAnyone, Requests: n(900), Status: []Note{{Kind: NoteDomain}}, domains: []string{"www.example.org"}},
+		{ID: "2", Name: "shop", OwnerEmail: "jo@example.com", OpenTo: openAnyone, Requests: n(900), Status: []Note{{Kind: NoteDomain}}, OwnAddresses: []string{"www.example.org"}},
 		{ID: "3", Name: "atlas", OwnerEmail: "jo@example.com", OpenTo: openPeople, Status: []Note{{Kind: NoteBehind}}},
 	}
 	m := memory(&linkfilter.Projects{}, map[string]string{"jo@example.com": "Zoe Adams", "sam@example.com": "Bo Lind"})
@@ -78,6 +91,73 @@ func TestOrderAndFilters(t *testing.T) {
 	g := groups(rows)
 	assert.Equal(t, []string{"Brand", "Jobs", ""}, []string{g[0].Project, g[1].Project, g[2].Project}, "in two projects, in both; in none, last")
 	assert.Equal(t, 2, g[2].Total)
+}
+
+// Sixty sites at one company, on the domain all sites share, one of them named
+// after the company (#3734).
+func TestSearch_FindsASiteByWhatIsItsOwn(t *testing.T) {
+	at := site.Addressing{Scheme: "https", PagesDomain: "pages.example.com"}
+	rows := make([]Site, 0, 62)
+	add := func(st site.Site, hosts ...string) {
+		st.ID, st.MainEnvironment, st.Environments = st.Name, site.EnvProd, envs(1, 1, site.StatusOnline)
+		domains := make([]site.Domain, len(hosts))
+		for i, h := range hosts {
+			domains[i] = site.Domain{Hostname: h, SiteID: st.ID, Environment: site.EnvProd}
+		}
+		rows = append(rows, rowOf(&st, domains, at, time.Now()))
+	}
+	for i := range 59 {
+		add(site.Site{Name: fmt.Sprintf("a%02d", i), OwnerEmail: "sam.lind@example.com"})
+	}
+	add(site.Site{Name: "example", OwnerEmail: "sam.lind@example.com"})
+	add(site.Site{Name: "careers", Description: "Jobs at Example", OwnerEmail: "jo@example.com"})
+	add(site.Site{Name: "atlas", OwnerEmail: "jo@example.com"}, "maps.example.org", "atlas.test")
+	m := memory(&linkfilter.Projects{}, map[string]string{"jo@example.com": "Zoe Adams"})
+	for q, want := range map[string][]string{
+		"example":        {"example", "atlas", "careers"},
+		"EXAMPLE":        {"example", "atlas", "careers"},
+		"pages":          {},
+		"zoe":            {"atlas", "careers"},
+		"jo@example.com": {"atlas", "careers"},
+		"jo":             {"atlas", "careers"},
+		"maps.example":   {"atlas"},
+	} {
+		every := m.Every(rows, listquery.Request{Query: q})
+		got := make([]string, 0, len(every))
+		for _, r := range every {
+			got = append(got, r.Name)
+		}
+		assert.Equal(t, want, got, q)
+	}
+	assert.Len(t, m.Every(rows, listquery.Request{Query: "sam.lind"}), 60)
+	assert.Equal(t, "a00", m.Every(rows, listquery.Request{})[0].Name, "in the order of the names again")
+	assert.Equal(t, []string{"maps.example.org", "atlas.test"}, rows[61].OwnAddresses)
+	assert.Equal(t, "https://careers.pages.example.com", rows[60].Address)
+	assert.Empty(t, rows[60].OwnAddresses)
+}
+
+// The projects and attributes are read of the sites the text finds, and what
+// counts all of the caller's sites counts them still (#3734).
+func TestPage_ReadsMoreOnlyOfWhatTheTextFinds(t *testing.T) {
+	w := sitetest.New()
+	w.Store.Sites["site_b"] = &site.Site{ID: "site_b", Name: "atlas", OwnerEmail: sitetest.Jane.Email, Environments: envs(1, 1, site.StatusOffline)}
+	var asked [][]string
+	linkfilter.InstallRows(func(_ context.Context, _ string, ids []string) (map[string]linkfilter.Row, error) {
+		asked = append(asked, ids)
+		return map[string]linkfilter.Row{}, nil
+	})
+	t.Cleanup(func() { linkfilter.InstallRows(nil) })
+	l := &Lister{
+		Sites: w.Service, Store: w.Store, People: people{}, Decorate: func(_ context.Context, d []site.Domain) []site.Domain { return d },
+		Traffic: func(context.Context, string, time.Time) (map[string]map[string]sitetraffic.Counts, error) {
+			return map[string]map[string]sitetraffic.Counts{}, nil
+		},
+	}
+	got, err := l.Page(t.Context(), sitetest.Jane, Asked{Query: "shop", Page: 1, PerPage: 50})
+	require.NoError(t, err)
+	require.Len(t, got.Items, 1)
+	assert.Equal(t, [][]string{{"shop"}}, asked)
+	assert.Equal(t, []int{1, 2, 1}, []int{got.Total, got.All, got.NeedAttention})
 }
 
 // people is a reader that knows jane.

@@ -17,7 +17,7 @@ function layOut() {
   vi.stubGlobal("ResizeObserver", class { constructor(seen: () => void) { grow = seen; } observe() {} disconnect() {} });
 }
 
-const Row = ({ value }: { value: string }) => <Tabs value={value}><TabsList aria-label="Parts">{["One", "Two", "Three", "Four"].map((t) => <TabsTrigger key={t} value={t}>{t}</TabsTrigger>)}</TabsList></Tabs>;
+const Row = ({ value, tabs = ["One", "Two", "Three", "Four"] }: { value: string; tabs?: string[] }) => <Tabs value={value}><TabsList aria-label="Parts">{tabs.map((t) => <TabsTrigger key={t} value={t}>{t}</TabsTrigger>)}</TabsList></Tabs>;
 
 afterEach(() => { wide = WIDTH; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -31,6 +31,15 @@ describe("a row of tabs that does not fit", () => {
     expect(row.scrollLeft).toBe(276);
     await act(async () => rerender(<Row value="Two" />));
     expect(row.scrollLeft).toBe(76);
+  });
+
+  it("brings it into view when it comes later than the row", async () => {
+    layOut();
+    const { rerender } = render(<Row value="Four" tabs={["One", "Two", "Three"]} />);
+    const row = screen.getByRole("tablist");
+    expect(row.scrollLeft).toBe(0);
+    await act(async () => rerender(<Row value="Four" />));
+    expect(row.scrollLeft).toBe(276);
   });
 
   it("keeps it in view when a count makes a tab wider", () => {

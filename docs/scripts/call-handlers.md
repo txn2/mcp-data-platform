@@ -38,7 +38,9 @@ The match is data the platform checks, never script:
   its handlers under either name.
 - **operations**: catalog operation ids (`addSubscribers`), tool names
   (`trino_query`), or `METHOD path` patterns (`POST /lists/*`, `PUT *`), each a
-  glob; none matches every call on the connection. At most 50.
+  glob; none matches every call on the connection. At most 50. A call is matched
+  on the address it is sent to: `/lists/7`, `/%6Cists/7`, `/lists/7/` and the
+  same path written as a whole URL are one operation.
 - **who**: personas, people by address, or everyone (`everyone: true`); at most
   200. Everyone is a choice: a new handler with no personas, no people and no
   `everyone` is refused, and so is a change that empties both lists without it
@@ -46,7 +48,9 @@ The match is data the platform checks, never script:
   authorization runs first.
 - **conditions**: equality on a path parameter, a body field (a dotted path) or
   a query parameter, so a handler on one record does not run for every call on
-  its operation; at most 10.
+  its operation; at most 10. A query parameter is read wherever the caller put
+  it, in `query_params` or in the query of `path` (#3728), and one given more
+  than once meets the condition when any of its values does.
 
 Each replica keeps the enabled handlers in memory, read again on the
 `call_handlers` notification a change sends, so a call on a connection no
@@ -99,7 +103,8 @@ a write it attempts is refused and the run fails. Each has a time limit
   rendering of the call.
 
 `call` carries the tool, connection, operation, method, path, path parameters,
-query, the arguments as the caller sent them (a stored secret's
+query (`query_params` and a query written in `path`, whose values are text), the
+arguments as the caller sent them (a stored secret's
 `{{secret:<name>}}` placeholder, never its value), the body read as the value it
 holds whether sent as an object or a string of JSON, the item count, whether it
 writes, the caller, the persona and the time.

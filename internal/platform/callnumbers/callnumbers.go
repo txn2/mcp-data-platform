@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/period"
 	"github.com/txn2/mcp-data-platform/internal/toolkind"
 	"github.com/txn2/mcp-data-platform/internal/toollist"
@@ -151,6 +152,18 @@ func (l *Log) Numbers(ctx context.Context, p period.Period, of Of) (Numbers, err
 	return out, nil
 }
 
+// each gives row every row of a statement of the log.
+func (l *Log) each(ctx context.Context, q sq.SelectBuilder, row func(*sql.Rows) error) error {
+	query, args, err := q.ToSql()
+	if err != nil {
+		return fmt.Errorf("asking the log: %w", err)
+	}
+	if err := nojit.Rows(ctx, l.DB, row, query, args...); err != nil {
+		return fmt.Errorf("asking the log: %w", err)
+	}
+	return nil
+}
+
 const (
 	tookSQL    = "duration_ms) FILTER (WHERE NOT " + held + ")"
 	averageSQL = "AVG(" + tookSQL
@@ -169,21 +182,16 @@ func (l *Log) figures(ctx context.Context, p period.Period, of Of) (now Figures,
 		when = append(when, sq.And{sq.GtOrEq{atColumn: p.BeforeFrom}, sq.Lt{atColumn: p.BeforeTo}})
 		before = &Figures{}
 	}
-	rows, err := psql.Select().Column("timestamp >= ? AS now", p.From).Columns(
+	err = l.each(ctx, psql.Select().Column("timestamp >= ? AS now", p.From).Columns(
 		callsSQL, failedSQL, heldSQL, averageSQL, medianSQL, p95SQL,
 		"COUNT(DISTINCT "+PersonSQL+")", "COUNT(DISTINCT tool_name)",
 		"COUNT(*) FILTER (WHERE enrichment_applied AND NOT "+held+")",
-	).From("audit_logs").Where(when).Where(of.where()).GroupBy("now").RunWith(l.DB).QueryContext(ctx)
-	if err != nil {
-		return now, nil, fmt.Errorf("reading the numbers: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
+	).From("audit_logs").Where(when).Where(of.where()).GroupBy("now"), func(rows *sql.Rows) error {
 		var f Figures
 		var isNow bool
 		var enriched int
 		if err := rows.Scan(&isNow, &f.Calls, &f.Failed, &f.Held, &f.AverageMS, &f.MedianMS, &f.P95MS, &f.People, &f.Tools, &enriched); err != nil {
-			return now, nil, fmt.Errorf("reading the numbers: %w", err)
+			return fmt.Errorf("reading the numbers: %w", err)
 		}
 		if done := f.Calls - f.Held; done > 0 {
 			f.SuccessRate = new(1 - float64(f.Failed)/float64(done))
@@ -194,8 +202,9 @@ func (l *Log) figures(ctx context.Context, p period.Period, of Of) (now Figures,
 		} else {
 			before = &f
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return now, nil, fmt.Errorf("reading the numbers: %w", err)
 	}
 	return now, before, nil
@@ -206,27 +215,23 @@ func (l *Log) steps(ctx context.Context, p period.Period, of Of) ([]Step, error)
 	for i, at := range p.Starts {
 		out[i].At = at
 	}
-	rows, err := psql.Select().Column("width_bucket(timestamp, ?::timestamptz[]) AS step", pq.Array(p.Starts)).
+	err := l.each(ctx, psql.Select().Column("width_bucket(timestamp, ?::timestamptz[]) AS step", pq.Array(p.Starts)).
 		Columns(callsSQL, failedSQL, heldSQL, medianSQL, p95SQL).From("audit_logs").
 		Where(sq.GtOrEq{atColumn: p.From}).Where(sq.Lt{atColumn: p.To}).Where(of.where()).
-		GroupBy("step").RunWith(l.DB).QueryContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("reading the steps: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
+		GroupBy("step"), func(rows *sql.Rows) error {
 		var i, calls int
 		var s Step
 		if err := rows.Scan(&i, &calls, &s.Failed, &s.Held, &s.MedianMS, &s.P95MS); err != nil {
-			return nil, fmt.Errorf("reading the steps: %w", err)
+			return fmt.Errorf("reading the steps: %w", err)
 		}
 		if i < 1 || i > len(out) {
-			continue
+			return nil
 		}
 		s.At, s.Worked = out[i-1].At, calls-s.Failed-s.Held
 		out[i-1] = s
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("reading the steps: %w", err)
 	}
 	return out, nil
@@ -259,28 +264,24 @@ func (l *Log) parts(ctx context.Context, p period.Period, of Of) (map[string]Par
 		value[i] = "WHEN GROUPING(by_" + t.name + ") = 0 THEN by_" + t.name
 		out[t.name] = Parts{Items: []Part{}}
 	}
-	rows, err := psql.Select("CASE "+strings.Join(which, " ")+" END AS thing", "CASE "+strings.Join(value, " ")+" END AS value",
-		"COUNT(*) AS calls", "COUNT(*) FILTER (WHERE bad)").FromSelect(inner, "c").
-		GroupBy("GROUPING SETS ("+strings.Join(sets, ", ")+")").OrderBy("calls DESC", "value").RunWith(l.DB).QueryContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("reading the parts: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	name := l.names(ctx)
-	for rows.Next() {
+	err := l.each(ctx, psql.Select("CASE "+strings.Join(which, " ")+" END AS thing", "CASE "+strings.Join(value, " ")+" END AS value",
+		"COUNT(*) AS calls", "COUNT(*) FILTER (WHERE bad)").FromSelect(inner, "c").
+		GroupBy("GROUPING SETS ("+strings.Join(sets, ", ")+")").OrderBy("calls DESC", "value"), func(rows *sql.Rows) error {
 		var thing string
 		var v sql.NullString
 		var one Part
 		if err := rows.Scan(&thing, &v, &one.Calls, &one.Failed); err != nil {
-			return nil, fmt.Errorf("reading the parts: %w", err)
+			return fmt.Errorf("reading the parts: %w", err)
 		}
 		if thing == ByReason && !v.Valid { // the calls that did not fail
-			continue
+			return nil
 		}
 		one.Value, one.Name = v.String, name(thing, v.String)
 		out[thing] = out[thing].with(one)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("reading the parts: %w", err)
 	}
 	return out, nil
@@ -321,22 +322,18 @@ func (l *Log) names(ctx context.Context) func(thing, value string) string {
 
 // PerTool is the calls of every tool in a time, by the tool's name.
 func (l *Log) PerTool(ctx context.Context, from time.Time) (map[string]Figures, error) {
-	rows, err := psql.Select("tool_name", callsSQL, failedSQL, heldSQL).From("audit_logs").
-		Where(sq.GtOrEq{atColumn: from}).Where(Of{Kinds: ToolCalls}.where()).GroupBy("tool_name").RunWith(l.DB).QueryContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("counting the calls of the tools: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	out := map[string]Figures{}
-	for rows.Next() {
+	err := l.each(ctx, psql.Select("tool_name", callsSQL, failedSQL, heldSQL).From("audit_logs").
+		Where(sq.GtOrEq{atColumn: from}).Where(Of{Kinds: ToolCalls}.where()).GroupBy("tool_name"), func(rows *sql.Rows) error {
 		var tool string
 		var f Figures
 		if err := rows.Scan(&tool, &f.Calls, &f.Failed, &f.Held); err != nil {
-			return nil, fmt.Errorf("counting the calls of the tools: %w", err)
+			return fmt.Errorf("counting the calls of the tools: %w", err)
 		}
 		out[tool] = f
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("counting the calls of the tools: %w", err)
 	}
 	return out, nil

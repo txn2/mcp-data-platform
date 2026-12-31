@@ -126,12 +126,10 @@ func (c Caller) collectionList() listquery.SQL {
 		Default: "portal_collections.updated_at DESC",
 		Tie:     collectionID,
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, "portal_collections.name", "portal_collections.description", "portal_collections.owner_email", collectionOwner,
-				"(SELECT string_agg(portal_assets.tags::text, ' ') "+inside+")")
+			return listquery.Owned(text, []listquery.Owner{{Address: "portal_collections.owner_email", Name: collectionOwner}},
+				"portal_collections.name", "portal_collections.description", "(SELECT string_agg(portal_assets.tags::text, ' ') "+inside+")")
 		},
-		Best: func(text string) sq.Sqlizer {
-			return sq.Expr("CASE WHEN ? THEN 0 ELSE 1 END", listquery.Contains(text, "portal_collections.name"))
-		},
+		Named: []string{"portal_collections.name"},
 		Filters: map[string]listquery.Filter{
 			filterScope: scopeFilter(c.ownsCollection()),
 			filterTag: {Array: true, Column: "ARRAY(SELECT DISTINCT LOWER(t) FROM (SELECT portal_assets.tags AS tags " + inside +

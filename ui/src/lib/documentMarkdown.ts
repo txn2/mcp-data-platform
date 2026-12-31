@@ -160,7 +160,7 @@ function changeLines(w: Writing, change: LineChange): Writing {
   return put({ text, from: start, to: end }, lines.map((line, i) => (keep[i] ? line : change(line, n++, used))).join("\n"));
 }
 
-const bare = (line: string) => line.replace(/^(#{1,4} |- |\d+\. |> )/, "");
+const bare = (line: string) => line.replace(/^(#{1,4} |- \[[ xX]\] |- |\d+\. |> )/, "");
 const each = (lines: string[], start: RegExp) => lines.some((l) => l.trim()) && lines.every((l) => start.test(l));
 
 /** A heading, then one size smaller, then none. */
@@ -169,7 +169,7 @@ function heading(line: string): string {
   return /^##? /.test(line) ? `#${line}` : `## ${bare(line)}`;
 }
 
-export type MarkdownTool = "bold" | "italic" | "heading" | "bullets" | "numbers" | "quote" | "table" | "diagram" | "code" | "line";
+export type MarkdownTool = "bold" | "italic" | "heading" | "bullets" | "numbers" | "tasks" | "quote" | "table" | "diagram" | "code" | "line";
 
 const DIAGRAM = "```mermaid\nflowchart LR\nStart --> Finish\n```";
 const TABLE = "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |";
@@ -180,10 +180,14 @@ export const markdownTools: Record<MarkdownTool, (w: Writing) => Writing> = {
   code: (w) => mark(w, w.text.slice(w.from, w.to).includes("\n") ? "\n```\n" : "`", "code"),
   heading: (w) => changeLines(w, heading),
   bullets: (w) => changeLines(w, (line, _, all) => {
-    if (each(all, /^- /)) return line.slice(2);
-    return line.startsWith("- ") ? line : `- ${bare(line)}`;
+    if (each(all, /^- (?!\[[ xX]\] )/)) return line.slice(2);
+    return `- ${bare(line)}`;
   }),
   numbers: (w) => changeLines(w, (line, i, all) => (each(all, /^\d+\. /) ? line.replace(/^\d+\. /, "") : `${i + 1}. ${bare(line)}`)),
+  tasks: (w) => changeLines(w, (line, _, all) => {
+    if (each(all, /^- \[[ xX]\] /)) return line.slice(6);
+    return /^- \[[ xX]\] /.test(line) ? line : `- [ ] ${bare(line)}`;
+  }),
   quote: (w) => changeLines(w, (line, _, all) => {
     if (each(all, /^> /)) return line.slice(2);
     return line.startsWith("> ") ? line : `> ${line}`;
@@ -240,15 +244,15 @@ function nextRow(text: string, from: number, start: number): Writing {
   return put({ text, from: end, to: end }, `\n${"|  ".repeat(columns)}|`, 3, 3);
 }
 
-const ITEM = /^(\s*)([-*]|(\d+)\.)\s(.*)/;
+const ITEM = /^(\s*)([-*]|(\d+)\.)\s(\[[ xX]\]\s)?(.*)/;
 
 /** The next item of the list the cursor is in. An item left empty ends the list. */
 function nextItem(text: string, from: number, start: number): Writing | null {
   const item = ITEM.exec(text.slice(start, from));
   if (!item) return null;
-  const [, space, sign, number, words] = item;
+  const [, space, sign, number, task, words] = item;
   if (!words?.trim()) return put({ text, from: start, to: from }, "");
-  const next = `\n${space}${number ? `${Number(number) + 1}.` : sign} `;
+  const next = `\n${space}${number ? `${Number(number) + 1}.` : sign} ${task ? "[ ] " : ""}`;
   return put({ text, from, to: from }, next, next.length);
 }
 
@@ -261,6 +265,81 @@ export function pressEnter({ text, from, to }: Writing): Writing | null {
     return text[end] === "\n" ? { text, from: end + 1, to: end + 1 } : put({ text, from: end, to: end }, "\n", 1);
   }
   return from !== to || inside(text, from, FENCE) ? null : nextItem(text, from, start);
+}
+
+interface Item {
+  /** Where its line starts in the text. */
+  at: number;
+  indent: number;
+  sign: string;
+}
+
+const itemOf = (line: string, at: number): Item | null => {
+  const item = /^([ \t]*)([-*+]|\d+[.)])[ \t]/.exec(line);
+  return item && { at, indent: item[1]!.length, sign: item[2]! };
+};
+
+/** The items of the list before a line, the nearest first. The list ends at a line that is no part of one. */
+function itemsBefore(text: string, start: number): Item[] {
+  const items: Item[] = [];
+  for (let end = start - 1; end >= 0;) {
+    const at = end ? text.lastIndexOf("\n", end - 1) + 1 : 0;
+    const line = text.slice(at, end);
+    const item = itemOf(line, at);
+    if (item) items.push(item);
+    else if (/^\S/.test(line)) break;
+    end = at - 1;
+  }
+  return items;
+}
+
+/** How far a line moves: under the item above it, or out to the item it is under. Null where it cannot. */
+function moveOf(item: Item, before: Item[], back: boolean): number | null {
+  if (back) return item.indent === 0 ? null : (before.find((b) => b.indent < item.indent)?.indent ?? 0) - item.indent;
+  const above = before.find((b) => b.indent <= item.indent);
+  return above?.indent === item.indent ? above.sign.length + 1 : null;
+}
+
+/** The number an item has where it is moved to. */
+function numberAt(before: Item[], indent: number): number {
+  const above = before.find((b) => b.indent <= indent);
+  return above?.indent === indent ? (parseInt(above.sign, 10) || 0) + 1 : 1;
+}
+
+const spaces = (line: string) => /^\s*/.exec(line)![0].length;
+const moved = (line: string, by: number) => {
+  if (by < 0) return line.slice(Math.min(-by, spaces(line)));
+  return line.trim() ? " ".repeat(by) + line : line;
+};
+
+/** The end of the item at a place, with what is under it. */
+function endOf(text: string, at: number, indent: number): number {
+  let end = lineEnd(text, at);
+  while (end < text.length) {
+    const next = text.slice(end + 1, lineEnd(text, end + 1));
+    if (next.trim() === "" || spaces(next) <= indent) break;
+    end = lineEnd(text, end + 1);
+  }
+  return end;
+}
+
+/** What Tab does in a list: the item, and what is under it, goes one step in, or back out with Shift. Null leaves the box. */
+export function pressTab({ text, from, to }: Writing, back: boolean): Writing | null {
+  const start = from ? text.lastIndexOf("\n", from - 1) + 1 : 0;
+  const item = itemOf(text.slice(start, lineEnd(text, start)), start);
+  if (!item || inside(text, from, FENCE)) return null;
+  const before = itemsBefore(text, start);
+  const by = moveOf(item, before, back);
+  if (by === null) return null;
+  const end = endOf(text, Math.max(from, to > from && text[to - 1] === "\n" ? to - 1 : to), item.indent);
+  const lines = text.slice(start, end).split("\n").map((line) => moved(line, by));
+  const numbered = lines[0]!.replace(/^(\s*)\d+(?=[.)])/, (_, space: string) => space + numberAt(before, item.indent + by));
+  const first = numbered.length - (lineEnd(text, start) - start);
+  lines[0] = numbered;
+  const all = lines.join("\n");
+  const grown = all.length - (end - start);
+  const at = Math.max(start, from + first);
+  return { text: text.slice(0, start) + all + text.slice(end), from: at, to: from === to ? at : Math.max(at, to + grown) };
 }
 
 /** Whether what was typed is the address of a web page or of a mailbox. */

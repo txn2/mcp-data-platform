@@ -1,12 +1,10 @@
 package portal
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,9 +12,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/handlertransport"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetcapture"
-	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
@@ -136,26 +133,17 @@ func (t *Toolkit) servedDocument(ctx context.Context, caller mcpcontext.Caller, 
 	if version > 0 {
 		route = "/api/v1/portal/assets/" + url.PathEscape(assetID) + "/versions/" + strconv.Itoa(version) + "/content"
 	}
-	req, err := http.NewRequestWithContext(selfcall.With(ctx, caller), http.MethodGet, selfOrigin+route, http.NoBody)
-	if err != nil {
-		return nil, fmt.Errorf("building the request: %w", err)
-	}
-	resp, err := handlertransport.New(&t.self).RoundTrip(req)
-	if err != nil {
-		return nil, fmt.Errorf("reading the asset: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCaptureDocument+1))
+	got, err := portalcall.Read(ctx, &t.self, caller, route, maxCaptureDocument)
 	if err != nil {
 		return nil, fmt.Errorf("reading the asset: %w", err)
 	}
 	switch {
-	case resp.StatusCode == http.StatusNotFound && version > 0:
+	case got.Status == http.StatusNotFound && version > 0:
 		return nil, fmt.Errorf("asset %s has no version %d you can open", assetID, version)
-	case resp.StatusCode != http.StatusOK:
-		return nil, errors.New(portalRefusal("reading the asset", resp.StatusCode, body))
-	case len(body) > maxCaptureDocument:
+	case got.Status != http.StatusOK:
+		return nil, errors.New(portalcall.Refusal("reading the asset", got.Status, got.Body))
+	case len(got.Body) > maxCaptureDocument:
 		return nil, fmt.Errorf("the asset is larger than a capture draws (%d MiB)", maxCaptureDocument>>20)
 	}
-	return bytes.Clone(body), nil
+	return got.Body, nil
 }

@@ -1,24 +1,18 @@
 #!/usr/bin/env python3
 """The acceptance environments of test/acceptance/environments.txt (#2219).
 
-  flags [env] [--shard i/N]
+  flags [env] [--tickets n,n]
                 the go test flags that run one environment's criteria: with no
                 env (or "dev"), -skip every environment's criteria and say on
                 stderr which were left out and where they run; with an env,
-                -run its criteria. --shard runs the plain stack's group i of N:
-                the tickets in test/acceptance, sorted by number and dealt
-                round robin, so the E2E Nightly runs the suite in N jobs at once
-                (#2218). --tickets n,n runs those tickets' plain-stack criteria,
-                which is how CI runs the criteria a pull request changes (#2341).
+                -run its criteria. --tickets runs those tickets' plain-stack
+                criteria.
   vars <env>    the dev stack's variables for env, one NAME=value per line.
   services <env>  the services the run starts beside the stack, one per line.
   nightly       the environments the E2E Nightly runs, one per line.
-  repeat [env] [--shard i/N] [--changed n,n]
-                the go test -run flag for the criteria a run repeats (#2857):
-                of the criteria the same run selects (the environment's, or the
-                plain stack's group), those test/acceptance/time-sensitive.txt
-                lists, except the ones marked once, and every criterion of the
-                tickets --changed names. Empty when the run selects none.
+
+scripts/acceptance-plan.py reads the same files through this module and splits
+the criteria into the groups the E2E Nightly runs (#3726).
 
 An unknown environment is an error naming the known ones.
 """
@@ -37,6 +31,11 @@ DEV = "dev"
 CRITERION = re.compile(r"^func TestIssue(\d+)_", re.MULTILINE)
 CRITERION_NAME = re.compile(r"^func (TestIssue(\d+)_\w+)\(", re.MULTILINE)
 TIME_SENSITIVE = MANIFEST.parent / "time-sensitive.txt"
+# How long the slow criteria took on the runner, measured (#3726). One that is
+# not listed is short, or new.
+DURATIONS = MANIFEST.parent / "durations.tsv"
+LISTED_SECONDS = 3.0
+UNKNOWN_SECONDS = 1.0
 
 
 @dataclass
@@ -101,13 +100,32 @@ def tickets(directory: Path) -> list[int]:
     return sorted(found)
 
 
-def shard(spec: str, numbers: list[int]) -> list[int]:
-    """The tickets group i of N runs, from a spec written i/N."""
-    match = re.fullmatch(r"(\d+)/(\d+)", spec)
-    if not match or not 1 <= int(match.group(1)) <= int(match.group(2)):
-        raise SystemExit(f"acceptance: shard {spec!r} is not i/N with 1 <= i <= N")
-    index, count = int(match.group(1)) - 1, int(match.group(2))
-    return numbers[index::count]
+def pack(cost: dict[int, float], count: int) -> list[list[int]]:
+    """The keys of cost in count groups of about the same total, each taking
+    the longest one left into the group that is shortest so far."""
+    groups: list[list[int]] = [[] for _ in range(count)]
+    totals = [0.0] * count
+    for key in sorted(cost, key=lambda k: (-cost[k], k)):
+        shortest = totals.index(min(totals))
+        groups[shortest].append(key)
+        totals[shortest] += cost[key]
+    return [sorted(g) for g in groups]
+
+
+def durations(path: Path = DURATIONS) -> dict[str, float]:
+    """The measured seconds of each slow criterion."""
+    if not path.is_file():
+        return {}
+    rows = (line.split("\t") for line in path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#"))
+    return {name: float(seconds) for name, seconds in rows}
+
+
+def write_durations(seconds: dict[str, float], path: Path = DURATIONS) -> None:
+    slow = sorted((n, s) for n, s in seconds.items() if s >= LISTED_SECONDS)
+    head = (f"# The criteria that take {LISTED_SECONDS:.0f} seconds or more on the runner, and how many. The E2E Nightly's\n"
+            "# groups are made of about the same length from it. A criterion that is not here counts as\n"
+            f"# {UNKNOWN_SECONDS:.0f} second. Written by `make acceptance-durations RUN=<id>`.\n")
+    path.write_text(head + "".join(f"{n}\t{s:.0f}\n" for n, s in slow), encoding="utf-8")
 
 
 def group_flags(envs: list[Environment], group: list[int]) -> str:
@@ -115,14 +133,6 @@ def group_flags(envs: list[Environment], group: list[int]) -> str:
     run = "-run " + shlex.quote("^TestIssue(" + "|".join(str(n) for n in group) + ")_")
     skip = flags(envs, DEV)
     return f"{run} {skip}".strip()
-
-
-def shard_flags(envs: list[Environment], spec: str) -> str:
-    """The plain stack's flags limited to one group of tickets."""
-    group = shard(spec, tickets(MANIFEST.parent))
-    if not group:
-        raise SystemExit(f"acceptance: shard {spec} holds no ticket")
-    return group_flags(envs, group)
 
 
 def ticket_flags(envs: list[Environment], spec: str) -> str:
@@ -156,53 +166,21 @@ def criteria(directory: Path) -> dict[str, int]:
     return found
 
 
-def repeat_flags(envs: list[Environment], env: str, spec: str, changed: str) -> str:
-    """The -run flag for the criteria a run repeats, or empty for none."""
-    declared = criteria(MANIFEST.parent)
-    listed, once = time_sensitive()
-    wanted = set(listed)
-    changed_tickets = {int(n) for n in changed.split(",") if n.strip().isdigit()}
-    wanted.update(name for name, number in declared.items() if number in changed_tickets)
-    wanted -= once
-    if env in ("", DEV):
-        group = set(shard(spec, tickets(MANIFEST.parent))) if spec else None
-        elsewhere = [re.compile(e.pattern) for e in envs]
-        selected = [n for n in wanted if n in declared
-                    and (group is None or declared[n] in group)
-                    and not any(p.search(n) for p in elsewhere)]
-    else:
-        pattern = re.compile(find(envs, env).pattern)
-        selected = [n for n in wanted if n in declared and pattern.search(n)]
-    if not selected:
-        return ""
-    return "-run " + shlex.quote("^(" + "|".join(sorted(selected)) + ")$")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     flags_cmd = sub.add_parser("flags")
     flags_cmd.add_argument("env", nargs="?", default="")
-    flags_cmd.add_argument("--shard", default="")
     flags_cmd.add_argument("--tickets", default="")
     sub.add_parser("vars").add_argument("env")
     sub.add_parser("services").add_argument("env")
     sub.add_parser("nightly")
-    repeat_cmd = sub.add_parser("repeat")
-    repeat_cmd.add_argument("env", nargs="?", default="")
-    repeat_cmd.add_argument("--shard", default="")
-    repeat_cmd.add_argument("--changed", default="")
     args = parser.parse_args(argv)
     envs = load()
-    if args.command == "repeat":
-        print(repeat_flags(envs, args.env, args.shard, args.changed))
-        return 0
-    if args.command == "flags" and (args.shard or args.tickets) and args.env not in ("", DEV):
-        raise SystemExit(f"acceptance: --shard and --tickets select the plain stack's criteria, not {args.env}'s")
+    if args.command == "flags" and args.tickets and args.env not in ("", DEV):
+        raise SystemExit(f"acceptance: --tickets selects the plain stack's criteria, not {args.env}'s")
     if args.command == "flags" and args.tickets:
         print(ticket_flags(envs, args.tickets))
-    elif args.command == "flags" and args.shard:
-        print(shard_flags(envs, args.shard))
     elif args.command == "flags":
         print(flags(envs, args.env))
     elif args.command == "nightly":

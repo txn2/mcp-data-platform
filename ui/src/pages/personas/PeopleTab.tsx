@@ -139,7 +139,6 @@ function People({ p, currentPath, go }: { p: PersonaPage; currentPath: string; g
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         perPage={PER_PAGE}
         wraps
         columns={columns(by)}

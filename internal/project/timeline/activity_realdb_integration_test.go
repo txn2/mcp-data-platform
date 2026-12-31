@@ -84,7 +84,7 @@ func TestLinesAreSentencesRealDB(t *testing.T) {
 	s := opening(t)
 	work := asked(t, s, dana, Ask{Kinds: []string{KindWork}})
 	assert.Equal(t, []string{
-		"closed OPS-41 Order the tills as done", "moved OPS-41 Order the tills to To Do", "closed OPS-41 Order the tills",
+		"closed OPS-41 Order the tills as done", "moved OPS-41 Order the tills from Closed to To Do", "closed OPS-41 Order the tills",
 		"moved OPS-41 Order the tills to the epic Open the store", "assigned OPS-41 Order the tills to  priya@example.com",
 		"changed the due date of OPS-41 Order the tills from December 11 2026-12-11 to December 18 2026-12-18",
 	}, sentences(work))
@@ -104,6 +104,28 @@ func TestLinesAreSentencesRealDB(t *testing.T) {
 	assert.NotContains(t, all, "uploaded Thrown away")
 	assert.NotContains(t, all, "edited the description")
 	assert.Contains(t, sentences(asked(t, s, dana, Ask{Limit: 500, IncludeSubProjects: true})), "edited the description")
+}
+
+// TestABlockedItemSaysWhatItWaitsOnRealDB (#3735): the line of an item that went
+// to Blocked has the reason under it, until its state changes again.
+func TestABlockedItemSaysWhatItWaitsOnRealDB(t *testing.T) {
+	s := opening(t)
+	moved := func(from, to, at string) Line {
+		_, err := s.DB.Exec(`INSERT INTO project_events (project_id, action, actor, subject_kind, subject_id, from_value, to_value, created_at)
+			VALUES ('prj_a', 'work_state', 'dana@example.com', 'work_item', 'w1', $1, $2, $3)`, from, to, at)
+		require.NoError(t, err)
+		return asked(t, s, dana, Ask{Kinds: []string{KindWork}}).Lines[0]
+	}
+	_, err := s.DB.Exec(`INSERT INTO item_attribute_values (id, item_kind, item_id, attribute_id, position, text_value, set_by)
+		VALUES ('iv2', 'knowledge_page', 'w1', 'atr_work_blocked_reason', 0, 'The vendor is shut', 'dana@example.com')`)
+	require.NoError(t, err)
+
+	blocked := moved("closed", "blocked", "2026-12-11T12:30:00Z")
+	assert.Equal(t, "moved OPS-41 Order the tills from Closed to Blocked", spoken(blocked.Said, nil))
+	assert.Equal(t, "The vendor is shut", blocked.Note)
+
+	assert.Empty(t, moved("blocked", "todo", "2026-12-11T13:00:00Z").Note)
+	assert.Empty(t, asked(t, s, dana, Ask{Kinds: []string{KindWork}}).Lines[1].Note)
 }
 
 // TestThePagesOfAProjectAreInItsHistoryRealDB (#3323): a move, a delete and an
@@ -129,8 +151,8 @@ func TestThePagesOfAProjectAreInItsHistoryRealDB(t *testing.T) {
 	assert.Equal(t, "/portal/projects/prj_a/knowledge/kp_keys", old.Entries[1].Path)
 }
 
-// TestEntriesOfALogAreInItsHistoryRealDB (#3712): the log and the item, and
-// never what the entry holds.
+// TestEntriesOfALogAreInItsHistoryRealDB (#3712): the logbook and the item. An
+// entry that is gone holds nothing to say (#3735).
 func TestEntriesOfALogAreInItsHistoryRealDB(t *testing.T) {
 	s := opening(t)
 	for _, q := range []string{
@@ -140,27 +162,31 @@ func TestEntriesOfALogAreInItsHistoryRealDB(t *testing.T) {
 			('prj_a', 'log_on', 'dana@example.com', 'attribute_group', 'agr_t', '', '', '2026-12-12T08:00:00Z'),
 			('prj_a', 'log_entry_added', 'dana@example.com', 'log_entry', 'ent_1', 'w1', 'agr_t', '2026-12-12T09:00:00Z'),
 			('prj_a', 'log_entry_changed', 'dana@example.com', 'log_entry', 'ent_1', '', 'agr_t', '2026-12-12T10:00:00Z'),
-			('prj_a', 'log_entry_removed', 'dana@example.com', 'log_entry', 'ent_1', 'none', 'agr_none', '2026-12-12T11:00:00Z')`,
+			('prj_a', 'log_entry_removed', 'dana@example.com', 'log_entry', 'ent_1', 'none', 'agr_none', '2026-12-12T11:00:00Z'),
+			('prj_a', 'log_closed', 'dana@example.com', 'attribute_group', 'agr_t', '', '2026-11-30', '2026-12-12T12:00:00Z'),
+			('prj_a', 'log_opened', 'dana@example.com', 'attribute_group', 'agr_t', '2026-11-30', '', '2026-12-12T13:00:00Z')`,
 	} {
 		_, err := s.DB.Exec(q)
 		require.NoError(t, err, q)
 	}
-	lines := asked(t, s, dana, Ask{What: []string{"work:log_add", "work:log_change", "work:log_remove", "project:log"}})
+	lines := asked(t, s, dana, Ask{What: []string{"work:log_add", "work:log_change", "work:log_remove", "project:log", "project:log_days"}})
 	assert.Equal(t, []string{
-		"deleted an entry from a log that no longer exists on an item that no longer exists", "changed an entry in Time on the project",
-		"recorded an entry in Time on OPS-41 Order the tills", "turned on Time",
+		"opened all days of Time", "closed Time up to November 30 2026-11-30",
+		"deleted an entry from a logbook that no longer exists on an item that no longer exists", "changed Time on the project",
+		"recorded Time on OPS-41 Order the tills", "turned on Time",
 	}, sentences(lines))
-	assert.Equal(t, []string{KindWork, "log_add"}, []string{lines.Lines[2].Kind, lines.Lines[2].What})
-	old, err := s.List(context.Background(), project.Actor{Email: dana}, Query{Project: "prj_a", Zone: time.UTC, To: at(20, 0, 0), Actions: []string{"log_on", "log_entry_added", "log_entry_changed", "log_entry_removed"}})
+	assert.Equal(t, []string{KindWork, "log_add"}, []string{lines.Lines[4].Kind, lines.Lines[4].What})
+	old, err := s.List(context.Background(), project.Actor{Email: dana}, Query{Project: "prj_a", Zone: time.UTC, To: at(20, 0, 0), Actions: []string{"log_on", "log_entry_added", "log_entry_changed", "log_entry_removed", "log_closed", "log_opened"}})
 	require.NoError(t, err)
 	said := []string{}
 	for _, e := range old.Entries {
 		said = append(said, e.Summary)
 	}
 	assert.Equal(t, []string{
-		"Deleted an entry from a log that no longer exists on an item that no longer exists", "Changed an entry in Time on the project", "Recorded an entry in Time on Order the tills", "Turned on Time",
+		"Opened all days of Time", "Closed Time up to 2026-11-30",
+		"Deleted an entry from a logbook that no longer exists on an item that no longer exists", "Changed Time on the project", "Recorded Time on OPS-41 Order the tills", "Turned on Time",
 	}, said)
-	assert.Equal(t, "/portal/projects/prj_a/work/OPS-41", old.Entries[2].Path)
+	assert.Equal(t, "/portal/projects/prj_a/work/OPS-41", old.Entries[4].Path)
 }
 
 // TestRunsAreCountedAndFailuresShownRealDB: a day stands where its last failed
@@ -197,7 +223,7 @@ func TestRunsAreCountedAndFailuresShownRealDB(t *testing.T) {
 // the names of people, and several people are asked for at once.
 func TestSearchAndPeopleRealDB(t *testing.T) {
 	s := opening(t)
-	for q, want := range map[string]int{"tills DECEMBER 18": 1, "ångström closed": 1, "dana shah closed": 1, "booking form": 1, "tills nothing": 0, "nightly-import": 4} {
+	for q, want := range map[string]int{"tills DECEMBER 18": 1, "ångström closed": 1, "dana shah closed": 2, "from closed": 1, "booking form": 1, "tills nothing": 0, "nightly-import": 4} {
 		got := asked(t, s, dana, Ask{Text: q, Limit: 500})
 		assert.Len(t, got.Lines, want, q)
 		assert.Equal(t, want, got.Total, q)

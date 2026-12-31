@@ -102,15 +102,13 @@ func (s scope) list() listquery.SQL {
 			and := make(sq.And, 0, len(words))
 			for _, word := range words {
 				and = append(and, sq.Or{
-					listquery.Contains(word, "s.display_name", "s.name", "s.category", "array_to_string(s.tags, ' ')", "s.owner_email", personName),
+					listquery.Owned(word, []listquery.Owner{{Address: "s.owner_email", Name: personName}}, "s.display_name", "s.name", "s.category", "array_to_string(s.tags, ' ')"),
 					sq.ConcatExpr(sq.Expr(projectsExpr, pq.Array(s.projects.IDs())), listquery.Contains(word, "p.name"), ")"),
 				})
 			}
 			return and
 		},
-		Best: func(text string) sq.Sqlizer {
-			return sq.Expr("CASE WHEN lower(COALESCE(NULLIF(s.display_name, ''), s.name)) LIKE lower(?) || '%' THEN 0 ELSE 1 END", text)
-		},
+		Named: []string{"s.display_name", "s.name"},
 		Filters: map[string]listquery.Filter{
 			"started_by": {Column: startsExpr, Array: true},
 			"owner":      {Column: "lower(s.owner_email)"},

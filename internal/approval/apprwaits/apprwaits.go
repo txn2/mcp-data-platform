@@ -1,17 +1,23 @@
 // Package apprwaits is who an approval request waits on (#3600): the people it
 // names, whoever asked when they may decide it, the owner of what it is about,
-// or the queue of those who may. It says who is asked. Who may decide stays
+// or the queue of those who may, and before any of them whoever took it or was
+// handed it (#3710). It says who is asked. Who may decide stays
 // approval.MayDecide.
 package apprwaits
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/waitson"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 )
 
 // People answers who the administrators and each persona's people are now.
@@ -23,6 +29,15 @@ type People struct {
 	// Left reports an address whose person can no longer sign in: nothing waits
 	// on them. nil knows of nobody.
 	Left func(email string) bool
+	// Holdings reads whose a request is by hand (#3710); nil knows of none.
+	Holdings Holdings
+	// Days are the periods of Settings > Approvals; nil is the defaults.
+	Days func(ctx context.Context) holding.Days
+}
+
+// Holdings reads whose requests are by hand (holding.Store).
+type Holdings interface {
+	States(ctx context.Context, kind string, ids []string) (map[string]holding.State, error)
 }
 
 // deciders is who may decide, as one reading of the queue finds them. Being
@@ -117,20 +132,114 @@ func owned(r *approval.Request) string {
 	return "automation"
 }
 
-// WaitsOn is who each request that waits is waiting on, by its id, as reader
-// is told: it is worked out on every read, so a person who may no longer decide
-// is not left with it.
-func (p People) WaitsOn(ctx context.Context, reader approval.Actor, of []*approval.Request) map[string]waitson.On {
-	out := map[string]waitson.On{}
+// group is the queue of those who may decide r, as reader is told it: the
+// personas it names, the administrators for one of them, and the people it
+// names for anybody else.
+func group(reader approval.Actor, r *approval.Request) string {
+	_, personas := named(r)
+	switch {
+	case len(personas) > 0:
+		return waitson.InQueue(personas...).Queue
+	case r.ApproversDecide() && len(r.Approvers) > 0 && !reader.Admin:
+		return waitson.Approvers
+	}
+	return waitson.Administrators
+}
+
+// everybody is who may decide r now, each once: the administrators, and the
+// people and the personas' people it names.
+func (d deciders) everybody(r *approval.Request) []string {
+	people, personas := named(r)
+	for a := range d.admins {
+		people = append(people, a)
+	}
+	for _, name := range personas {
+		people = append(people, d.members(name)...)
+	}
+	out := slices.DeleteFunc(each(people), func(p string) bool { return !d.may(p, r) })
+	slices.Sort(out)
+	return out
+}
+
+// Read is what says who each request that waits is waiting on, by its id, for
+// reader. A decided request is not in it.
+func (p People) Read(ctx context.Context, reader approval.Actor, of []*approval.Request) (map[string]holding.Asked, error) {
+	out := map[string]holding.Asked{}
 	of = slices.DeleteFunc(slices.Clone(of), func(r *approval.Request) bool { return r.Status != approval.StatusPending })
 	if len(of) == 0 {
-		return out
+		return out, nil
+	}
+	states := map[string]holding.State{}
+	if p.Holdings != nil {
+		ids := make([]string, len(of))
+		for i, r := range of {
+			ids[i] = r.ID
+		}
+		var err error
+		if states, err = p.Holdings.States(ctx, holding.KindApproval, ids); err != nil {
+			return nil, fmt.Errorf("reading who requests wait on: %w", err)
+		}
 	}
 	d := p.deciders(ctx, reader)
 	for _, r := range of {
-		out[r.ID] = d.waitsOn(r)
+		out[r.ID] = holding.Asked{
+			On: d.waitsOn(r), Since: r.CreatedAt, Group: group(reader, r), State: states[r.ID],
+			May: func(email string) bool { return d.may(email, r) }, All: func() []string { return d.everybody(r) },
+		}
 	}
-	return out
+	return out, nil
+}
+
+// Reading is a reading of who requests wait on now, by the periods in force.
+func (p People) Reading(ctx context.Context) holding.Reading {
+	days := holding.Days{Show: holding.DefaultShowDays}
+	if p.Days != nil {
+		days = p.Days(ctx)
+	}
+	return holding.Reading{Now: time.Now(), Show: days.Show}
+}
+
+// WaitsOn is who each request that waits is waiting on, by its id, as reader
+// is told: it is worked out on every read, so a person who may no longer decide
+// is not left with it.
+func (p People) WaitsOn(ctx context.Context, reader approval.Actor, of []*approval.Request) (map[string]waitson.On, error) {
+	out := map[string]waitson.On{}
+	asked, err := p.Read(ctx, reader, of)
+	if err != nil || len(asked) == 0 {
+		return out, err
+	}
+	reading := p.Reading(ctx)
+	for id := range asked {
+		out[id] = reading.On(reader.Email, asked[id])
+	}
+	return out, nil
+}
+
+// Teller tells an agent who requests wait on and where they open under baseURL,
+// the platform's public address (approval.Service.Tell). A person outside, of
+// an external persona, reads no address of somebody who works here. What cannot
+// be read is left out: a request stands without it.
+func (p People) Teller(baseURL string, outside func(ctx context.Context) bool) func(ctx context.Context, actor approval.Actor, of ...*approval.Request) {
+	return func(ctx context.Context, actor approval.Actor, of ...*approval.Request) {
+		waits, err := p.WaitsOn(ctx, actor, of)
+		if err != nil {
+			slog.WarnContext(ctx, "approvals: reading who requests wait on failed", "error", logsan.SanitizeForLog(err.Error()))
+		}
+		for _, r := range of {
+			if r.Status != approval.StatusPending {
+				continue
+			}
+			r.URL = approval.PortalLink(baseURL, r.ID)
+			on, ok := waits[r.ID]
+			if !ok {
+				continue
+			}
+			if outside(ctx) {
+				on = on.Told(actor.Email)
+			}
+			r.WaitsOn = &on
+		}
+	}
 }
 
 // queue is everybody who may answer a request that waits on nobody in

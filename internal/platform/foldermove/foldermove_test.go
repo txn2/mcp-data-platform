@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -59,6 +60,34 @@ func (l *library) FilesUnder(_ context.Context, lib resource.ScopeFilter, path s
 		}
 	}
 	return out, l.broken("files")
+}
+
+// FolderLevel is the folder and the folders directly in it, by name, each with
+// the files in it and further down.
+func (l *library) FolderLevel(_ context.Context, filter resource.Filter, parent string) ([]resource.Folder, error) {
+	lib, counts := filter.Scopes[0], map[string]int{}
+	add := func(path string, n int) {
+		if !resource.PathUnder(path, parent) {
+			return
+		}
+		counts[parent] += n
+		if child, _, _ := strings.Cut(strings.TrimPrefix(path, parent+"/"), "/"); path != parent {
+			counts[parent+"/"+child] += n
+		}
+	}
+	for _, f := range l.files {
+		if f.Scope == lib.Scope && f.ScopeID == lib.ScopeID {
+			add(f.Path, 1)
+		}
+	}
+	for _, path := range l.folders[lib] {
+		add(path, 0)
+	}
+	out := make([]resource.Folder, 0, len(counts))
+	for _, path := range slices.Sorted(maps.Keys(counts)) {
+		out = append(out, resource.Folder{Path: path, Count: counts[path]})
+	}
+	return out, l.broken("level")
 }
 
 func (l *library) FiledAt(_ context.Context, uris []string) ([]resource.Resource, error) {
@@ -387,17 +416,95 @@ func TestMove_IntoAFolderASiteServes(t *testing.T) {
 	assert.Empty(t, plan.Confirm)
 }
 
-func TestMove_TooManyFiles(t *testing.T) {
+// full is a folder in the caller's own library with that many files in each of
+// the folders below it, "" being the folder itself.
+func full(in map[string]int) *library {
 	l := &library{}
-	for i := range MaxFiles + 1 {
-		l.files = append(l.files, resource.Resource{ID: fmt.Sprint(i), Scope: mine.Scope, ScopeID: mine.ScopeID, Path: "a", Filename: fmt.Sprint(i)})
+	for sub, n := range in {
+		path := strings.TrimSuffix("a/"+sub, "/")
+		for i := range n {
+			l.files = append(l.files, resource.Resource{
+				ID: fmt.Sprintf("%s-%d", sub, i), Scope: mine.Scope, ScopeID: mine.ScopeID, Path: path, Filename: fmt.Sprint(i),
+				URI: resource.BuildURI("mcp", mine.Scope, mine.ScopeID, path, fmt.Sprint(i)), UploaderSub: "dana",
+			})
+		}
 	}
-	_, err := l.mover().Move(context.Background(), dana(), Request{From: Place{mine, "a"}, To: Place{mine, "b"}})
-	_ = refused(t, err, http.StatusConflict, "more than 20000 files")
+	return l
+}
+
+func moveA(l *library, dryRun bool) (*Answer, error) {
+	return l.mover().Move(context.Background(), dana(), Request{From: Place{mine, "a"}, To: Place{mine, "b"}, DryRun: dryRun})
+}
+
+// The refusal of a folder over the limit names what can be moved instead, for
+// a dry run as for the move (#3730).
+func TestMove_TooManyFiles(t *testing.T) {
+	l := full(map[string]int{"": 12, "maps": 400, "photos": MaxFiles + 1, "maps/old": 5, "drawings": 1})
+	for _, dry := range []bool{true, false} {
+		_, err := moveA(l, dry)
+		r := refused(t, err, http.StatusConflict, `"a" has 20419 files, and one move carries up to 20000. Nothing was moved.`)
+		assert.Equal(t, &TooLarge{Files: 20419, Limit: MaxFiles, Direct: 12, AtOnce: 500, Folders: []Inside{
+			{Path: "a/drawings", Files: 1}, {Path: "a/maps", Files: 405}, {Path: "a/photos", Files: MaxFiles + 1},
+		}}, r.TooLarge)
+		assert.Contains(t, err.Error(), "Move the folders in mcp://user/dana/a/ one at a time: drawings (1 file), maps (405 files), photos (20001 files, more than one move carries).")
+		assert.Contains(t, err.Error(), "12 files are in none of them")
+		assert.Contains(t, err.Error(), "up to 500 in one call")
+		assert.Empty(t, l.trees)
+	}
+	// The files are counted, never read.
+	l.fail = "files"
+	_, err := moveA(l, true)
+	_ = refused(t, err, http.StatusConflict, "20419 files")
+	l.fail = ""
+	// What it names moves.
+	_, err = l.mover().Move(context.Background(), dana(), Request{From: Place{mine, "a/maps"}, To: Place{mine, "maps"}})
+	require.NoError(t, err)
+}
+
+func TestMove_TooManyFilesAndNoFolderInside(t *testing.T) {
+	_, err := moveA(full(map[string]int{"": MaxFiles + 1}), false)
+	r := refused(t, err, http.StatusConflict, "It has no folders in it:")
+	assert.Equal(t, []Inside{}, r.TooLarge.Folders, "[] and never null")
+	assert.Equal(t, MaxFiles+1, r.TooLarge.Direct)
+	assert.Contains(t, err.Error(), "up to 500 in one call")
+	assert.NotContains(t, err.Error(), "one at a time")
+}
+
+// Of many folders the first 20 by name are listed, and one without a file only
+// after those that have some.
+func TestMove_TooManyFilesInManyFolders(t *testing.T) {
+	in := map[string]int{"z": MaxFiles}
+	for i := range 23 {
+		in[fmt.Sprintf("f%02d", i)] = 1
+	}
+	l := full(in)
+	l.folders = map[resource.ScopeFilter][]string{mine: {"a", "a/empty", "a/z"}}
+	_, err := moveA(l, false)
+	r := refused(t, err, http.StatusConflict, "f19 (1 file) and 5 more folders.")
+	require.Len(t, r.TooLarge.Folders, 20)
+	assert.Equal(t, "a/f00", r.TooLarge.Folders[0].Path)
+	assert.Equal(t, 5, r.TooLarge.MoreFolders)
+	assert.Zero(t, r.TooLarge.Direct)
+	assert.NotContains(t, err.Error(), "in none of them")
+}
+
+func TestMove_AtTheLimit(t *testing.T) {
+	out, err := moveA(full(map[string]int{"": 1, "b": MaxFiles - 1}), false)
+	require.NoError(t, err)
+	assert.Equal(t, MaxFiles, out.Files)
+}
+
+// Somebody who may not move the folder is not told what is in it.
+func TestMove_TooManyFilesOfSomebodyElse(t *testing.T) {
+	l := full(map[string]int{"secret": MaxFiles + 1})
+	_, err := l.mover().Move(context.Background(), &resource.Claims{Sub: "lee"}, Request{From: Place{mine, "a"}, To: Place{resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "lee"}, "a"}})
+	r := refused(t, err, http.StatusForbidden, "you cannot move folders out of that library")
+	assert.Nil(t, r.TooLarge)
+	assert.NotContains(t, err.Error(), "secret")
 }
 
 func TestMove_Failures(t *testing.T) {
-	for _, step := range []string{"files", "at", "folders", "sites"} {
+	for _, step := range []string{"level", "files", "at", "folders", "sites"} {
 		l := brandGuide()
 		l.fail = step
 		_, err := l.mover().Move(context.Background(), admin(), toMarketing())

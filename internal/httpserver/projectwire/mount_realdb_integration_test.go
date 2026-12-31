@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/accessreq"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/internal/undo/undotest"
@@ -65,6 +66,9 @@ func mount(t *testing.T) mounted {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			who := r.Header.Get("X-Who")
 			roles := map[string][]string{priya: {"web"}, sam: {"web"}}[who]
+			if caller, inside := selfcall.From(r.Context()); inside { // asked by a tool
+				who, roles = caller.Email, caller.Roles
+			}
 			h.ServeHTTP(w, r.WithContext(access.ContextWithUser(r.Context(), &access.User{UserID: who, Email: who, Roles: roles})))
 		})
 	}

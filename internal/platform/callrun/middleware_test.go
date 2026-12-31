@@ -439,6 +439,10 @@ func TestBuildCall(t *testing.T) {
 	assert.Equal(t, map[string]string{"id": "7"}, c.PathParams)
 	assert.Equal(t, map[string]any{"a": float64(1)}, c.Body, "a string of JSON is read as the value it holds")
 	assert.Equal(t, map[string]any{"q": "x"}, c.Query)
+	params := map[string]any{"q": "x"}
+	c = e.BuildCall(context.Background(), pc, "api_invoke_endpoint", map[string]any{"path": "/lists/7?amount=5%30&a=1&a=2", "query_params": params})
+	assert.Equal(t, map[string]any{"amount": "50", "a": []any{"1", "2"}, "q": "x"}, c.Query, "a query in path is part of the call's query")
+	assert.Equal(t, map[string]any{"q": "x"}, params, "the caller's own arguments are left alone")
 	assert.Equal(t, "not json", bodyOf("not json"))
 	c = e.BuildCall(context.Background(), &middleware.PlatformContext{Connection: "acme"}, "trino_query", map[string]any{"sql": "SELECT 1"})
 	assert.Equal(t, "SELECT 1", c.SQL)

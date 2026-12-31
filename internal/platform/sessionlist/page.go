@@ -188,7 +188,7 @@ func (s scope) steps(id string, titles toollist.Titles) listquery.SQL {
 		From:  "audit_logs e LEFT JOIN call_records c ON c.event_id = e.id",
 		Reach: sq.And{sq.Eq{"e.session_id": id}, s.reach("e.user_id")},
 		Search: func(text string) sq.Sqlizer {
-			return inTitles(text, titles, "e.tool_name", "e.purpose", "e.connection", "e.error_message")
+			return inTitles(text, titles, "e.tool_name", nil, "e.purpose", "e.connection", "e.error_message")
 		},
 		Filters: map[string]listquery.Filter{withFailed: having("(NOT e.success AND NOT " + ranNothing + ")")},
 		Sorts:   map[string]string{"at": "e.timestamp"},

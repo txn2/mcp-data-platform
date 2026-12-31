@@ -51,8 +51,10 @@ type Automation struct {
 
 func (a Automation) title() string { return cmp.Or(a.DisplayName, a.Name) }
 
-func (a Automation) words() []string {
-	return []string{a.DisplayName, a.Name, a.Owner, a.ownerName}
+func (a Automation) names() []string { return []string{a.DisplayName, a.Name} }
+
+func (a Automation) owners() []listquery.Owner {
+	return []listquery.Owner{{Address: a.Owner, Name: a.ownerName}}
 }
 
 // ownerShown is the owner as the list shows them: their name, or else the

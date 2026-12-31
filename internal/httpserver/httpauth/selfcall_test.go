@@ -64,3 +64,55 @@ func TestAdminSelfCalls_OtherRequestsAreTheWrappedAuthenticators(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, u)
 }
+
+// TestAdminSelfCalls_OneOfSeveralPersonas is #3732: the caller is admitted
+// when one of the personas it holds is the admin persona, and never because a
+// persona's name holds the admin persona's or because an external persona is
+// named as the admin persona is.
+func TestAdminSelfCalls_OneOfSeveralPersonas(t *testing.T) {
+	admins := &persona.Persona{Name: "admin", Roles: []string{"dp_admin"}, Priority: 10}
+	finance := &persona.Persona{Name: "finance", Roles: []string{"dp_finance"}, Priority: 20}
+	analyst := &persona.Persona{Name: "analyst", Roles: []string{"dp_analyst"}, Priority: 5}
+	cases := []struct {
+		name     string
+		personas []*persona.Persona
+		combine  string
+		admin    string
+		roles    []string
+		admitted bool
+	}{
+		{"the admin persona and another", []*persona.Persona{admins, finance}, persona.CombineAll, "admin", []string{"dp_admin", "dp_finance"}, true},
+		{"the admin persona named second", []*persona.Persona{admins, finance}, persona.CombineAll, "admin", []string{"dp_finance", "dp_admin"}, true},
+		{"a second persona an administrator assigned", []*persona.Persona{admins, finance}, persona.CombinePriority, "admin", []string{"dp_admin", persona.AssignedRole("finance")}, true},
+		{"the admin persona an administrator assigned", []*persona.Persona{admins, finance}, persona.CombinePriority, "admin", []string{"dp_finance", persona.AssignedRole("admin")}, true},
+		{"two personas, neither the admin persona", []*persona.Persona{admins, finance, analyst}, persona.CombineAll, "admin", []string{"dp_finance", "dp_analyst"}, false},
+		{"the admin persona taken away", []*persona.Persona{admins, finance}, persona.CombineAll, "admin", []string{"dp_finance"}, false},
+		{"a name the admin persona's opens", []*persona.Persona{admins, {Name: "admin2", Roles: []string{"dp_admin2"}}, finance}, persona.CombineAll, "admin", []string{"dp_admin2", "dp_finance"}, false},
+		{"a name the admin persona's ends", []*persona.Persona{admins, {Name: "data-admin", Roles: []string{"dp_data"}}, finance}, persona.CombineAll, "admin", []string{"dp_data", "dp_finance"}, false},
+		{"an external persona named as the admin persona", []*persona.Persona{{Name: "admin", Roles: []string{"dp_partner"}, External: true}}, persona.CombineAll, "admin", []string{"dp_partner"}, false},
+		{"no admin persona named", []*persona.Persona{admins, finance}, persona.CombineAll, "", []string{"dp_admin", "dp_finance"}, false},
+		{"no roles", []*persona.Persona{admins, finance}, persona.CombineAll, "admin", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := persona.NewRegistry()
+			for _, p := range tc.personas {
+				require.NoError(t, reg.Register(p))
+			}
+			reg.SetCombine(tc.combine)
+			ctx := selfcall.With(context.Background(), mcpcontext.Caller{UserID: "script:s", Email: "owner@example.com", Roles: tc.roles})
+
+			u, err := AdminSelfCalls(nil, reg, tc.admin).Authenticate(httptest.NewRequestWithContext(ctx, http.MethodGet, "/", http.NoBody))
+			if tc.admitted {
+				require.NoError(t, err)
+				assert.Equal(t, &admin.User{UserID: "script:s", Email: "owner@example.com", Roles: tc.roles}, u)
+				return
+			}
+			assert.Nil(t, u)
+			var refused *selfcall.PersonaError
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, tc.admin, refused.Persona)
+			assert.Equal(t, tc.roles, refused.Has)
+		})
+	}
+}

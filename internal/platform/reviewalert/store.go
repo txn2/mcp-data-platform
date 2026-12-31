@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/configlog"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 )
 
 // SettingsStore is the configuration half of one queue's alert persistence:
@@ -92,7 +95,24 @@ func SettingsOf(ctx context.Context, store SettingsStore, target Target) (Settin
 	if err != nil {
 		return Settings{}, fmt.Errorf("reading %s alert settings: %w", target.Queue, err)
 	}
-	return *settings, nil
+	return target.complete(*settings), nil
+}
+
+// PersonDays reads the periods of requests that wait on a person (#3710), of
+// the approvals queue. They hold for the lists of a platform that sends no
+// notices as well. The defaults hold while they cannot be read.
+func PersonDays(db *sql.DB) func(ctx context.Context) holding.Days {
+	target := ApprovalsTarget()
+	store := NewPostgresStore(db, target)
+	return func(ctx context.Context) holding.Days {
+		settings, err := SettingsOf(ctx, store, target)
+		if err != nil {
+			slog.WarnContext(ctx, "the periods of waiting requests could not be read",
+				logKeyError, logsan.SanitizeForLog(err.Error()))
+			settings = target.DefaultSettings()
+		}
+		return settings.Days()
+	}
 }
 
 // Verify interface compliance.

@@ -22,6 +22,10 @@ export function changedSince(error: unknown): ChangedSince | null {
   return body?.type === CHANGED ? { by: body.changed_by, at: body.changed_at } : null;
 }
 
+/** The version there is now, when a save was refused because somebody else saved first. */
+export const latestVersion = (error: unknown): string | undefined =>
+  changedSince(error) ? (error as { body: { latest_version?: string } }).body.latest_version : undefined;
+
 /** Another version is current than the one a decision was made on, so nothing was done. */
 export interface NewerVersion {
   /** The one that was looked at. */

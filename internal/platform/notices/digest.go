@@ -69,6 +69,11 @@ type Digest struct {
 	// carried at platform_info's top level, outside the block an older
 	// release advertised closed.
 	BackgroundExports []ExportNotice `json:"-"`
+	// WaitingOn is the requests that wait on the caller by name (#3710), at
+	// most maxWaitingNotices, and WaitingOnTotal how many there are. They too
+	// are carried at platform_info's top level.
+	WaitingOn      []WaitingNotice `json:"-"`
+	WaitingOnTotal int             `json:"-"`
 }
 
 // FeedbackNotice is one unresolved feedback thread on an asset the caller owns,
@@ -161,7 +166,7 @@ func (d *Digest) Failing() (list []AutomationNotice, total int) {
 // delivered and the watermark does not move.
 func (d *Digest) empty() bool {
 	return len(d.Feedback) == 0 && len(d.NewShares) == 0 && len(d.FailingAutomations) == 0 &&
-		len(d.BackgroundExports) == 0
+		len(d.BackgroundExports) == 0 && len(d.WaitingOn) == 0
 }
 
 // stamp formats a time for the digest's RFC3339 fields.

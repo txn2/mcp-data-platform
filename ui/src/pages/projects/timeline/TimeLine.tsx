@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
-import { useName } from "@/api/portal/hooks/names";
+import { useName, useNames } from "@/api/portal/hooks/names";
 import { useTimelineRuns, type RunDay, type TimelineLine, type TimelinePart, type TimelineRun } from "@/api/portal/hooks/projectTimeline";
 import { Marked } from "@/components/patterns/Marked";
 import { PersonName } from "@/components/patterns/Person";
 import { Button } from "@/components/ui/button";
+import { AuthImg } from "@/components/AuthImg";
+import { contentOf } from "@/components/discussion/Files";
 import { inApp } from "@/lib/inApp";
 import { sayCount, sayDate, sayHour } from "@/lib/values";
 import { LinkTo } from "../parts";
 import type { Navigate } from "../words";
-import { kindOf } from "./timeWords";
+import { kindOf, peopleIn, withNames } from "./timeWords";
 
 interface LineProps {
   line: TimelineLine;
@@ -43,18 +45,59 @@ export function TimeLine(props: LineProps) {
 const LONG = 260;
 
 function Change({ line, typed, onNavigate }: LineProps) {
-  const [all, setAll] = useState(false);
-  const { note = "" } = line;
-  const long = note.length > LONG;
   return (
     <>
       <p className="wrap-anywhere">
-        <b className="font-semibold">{line.actor ? <PersonName email={line.actor} /> : "This portal"}</b>
+        <Who line={line} onNavigate={onNavigate} />
         {line.agent && <span className="text-muted-foreground"> with an assistant</span>}{" "}
         {line.said?.map((p, i) => <Part key={i} part={p} typed={typed} onNavigate={onNavigate} />)}
       </p>
-      {note && <p className={`whitespace-pre-line text-muted-foreground wrap-anywhere ${long && !all ? "line-clamp-3" : ""}`}>“<Marked text={note} find={typed} />”</p>}
+      {line.note && <Note text={line.note} typed={typed} />}
+      {line.pictures && <Pictures of={line.pictures} />}
+      {line.versions && <Versions of={line.versions} count={line.version_count} onNavigate={onNavigate} />}
+    </>
+  );
+}
+
+/** What was written with a change, or how a comment begins, with the names of the people in it. */
+function Note({ text, typed }: { text: string; typed: string }) {
+  const [all, setAll] = useState(false);
+  const names = useNames(peopleIn(text));
+  const said = withNames(text, names);
+  const long = said.length > LONG;
+  return (
+    <>
+      <p className={`whitespace-pre-line text-muted-foreground wrap-anywhere ${long && !all ? "line-clamp-3" : ""}`}>“<Marked text={said} find={typed} />”</p>
       {long && <Button type="button" variant="link" className="-ml-1 px-1 md:h-6" onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
+    </>
+  );
+}
+
+/** A person, the automation that did it by its own name, or the portal itself. */
+function Who({ line: { actor, automation }, onNavigate }: Pick<LineProps, "line" | "onNavigate">) {
+  if (automation) return inApp(automation.path) ? <LinkTo to={inApp(automation.path)} onNavigate={onNavigate} className={LINK}>{automation.name}</LinkTo> : <b className="font-semibold">{automation.name}</b>;
+  return <b className="font-semibold">{actor ? <PersonName email={actor} /> : "This portal"}</b>;
+}
+
+const Pictures = ({ of }: { of: NonNullable<TimelineLine["pictures"]> }) => (
+  <span className="mt-1 flex flex-wrap gap-1.5">{of.map((p) => <AuthImg key={p.resource_id} src={contentOf(p)} alt={p.name} loading="lazy" className="h-16 max-w-40 rounded-sm border object-cover" />)}</span>
+);
+
+/** The versions of one thing saved on one day, behind their number. */
+function Versions({ of, count = of.length, onNavigate }: { of: NonNullable<TimelineLine["versions"]>; count?: number; onNavigate: Navigate }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const shown = all ? of : of.slice(0, FEW);
+  return (
+    <>
+      <Button type="button" variant="link" className="-ml-1 px-1 md:h-6" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide versions" : "Show versions"}</Button>
+      {open && (
+        <ul className="border-l-2 pl-3">
+          {shown.map((v) => <li key={v.name} className="flex flex-wrap items-baseline gap-x-2 py-0.5"><span className="text-muted-foreground tabular-nums">{sayHour(new Date(v.at))}</span>{inApp(v.path) ? <LinkTo to={inApp(v.path)} onNavigate={onNavigate} className={LINK}>{v.name}</LinkTo> : v.name}</li>)}
+          {of.length > shown.length && <li><Button type="button" variant="link" className="-ml-1 px-1" onClick={() => setAll(true)}>Show all {sayCount(of.length)}</Button></li>}
+          {of.length === shown.length && count > of.length && <li className="text-xs text-muted-foreground">These are {sayCount(of.length)} of {sayCount(count)} versions.</li>}
+        </ul>
+      )}
     </>
   );
 }

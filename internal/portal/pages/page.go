@@ -362,6 +362,7 @@ func deletedList(ctx context.Context) listquery.SQL {
 		From:   "portal_knowledge_pages p",
 		Reach:  readable(ctx, ordinary+" AND p.deleted_at IS NOT NULL AND (NOT p.builtin OR p.slug IS NOT NULL)"),
 		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, "p.title", "p.summary", "p.tags::text") },
+		Named:  []string{"p.title"},
 		Filters: map[string]listquery.Filter{
 			filterFrom: {Column: fromExpr},
 			"state":    {Column: "CASE WHEN p.builtin THEN 'hidden' ELSE 'trash' END"},

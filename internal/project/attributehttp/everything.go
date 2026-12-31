@@ -102,6 +102,7 @@ func (a *API) valuesInUse(r *http.Request, who project.Actor) (any, error) {
 	req.Page, req.PerPage = 1, maxAsked
 	list := listquery.Memory[work.InUse]{
 		Text:    func(v work.InUse) []string { return []string{v.Text, v.Project} },
+		Name:    func(v work.InUse) []string { return []string{v.Text} },
 		Default: func(work.InUse, work.InUse) int { return 0 },
 	}
 	items, counts := list.Of(values, req)

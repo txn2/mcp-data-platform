@@ -2,7 +2,9 @@ package audit
 
 import (
 	"encoding/json"
+	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -283,5 +285,87 @@ func TestSanitizeParameters_AnEndpointCallKeepsNoRequest(t *testing.T) {
 	}
 	if got = SanitizeParameters(map[string]any{"command": "handler_call", "endpoint": "x"}); len(got) != 2 {
 		t.Errorf("nothing is added for what was not sent: %v", got)
+	}
+}
+
+// TestSanitizeParameters_AQueryInPathIsReadAsQueryParams is #3728: a secret in
+// the query of path is hidden wherever one in query_params is, however it is
+// written, and the rest of the query is kept as it is.
+func TestSanitizeParameters_AQueryInPathIsReadAsQueryParams(t *testing.T) {
+	for _, c := range []struct {
+		name, path, want string
+		params           map[string]any
+	}{
+		{"a sensitive name", "/v1/orders?api_key=k-998877&page=2", "/v1/orders?api_key=[REDACTED]&page=2", map[string]any{"api_key": "k-998877"}},
+		{"an escaped name", "/v1/orders?api%5Fkey=k-998877", "/v1/orders?api%5Fkey=[REDACTED]", map[string]any{"api_key": "k-998877"}},
+		{"a name beside a malformed escape", "/v1/orders?%zz&%api_key=k-998877", "/v1/orders?%zz&%api_key=[REDACTED]", map[string]any{"%api_key": "k-998877"}},
+		{"another separator", "/v1/orders?page=2;token=k-998877", "/v1/orders?page=2;token=[REDACTED]", map[string]any{"token": "k-998877"}},
+		{"a query that is refused for a space", "/v1/orders?q=a b&token=k-998877", "/v1/orders?q=a b&token=[REDACTED]", map[string]any{"token": "k-998877"}},
+		{"a repeated name", "/v1/orders?token=k-998877&token=k-998877b", "/v1/orders?token=[REDACTED]&token=[REDACTED]", map[string]any{"token": []any{"k-998877"}}},
+		{"JSON", `/v1/orders?f=%7B%22token%22%3A%22k-998877%22%7D&page=2`, "/v1/orders?f=%7B%22token%22%3A%22[REDACTED]%22%7D&page=2", map[string]any{"f": `{"token":"k-998877"}`}},
+		{"an address inside a value", "/v1/orders?next=%2Fx%3Ftoken%3Dk-998877", "/v1/orders?next=%2Fx%3Ftoken%3D[REDACTED]", map[string]any{"next": "/x?token=k-998877"}},
+		{"the shape of a credential, escaped", "/v1/orders?note=gh%70_abcdefghijklmnopqrstuvwxyz0123456789", "/v1/orders?note=[REDACTED]", map[string]any{"note": "ghp_abcdefghijklmnopqrstuvwxyz0123456789"}},
+		{"nothing to hide", "/v1/orders?fields=(id,l:(sku))&q=a%20b", "/v1/orders?fields=(id,l:(sku))&q=a%20b", nil},
+		{"no query", "/v1/files/a=1", "/v1/files/a=1", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := SanitizeParameters(map[string]any{"path": c.path, "query_params": c.params})
+			assert.Equal(t, c.want, got["path"])
+			text, err := json.Marshal(got)
+			require.NoError(t, err)
+			assert.NotContains(t, string(text), "998877")
+			assert.NotContains(t, string(text), "abcdefghijklmnopqrstuvwxyz0123456789")
+		})
+	}
+}
+
+// TestSanitizeParameters_ASecretsRouteInAnotherSpelling: the platform decodes a
+// path before it routes it, so a stored secret's value is left out of the audit
+// record however the route that sets it is spelled.
+func TestSanitizeParameters_ASecretsRouteInAnotherSpelling(t *testing.T) {
+	for _, path := range []string{"/api/v1/%61dmin/secrets/gh", "/api/v1/admin/%73ecrets/gh", "/api/v1/admin%2Fsecrets/gh"} {
+		got := SanitizeParameters(map[string]any{"method": "PUT", "path": path, "body": map[string]any{"value": "hunter2-hunter2"}})
+		if body, _ := got["body"].(map[string]any); body["value"] != redactedSentinel {
+			t.Errorf("%s: the record keeps %v", path, body)
+		}
+	}
+}
+
+// TestSanitizeParameters_ALongRowOfEquals: text that is a query in a query for
+// as long as it goes on takes four times the work when it is four times as long.
+func TestSanitizeParameters_ALongRowOfEquals(t *testing.T) {
+	work := func(n int) float64 {
+		params := map[string]any{"note": strings.Repeat("abcdefgh=", n)}
+		return testing.AllocsPerRun(1, func() { SanitizeParameters(params) })
+	}
+	if short, long := work(100), work(400); long > 6*short {
+		t.Errorf("%.0f allocations for 400 and %.0f for 100", long, short)
+	}
+}
+
+// TestSanitizeParameters_AnAddressInAnAddress: a credential is found in the
+// query of an address that is a value of another's, two deep.
+func TestSanitizeParameters_AnAddressInAnAddress(t *testing.T) {
+	inner := "https://files.example.com/?token=abc123"
+	middle := "https://sso.example.com/?next=" + url.QueryEscape(inner)
+	got := SanitizeParameters(map[string]any{"path": "/go?to=" + url.QueryEscape(middle)})
+	if text, _ := got["path"].(string); strings.Contains(text, "abc123") || !strings.Contains(text, "sso.example.com") {
+		t.Errorf("the path is kept as %q", text)
+	}
+}
+
+// TestSanitizeParameters_AStoredSecretInAnySpelling: the value of a stored
+// secret is redacted however the path of its route is written, a call that is
+// refused for its path or query included.
+func TestSanitizeParameters_AStoredSecretInAnySpelling(t *testing.T) {
+	for _, path := range []string{
+		"/api/v1/admin/secrets/x", "/api/v1/admin/%73ecrets/x?note=100%", "/api/v1/admin%2Fsecrets/x%", "/api/v1/admin%2fsecrets/x?a=%zz",
+		"https://platform.example.com/api/v1/admin/secrets%2Fx", "/api/v1/admin/;v=1/../secrets/x",
+	} {
+		got := SanitizeParameters(map[string]any{"path": path, "body": map[string]any{"value": "k-998877", "description": "the key"}})
+		body, _ := got["body"].(map[string]any)
+		if body["value"] != redactedSentinel || body["description"] != "the key" {
+			t.Errorf("%s keeps %v", path, body)
+		}
 	}
 }

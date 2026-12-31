@@ -48,7 +48,7 @@ func TestAnEpicClosesAndItsOpenWorkMoves(t *testing.T) {
 	mock.ExpectQuery(qEpicOpen).WithArgs("kp_s").WillReturnRows(counted(0))
 	mock.ExpectExec(qValue).WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1", "prj_1"), arr("epic_status", "work_moved", "work_moved"), sqlmock.AnyArg(), false,
-		arr("epic", "work_item", "work_item"), arr("kp_s", "kp_a", "kp_b"), arr("open", "kp_s", "kp_s"), arr("closed", "kp_epic", "kp_epic"), "{f,f,f}", sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnResult(ok())
+		arr("epic", "work_item", "work_item"), arr("kp_s", "kp_a", "kp_b"), arr("open", "kp_s", "kp_s"), arr("closed", "kp_epic", "kp_epic"), "{f,f,f}", sqlmock.AnyArg(), sqlmock.AnyArg(), arr("state", "moved", "moved"), "", "").WillReturnResult(ok())
 	mock.ExpectCommit()
 	closed := survey
 	closed.status, closed.open = EpicClosed, 0

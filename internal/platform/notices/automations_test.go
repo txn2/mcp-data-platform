@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -318,4 +319,37 @@ func TestBuildWithholdsTheErrorOfAWatch(t *testing.T) {
 	got = h.Build(context.Background(), who).FailingAutomations[0]
 	assert.Contains(t, got.Error, "NWS returned 500")
 	assert.Empty(t, got.Withheld)
+}
+
+// TestBuildNamesWhatWaitsOnTheCaller is #3710: a request that waits on the
+// caller is told to every session while it waits, one with nothing else to say
+// included, and what cannot be read is left out without stopping the rest.
+func TestBuildNamesWhatWaitsOnTheCaller(t *testing.T) {
+	h := testHandle(&fakeAssets{}, &fakeShares{}, &fakeThreads{}, &fakeMarks{mark: &testMark})
+	var asked string
+	h.SetWaiting(func(_ context.Context, pc *middleware.PlatformContext, most int) ([]WaitingNotice, int, error) {
+		asked = pc.UserEmail
+		assert.Equal(t, maxWaitingNotices, most)
+		return []WaitingNotice{{Kind: "approval", ID: "apr_1"}}, 12, nil
+	})
+	for range 2 {
+		digest := h.Build(context.Background(), testCaller())
+		require.NotNil(t, digest)
+		assert.Nil(t, digest.Notices(), "it is beside the notices block")
+		list, total := digest.Waiting()
+		assert.Len(t, list, 1)
+		assert.Equal(t, 12, total)
+	}
+	assert.Equal(t, testCaller().UserEmail, asked)
+
+	h.SetWaiting(func(context.Context, *middleware.PlatformContext, int) ([]WaitingNotice, int, error) {
+		return nil, 0, errors.New("down")
+	})
+	assert.Nil(t, h.Build(context.Background(), testCaller()))
+
+	var none *Handle
+	none.SetWaiting(nil)
+	list, total := (*Digest)(nil).Waiting()
+	assert.Nil(t, list)
+	assert.Zero(t, total)
 }

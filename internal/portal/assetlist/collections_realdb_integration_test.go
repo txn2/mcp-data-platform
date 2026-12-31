@@ -103,6 +103,8 @@ func TestAPersonListsTheCollectionsTheyCanOpen_RealDB(t *testing.T) {
 		"f.created=2020-01-01..2020-02-01": {},
 		"q=board":                          {"c3"},
 		"q=ortiz":                          {"c1"},
+		"q=example.com":                    {},
+		"q=ben@example.com":                {"c1"},
 		"q=secret":                         {},
 		"q=hidden":                         {},
 		"per_page=1&page=2":                {"c4"},

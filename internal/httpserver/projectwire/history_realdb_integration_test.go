@@ -57,6 +57,10 @@ func (c countedConn) ExecContext(ctx context.Context, q string, args []driver.Na
 	return c.Conn.(driver.ExecerContext).ExecContext(ctx, q, args)
 }
 
+func (c countedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, opts)
+}
+
 func (c countedConn) CheckNamedValue(v *driver.NamedValue) error {
 	if checker, ok := c.Conn.(driver.NamedValueChecker); ok {
 		return checker.CheckNamedValue(v)

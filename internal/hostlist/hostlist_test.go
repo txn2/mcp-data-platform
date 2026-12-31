@@ -63,7 +63,11 @@ func TestResolve(t *testing.T) {
 		path, host, wantHost, wantPath, wantErr string
 	}{
 		{path: "/invoices", wantPath: "/invoices"},
-		{path: "https://payouts.example.com/v1/payouts?status=paid", wantHost: "payouts.example.com", wantPath: "/payouts?status=paid"},
+		{path: "https://payouts.example.com/v1/payouts", wantHost: "payouts.example.com", wantPath: "/payouts"},
+		// The path is the one that was written: an encoded slash does not
+		// become a segment because something else in it had to be encoded.
+		{path: "https://payouts.example.com/v1/files/a%2Fb c", wantHost: "payouts.example.com", wantPath: "/files/a%2Fb%20c"},
+		{path: "https://payouts.example.com/v1/jobs/7%3Ax:run", wantHost: "payouts.example.com", wantPath: "/jobs/7%3Ax:run"},
 		{path: "https://PAYOUTS.example.com:443/v1", wantHost: "payouts.example.com", wantPath: "/"},
 		{path: "https://invoices.example.com/v1/x", wantPath: "/x"},
 		{path: "/disputes", host: "Disputes.example.com", wantHost: "disputes.example.com", wantPath: "/disputes"},

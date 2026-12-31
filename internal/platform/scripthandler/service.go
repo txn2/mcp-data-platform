@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
@@ -194,11 +195,18 @@ type SetRequest struct {
 	// script needs it approved: nil keeps a handler's.
 	File      string
 	Approvers *[]string
+	// Project is the project a project handler runs for, "" for every one,
+	// SubProjects whether for the ones under it too, Events what it runs for and
+	// OnlyWhen what a change has to meet: nil keeps a handler's.
+	Project     *string
+	SubProjects *bool
+	Events      []string
+	OnlyWhen    *[]ProjectCondition
 	// Enabled turns the handler on or off in the write that sets it: nil keeps
 	// a handler's, and a new one is on (#3688).
 	Enabled *bool
-	// Environment is the application environment a schedule's, webhook or data
-	// event handler's runs execute in (#2696): empty keeps a handler's, and a
+	// Environment is the application environment a schedule's, webhook, data
+	// event or project handler's runs execute in (#2696): empty keeps a handler's, and a
 	// new one runs in the last.
 	Environment string
 	// Call is a tool-call handler's match and settings (Args are its
@@ -247,6 +255,8 @@ func (s *Service) Set(ctx context.Context, req SetRequest) (map[string]any, erro
 		return s.setCall(ctx, req)
 	case KindData:
 		return s.setData(ctx, req)
+	case KindProject:
+		return s.setProject(ctx, req)
 	}
 	return s.setWebhook(ctx, req)
 }
@@ -257,6 +267,7 @@ func (req SetRequest) onlyEnabled() bool {
 	return reflect.ValueOf(SetRequest{
 		Endpoint: req.Endpoint, TimeoutSeconds: req.TimeoutSeconds, Cron: req.Cron, Timezone: req.Timezone, Args: req.Args, EndsOn: req.EndsOn,
 		EventSource: req.EventSource, File: req.File, Approvers: req.Approvers, Environment: req.Environment,
+		Project: req.Project, SubProjects: req.SubProjects, Events: req.Events, OnlyWhen: req.OnlyWhen,
 		Call: req.Call, Approve: req.Approve, Version: req.Version,
 	}).IsZero()
 }
@@ -277,8 +288,8 @@ func (s *Service) checkSet(ctx context.Context, req SetRequest) (Kind, error) {
 	if req.Script.Library {
 		return Kind{}, libraryRefusal(req.Script)
 	}
-	if req.Environment != "" && k.Name != KindSchedule && k.Name != KindWebhook && k.Name != KindData {
-		return Kind{}, fmt.Errorf("a %s handler takes no environment; only a schedule, webhook or data handler runs in one: %w", k.Name, ErrInvalid)
+	if req.Environment != "" && !slices.Contains([]string{KindSchedule, KindWebhook, KindData, KindProject}, k.Name) {
+		return Kind{}, fmt.Errorf("a %s handler takes no environment; only a schedule, webhook, data or project handler runs in one: %w", k.Name, ErrInvalid)
 	}
 	return k, s.holds(ctx, req, k)
 }
@@ -367,6 +378,8 @@ func (s *Service) Enable(ctx context.Context, id string, enabled bool, c Caller)
 		return s.describeCall(ctx, h, sc, c)
 	case KindData:
 		err = s.enableData(ctx, h, enabled, c)
+	case KindProject:
+		err = inProject(func(p Projects) error { return p.Enable(ctx, h.ID, enabled, c) })
 	default:
 		err = s.enableWebhook(ctx, h, enabled, c)
 	}
@@ -432,6 +445,8 @@ func (s *Service) Delete(ctx context.Context, id string, c Caller) (map[string]a
 		err = s.deleteCall(ctx, h, c)
 	case KindData:
 		err = s.Data.DeleteDataHandler(ctx, h.ID)
+	case KindProject:
+		err = inProject(func(p Projects) error { return p.Delete(ctx, h.ID) })
 	default:
 		err = s.Webhooks.DeleteHandler(ctx, h.ID)
 	}
@@ -535,6 +550,8 @@ func (s *Service) describe(ctx context.Context, h Handler, sc *script.Script) (m
 		return s.withFire(ctx, scheduleFields(sc, sched), sc, sched), nil
 	case KindData:
 		return s.describeData(ctx, h, sc)
+	case KindProject:
+		return s.describeProject(ctx, h, sc)
 	}
 	w, err := s.Webhooks.HandlerByID(ctx, h.ID)
 	if err != nil {
@@ -594,6 +611,8 @@ func (s *Service) offerRefusal(sc *script.Script, c Caller, kind string) string 
 		return "This deployment has no webhook sources."
 	case kind == KindData && s.Data == nil:
 		return "This deployment keeps no files."
+	case kind == KindProject && projects.Load() == nil:
+		return "This deployment has no projects."
 	}
 	return ""
 }
@@ -675,7 +694,7 @@ func (s *Service) EnvironmentNames(ctx context.Context, scriptID string) ([]stri
 	return []string{}, nil
 }
 
-// SetEnvironment points a schedule, webhook or data handler at the application
+// SetEnvironment points a schedule, webhook, data or project handler at the application
 // environment its runs execute in (#2696) and returns it as Get does.
 func (s *Service) SetEnvironment(ctx context.Context, id, env string, c Caller) (map[string]any, error) {
 	h, sc, err := s.Resolve(ctx, id, c)
@@ -699,14 +718,17 @@ func (s *Service) move(ctx context.Context, h Handler, sc *script.Script, env st
 	if h.Kind == KindSchedule {
 		return s.moveSchedule(ctx, sc, h.ID, env, c.Email)
 	}
-	if h.Kind != KindWebhook && h.Kind != KindData {
-		return fmt.Errorf("handler %s is a %s handler; only a schedule, webhook or data handler runs in an environment: %w", h.ID, h.Kind, ErrInvalid)
+	if h.Kind != KindWebhook && h.Kind != KindData && h.Kind != KindProject {
+		return fmt.Errorf("handler %s is a %s handler; only a schedule, webhook, data or project handler runs in an environment: %w", h.ID, h.Kind, ErrInvalid)
 	}
 	if err := s.checkEventRun(ctx, sc, env); err != nil {
 		return err
 	}
-	if h.Kind == KindData {
+	switch h.Kind {
+	case KindData:
 		return s.moveData(ctx, h.ID, env, c.Email)
+	case KindProject:
+		return inProject(func(p Projects) error { return p.Move(ctx, h.ID, env, c.Email) })
 	}
 	w := scriptevents.Handler{ID: h.ID, Source: h.Target}
 	normal, err := s.normalEnvironment(ctx, sc, env)

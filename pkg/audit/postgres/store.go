@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/advisorylock"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -65,6 +66,12 @@ const (
 	colSignedInSub   = "signed_in_subject"
 	colFeedback      = "feedback_prompt"
 	colSecrets       = "secrets"
+
+	colRequestID       = "request_id"
+	colToolkitName     = "toolkit_name"
+	colTransport       = "transport"
+	colEnrichmentMode  = "enrichment_mode"
+	colEnrichmentMatch = "enrichment_match_kind"
 )
 
 // psq is the PostgreSQL statement builder with dollar placeholders.
@@ -72,13 +79,13 @@ var psq = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
 // auditColumns lists columns returned by audit SELECT queries.
 var auditColumns = []string{
-	"id", colTimestamp, colDurationMS, "request_id", colSessionID,
+	"id", colTimestamp, colDurationMS, colRequestID, colSessionID,
 	colUserID, colUserEmail, colPersona, colToolName, colToolkitKind,
-	"toolkit_name", colConnection, colPurpose, "parameters", colSuccess, colErrorMessage, colErrorCategory,
+	colToolkitName, colConnection, colPurpose, "parameters", colSuccess, colErrorMessage, colErrorCategory,
 	"response_chars", "request_chars", "content_blocks",
-	"transport", "source", "enrichment_applied",
+	colTransport, colSource, "enrichment_applied",
 	"enrichment_tokens_full", "enrichment_tokens_dedup",
-	"enrichment_mode", "enrichment_match_kind", "authorized",
+	colEnrichmentMode, colEnrichmentMatch, "authorized",
 	colEventKind, "call_site", "handlers",
 	"personas", colAllowedBy, colSignedInEmail, colSignedInSub,
 	"arguments_not_kept", colAPIKey, colSecrets,
@@ -227,7 +234,7 @@ func (s *Store) CountUpTo(ctx context.Context, filter audit.QueryFilter, limit i
 		return 0, err
 	}
 	var count int
-	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
+	if err := nojit.Row(ctx, s.db, []any{&count}, query, args...); err != nil {
 		return 0, fmt.Errorf("counting audit logs: %w", err)
 	}
 	return count, nil
@@ -241,7 +248,7 @@ func (s *Store) Count(ctx context.Context, filter audit.QueryFilter) (int, error
 	}
 
 	var count int
-	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
+	if err := nojit.Row(ctx, s.db, []any{&count}, query, args...); err != nil {
 		return 0, fmt.Errorf("counting audit logs: %w", err)
 	}
 	return count, nil
@@ -335,22 +342,17 @@ func (s *Store) Distinct(ctx context.Context, column string, startTime, endTime 
 		return nil, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying distinct %s: %w", column, err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	var values []string
-	for rows.Next() {
+	err = nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var v string
 		if err := rows.Scan(&v); err != nil {
-			return nil, fmt.Errorf("scanning distinct %s: %w", column, err)
+			return fmt.Errorf("scanning distinct %s: %w", column, err)
 		}
 		values = append(values, v)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating distinct %s: %w", column, err)
+		return nil
+	}, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying distinct %s: %w", column, err)
 	}
 	return values, nil
 }
@@ -369,22 +371,17 @@ func (s *Store) DistinctPairs(ctx context.Context, col1, col2 string, startTime,
 		return nil, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying distinct pairs: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	result := make(map[string]string)
-	for rows.Next() {
+	err = nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var v1, v2 string
 		if err := rows.Scan(&v1, &v2); err != nil {
-			return nil, fmt.Errorf("scanning distinct pair: %w", err)
+			return fmt.Errorf("scanning distinct pair: %w", err)
 		}
 		result[v1] = v2
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating distinct pairs: %w", err)
+		return nil
+	}, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying distinct pairs: %w", err)
 	}
 	return result, nil
 }
@@ -418,23 +415,15 @@ func (s *Store) Each(ctx context.Context, filter audit.QueryFilter, fn func(*aud
 }
 
 func (s *Store) eachRow(ctx context.Context, query string, args []any, fn func(*audit.Event) error) error {
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("querying audit logs: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		event, err := s.scanEvent(rows)
 		if err != nil {
 			return err
 		}
-		if err := fn(&event); err != nil {
-			return err
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterating audit log rows: %w", err)
+		return fn(&event)
+	}, query, args...)
+	if err != nil {
+		return fmt.Errorf("reading audit logs: %w", err)
 	}
 	return nil
 }
@@ -668,12 +657,12 @@ func (s *Store) runUnderMaintenanceLock(ctx context.Context, fn func(context.Con
 // Verify interface compliance.
 var _ audit.Logger = (*Store)(nil)
 
-// nullableArray stores an empty list as NULL.
-func nullableArray(v []string) any {
+// nullableList stores an empty list as NULL.
+func nullableList(v []string) any {
 	if len(v) == 0 {
 		return nil
 	}
-	return pq.Array(v)
+	return v
 }
 
 // handlersJSON is the handlers that matched a call as stored: NULL for a
@@ -686,5 +675,5 @@ func handlersJSON(runs []audit.HandlerRun) any {
 	if err != nil {
 		return nil
 	}
-	return raw
+	return json.RawMessage(raw)
 }

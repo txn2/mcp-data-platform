@@ -72,7 +72,8 @@ function Differences({ full, was, when }: { full: FullAutomation; was: AgainValu
   );
 }
 
-const sayEvent = ({ kind, source }: NonNullable<AgainValues["event"]>) => `the same ${kind === "data" ? "version of the file" : "event"}${source ? ` from ${quoted(source)}` : ""}`;
+const SAME = { webhook: "event", data: "version of the file", project: "event of the project" };
+const sayEvent = ({ kind, source }: NonNullable<AgainValues["event"]>) => `the same ${SAME[kind]}${source ? ` from ${quoted(source)}` : ""}`;
 
 interface FormProps extends Props {
   full: FullAutomation;

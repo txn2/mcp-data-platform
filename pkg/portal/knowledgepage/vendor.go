@@ -54,6 +54,11 @@ type ProjectAccess struct {
 	// Writes is the projects whose pages the caller changes; ignored when
 	// All is set.
 	Writes []string
+	// Leads is the projects the caller leads; ignored when All is set.
+	Leads []string
+	// Err is why the caller's projects could not be read. None is listed then,
+	// which hides their pages and says nothing of whose they are.
+	Err error
 }
 
 // projectScope decides, per request, which projects' pages the caller sees,
@@ -82,6 +87,10 @@ func projectAccessFor(ctx context.Context) ProjectAccess {
 	}
 	return (*fn)(ctx)
 }
+
+// Projects is which projects the caller reads, for a statement that reads
+// something kept of one beside its pages.
+func Projects(ctx context.Context) ProjectAccess { return projectAccessFor(ctx) }
 
 // MayChange reports whether the caller may change a page of the project named:
 // one of its Leads and Members, and anyone who writes knowledge for a page of

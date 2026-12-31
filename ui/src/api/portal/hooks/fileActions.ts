@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { basedOn } from "@/api/changes";
 import { resourceFetch, resourceFetchRaw, ResourceApiError } from "@/api/resources/client";
 import { fetchZipLink, type DownloadExpiry, type ZipLink } from "@/api/resources/links";
-import type { FolderMovePlan, FolderMoveRequest, IndexPolicy, Resource, ResourceUpdate } from "@/api/resources/types";
+import type { FolderMovePlan, FolderTooLarge, FolderMoveRequest, IndexPolicy, Resource, ResourceUpdate } from "@/api/resources/types";
 import { plural } from "@/lib/values";
 import { apiFetch } from "../client";
 import { changeFiles, FILES, type FileRow } from "./resourceList";
@@ -41,6 +41,9 @@ export const dropFolder = (at: LibraryScope, path: string) => sent("/folders", "
 
 /** The plan of a move that was refused, when that is why. */
 export const planOf = (e: unknown) => (e as { body?: { plan?: FolderMovePlan } } | null)?.body?.plan;
+
+/** What can be moved instead, of a folder with more files than one move carries. */
+export const tooLargeOf = (e: unknown) => (e as { body?: { too_large?: FolderTooLarge } } | null)?.body?.too_large;
 
 /** What a move of a folder would do, asked before it is made. */
 export function useFolderPlan(move: FolderMoveRequest | null) {

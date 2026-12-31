@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
 import { History, type HistoryProps } from "@/components/ui/history";
-import { FormatBar, MessageBox, type NamedPerson, type NamedWork, type Naming } from "@/components/ui/discussion";
+import { MessageBox, type NamedPerson, type NamedWork, type Naming } from "@/components/ui/discussion";
 import { did, type Actor, type HistoryEntry } from "@/lib/discussion";
 import { LONG_NAME, LONG_WORD, type GalleryEntry } from "../types";
 
@@ -84,7 +84,6 @@ function Writing() {
   const [text, setText] = useState("");
   return (
     <div className="grid gap-1.5">
-      <FormatBar area={area} value={text} onChange={setText} names />
       <MessageBox areaRef={area} label="Write a comment" placeholder="Write a comment. @ names someone, # a work item." rows={3} value={text} onChange={setText} naming={useNamed()} />
     </div>
   );

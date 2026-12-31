@@ -328,6 +328,8 @@ class Judge:
             self.fragment_gone[literal] = not held_anywhere(literal, exact=False)
         if self.fragment_gone[literal]:
             return True
+        if not self.exact(literal):
+            return False  # the platform still says these words on their own
         written = blamed(None, *criterion)
         if not written or written == UNCOMMITTED:
             return False

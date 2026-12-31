@@ -5,6 +5,18 @@ vi.mock("@/api/portal/hooks", () => ({
   useDirectoryNames: vi.fn(),
 }));
 
+const drawn = vi.fn();
+vi.mock("@/components/renderers/MermaidBlock", async () => {
+  const { useEffect } = await import("react");
+  return {
+    default: function Drawn({ content }: { content: string }) {
+      useEffect(() => { drawn(content); }, [content]);
+      return <figure>{content}</figure>;
+    },
+  };
+});
+
+import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { CommentBody } from "./CommentBody";
 import { useDirectoryNames } from "@/api/portal/hooks";
 
@@ -133,6 +145,58 @@ describe("CommentBody of any discussion (#3596)", () => {
     expect(links.map((a) => a.textContent)).toEqual(["OPS-27"]);
     expect(links[0]!.getAttribute("href")).toMatch(/\/projects\/prj%201\/work\/OPS-27$/);
     expect(links[0]).not.toHaveAttribute("target");
+  });
+
+  it.each([
+    ["asset", "/assets/x1"], ["collection", "/collections/x1"], ["prompt", "/prompts/x1"], ["knowledge_page", "/knowledge/pages/x1"], ["resource", "/resources/x1"], ["script", "/automations/x1"],
+  ])("opens the %s that a link names, under the words of the link", (kind, path) => {
+    const { container } = render(<CommentBody body={`See [the **May** plan](mcp:${kind}:x1).`} />);
+    const link = container.querySelector("a")!;
+    expect(link.getAttribute("href")!.endsWith(path)).toBe(true);
+    expect(link).toHaveTextContent("the May plan");
+    expect(link).not.toHaveAttribute("target");
+  });
+
+  it("shows only the words of a link that has no page, or that leaves its place", () => {
+    const { container } = render(<CommentBody body={"[the warehouse](mcp:connection:(trino,main)) [up](mcp:asset:../../admin) ![a picture](mcp:asset:x1)"} />);
+    expect(container.querySelector("a, img, button")).toBeNull();
+    expect(container.textContent).toBe("the warehouse up a picture");
+  });
+
+  it("draws a diagram as a description does, once", async () => {
+    drawn.mockClear();
+    const body = "Before\n\n```mermaid\nflowchart LR\nA[\"one\\ntwo\"] --> B\n```\n\n```sql\nSELECT 1\n```";
+    const { container, rerender } = render(<CommentBody body={body} />);
+    expect(await screen.findByRole("figure")).toHaveTextContent("flowchart LR");
+    rerender(<CommentBody body={body} mentions={[]} className="mt-1" />);
+    expect(drawn).toHaveBeenCalledTimes(1);
+    expect(container.querySelectorAll("pre")).toHaveLength(1);
+    render(<MarkdownRenderer content={body} bare />);
+    expect((await screen.findAllByRole("figure")).map((f) => f.textContent)).toEqual(Array(2).fill(container.querySelector("figure")!.textContent));
+  });
+
+  it.each([
+    'flowchart LR\nA@{ shape: image, img: "https://pictures.example.com/a.png" }',
+    'flowchart LR\nA@{ "\\x69mg": "https://pictures.example.com/a.png" }',
+    'flowchart LR\nA["<IMG src=https://pictures.example.com/a.png>"] --> B',
+    "flowchart LR\nA[<picture><source\nsrcset='https://pictures.example.com/a.png'></picture>] --> B",
+    "flowchart LR\nA --> B\nclassDef x fill:URL(https://pictures.example.com/a.svg)",
+    "---\nconfig:\n  themeCSS: '@import \"https://pictures.example.com/a.css\"'\n---\nflowchart LR\nA --> B",
+  ])("draws a diagram that may load something from elsewhere only when it is asked for: %s", async (source) => {
+    drawn.mockClear();
+    render(<CommentBody body={`\`\`\`mermaid\n${source}\n\`\`\``} />);
+    const ask = screen.getByRole("button", { name: "Load the diagram, with pictures from elsewhere" });
+    expect(drawn).not.toHaveBeenCalled();
+    fireEvent.click(ask);
+    expect(await screen.findByRole("figure")).toBeInTheDocument();
+  });
+
+  it.each([
+    "flowchart LR\nA[One<br/>two] <--> B[<b>Three</b>]",
+    "classDiagram\nclass Shape {\n<<interface>>\n+area() int\n}",
+  ])("draws a diagram with tags that load nothing at once: %s", async (source) => {
+    render(<CommentBody body={`\`\`\`mermaid\n${source}\n\`\`\``} />);
+    expect(await screen.findByRole("figure")).toBeInTheDocument();
   });
 
   it("shows a comment from before Markdown as it was typed", () => {

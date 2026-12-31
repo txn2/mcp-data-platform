@@ -38,7 +38,7 @@ interface Props {
 export function HowTo() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <p>The first line marks the automation for site routing. <code className="font-mono text-code">route</code> gets the addresses, and returns “ready” or “failed” for each, with a short message that owners of the site can read.</p>
+      <p>The first line marks the automation for site routing. <code className="font-mono text-code">route</code> gets the addresses, and returns “ready”, “failed” or, while an address is not ready yet, “pending” for each, with a short message that owners of the site can read.</p>
       <CopyLine title="Example" text={EXAMPLE} />
       <div><GoTo to={PLACES.automations} variant="outline">Open Automations</GoTo></div>
     </div>

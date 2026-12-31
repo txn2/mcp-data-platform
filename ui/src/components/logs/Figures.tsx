@@ -34,7 +34,7 @@ export function LoggedFigure({ logged = [], className }: { logged?: Logged[]; cl
   return (
     <span className={cn("grid min-w-0 gap-1", className)}>
       {budget && <BudgetBar budget={budget} />}
-      {others.map((l) => <span key={l.log} title={l.label} className="tabular-nums wrap-anywhere">{(budget || others.length > 1) && <span className="text-xs text-muted-foreground">{l.label} </span>}{sayTotals(l)}</span>)}
+      {others.map((l) => <span key={l.log} className="tabular-nums wrap-anywhere"><span className="text-xs text-muted-foreground">{l.label} </span>{sayTotals(l)}</span>)}
     </span>
   );
 }

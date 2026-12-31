@@ -1,3 +1,4 @@
+import { MOCKUPS } from "../isMockups";
 import type { Resource, ResourceVersion } from "@/api/resources/types";
 import type { FileRow, FolderRow, LibraryRow } from "@/api/portal/hooks/resourceList";
 import { ago, assetProjects, ME } from "./assetStore";
@@ -277,6 +278,9 @@ export function mockLibraries(): LibraryRow[] {
 const under = (path: string, folder: string) => folder === "" || path === folder || path.startsWith(`${folder}/`);
 
 /** Every folder of a library, those without files too. */
+/** Folders that are too large to move at once (#3730), as the list counts them. */
+const HUGE: Record<string, { files: number }> = MOCKUPS ? { documentation: { files: 61_340 }, runbooks: { files: 24_918 } } : {};
+
 export function foldersOf(asked: string): FolderRow[] {
   const library = named(asked);
   const at = scopeOf(library);
@@ -285,7 +289,7 @@ export function foldersOf(asked: string): FolderRow[] {
   const paths = new Set([...files.map((r) => r.path), ...stored].flatMap((p) => p.split("/").filter(Boolean).map((_, i, all) => all.slice(0, i + 1).join("/"))));
   return [...paths].sort().map((path) => ({
     library, library_name: libraryName(library) ?? "", path, name: path.slice(path.lastIndexOf("/") + 1), description: purposeOf(at, path),
-    ...holds(files.filter((r) => under(r.path, path))), may_change: mayChange(library, path),
+    ...holds(files.filter((r) => under(r.path, path))), ...(at.scope === "global" ? HUGE[path] : undefined), may_change: mayChange(library, path),
   }));
 }
 

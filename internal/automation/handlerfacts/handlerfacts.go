@@ -17,6 +17,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/basedon"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // The days whose requests and calls are counted. A request has one name to be
@@ -142,13 +143,16 @@ const handlersSQL = `WITH h AS (
 	UNION ALL SELECT id, 'data', script_id, file_kind || ':' || file_id, environment, enabled, created_by, created_at, updated_by, updated_at,
 	       md5((to_jsonb(t) - '{updated_by,updated_at,seen_version,last_version,last_run_id,last_run_at,not_run_count,not_run_version,not_run_at,not_run_reason}'::text[])::text)
 	  FROM script_data_handlers t WHERE id = ANY($1::uuid[])
+	UNION ALL SELECT id, 'project', script_id, COALESCE(project_id, ''), environment, enabled, created_by, created_at, updated_by, updated_at,
+	       md5((to_jsonb(t) - '{updated_by,updated_at,set_by,set_roles,stopped,not_run_count,not_run_at,not_run_why,not_run_reason}'::text[])::text)
+	  FROM script_project_handlers t WHERE id = ANY($1::uuid[])
 	UNION ALL SELECT id, kind, script_id, '', '', enabled, created_by, created_at, updated_by, updated_at,
 	       md5((to_jsonb(t) - '{updated_by,updated_at,ord}'::text[])::text) FROM call_handlers t WHERE id = ANY($1::uuid[])
 )`
 
 const factsSQL = handlersSQL + `
 SELECT h.id, h.version, h.created_at, h.created_by, h.updated_by, h.updated_at,
-       CASE WHEN h.kind IN ('schedule', 'webhook', 'data', 'watch') THEN json_build_object('total', COALESCE(r.total, 0), 'last', r.last)
+       CASE WHEN h.kind IN ('schedule', 'webhook', 'data', 'project', 'watch') THEN json_build_object('total', COALESCE(r.total, 0), 'last', r.last)
        END,
        CASE WHEN h.kind = 'webhook' THEN (SELECT json_build_object('kind', ` + SourceKind + `, 'title', ` + SourceTitle + `, 'enabled', s.enabled,
               'waiting', COALESCE(r.waiting, 0), 'skipped', COALESCE(r.skipped, 0)) FROM webhook_sources s WHERE s.name = h.target)
@@ -161,10 +165,11 @@ SELECT h.id, h.version, h.created_at, h.created_by, h.updated_by, h.updated_at,
 	       (array_agg(json_build_object('id', r.id, 'status', r.status, 'at', r.created_at) ORDER BY r.created_at DESC))[1] AS last
 	  FROM script_runs r
 	 WHERE r.script_id = h.script_id AND ` + StartedBy + `
-  ) r ON h.kind IN ('schedule', 'webhook', 'data', 'watch')`
+  ) r ON h.kind IN ('schedule', 'webhook', 'data', 'project', 'watch')`
 
 // StartedBy is that the handler h started the run r.
 const StartedBy = `CASE h.kind WHEN 'schedule' THEN r.schedule_id = h.id WHEN 'data' THEN r.data_handlers @> ARRAY[h.id] WHEN 'watch' THEN r.call_handler_id = h.id
+	WHEN 'project' THEN r.trigger_kind = 'project' AND EXISTS (SELECT 1 FROM script_project_runs p WHERE p.run_id = r.id AND p.handler_id = h.id)
 	WHEN 'webhook' THEN r.trigger_kind = 'event' AND r.event_source = h.target AND r.environment = h.environment ELSE FALSE END`
 
 const callsSQL = `SELECT h.id, COUNT(*), MAX(a.timestamp) FROM script_endpoints h
@@ -228,25 +233,21 @@ func (r Reader) calls(ctx context.Context, ids []string, out map[string]*Facts) 
 			f.Calls = &Calls{Days: callDays}
 		}
 	}
-	rows, err := r.DB.QueryContext(ctx, callsSQL, pq.Array(ids), now.AddDate(0, 0, -requestDays), now.AddDate(0, 0, -callDays))
-	if err != nil {
-		return fmt.Errorf("counting the calls of handlers: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
+	err := nojit.Rows(ctx, r.DB, func(rows *sql.Rows) error {
 		var (
 			id   string
 			n    int
 			last time.Time
 		)
 		if err := rows.Scan(&id, &n, &last); err != nil {
-			return fmt.Errorf("counting the calls of a handler: %w", err)
+			return fmt.Errorf("the calls of a handler: %w", err)
 		}
 		if f := out[id]; f != nil && f.Calls != nil {
 			f.Calls.Total, f.Calls.Last = n, &last
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, callsSQL, pq.Array(ids), now.AddDate(0, 0, -requestDays), now.AddDate(0, 0, -callDays))
+	if err != nil {
 		return fmt.Errorf("counting the calls of handlers: %w", err)
 	}
 	return nil

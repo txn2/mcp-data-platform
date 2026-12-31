@@ -2,9 +2,12 @@ package callrecord
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // An automated caller is found by its volume: one principal under one persona
@@ -193,21 +196,17 @@ func (s *PostgresStore) countCallers(ctx context.Context) (TopCallers, error) {
 
 // countPersonas returns the personas holding the most records, and the total.
 func (s *PostgresStore) countPersonas(ctx context.Context) ([]PersonaShare, int, error) {
-	rows, err := s.db.QueryContext(ctx, topPersonasQuery, topCallersLimit)
-	if err != nil {
-		return nil, 0, fmt.Errorf("counting call records by persona: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	personas := []PersonaShare{}
 	total := 0
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var p PersonaShare
 		if err := rows.Scan(&p.Persona, &p.Records, &total); err != nil {
-			return nil, 0, fmt.Errorf("scanning call records by persona: %w", err)
+			return fmt.Errorf("a persona: %w", err)
 		}
 		personas = append(personas, p)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, topPersonasQuery, topCallersLimit)
+	if err != nil {
 		return nil, 0, fmt.Errorf("counting call records by persona: %w", err)
 	}
 	return personas, total, nil
@@ -215,20 +214,16 @@ func (s *PostgresStore) countPersonas(ctx context.Context) ([]PersonaShare, int,
 
 // countPrincipals returns the callers holding the most records.
 func (s *PostgresStore) countPrincipals(ctx context.Context) ([]CallerShare, error) {
-	rows, err := s.db.QueryContext(ctx, topPrincipalsQuery, topCallersLimit)
-	if err != nil {
-		return nil, fmt.Errorf("counting call records by caller: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	principals := []CallerShare{}
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var c CallerShare
 		if err := rows.Scan(&c.UserID, &c.UserEmail, &c.Persona, &c.Records); err != nil {
-			return nil, fmt.Errorf("scanning call records by caller: %w", err)
+			return fmt.Errorf("a caller: %w", err)
 		}
 		principals = append(principals, c)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, topPrincipalsQuery, topCallersLimit)
+	if err != nil {
 		return nil, fmt.Errorf("counting call records by caller: %w", err)
 	}
 	return principals, nil

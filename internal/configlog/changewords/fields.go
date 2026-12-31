@@ -53,6 +53,7 @@ var ofSection = map[string]map[string]string{
 	"approval_queue_alert": {
 		keyEnabled: "Send reminders about waiting approvals", "pending_threshold": "Number of requests waiting",
 		"oldest_pending_days": "Waiting longer than", "cooldown_hours": "Remind again after",
+		"remind_person_days": "Remind them after", "show_others_days": "Show to all administrators after",
 	},
 	"review_queue_alert": {
 		keyEnabled: "Send reminders about waiting suggestions", "pending_threshold": "Number of suggestions waiting",

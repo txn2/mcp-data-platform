@@ -47,7 +47,7 @@ Every screen the portal serves is covered here.
 | [Attributes](attributes.md) | Billing codes, contacts and other details on projects and other work: filling them in, filtering lists by them, and all work with one value |
 | [Automations](scripts.md) | Work that runs on a schedule or on request, built as scripts: a script's schedule, source, versions, runs, and state |
 | [Inbox](feedback.md) | Everything addressed to you: what is waiting on you, the feedback you take part in, and every notification, emailed or not |
-| [Logs and reports](logs.md) | Recording time, expenses or anything else on projects, epics and work items, budgets, and reports with CSV |
+| [Logbooks and reports](logs.md) | Recording time, expenses or anything else on projects, epics and work items, budgets, and reports with CSV |
 | [Work](projects-work.md) | The work items of a project, and of every project by person, by project and as a list |
 | [Knowledge and Memory](knowledge.md) | Promoted pages, the catalog, the graph, insights, and captured memory |
 | [Prompts](prompts.md) | The prompt library, collections, authoring, versions, and diffs |
@@ -82,6 +82,8 @@ The bar on the left holds the sections you use most, each an icon with its name,
 Beside the bar, a section with more than one page has a panel that lists them. It can be hidden, stays hidden, and comes back with the button at the top of the page. On a narrower window it opens over the page instead.
 
 The search field at the top, also opened with ⌘K or Ctrl K, finds every page of the portal that you can open, and your things by what they are called or say. Pages stand first, under **Portal** (#3640): a section, a tab such as Memory in Knowledge, a section of Settings or a single setting, also by another word for it, as smtp finds Email. Enter opens the full results at `/search`, and Back returns to them. What is named for your words comes before what only mentions them, whatever each is, and what is close in meaning comes last (#3589). A memory, a recorded call or a session has no name, so it is among the **Best matches** only when nothing better matches. An agent's `search` answers in the same order.
+
+A list has a search of its own. It finds a thing by its own words and by its owner: the name, or the address before the @. When you type an @, the whole address is compared, so the name of a company does not find everything its people own. While something is typed and no column is chosen for the order, what has exactly that name is first, then the names that start with it, then the names that hold it, then the rest. Runs, calls, approvals and other lists in the order of time stay in that order (#3734).
 
 It finds projects, sites, applications, collections, epics and work items too (#3588), by the beginning of any word of the name, a project's key, a site's domain or a work item's number. You find only what you can open. What matches your words is listed first, in about a second, and what is close in meaning is added below it, so the line you are about to open stays where it is (#3698). When some types did not answer, the list says which, and **Try again** asks once more; "No results" means that everything was searched (#3699).
 

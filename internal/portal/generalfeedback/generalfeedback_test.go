@@ -103,7 +103,7 @@ func TestSave_RefusesWhatTheListCannotHold(t *testing.T) {
 		{Settings{Recipients: notification.Routing{People: []string{"not an address"}}}, "is not an email address"},
 		{Settings{Recipients: notification.Routing{People: []string{"@b.io"}}}, "is not an email address"},
 		{Settings{Recipients: notification.Routing{Channels: []string{"data-team"}}}, "No notification channels have been set up"},
-		{Settings{Recipients: notification.Routing{People: manyAddresses(notification.MaxRoutingPeople + 1)}}, "at most"},
+		{Settings{Recipients: notification.Routing{People: manyAddresses(51)}}, "at most"},
 	} {
 		_, err := svc.Save(context.Background(), tc.in, "admin@b.io")
 		var invalid *InvalidError

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -222,6 +223,7 @@ func testEventRows(mock sqlmock.Sqlmock, events ...audit.Event) {
 			nil, nil, nil, nil, nil, false, "", "{}",
 		)
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
 }
 
@@ -233,6 +235,7 @@ func TestQuery_NoFilter(t *testing.T) {
 	store := New(db, Config{RetentionDays: 90})
 	event := newTestEvent()
 	testEventRows(mock, event)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{})
 	assert.NoError(t, err)
@@ -284,6 +287,7 @@ func TestQuery_AllFilters(t *testing.T) {
 		nil, nil, nil, nil, nil, false, "", "{}",
 	)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WithArgs(
 		"user-abc",
 		"sess-789",
@@ -294,6 +298,7 @@ func TestQuery_AllFilters(t *testing.T) {
 		endTime,
 		true,
 	).WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), filter)
 	assert.NoError(t, err)
@@ -313,9 +318,11 @@ func TestQuery_SessionIDFilter(t *testing.T) {
 	}
 
 	rows := sqlmock.NewRows(selectColumns)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WithArgs(
 		"sess-specific",
 	).WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), filter)
 	assert.NoError(t, err)
@@ -336,6 +343,7 @@ func TestQuery_EventKindFilter(t *testing.T) {
 	apiEvent.ToolkitKind = "api"
 	apiEvent.EventKind = audit.EventTypeAPIGatewayInvoke
 	testEventRows(mock, apiEvent)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{
 		EventKind: "apigateway_invoke",
@@ -359,7 +367,9 @@ func TestQuery_WithLimitOffset(t *testing.T) {
 	}
 
 	rows := sqlmock.NewRows(selectColumns)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), filter)
 	assert.NoError(t, err)
@@ -374,13 +384,15 @@ func TestQuery_DBError(t *testing.T) {
 
 	store := New(db, Config{RetentionDays: 90})
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").
 		WillReturnError(errors.New("db unavailable"))
+	mock.ExpectRollback()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{})
 	assert.Error(t, err)
 	assert.Nil(t, results)
-	assert.Contains(t, err.Error(), "querying audit logs")
+	assert.Contains(t, err.Error(), "reading audit logs")
 	assert.Contains(t, err.Error(), "db unavailable")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -394,7 +406,9 @@ func TestQuery_ScanError(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{"id", "timestamp"}).
 		AddRow("evt-1", "not-a-valid-timestamp")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectRollback()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{})
 	assert.Error(t, err)
@@ -412,6 +426,7 @@ func TestEach(t *testing.T) {
 	second.ID = "second"
 
 	testEventRows(mock, first, second)
+	mock.ExpectCommit()
 	var got []string
 	require.NoError(t, store.Each(context.Background(), audit.QueryFilter{}, func(e *audit.Event) error {
 		got = append(got, e.ID)
@@ -420,6 +435,7 @@ func TestEach(t *testing.T) {
 	assert.Equal(t, []string{first.ID, "second"}, got)
 
 	testEventRows(mock, first, second)
+	mock.ExpectRollback()
 	stop := errors.New("the reader left")
 	calls := 0
 	require.ErrorIs(t, store.Each(context.Background(), audit.QueryFilter{}, func(*audit.Event) error {
@@ -473,7 +489,9 @@ func TestScanEvent_AllFields(t *testing.T) {
 		"{9:6,31:20}",
 		nil, nil, nil, nil, nil, false, "", "{}",
 	)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{})
 	require.NoError(t, err)
@@ -535,7 +553,9 @@ func TestScanEvent_CorruptParametersJSON(t *testing.T) {
 		nil,
 		nil, nil, nil, nil, nil, false, "", "{}",
 	)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{})
 	require.NoError(t, err)
@@ -597,8 +617,10 @@ func TestClose_NilCancel_NoPanic(t *testing.T) {
 // maintenance lock cycle: pg_try_advisory_lock returns true, then the
 // caller's work runs, then pg_advisory_unlock fires.
 func expectLockAcquireSuccess(mock sqlmock.Sqlmock) {
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT pg_try_advisory_lock").
 		WillReturnRows(sqlmock.NewRows([]string{"pg_try_advisory_lock"}).AddRow(true))
+	mock.ExpectCommit()
 }
 
 func expectLockRelease(mock sqlmock.Sqlmock) {
@@ -620,8 +642,10 @@ func expectMaintenanceTick(mock sqlmock.Sqlmock, ticks int) {
 		}
 		mock.ExpectExec("DELETE FROM audit_logs").
 			WillReturnResult(sqlmock.NewResult(0, 0))
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT c.relname").
 			WillReturnRows(sqlmock.NewRows([]string{"relname"}))
+		mock.ExpectCommit()
 		expectLockRelease(mock)
 	}
 }
@@ -862,7 +886,9 @@ func TestQuery_MultipleRows(t *testing.T) {
 			nil, nil, nil, nil, nil, false, "", "{}",
 		)
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{})
 	assert.NoError(t, err)
@@ -898,7 +924,9 @@ func TestQuery_EmptyParameters(t *testing.T) {
 		nil,
 		nil, nil, nil, nil, nil, false, "", "{}",
 	)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{})
 	require.NoError(t, err)
@@ -915,7 +943,9 @@ func TestCount_NoFilter(t *testing.T) {
 	store := New(db, Config{RetentionDays: 90})
 
 	rows := sqlmock.NewRows([]string{"count"}).AddRow(testCountResult)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	count, err := store.Count(context.Background(), audit.QueryFilter{})
 	assert.NoError(t, err)
@@ -937,7 +967,9 @@ func TestCount_WithFilters(t *testing.T) {
 	}
 
 	rows := sqlmock.NewRows([]string{"count"}).AddRow(testCountFiltered)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT").WithArgs("user-abc", true).WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	count, err := store.Count(context.Background(), filter)
 	assert.NoError(t, err)
@@ -952,8 +984,10 @@ func TestCount_DBError(t *testing.T) {
 
 	store := New(db, Config{RetentionDays: 90})
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT").
 		WillReturnError(errors.New("count failed"))
+	mock.ExpectRollback()
 
 	count, err := store.Count(context.Background(), audit.QueryFilter{})
 	assert.Error(t, err)
@@ -989,7 +1023,9 @@ func TestQuery_IDFilter(t *testing.T) {
 		nil,
 		nil, nil, nil, nil, nil, false, "", "{}",
 	)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WithArgs("evt-specific").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{ID: "evt-specific"})
 	assert.NoError(t, err)
@@ -1011,7 +1047,9 @@ func TestExecuteQuery_CapsCapacity(t *testing.T) {
 	}
 
 	rows := sqlmock.NewRows(selectColumns)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), filter)
 	assert.NoError(t, err)
@@ -1027,7 +1065,9 @@ func TestQuery_SortBy(t *testing.T) {
 	store := New(db, Config{RetentionDays: 90})
 
 	rows := sqlmock.NewRows(selectColumns)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs ORDER BY duration_ms ASC").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{
 		SortBy:    "duration_ms",
@@ -1047,7 +1087,9 @@ func TestQuery_SortByInvalidColumn(t *testing.T) {
 
 	// Invalid sort column falls back to timestamp, order still applied
 	rows := sqlmock.NewRows(selectColumns)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs ORDER BY timestamp ASC").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	results, err := store.Query(context.Background(), audit.QueryFilter{
 		SortBy:    "password",
@@ -1068,7 +1110,9 @@ func TestDistinct_Success(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"user_id"}).
 		AddRow("alice@acme.com").
 		AddRow("bob@acme.com")
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS \(\(SELECT user_id FROM audit_logs WHERE user_id IS NOT NULL`).WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	values, err := store.Distinct(context.Background(), "user_id", nil, nil)
 	assert.NoError(t, err)
@@ -1086,9 +1130,11 @@ func TestDistinct_WithTimeRange(t *testing.T) {
 	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC)
 
 	rows := sqlmock.NewRows([]string{"tool_name"}).AddRow("trino_query")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT DISTINCT tool_name FROM audit_logs").
 		WithArgs(startTime, endTime).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	values, err := store.Distinct(context.Background(), "tool_name", &startTime, &endTime)
 	assert.NoError(t, err)
@@ -1106,7 +1152,9 @@ func TestDistinct_ToolkitKindAllowed(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"toolkit_kind"}).
 		AddRow("api").
 		AddRow("trino")
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS \(\(SELECT toolkit_kind FROM audit_logs WHERE toolkit_kind IS NOT NULL`).WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	values, err := store.Distinct(context.Background(), "toolkit_kind", nil, nil)
 	assert.NoError(t, err)
@@ -1122,7 +1170,9 @@ func TestDistinct_SourceAllowed(t *testing.T) {
 	store := New(db, Config{RetentionDays: 90})
 
 	rows := sqlmock.NewRows([]string{"source"}).AddRow("mcp")
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS \(\(SELECT source FROM audit_logs WHERE source IS NOT NULL`).WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	values, err := store.Distinct(context.Background(), "source", nil, nil)
 	assert.NoError(t, err)
@@ -1150,8 +1200,10 @@ func TestDistinct_DBError(t *testing.T) {
 
 	store := New(db, Config{RetentionDays: 90})
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS \(\(SELECT user_id FROM audit_logs WHERE user_id IS NOT NULL`).
 		WillReturnError(errors.New("db down"))
+	mock.ExpectRollback()
 
 	values, err := store.Distinct(context.Background(), "user_id", nil, nil)
 	assert.Error(t, err)
@@ -1168,7 +1220,9 @@ func TestDistinct_EmptyResult(t *testing.T) {
 	store := New(db, Config{RetentionDays: 90})
 
 	rows := sqlmock.NewRows([]string{"user_id"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS \(\(SELECT user_id FROM audit_logs WHERE user_id IS NOT NULL`).WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	values, err := store.Distinct(context.Background(), "user_id", nil, nil)
 	assert.NoError(t, err)
@@ -1186,8 +1240,10 @@ func TestDistinctPairs_Success(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"user_id", "user_email"}).
 		AddRow("uid-1", "alice@acme.com").
 		AddRow("uid-2", "bob@acme.com")
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS .* CROSS JOIN LATERAL \(SELECT a.user_email FROM audit_logs a`).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.DistinctPairs(context.Background(), "user_id", "user_email", nil, nil)
 	assert.NoError(t, err)
@@ -1206,9 +1262,11 @@ func TestDistinctPairs_WithTimeRange(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{"user_id", "user_email"}).
 		AddRow("uid-1", "alice@acme.com")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT DISTINCT user_id, user_email FROM audit_logs").
 		WithArgs("", startTime, endTime).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.DistinctPairs(context.Background(), "user_id", "user_email", &startTime, &endTime)
 	assert.NoError(t, err)
@@ -1236,8 +1294,10 @@ func TestDistinctPairs_DBError(t *testing.T) {
 
 	store := New(db, Config{RetentionDays: 90})
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS .* CROSS JOIN LATERAL \(SELECT a.user_email FROM audit_logs a`).
 		WillReturnError(errors.New("db down"))
+	mock.ExpectRollback()
 
 	result, err := store.DistinctPairs(context.Background(), "user_id", "user_email", nil, nil)
 	assert.Error(t, err)
@@ -1254,8 +1314,10 @@ func TestDistinctPairs_EmptyResult(t *testing.T) {
 	store := New(db, Config{RetentionDays: 90})
 
 	rows := sqlmock.NewRows([]string{"user_id", "user_email"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery(`WITH RECURSIVE v\(val\) AS .* CROSS JOIN LATERAL \(SELECT a.user_email FROM audit_logs a`).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.DistinctPairs(context.Background(), "user_id", "user_email", nil, nil)
 	assert.NoError(t, err)
@@ -1492,7 +1554,9 @@ func TestLogAndQuery_PersonasAndAlias(t *testing.T) {
 		event.EnrichmentApplied, event.EnrichmentTokensFull, event.EnrichmentTokensDedup,
 		event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized, string(event.EventKind), nil, nil,
 		"{sales,csr}", "csr", "dana.reyes@example.com", "sub-alias", true, "nightly", "{crm-token}")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 	got, err := store.Query(context.Background(), audit.QueryFilter{})
 	require.NoError(t, err)
 	require.Len(t, got, 1)

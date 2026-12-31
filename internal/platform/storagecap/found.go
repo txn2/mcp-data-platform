@@ -149,13 +149,14 @@ func fileList(of string) listquery.Memory[File] {
 	if of == Unused {
 		first = func(a, b File) int { return cmp.Or(bySize(b, a), strings.Compare(a.Key, b.Key)) }
 	}
+	text := func(f File) []string {
+		if f.Entry != nil {
+			return []string{f.Entry.Name}
+		}
+		return []string{f.Key}
+	}
 	return listquery.Memory[File]{
-		Text: func(f File) []string {
-			if f.Entry != nil {
-				return []string{f.Entry.Name}
-			}
-			return []string{f.Key}
-		},
+		Text: text, Name: text,
 		Sorts: map[string]func(a, b File) int{
 			"name": byName, "size": bySize,
 			"at": func(a, b File) int { return saved(a).Compare(saved(b)) },

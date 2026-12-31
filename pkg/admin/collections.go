@@ -49,7 +49,7 @@ type adminCollectionListResponse struct {
 // @Description  Returns all asset collections without owner restriction, with active share summaries.
 // @Tags         Collections
 // @Produce      json
-// @Param        search  query  string  false  "Search term matching name, description, or owner email"
+// @Param        search  query  string  false  "Words of the name, the description or the owner's name or address before the @; a word with an @ is compared with the whole address"
 // @Param        limit   query  int     false  "Page size"
 // @Param        offset  query  int     false  "Page offset"
 // @Param        sort    query  string  false  "Sort column (default: updated_at)"  Enums(updated_at, created_at, name)

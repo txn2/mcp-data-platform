@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/txn2/mcp-data-platform/internal/headless/policynotes"
 	"github.com/txn2/mcp-data-platform/internal/headless/scaledown"
 )
 
@@ -58,6 +59,9 @@ type Shot struct {
 	// were done, before it was put back (#3075): the page's top left corner
 	// of its screen, in CSS pixels.
 	ScrollX, ScrollY int
+	// Blocked is each thing the page's own policy stopped, for a page that
+	// asks (Page.ListBlocked); nil when it stopped nothing.
+	Blocked []policynotes.Blocked
 	// Loaded is every file the page loaded, for a page that asks
 	// (Page.ListLoaded); nil otherwise.
 	Loaded *Loaded
@@ -70,8 +74,9 @@ type Shot struct {
 	// pixels.
 	Shows Rect
 	// Unsettled is true for a page still busy when Page.SettleWithin passed,
-	// taken as it stood then (#3112).
-	Unsettled bool
+	// taken as it stood then (#3112), and MapsUnfinished for one with a map
+	// that was not drawn by then (#3729).
+	Unsettled, MapsUnfinished bool
 }
 
 // Part is one picture of a page drawn as several.
@@ -103,11 +108,14 @@ func (r *Renderer) Shot(ctx context.Context, p Page) (*Shot, error) {
 	out := &Shot{ContentType: "image/" + formatPNG}
 	img, err := r.drawNoting(ctx, p, noted, func(rs *render, ctx context.Context, session string) ([]byte, error) {
 		rs.page.at(StagePicture)
-		out.Unsettled = rs.unsettled
+		out.Unsettled, out.MapsUnfinished = rs.unsettled, rs.mapsUnfinished
 		img, err := rs.shoot(ctx, session, out)
 		if err != nil {
 			return nil, err
 		}
+		// What the page is asked from here on is not its own doing.
+		rs.policy.Close()
+		out.Blocked = rs.policy.Report()
 		return img, rs.report(ctx, session, out)
 	})
 	if err != nil {
@@ -379,9 +387,15 @@ type drawn struct {
 	loadedSeen map[string]bool
 }
 
-// asked notes a request the page made, host being the page's own.
+// typePolicyReport is the ResourceType of what the browser sends to the
+// address a page's policy names for reports of what it stopped.
+const typePolicyReport = "CSPViolationReport"
+
+// asked notes a request the page made, host being the page's own. A report of
+// what the page's policy stopped is the browser's, and no file of the page's
+// (#3743).
 func (d *drawn) asked(session string, p pausedRequest, host string) {
-	if d == nil {
+	if d == nil || p.ResourceType == typePolicyReport {
 		return
 	}
 	d.mu.Lock()

@@ -1,3 +1,4 @@
+import { MOCKUPS } from "../isMockups";
 import type { ApprovalRequest, RecentCall } from "@/api/portal/hooks/approvals";
 import type { RequestFacts, RequestPage, RequestType, RequestTypeWords } from "@/api/portal/hooks/requests";
 import { mockFileRequests } from "./fileVersions";
@@ -137,7 +138,7 @@ const waiting = (): MockRequest[] => [
     request: callRequest({ connection: "crm", operation: "deleteCustomer", calls_asked: 1, approvers: [], rendering: "DELETE /customers/4711     1 item", handlers: [{ id: "ch_nodel", script: "no-deletes", summary: "A customer would be deleted." }] }),
   }),
   ...plans.map((r, i) => make(r.id, "plan", {
-    hours: 7 + i * 5, by: ["david.park@example.com", "emily.watson@example.com", "rachel.thompson@example.com"][i % 3]!, ends: 60 + i * 20,
+    hours: MOCKUPS && r.id === "apr_plan_rerun" ? 124 : 7 + i * 5, by: ["david.park@example.com", "emily.watson@example.com", "rachel.thompson@example.com"][i % 3]!, ends: 60 + i * 20,
     asks: `Let “${r.script_name}” make ${r.plan!.calls} calls`,
     yes: r.plan!.mode === "exact"
       ? [`The automation makes exactly these ${r.plan!.calls} calls, in this order. It starts at once.`, "The calls cannot be changed after approval."]

@@ -183,42 +183,6 @@ export function takenBack(entries: HistoryEntry[], entry: HistoryEntry): History
   return entries.slice(0, entries.indexOf(entry)).filter((e) => e.what !== undefined && e.what === entry.what);
 }
 
-/** A formatting action on Markdown: what it puts around the selection, or on each line. */
-export interface TextFormat {
-  before: string;
-  after: string;
-  /** Written between them when nothing is selected. */
-  placeholder: string;
-  line?: boolean;
-}
-
-export interface Formatted {
-  text: string;
-  start: number;
-  end: number;
-}
-
-function formatLines(text: string, start: number, end: number, f: TextFormat): Formatted {
-  const from = text.lastIndexOf("\n", start - 1) + 1;
-  const lines = (text.slice(from, end) || f.placeholder).split("\n");
-  const on = lines.some((l) => l.trim()) && lines.every((l) => l.startsWith(f.before) || !l.trim());
-  const next = lines.map((l) => (on ? l.replace(f.before, "") : l.startsWith(f.before) ? l : f.before + l)).join("\n");
-  return { text: text.slice(0, from) + next + text.slice(end), start: from, end: from + next.length };
-}
-
-/** Puts a format on text[start, end), or takes it off where it already is. */
-export function applyFormat(text: string, start: number, end: number, f: TextFormat): Formatted {
-  if (f.line) return formatLines(text, start, end, f);
-  const already = end > start && f.after !== "" && text.slice(0, start).endsWith(f.before) && text.slice(end).startsWith(f.after);
-  if (already) {
-    const from = start - f.before.length;
-    return { text: text.slice(0, from) + text.slice(start, end) + text.slice(end + f.after.length), start: from, end: end - f.before.length };
-  }
-  const inside = text.slice(start, end) || f.placeholder;
-  const from = start + f.before.length;
-  return { text: text.slice(0, start) + f.before + inside + f.after + text.slice(end), start: from, end: from + inside.length };
-}
-
 /** Why something was not done, to follow "It was not posted": from the server, or that the connection was lost. */
 export function whyNot(error: unknown): string {
   // fetch throws a TypeError when no answer came at all.

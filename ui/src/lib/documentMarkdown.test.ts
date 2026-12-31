@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addLink, addPicture, countCharacters, countWords, isAddress, markdownTools, pressEnter, wholeAddress, wordsToLink, type MarkdownTool, type Writing } from "./documentMarkdown";
+import { addLink, addPicture, countCharacters, countWords, isAddress, markdownTools, pressEnter, pressTab, wholeAddress, wordsToLink, type MarkdownTool, type Writing } from "./documentMarkdown";
 
 /** A text with its selection written in it: [ and ] around it, or one ^ for the cursor. */
 function read(marked: string): Writing {
@@ -93,4 +93,37 @@ describe("links and pictures", () => {
 describe("counting", () => {
   it("counts words in any language, not marks or code", () => expect(countWords("# Weekly sales\n\n| a | 1 |\n| --- | --- |\n\n```\nx y\n```\nÅ")).toBe(5));
   it("counts an emoji once", () => expect(countCharacters("a😀b")).toBe(3));
+});
+
+describe("Tab in a list", () => {
+  /** The cursor is where the bar is. */
+  const tab = (written: string, back = false) => {
+    const from = written.indexOf("|");
+    const next = pressTab({ text: written.replace("|", ""), from, to: from }, back);
+    return next && `${next.text.slice(0, next.from)}|${next.text.slice(next.from)}`;
+  };
+  it.each([
+    ["goes under the item above", "- one\n- tw|o", "- one\n  - tw|o"],
+    ["goes under what a number needs", "1. one\n2. tw|o\n3. three", "1. one\n   1. tw|o\n3. three"],
+    ["continues the numbers there", "1. one\n   1. a\n   2. b\n2. tw|o", "1. one\n   1. a\n   2. b\n   3. tw|o"],
+    ["passes what is deeper", "- one\n  - a\n    - b\n- tw|o", "- one\n  - a\n    - b\n  - tw|o"],
+    ["takes what is under it along", "- one\n- tw|o\n  - a\n- three", "- one\n  - tw|o\n    - a\n- three"],
+    ["keeps a task", "- [ ] one\n- [x] tw|o", "- [ ] one\n  - [x] tw|o"],
+  ])("%s", (_, before, after) => expect(tab(before)).toBe(after));
+  it.each([
+    ["the first item", "- on|e"],
+    ["one that is as deep as it can be", "- one\n  - tw|o"],
+    ["the first of a new list", "- one\n\nWords\n\n- tw|o"],
+    ["words", "one tw|o"],
+    ["code", "```\n- one\n- tw|o\n```"],
+  ])("leaves the box from %s", (_, text) => expect(tab(text)).toBeNull());
+  it("comes back out with Shift", () => {
+    expect(tab("1. one\n   1. tw|o\n      - a\n2. three", true)).toBe("1. one\n2. tw|o\n   - a\n2. three");
+    expect(tab("- one\n  - a\n    - tw|o", true)).toBe("- one\n  - a\n  - tw|o");
+    expect(tab("- tw|o", true)).toBeNull();
+  });
+  it("moves every chosen item", () => {
+    const text = "- one\n- two\n- three\n- four";
+    expect(pressTab({ text, from: text.indexOf("two"), to: text.indexOf("three") + 2 }, false)!.text).toBe("- one\n  - two\n  - three\n- four");
+  });
 });

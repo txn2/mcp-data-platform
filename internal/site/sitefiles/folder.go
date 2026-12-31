@@ -58,6 +58,7 @@ func fileList() listquery.Memory[File] {
 	byName := func(a, b File) int { return cmp.Compare(a.Path, b.Path) }
 	return listquery.Memory[File]{
 		Text: func(f File) []string { return []string{f.Name} },
+		Name: func(f File) []string { return []string{f.Name} },
 		Sorts: map[string]func(a, b File) int{
 			"name":    byName,
 			"size":    func(a, b File) int { return cmp.Compare(a.Size, b.Size) },

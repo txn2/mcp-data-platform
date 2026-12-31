@@ -18,8 +18,8 @@ export interface Choice {
 
 export interface Setting {
   key: string;
-  /** pick: one of the choices. kinds: any of them, at least one. count: the number of items. project: a project's id. */
-  type: "pick" | "kinds" | "count" | "on" | "project";
+  /** pick: one of the choices. kinds: any of them, at least one. count: the number of items. project: a project's id. report: a saved report's id. */
+  type: "pick" | "kinds" | "count" | "on" | "project" | "report";
   label: string;
   choices?: Choice[];
   default: SettingValue;
@@ -65,6 +65,8 @@ export interface Widget<T = unknown> {
   useRead: (settings: Settings, on: boolean) => Read<T>;
   /** How many items the answer lists: at 0 the frame says `none`. */
   count: (data: T) => number;
+  /** What stands beside the name in the title: which one it shows. */
+  named?: (data: T) => string | undefined;
   /** The number beside the title, where there is one. */
   total?: (data: T) => number | undefined;
   /** The link to its section, at the right of the title. */

@@ -68,6 +68,9 @@ type File struct {
 	// Others is how many more scripts need it, which belong to other people
 	// and are named only to those who decide.
 	Others int `json:"others,omitempty" example:"1"`
+	// hidden are those others. They are in no answer, and still count for who
+	// may decide.
+	hidden []FileNeed
 }
 
 // FileApproved is an earlier version that was approved.
@@ -226,12 +229,14 @@ func (r *Request) holdsFor(owner string, approvers []string) bool {
 	return slices.Equal(r.Approvers, approvers) || slices.Contains(approvers, strings.ToLower(r.DecidedBy))
 }
 
-// needs reports whether a script of email's asked for the version r is about.
+// needs reports whether a script of email's asked for the version r is about,
+// one that hideOthers left out included.
 func (r *Request) needs(email string) bool {
 	if r.File == nil || email == "" {
 		return false
 	}
-	return slices.ContainsFunc(r.File.NeededBy, func(n FileNeed) bool { return strings.EqualFold(n.Owner, email) })
+	theirs := func(n FileNeed) bool { return strings.EqualFold(n.Owner, email) }
+	return slices.ContainsFunc(r.File.NeededBy, theirs) || slices.ContainsFunc(r.File.hidden, theirs)
 }
 
 // hideOthers leaves out the automations of other people that need the version,
@@ -240,14 +245,16 @@ func (r *Request) hideOthers(actor Actor) {
 	if r.File == nil || actor.Admin || namedApprover(actor, r) {
 		return
 	}
-	mine := []FileNeed{}
+	file := *r.File
+	file.NeededBy, file.hidden = []FileNeed{}, slices.Clone(file.hidden)
 	for _, n := range r.File.NeededBy {
 		if strings.EqualFold(n.Owner, actor.Email) {
-			mine = append(mine, n)
+			file.NeededBy = append(file.NeededBy, n)
+		} else {
+			file.hidden = append(file.hidden, n)
 		}
 	}
-	file := *r.File
-	file.NeededBy, file.Others = mine, len(file.NeededBy)-len(mine)
+	file.Others = len(file.hidden)
 	r.File = &file
 }
 

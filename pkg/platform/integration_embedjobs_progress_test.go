@@ -92,7 +92,7 @@ func TestIndexJobsProgress_EndToEnd_RealDB(t *testing.T) {
 	// container AND its own Ryuk reaper on every run. That reaper is what
 	// times out under load -- this test failed on main twice in two days with
 	// "wait for reaper ...: context deadline exceeded" and nothing else in the
-	// gate did. The harness still falls back to a container per test when
+	// gate did. The harness still falls back to a container per package when
 	// TESTDB_DSN is unset, so `go test -tags=integration ./...` is unaffected.
 	db := testdb.New(t)
 

@@ -203,9 +203,9 @@ func (s *Store) found(ctx context.Context, reach sq.Sqlizer, text string) ([]str
 }
 
 func (s *Store) foundSQL(ctx context.Context, reach sq.Sqlizer, text string) sq.SelectBuilder {
-	words := sq.Or{listquery.Contains(text, "portal_assets.name", "portal_assets.description",
-		"portal_assets.tags::text", "portal_assets.owner_email", ownerName)}
-	score := []sq.Sqlizer{sq.Expr("CASE WHEN ? THEN 2 ELSE 0 END", listquery.Contains(text, "portal_assets.name"))}
+	words := sq.Or{listquery.Owned(text, []listquery.Owner{{Address: "portal_assets.owner_email", Name: ownerName}},
+		"portal_assets.name", "portal_assets.description", "portal_assets.tags::text")}
+	score := []sq.Sqlizer{sq.Expr("0")}
 	if prefixes := ftsquery.Prefixes(text); prefixes != "" {
 		words = append(words, sq.Expr("portal_assets.search_fts @@ "+ftsquery.PrefixQuery("?"), prefixes))
 		score = append(score, sq.Expr("ts_rank_cd(portal_assets.search_fts, "+ftsquery.PrefixQuery("?")+", 33)", prefixes))
@@ -222,7 +222,7 @@ func (s *Store) foundSQL(ctx context.Context, reach sq.Sqlizer, text string) sq.
 		by = sq.ConcatExpr(by, " + ", part)
 	}
 	return sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select("portal_assets.id").From(from).
-		Where(reach).Where(words).OrderByClause(sq.ConcatExpr(by, ") DESC")).OrderBy("portal_assets.name", "portal_assets.id").
+		Where(reach).Where(words).OrderByClause(listquery.BestNamed(text, "portal_assets.name")).OrderByClause(sq.ConcatExpr(by, ") DESC")).OrderBy("portal_assets.name", "portal_assets.id").
 		Limit(matched)
 }
 

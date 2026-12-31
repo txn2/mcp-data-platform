@@ -24,7 +24,7 @@ OpenAPI specs that describe each upstream are stored separately in **API catalog
 
 `api_invoke_endpoint` (and `api_export`, which mirrors its input) address an operation in one of two ways:
 
-- **By `operation_id`**: the stable identifier `api_discover` returns (for example `getUser`). This is the natural continuation of the discovery flow: read a schema by `operation_id`, then invoke the same `operation_id`. The platform resolves it to the method and path template from the connection's catalog. For a templated path, pass the placeholder values in `path_params` and the platform substitutes and URL-escapes them, so you never hand-build `/v1/users/123` from `/v1/users/{id}`:
+- **By `operation_id`**: the stable identifier `api_discover` returns (for example `getUser`). This is the natural continuation of the discovery flow: read a schema by `operation_id`, then invoke the same `operation_id`. The platform resolves it to the method and path template from the connection's catalog. For a templated path, pass the placeholder values in `path_params` and the platform substitutes and percent-encodes them, so you never hand-build `/v1/users/123` from `/v1/users/{id}`:
 
   ```json
   {
@@ -46,7 +46,7 @@ OpenAPI specs that describe each upstream are stored separately in **API catalog
 
   resolves `/points/{latitude},{longitude}` to `/points/37.41,-94.70`. The same applies to `/gridpoints/{office}/{gridX},{gridY}/forecast` and to a literal suffix such as `/files/{name}.json`.
 
-  Each `path_params` value is one path segment, whatever it holds (#3123). `/`, `?`, `#` and `@` are sent escaped, so `{"email": "ana@example.com"}` on `/v1/members/{email}` reaches the upstream as `/v1/members/ana%40example.com`, and a value cannot add a segment, a query or a host. A path written by hand still refuses a raw `@` and `//`.
+  Each `path_params` value is one path segment, whatever it holds (#3123). Give it as it is, not encoded: every character outside RFC 3986's unreserved set (letters, digits, `-`, `.`, `_`, `~`) is percent-encoded for you, as OpenAPI encodes a path parameter (#3727). `{"email": "ana@example.com"}` on `/v1/members/{email}` reaches the upstream as `/v1/members/ana%40example.com`, `{"id": "job:7"}` on `/v1/jobs/{id}:cancel` as `/v1/jobs/job%3A7:cancel`, and a value cannot add a segment, a query or a host. The template's own text is sent as it is. A path written by hand still refuses a raw `@` and `//`.
 
   When the same `operation_id` is defined by more than one component spec in the catalog, pass `spec` to disambiguate; the error names the candidate specs.
 
@@ -61,6 +61,19 @@ OpenAPI specs that describe each upstream are stored separately in **API catalog
     "path": "/v1/users/123"
   }
   ```
+
+  A query may follow the path after `?` (#3728). It is sent as it is written, so an expression an API reads structurally keeps its form, and `query_params` are encoded and added after it:
+
+  ```json
+  {
+    "connection": "vendor",
+    "method": "GET",
+    "path": "/v1/orders?fields=(id,lines:(sku,qty))",
+    "query_params": {"page": 2}
+  }
+  ```
+
+  asks for `/v1/orders?fields=(id,lines:(sku,qty))&page=2`. Percent-encode what a query cannot hold, such as a space, `"` or `#`: a call that has one is refused naming the character, and so is a name given both in the path's query and in `query_params`. The connection's `required_path_prefix` and the persona's [route rules](../personas/overview.md#api-endpoint-rules) are read on the path without the query, and a secret in it is hidden in the audit log, the call record and an asset's provenance as one in `query_params` is.
 
 Supply one form or the other, not both. `path_params` is only valid alongside `operation_id`.
 
@@ -92,14 +105,14 @@ Supply one form or the other, not both. `path_params` is only valid alongside `o
 | `items` | yes | The key of the array merged across pages (`data`, `items`, `results`, `value`), a dotted path to a nested one (`result.items`), or `$` when the page body itself is the array. It is required because guessing the key is how a merged result silently becomes a list of envelopes. |
 | `cursor_param` | no | The parameter a body cursor is sent back as (`cursor`, `page_token`, `starting_after`). |
 | `cursor_field` | no | The response field the next page is read from, for an API that keeps it under none of the names above: a top-level name (`continuation`), or a dotted path to a nested one (`paging.next.after`). A cursor in it is sent back as `cursor_param`; a URL in it is followed. Not together with `page_param`. |
-| `page_param` | no | The parameter advanced when a page carries no next signal (`page`, `offset`). Its starting value must be present in `query_params`, or in `body` with `in: "body"`; the first page is requested exactly as given. |
+| `page_param` | no | The parameter advanced when a page carries no next signal (`page`, `offset`). Its starting value must be present in `query_params` or in the query of `path`, or in `body` with `in: "body"`; the first page is requested exactly as given. |
 | `page_step` | no | What `page_param` is advanced by per page. Defaults to 1; set the page size for an offset parameter. |
 | `in` | no | Where `cursor_param` and `page_param` are: `query` (the default) or `body`, the JSON request body of an operation such as a POST search (see [Paging by the request body](#paging-by-the-request-body)). |
 | `max_pages` | no | Upper bound on pages walked. Defaults to 100, at most 10000. |
 
 How the next page is reached is decided per page, from the signal that page carries:
 
-1. A `next_url` (a `Link` header, `@odata.nextLink`, or a URL-valued `next`) is followed. It is pinned to the connection's host and must fall under its `base_url` path (the link's scheme is not compared, because the page is requested through the connection's `base_url` whatever the link says, and an API behind a TLS-terminating proxy writes its links with the scheme it sees inside); the path is then validated and checked against the persona's route policy exactly as the first page was, so a next link cannot move the walk to another host or to an operation the persona is not allowed. Both refusals fail the call before any request is sent to the link.
+1. A `next_url` (a `Link` header, `@odata.nextLink`, or a URL-valued `next`) is followed, its path and query sent as the link has them. It is pinned to the connection's host and must fall under its `base_url` path (the link's scheme is not compared, because the page is requested through the connection's `base_url` whatever the link says, and an API behind a TLS-terminating proxy writes its links with the scheme it sees inside); the path is then validated and checked against the persona's route policy exactly as the first page was, so a next link cannot move the walk to another host or to an operation the persona is not allowed. Both refusals fail the call before any request is sent to the link.
 2. A `next_cursor` is sent back as the parameter `cursor_param` names. A cursor on a page that names no `cursor_param` and no `page_param` fails the walk: the gateway has no way to send it.
 3. With neither signal, and `page_param` named, that parameter is advanced by `page_step`. A body cursor is ignored in this mode, so an API that pages by number but writes `next: true` still walks.
 
@@ -1295,6 +1308,9 @@ works here too, and `/invoke-raw` takes both.
 does (#3090); the API reference's Try it, which calls this route, shows it. An
 expression that does not parse, or that the response does not take, answers
 `400`. `/invoke-raw` refuses it, since it streams the body unread.
+
+A query written after `path` is sent as it is on both routes, with
+`query_params` after it (#3728).
 
 The remaining `api_invoke_endpoint` parameters are MCP-tool-only and are not
 bound on this route: `operation_id`, `path_params`, `spec`, `decode` and `host`.

@@ -6,6 +6,7 @@ import type { RequestAnswer, RequestPage, RequestPart, RequestRow } from "@/api/
 import { ended, mockRecentCalls, mockRequests, mockVersionSource, outcomeOf, requestTypes, type MockRequest } from "../data/approvals";
 import { ME } from "../data/feedback";
 import { fileApprovalStates } from "../data/fileVersions";
+import { holders } from "../data/holders";
 import { mockPlanCall } from "../data/plans";
 import { mockDirectoryUsers } from "../data/users";
 import { mockList, mockPlace, type MockList } from "../serverList";
@@ -36,6 +37,8 @@ const OWNED: Record<string, string> = { marketing: "site", shop: "application" }
 /** Who a request that waits is waiting on, by the server's rule (#3600). */
 export function waitsOn(r: MockRequest): WaitsOn | undefined {
   if (r.status !== "pending") return undefined;
+  const held = holders.get(r.id);
+  if (held) return held;
   const people = (r.request.approvers ?? []).filter((a) => a.includes("@"));
   if (people.length > 0) return { people, why: "named" };
   if (!administers()) return { people: [], why: "queue", queue: "administrators" };

@@ -59,12 +59,13 @@ An automation's [attributes](../server/attributes.md), such as a billing code, a
 
 ## Handlers
 
-What starts an automation by itself is called a handler. **Handlers** lists them in groups: at fixed times, from outside, when a file changes, and on calls to a connection. Each has a switch, and opens in its place to show its settings, how it was used and its failures.
+What starts an automation by itself is called a handler. **Handlers** lists them in groups: at fixed times, from outside, when a file changes, when something happens in a project, and on calls to a connection. Each has a switch, and opens in its place to show its settings, how it was used and its failures.
 
 - A **schedule** starts it at set times.
 - An **endpoint** answers requests at `/endpoints/<name>`, and a **form** is a page that people fill in. See [Endpoints](../scripts/endpoints.md).
 - A **webhook** starts it for each event of a source. If events arrived and started nothing, the row says how many and why.
 - A **data event** starts it for each new version of a file.
+- A **project event** starts it for what happens in a project: an item becomes Blocked, an entry is added, a budget reaches its percentage. Choose the project, what has to happen, and conditions such as the state or the logbook. You may add one for a project that you lead. When it stops because whoever added it no longer leads this project, the row says so.
 - A **policy**, a **transform** and a **watch** work on calls that people make on a connection. See [Call handlers](../scripts/call-handlers.md).
 
 **Add handler…** offers the kinds you may add, and says why not the others. An automation has at most 20 of each kind. Before a handler is turned off or deleted, the portal says what stops: without a policy, calls go through that it would stop. Both can be undone.

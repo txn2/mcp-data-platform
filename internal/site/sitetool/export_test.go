@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcedownload"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -326,4 +327,50 @@ func TestDestination(t *testing.T) {
 	src := Destination("acme-docs", 298, ExportRequest{Path: " ", Filename: ""})
 	assert.Equal(t, "acme-docs-298-source.zip", src.Filename)
 	assert.Contains(t, src.Description, "source files")
+}
+
+// runOf is a script run of a version author saved, of a script owner has. The
+// run carries the owner's address and acts for the author.
+func runOf(owner, author string) context.Context {
+	return middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{
+		UserID: "script:nightly", UserEmail: owner, OnBehalfOfEmail: author, PersonaName: "analyst", Source: middleware.SourceScript,
+	})
+}
+
+// TestExport_AScriptRunExportsAsItsAuthor holds #3744: a run files the zip, with
+// no link that works for whoever holds it, and the site's rule is asked about
+// the author of the script's version, never about the owner whose address the
+// run carries.
+func TestExport_AScriptRunExportsAsItsAuthor(t *testing.T) {
+	const author, other = "author@example.com", "other@example.com"
+	f, lander := exportFixture(t)
+	publishMixed(t, f)
+	f.tool.Exports.Bind(&memLinks{}, memServed{})
+	call(t, f, admin(), Input{Command: CmdGrant, Site: siteName, Email: author, Level: site.LevelManage})
+	in := Input{Command: CmdExport, Site: siteName, Environment: site.EnvDev}
+
+	out := call(t, f, runOf(other, author), in)
+	assert.Equal(t, "mcp:resource:res_zip", out["reference"])
+	assert.NotContains(t, out, "download_link")
+	assert.NotContains(t, out, "download_link_expires_at")
+	assert.NotContains(t, out["message"], "download_link")
+	assert.Equal(t, png3093, unzip(t, lander.filed["exports/sites/marketing/marketing-1.zip"])["img/logo.png"])
+
+	in.Filename = "again.zip"
+	hidden := refusal(t, f, runOf(author, other), in)
+	in.Site = "nowhere"
+	assert.Equal(t, refusal(t, f, runOf(author, other), in), hidden, "a site the author may not see answers as one that does not exist")
+	assert.Len(t, lander.filed, 1)
+	assert.Len(t, lander.checked, 1, "the library is not asked about a site that is not shown")
+}
+
+// TestExport_ALibraryTheAuthorMayNotWriteToRefusesARun: the library's own rule
+// refuses the run, in its words, and no zip is kept.
+func TestExport_ALibraryTheAuthorMayNotWriteToRefusesARun(t *testing.T) {
+	f, lander := exportFixture(t)
+	publishMixed(t, f)
+	lander.refuse = errors.New("you cannot write to the global folder")
+	msg := refusal(t, f, runOf("other@example.com", adminEmail), Input{Command: CmdExport, Site: siteName, Environment: site.EnvDev, Scope: "global"})
+	assert.Contains(t, msg, "you cannot write to the global folder")
+	assert.Empty(t, lander.filed)
 }

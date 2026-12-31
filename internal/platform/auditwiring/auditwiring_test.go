@@ -8,6 +8,7 @@ import (
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
 
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -114,7 +115,9 @@ func TestProvenQueriesReportsNothingOnAnUnreadableCatalog(t *testing.T) {
 		t.Fatalf("sqlmock: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").WillReturnError(errors.New("catalog down"))
+	mock.ExpectRollback()
 
 	lister := ProvenQueries(callrecord.NewPostgresStore(db, callrecord.Config{}))
 	// Best-effort: an unreadable catalog costs the reader the proven queries,
@@ -141,6 +144,7 @@ func TestProvenQueriesRendersWhatARecordSays(t *testing.T) {
 		"arguments_not_kept", "files_sent",
 		"satisfied_by", "superseded", "reuse_count", "outcome",
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").WillReturnRows(sqlmock.NewRows(cols).AddRow(
 		"call-1", "evt-1", "sql", "trino_query", "acme",
 		"SELECT 1", "", "", "", []byte("[]"),
@@ -151,6 +155,7 @@ func TestProvenQueriesRendersWhatARecordSays(t *testing.T) {
 		false, nil,
 		"capture", false, 4, "satisfied",
 	))
+	mock.ExpectCommit()
 
 	got := ProvenQueries(callrecord.NewPostgresStore(db, callrecord.Config{}))(context.Background(), "urn:li:dataset:(x,y,PROD)", "u1", 3)
 	if len(got) != 1 {

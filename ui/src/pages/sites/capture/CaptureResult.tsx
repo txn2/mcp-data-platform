@@ -16,7 +16,7 @@ import { PageLink } from "../parts";
 import { quoted, wordsOf, type Navigate } from "../words";
 import { formOf, sizeWord, type CaptureForm } from "./captureForm";
 import { EarlierPictures } from "./EarlierPictures";
-import { AccessibilityFound, Files, Warnings } from "./Findings";
+import { AccessibilityFound, blockedOn, Files, Warnings } from "./Findings";
 import { PagePicture, type Picking } from "./PagePicture";
 
 const FOLDER = "captures";
@@ -141,8 +141,10 @@ function countWords(c: Capture, view: CaptureView): string {
   const f = c.found;
   if (!f) return "";
   const failed = f.failed.length;
+  const { things, unlisted } = blockedOn(c);
+  const blocked = things.length + unlisted;
   const hard = view.accessibility?.total ?? 0;
-  return [f.not_found && "Page not found", f.status >= 500 && "Page error", view.wider_than_screen && "Too wide for this screen", failed > 0 && `${plural(failed, "file")} did not load`, hard > 0 && plural(hard, "accessibility problem")].filter(Boolean).join(", ");
+  return [f.not_found && "Page not found", f.status >= 500 && "Page error", view.wider_than_screen && "Too wide for this screen", failed > 0 && `${plural(failed, "file")} did not load`, blocked > 0 && `${plural(blocked, "item")} blocked`, hard > 0 && plural(hard, "accessibility problem")].filter(Boolean).join(", ");
 }
 
 /** What to do next while a part of the page is chosen. */

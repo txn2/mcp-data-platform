@@ -13,24 +13,24 @@ import (
 // --- unit: operationAddressing.resolve XOR contract ---
 
 func TestOperationAddressing_Resolve_PlainMode(t *testing.T) {
-	method, path, err := operationAddressing{Method: "GET", Path: "/v1/x"}.resolve(&conn{})
+	to, err := operationAddressing{Method: "GET", Path: "/v1/x"}.resolve(&conn{})
 	if err != nil {
 		t.Fatalf("plain mode should not error: %v", err)
 	}
-	if method != "GET" || path != "/v1/x" {
-		t.Errorf("plain mode should pass through; got %q %q", method, path)
+	if to.method != "GET" || to.path != "/v1/x" {
+		t.Errorf("plain mode should pass through; got %q %q", to.method, to.path)
 	}
 }
 
 func TestOperationAddressing_Resolve_RejectsEmpty(t *testing.T) {
-	_, _, err := operationAddressing{}.resolve(&conn{})
+	_, err := operationAddressing{}.resolve(&conn{})
 	if err == nil || !strings.Contains(err.Error(), "provide operation_id, or method and path") {
 		t.Fatalf("expected empty-addressing rejection; got %v", err)
 	}
 }
 
 func TestOperationAddressing_Resolve_RejectsBothForms(t *testing.T) {
-	_, _, err := operationAddressing{
+	_, err := operationAddressing{
 		Method: "GET", Path: "/v1/x", OperationID: "listThings",
 	}.resolve(&conn{})
 	if err == nil || !strings.Contains(err.Error(), "either operation_id or method+path") {
@@ -39,7 +39,7 @@ func TestOperationAddressing_Resolve_RejectsBothForms(t *testing.T) {
 }
 
 func TestOperationAddressing_Resolve_PathParamsWithoutOperationID(t *testing.T) {
-	_, _, err := operationAddressing{
+	_, err := operationAddressing{
 		Method: "GET", Path: "/v1/x", PathParams: map[string]string{"id": "1"},
 	}.resolve(&conn{})
 	if err == nil || !strings.Contains(err.Error(), "path_params requires operation_id") {
@@ -93,7 +93,7 @@ func setupOpTargetToolkit(t *testing.T, baseURL string) *Toolkit {
 
 func TestResolveOperationTarget_NoSpecs(t *testing.T) {
 	c := &conn{}
-	_, _, err := resolveOperationTarget(c, operationAddressing{OperationID: "listThings"})
+	_, err := resolveOperationTarget(c, operationAddressing{OperationID: "listThings"})
 	if err == nil || !strings.Contains(err.Error(), "no catalog specs") {
 		t.Fatalf("expected no-catalog error; got %v", err)
 	}
@@ -102,7 +102,7 @@ func TestResolveOperationTarget_NoSpecs(t *testing.T) {
 func TestResolveOperationTarget_NotFound(t *testing.T) {
 	tk := setupOpTargetToolkit(t, "https://x")
 	c := tk.connections["c"]
-	_, _, err := resolveOperationTarget(c, operationAddressing{OperationID: "noSuchOp"})
+	_, err := resolveOperationTarget(c, operationAddressing{OperationID: "noSuchOp"})
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("expected not-found error; got %v", err)
 	}
@@ -111,33 +111,33 @@ func TestResolveOperationTarget_NotFound(t *testing.T) {
 func TestResolveOperationTarget_Collection(t *testing.T) {
 	tk := setupOpTargetToolkit(t, "https://x")
 	c := tk.connections["c"]
-	method, path, err := resolveOperationTarget(c, operationAddressing{OperationID: "listThings"})
+	to, err := resolveOperationTarget(c, operationAddressing{OperationID: "listThings"})
 	if err != nil {
 		t.Fatalf("resolve listThings: %v", err)
 	}
-	if method != "GET" || path != "/things" {
-		t.Errorf("got %q %q; want GET /things", method, path)
+	if to.method != "GET" || to.path != "/things" {
+		t.Errorf("got %q %q; want GET /things", to.method, to.path)
 	}
 }
 
 func TestResolveOperationTarget_TemplatedPath(t *testing.T) {
 	tk := setupOpTargetToolkit(t, "https://x")
 	c := tk.connections["c"]
-	method, path, err := resolveOperationTarget(c, operationAddressing{
+	to, err := resolveOperationTarget(c, operationAddressing{
 		OperationID: "getThing", PathParams: map[string]string{"id": "abc"},
 	})
 	if err != nil {
 		t.Fatalf("resolve getThing: %v", err)
 	}
-	if method != "GET" || path != "/things/abc" {
-		t.Errorf("got %q %q; want GET /things/abc", method, path)
+	if to.method != "GET" || to.path != "/things/abc" {
+		t.Errorf("got %q %q; want GET /things/abc", to.method, to.path)
 	}
 }
 
 func TestResolveOperationTarget_TemplatedPathMissingParam(t *testing.T) {
 	tk := setupOpTargetToolkit(t, "https://x")
 	c := tk.connections["c"]
-	_, _, err := resolveOperationTarget(c, operationAddressing{OperationID: "getThing"})
+	_, err := resolveOperationTarget(c, operationAddressing{OperationID: "getThing"})
 	if err == nil || !strings.Contains(err.Error(), "missing required path parameter") {
 		t.Fatalf("expected missing-param error; got %v", err)
 	}
@@ -159,7 +159,7 @@ func TestResolveOperationTarget_AmbiguousAcrossSpecs(t *testing.T) {
 		t.Fatalf("AddConnection: %v", err)
 	}
 	c := tk.connections["c"]
-	_, _, err := resolveOperationTarget(c, operationAddressing{OperationID: "list"})
+	_, err := resolveOperationTarget(c, operationAddressing{OperationID: "list"})
 	if err == nil || !strings.Contains(err.Error(), "multiple specs") {
 		t.Fatalf("expected ambiguity error; got %v", err)
 	}
@@ -170,12 +170,12 @@ func TestResolveOperationTarget_AmbiguousAcrossSpecs(t *testing.T) {
 		}
 	}
 	// A spec filter resolves the ambiguity.
-	method, path, err := resolveOperationTarget(c, operationAddressing{OperationID: "list", Spec: "orders"})
+	to, err := resolveOperationTarget(c, operationAddressing{OperationID: "list", Spec: "orders"})
 	if err != nil {
 		t.Fatalf("resolve with spec filter: %v", err)
 	}
-	if method != "GET" || path != "/v1/things" {
-		t.Errorf("got %q %q; want GET /v1/things", method, path)
+	if to.method != "GET" || to.path != "/v1/things" {
+		t.Errorf("got %q %q; want GET /v1/things", to.method, to.path)
 	}
 }
 

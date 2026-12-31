@@ -1,5 +1,5 @@
 import type { AttributeDefinition, AttributeType, Money } from "@/api/portal/hooks/attributes";
-import { LOG_TARGETS, type Amount, type Budget, type EntryChange, type EntryOn, type EntryPatch, type EntryValue, type EntryValueOf, type Log, type LogEntry, type Logged, type LogTarget, type NewEntry, type ProjectLog, type SaidValue } from "@/api/portal/hooks/logs";
+import { LOG_TARGETS, type Amount, type Budget, type ClosedDays, type EntryChange, type EntryOn, type EntryPatch, type EntryValue, type EntryValueOf, type Log, type LogEntry, type Logged, type LogTarget, type NewEntry, type ProjectLog, type SaidValue } from "@/api/portal/hooks/logs";
 import { minutesOf, sayMinutes } from "@/components/attributes/duration";
 import { sayNumber } from "@/lib/values";
 import { budgets, changeItem, groups, groupViews } from "./attributeStore";
@@ -37,8 +37,8 @@ const BUDGET = { key: "work-budget", attribute: "hours-budget" };
 export const BUDGET_REF = `${BUDGET.key}.${BUDGET.attribute}`;
 export const SUMS: AttributeType[] = ["duration", "number", "whole_number", "money"];
 
-const field = (key: string, label: string, type: AttributeType, more: Partial<AttributeDefinition> = {}): AttributeDefinition => ({ id: `atr_log_${key}`, key, label, type, visibility: "readers", multiple: false, required: false, options: [], ...more });
-const options = (...labels: string[]) => labels.map((label) => ({ key: label.toLowerCase().replace(/ /g, "-"), label, aliases: [] }));
+export const field = (key: string, label: string, type: AttributeType, more: Partial<AttributeDefinition> = {}): AttributeDefinition => ({ id: `atr_log_${key}`, key, label, type, visibility: "readers", multiple: false, required: false, options: [], ...more });
+export const options = (...labels: string[]) => labels.map((label) => ({ key: label.toLowerCase().replace(/ /g, "-"), label, aliases: [] }));
 
 const LOGS: Log[] = [
   {
@@ -59,7 +59,7 @@ const LOGS: Log[] = [
 ];
 
 /** What one entry in the seed is: the item, who, how many days ago, the values, and a note. */
-type Seed = [log: string, kind: LogTarget, item: string, person: string, days: number, values: Record<string, EntryValueOf>, note?: string, agent?: boolean];
+export type Seed = [log: string, kind: LogTarget, item: string, person: string, days: number, values: Record<string, EntryValueOf>, note?: string, agent?: boolean];
 const time = (item: string, person: string, days: number, hours: number, activity: string, note = "", agent = false): Seed => ["time", "work_item", item, person, days, { hours, activity }, note, agent];
 const LEFT = "omar.reyes@example.com";
 const SEED: Seed[] = [
@@ -91,6 +91,7 @@ export function resetLogs() {
   logs.length = 0;
   entries = [];
   chosen.clear();
+  closedDays.clear();
   budgets.clear();
   next = 1;
   const at = groups.findIndex((g) => g.key === BUDGET.key);
@@ -111,9 +112,27 @@ export function seedLogs() {
   budget("work_item", "kp_wi_28", "2h");
   budgets.add(BUDGET_REF);
   chosen.set("prj_web:visits", true);
-  entries = SEED.map(([log, kind, item, person, days, values, note = "", by_agent = false]) => ({
+  addSeed(SEED);
+}
+
+/** More logs and entries than the browser tests have, for the mockups. */
+/** What is closed, by project and log (#3737). */
+export const closedDays = new Map<string, ClosedDays>();
+const above = (project: string): string[] => { const up = store.get(project)?.summary.parent_id; return [project, ...(up ? above(up) : [])]; };
+/** A close covers the sub-projects: the latest day of the project and those above it. */
+export const closedFor = (project: string, log: string) => above(project).flatMap((p) => closedDays.get(`${p}:${log}`) ?? []).sort((a, b) => b.up_to.localeCompare(a.up_to))[0];
+export const closeDays = (project: string, log: string, up_to: string, by = ME) => void closedDays.set(`${project}:${log}`, { up_to, by: personOf(by), at: new Date().toISOString() });
+
+export function seedMoreLogs(more: Log[], seed: Seed[], on: [project: string, log: string][]) {
+  logs.push(...more);
+  for (const [project, log] of on) chosen.set(`${project}:${log}`, true);
+  addSeed(seed);
+}
+
+function addSeed(seed: Seed[]) {
+  entries = [...entries, ...seed.map(([log, kind, item, person, days, values, note = "", by_agent = false]) => ({
     id: `ent_${next++}`, log, kind, item, person, day: day(-days), note, values, by: person, by_agent, version: 1, created_at: ago(days * 1440 + 5), updated_at: ago(days * 1440 + 5), changes: [],
-  }));
+  }))];
 }
 
 const personOf = (email: string) => {
@@ -149,7 +168,7 @@ export function logsRead(): Log[] {
   return logs.filter((l) => near(l).length > 0).map(({ entries: _entries, ...l }) => ({ ...l, ...(!l.every_project && { projects: open.filter((p) => isOn(l, p)) }), fields: l.fields.filter((f) => !f.retired && (f.visibility === "readers" || near(l).some(leads))) }));
 }
 
-export const projectLogs = (project: string): ProjectLog[] => logs.map((l) => ({ log: l.key, label: l.label, description: l.description, on: l.on, every_project: l.every_project, is_on: isOn(l, project) }));
+export const projectLogs = (project: string): ProjectLog[] => logs.map((l) => ({ log: l.key, label: l.label, description: l.description, on: l.on, every_project: l.every_project, is_on: isOn(l, project), closed: closedFor(project, l.key) }));
 export const turnLog = (project: string, log: string, on: boolean) => void chosen.set(`${project}:${log}`, on);
 
 /* Values and what they add up to. */
@@ -255,9 +274,10 @@ export function entryView(e: StoredEntry): LogEntry {
   const project = projectOf(e.kind, e.item);
   const archived = isArchived(e.kind, e.item);
   const { id, log, day: on, note, by_agent, version, created_at, updated_at } = e;
+  const closed = on <= (closedFor(project, log)?.up_to ?? "");
   return {
     id, log, log_label: logOf(log)?.label ?? log, on: onOf(e), person: personOf(e.person), day: on, note, values: valuesOf(e), by: personOf(e.by), by_agent, version, created_at, updated_at,
-    can_change: !archived && writes(project) && (e.person === ME || leads(project)), ...(archived && { archived }),
+    can_change: !archived && !closed && writes(project) && (e.person === ME || leads(project)), ...(archived && { archived }), ...(closed && { closed }),
   };
 }
 
@@ -305,6 +325,14 @@ function noted(e: Pick<StoredEntry, "kind" | "item" | "log" | "id">, action: str
   if (x) x.history = [...x.history, { action, actor: ME, agent: false, from: "", to: logOf(e.log)?.label ?? "", at: new Date().toISOString(), entry: e.id }];
 }
 
+/** The refusal of an entry of a closed day (#3737), undefined for an open one. */
+export function closedDay({ log, kind, item, day: on }: Pick<StoredEntry, "log" | "kind" | "item" | "day">): Refused | undefined {
+  const at = closedFor(projectOf(kind, item), log);
+  if (!at || on > at.up_to) return undefined;
+  const last = new Date(`${at.up_to}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return { detail: `${logOf(log)?.label} is closed up to ${last} by ${at.by.name || at.by.email}. An entry of a closed day cannot be added, changed, deleted or restored until a Lead opens the days again` };
+}
+
 export function addEntry(n: NewEntry): StoredEntry | Refused {
   const log = recordable(n.kind, n.id).find((l) => l.key === n.log);
   if (!log) return isArchived(n.kind, n.id) ? { detail: "It is archived. Restore it first." } : { detail: "Nothing is recorded there" };
@@ -312,6 +340,8 @@ export function addEntry(n: NewEntry): StoredEntry | Refused {
   if (isRefused(values)) return values;
   const at = new Date().toISOString();
   const e: StoredEntry = { id: `ent_${next++}`, log: n.log, kind: n.kind, item: n.id, person: n.person || ME, day: n.day || day(0), note: n.note ?? "", values, by: ME, by_agent: false, version: 1, created_at: at, updated_at: at, changes: [] };
+  const closed = closedDay(e);
+  if (closed) return closed;
   entries = [...entries, e];
   noted(e, "log_entry_added");
   return e;
@@ -329,6 +359,8 @@ export function changeEntry(e: StoredEntry, { values = {}, ...p }: EntryPatch): 
   if (isRefused(to)) return to;
   const was = saidOf(e);
   const { kind = e.kind, id = e.item, person = e.person, day: on = e.day, note = e.note } = p;
+  const closed = closedDay(e) ?? closedDay({ log: e.log, kind, item: id, day: on });
+  if (closed) return closed;
   Object.assign(e, { kind, item: id, person, day: on, note, values: to, version: e.version + 1, updated_at: new Date().toISOString() });
   const now = saidOf(e);
   const differs = (a: SaidValue[], b: SaidValue[]) => a.filter((x) => !b.some((y) => y.label === x.label && y.text === x.text));

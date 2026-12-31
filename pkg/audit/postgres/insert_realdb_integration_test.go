@@ -129,7 +129,7 @@ func TestAsyncWriter_RealDB_ARefusedEventIsLostAlone(t *testing.T) {
 	for i := range 500 {
 		e := audit.NewEvent("burst")
 		if i == 250 {
-			e.UserID = strings.Repeat("x", 300) // over the column's 255
+			e.ID = strings.Repeat("x", 33) // over the column's 32, and never cut
 		}
 		require.NoError(t, w.Log(t.Context(), *e))
 	}

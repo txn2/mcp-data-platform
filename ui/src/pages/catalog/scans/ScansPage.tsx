@@ -96,7 +96,6 @@ export function ScansPage({ currentPath, onNavigate }: CatalogPartProps) {
         onState={onState}
         startSort={{ key: "result", dir: "asc" }}
         nameLabel="Connection"
-        ranked={false}
         columns={columnsOf(never)}
         rowOf={rowOf}
         open={open.id}

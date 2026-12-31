@@ -76,7 +76,11 @@ function picture(r: Resource, dark: boolean) {
 
 const NOT_TAKEN = [".exe", ".sh", ".bat", ".cmd", ".ps1", ".msi", ".com", ".scr"];
 
+/** localStorage["mock-upload"] = "never" keeps a file on its way. */
+const onItsWay = () => globalThis.localStorage?.getItem("mock-upload") === "never";
+
 async function upload(form: FormData) {
+  if (onItsWay()) await new Promise(() => undefined);
   const file = form.get("file");
   if (!(file instanceof File)) return refused(400, "file is required");
   const filename = file.name.toLowerCase().split(" ").join("-");

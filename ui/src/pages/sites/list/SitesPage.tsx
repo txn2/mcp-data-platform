@@ -202,7 +202,6 @@ export function SitesPage({ currentPath, onNavigate }: { currentPath: string; on
         state={shown}
         onState={onShown}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         wraps
         columns={columns(onNavigate, list.nameOf)}
         rowOf={rowsOf(list, onNavigate, setAdding, stars)}

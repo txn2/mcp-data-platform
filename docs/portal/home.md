@@ -54,6 +54,7 @@ A widget is offered where your persona opens its section. One whose section you 
 | **Applications** | Your applications, the release each environment has, and what needs attention. | Show (Your applications, All applications, Need attention); Order (Last changed, Name); Release of each environment | Automations |
 | **Sites** | Your websites with their address, status and requests. | Show (Your sites, All sites you can open, Need attention); Order (Most requests, Name); Requests in the last 24 hours; Show as (List, Pictures) | Sites |
 | **Knowledge** | Pages that are new or were changed, so you know what your organization now says. | Show (All pages, Pages you changed last); Project; Order (Last changed, Newest, Name); Include built-in pages | Knowledge |
+| **Report** | One of your saved reports, or one that is shared with you (#3739). It keeps which report it is and reads the figures as you each time; a report that was deleted or is no longer shared leaves the widget saying so. | Report; Show as (Bars, Table) | Projects |
 | **Resources** | The newest files in your libraries and projects. | Show (All files you can open, My Resources, Shared with you); Project; Type (Any type, Documents, Tables, Pictures); Order (Last changed, Name, Largest) | Resources |
 
 "Everyone" includes people from outside the organization, for the kinds they can be given.

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
@@ -96,7 +97,7 @@ func (m *memRequests) ListForOwner(_ context.Context, f ListFilter) ([]Request, 
 		if x.RequesterID == f.OwnerID && f.OwnerID != "" {
 			continue
 		}
-		if x.Status == StatusPending && (f.All || strings.EqualFold(x.OwnerEmail, f.Owner)) && (f.TargetType == "" || (x.TargetType == f.TargetType && x.TargetID == f.TargetID)) {
+		if x.Status == StatusPending && (f.All || strings.EqualFold(x.OwnerEmail, f.Owner) || slices.Contains(f.IDs, x.ID)) && (f.TargetType == "" || (x.TargetType == f.TargetType && x.TargetID == f.TargetID)) {
 			out = append(out, *x)
 		}
 	}
@@ -187,7 +188,12 @@ func newFixture() *fixture {
 }
 
 func (f *fixture) do(user, method, path, body string) (w *httptest.ResponseRecorder, out map[string]any) {
-	r := httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(body))
+	return f.ask(context.Background(), user, method, path, body)
+}
+
+// ask is do for a request made on ctx.
+func (f *fixture) ask(ctx context.Context, user, method, path, body string) (w *httptest.ResponseRecorder, out map[string]any) {
+	r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
 	if user != "" {
 		r = r.WithContext(access.ContextWithUser(r.Context(), &access.User{UserID: user, Email: user + "@example.com"}))
 	}
@@ -330,6 +336,37 @@ func TestRequestSaysWhatIsWantedAndWhyItWasDeclined(t *testing.T) {
 	assert.Equal(t, "owner@example.com", late["decided_by"], "the refusal says who was first")
 	assert.NotNil(t, late["decided_at"])
 	assert.Empty(t, f.shared)
+}
+
+// TestAnAgentAnswersNoRequest: an agent of somebody who may answer a request
+// neither approves nor declines it, and changes nothing. It takes back its own
+// person's request, which is no decision, and learns of nobody else's.
+func TestAnAgentAnswersNoRequest(t *testing.T) {
+	f := newFixture()
+	agent := selfcall.MarkTool(context.Background())
+	_, req := f.do("reader", http.MethodPost, "/api/v1/portal/assets/a1/access-requests", "")
+	id, _ := req["id"].(string)
+	route := "/api/v1/portal/access-requests/" + id
+	for _, who := range []string{"owner", "admin"} {
+		for below, body := range map[string]string{"/approve": `{"permission":"editor"}`, "/decline": `{"reason":"No."}`} {
+			w, out := f.ask(agent, who, http.MethodPost, route+below, body)
+			assert.Equal(t, http.StatusConflict, w.Code, who+below)
+			assert.Equal(t, "APPROVAL_REQUIRED: a person answers a request for access, signed in, in the portal. Give them the link to the request.", out["detail"], who+below)
+		}
+	}
+	w, none := f.ask(agent, "someone", http.MethodPost, route+"/approve", `{"permission":"editor"}`)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.NotContains(t, none["detail"], "APPROVAL_REQUIRED", "whoever may not answer is not told that there is a request")
+	assert.Empty(t, f.shared)
+	assert.Empty(t, f.requester)
+	now, err := f.store.Get(context.Background(), id)
+	require.NoError(t, err)
+	assert.Equal(t, StatusPending, now.Status)
+	assert.Empty(t, now.DecidedBy)
+
+	w, out := f.ask(agent, "reader", http.MethodDelete, route, "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, StatusWithdrawn, out["status"])
 }
 
 // The person who asked takes a request back while it waits, nobody else does.

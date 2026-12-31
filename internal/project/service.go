@@ -293,6 +293,26 @@ func (s *Service) Reach(ctx context.Context, email string, personas []string) (F
 // team's of its chain that names one: who is asked about the project. It is
 // empty for a project that is gone.
 func (s *Service) LeadsOf(ctx context.Context, id string) ([]string, error) {
+	lines, err := s.nearestLeads(ctx, id, func(m Member) bool { return m.Email != "" })
+	if err != nil {
+		return nil, err
+	}
+	var leads []string
+	for _, m := range lines {
+		leads = append(leads, m.Email)
+	}
+	return leads, nil
+}
+
+// LeadLines is the Leads a project's team names, people and personas, the
+// nearest team's of its chain that names one: who is told about the project.
+func (s *Service) LeadLines(ctx context.Context, id string) ([]Member, error) {
+	return s.nearestLeads(ctx, id, func(Member) bool { return true })
+}
+
+// nearestLeads is the Leads among the lines that count of the nearest team that has
+// one.
+func (s *Service) nearestLeads(ctx context.Context, id string, counts func(Member) bool) ([]Member, error) {
 	chain, err := s.Repo.Chain(ctx, id)
 	if err != nil {
 		return nil, err
@@ -302,12 +322,7 @@ func (s *Service) LeadsOf(ctx context.Context, id string) ([]string, error) {
 		return nil, err
 	}
 	for _, at := range chain {
-		leads := []string{}
-		for _, m := range members[at] {
-			if m.Role == RoleLead && m.Email != "" {
-				leads = append(leads, m.Email)
-			}
-		}
+		leads := slices.DeleteFunc(slices.Clone(members[at]), func(m Member) bool { return m.Role != RoleLead || !counts(m) })
 		if len(leads) > 0 {
 			return leads, nil
 		}

@@ -63,9 +63,12 @@ const (
 func filesQuery(au *automation, c *autolist.Caller) listquery.SQL {
 	others := sq.Expr("NOT "+fileGone+" AND lower("+fileOwner+") <> lower(?)", c.Email)
 	return listquery.SQL{
-		From:   filesFrom,
-		Reach:  sq.Eq{"p.producer_kind": "script", "p.producer_id": au.id},
-		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, fileName, fileOwner) },
+		From:  filesFrom,
+		Reach: sq.Eq{"p.producer_kind": "script", "p.producer_id": au.id},
+		Search: func(text string) sq.Sqlizer {
+			return listquery.Owned(text, []listquery.Owner{{Address: fileOwner}}, fileName)
+		},
+		Named: []string{fileName},
 		Filters: map[string]listquery.Filter{
 			"kind": {Fixed: []string{"asset", "resource", "collection", filesOfOthers, filesDeleted}, Match: func(v []string) (sq.Sqlizer, error) {
 				or := sq.Or{}

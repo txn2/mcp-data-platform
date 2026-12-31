@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/scriptlist"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/statehttp"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents/projectrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/producedview"
@@ -298,6 +299,8 @@ type portalRun struct {
 	// not everybody's to read.
 	Data  map[string]any `json:"data,omitempty"`
 	Files []runwait.File `json:"files,omitempty"`
+	// ProjectEvent is what happened in a project that started it, for them too.
+	ProjectEvent *projectrun.Brief `json:"project_event,omitempty"`
 	// Environment is the application environment the run executed in,
 	// named for the last too where the listing knows it (#3255), and absent
 	// for a script no application holds.
@@ -324,7 +327,7 @@ func forReader(p portalRun) portalRun {
 	p.RequestedBy = ""
 	p.LookedNote = ""
 	p.RequestID = ""
-	p.Data, p.Files = nil, nil
+	p.Data, p.Files, p.ProjectEvent = nil, nil, nil
 	p.Progress = nil
 	return p
 }
@@ -360,6 +363,7 @@ func summarizeRun(r *script.Run) portalRun {
 		Plan:            r.Metrics.Plan,
 		Data:            r.Data,
 		Files:           r.Metrics.Files,
+		ProjectEvent:    projectrun.BriefOf(r.ProjectEvent),
 	}
 	if r.Looked != nil {
 		out.LookedAt, out.LookedBy, out.LookedNote = &r.Looked.At, r.Looked.By, r.Looked.Note

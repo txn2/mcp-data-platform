@@ -2,6 +2,7 @@ import type { AccessRequest } from "@/api/portal/hooks/accessRequests";
 import type { NotificationItem } from "@/api/portal/hooks/notifications";
 import { ago } from "./approvals";
 import { ME } from "./feedback";
+import { MOCKUPS } from "../isMockups";
 
 // What reaches the Inbox of the demo's reader apart from conversations and
 // approvals: requests for access and notifications.
@@ -43,8 +44,15 @@ const fresh: Notice[] = [
   { hours: 260, category: "share", subject: "marcus.johnson@example.com shared the collection \"Everything the stores need for the opening of the season, with all plans, lists and pictures\" with you", actor: "marcus.johnson@example.com", item_title: "Everything the stores need for the opening of the season, with all plans, lists and pictures", link: "/portal/collections/col-001" },
 ];
 
+/** What the approved mockups show of budgets and goals (#3738). */
+const forMockups: Notice[] = [
+  { hours: 0.1, category: "budget", subject: "WEB-28 has used 100% of its hours budget", item_title: "Load the opening hours from the warehouse", excerpt: "2h 15m of 2h. Load the opening hours from the warehouse", link: "/portal/projects/prj_web/work/WEB-28", unread: true },
+  { hours: 1, category: "budget", subject: "The epic Booking launch has used 80% of its hours budget", item_title: "Booking launch", excerpt: "32h of 40h, 8h left", link: "/portal/projects/prj_web/work/epics/kp_ep_booking", unread: true },
+  { hours: 21, category: "budget", subject: "Customer survey has reached 100% of its goal for answers", item_title: "Customer survey", excerpt: "500 of 500", link: "/portal/projects/prj_survey" },
+];
+
 export const mockNotifications = (): NotificationItem[] => [
-  ...fresh.map(({ hours, ...n }, i) => ({ id: 7000 - i, kind: n.category, unread: false, received_at: ago(hours), ...n })),
+  ...[...(MOCKUPS ? forMockups : []), ...fresh].sort((a, b) => a.hours - b.hours).map(({ hours, ...n }, i) => ({ id: 7000 - i, kind: n.category, unread: false, received_at: ago(hours), ...n })),
   ...Array.from({ length: 40 }, (_, i) => ({
     id: 6900 - i, category: "script_run", kind: "script_run", subject: `“Weekly returns” ${i % 4 ? "is done" : "failed"}`, item_title: "Weekly returns", link: "/portal/automations/script-002", received_at: ago((9 + i * 2) * DAY), unread: false,
     excerpt: i % 4 ? undefined : "The table was locked. It ran again an hour later.",

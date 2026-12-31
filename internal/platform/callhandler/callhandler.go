@@ -12,6 +12,7 @@ package callhandler
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
@@ -391,7 +393,7 @@ func operationMatches(pattern string, c *Call) bool {
 			return false
 		}
 		p = strings.TrimSpace(p)
-		return p == "*" || globPath(p, c.Path) || (c.Operation != "" && strings.EqualFold(pattern, c.Operation))
+		return p == "*" || c.isAt(p) || (c.Operation != "" && strings.EqualFold(pattern, c.Operation))
 	}
 	return glob(pattern, c.Operation) || glob(pattern, c.Tool)
 }
@@ -414,6 +416,16 @@ func glob(pattern, s string) bool {
 	return ok
 }
 
+// isAt reports whether the call is for a path the pattern matches, in any
+// spelling of the two and in any reading of the path a server may take
+// (pathtemplate.Readings), as a persona's rule that refuses one is read.
+func (c *Call) isAt(pattern string) bool {
+	paths := append(pathtemplate.Readings(c.Path), c.Path)
+	return slices.ContainsFunc(pathtemplate.RuleSpellings(pattern), func(spelled string) bool {
+		return slices.ContainsFunc(paths, func(path string) bool { return globPath(spelled, path) })
+	})
+}
+
 // globPath matches a path pattern segment by segment, * matching one
 // segment.
 func globPath(pattern, p string) bool {
@@ -424,7 +436,9 @@ func globPath(pattern, p string) bool {
 	return ok
 }
 
-// holds reports whether c's argument equals the condition's value.
+// holds reports whether c's argument equals the condition's value. A query
+// parameter given more than once holds it when one of its values does, since
+// which one the upstream reads is not known.
 func (cond Condition) holds(c *Call) bool {
 	var v any
 	switch cond.In {
@@ -433,9 +447,15 @@ func (cond Condition) holds(c *Call) bool {
 		if !ok {
 			return false
 		}
+		if decoded, err := url.PathUnescape(s); err == nil && decoded == cond.Equals {
+			return true
+		}
 		v = s
 	case InQuery:
 		v = c.Query[cond.Name]
+		if values, ok := v.([]any); ok {
+			return slices.ContainsFunc(values, func(one any) bool { return scalar(one) == cond.Equals })
+		}
 	case InBody:
 		v = Lookup(c.Body, cond.Name)
 	}

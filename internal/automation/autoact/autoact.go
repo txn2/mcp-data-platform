@@ -157,7 +157,7 @@ func (a *api) runs(w http.ResponseWriter, r *http.Request) {
 // handlers acts on several handlers.
 //
 // @Summary      Turn several handlers on or off
-// @Description  Turns up to 500 handlers (schedules, forms, endpoints, webhooks, data events, policies, transforms, watches) on or off by id: action enable or disable. Each is allowed or refused as its own route does.
+// @Description  Turns up to 500 handlers (schedules, forms, endpoints, webhooks, data events, project events, policies, transforms, watches) on or off by id: action enable or disable. Each is allowed or refused as its own route does.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json

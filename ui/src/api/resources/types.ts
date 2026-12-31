@@ -244,6 +244,19 @@ export interface FolderMovePlan {
   moved: FolderMoveEntry[];
 }
 
+// FolderTooLarge comes with the refusal of a folder that holds more files than
+// one move carries (#3730): what can be moved instead.
+export interface FolderTooLarge {
+  files: number;
+  limit: number;
+  // direct are the files in the folder itself, which move by selecting them,
+  // at_once at a time.
+  direct: number;
+  at_once: number;
+  folders: { path: string; files: number }[];
+  more_folders?: number;
+}
+
 // FolderMoveRequest names a folder in one library and where it goes; without
 // to_scope it stays in its own.
 export interface FolderMoveRequest {

@@ -165,7 +165,8 @@ type APIRouteRule struct {
 	// resolved from ("/v1/orders/{id}"), so a rule may name either form:
 	// the templated path an operation is listed under governs the calls
 	// that operation serves, and a glob written by hand still governs a
-	// path no catalog declares. Empty = any path.
+	// path no catalog declares. A query the call has after its path is not
+	// part of the path. Empty = any path.
 	Paths []string `json:"paths,omitempty" yaml:"paths,omitempty"`
 
 	// Action is "allow" (default) or "deny". Deny rules take precedence

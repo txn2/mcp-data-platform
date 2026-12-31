@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"golang.org/x/sync/errgroup"
 
@@ -84,6 +85,8 @@ func aboutOf(p notification.Payload) about {
 	switch kind, ok := sameKind[p.Kind]; {
 	case ok:
 		return about{kind, p.ItemID, p.ItemTitle}
+	case (p.Kind == notification.KindRequestHanded || p.Kind == notification.KindRequestReminder) && strings.Contains(p.Link, "/approvals/"):
+		return about{kindApproval, p.ItemID, p.ItemTitle}
 	case notification.IsThreadKind(p.Kind):
 		return about{kindThread, p.ItemID, p.ItemTitle}
 	case p.Kind == notification.KindMessage && p.ItemID != "":

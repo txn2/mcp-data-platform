@@ -6,16 +6,22 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/teamgrant"
+	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 )
 
 func as(t *testing.T, who string, roles ...string) context.Context {
@@ -117,4 +123,80 @@ func TestASiteIsTakenOutAndPutBackRealDB(t *testing.T) {
 	m.exec(`UPDATE sites SET owner_email = $1`, olga)
 	m.ask(priya, http.StatusConflict, http.MethodPost, "/undo/"+step, "")
 	assert.Empty(t, levels(), "a new owner gave the team nothing")
+}
+
+// TestWhoKnowsTheAttributesOfASiteRealDB: what is read of all sites at once
+// says of each site what the reads of that site alone say (#3734).
+func TestWhoKnowsTheAttributesOfASiteRealDB(t *testing.T) {
+	const none, read, manage = attribute.None, attribute.Read, attribute.Manage
+	m := mount(t)
+	team, _ := m.ask(priya, http.StatusCreated, http.MethodPost, "/projects", `{"name":"Stores"}`)["id"].(string)
+	m.ask(priya, http.StatusOK, http.MethodPost, "/projects/"+team+"/members", `{"members":[{"email":"`+olga+`","role":"member"},{"persona":"no-sites","role":"viewer"}]}`)
+	sites := sitestore.New(m.p.DB())
+	give := func(id string, g *site.Grant) { require.NoError(t, sites.SetGrant(t.Context(), id, g)) }
+	giveTeam := func(id, level string) {
+		require.NoError(t, sites.SetTeamGrant(t.Context(), id, &teamgrant.Grant{ProjectID: team, Level: level, Environments: []string{}, GrantedBy: priya}))
+	}
+	names := []string{"public", "own", "managed", "dev-only", "web-team", "team-views", "team-manages"}
+	for _, name := range names {
+		m.exec(`INSERT INTO sites (id, name, owner_email, created_by, main_environment) VALUES ($1, $1, $2, $2, 'prod')`, name, "lena@example.com")
+		m.exec(`INSERT INTO site_environments (site_id, name, position) VALUES ($1, 'dev', 1), ($1, 'prod', 2)`, name)
+	}
+	m.exec(`UPDATE sites SET owner_email = $1 WHERE id = 'own'`, sam)
+	m.exec(`INSERT INTO site_domains (hostname, site_id, environment, public, created_by) VALUES ('www.example.org', 'public', 'prod', TRUE, $1)`, sam)
+	give("managed", &site.Grant{Email: sam, Level: site.LevelManage, GrantedBy: priya})
+	give("dev-only", &site.Grant{Email: sam, Level: site.LevelView, Environments: []string{"dev"}, GrantedBy: priya})
+	give("web-team", &site.Grant{Persona: "web-team", Level: site.LevelView, GrantedBy: priya})
+	giveTeam("team-views", site.LevelView)
+	giveTeam("team-manages", site.LevelManage)
+
+	it := newItems(m.p, nil, func([]string) bool { return false })
+	unverified := access.ContextWithUser(t.Context(), &access.User{UserID: sam, Email: sam, Claims: map[string]any{browsersession.ClaimEmailVerified: false}})
+	for who, c := range map[string]struct {
+		ctx   context.Context
+		actor project.Actor
+		want  []attribute.Level
+	}{
+		"sam":            {t.Context(), project.Actor{Email: sam, Personas: []string{"web-team"}}, []attribute.Level{none, manage, manage, read, read, none, none}},
+		"sam, no proof":  {unverified, project.Actor{Email: sam, Personas: []string{"web-team"}}, []attribute.Level{none, none, none, none, read, none, none}},
+		"on the team":    {t.Context(), project.Actor{Email: olga}, []attribute.Level{none, none, none, none, none, read, manage}},
+		"a team persona": {t.Context(), project.Actor{Email: "dana@example.com", Personas: []string{"no-sites"}}, []attribute.Level{none, none, none, none, none, read, read}},
+		"nobody":         {t.Context(), project.Actor{Email: "dana@example.com"}, []attribute.Level{none, none, none, none, none, none, none}},
+		"administrator":  {t.Context(), project.Actor{Email: "root@example.com", Admin: true}, []attribute.Level{manage, manage, manage, manage, manage, manage, manage}},
+	} {
+		got, err := it.siteLevels(c.ctx, c.actor, names)
+		require.NoError(t, err)
+		for i, name := range names {
+			assert.Equal(t, c.want[i], got[name], "%s, %s", who, name)
+			assert.Equal(t, c.want[i], alone(c.ctx, t, it, sites, c.actor, name), "%s, %s alone", who, name)
+		}
+	}
+	got, err := it.siteLevels(t.Context(), project.Actor{Email: sam}, []string{"own"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]attribute.Level{"own": manage}, got, "only what was asked about")
+
+	m.exec(`INSERT INTO applications (id, name, owner_email, created_by) VALUES ('app_1', 'shop', $1, $1), ('app_2', 'stock', $2, $2)`, sam, olga)
+	got, err = it.applicationLevels(t.Context(), project.Actor{Email: sam}, []string{"shop", "stock", "gone"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]attribute.Level{"shop": manage, "stock": read}, got)
+}
+
+// alone is a person's level on a site from the reads of that site.
+func alone(ctx context.Context, t *testing.T, it *items, sites *sitestore.Store, actor project.Actor, name string) attribute.Level {
+	t.Helper()
+	st, err := sites.GetByName(ctx, name)
+	require.NoError(t, err)
+	who := sitesvc.Actor{Email: actor.Email, Admin: actor.Admin, EmailUnverified: emailUnverified(ctx)}
+	may, err := it.siteRule.PermissionsOf(ctx, who, st)
+	require.NoError(t, err)
+	if who.EmailUnverified {
+		who.Email = ""
+	}
+	open := may.Manage
+	for _, e := range st.Environments {
+		a, err := sites.SiteAccess(ctx, st.ID, e.Name, who.Email, strings.Join(actor.Personas, personaname.Separator))
+		require.NoError(t, err)
+		open = open || a.ByEmail || a.ByPersona
+	}
+	return levelOf(open, may.Manage)
 }

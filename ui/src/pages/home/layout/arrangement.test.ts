@@ -11,7 +11,7 @@ const EXTERNAL: ResolvedPortal = { ...FULL_PORTAL, external: true, assets: "shar
 
 it("has a picture for every widget of the list", () => {
   expect(WIDGETS.filter((w) => !WIDGET_ICONS[w.icon])).toEqual([]);
-  expect(WIDGETS).toHaveLength(16);
+  expect(WIDGETS).toHaveLength(17);
 });
 
 describe("settings", () => {
@@ -72,7 +72,7 @@ describe("the order", () => {
 
 describe("what a person has", () => {
   it("is every widget with every section, and four from outside", () => {
-    expect(WIDGETS.filter((w) => allowed(w.kind, FULL_PORTAL))).toHaveLength(16);
+    expect(WIDGETS.filter((w) => allowed(w.kind, FULL_PORTAL))).toHaveLength(17);
     expect(kinds(WIDGETS.filter((w) => allowed(w.kind, EXTERNAL)))).toBe("waiting recent favorites shared shared_sites");
     expect(allowed("weather", FULL_PORTAL)).toBe(false);
   });

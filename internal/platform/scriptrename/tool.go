@@ -40,13 +40,9 @@ func Properties() map[string]any {
 func (r *Renamer) Tool(ctx context.Context, req *mcp.CallToolRequest, actor Actor, sc *script.Script, in Fields) *mcp.CallToolResult {
 	flow := persondecide.Flow{
 		Prefix: KeyPrefix,
-		File: func(ctx context.Context, m persondecide.Move) (string, error) {
+		File: func(ctx context.Context, m persondecide.Move) (*persondecide.Request, error) {
 			move, _ := m.(Move)
-			filed, err := r.RequestRename(ctx, actor, move, in.Reason)
-			if err != nil {
-				return "", err
-			}
-			return filed.ID, nil
+			return r.RequestRename(ctx, actor, move, in.Reason)
 		},
 		Message: Message, PortalURL: r.PortalURL,
 		Result: func(v any) *mcp.CallToolResult {

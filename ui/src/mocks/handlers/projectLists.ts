@@ -118,7 +118,9 @@ const byOpened = (down: boolean) => (a: ProjectRow, b: ProjectRow): number => {
 function listOf(rows: ProjectRow[], attributes: ListedAttribute[], asked: URLSearchParams): MockList<ProjectRow> {
   const chosen = (name: string) => asked.getAll(`f.${name}`);
   return {
-    text: (p) => [p.name, p.key, p.description, ...p.leads.map((l) => l.name), ...attributes.flatMap((a) => valuesOf(p, a.name))],
+    named: (p) => p.name,
+    text: (p) => [p.key, p.description, ...p.leads.map((l) => l.persona), ...attributes.flatMap((a) => valuesOf(p, a.name))],
+    owners: (p) => p.leads.map((l) => ({ address: l.email, name: l.name })),
     filters: {
       status: (p) => [p.status],
       role: (p) => [p.role || "admin"],

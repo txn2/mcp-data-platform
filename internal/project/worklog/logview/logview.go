@@ -1,9 +1,9 @@
-// Package logview is what the entries of logs add up to, as every surface
+// Package logview is what the entries of logbooks add up to, as every surface
 // answers it (#3712, #3713): a figure is the same type, with the same text, on a
 // work item, on its epic, on a project, in a report and in the tool.
 package logview
 
-// Amount is what one field of a log adds up to. Text is what is shown and Value
+// Amount is what one field of a logbook adds up to. Text is what is shown and Value
 // the same as a number: the minutes of a length of time, the whole units of an
 // amount of money.
 type Amount struct {
@@ -15,7 +15,7 @@ type Amount struct {
 	Currency string  `json:"currency,omitempty" example:"USD"`
 }
 
-// Logged is what one log holds of an item, a project, a day or a person: how
+// Logged is what one logbook holds of an item, a project, a day or a person: how
 // many entries, and what its fields add up to, an amount of money once for each
 // currency.
 type Logged struct {
@@ -26,7 +26,7 @@ type Logged struct {
 	Budget *Budget  `json:"budget,omitempty"`
 }
 
-// Budget is an attribute of an item beside what its log has used of it. Left is
+// Budget is an attribute of an item beside what its logbook has used of it. Left is
 // there while something is left, and Over once more is used than there is.
 type Budget struct {
 	Attribute string `json:"attribute" example:"planning.estimate"`

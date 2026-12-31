@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprwaits"
+	"github.com/txn2/mcp-data-platform/internal/waitson"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -35,10 +39,12 @@ func (s *store) Get(_ context.Context, id string) (*approval.Request, error) {
 	return &c, nil
 }
 
-func (s *store) List(context.Context, approval.Filter) ([]approval.Request, error) {
+func (s *store) List(_ context.Context, f approval.Filter) ([]approval.Request, error) {
 	out := make([]approval.Request, 0, len(s.rows))
 	for _, r := range s.rows {
-		out = append(out, *r)
+		if f.Requester == "" || strings.EqualFold(f.Requester, r.RequesterEmail) {
+			out = append(out, *r)
+		}
 	}
 	return out, nil
 }
@@ -249,6 +255,43 @@ func TestActorCarriesRoles(t *testing.T) {
 	assert.Equal(t, []string{"r"}, a.Roles)
 }
 
+// TestARunReadsWhatWasFiledForIt: the plan and the file a run waits for are
+// filed for its script's owner, and a run of a version somebody else saved
+// finds them by id, in the list and call by call. Who they wait on is said as
+// to the author, whose roles the run has: the owner is no administrator.
+func TestARunReadsWhatWasFiledForIt(t *testing.T) {
+	const owner, author = "owner@example.com", "author@example.com"
+	var told []approval.Actor
+	svc := &approval.Service{
+		Store: &store{rows: map[string]*approval.Request{}}, Scripts: scripts{}, Plans: planReader{},
+		Tell: func(_ context.Context, reader approval.Actor, _ ...*approval.Request) { told = append(told, reader) },
+	}
+	_, err := svc.SubmitPlan(context.Background(), approval.SubmitPlan{
+		ID: "apr_1", ScriptID: "s1", Script: "add-members", Version: 3, RunID: "sr_1", SHA256: "abc", Connection: "acme-mailing",
+		Plan: approval.Plan{Mode: approval.PlanExact, Calls: 5, Items: 2500, Kept: true}, RequesterEmail: owner,
+	})
+	require.NoError(t, err)
+	tool := &Tool{Service: svc}
+	ask := func(as *middleware.PlatformContext, in Input) (string, bool) {
+		t.Helper()
+		res, _, err := tool.Handle(middleware.WithPlatformContext(context.Background(), as), in)
+		require.NoError(t, err)
+		return text(t, res), !res.IsError
+	}
+	run := &middleware.PlatformContext{UserEmail: owner, OnBehalfOfEmail: author, Source: middleware.SourceScript}
+	for _, in := range []Input{{Command: CmdGet, ID: "apr_1"}, {Command: CmdGet, ID: "apr_1", Call: 2}, {Command: CmdList}} {
+		said, ok := ask(run, in)
+		require.True(t, ok, said)
+		assert.Contains(t, said, `"run_id":"sr_1"`)
+	}
+	require.NotEmpty(t, told)
+	for _, reader := range told {
+		assert.Equal(t, author, reader.Email)
+	}
+	said, _ := ask(&middleware.PlatformContext{UserEmail: author, Source: middleware.SourceMCP}, Input{Command: CmdGet, ID: "apr_1"})
+	assert.Equal(t, "no such request", said, "the author's own session is not the run")
+}
+
 // planReader reads the calls of the plan apr_1.
 type planReader struct{ approval.WaitingRuns }
 
@@ -297,4 +340,86 @@ func TestPlans(t *testing.T) {
 	assert.Contains(t, text, "the person who asked withdraws a plan")
 	got, _ = ask("jane@example.com", Input{Command: CmdDecide, ID: "apr_1", Decision: approval.DecisionWithdraw})
 	assert.Equal(t, approval.StatusWithdrawn, got["status"])
+}
+
+// TestWaitsOn is #3710: a request that waits says who it waits on and where it
+// opens, when it is filed and when it is read, and who had it only to somebody
+// who may decide it. A decided one says neither.
+func TestWaitsOn(t *testing.T) {
+	st := &store{rows: map[string]*approval.Request{}}
+	on := waitson.InQueue()
+	svc := &approval.Service{
+		Store: st, Scripts: scripts{},
+		Tell: func(_ context.Context, _ approval.Actor, of ...*approval.Request) {
+			for _, r := range of {
+				if r.Status == approval.StatusPending {
+					r.WaitsOn, r.URL = &on, "https://platform.example.com/portal/approvals/"+r.ID
+				}
+			}
+		},
+		Changes: func(context.Context, string) ([]holding.Change, error) {
+			return []holding.Change{{What: holding.ChangeHanded, Holder: "ann@example.com", By: "bea@example.com", Note: "Jane is new."}}, nil
+		},
+	}
+	tool := &Tool{Service: svc}
+	ask := func(ctx context.Context, in Input) (said string, out map[string]any) {
+		t.Helper()
+		res, _, err := tool.Handle(ctx, in)
+		require.NoError(t, err)
+		require.False(t, res.IsError, text(t, res))
+		require.NoError(t, json.Unmarshal([]byte(text(t, res)), &out))
+		return text(t, res), out
+	}
+	jane, ann := as("jane@example.com", false, middleware.SourceMCP), as("ann@example.com", true, middleware.SourceMCP)
+	_, out := ask(jane, Input{Command: CmdSubmit, Script: "s1"})
+	id, _ := out["request"].(map[string]any)["id"].(string)
+	page := "https://platform.example.com/portal/approvals/" + id
+	assert.Contains(t, out["message"], "It waits on the administrators: any one of them decides it. The request opens at "+page)
+
+	on = waitson.On{People: []string{"ann@example.com"}, Why: waitson.Handed, By: "bea@example.com"}
+	said, out := ask(jane, Input{Command: CmdGet, ID: id})
+	assert.Equal(t, map[string]any{"people": []any{"ann@example.com"}, "why": "handed", "by": "bea@example.com"}, out["waits_on"])
+	assert.Equal(t, page, out["url"])
+	assert.NotContains(t, said, "Jane is new.", "what was written about the request is for who may decide it")
+	assert.NotContains(t, out, "holder_changes")
+	_, out = ask(ann, Input{Command: CmdGet, ID: id})
+	require.Len(t, out["holder_changes"], 1)
+	_, out = ask(ann, Input{Command: CmdList})
+	list, _ := out["requests"].([]any)
+	require.Len(t, list, 1)
+	first, _ := list[0].(map[string]any)
+	assert.Equal(t, page, first["url"])
+
+	st.rows[id].Status = approval.StatusApproved
+	_, out = ask(ann, Input{Command: CmdGet, ID: id})
+	assert.NotContains(t, out, "waits_on")
+	assert.NotContains(t, out, "url")
+}
+
+// TestWaitsOn_AnAutomationNobodyIsTold: the approver a file request names has
+// an automation that needs the version, so they do not decide it and it waits
+// on the administrators. Whoever asked is told that, in get and in list, and
+// neither whose automation nor which it is.
+func TestWaitsOn_AnAutomationNobodyIsTold(t *testing.T) {
+	const cam, lee = "cam@example.com", "lee@example.com"
+	st := &store{rows: map[string]*approval.Request{"apr_1": {
+		ID: "apr_1", SubjectKind: approval.SubjectFile, Purpose: approval.PurposeFileRead, Status: approval.StatusPending, Version: 7,
+		RequesterEmail: cam, Approvers: []string{lee},
+		FileSubject: approval.FileSubject{File: &approval.File{Name: "locations.csv", Version: 7, Kept: true, NeededBy: []approval.FileNeed{
+			{Script: "sync-locations", Owner: cam, Runs: 1, Waiting: 1}, {Script: "lees-report", Owner: lee, Runs: 1, Waiting: 1},
+		}}},
+	}}}
+	people := apprwaits.People{Approvers: func(context.Context) []string { return []string{"ann@example.com"} }}
+	tool := &Tool{Service: &approval.Service{Store: st, Scripts: scripts{}, Tell: people.Teller("https://platform.example.com", func(context.Context) bool { return false })}}
+	for _, in := range []Input{{Command: CmdGet, ID: "apr_1"}, {Command: CmdList}} {
+		res, _, err := tool.Handle(as(cam, false, middleware.SourceMCP), in)
+		require.NoError(t, err)
+		said := text(t, res)
+		require.False(t, res.IsError, said)
+		assert.Contains(t, said, `"queue":"administrators"`)
+		assert.NotContains(t, said, `"why":"named"`)
+		assert.Contains(t, said, `"others":1`)
+		assert.NotContains(t, said, "lees-report")
+	}
+	assert.Len(t, st.rows["apr_1"].File.NeededBy, 2, "the stored request is as it was")
 }

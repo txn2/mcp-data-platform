@@ -9,15 +9,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
+
 	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 )
 
 // KindWork is a project's epics and work items, which the Timeline page shows
 // as a kind of their own (#3322).
-const KindWork = "work"
+const KindWork = change.KindWork
 
 // LineKinds is what a line can be of, in the order the page draws them.
 var LineKinds = slices.Insert(slices.Clone(Kinds), 1, KindWork)
@@ -31,8 +35,6 @@ const (
 	// maxSearched is how many changes of the time asked for a search reads, the
 	// newest first.
 	maxSearched = 50000
-	// whatRan is what a run is, beside the changes.
-	whatRan = "ran"
 )
 
 // Ask is what the Timeline page asks for.
@@ -67,11 +69,20 @@ type Line struct {
 	Kind string    `json:"kind" example:"work"`
 	What string    `json:"what" example:"due"`
 	// Actor is who did it, by address, and Agent whether with an assistant.
-	Actor string `json:"actor,omitempty" example:"dana@example.com"`
-	Agent bool   `json:"agent,omitempty"`
+	// Automation is the automation that did it, in place of a person.
+	Actor      string `json:"actor,omitempty" example:"dana@example.com"`
+	Agent      bool   `json:"agent,omitempty"`
+	Automation *By    `json:"automation,omitempty"`
 	// Said is what the line says after their name.
 	Said []Part `json:"said,omitempty"`
-	Note string `json:"note,omitempty" example:"The map did not open on phones."`
+	// Note is what was written with it, or how a comment begins (#3735). It is
+	// text, to be shown as it is.
+	Note     string    `json:"note,omitempty" example:"The map did not open on phones."`
+	Pictures []Picture `json:"pictures,omitempty"`
+	// Versions is the versions the line stands for, the newest first, and
+	// VersionCount how many there are when that is more than are listed.
+	Versions     []Version `json:"versions,omitempty"`
+	VersionCount int       `json:"version_count,omitempty" example:"1440"`
 	// Wrong marks failed runs and what was rolled back.
 	Wrong       bool   `json:"wrong,omitempty"`
 	Project     string `json:"project" example:"prj_7c1f"`
@@ -133,8 +144,8 @@ type scope struct {
 	Ask
 	*view
 	base Query
-	// keys is the changes a search found, nil without a search.
-	keys     []string
+	// found is the changes a search found, the newest first, nil without a search.
+	found    []row
 	searched int
 	// scripts is the automations whose runs are asked for.
 	scripts []string
@@ -185,7 +196,7 @@ func (s *Service) scope(ctx context.Context, actor project.Actor, a Ask) (*scope
 	if err := a.check(); err != nil {
 		return nil, err
 	}
-	q := Query{Project: a.Project, Kinds: a.sourceKinds(), IncludeSubProjects: a.IncludeSubProjects, To: a.To}
+	q := Query{Project: a.Project, Kinds: a.sourceKinds(), IncludeSubProjects: a.IncludeSubProjects, To: a.To, Zone: a.Zone}
 	if err := q.check(); err != nil {
 		return nil, err
 	}
@@ -194,25 +205,37 @@ func (s *Service) scope(ctx context.Context, actor project.Actor, a Ask) (*scope
 		return nil, err
 	}
 	sc := &scope{Ask: a, view: v, base: q}
-	if a.From.IsZero() {
-		first, err := s.first(ctx, v, &q)
-		if err != nil {
-			return nil, err
-		}
-		first = first.In(a.Zone)
-		sc.From = time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, a.Zone)
-	}
-	sc.base.From = sc.From
+	sc.base.From, sc.base.lines = a.From, true
 	words := strings.Fields(strings.ToLower(a.Text))
 	for _, it := range v.items {
 		if it.Kind == project.KindAutomation && holds(v.names[ref(it.Kind, it.Item)].Name, words) {
 			sc.scripts = append(sc.scripts, it.Item)
 		}
 	}
-	if len(words) == 0 {
-		return sc, nil
+	err = both(ctx, func(ctx context.Context) error { return s.begin(ctx, sc, q) }, func(ctx context.Context) error {
+		if len(words) == 0 {
+			return nil
+		}
+		return s.search(ctx, sc, words)
+	})
+	if err != nil {
+		return nil, err
 	}
-	return sc, s.search(ctx, sc, words)
+	return sc, nil
+}
+
+// begin gives a time without a start the day of the first change its reader sees.
+// No statement has it for a condition, since nothing is before it: the search need
+// not wait for it, and the planner, which takes a condition on two ends of a time
+// for one that few changes meet, is not misled.
+func (s *Service) begin(ctx context.Context, sc *scope, q Query) error {
+	if !sc.From.IsZero() {
+		return nil
+	}
+	first, err := s.first(ctx, sc.view, &q)
+	first = first.In(sc.Zone)
+	sc.From = time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, sc.Zone)
+	return err
 }
 
 func holds(text string, words []string) bool {
@@ -221,48 +244,55 @@ func holds(text string, words []string) bool {
 }
 
 // lineSQL is every change the scope's reader sees in its time, each with the
-// line's kind and what it is, "" where its kinds have none.
-func (s *scope) lineSQL(a *args) string {
-	return `(SELECT c.*, CASE WHEN c.kind = 'project' AND c.subject IN ('work_item', 'epic', 'log_entry') THEN 'work' WHEN c.subject = 'project_page' THEN 'knowledge_page' ELSE c.kind END AS line, ` + whatSQL + ` AS what
-		FROM (` + s.base.changes(a) + `) c) l`
+// line's kind and what it is, and what else it is where it stands for several.
+// OFFSET 0 keeps the filters on those out of the reads below it: the planner
+// takes them to leave next to nothing, and then reads each table once for every
+// change.
+func (s *scope) lineSQL(a *change.Args) string {
+	return `(SELECT c.*, CASE WHEN c.kind = 'project' AND c.subject IN ('work_item', 'epic', 'log_entry') THEN 'work' WHEN c.subject = 'project_page' THEN 'knowledge_page' ELSE c.kind END AS line, ` + change.WhatSQL + ` AS what, ` + change.AlsoSQL + ` AS also
+		FROM (` + s.base.changes(a) + `) c OFFSET 0) l`
 }
 
 // wanted is the condition the scope's filters put on lineSQL.
-func (s *scope) wanted(a *args) string {
+func (s *scope) wanted(a *change.Args) string {
 	cond := []string{always}
 	list := func(expr, name string, values []string) {
 		if len(values) > 0 {
-			cond = append(cond, expr+" "+among(a.add(name, pq.Array(values))+"::text[]"))
+			cond = append(cond, expr+" "+change.Among(a.Add(name, pq.Array(values))+"::text[]"))
 		}
 	}
 	list("l.line", "line_kinds", s.Kinds)
-	list("l.line || ':' || l.what", "whats", s.What)
+	if len(s.What) > 0 {
+		whats := change.Among(a.Add("whats", pq.Array(s.What)) + "::text[]")
+		cond = append(cond, "(l.line || ':' || l.what "+whats+" OR (l.also <> '' AND l.line || ':' || l.also "+whats+"))")
+	}
 	list("COALESCE(NULLIF(lower(l.actor), ''), '"+Automations+"')", "people", s.People)
 	if s.Wrong {
 		cond = append(cond, "l.action = 'rolled_back'")
-	}
-	if s.keys != nil {
-		cond = append(cond, "l.key "+among(a.add("keys", pq.Array(s.keys))+"::text[]"))
 	}
 	return strings.Join(cond, " AND ")
 }
 
 // ran reports whether the scope's filters keep runs.
 func (s *scope) ran() bool {
-	return len(s.scripts) > 0 && holdsAny(s.Kinds, project.KindAutomation) && holdsAny(s.What, project.KindAutomation+":"+whatRan) &&
+	return len(s.scripts) > 0 && holdsAny(s.Kinds, project.KindAutomation) && holdsAny(s.What, project.KindAutomation+":"+change.WhatRan) &&
 		holdsAny(s.People, Automations)
 }
 
 // holdsAny reports whether a filter keeps v: one nothing is chosen in does.
 func holdsAny(chosen []string, v string) bool { return len(chosen) == 0 || slices.Contains(chosen, v) }
 
-// search finds the changes whose sentence, note or person holds every word. It
-// reads them as the page shows them, since a sentence is stored nowhere.
+// search finds the changes whose sentence, note or person holds every word, and
+// the comments that do, however long. It reads them as the page shows them,
+// since a sentence is stored nowhere.
 func (s *Service) search(ctx context.Context, sc *scope, words []string) error {
-	sc.keys = []string{}
 	a, with := statement(sc.view)
-	rows, err := s.rows(ctx, with+` SELECT `+rowColumns+` FROM `+sc.lineSQL(a)+` WHERE `+sc.wanted0(a)+` ORDER BY at DESC, key COLLATE "C" DESC LIMIT `+a.add("searched", maxSearched), a.values)
+	rows, err := s.rows(ctx, with+` SELECT `+change.Columns+`, line, what, versions FROM `+sc.lineSQL(a)+` WHERE `+sc.wanted(a)+` ORDER BY at DESC, key COLLATE "C" DESC LIMIT `+a.Add("searched", maxSearched), a.Values, (*row).lineColumns)
 	if err != nil {
+		return err
+	}
+	sc.found = []row{}
+	if err := both(ctx, func(ctx context.Context) error { return s.holding(ctx, rows, words) }, func(ctx context.Context) error { return s.facts(ctx, sc.view, rows) }); err != nil {
 		return err
 	}
 	if len(rows) == maxSearched {
@@ -287,18 +317,14 @@ func (s *Service) search(ctx context.Context, sc *scope, words []string) error {
 		if r.agent {
 			who += " with an assistant"
 		}
-		if holds(who+space+spoken(said[n], people)+space+r.note, words) {
-			sc.keys = append(sc.keys, r.key)
+		if r.by != nil {
+			who = r.by.Name
+		}
+		if holds(who+space+spoken(said[n], people)+space+r.wrote()+space+r.note, words) {
+			sc.found = append(sc.found, *r)
 		}
 	}
 	return nil
-}
-
-// wanted0 is wanted while the search has found nothing yet.
-func (s *scope) wanted0(a *args) string {
-	all := *s
-	all.keys = nil
-	return all.wanted(a)
 }
 
 // name fills in the names behind addresses, as many at once as the directory
@@ -361,45 +387,104 @@ func (s *Service) period(sc *scope) Period {
 }
 
 // following is the condition a page after another one starts at.
-func following(a *args, after place) string {
+func following(a *change.Args, after place) string {
 	if after.Key == "" {
 		return always
 	}
-	return `(at, key COLLATE "C") < (` + a.add("after_at", after.time()) + `::timestamptz, ` + a.add("after_key", after.Key) + `::text COLLATE "C")`
+	return `(at, key COLLATE "C") < (` + a.Add("after_at", after.time()) + `::timestamptz, ` + a.Add("after_key", after.Key) + `::text COLLATE "C")`
 }
 
 func (s *scope) linesSQL(after place) (stmt string, values []any) {
 	a, with := statement(s.view)
-	return with + ` SELECT ` + rowColumns + `, line, what FROM ` + s.lineSQL(a) + ` WHERE ` + s.wanted(a) + ` AND ` + following(a, after) + `
-		ORDER BY at DESC, key COLLATE "C" DESC LIMIT ` + a.add("limit", s.Limit+1) + `::int`, a.values
+	return with + ` SELECT ` + change.Columns + `, line, what, versions FROM ` + s.lineSQL(a) + ` WHERE ` + s.wanted(a) + ` AND ` + following(a, after) + `
+		ORDER BY at DESC, key COLLATE "C" DESC LIMIT ` + a.Add("limit", s.Limit+1) + `::int`, a.Values
+}
+
+// pageRows is the changes of one page and the one after it, out of what a search
+// found where there was one.
+func (s *Service) pageRows(ctx context.Context, sc *scope, after place) ([]row, error) {
+	if sc.found == nil {
+		stmt, values := sc.linesSQL(after)
+		return s.rows(ctx, stmt, values, (*row).lineColumns)
+	}
+	rest := sc.found
+	if after.Key != "" {
+		n := slices.IndexFunc(rest, func(r row) bool { return cmp.Or(r.at.Compare(after.time()), strings.Compare(r.key, after.Key)) < 0 })
+		if n < 0 {
+			return nil, nil
+		}
+		rest = rest[n:]
+	}
+	return slices.Clone(rest[:min(len(rest), sc.Limit+1)]), nil
 }
 
 func (s *Service) changeLines(ctx context.Context, sc *scope, after place) ([]Line, error) {
-	out := []Line{}
-	stmt, values := sc.linesSQL(after)
-	return out, s.each(ctx, "timeline", stmt, values, func(scan scanner) error {
-		var r row
-		var l Line
-		if err := scan(append(r.columns(), &l.Kind, &l.What)...); err != nil {
-			return err
-		}
-		l.ID, l.At, l.Actor, l.Agent, l.Said, l.Wrong = r.key, r.at.UTC(), r.actor, r.agent, sc.sentence(&r), r.action == ActionRolledBack
-		l.Project, l.ProjectName, l.BeforeLink = r.project, sc.projects[r.project], sc.before(&r)
-		if r.kind != KindProject {
-			l.Note = r.note
+	rows, err := s.pageRows(ctx, sc, after)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.complete(ctx, sc.view, rows); err != nil {
+		return nil, err
+	}
+	out := make([]Line, 0, len(rows))
+	for i := range rows {
+		l, err := sc.lineOf(&rows[i])
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, l)
-		return nil
-	})
+	}
+	return out, nil
+}
+
+// lineOf is r as the page shows it.
+func (v *view) lineOf(r *row) (Line, error) {
+	l := Line{
+		ID: r.key, At: r.at, Kind: r.line, What: r.what, Actor: r.actor, Agent: r.agent, Automation: r.by, Said: v.sentence(r), Note: r.wrote(),
+		Wrong: r.action == change.RolledBack, Project: r.project, ProjectName: v.projects[r.project], BeforeLink: v.before(r),
+	}
+	if r.comment != nil {
+		l.Pictures = pictures(r.comment.Files)
+	}
+	var err error
+	if l.Versions, err = v.saves(r); err == nil && r.m > len(l.Versions) && len(l.Versions) > 0 {
+		l.VersionCount = r.m
+	}
+	return l, err
+}
+
+// wrote is what somebody wrote with r: a note, how a comment begins, the note of
+// an entry on the line that says it was recorded, or what a blocked item waits
+// on. The versions of one line have a note each, and it has none.
+func (r *row) wrote() string {
+	switch {
+	case r.comment != nil:
+		return r.comment.Text
+	case r.entry != nil && r.action == projectevent.LogEntryAdded:
+		return r.entry.Note
+	case r.action == projectevent.WorkState && r.to == stateBlocked:
+		return r.outcome
+	case r.kind == KindProject || r.several():
+		return ""
+	}
+	return r.note
 }
 
 func (s *scope) sumSQL() (stmt string, values []any) {
 	a, with := statement(s.view)
-	return with + ` SELECT count(*)::int, (count(*) FILTER (WHERE action = 'rolled_back'))::int FROM ` + s.lineSQL(a) + ` WHERE ` + s.wanted(a), a.values
+	return with + ` SELECT count(*)::int, (count(*) FILTER (WHERE action = 'rolled_back'))::int FROM ` + s.lineSQL(a) + ` WHERE ` + s.wanted(a), a.Values
 }
 
 func (s *Service) sumChanges(ctx context.Context, sc *scope) (n, back int, err error) {
+	if sc.found != nil {
+		for i := range sc.found {
+			if sc.found[i].action == change.RolledBack {
+				back++
+			}
+		}
+		return len(sc.found), back, nil
+	}
 	stmt, values := sc.sumSQL()
-	err = s.each(ctx, "timeline counts", stmt, values, func(scan scanner) error { return scan(&n, &back) })
+	err = s.each(ctx, "timeline counts", stmt, values, func(scan discussed.Scan) error { return scan(&n, &back) })
 	return n, back, err
 }

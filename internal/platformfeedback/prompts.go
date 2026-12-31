@@ -3,12 +3,14 @@ package platformfeedback
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // promptQueryCorrected is the prompt that points at memory_capture rather
@@ -123,7 +125,15 @@ type promptCount struct {
 }
 
 func (s pgStore) promptCounts(ctx context.Context, since time.Time) ([]promptCount, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	var out []promptCount
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
+		var c promptCount
+		if err := rows.Scan(&c.persona, &c.label, &c.n); err != nil {
+			return fmt.Errorf("scanning platform feedback prompts: %w", err)
+		}
+		out = append(out, c)
+		return nil
+	}, `
 		SELECT COALESCE(persona, ''), feedback_prompt, COUNT(*)
 		  FROM audit_logs
 		 WHERE timestamp >= $1 AND feedback_prompt IS NOT NULL AND feedback_prompt <> $2
@@ -131,16 +141,7 @@ func (s pgStore) promptCounts(ctx context.Context, since time.Time) ([]promptCou
 	if err != nil {
 		return nil, fmt.Errorf("counting platform feedback prompts: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []promptCount
-	for rows.Next() {
-		var c promptCount
-		if err := rows.Scan(&c.persona, &c.label, &c.n); err != nil {
-			return nil, fmt.Errorf("scanning platform feedback prompts: %w", err)
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err() //nolint:wrapcheck // iteration error of the read above
+	return out, nil
 }
 
 func (s pgStore) postCounts(ctx context.Context, since time.Time) (map[string]int, error) {

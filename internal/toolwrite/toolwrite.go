@@ -45,6 +45,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/gqlschema"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // Decision is what the classifier concluded about one call.
@@ -436,14 +437,17 @@ var actionTools = map[string]actionRule{
 		"set_identity_provider", "remove_identity_provider", "end_sessions")},
 	// manage_project (#2892): every change to a project's record, team,
 	// links, relations and pages persists, and so does every change to its
-	// epics, work items and work key (#3259).
+	// epics, work items and work key (#3259), its comments, following,
+	// logbooks and attribute groups (#3742).
 	"manage_project": {arg: "command", reads: set(
 		"list", "get", "items", "knowledge", "read_page", "attributes", "projects_of", "timeline",
-		"epics", "work_list", "work_counts", "work_get", "standing", "my_work", "logs", "log_list", "report",
+		"epics", "work_list", "work_counts", "work_get", "standing", "my_work", "logs", "log_list", "report", "reports",
+		"help", "page_versions", "comments", "log_history",
 	), writes: set(
 		"create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page", "update_page",
 		"epic_create", "epic_update", "work_create", "work_update", "work_archive", "work_restore", "set_key",
-		"log_add", "log_update", "log_remove",
+		"log_add", "log_update", "log_remove", "log_restore", "log_on", "log_off", "log_close", "log_open", "group_on", "group_off", "page_move", "page_remove", "report_save", "report_remove",
+		"comment_add", "comment_update", "comment_remove", "comment_resolve", "comment_reopen", "follow", "unfollow",
 	)},
 	// manage_site (#2518): publish writes a release, promote and rollback
 	// move what an environment serves, crawl publishes a copied site, and
@@ -646,24 +650,31 @@ func postOf(args map[string]any) *operation {
 
 // overridesMethod reports whether a call asks its upstream to act on another
 // method than the one it is sent with, as many do on a header or a query
-// parameter: what is sent as a read is then whatever that names.
+// parameter: what is sent as a read is then whatever that names. A query
+// written in path is read by its names, as query_params is.
 func overridesMethod(args map[string]any) bool {
-	for _, key := range []string{"headers", "query_params"} {
-		given, _ := args[key].(map[string]any)
+	headers, _ := args["headers"].(map[string]any)
+	query, _ := args["query_params"].(map[string]any)
+	inPath := pathtemplate.QueryValues(pathtemplate.ReadAddress(str(args["path"])).Query)
+	return slices.ContainsFunc([]map[string]any{headers, query, inPath}, func(given map[string]any) bool {
 		for name := range given {
-			switch strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(strings.TrimSpace(name))) {
-			case "xhttpmethodoverride", "xhttpmethod", "xmethodoverride":
+			if namesMethod(name) {
 				return true
-			case "method":
-				if strings.HasPrefix(name, "_") {
-					return true
-				}
 			}
 		}
-	}
-	if _, query, found := strings.Cut(str(args["path"]), "?"); found {
-		lower := strings.ToLower(query)
-		return strings.HasPrefix(lower, "_method=") || strings.Contains(lower, "&_method=")
+		return false
+	})
+}
+
+// namesMethod reports whether a header or a query parameter of this name says
+// which method a request stands for.
+func namesMethod(name string) bool {
+	name = strings.TrimSpace(name)
+	switch strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(name)) {
+	case "xhttpmethodoverride", "xhttpmethod", "xmethodoverride":
+		return true
+	case "method":
+		return strings.HasPrefix(name, "_")
 	}
 	return false
 }

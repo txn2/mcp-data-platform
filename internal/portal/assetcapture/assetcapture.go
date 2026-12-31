@@ -318,6 +318,7 @@ func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
 		// asked to see the page. A tile and a PDF still draw it as a card.
 		Substitute: j.platform(ctx),
 		Ready:      Ready,
+		Maps:       true,
 		Width:      j.sc.width,
 		Height:     j.sc.height,
 		Phone:      j.sc.phone,
@@ -388,9 +389,7 @@ func picture(shot *headless.Shot, sc screen, undeclared []string) Picture {
 	if len(undeclared) > 0 {
 		note("The asset names %d reference(s) it does not declare; declare each with references on save_asset or manage_asset update.", len(undeclared))
 	}
-	if shot.Unsettled {
-		p.Notes = append(p.Notes, sitecapture.UnsettledNote)
-	}
+	p.Notes = append(p.Notes, sitecapture.SettledNotes(shot)...)
 	p.Notes = append(p.Notes, sitecapture.ReportNotes(shot)...)
 	return p
 }

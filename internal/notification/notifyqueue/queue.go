@@ -52,16 +52,42 @@ func NewPostgresStore(db *sql.DB) *PostgresStore {
 // next poll. A row of StatusInbox reaches the recipient's Inbox and is never
 // claimed (#2906).
 func (s *PostgresStore) Enqueue(ctx context.Context, n notification.Notification) error {
+	if err := insert(ctx, s.db, n); err != nil {
+		return err
+	}
+	if n.Status != notification.StatusInbox {
+		// Best-effort wakeup; the worker's poll ticker is the fallback.
+		_, _ = s.db.ExecContext(ctx, wake, NotifyChannel)
+	}
+	return nil
+}
+
+// EnqueueIn is Enqueue as part of tx: the row is there, and the worker woken,
+// once what it reports is.
+func EnqueueIn(ctx context.Context, tx *sql.Tx, n notification.Notification) error {
+	if err := insert(ctx, tx, n); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, wake, NotifyChannel); err != nil {
+		return fmt.Errorf("waking the notification worker: %w", err)
+	}
+	return nil
+}
+
+const wake = `SELECT pg_notify($1, '')`
+
+// execer is the database or a transaction.
+type execer interface {
+	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
+}
+
+func insert(ctx context.Context, db execer, n notification.Notification) error {
 	payload, err := json.Marshal(n.Payload)
 	if err != nil {
 		return fmt.Errorf("encoding notification payload: %w", err)
 	}
-	if _, err = s.db.ExecContext(ctx, insertNotification, insertArgs(n, payload)...); err != nil {
+	if _, err := db.ExecContext(ctx, insertNotification, insertArgs(n, payload)...); err != nil {
 		return fmt.Errorf("enqueueing notification: %w", err)
-	}
-	if n.Status != notification.StatusInbox {
-		// Best-effort wakeup; the worker's poll ticker is the fallback.
-		_, _ = s.db.ExecContext(ctx, `SELECT pg_notify($1, '')`, NotifyChannel)
 	}
 	return nil
 }

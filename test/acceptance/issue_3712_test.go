@@ -14,9 +14,9 @@ import (
 	"time"
 )
 
-// Acceptance for #3712: logs. An administrator defines a log and its fields in
+// Acceptance for #3712: logbooks. An administrator defines a logbook and its fields in
 // Settings; people record entries on a project, an epic or a work item, with
-// the Log button of the portal, which sends what these criteria send, or through
+// the Add button of the portal, which sends what these criteria send, or through
 // an assistant with manage_project; and every total is added up from the entries
 // the reader opens.
 //
@@ -28,9 +28,9 @@ import (
 // day, note, key, from, to, show, rows and columns are strings, again a boolean,
 // base_version, limit and offset integers. The portal's routes take JSON objects
 // (POST and PATCH log-entries, PUT projects/{id}/logs/{log}) and parameters in
-// the query; the admin routes take the log as a JSON object.
+// the query; the admin routes take the logbook as a JSON object.
 
-// spec3712 is a log as an administrator saves it.
+// spec3712 is a logbook as an administrator saves it.
 type spec3712 struct {
 	label  string
 	fields []any
@@ -39,7 +39,7 @@ type spec3712 struct {
 	extra map[string]any
 }
 
-// log3712 defines a log and answers it as the settings do. It is deleted when
+// log3712 defines a logbook and answers it as the settings do. It is deleted when
 // the criterion ends, which takes its entries to be gone: define it before the
 // projects it is recorded on, so that they are deleted first.
 func log3712(t *testing.T, admin *client, in spec3712) map[string]any {
@@ -52,17 +52,17 @@ func log3712(t *testing.T, admin *client, in spec3712) map[string]any {
 	status, got := admin.rest(http.MethodPost, "/api/v1/admin/logs", jsonBody(t, map[string]any{"log": sent, "new": true}))
 	key := asString(got["key"])
 	if status != http.StatusCreated || key == "" {
-		t.Fatalf("defining the log: %d %v", status, got)
+		t.Fatalf("defining the logbook: %d %v", status, got)
 	}
 	t.Cleanup(func() {
 		if status, got := admin.rest(http.MethodDelete, "/api/v1/admin/logs/"+key, http.NoBody); status != http.StatusOK {
-			t.Errorf("deleting the log: %d %v", status, got)
+			t.Errorf("deleting the logbook: %d %v", status, got)
 		}
 	})
 	return got
 }
 
-// field3712 is a field of a log.
+// field3712 is a field of a logbook.
 func field3712(label, kind string, more ...map[string]any) map[string]any {
 	out := map[string]any{"label": label, "type": kind}
 	for _, m := range more {
@@ -73,7 +73,7 @@ func field3712(label, kind string, more ...map[string]any) map[string]any {
 
 var leadsOnly3712 = map[string]any{"visibility": "managers"}
 
-// time3712 is a log of hours by kind, with a rate for Leads only.
+// time3712 is a logbook of hours by kind, with a rate for Leads only.
 func time3712(t *testing.T, admin *client, extra map[string]any) string {
 	t.Helper()
 	return asString(log3712(t, admin, spec3712{label: "Time", extra: extra, fields: []any{
@@ -106,7 +106,7 @@ func portal3712(t *testing.T, c *client, path string) map[string]any {
 	return ask3711(t, c, http.StatusOK, http.MethodGet, path, nil)
 }
 
-// totals3712 is what a log's entries on something add up to, by field, and how
+// totals3712 is what a logbook's entries on something add up to, by field, and how
 // many there are, as c's portal shows it.
 func totals3712(t *testing.T, c *client, kind, id, log string) (sums map[string]string, count float64) {
 	t.Helper()
@@ -187,7 +187,7 @@ func TestIssue3712_ThreeUnlikeLogsRecordTheSameWay(t *testing.T) {
 		t.Errorf("money and miles add up to %v", got)
 	}
 	if got, count := totals3712(t, w.peer, "work_item", id, checks); len(got) != 0 || count != 1 {
-		t.Errorf("a log with nothing to add up is %v of %v entries", got, count)
+		t.Errorf("a logbook with nothing to add up is %v of %v entries", got, count)
 	}
 
 	tools, err := w.peer.session.ListTools(w.peer.ctx, nil)
@@ -492,7 +492,7 @@ func TestIssue3712_ALogThatIsOffShowsNowhere(t *testing.T) {
 		return out
 	}
 	if got := on(); len(got) != 0 {
-		t.Errorf("a log that is on nowhere shows in %v", got)
+		t.Errorf("a logbook that is on nowhere shows in %v", got)
 	}
 	add3712(t, w.peer, http.StatusBadRequest, on3712("work_item", id, log, map[string]any{"hours": "1h"}))
 	at := "/projects/" + w.id + "/logs/" + log
@@ -500,7 +500,7 @@ func TestIssue3712_ALogThatIsOffShowsNowhere(t *testing.T) {
 	ask3711(t, w.lead, http.StatusOK, http.MethodPut, at, map[string]any{"on": true})
 	add3712(t, w.peer, http.StatusCreated, on3712("work_item", id, log, map[string]any{"hours": "1h"}))
 	if got := on(); len(got) != 5 {
-		t.Errorf("turned on, the log shows in %v", got)
+		t.Errorf("turned on, the logbook shows in %v", got)
 	}
 	ask3711(t, w.lead, http.StatusOK, http.MethodPut, at, map[string]any{"on": false})
 	add3712(t, w.peer, http.StatusBadRequest, on3712("work_item", id, log, map[string]any{"hours": "2h"}))

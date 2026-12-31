@@ -143,7 +143,7 @@ function Message({ target, draft, writing, external, onChange }: { target: Feedb
       {draft.kind === "rating" && <div className="grid gap-1"><b className="font-semibold">Rating</b><StarsField value={draft.stars} onChange={(stars) => onChange({ stars })} /></div>}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
         <b aria-hidden className="font-semibold">{label}</b>
-        <MessageField target={target} value={writing.text} onChange={writing.setText} files={writing.files} rows={4} placeholder={draft.kind === "question" ? "Enter your question" : "Enter your feedback"} label={label} />
+        <MessageField target={target} value={writing.text} onChange={writing.setText} files={writing.files} notes={writing.notes} rows={4} placeholder={draft.kind === "question" ? "Enter your question" : "Enter your feedback"} label={label} />
       </div>
     </>
   );

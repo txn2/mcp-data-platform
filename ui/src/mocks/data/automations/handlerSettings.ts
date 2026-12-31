@@ -19,6 +19,7 @@ const USUAL: Partial<Record<HandlerType, Partial<OfHandler>>> = {
   watch: { ...EVERYONE, connection: "shop", operations: ["accept_return"], on_failure: "" },
   webhook: { event_source: "store-system" },
   data: { file: "mcp:resource:res-prices", approvers: [] },
+  project: { project: "prj_web", project_name: "Northwind website", sub_projects: true, events: ["state", "late"], only_when: [{ what: "State", is: "Blocked" }] },
   integration: { operation: "site_routing" },
 };
 

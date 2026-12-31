@@ -206,7 +206,9 @@ func ensureLeadingSlash(p string) string {
 //
 // It runs the same resolution api_invoke_endpoint performs, so the path
 // a record reads back is the path the call took, base path and
-// substitution included. ok is false when the connection is unknown,
+// substitution included. It is the spelling a persona's route rules read
+// (target.ruled): what a tool-call handler and a read-only mark are matched
+// against is written the same way. ok is false when the connection is unknown,
 // carries no catalog, resolves the id to nothing or to more than one
 // operation, or has a placeholder with no value: the caller then keeps
 // the operation id the call was addressed by.
@@ -225,7 +227,7 @@ func (t *Toolkit) ResolveOperationRequest(
 		return "", "", false
 	}
 
-	m, p, err := resolveOperationTarget(c, operationAddressing{
+	to, err := resolveOperationTarget(c, operationAddressing{
 		OperationID: operationID,
 		Spec:        spec,
 		PathParams:  pathParams,
@@ -233,7 +235,7 @@ func (t *Toolkit) ResolveOperationRequest(
 	if err != nil {
 		return "", "", false
 	}
-	return m, p, true
+	return to.method, to.ruled, true
 }
 
 // MethodForOperation reports the HTTP method an operation_id is invoked with on

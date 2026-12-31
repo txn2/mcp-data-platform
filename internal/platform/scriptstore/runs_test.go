@@ -30,7 +30,7 @@ var runSelectColumns = []string{
 	"event_source", "event_id", "event",
 	"call", "run_as", "call_handler_id", "environment",
 	"looked_at", "looked_by", "looked_note",
-	"request_id", "continues_run_id", "data",
+	"request_id", "continues_run_id", "data", "project_event",
 }
 
 // Positions in runSelectColumns the tests below set.
@@ -68,7 +68,7 @@ func runRow(status string, attempt int, outputs []byte) []driver.Value {
 		"", "", nil,
 		nil, nil, "", "",
 		nil, "", "",
-		"", "", nil,
+		"", "", nil, nil,
 	}
 }
 
@@ -93,7 +93,7 @@ func TestEnqueue_WritesAPendingRowAndWakesAWorker(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("INSERT INTO script_runs")).
 		WithArgs("dpx_1", "script_1", "sver_1", 3, script.TriggerTool,
-			script.RunStatusPending, sqlmock.AnyArg(), "jane@example.com", nil, nil, "", "", nil, nil).
+			script.RunStatusPending, sqlmock.AnyArg(), "jane@example.com", nil, nil, "", "", nil, nil, nil).
 		WillReturnRows(sqlmock.NewRows(enqueueReturning).
 			AddRow(rowTime, rowTime, int64(0), []byte("{}"), rowTime, rowTime))
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).

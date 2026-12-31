@@ -217,6 +217,28 @@ func (s *Store) List(ctx context.Context) ([]application.Application, error) {
 	return s.read(ctx, `SELECT `+columns+` FROM applications ORDER BY name`)
 }
 
+// Owners is the address of the owner of each of the named applications, by its
+// name.
+func (s *Store) Owners(ctx context.Context, names []string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT name, owner_email FROM applications WHERE name = ANY($1)`, pq.Array(names))
+	if err != nil {
+		return nil, fmt.Errorf("list the owners of applications: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var name, owner string
+		if err := rows.Scan(&name, &owner); err != nil {
+			return nil, fmt.Errorf("list the owners of applications: %w", err)
+		}
+		out[name] = owner
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the owners of applications: %w", err)
+	}
+	return out, nil
+}
+
 // ScriptNames is the names of the automations that are parts of each
 // application, by application id.
 func (s *Store) ScriptNames(ctx context.Context) (map[string][]string, error) {

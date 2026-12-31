@@ -1,4 +1,4 @@
-import { AtSign, BadgeCheck, BookOpen, CircleUser, FileText, Hash, Mail, MailOpen, MessageSquare, Bell, Plug, SearchX, Share2, ShieldCheck, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
+import { AtSign, BadgeCheck, BookOpen, CircleUser, FileText, Gauge, Hash, Mail, MailOpen, MessageSquare, Bell, Plug, SearchX, Share2, ShieldCheck, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
 
 import { useNames } from "@/api/portal/hooks/names";
 import { NOTICES_AT_ONCE, useMarkNotice, useNotices, useReadAll, useUnreadNotificationCount, type NotificationItem } from "@/api/portal/hooks/notifications";
@@ -17,7 +17,7 @@ import type { TabProps } from "./listing";
 import { StreamBody, StreamRow, StreamRows, StreamSearch } from "./Stream";
 
 const ICONS: Record<string, LucideIcon> = {
-  share: Share2, comment: MessageSquare, mention: AtSign, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, connection_auth: Plug,
+  share: Share2, comment: MessageSquare, mention: AtSign, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
   review_queue: BookOpen, verification: ShieldCheck, channel: Hash, message: FileText, account: CircleUser,
 };
 const SETTINGS = "/settings";
@@ -139,17 +139,20 @@ interface Way {
 
 /** Where a notification leads. Only a page of the portal or a web address. */
 export function wayOf(link: string | undefined): Way {
-  if (!link) return {};
-  try {
-    const url = new URL(link, window.location.origin);
-    if (url.origin === window.location.origin) {
-      const path = inApp(url.pathname + url.search + url.hash);
-      return { path, href: inBase(path) };
-    }
-    return /^https?:$/.test(url.protocol) ? { href: url.href, host: url.host } : {};
-  } catch {
-    return {};
-  }
+  const path = inApp(link);
+  if (path) return { path, href: inBase(path) };
+  if (!link || !URL.canParse(link, window.location.origin)) return {};
+  const url = new URL(link, window.location.origin);
+  return /^https?:$/.test(url.protocol) ? { href: url.href, host: url.host } : {};
+}
+
+/** Where what was shared is in the portal. The link of a share is its shared page, which a person without an account can open too. */
+const SHARED: Record<string, string> = { asset: "/assets/", collection: "/collections/" };
+
+/** Where a notification leads its reader, who is signed in. */
+export function wayTo(n: Pick<NotificationItem, "category" | "kind" | "item_id" | "link">): Way {
+  const own = n.category === "share" && n.item_id ? SHARED[n.kind] : undefined;
+  return wayOf(own ? own + encodeURIComponent(n.item_id!) : n.link);
 }
 
 function factsOf(n: NotificationItem, { href, host }: Way): string {
@@ -165,7 +168,7 @@ function factsOf(n: NotificationItem, { href, host }: Way): string {
 
 function Notice({ n, name, find, onConversation, onNavigate }: { n: NotificationItem; name?: string; find: string } & Opens) {
   const mark = useMarkNotice();
-  const way = wayOf(n.link);
+  const way = wayTo(n);
   // The server names people by address.
   const title = n.actor && name ? n.subject.replace(n.actor, name) : n.subject;
   const open = () => {

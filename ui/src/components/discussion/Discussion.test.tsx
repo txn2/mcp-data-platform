@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ItemConversation } from "@/api/portal/hooks/itemTalk";
 import type { ThreadEvent } from "@/api/portal/types";
-import { readDraft } from "@/lib/drafts";
+import { keepDraft, readDraft } from "@/lib/drafts";
 import { inBase } from "@/lib/inApp";
 import { store } from "@/mocks/data/projectStore";
 import { button, changes, endProjects, menu, press, said, serveProjects, showProjects, undo } from "@/test/projects";
@@ -260,6 +260,28 @@ describe("one comment", () => {
     expect(await within(await screen.findByRole("dialog", { name: "Before it was changed" })).findByText("the wrong number")).toBeInTheDocument();
   });
 
+  it("keeps a text that somebody changed since, and replaces it only when it is saved again", async () => {
+    let refused = 0;
+    const sent = serveProjects(http.patch("*/api/v1/portal/threads/:id/events/:event", ({ request }) => {
+      if (request.headers.get("If-Match") === '"later"') return undefined;
+      refused++;
+      return HttpResponse.json({ type: "urn:mcp-data-platform:problem:changed-since", title: "Conflict", status: 409, detail: "this was changed since you opened it", latest_version: "later" }, { status: 409 });
+    }));
+    showProjects(ITEM);
+    await write("one two");
+    fireEvent.click(await button("Comment"));
+    await findSaid("one two");
+    more("one two", "Change");
+    const field = await screen.findByRole("textbox", { name: "Change your comment" });
+    fireEvent.change(field, { target: { value: "mine" } });
+    fireEvent.click(await button("Save"));
+    expect(await screen.findByText(/changed somewhere else since you opened it/)).toBeInTheDocument();
+    expect(field).toHaveValue("mine");
+    fireEvent.click(await button("Save"));
+    await waitFor(() => expect(sent.filter((r) => r.method === "PATCH")).toHaveLength(2));
+    expect(refused).toBe(1);
+  });
+
   it("is deleted after it was asked for, and can be taken back", async () => {
     serveProjects();
     showProjects(ITEM);
@@ -305,6 +327,123 @@ describe("one comment", () => {
     await within(all).findAllByText("press");
     expect(all.querySelector("script, img, [onerror], a[href^=javascript]")).toBeNull();
     expect((window as { hit?: number }).hit).toBeUndefined();
+  });
+});
+
+describe("a comment with tasks", () => {
+  /** One comment of the reader, as a server keeps it. Each change waits until it is let go. */
+  function served(body: string) {
+    const e = event(1, body, { author_email: ME, version: "v1" });
+    const based: (string | null)[] = [];
+    const waiting: (() => void)[] = [];
+    let n = 1;
+    const change = http.patch("*/api/v1/portal/threads/:id/events/:event", async ({ request }) => {
+      based.push(request.headers.get("If-Match"));
+      const { body: next } = (await request.json()) as { body: string };
+      await new Promise<void>((go) => waiting.push(go));
+      if (based[based.length - 1] !== `"${e.version}"`) return HttpResponse.json({ type: "urn:mcp-data-platform:problem:changed-since", title: "Conflict", status: 409, detail: "changed", latest_version: e.version }, { status: 409 });
+      return HttpResponse.json(Object.assign(e, { body: next, version: `v${++n}`, edited_at: at(n) }));
+    });
+    serveProjects(talks({ items: [talk("q", e)] }), change);
+    showProjects(ITEM);
+    const letGo = async () => { await waitFor(() => expect(waiting).toHaveLength(1)); waiting.pop()!(); };
+    return { e, based, letGo };
+  }
+  const boxes = async () => within(await screen.findByTestId("comment-body")).findAllByRole<HTMLInputElement>("checkbox", { name: "Task" });
+  const checked = async () => (await boxes()).map((b) => b.checked);
+
+  it("keeps two boxes that are pressed one after the other, without a word of another change", async () => {
+    const { e, based, letGo } = served("- [ ] one\n- [ ] two\n- [ ] three");
+    fireEvent.click((await boxes())[0]!);
+    fireEvent.click((await boxes())[1]!);
+    expect(await checked(), "they are drawn as pressed before they are saved").toEqual([true, true, false]);
+    await letGo();
+    await letGo();
+    await waitFor(() => expect(e.body).toBe("- [x] one\n- [x] two\n- [ ] three"));
+    expect(based).toEqual(['"v1"', '"v2"']);
+    fireEvent.click((await boxes())[0]!);
+    await letGo();
+    await waitFor(() => expect(e.body).toBe("- [ ] one\n- [x] two\n- [ ] three"));
+    expect(said()).toBeUndefined();
+  });
+
+  it("says so when it was changed somewhere else, and shows what it says now", async () => {
+    const { e, letGo } = served("- [ ] one\n- [ ] two");
+    await boxes();
+    Object.assign(e, { body: "- [ ] zero\n- [ ] one\n- [ ] two", version: "elsewhere" });
+    fireEvent.click((await boxes())[1]!);
+    await letGo();
+    await waitFor(() => expect(said()).toBe("The task was not changed: you changed this comment somewhere else. Try again."));
+    await waitFor(async () => expect(await checked()).toEqual([false, false, false]));
+    expect(e.body).toContain("- [ ] two");
+  });
+
+  it("is changed from the text with its tasks as they were pressed", async () => {
+    const { e, based, letGo } = served("- [ ] one");
+    fireEvent.click((await boxes())[0]!);
+    fireEvent.keyDown(screen.getByRole("button", { name: MORE }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Change" }));
+    await letGo();
+    const field = await screen.findByRole("textbox", { name: "Change your comment" });
+    expect(field).toHaveValue("- [x] one");
+    fireEvent.change(field, { target: { value: "- [x] one\n- [ ] two" } });
+    fireEvent.click(await button("Save"));
+    await letGo();
+    fireEvent.click(await waitFor(async () => (await boxes())[1]!));
+    await letGo();
+    await waitFor(() => expect(e.body).toBe("- [x] one\n- [x] two"));
+    expect(based).toEqual(['"v1"', '"v2"', '"v3"']);
+    expect(said()).toBeUndefined();
+  });
+});
+
+describe("a change that was kept", () => {
+  const CHANGED = "This comment was changed since you began to write.";
+  const mine = (e: Partial<ThreadEvent>) => talks({ items: [talk("q", event(1, "what it says now", { id: "ev", author_email: ME, ...e }))] });
+
+  it.each([
+    ["of an older version", { version: "v2" }, () => keepDraft("comment-change:ev", { text: "what I began", over: "v1" })],
+    ["by v1.201.0, before the last change", { version: "v2", edited_at: "2099-01-01T00:00:00Z" }, () => keepDraft("comment-change:ev", { text: "what I began" })],
+  ])("%s is shown with the text that would be replaced", async (_, now, keep) => {
+    const based: (string | null)[] = [];
+    serveProjects(mine(now), http.patch("*/api/v1/portal/threads/:id/events/:event", ({ request }) => {
+      based.push(request.headers.get("If-Match"));
+      return HttpResponse.json(event(1, "what I began", { id: "ev", author_email: ME, version: "v3" }));
+    }));
+    keep();
+    showProjects(ITEM);
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(screen.getByText("what it says now")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Change your comment" })).toHaveValue("what I began");
+    // It is said again when the page is opened again, until it is saved or thrown away.
+    endProjects();
+    serveProjects(mine(now));
+    showProjects(ITEM);
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(based).toEqual([]);
+  });
+
+  it("replaces the newer text once it is saved with that in sight", async () => {
+    const based: (string | null)[] = [];
+    serveProjects(mine({ version: "v2" }), http.patch("*/api/v1/portal/threads/:id/events/:event", ({ request }) => {
+      based.push(request.headers.get("If-Match"));
+      return HttpResponse.json(event(1, "what I began", { id: "ev", author_email: ME, version: "v3" }));
+    }));
+    keepDraft("comment-change:ev", { text: "what I began", over: "v1" });
+    showProjects(ITEM);
+    await screen.findByText(CHANGED);
+    fireEvent.click(await button("Save"));
+    expect(await findSaid("what I began")).toBeInTheDocument();
+    expect(based).toEqual(['"v2"']);
+    expect(readDraft("comment-change:ev")).toBeNull();
+  });
+
+  it("is only carried on where the comment is what it was", async () => {
+    serveProjects(mine({ version: "v1" }));
+    keepDraft("comment-change:ev", { text: "what I began", over: "v1" });
+    showProjects(ITEM);
+    expect(await screen.findByRole("textbox", { name: "Change your comment" })).toHaveValue("what I began");
+    expect(screen.queryByText(CHANGED)).toBeNull();
   });
 });
 

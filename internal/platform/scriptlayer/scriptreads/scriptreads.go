@@ -78,7 +78,7 @@ var Table = cmdargs.Table{
 	"scripts":         {cmdPatch, cmdLocate},
 
 	// Listing.
-	"search": list, "brief": list, "library": list, "behind_on": list, "project": list, "include_sub_projects": list,
+	"search": list, "brief": list, "library": list, "behind_on": list, "project": {cmdList, handlercmd.Set}, "include_sub_projects": list,
 	"limit": {cmdList, cmdLocate, cmdRuns, handlercmd.List},
 
 	// Reading the source.
@@ -104,6 +104,7 @@ var Table = cmdargs.Table{
 	"handler":     {handlercmd.Set, handlercmd.Get, handlercmd.Enable, handlercmd.Disable, handlercmd.Delete, handlercmd.Environment},
 	"environment": {handlercmd.Set, handlercmd.Environment, handlercmd.Call},
 	"cron":        set, "timezone": set, "ends_on": set, "file": set, "approvers": set,
+	"sub_projects": set, "events": set, "only_when": set,
 	// update answers event_source by naming handler_set.
 	"event_source": {handlercmd.Set, cmdUpdate},
 	"operations":   set, "personas": set, "users": set, "everyone": set, "conditions": set, "timeout_ms": set, "on_failure": set,

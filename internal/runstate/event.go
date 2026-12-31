@@ -2,9 +2,9 @@ package runstate
 
 import "strings"
 
-// The triggers and the status of the runs a webhook source's events (#2332)
-// and a file's new versions (#2439) enqueue, kept here rather than beside pkg/script's own so its public
-// surface does not carry them.
+// The triggers and the status of the runs a webhook source's events (#2332), a
+// file's new versions (#2439) and a project's events (#3740) enqueue, kept here
+// rather than beside pkg/script's own so its public surface does not carry them.
 const (
 	// TriggerEvent marks a run enqueued for one event the script's webhook
 	// source stored. It executes as a scheduled run does, under the script's
@@ -14,6 +14,10 @@ const (
 	// the script's data event handlers watches (#2439). It executes as an
 	// event run does, with the version as run.data.
 	TriggerData = "data"
+	// TriggerProject marks a run enqueued for what happened in a project one of
+	// the script's project handlers runs for (#3740). It executes as an event
+	// run does, with what happened as run.project_event.
+	TriggerProject = "project"
 	// StatusSkippedBacklog is terminal, and never executed: an event arrived
 	// for a script already holding as many pending event runs as the
 	// deployment allows. The event is stored in its source, and the run says

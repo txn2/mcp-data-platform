@@ -1,4 +1,4 @@
-import { ArrowRightLeft, CalendarClock, Database, Eye, Globe, Plug, ShieldCheck, TextCursorInput, Webhook, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, Database, Eye, FolderKanban, Globe, Plug, ShieldCheck, TextCursorInput, Webhook, type LucideIcon } from "lucide-react";
 
 import type { WrittenFile } from "@/api/automations/one";
 import type { HandlerType, StartedBy } from "@/api/automations/types";
@@ -22,6 +22,7 @@ export const HANDLER: Record<HandlerType, { name: string; help: string; when: st
   endpoint: { name: "Endpoint", help: "When its address is called", when: "When its address is called", icon: Globe },
   webhook: { name: "Webhook", help: "When another system sends an event", when: "When a webhook event arrives", icon: Webhook },
   data: { name: "Data event", help: "When a file gets a new version", when: "When a file gets a new version", icon: Database },
+  project: { name: "Project event", help: "When something happens in a project", when: "When something happens in a project", icon: FolderKanban },
   policy: { name: "Policy", help: "Before a call on a connection. It can stop the call", when: "Before calls on a connection", icon: ShieldCheck },
   transform: { name: "Transform", help: "After a call on a connection. It changes the answer", when: "After calls on a connection, to change the answer", icon: ArrowRightLeft },
   watch: { name: "Watch", help: "After a successful call on a connection", when: "After calls on a connection", icon: Eye },
@@ -34,6 +35,7 @@ export const STARTED_BY: Record<StartedBy, string> = {
   schedule: "Schedule",
   event: "Webhook",
   data: "Data event",
+  project: "Project event",
   watch: "Watch",
   integration: "Integration",
   portal: "By hand",

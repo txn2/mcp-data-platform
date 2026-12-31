@@ -459,6 +459,7 @@ func (h *handler) secretList(all []Row) listquery.Memory[Row] {
 	name := func(a, b Row) int { return strings.Compare(a.Name, b.Name) }
 	return listquery.Memory[Row]{
 		Text: h.searched,
+		Name: func(r Row) []string { return []string{r.Name} },
 		Filters: map[string]func(Row) []string{
 			"state":     func(r Row) []string { return []string{r.State} },
 			"sent_to":   func(r Row) []string { return r.AllowConnections },

@@ -288,6 +288,7 @@ func fields(projects *linkfilter.Projects) listquery.Memory[Item] {
 	byState := func(a, b Item) int { return cmp.Compare(connhealth.Rank(a.State), connhealth.Rank(b.State)) }
 	return listquery.Memory[Item]{
 		Text: Item.text,
+		Name: func(i Item) []string { return []string{i.Name, i.Connection} },
 		Filters: map[string]func(Item) []string{
 			fieldKind:                func(i Item) []string { return []string{i.Kind} },
 			fieldState:               Item.states,

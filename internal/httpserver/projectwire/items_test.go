@@ -73,6 +73,19 @@ func (s appStore) GetByName(_ context.Context, name string) (*application.Applic
 	return s.get(name)
 }
 
+func (s appStore) Owners(_ context.Context, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, name := range names {
+		if name == "broken" {
+			return nil, errGone
+		}
+		if a := s.byID[name]; a != nil {
+			out[name] = a.OwnerEmail
+		}
+	}
+	return out, nil
+}
+
 type scriptGetter struct{ byID[script.Script] }
 
 func (s scriptGetter) GetByID(_ context.Context, id string) (*script.Script, error) { return s.get(id) }
@@ -81,6 +94,7 @@ func (s scriptGetter) GetByID(_ context.Context, id string) (*script.Script, err
 type siteStore struct {
 	byID[site.Site]
 	granted map[string]bool // "<env>/<email>"
+	down    bool
 }
 
 func (s siteStore) GetByName(_ context.Context, name string) (*site.Site, error) { return s.get(name) }
@@ -90,6 +104,21 @@ func (s siteStore) SiteAccess(_ context.Context, _, env, email, _ string) (*site
 		return nil, errGone
 	}
 	return &site.Access{ByEmail: s.granted[env+"/"+email]}, nil
+}
+
+func (s siteStore) Reaches(_ context.Context, email, _ string) (map[string]*site.Reach, error) {
+	if s.down {
+		return nil, errGone
+	}
+	out := map[string]*site.Reach{}
+	for _, st := range s.byID {
+		r := &site.Reach{Name: st.Name, OwnerEmail: st.OwnerEmail, Access: map[string]*site.Access{}}
+		for _, e := range st.Environments {
+			r.Access[e.Name] = &site.Access{ByEmail: s.granted[e.Name+"/"+email]}
+		}
+		out[st.ID] = r
+	}
+	return out, nil
 }
 
 // siteRules reads the sites of siteStore for the rule itself; nobody holds a

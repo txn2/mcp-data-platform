@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/apigwmetrics"
 	"github.com/txn2/mcp-data-platform/internal/conncatchup"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
@@ -1165,7 +1166,7 @@ func (t *Toolkit) invoked(ctx context.Context, in InvokeInput) (*mcp.CallToolRes
 	// Run the route policy BEFORE invoke() so an unauthorized call
 	// never produces an outbound HTTP request — and never appears in
 	// the upstream's access log.
-	if res := checkRoutePolicy(ctx, policy, in, routeTemplateFor(policy, c, in.Method, in.Path)); res != nil {
+	if res := checkRoutePolicy(ctx, policy, in, routeTemplateFor(policy, c, in)); res != nil {
 		return res, nil, nil
 	}
 
@@ -1262,7 +1263,7 @@ func pageAuthorizer(ctx context.Context, policy RoutePolicy, c *conn) func(Invok
 		return nil
 	}
 	return func(in InvokeInput) error {
-		return routePolicyError(ctx, policy, in, routeTemplateFor(policy, c, in.Method, in.Path))
+		return routePolicyError(ctx, policy, in, routeTemplateFor(policy, c, in))
 	}
 }
 
@@ -1360,6 +1361,9 @@ func auditOutcomeMessage(out InvokeOutput) string {
 // re-validates idempotently so the policy step can be skipped when
 // no policy is installed without losing input safety.
 //
+// The policy reads the path as route rules are written against it
+// (target.ruled), with the query the caller wrote after it.
+//
 // template is the catalog path in.Path resolved from, reported alongside
 // it so a rule naming the operation as the catalog declares it refuses
 // the calls that operation serves. It is empty when the connection has
@@ -1385,7 +1389,8 @@ func routePolicyError(ctx context.Context, policy RoutePolicy, in InvokeInput, t
 	if err := validatePath(in.Path); err != nil {
 		return err
 	}
-	allowed, reason := policy.Allow(ctx, in.Connection, method, in.Path, template)
+	asked := pathtemplate.Address{Path: in.ruledPath(), Query: in.rawQuery}
+	allowed, reason := policy.Allow(ctx, in.Connection, method, asked.String(), template)
 	if allowed {
 		return nil
 	}

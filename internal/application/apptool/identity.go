@@ -3,6 +3,7 @@ package apptool
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
@@ -73,8 +74,9 @@ func (t *Tool) setIdentityProvider(ctx context.Context, actor application.Actor,
 	}
 	if res.Status == appidentity.StatusAwaitingApproval && actor.Agent {
 		// An agent cannot decide it (#2643): a person does, in the portal.
-		return nil, &appsvc.RefusedError{Msg: fmt.Sprintf("APPROVAL_REQUIRED: naming environment %s's identity provider waits on a person. "+
-			"Request %s is in the portal's Approvals; give the person its id, and call again once it is approved.", in.Environment, res.Approval.ID)}
+		return nil, &appsvc.RefusedError{Msg: strings.TrimSpace(fmt.Sprintf("APPROVAL_REQUIRED: naming environment %s's identity provider waits on a person. "+
+			"Request %s is in the portal's Approvals; give the person its id, and call again once it is approved. %s", in.Environment, res.Approval.ID,
+			res.Approval.SayWaits(actor.Email)))}
 	}
 	return res, nil
 }

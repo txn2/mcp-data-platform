@@ -121,7 +121,11 @@ func requestText(call *portal.ProvenanceCall, params map[string]any) string {
 		return ""
 	}
 	if q := queryText(params); q != "" {
-		head += "?" + q
+		sep := "?"
+		if strings.Contains(call.Path, sep) {
+			sep = "&" // the path has a query of its own (#3728)
+		}
+		head += sep + q
 	}
 	if body := bodyText(params["body"]); body != "" {
 		return head + "\n" + body

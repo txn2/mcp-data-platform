@@ -77,7 +77,7 @@ func (a *auditStoreAdapter) Log(ctx context.Context, event AuditEvent) error {
 		// its prefix and the row held under its bound (#2970), here, before
 		// the event is queued, so neither the writer's queue nor the readers
 		// after it (the call catalog, lineage) hold a request's payload.
-		WithParameters(audit.LimitParameters(audit.SanitizeParameters(event.Parameters), a.limits)).
+		WithParameters(audit.LimitParameters(audit.SanitizeCall(event.ToolName, event.Parameters), a.limits)).
 		WithResult(event.Success, event.ErrorMessage, event.DurationMS).
 		WithErrorCategory(event.ErrorCategory).
 		WithResponseSize(event.ResponseChars, event.ContentBlocks).

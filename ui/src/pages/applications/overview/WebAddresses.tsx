@@ -10,11 +10,12 @@ const SAID = { pending: "Waiting", ready: "Works", failed: "Failed" } as const;
 
 /** Whether visitors are led here, which an automation of the administrators sets up. */
 function Leads({ routing, go }: { routing: Routing; go: AppPage["go"] }) {
-  const { message, checked_at: at, run_id: run, run_script_id: script } = routing;
+  const { message, checked_at: at, pending_since: since, run_id: run, run_script_id: script } = routing;
   return (
     <div className="text-xs">
-      <Status word={SAID[routing.status]} />
+      <Status word={SAID[routing.status]} tone={routing.overdue ? "bad" : undefined} />
       {message && routing.status !== "ready" && <p className="text-muted-foreground wrap-anywhere">{message}</p>}
+      {since && <p className="text-muted-foreground">Waiting since <When at={since} className={IN_LINE} /></p>}
       {at && <p className="text-muted-foreground">Checked <When at={at} className={IN_LINE} /></p>}
       {run && script && <Button type="button" variant="link" size="xs" className="-ml-1 px-1" onClick={() => go(`/automations/${script}/runs/${run}`)}>Open the run</Button>}
     </div>

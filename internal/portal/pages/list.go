@@ -135,13 +135,13 @@ func list(ctx context.Context) listquery.SQL {
 			}
 			return found
 		},
+		Named: []string{"p.title"},
 		Best: func(text string) sq.Sqlizer {
-			inTitle := sq.Expr("CASE WHEN ? THEN 0 ELSE 1 END", listquery.Contains(text, "p.title"))
 			prefixes := ftsquery.Prefixes(text)
 			if prefixes == "" {
-				return inTitle
+				return nil
 			}
-			return sq.Expr("?, ts_rank_cd(p.search_fts, "+ftsquery.PrefixQuery("?")+", 33) DESC", inTitle, prefixes)
+			return sq.Expr("ts_rank_cd(p.search_fts, "+ftsquery.PrefixQuery("?")+", 33) DESC", prefixes)
 		},
 		Filters: map[string]listquery.Filter{
 			filterTag:  {Column: "ARRAY(SELECT jsonb_array_elements_text(p.tags))", Array: true},

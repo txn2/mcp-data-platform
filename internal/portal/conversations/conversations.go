@@ -87,6 +87,7 @@ func (a *API) Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
 	mux.Handle("GET "+generalPath, wrap(a.asked(a.general)))
 	mux.Handle("GET "+generalPath+"/alike", wrap(a.asked(a.alike)))
 	mux.Handle("GET "+ofPagePath, wrap(a.asked(a.ofPage)))
+	mux.Handle("GET "+namingPath, wrap(a.asked(a.namingMe)))
 	mux.Handle("GET "+onePath+"/conversation", wrap(a.asked(a.one)))
 	mux.Handle("POST "+onePath+"/read", wrap(a.asked(a.markRead)))
 }
@@ -168,13 +169,17 @@ func (a *API) list(w http.ResponseWriter, r *http.Request, c caller, l listquery
 	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
+// alikeText is the most of a text that is compared: a post is longer, and the
+// page sends how it begins.
+const alikeText = 2000
+
 // alike answers the General posts like a text.
 //
 // @Summary      Find General posts like a text
 // @Description  At most 3 General posts whose first message shares two words or more with text, or its only one, the most alike first: what is shown to somebody while they write a post. A text of common words finds nothing.
 // @Tags         Feedback
 // @Produce      json
-// @Param        text  query  string  true  "What is being written, at most 2,000 characters"
+// @Param        text  query  string  true  "What is being written, its first 2,000 characters at most"
 // @Success      200  {object}  Alike
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
@@ -184,8 +189,8 @@ func (a *API) list(w http.ResponseWriter, r *http.Request, c caller, l listquery
 // @Router       /portal/threads/general/alike [get]
 func (a *API) alike(w http.ResponseWriter, r *http.Request, c caller) {
 	text := strings.TrimSpace(r.URL.Query().Get("text"))
-	if text == "" || utf8.RuneCountInString(text) > threads.MaxMessage {
-		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("text must have 1 to %d characters", threads.MaxMessage))
+	if text == "" || utf8.RuneCountInString(text) > alikeText {
+		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("text must have 1 to %d characters", alikeText))
 		return
 	}
 	items, err := c.alike(r.Context(), a.DB, text)
@@ -229,10 +234,11 @@ func (a *API) one(w http.ResponseWriter, r *http.Request, c caller) {
 // ofPage answers the conversations about one knowledge page, whole.
 //
 // @Summary      Read the conversations about a page
-// @Description  The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), its files and reactions among it, so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. A page the caller cannot open answers as one that is not there. Reading marks nothing.
+// @Description  The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), its files and reactions among it, so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. f.open=yes keeps those that are not resolved, and filters has their number. A page the caller cannot open answers as one that is not there. Reading marks nothing.
 // @Tags         Feedback
 // @Produce      json
 // @Param        knowledge_page_id  query  string   true   "The page, work item or epic, by id"
+// @Param        f.open             query  string   false  "yes: not resolved"
 // @Param        page               query  integer  false  "Page, from 1"
 // @Param        per_page           query  integer  false  "Conversations on a page (default 50, at most 200)"
 // @Success      200  {object}  PageTalk

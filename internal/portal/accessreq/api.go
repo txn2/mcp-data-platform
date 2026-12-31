@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/undo"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
@@ -116,6 +117,16 @@ type Deps struct {
 	// answered. Either may be nil.
 	NotifyOwner     func(ctx context.Context, req *Request, itemName string, to []string)
 	NotifyRequester func(ctx context.Context, req *Request, itemName string)
+	// Holdings reads whose a request is by hand (#3710); nil knows of none.
+	Holdings Holdings
+	// Days are the periods of Settings > Approvals; nil is the defaults.
+	Days func(ctx context.Context) holding.Days
+	// Others judges the people who are not asking, for one reading of who
+	// requests wait on. Nil lets nobody else answer.
+	Others func(ctx context.Context) Others
+	// Ended drops the notices about a request that were not sent yet, once it
+	// was answered or taken back. Nil drops none.
+	Ended func(ctx context.Context, id string)
 	// Settings reads the stored configuration; nil uses Defaults.
 	Settings func(ctx context.Context) Settings
 }
@@ -156,6 +167,13 @@ func Register(mux *http.ServeMux, wrap, signedIn func(http.Handler) http.Handler
 	mux.Handle("DELETE /api/v1/portal/access-requests/{id}", signedIn(http.HandlerFunc(h.withdraw)))
 	mux.Handle("POST /api/v1/portal/access-requests/{id}/approve", wrap(http.HandlerFunc(h.approve)))
 	mux.Handle("POST /api/v1/portal/access-requests/{id}/decline", wrap(http.HandlerFunc(h.decline)))
+}
+
+// ended drops the notices about a request that waits no more.
+func (d Deps) ended(ctx context.Context, id string) {
+	if d.Ended != nil {
+		d.Ended(ctx, id)
+	}
 }
 
 func (d Deps) settings(ctx context.Context) Settings {

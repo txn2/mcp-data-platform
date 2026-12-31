@@ -6,7 +6,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/project"
-	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
 // itemForms is the form each kind's item takes (#3002).
@@ -87,13 +86,13 @@ func folderItem(kind, item, scope, scopeID string) (string, error) {
 		return "", &project.RefusedError{Msg: "scope and scope_id name a resource folder's library; kind is " + kind}
 	}
 	path := strings.Trim(strings.TrimSpace(item), pathSep)
-	if resource.Scope(scope) == resource.ScopeGlobal {
+	if scope == libscope.Global {
 		if scopeID != "" {
 			return "", &project.RefusedError{Msg: "scope=global takes no scope_id"}
 		}
 		return scope + pathSep + path, nil
 	}
-	if err := resource.ValidateScope(resource.Scope(scope), scopeID); err != nil {
+	if err := libscope.Check(scope, scopeID); err != nil {
 		return "", &project.RefusedError{Msg: "scope and scope_id: " + err.Error()}
 	}
 	return scope + pathSep + scopeID + pathSep + path, nil

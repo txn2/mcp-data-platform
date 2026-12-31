@@ -1143,7 +1143,7 @@ func (p *Platform) initRegistries(opts *Options) error {
 		// than a refusal because personas come from the config file and from
 		// the database, so a name the database supplies later would make a
 		// boot-time refusal wrong (#1614).
-		callrecord.WarnUnknownExcluded(p.config.Calls.ExcludePersonas, p.personaRegistry.Names())
+		auditwiring.WarnUnknownExcluded(p.config.Calls.ExcludePersonas, p.personaRegistry.Names())
 	}
 
 	if opts.ToolkitRegistry != nil {

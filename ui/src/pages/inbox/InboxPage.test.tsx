@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toasts } from "@/components/ui/toast";
 import { hushToast } from "@/lib/toast";
 import { approvalHandlers } from "@/mocks/handlers/approvals";
+import { inBase } from "@/lib/inApp";
 import { inboxHandlers } from "@/mocks/handlers/inbox";
 import { sharedHandlers } from "@/mocks/handlers/shared";
 import { threadHandlers } from "@/mocks/handlers/threads";
@@ -12,7 +13,7 @@ import { useAuthStore } from "@/stores/auth";
 import { signIn } from "@/test/applicationHarness";
 import { renderAt, serve } from "@/test/serve";
 import { InboxPage } from "./InboxPage";
-import { groupOf, wayOf } from "./NotificationsTab";
+import { groupOf, wayOf, wayTo } from "./NotificationsTab";
 
 const API = "/api/v1/portal";
 const down = (path: string, status = 500) => http.all(`${API}${path}`, () => HttpResponse.json({ detail: "the database did not answer" }, { status }));
@@ -257,6 +258,20 @@ describe("Notifications (#3309)", () => {
     expect(wayOf("https://shop.example.com/a")).toMatchObject({ host: "shop.example.com" });
     expect(wayOf("/portal/assets/a-1").path).toBeTruthy();
     expect(wayOf(undefined)).toEqual({});
+  });
+
+  it("leads to the item that was shared, not to its shared page", () => {
+    const link = `${window.location.origin}/portal/view/2f1c`;
+    const shared = { category: "share", item_id: "a 1", link };
+    expect(wayTo({ ...shared, kind: "asset" })).toEqual({ path: "/assets/a%201", href: inBase("/assets/a%201") });
+    expect(wayTo({ ...shared, kind: "collection" }).path).toBe("/collections/a%201");
+    // A prompt's link is its own page, and a link posted to a channel may be all its reader has.
+    expect(wayTo({ ...shared, kind: "prompt", link: "/portal/prompts/p-1" }).path).toBe("/prompts/p-1");
+    expect(wayTo({ ...shared, kind: "asset", category: "channel" }).path).toBe("/view/2f1c");
+  });
+
+  it("leads to an address of this host outside the portal in a new tab", () => {
+    expect(wayOf(`${window.location.origin}/api/v1/reports/1`)).toMatchObject({ host: window.location.host });
   });
 
   it("puts each day under its heading", () => {

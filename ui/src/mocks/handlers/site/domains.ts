@@ -49,11 +49,12 @@ function stateOf(d: MockDomain): DomainState {
   return {
     kind, works: ["ok", "expiring"].includes(kind), addresses: LEADS[kind] ?? [PUBLIC_ADDRESS], detail: DETAIL[kind], checked_at: checked, days_left: left,
     certificate_until: left === undefined ? undefined : new Date(Date.now() + left * 24 * 60 * MINUTE).toISOString(),
-    check_again_at: again > Date.now() ? new Date(again).toISOString() : undefined,
+    check_again_at: again > Date.now() ? new Date(again).toISOString() : undefined, waiting_since: d.waitingSince,
   };
 }
 
 const routingOf = (d: MockDomain): DomainRouting | undefined => {
+  if (d.waitingSince) return { status: "pending", message: "Waiting for the certificate", pending_since: d.waitingSince, overdue: d.kind === "routing_failed" };
   if (d.kind === "routing_failed") return { status: "failed", message: DETAIL.routing_failed, ...(isAdmin() && { run_id: "run-042", run_script_id: "script-001" }) };
   return d.connecting ? { status: "pending" } : undefined;
 };

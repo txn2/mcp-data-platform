@@ -1,20 +1,17 @@
 package portal
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/handlertransport"
 	"github.com/txn2/mcp-data-platform/internal/platformfeedback"
-	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -37,11 +34,7 @@ import (
 const (
 	// threadsRoute is the portal route a thread is opened through and read
 	// back from.
-	threadsRoute = "/api/v1/portal/threads"
-	// selfOrigin is the origin of a request served inside this process; the
-	// handler routes on the path alone.
-	selfOrigin = "http://platform.internal"
-
+	threadsRoute              = "/api/v1/portal/threads"
 	threadTargetKnowledgePage = "knowledge_page"
 
 	createScopeErr = "specify target_type=standalone or exactly one of asset_id, collection_id, prompt_id, knowledge_page_id"
@@ -229,7 +222,7 @@ func (t *Toolkit) handleCreateThread(ctx context.Context, input manageFeedbackIn
 		return toolkit.ErrorResult("opening the thread: " + err.Error()), nil, nil
 	}
 	if status != http.StatusCreated {
-		return toolkit.ErrorResult(portalRefusal("open the thread", status, body)), nil, nil
+		return toolkit.ErrorResult(portalcall.Refusal("open the thread", status, body)), nil, nil
 	}
 	var thread portal.Thread
 	if err := json.Unmarshal(body, &thread); err != nil {
@@ -329,53 +322,9 @@ func anchorJSON(anchor any) (json.RawMessage, error) {
 // servePortal serves one request to the platform's own HTTP API inside this
 // process, as caller, and returns the status and body it was answered with.
 func (t *Toolkit) servePortal(ctx context.Context, caller mcpcontext.Caller, method, path string, body []byte) (status int, answer []byte, err error) {
-	var reader io.Reader = http.NoBody
-	if body != nil {
-		reader = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(selfcall.With(ctx, caller), method, selfOrigin+path, reader)
+	got, err := portalcall.Serve(ctx, &t.self, caller, portalcall.Request{Method: method, Path: path, Body: body})
 	if err != nil {
-		return 0, nil, fmt.Errorf("building the request: %w", err)
+		return 0, nil, fmt.Errorf("asking the portal: %w", err)
 	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := handlertransport.New(&t.self).RoundTrip(req)
-	if err != nil {
-		return 0, nil, fmt.Errorf("serving the request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	out, err := io.ReadAll(io.LimitReader(resp.Body, maxPortalAnswer))
-	if err != nil {
-		return 0, nil, fmt.Errorf("reading the answer: %w", err)
-	}
-	return resp.StatusCode, out, nil
-}
-
-// maxPortalAnswer bounds what is read of the portal's answer: a thread, or
-// a problem document.
-const maxPortalAnswer = 1 << 20
-
-// maxRefusalQuote bounds how much of an answer that is not a problem document
-// a refusal quotes.
-const maxRefusalQuote = 300
-
-// portalRefusal is the error a tool reports for a portal answer other than
-// the one it wanted: the portal's own detail and its status.
-func portalRefusal(what string, status int, body []byte) string {
-	var problem struct {
-		Detail string `json:"detail"`
-		Title  string `json:"title"`
-	}
-	reason := strings.TrimSpace(string(body))
-	if len(reason) > maxRefusalQuote {
-		reason = reason[:maxRefusalQuote] + "..."
-	}
-	if json.Unmarshal(body, &problem) == nil && (problem.Detail != "" || problem.Title != "") {
-		reason = problem.Detail
-		if reason == "" {
-			reason = problem.Title
-		}
-	}
-	return fmt.Sprintf("the portal refused to %s: %s (HTTP %d)", what, reason, status)
+	return got.Status, got.Body, nil
 }

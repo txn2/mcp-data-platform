@@ -252,8 +252,9 @@ func usesQuery(e entry, reach Reach) listquery.SQL {
 			LEFT JOIN catalog_aspects d ON d.entity_id = e.id AND d.aspect = 'description'`,
 		Reach: sq.And{carried, reach.on()},
 		Search: func(q string) sq.Sqlizer {
-			return listquery.Contains(q, "p.name", "e.name", "e.path", "e.connection_name")
+			return listquery.Contains(q, "p.name", entityName, "e.path", "e.connection_name")
 		},
+		Named: []string{"p.name", entityName},
 		Filters: map[string]listquery.Filter{
 			"connection": {Column: connectionKey},
 			fieldKind:    {Column: "e.kind"},

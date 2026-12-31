@@ -94,7 +94,7 @@ export const routing: Integration = {
     address("shop.pages.example.net", "ready", { kind: "pages", site: "shop", environment: "prod" }, "routed"),
     address("shop-dev.pages.example.net", "ready", { kind: "pages", site: "shop", environment: "dev" }, "routed"),
     address("www.example.com", "ready", { kind: "domain", site: "shop", environment: "prod", primary: true }, "routed"),
-    address("example.com", "pending", { kind: "domain", site: "shop", environment: "prod", redirects_to: "www.example.com" }, "The certificate is on its way"),
+    { ...address("example.com", "pending", { kind: "domain", site: "shop", environment: "prod", redirects_to: "www.example.com" }, "Waiting for the certificate"), pending_since: hoursAgo(0.1) },
     address("visits.pages.example.net", "failed", { kind: "application", application: "store-visits" }, "The proxy did not take the address: the name is used by another service"),
   ],
 };
@@ -102,8 +102,8 @@ export const routing: Integration = {
 /** The states that the address of the page asks for. */
 function routingNow(): Integration {
   const { binding, ...rest } = routing;
-  if (!binding || mockSays("free")) return { operation: rest.operation, label: rest.label, items: rest.items.map((i) => ({ ...i, status: "pending", message: undefined })) };
-  if (mockSays("never")) return { ...rest, binding: { operation: binding.operation, script_id: binding.script_id, interval_seconds: binding.interval_seconds }, items: rest.items.map((i) => ({ ...i, status: "pending", message: undefined })) };
+  if (!binding || mockSays("free")) return { operation: rest.operation, label: rest.label, items: rest.items.map((i) => ({ ...i, status: "pending", message: undefined, pending_since: undefined })) };
+  if (mockSays("never")) return { ...rest, binding: { operation: binding.operation, script_id: binding.script_id, interval_seconds: binding.interval_seconds }, items: rest.items.map((i) => ({ ...i, status: "pending", message: undefined, pending_since: undefined })) };
   if (mockSays("runfailed")) return { ...routing, binding: { ...binding, last_status: "failed", last_error: "Error: the proxy at 10.0.4.12 did not answer in 30 seconds" } };
   if (mockSays("running")) return { ...routing, binding: { ...binding, current_run_id: "run-901" } };
   if (mockSays("noversion")) return { ...routing, running_version: 0 };

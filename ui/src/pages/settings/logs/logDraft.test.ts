@@ -13,7 +13,7 @@ const LOG: Log = {
 const CONNECTABLE = [{ attribute: "plan.route", label: "Route", group: "Plan", type: "whole_number" as const }, { attribute: "plan.cost", label: "Cost", group: "Plan", type: "money" as const }];
 const with_ = (d: LogDraft, key: string, part: object): LogDraft => ({ ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, ...part } : f)) });
 
-describe("a log while it is set up", () => {
+describe("a logbook while it is set up", () => {
   it("is saved as it was read when nothing is changed", () => {
     const sent = inputOf(draftOf(LOG), CONNECTABLE);
     expect(sent).toMatchObject({ label: "Visits", on: ["work_item"], every_project: false, others: "members", budget: { field: "distance", attribute: "plan.route", label: "Route" } });

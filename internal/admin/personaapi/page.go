@@ -303,6 +303,7 @@ var members = listquery.Memory[Member]{
 		}
 		return out
 	},
+	Name: func(m Member) []string { return []string{m.FirstName + " " + m.LastName, m.Email} },
 	Filters: map[string]func(Member) []string{"view": func(m Member) []string {
 		if !m.Counted {
 			return []string{"not_counted"}

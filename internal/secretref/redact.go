@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // MinValueLength is the shortest value a secret may hold. Redaction replaces
@@ -24,7 +26,8 @@ func Redaction(name string) string { return "[REDACTED:" + name + "]" }
 //
 // Each value is matched as written and in the forms an upstream echoes one
 // in: escaped inside a JSON string (once, or twice for a JSON body echoed
-// inside JSON), and query- and path-escaped.
+// inside JSON), and in each way a URL escapes one, those a request is built
+// with included (FillPath, FillQuery).
 type Redactor struct {
 	mu    sync.Mutex
 	pairs []pair
@@ -48,7 +51,7 @@ func (r *Redactor) Add(name, value string) {
 	// inside its own JSON answer escapes the value's escapes again. JSON
 	// also lets "/" be written "\/", which PHP's and Java's encoders do by
 	// default, so that spelling is matched as well (#3016).
-	forms := []string{value, JSONString(value), JSONString(JSONString(value)), url.QueryEscape(value), url.PathEscape(value)}
+	forms := []string{value, JSONString(value), JSONString(JSONString(value)), url.QueryEscape(value), url.PathEscape(value), pathtemplate.EscapeSegment(value), pathtemplate.Escape(value)}
 	if strings.Contains(value, "/") {
 		forms = append(forms, strings.ReplaceAll(JSONString(value), "/", `\/`))
 	}

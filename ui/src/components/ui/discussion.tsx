@@ -1,10 +1,9 @@
 import * as React from "react";
-import { AtSign, Bold, Bot, Boxes, Code, Italic, Link, List, Quote, SquareCheck, Zap, type LucideIcon } from "lucide-react";
+import { Bot, Boxes, SquareCheck, Zap } from "lucide-react";
 
-import { applyFormat, placesOf, type Actor, type TextFormat } from "@/lib/discussion";
+import { placesOf, type Actor } from "@/lib/discussion";
 import { activeMentionQuery, replaceMentionQuery, replaceQuery, splitBody, type Mark, type MentionQuery } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
-import { IconButton } from "./button";
 import { Marked } from "./document-parts";
 import { boxClass } from "./field";
 import { KindPicture, PersonPicture } from "./values";
@@ -132,11 +131,15 @@ export interface MessageBoxProps {
   hidden?: boolean;
   required?: boolean;
   onPaste?: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
+  /** Enter in a list. True where it did something else than a new line. */
+  onEnter?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  /** Tab in a list. True where it moved an item: anywhere else Tab leaves the box. */
+  onTab?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean;
   className?: string;
 }
 
 /** Where a message is written. An @ offers colleagues, who are told, and a # work items. */
-export function MessageBox({ value, onChange, label, placeholder, rows = 2, max, naming, onSend, onEscape, areaRef, hidden, required, onPaste, className }: MessageBoxProps) {
+export function MessageBox({ value, onChange, label, placeholder, rows = 2, max, naming, onSend, onEscape, areaRef, hidden, required, onPaste, onEnter, onTab, className }: MessageBoxProps) {
   const own = React.useRef<HTMLTextAreaElement>(null);
   const area = areaRef ?? own;
   const id = React.useId();
@@ -151,8 +154,11 @@ export function MessageBox({ value, onChange, label, placeholder, rows = 2, max,
     else area.current?.form?.requestSubmit();
   };
   const press = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const inList: Partial<Record<string, typeof onEnter>> = open || isSend(e) ? {} : { Enter: onEnter, Tab: onTab };
+    if (inList[e.key]?.(e)) { e.preventDefault(); return; }
     const act = isSend(e) ? send : (keys as Partial<Record<string, () => void>>)[e.key];
-    if (!act || e.nativeEvent.isComposing) return;
+    if (!act) return;
     e.preventDefault();
     // A window around the box stays open.
     e.stopPropagation();
@@ -230,40 +236,6 @@ const WorkWords = ({ work }: { work: NamedWork }) => (
     <span className="min-w-0 wrap-anywhere"><span className="text-muted-foreground">{work.reference}</span> {work.title}</span>
   </>
 );
-
-const FORMATS: (TextFormat & { label: string; icon: LucideIcon })[] = [
-  { label: "Bold", icon: Bold, before: "**", after: "**", placeholder: "bold" },
-  { label: "Italic", icon: Italic, before: "_", after: "_", placeholder: "italic" },
-  { label: "Link", icon: Link, before: "[", after: "](https://)", placeholder: "text" },
-  { label: "Code", icon: Code, before: "`", after: "`", placeholder: "code" },
-  { label: "List", icon: List, before: "- ", after: "", placeholder: "item", line: true },
-  { label: "Quote", icon: Quote, before: "> ", after: "", placeholder: "text", line: true },
-];
-
-/** Formatting for the message box beside it, written as Markdown. */
-export function FormatBar({ area, value, onChange, names = false }: { area: React.RefObject<HTMLTextAreaElement | null>; value: string; onChange: (text: string) => void; /** Whether colleagues can be named. */ names?: boolean }) {
-  const put = (f: TextFormat) => {
-    const el = area.current;
-    const next = applyFormat(value, el?.selectionStart ?? value.length, el?.selectionEnd ?? value.length, f);
-    onChange(next.text);
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(next.start, next.end);
-      // The box looks for a name where the cursor now is.
-      el?.click();
-    });
-  };
-  const name = () => {
-    const from = area.current?.selectionStart ?? value.length;
-    put({ before: from > 0 && !/\s/.test(value[from - 1]!) ? " @" : "@", after: "", placeholder: "" });
-  };
-  return (
-    <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center">
-      {FORMATS.map((f) => <IconButton key={f.label} label={f.label} size="icon-sm" onClick={() => put(f)}><f.icon aria-hidden /></IconButton>)}
-      {names && <IconButton label="Name someone" size="icon-sm" onClick={name}><AtSign aria-hidden /></IconButton>}
-    </div>
-  );
-}
 
 /** The start of what a person said, in a row, with the names of colleagues in it standing out. */
 export function MessageText({ text, names = {}, find = "" }: { text: string; names?: Record<string, string>; find?: string }) {

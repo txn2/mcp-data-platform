@@ -20,9 +20,12 @@ var kindCategory = map[string]string{
 	KindValidationAnswer:  CategoryComment,
 
 	KindMention: CategoryMention,
+	KindBudget:  CategoryBudget,
 
 	KindApprovalRequest:  CategoryApproval,
 	KindApprovalDecision: CategoryApproval,
+	KindRequestHanded:    CategoryApproval,
+	KindRequestReminder:  CategoryApproval,
 	KindAccessRequest:    CategoryApproval,
 	KindAccessDecision:   CategoryApproval,
 	KindApprovalQueue:    CategoryApproval,

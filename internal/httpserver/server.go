@@ -44,12 +44,15 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/guestwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/health"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/holderwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/httpauth"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/instanceheader"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mapwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/operationswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projecteventwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projectwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/readahead"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/settingswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
@@ -181,8 +184,11 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 		Name:           portalBrandName(p),
 		UnsubscribeURL: guestwire.UnsubscribeURL(p),
 	})
+	budgets := projectwire.BudgetNotices(p, notify)
 	notify.Start(ctx)
 	defer notify.Stop()
+	stopBudgets := budgets.Start(ctx)
+	defer stopBudgets()
 
 	// Scheduled knowledge review-queue staleness check (#803). It enqueues
 	// through the substrate above, so it starts after it and stops before it.
@@ -318,9 +324,14 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 
 	// Mount portal API if enabled
 	discussions := &discussionwire.Discussions{}
-	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, discussions: discussions, uiAvailable: ui.Available()}); err != nil {
+	holders := holderwire.Build(p, notify)
+	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, discussions: discussions, holders: holders, uiAvailable: ui.Available()}); err != nil {
 		return err
 	}
+	// People are reminded of the requests that wait on them (#3710), once every
+	// kind of request is mounted.
+	stopRequestReminders := holders.StartReminders(ctx, alertwire.ReviewAlertInterval())
+	defer stopRequestReminders()
 	slog.DebugContext(ctx, "changes that can be taken back", "kinds", steps.Kinds())
 
 	// Mount managed resources API if enabled
@@ -377,6 +388,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	defer apiChanges.Stop()
 	vendorKnowledge.Start(ctx)
 	defer vendorKnowledge.Stop()
+	stopEvents := projecteventwire.Start(ctx, p) // what happens in a project starts an automation (#3740)
+	defer stopEvents()
 	stopReading := readahead.Start(ctx, p) // what a page reads of the automations' sources, read before it asks (#3633)
 	defer stopReading()
 

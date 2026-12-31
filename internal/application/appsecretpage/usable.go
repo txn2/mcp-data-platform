@@ -61,6 +61,7 @@ func usableLister() listquery.Memory[usableSecret] {
 	name := func(a, b usableSecret) int { return strings.Compare(a.Name, b.Name) }
 	return listquery.Memory[usableSecret]{
 		Text:    func(s usableSecret) []string { return []string{s.Name} },
+		Name:    func(s usableSecret) []string { return []string{s.Name} },
 		Filters: map[string]func(usableSecret) []string{"connection": func(s usableSecret) []string { return s.Connections }},
 		Sorts:   map[string]func(a, b usableSecret) int{"name": name},
 		Default: name,

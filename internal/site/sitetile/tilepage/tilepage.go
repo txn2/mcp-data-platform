@@ -80,6 +80,9 @@ const ready = `new Promise(function(done){
   }).map(function(i){ return i.decode().catch(function(){}); }));
 }).then(function(){ return ""; })`
 
+// headerPolicy is the header a page's own policy is served in.
+const headerPolicy = "Content-Security-Policy"
+
 // slash is the root of a site's paths.
 const slash = "/"
 
@@ -215,6 +218,12 @@ func (t tile) serve(u *url.URL, h http.Header) headless.File {
 		return headless.File{Status: http.StatusRequestEntityTooLarge}
 	}
 	f := headless.RouteFile(rec.Code(), rec.Header(), rec.Body.Bytes())
+	// The page is held to the policy its _headers gives it, as a visitor's
+	// browser holds it (#3743). Several headers of the name are several
+	// policies, which one header lists with commas.
+	if policy := rec.Header().Values(headerPolicy); len(policy) > 0 {
+		f.Header[headerPolicy] = strings.Join(policy, ", ")
+	}
 	if f.Status >= http.StatusBadRequest {
 		// Why an endpoint failed is for whoever asked for the capture, beside
 		// the picture (#3070); the page reads only what a visitor reads.

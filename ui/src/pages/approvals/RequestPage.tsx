@@ -14,6 +14,7 @@ import { Status } from "@/components/ui/status";
 import { When } from "@/components/ui/values";
 import { inBase } from "@/lib/inApp";
 import { toast } from "@/lib/toast";
+import { isHeldBy } from "@/lib/waiting";
 import { useAuthStore } from "@/stores/auth";
 import { About } from "./About";
 import { Assigned } from "./Assigned";
@@ -91,7 +92,10 @@ function Request({ page, settled, onSettled, onNavigate }: RequestProps) {
     onSettled(s);
   };
   const sheet = { page, who: mine ? "you" : name, note, onNote: setNote, onClose: () => setOpen(""), onSettled: done };
-  const decide = <DecideButtons blocked={Boolean(page.words.blocked)} onOpen={setOpen} />;
+  const me = useAuthStore((s) => s.user?.email ?? "");
+  // Where it waits on somebody else, the reminder is the main button.
+  const others = page.waits_on !== undefined && page.waits_on.people.length > 0 && !isHeldBy(page.waits_on, me);
+  const decide = <DecideButtons blocked={Boolean(page.words.blocked)} second={others} onOpen={setOpen} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
       <PageHeader
@@ -123,10 +127,10 @@ function Asking({ open, sheet }: { open: "" | "approve" | "decline" | "withdraw"
   return open === "withdraw" ? <WithdrawDialog request={sheet.page} onClose={sheet.onClose} /> : null;
 }
 
-function DecideButtons({ blocked, onOpen }: { blocked: boolean; onOpen: (what: "approve" | "decline") => void }) {
+function DecideButtons({ blocked, second, onOpen }: { blocked: boolean; second: boolean; onOpen: (what: "approve" | "decline") => void }) {
   return (
     <>
-      {!blocked && <Button type="button" onClick={() => onOpen("approve")}>Approve…</Button>}
+      {!blocked && <Button type="button" variant={second ? "outline" : "default"} onClick={() => onOpen("approve")}>Approve…</Button>}
       <Button type="button" variant="outline" onClick={() => onOpen("decline")}>Decline…</Button>
     </>
   );

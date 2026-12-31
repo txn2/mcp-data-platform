@@ -32,7 +32,7 @@ const periodOf = ({ filters }: ListState) => PERIODS.find((p) => p.value === fil
 const LEAST_USED = { key: "opens", dir: "asc" } as const;
 
 /** The list as it is asked: the period and the order are always said. */
-const inPeriod = (state: ListState): ListState => ({ ...state, sort: state.sort ?? LEAST_USED, filters: { ...state.filters, unopened: [periodOf(state).value] } });
+const inPeriod = (state: ListState): ListState => ({ ...state, sort: state.sort ?? (state.q.trim() ? null : LEAST_USED), filters: { ...state.filters, unopened: [periodOf(state).value] } });
 
 const lastOpened: ListColumn<AssetRow> = {
   id: "last_opened",
@@ -100,7 +100,6 @@ export function UnusedPage({ currentPath, onNavigate }: PageProps) {
         icon={CircleCheck}
         state={state}
         onState={onState}
-        ranked={false}
         startSort={LEAST_USED}
         columns={columns}
         rowOf={rows.rowOf}

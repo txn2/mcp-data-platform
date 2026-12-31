@@ -80,6 +80,10 @@ type Site struct {
 	// domains that environment has.
 	Address       string `json:"address"`
 	MoreAddresses int    `json:"more_addresses"`
+	// OwnAddresses are the domains of its own, of every environment the caller
+	// may know of. A search finds the site by them, and by no part of the
+	// domain all sites share.
+	OwnAddresses []string `json:"own_addresses,omitempty" example:"www.example.org"`
 	// OpenTo is anyone when an environment has a public domain.
 	OpenTo string `json:"open_to" enums:"anyone,people"`
 	// Requests are of the last 24 hours; absent where traffic is not recorded.
@@ -94,8 +98,6 @@ type Site struct {
 	Manage bool `json:"manage"`
 	Own    bool `json:"own"`
 	Delete bool `json:"delete"`
-
-	domains []string
 }
 
 // Page is one page of the list.
@@ -169,7 +171,7 @@ func (l *Lister) Page(ctx context.Context, actor sitesvc.Actor, in Asked) (*Page
 	if err != nil {
 		return nil, err
 	}
-	people, err := l.linked(ctx, rows)
+	people, err := l.people(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -185,37 +187,43 @@ func (l *Lister) Page(ctx context.Context, actor sitesvc.Actor, in Asked) (*Page
 	if in.Narrows {
 		rows = slices.DeleteFunc(rows, func(r Site) bool { return !slices.Contains(in.Only, r.Name) })
 	}
-	m := memory(projects, people)
+	m, all := memory(projects, people), len(rows)
+	rows = m.Searched(rows, in.Query)
+	if err := linked(ctx, rows); err != nil {
+		return nil, err
+	}
 	if in.Group {
-		all := in.Request
-		all.Page, all.PerPage = 1, max(len(rows), 1)
-		matched, _ := m.Of(rows, all)
-		out.Groups = groups(matched)
+		out.Groups = groups(m.Every(rows, in.Request))
 	}
 	out.Items, out.Counts = m.Of(rows, in.Request)
+	out.All = all
 	return out, nil
 }
 
-// linked adds the projects and attributes of each site, and answers the names
-// of the owners.
-func (l *Lister) linked(ctx context.Context, rows []Site) (map[string]string, error) {
-	emails, names := make([]string, len(rows)), make([]string, len(rows))
+// people are the names of the sites' owners.
+func (l *Lister) people(ctx context.Context, rows []Site) (map[string]string, error) {
+	emails := make([]string, len(rows))
 	for i := range rows {
-		emails[i], names[i] = rows[i].OwnerEmail, rows[i].Name
+		emails[i] = rows[i].OwnerEmail
 	}
-	people, err := sitenames.Of(ctx, l.People, emails)
-	if err != nil {
-		return nil, err
+	return sitenames.Of(ctx, l.People, emails)
+}
+
+// linked adds the projects and attributes of each site.
+func linked(ctx context.Context, rows []Site) error {
+	names := make([]string, len(rows))
+	for i := range rows {
+		names[i] = rows[i].Name
 	}
 	links, err := linkfilter.Rows(ctx, linkfilter.KindSite, names)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for i := range rows {
 		r := links[rows[i].Name]
 		rows[i].Projects, rows[i].Attributes = append([]project.Ref{}, r.Projects...), append([]linkfilter.RowAttribute{}, r.Attributes...)
 	}
-	return people, nil
+	return nil
 }
 
 // rows are the sites actor can open, with the environments and domains they
@@ -311,7 +319,7 @@ func rowOf(st *site.Site, domains []site.Domain, at site.Addressing, now time.Ti
 	r.Address, r.MoreAddresses = productionOf(st, domains, at)
 	r.PictureOf = pictureOf(st)
 	for i := range domains {
-		r.domains = append(r.domains, domains[i].Hostname)
+		r.OwnAddresses = append(r.OwnAddresses, domains[i].Hostname)
 	}
 	return r
 }
@@ -341,7 +349,8 @@ func pictureOf(st *site.Site) string {
 func notes(st *site.Site, domains []site.Domain, now time.Time) []Note {
 	out := []Note{}
 	for i := range domains {
-		if d := &domains[i]; d.RedirectsTo == "" && !sitedomain.Of(d, now).Works {
+		d := &domains[i]
+		if state := sitedomain.Of(d, now); d.RedirectsTo == "" && !state.Works && !state.OnlyWaits() {
 			out = append(out, Note{Kind: NoteDomain, Environment: d.Environment})
 			break
 		}
@@ -406,9 +415,11 @@ func memory(projects *linkfilter.Projects, people map[string]string) listquery.M
 	weight := func(r Site) int { return weights[kinds(r)[0]] }
 	byName := func(a, b Site) int { return cmp.Or(namesort.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) }
 	return listquery.Memory[Site]{
-		Text: func(r Site) []string {
-			return append([]string{r.Name, r.Description, r.OwnerEmail, people[owner(r)], r.Address}, r.domains...)
+		Text: func(r Site) []string { return append([]string{r.Name, r.Description}, r.OwnAddresses...) },
+		Owners: func(r Site) []listquery.Owner {
+			return []listquery.Owner{{Address: r.OwnerEmail, Name: people[owner(r)]}}
 		},
+		Name: func(r Site) []string { return []string{r.Name} },
 		Filters: map[string]func(Site) []string{
 			linkfilter.ProjectFilter: func(r Site) []string { return projects.ValuesOf(r.Projects) },
 			"status":                 kinds,

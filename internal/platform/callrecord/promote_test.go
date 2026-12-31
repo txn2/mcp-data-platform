@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -418,27 +416,6 @@ func TestReads_SaysWhyACallCannotBePublished(t *testing.T) {
 	graph.Kind = KindGraphQL
 	if graph.Promotable() || graph.Review() != ReviewNever {
 		t.Error("a GraphQL call must not wait for review")
-	}
-}
-
-func TestWriteActionError_NamesWhoDecided(t *testing.T) {
-	t.Parallel()
-	w := httptest.NewRecorder()
-	if !WriteActionError(w, fmt.Errorf("x: %w", &DecidedError{Review: ReviewDeclined, By: "sam@example.com", At: time.Unix(10, 0)})) || w.Code != 409 {
-		t.Fatalf("status %d", w.Code)
-	}
-	var got Decided
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.DecidedBy != "sam@example.com" || got.DecidedAt == nil || got.Review != ReviewDeclined {
-		t.Errorf("body %s", w.Body)
-	}
-	for err, want := range map[error]int{ErrNotFound: 404, ErrNoteTooLong: 400, ErrNotPublished: 409, ErrNoPromotionTarget: 409, errors.New("x"): 500} {
-		w := httptest.NewRecorder()
-		if !WriteActionError(w, err) || w.Code != want {
-			t.Errorf("%v answered %d, want %d", err, w.Code, want)
-		}
-	}
-	if WriteActionError(w, nil) {
-		t.Error("no error is not answered")
 	}
 }
 

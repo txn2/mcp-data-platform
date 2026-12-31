@@ -27,7 +27,7 @@ func movesRelease(command string) bool {
 func (t *Tool) move(ctx context.Context, req *mcp.CallToolRequest, actor application.Actor, in Input) *mcp.CallToolResult {
 	flow := persondecide.Flow{
 		Prefix: appsvc.MoveKeyPrefix,
-		File: func(ctx context.Context, m persondecide.Move) (string, error) {
+		File: func(ctx context.Context, m persondecide.Move) (*persondecide.Request, error) {
 			move, _ := m.(appsvc.Move)
 			return t.Service.RequestMove(ctx, actor, move, in.Reason)
 		},

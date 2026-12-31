@@ -9,6 +9,7 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -177,14 +178,8 @@ func (s *Store) Timeseries(ctx context.Context, filter audit.TimeseriesFilter) (
 		return nil, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying timeseries: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	var buckets []audit.TimeseriesBucket
-	for rows.Next() {
+	err = nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var bucket audit.TimeseriesBucket
 		if err := rows.Scan(
 			&bucket.Bucket,
@@ -194,12 +189,13 @@ func (s *Store) Timeseries(ctx context.Context, filter audit.TimeseriesFilter) (
 			&bucket.AvgDurationMS,
 			&bucket.HoldCount,
 		); err != nil {
-			return nil, fmt.Errorf("scanning timeseries row: %w", err)
+			return fmt.Errorf("scanning timeseries row: %w", err)
 		}
 		buckets = append(buckets, bucket)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating timeseries rows: %w", err)
+		return nil
+	}, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying timeseries: %w", err)
 	}
 
 	if buckets == nil {
@@ -286,14 +282,8 @@ func (s *Store) Breakdown(ctx context.Context, filter audit.BreakdownFilter) ([]
 		return nil, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying breakdown: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	var entries []audit.BreakdownEntry
-	for rows.Next() {
+	err = nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var entry audit.BreakdownEntry
 		if err := rows.Scan(
 			&entry.Dimension,
@@ -302,12 +292,13 @@ func (s *Store) Breakdown(ctx context.Context, filter audit.BreakdownFilter) ([]
 			&entry.AvgDurationMS,
 			&entry.HoldCount,
 		); err != nil {
-			return nil, fmt.Errorf("scanning breakdown row: %w", err)
+			return fmt.Errorf("scanning breakdown row: %w", err)
 		}
 		entries = append(entries, entry)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating breakdown rows: %w", err)
+		return nil
+	}, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying breakdown: %w", err)
 	}
 
 	if entries == nil {
@@ -324,7 +315,7 @@ func (s *Store) Overview(ctx context.Context, filter audit.MetricsFilter) (*audi
 	}
 
 	var o audit.Overview
-	err = s.db.QueryRowContext(ctx, query, args...).Scan(
+	err = nojit.Row(ctx, s.db, []any{
 		&o.TotalCalls,
 		&o.SuccessRate,
 		&o.AvgDurationMS,
@@ -333,7 +324,7 @@ func (s *Store) Overview(ctx context.Context, filter audit.MetricsFilter) (*audi
 		&o.EnrichmentRate,
 		&o.ErrorCount,
 		&o.HoldCount,
-	)
+	}, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying overview: %w", err)
 	}
@@ -348,7 +339,7 @@ func (s *Store) Performance(ctx context.Context, filter audit.MetricsFilter) (*a
 	}
 
 	var p audit.PerformanceStats
-	err = s.db.QueryRowContext(ctx, query, args...).Scan(
+	err = nojit.Row(ctx, s.db, []any{
 		&p.P50MS,
 		&p.P95MS,
 		&p.P99MS,
@@ -356,7 +347,7 @@ func (s *Store) Performance(ctx context.Context, filter audit.MetricsFilter) (*a
 		&p.MaxMS,
 		&p.AvgResponseChars,
 		&p.AvgRequestChars,
-	)
+	}, query, args...)
 	if err != nil {
 		// Return zeros when no rows exist.
 		if errors.Is(err, sql.ErrNoRows) {
@@ -375,7 +366,7 @@ func (s *Store) Enrichment(ctx context.Context, filter audit.MetricsFilter) (*au
 	}
 
 	var stats audit.EnrichmentStats
-	err = s.db.QueryRowContext(ctx, query, args...).Scan(
+	err = nojit.Row(ctx, s.db, []any{
 		&stats.TotalCalls,
 		&stats.EnrichedCalls,
 		&stats.EnrichmentRate,
@@ -389,7 +380,7 @@ func (s *Store) Enrichment(ctx context.Context, filter audit.MetricsFilter) (*au
 		&stats.AvgTokensFull,
 		&stats.AvgTokensDedup,
 		&stats.UniqueSessions,
-	)
+	}, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying enrichment: %w", err)
 	}
@@ -449,33 +440,28 @@ func (s *Store) Discovery(ctx context.Context, filter audit.MetricsFilter) (*aud
 	start, end := defaultTimeRange(filter.StartTime, filter.EndTime)
 
 	var stats audit.DiscoveryStats
-	err := s.db.QueryRowContext(ctx, discoveryPatternQuery, start, end, filter.EventKind).Scan(
+	err := nojit.Row(ctx, s.db, []any{
 		&stats.TotalSessions,
 		&stats.DiscoverySessions,
 		&stats.QuerySessions,
 		&stats.DiscoveryBeforeQuery,
 		&stats.DiscoveryRate,
 		&stats.QueryWithoutDiscovery,
-	)
+	}, discoveryPatternQuery, start, end, filter.EventKind)
 	if err != nil {
 		return nil, fmt.Errorf("querying discovery patterns: %w", err)
 	}
 
-	rows, err := s.db.QueryContext(ctx, discoveryTopToolsQuery, start, end, filter.EventKind)
-	if err != nil {
-		return nil, fmt.Errorf("querying top discovery tools: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
+	err = nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var entry audit.BreakdownEntry
 		if err := rows.Scan(&entry.Dimension, &entry.Count, &entry.SuccessRate, &entry.AvgDurationMS); err != nil {
-			return nil, fmt.Errorf("scanning discovery tool row: %w", err)
+			return fmt.Errorf("scanning discovery tool row: %w", err)
 		}
 		stats.TopDiscoveryTools = append(stats.TopDiscoveryTools, entry)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating discovery tool rows: %w", err)
+		return nil
+	}, discoveryTopToolsQuery, start, end, filter.EventKind)
+	if err != nil {
+		return nil, fmt.Errorf("querying top discovery tools: %w", err)
 	}
 
 	if stats.TopDiscoveryTools == nil {

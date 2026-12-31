@@ -41,7 +41,7 @@ describe("ReplyComposer (#2532)", () => {
     expect(screen.getByLabelText("Reply")).toHaveAttribute("rows", "1");
     expect(screen.queryByRole("button")).toBeNull();
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "bold" } });
-    for (const name of ["Bold", "Italic", "Code", "Link", "List", "Write", "Preview", "Reply", "Reply and resolve"]) {
+    for (const name of ["Bold", "Italic", "Code", "Link", "Bullet list", "Write", "Preview", "Reply", "Reply and resolve"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
   });

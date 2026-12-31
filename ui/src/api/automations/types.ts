@@ -1,7 +1,7 @@
 // What the server says about automations in its lists (internal/httpserver/scripthttp).
 
 /** What can start an automation by itself. */
-export type HandlerType = "schedule" | "form" | "endpoint" | "webhook" | "data" | "policy" | "transform" | "watch" | "integration";
+export type HandlerType = "schedule" | "form" | "endpoint" | "webhook" | "data" | "project" | "policy" | "transform" | "watch" | "integration";
 
 export interface ProjectRef {
   id: string;
@@ -97,7 +97,7 @@ export interface Schedule extends ScheduleOf {
 
 export type RunResult = "done" | "failed" | "refused" | "not_responding" | "running" | "queued" | "waiting" | "skipped" | "skipped_backlog" | "stopped" | "approved" | "declined" | "withdrawn" | "expired";
 
-export type StartedBy = "schedule" | "event" | "data" | "watch" | "integration" | "portal" | "tool" | "approval";
+export type StartedBy = "schedule" | "event" | "data" | "project" | "watch" | "integration" | "portal" | "tool" | "approval";
 
 export interface ListedRun {
   id: string;

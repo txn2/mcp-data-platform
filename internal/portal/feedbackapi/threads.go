@@ -113,6 +113,7 @@ type updateThreadRequest struct {
 // @Param        knowledge_page_id    query  string  false  "Knowledge page target id"
 // @Param        validation_state     query  string  false  "Filter by validation state (none, pending, validated, disputed)"
 // @Param        requires_resolution  query  bool    false  "Filter by whether the thread needs resolution"
+// @Param        messages       query  bool    false  "Answer each thread with its events, as GET /portal/threads/{id}/events does: at most 50 threads and 200 events a page"
 // @Param        limit          query  int     false  "Page size"
 // @Param        offset         query  int     false  "Page offset"
 // @Success      200  {object}  pagedResponse
@@ -150,6 +151,10 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filter.TargetType = targetType
+	withMessages := boolParam(r, paramMessages)
+	if withMessages != nil && *withMessages {
+		filter.Limit = min(filter.EffectiveLimit(), maxThreadsRead)
+	}
 	if !h.canAccessThreadTarget(w, r, user, threadTarget{targetType, filter.AssetID, filter.CollectionID, filter.PromptID, filter.KnowledgePageID}) {
 		return
 	}
@@ -162,6 +167,10 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 	if found == nil {
 		found = []threads.ThreadWithMeta{}
 	}
+	if withMessages != nil && *withMessages {
+		h.listWithMessages(w, r, found, pagedResponse{Total: total, Limit: filter.EffectiveLimit(), Offset: filter.Offset})
+		return
+	}
 	httpjson.WriteJSON(w, http.StatusOK, pagedResponse{
 		Data: found, Total: total, Limit: filter.EffectiveLimit(), Offset: filter.Offset,
 	})
@@ -170,7 +179,7 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 // createThread handles POST /api/v1/portal/threads.
 //
 // @Summary      Create a feedback thread
-// @Description  Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 2,000 characters, and Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback opens a thread through this route with action=create.
+// @Description  Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 20,000 characters, and Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:<id>), is attached the same way without being listed. Anywhere else attachments answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback opens a thread through this route with action=create.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -258,7 +267,7 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
-		Thread: created, EventID: first.ID, ActorEmail: user.Email, Body: req.Body, Mentioned: mentions, Files: namesOf(first.Files), Opened: true,
+		Thread: created, EventID: first.ID, ActorEmail: user.Email, Body: first.Body, Mentioned: mentions, Files: namesOf(first.Files), Opened: true,
 	})
 	httpjson.WriteJSON(w, http.StatusCreated, created)
 }
@@ -389,7 +398,7 @@ type appendedEvent struct {
 // appendThreadEvent handles POST /api/v1/portal/threads/{id}/events.
 //
 // @Summary      Add a thread event
-// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 2,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400.
+// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 20,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:<id>), is attached the same way without being listed. Anywhere else attachments answers 400.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -448,7 +457,7 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
-		Thread: thread, EventID: created.ID, ActorEmail: user.Email, Body: req.Body, Mentioned: mentions, Files: namesOf(event.Files),
+		Thread: thread, EventID: created.ID, ActorEmail: user.Email, Body: event.Body, Mentioned: mentions, Files: namesOf(event.Files),
 	})
 	out := appendedEvent{ThreadEvent: created, ThreadStatus: thread.Status}
 	if now, err := h.cfg.Threads.GetThread(r.Context(), thread.ID); err == nil && now != nil {

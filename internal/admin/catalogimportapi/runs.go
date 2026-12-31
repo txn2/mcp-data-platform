@@ -128,8 +128,9 @@ func written(r RunRow) int {
 
 var runRows = listquery.Memory[RunRow]{
 	Text: func(r RunRow) []string {
-		return []string{r.SourceURL, cmp.Or(startedBy(r), "Portal"), statusLabels[r.Status], r.Error}
+		return []string{r.SourceURL, statusLabels[r.Status], r.Error}
 	},
+	Owners: func(r RunRow) []listquery.Owner { return []listquery.Owner{{Address: cmp.Or(startedBy(r), "Portal")}} },
 	Filters: map[string]func(RunRow) []string{
 		"status":     func(r RunRow) []string { return []string{r.Status} },
 		"started_by": func(r RunRow) []string { return []string{startedBy(r)} },

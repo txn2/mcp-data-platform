@@ -30,11 +30,18 @@ const root = "root@example.com"
 type siteManagers map[string]bool // "<email>/<site>"
 
 func (m siteManagers) PermissionsOf(_ context.Context, a sitesvc.Actor, st *site.Site) (sitesvc.Permissions, error) {
-	if st.Name == "broken" {
-		return sitesvc.Permissions{}, errGone
-	}
 	named := !a.EmailUnverified && (a.Email == st.OwnerEmail || m[a.Email+"/"+st.Name])
 	return sitesvc.Permissions{Manage: a.Admin || named}, nil
+}
+
+func (m siteManagers) Visible(ctx context.Context, a sitesvc.Actor, sites []site.Site, _ map[string]*site.Reach) ([]sitesvc.Seen, error) {
+	out := []sitesvc.Seen{}
+	for i := range sites {
+		if may, _ := m.PermissionsOf(ctx, a, &sites[i]); may.Manage {
+			out = append(out, sitesvc.Seen{Site: sites[i], Perms: may})
+		}
+	}
+	return out, nil
 }
 
 func (siteManagers) See(ctx context.Context, a sitesvc.Actor, st *site.Site) (*sitesvc.Seen, error) {
@@ -140,15 +147,21 @@ func TestLevels(t *testing.T) {
 // address its provider has not verified matches nobody.
 func TestLevels_SiteByGrant(t *testing.T) {
 	it := judged()
-	assert.Equal(t, attribute.Manage, it.siteLevel(context.Background(), project.Actor{Email: "lena@example.com"}, "private"))
+	level := func(ctx context.Context, email string) attribute.Level {
+		got, err := it.siteLevels(ctx, project.Actor{Email: email}, []string{"private"})
+		require.NoError(t, err)
+		return got["private"]
+	}
+	assert.Equal(t, attribute.Manage, level(context.Background(), "lena@example.com"))
 	ctx := middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{
 		UserClaims: map[string]any{browsersession.ClaimEmailVerified: false},
 	})
 	for _, email := range []string{omar, priya, "lena@example.com"} {
-		assert.Equal(t, attribute.None, it.siteLevel(ctx, project.Actor{Email: email}, "private"), email)
+		assert.Equal(t, attribute.None, level(ctx, email), email)
 	}
-	it.sites = siteStore{byID: byID[site.Site]{"broken": {Name: "broken", OwnerEmail: omar}}}
-	assert.Equal(t, attribute.None, it.siteLevel(context.Background(), project.Actor{Email: omar}, "broken"))
+	it.sites = siteStore{down: true}
+	_, err := it.siteLevels(context.Background(), project.Actor{Email: omar}, []string{"private"})
+	require.Error(t, err)
 }
 
 // TestLevels_Writer: a persona that writes knowledge manages a deployment's
@@ -169,7 +182,7 @@ func TestLevels_WithoutAStore(t *testing.T) {
 		require.NoError(t, err, kind)
 		assert.Empty(t, got, kind)
 	}
-	for _, kind := range []string{project.KindAsset, project.KindCollection, project.KindResource, project.KindAutomation} {
+	for _, kind := range []string{project.KindAsset, project.KindCollection, project.KindResource, project.KindAutomation, project.KindApplication} {
 		_, err := judged().rules()[kind](context.Background(), who, []string{"broken"})
 		require.Error(t, err, kind)
 	}

@@ -175,11 +175,7 @@ const previousRunJobs = `[
  {"name": "Build", "conclusion": "success"},
  {"name": "Frontend Build", "conclusion": "success"},
  {"name": "Frontend E2E", "conclusion": "success"},
- {"name": "Security Scan", "conclusion": "success"},
- {"name": "Stack changes", "conclusion": "success"},
- {"name": "Acceptance (worker-off)", "conclusion": "skipped"},
- {"name": "Acceptance (changed criteria) (2436,2634) / run", "conclusion": "success"},
- {"name": "Acceptance (changed criteria) (1896) / run", "conclusion": "success"}
+ {"name": "Security Scan", "conclusion": "success"}
 ]`
 
 // carried runs `ci-delta.py carry` over a change written into a fresh repo and
@@ -220,11 +216,11 @@ func groupsOf(m map[string]string) []string {
 
 // TestCIDeltaCarriesWhatAFailedRunPassedAndTheChangeDoesNotReach pins
 // #2642's first criterion: after a run that failed only Test, a change to a
-// _test.go file skips the frontend and security jobs and narrows acceptance,
-// each saying which run it relies on.
+// _test.go file skips the frontend and security jobs, each saying which run it
+// relies on.
 func TestCIDeltaCarriesWhatAFailedRunPassedAndTheChangeDoesNotReach(t *testing.T) {
 	got := carried(t, previousRunJobs, map[string]string{"lib/lib_test.go": "package lib\n\n// changed\n"})
-	want := []string{"acceptance", "frontend", "frontend_e2e", "security"}
+	want := []string{"frontend", "frontend_e2e", "security"}
 	if g := groupsOf(got); strings.Join(g, " ") != strings.Join(want, " ") {
 		t.Fatalf("carried %v, want %v", g, want)
 	}
@@ -265,15 +261,14 @@ func TestCIDeltaRunsAJobWhoseInputsTheChangeReaches(t *testing.T) {
 // job, and every group of a run whose Delta job failed (every other job was
 // skipped without running), is not carried.
 func TestCIDeltaCarriesNothingAFailedOrUnrunJobDidNotProve(t *testing.T) {
-	failedCriterion := strings.Replace(previousRunJobs,
-		`"Acceptance (changed criteria) (1896) / run", "conclusion": "success"`,
-		`"Acceptance (changed criteria) (1896) / run", "conclusion": "failure"`, 1)
-	got := carried(t, failedCriterion, map[string]string{"lib/lib_test.go": "package lib\n\n// changed\n"})
-	if _, ok := got["acceptance"]; ok {
-		t.Errorf("acceptance carried from a run with a failed criteria job: %v", groupsOf(got))
+	failedScan := strings.Replace(previousRunJobs,
+		`"Security Scan", "conclusion": "success"`, `"Security Scan", "conclusion": "failure"`, 1)
+	got := carried(t, failedScan, map[string]string{"lib/lib_test.go": "package lib\n\n// changed\n"})
+	if _, ok := got["security"]; ok {
+		t.Errorf("the scan was carried from a run it failed on: %v", groupsOf(got))
 	}
 	if _, ok := got["frontend"]; !ok {
-		t.Errorf("a failed acceptance job stopped the frontend being carried: %v", groupsOf(got))
+		t.Errorf("a failed scan stopped the frontend being carried: %v", groupsOf(got))
 	}
 
 	noDelta := strings.Replace(previousRunJobs, `"Delta", "conclusion": "success"`, `"Delta", "conclusion": "failure"`, 1)
@@ -294,7 +289,6 @@ func TestCIDeltaEveryCarriedGroupIsWiredIntoTheWorkflow(t *testing.T) {
 		"needs.delta.outputs.skip_frontend != 'true'",
 		"needs.delta.outputs.skip_frontend_e2e != 'true'",
 		"needs.delta.outputs.skip_security != 'true'",
-		"needs.delta.outputs.carry_head",
 		"CARRIED: ${{ steps.base.outputs.carried }}",
 	} {
 		if !strings.Contains(ci, want) {
@@ -311,7 +305,7 @@ var greenRunJobs = strings.ReplaceAll(previousRunJobs, `"failure"`, `"success"`)
 // other job, Lint, Test and Build included, each naming the run it relied on.
 func TestCIDeltaCarriesLintTestAndBuildPastAChangeTheyDoNotRead(t *testing.T) {
 	got := carried(t, greenRunJobs, map[string]string{"osv-scanner.toml": "# accepted\n"})
-	want := []string{"acceptance", "build", "frontend", "frontend_e2e", "lint", "test"}
+	want := []string{"build", "frontend", "frontend_e2e", "lint", "test"}
 	if g := groupsOf(got); strings.Join(g, " ") != strings.Join(want, " ") {
 		t.Fatalf("carried %v, want %v", g, want)
 	}
@@ -412,7 +406,7 @@ print(json.dumps(d.delta_carry("run 3 at aaa1111", sys.argv[1:])))`
 			t.Errorf("skip_%s = %q past an osv-scanner.toml change", g, got["skip_"+g])
 		}
 	}
-	for _, g := range []string{"frontend", "frontend_e2e", "security", "acceptance"} {
+	for _, g := range []string{"frontend", "frontend_e2e", "security"} {
 		if got["skip_"+g] != "false" {
 			t.Errorf("a delta run's carry set skip_%s = %q", g, got["skip_"+g])
 		}

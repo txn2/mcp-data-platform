@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/listanswer"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/platformfeedback"
 )
 
@@ -266,6 +267,7 @@ type AskedList struct {
 
 var askedList = listquery.Memory[Asked]{
 	Text: func(a Asked) []string { return []string{a.Persona, a.Title} },
+	Name: func(a Asked) []string { return []string{a.Title, a.Persona} },
 	Sorts: map[string]func(a, b Asked) int{
 		"name":    func(a, b Asked) int { return cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) },
 		"refusal": by(func(a Asked) int { return a.Refusal }), "missing": by(func(a Asked) int { return a.Missing }),
@@ -294,23 +296,19 @@ type prompt struct {
 
 // prompts counts how often agents were asked in a time.
 func (c *Config) prompts(ctx context.Context, from, to time.Time) ([]prompt, error) {
-	rows, err := c.DB.QueryContext(ctx, `SELECT COALESCE(persona, ''), feedback_prompt, COUNT(*) FROM audit_logs
-		WHERE timestamp >= $1 AND timestamp < $2 AND feedback_prompt IS NOT NULL GROUP BY 1, 2`, from, to)
-	if err != nil {
-		return nil, fmt.Errorf("counting how often agents were asked: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	var out []prompt
-	for rows.Next() {
+	err := nojit.Rows(ctx, c.DB, func(rows *sql.Rows) error {
 		var one prompt
 		if err := rows.Scan(&one.persona, &one.kind, &one.n); err != nil {
-			return nil, fmt.Errorf("counting how often agents were asked: %w", err)
+			return fmt.Errorf("counting how often agents were asked: %w", err)
 		}
 		if one.kind = platformfeedback.KindOf(one.kind); one.kind != "" {
 			out = append(out, one)
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, `SELECT COALESCE(persona, ''), feedback_prompt, COUNT(*) FROM audit_logs
+		WHERE timestamp >= $1 AND timestamp < $2 AND feedback_prompt IS NOT NULL GROUP BY 1, 2`, from, to)
+	if err != nil {
 		return nil, fmt.Errorf("counting how often agents were asked: %w", err)
 	}
 	return out, nil

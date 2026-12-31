@@ -21,16 +21,11 @@ import (
 //
 // A map is an HTML document that loads the map runtime the platform serves
 // (#2068), and draws its tiles after the document has loaded, so load is too
-// early to print it. The step takes the runtime's assignment the same way and
-// keeps every map the document creates; once the document has loaded it waits
-// for each of them to finish drawing (MapLibre's idle event: style, tiles and
-// any transition done), bounded so a map whose tiles never arrive still
-// prints, and prints it on one page the size of its screen layout.
-//
-// The map tracker between the map-tracker markers is the thumbnail capture's
-// too (ui/src/lib/thumbnail.ts), so a thumbnail and a PDF wait for a map the
-// same way (#2087); TestMapTrackerIsTheThumbnailsToo holds the two copies
-// together.
+// early to print it. The renderer keeps every map the document creates
+// (window.__mapCount and window.__mapsDrawn, internal/headless/pagemaps/maptracker.js);
+// once the document has loaded the step waits for each of them to finish
+// drawing, bounded so a map whose tiles never arrive still prints, and prints
+// it on one page the size of its screen layout.
 //
 // Either way the step resolves window.__pdfReady, which Ready waits on.
 const PrintStep = `<script>(function(){
@@ -113,39 +108,6 @@ function keepPadding(root){
     });
   });
 }
-/*map-tracker:start*/
-(function(){
-var maps=[];
-var maplibre;
-Object.defineProperty(window,"maplibregl",{
-  configurable:true,
-  enumerable:true,
-  get:function(){return maplibre;},
-  set:function(value){
-    maplibre=value;
-    if(value&&typeof value.Map==="function"&&!value.Map.__tracked){
-      var Base=value.Map;
-      var Tracked=function(options){var m=new Base(options);maps.push(m);return m;};
-      Tracked.prototype=Base.prototype;
-      Tracked.__tracked=true;
-      value.Map=Tracked;
-    }
-  }
-});
-function drawn(m){
-  return new Promise(function(resolve){
-    if(m.loaded()&&m.areTilesLoaded()){resolve();return;}
-    m.once("idle",function(){resolve();});
-  });
-}
-window.__mapCount=function(){return maps.length;};
-window.__mapsDrawn=function(bound){
-  if(!maps.length)return Promise.resolve();
-  var timeout=new Promise(function(resolve){setTimeout(resolve,bound);});
-  return Promise.race([Promise.all(maps.map(drawn)),timeout]);
-};
-})();
-/*map-tracker:end*/
 // screenPage prints the document on one page the size of its screen layout.
 // A map is drawn for the width it was laid out at; printed on a narrower
 // paper size its canvas would be cut at the page's edge.

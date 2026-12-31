@@ -1,4 +1,5 @@
-import type { FolderMovePlan, FolderMoveRequest, Resource } from "@/api/resources/types";
+import type { FolderMovePlan, FolderMoveRequest, FolderTooLarge, Resource } from "@/api/resources/types";
+import { MOCKUPS } from "../isMockups";
 
 /** A folder stored with or without files in it. */
 interface StoredFolder {
@@ -9,6 +10,13 @@ interface StoredFolder {
 
 /** The folder a mock site serves, which a move asks about first (#3570). */
 export const SERVED_FOLDER = { scope: "global", path: "brand", site: "handbook" };
+
+/** Folders with more files than one move carries, for the approved mockups (#3730). */
+const LIMITS = { limit: 20_000, at_once: 500 };
+const TOO_LARGE: Record<string, FolderTooLarge> = {
+  documentation: { ...LIMITS, files: 61_340, direct: 1_204, folders: [{ path: "documentation/architecture", files: 18_420 }, { path: "documentation/drawings", files: 31_016 }, { path: "documentation/photos", files: 10_700 }] },
+  runbooks: { ...LIMITS, files: 24_918, direct: 24_918, folders: [] },
+};
 
 const READERS: Record<string, (id: string) => string> = {
   global: () => "everyone signed in, except people of an external persona",
@@ -30,7 +38,9 @@ export function moveMockFolder(
   body: FolderMoveRequest,
   resources: Resource[],
   folders: StoredFolder[],
-): { status: number; answer: FolderMovePlan | { error: string; plan?: FolderMovePlan } } {
+): { status: number; answer: FolderMovePlan | { error: string; plan?: FolderMovePlan; too_large?: FolderTooLarge } } {
+  const large = MOCKUPS && body.scope === "global" ? TOO_LARGE[body.from] : undefined;
+  if (large) return { status: 409, answer: { error: `"${body.from}" holds ${large.files} files, and one move carries ${large.limit}`, too_large: large } };
   const from = { scope: body.scope, id: body.scope_id ?? "" };
   const to = body.to_scope ? { scope: body.to_scope, id: body.to_scope_id ?? "" } : from;
   const carried = resources.filter((r) => r.scope === from.scope && (r.scope_id ?? "") === from.id && under(r.path, body.from));

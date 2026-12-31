@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -80,14 +82,23 @@ func mocked(t *testing.T) (*Service, sqlmock.Sqlmock) {
 	return &Service{Projects: &project.Service{Repo: onProject{}, Items: everyItem{}}, Histories: everyItem{}, DB: db, RunsKeptDays: 90, Why: func(_ bool, _, cause, _ string) string { return "because of " + cause }}, mock
 }
 
-var columns = strings.Split(strings.ReplaceAll(rowColumns, " ", ""), ",")
+var columns = strings.Split(strings.ReplaceAll(change.Columns, " ", ""), ",")
+
+// reading expects a statement in a transaction of its own, not compiled.
+func reading(mock sqlmock.Sqlmock, stmt string) *sqlmock.ExpectedQuery {
+	mock.ExpectBegin()
+	mock.ExpectExec("SET LOCAL jit = off").WillReturnResult(sqlmock.NewResult(0, 0))
+	q := mock.ExpectQuery(stmt)
+	mock.ExpectCommit()
+	return q
+}
 
 func pastRows() *sqlmock.Rows { return sqlmock.NewRows([]string{"kind", "id"}).AddRow("asset", "logo") }
 
 func TestListPages(t *testing.T) {
 	s, mock := mocked(t)
-	mock.ExpectQuery("FROM project_events e").WillReturnRows(pastRows())
-	mock.ExpectQuery("WITH RECURSIVE").WillReturnRows(sqlmock.NewRows(columns).
+	reading(mock, "FROM project_events e").WillReturnRows(pastRows())
+	reading(mock, "WITH RECURSIVE").WillReturnRows(sqlmock.NewRows(columns).
 		AddRow("p2", noon, "project", "unlinked", lead, false, "prj_a", "logo", "asset", 0, 0, "", "", "", "", "").
 		AddRow("sd1", noon.Add(-time.Hour), "site", "published", lead, true, "prj_a", "acme-preview", "publish", 3, 2, "", "dev", "A note", "", "").
 		AddRow("p1", noon.Add(-2*time.Hour), "project", "created", lead, false, "prj_a", "", "", 0, 0, "", "", "", "", ""))
@@ -105,7 +116,7 @@ func TestListPages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, place{At: noon.Add(-time.Hour).UnixMicro(), Key: "sd1"}, after)
 
-	mock.ExpectQuery("WITH RECURSIVE").WillReturnRows(sqlmock.NewRows(columns))
+	reading(mock, "WITH RECURSIVE").WillReturnRows(sqlmock.NewRows(columns))
 	page, err = s.List(context.Background(), project.Actor{Email: lead}, Query{Project: "prj_a", Kinds: []string{"site"}, Cursor: page.NextCursor, Actor: lead, Actions: []string{"published"}})
 	require.NoError(t, err)
 	assert.Empty(t, page.NextCursor)
@@ -157,12 +168,12 @@ func TestRefused(t *testing.T) {
 func TestDraw(t *testing.T) {
 	s, mock := mocked(t)
 	who, start := project.Actor{Email: lead}, noon.AddDate(0, 0, -2)
-	mock.ExpectQuery("FROM project_events e").WillReturnRows(pastRows())
-	mock.ExpectQuery("SELECT min").WillReturnRows(sqlmock.NewRows([]string{"at"}).AddRow(start))
-	mock.ExpectQuery("GROUP BY kind").WillReturnRows(sqlmock.NewRows([]string{"kind", "from", "to", "n", "back"}).
+	reading(mock, "FROM project_events e").WillReturnRows(pastRows())
+	reading(mock, "SELECT min").WillReturnRows(sqlmock.NewRows([]string{"at"}).AddRow(start))
+	reading(mock, "GROUP BY kind").WillReturnRows(sqlmock.NewRows([]string{"kind", "from", "to", "n", "back"}).
 		AddRow("site", start, start, 1, 0).AddRow("site", noon, noon, 3, 1).AddRow("project", noon, noon, 1, 0))
-	mock.ExpectQuery("GROUP BY 1").WillReturnRows(sqlmock.NewRows([]string{"from", "to", "n", "failed"}).AddRow(start, noon, 24, 1))
-	mock.ExpectQuery("status = 'failed'").WillReturnRows(sqlmock.NewRows([]string{"at"}).AddRow(noon))
+	reading(mock, "GROUP BY 1").WillReturnRows(sqlmock.NewRows([]string{"from", "to", "n", "failed"}).AddRow(start, noon, 24, 1))
+	reading(mock, "status = 'failed'").WillReturnRows(sqlmock.NewRows([]string{"at"}).AddRow(noon))
 	m, err := s.Draw(context.Background(), who, Query{Project: "prj_a"})
 	require.NoError(t, err)
 	assert.Equal(t, start, m.From)
@@ -176,7 +187,7 @@ func TestDraw(t *testing.T) {
 
 	// A range with nothing in it starts where the project does.
 	to := noon.AddDate(1, 0, 0)
-	mock.ExpectQuery("SELECT min").WillReturnRows(sqlmock.NewRows([]string{"at"}).AddRow(to))
+	reading(mock, "SELECT min").WillReturnRows(sqlmock.NewRows([]string{"at"}).AddRow(to))
 	m, err = s.Draw(context.Background(), who, Query{Project: "prj_a", Kinds: []string{"site"}, Actions: []string{"ran"}, To: to})
 	require.NoError(t, err)
 	assert.Equal(t, noon.AddDate(0, 0, -3), m.From)
@@ -187,14 +198,14 @@ func TestDraw(t *testing.T) {
 func TestRunsAndChoices(t *testing.T) {
 	s, mock := mocked(t)
 	who, q := project.Actor{Email: lead}, Query{Project: "prj_a", From: noon, To: noon.AddDate(0, 0, 1)}
-	mock.ExpectQuery("FROM script_runs").WithArgs("auto", q.From, q.To, maxRuns, false).
+	reading(mock, "FROM script_runs").WithArgs("auto", q.From, q.To, maxRuns, false).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "at", "status", "trigger", "by", "cause", "error", "n"}).AddRow("run 1", noon, "failed", "tool", lead, "upstream", "secret text", 600))
 	runs, err := s.Runs(context.Background(), who, q, "auto")
 	require.NoError(t, err)
 	assert.Equal(t, &Runs{Total: 600, Runs: []Run{{ID: "run 1", At: noon, Status: "failed", Path: "/portal/automations/auto/runs/run%201", Started: "tool", By: lead, Why: "because of upstream"}}}, runs)
 
-	mock.ExpectQuery("FROM project_events e").WillReturnRows(pastRows())
-	mock.ExpectQuery("SELECT DISTINCT").WillReturnRows(sqlmock.NewRows([]string{"kind", "action", "actor"}).
+	reading(mock, "FROM project_events e").WillReturnRows(pastRows())
+	reading(mock, "SELECT DISTINCT").WillReturnRows(sqlmock.NewRows([]string{"kind", "action", "actor"}).
 		AddRow("site", "published", lead).AddRow("project", "created", lead).AddRow("automation", "ran", ""))
 	choices, err := s.Choices(context.Background(), who, q)
 	require.NoError(t, err)
@@ -219,27 +230,27 @@ func TestFailures(t *testing.T) {
 	}
 	for name, read := range reads {
 		s, mock := mocked(t)
-		mock.ExpectQuery(".*").WillReturnError(errDB)
+		reading(mock, ".*").WillReturnError(errDB)
 		require.ErrorIs(t, read(s), errDB, name)
 		s.Projects.Items = everyItem{err: errDB}
 		require.ErrorIs(t, read(s), errDB, name)
 	}
 	for _, good := range []int{1, 2} {
 		s, mock := mocked(t)
-		mock.ExpectQuery("GROUP BY kind").WillReturnRows(sqlmock.NewRows([]string{"kind", "from", "to", "n", "back"}))
+		reading(mock, "GROUP BY kind").WillReturnRows(sqlmock.NewRows([]string{"kind", "from", "to", "n", "back"}))
 		if good == 2 {
-			mock.ExpectQuery("GROUP BY 1").WillReturnRows(sqlmock.NewRows([]string{"from", "to", "n", "failed"}))
+			reading(mock, "GROUP BY 1").WillReturnRows(sqlmock.NewRows([]string{"from", "to", "n", "failed"}))
 		}
-		mock.ExpectQuery(".*").WillReturnError(errDB)
+		reading(mock, ".*").WillReturnError(errDB)
 		_, err := s.Draw(ctx, who, site)
 		require.ErrorIs(t, err, errDB)
 	}
 	s, mock := mocked(t)
-	mock.ExpectQuery(".*").WillReturnRows(sqlmock.NewRows([]string{"one"}).AddRow("column"))
+	reading(mock, ".*").WillReturnRows(sqlmock.NewRows([]string{"one"}).AddRow("column"))
 	_, err := s.List(ctx, who, site)
-	require.ErrorContains(t, err, "read timeline row")
+	require.ErrorContains(t, err, "read timeline: row")
 	s, mock = mocked(t)
-	mock.ExpectQuery(".*").WillReturnRows(sqlmock.NewRows([]string{"one"}).AddRow("column").RowError(0, sql.ErrConnDone))
+	reading(mock, ".*").WillReturnRows(sqlmock.NewRows([]string{"one"}).AddRow("column").RowError(0, sql.ErrConnDone))
 	_, err = s.List(ctx, who, site)
 	require.ErrorIs(t, err, sql.ErrConnDone)
 }
@@ -294,24 +305,24 @@ func TestWords(t *testing.T) {
 		{row{kind: "site", item: "w", subject: "redirect", from: "https://example.com", to: "dev"}, "acme dev redirected to https://example.com", "/portal/sites/acme", "site"},
 		{row{kind: "site", item: "w", subject: "offline", to: "dev"}, "acme dev taken offline", "/portal/sites/acme", "site"},
 		{row{kind: "site", item: "w", subject: "online", to: "dev"}, "acme dev back online", "/portal/sites/acme", "site"},
-		{row{kind: "application", item: "b", action: ActionReleased, n: 4}, "booking released, release 4", "/portal/applications/booking", "release"},
-		{row{kind: "application", item: "b", action: ActionImported, n: 4}, "booking imported, release 4", "/portal/applications/booking", "release"},
-		{row{kind: "application", item: "b", action: ActionPromoted, n: 4, to: "prod"}, "booking promoted to prod, release 4", "/portal/applications/booking", "release"},
-		{row{kind: "application", item: "b", action: ActionRolledBack, n: 3, m: 4, to: "prod"}, "booking prod rolled back from release 4 to release 3", "/portal/applications/booking", "release"},
-		{row{kind: "application", item: "b", action: ActionRolledBack, n: 5, m: 3}, "booking rolled back to release 3, release 5", "/portal/applications/booking", "release"},
-		{row{kind: "prompt", item: "p", action: ActionSaved, n: 2}, "weekly saved, version 2", "/portal/prompts/weekly", "version"},
-		{row{kind: "prompt", item: "p", action: ActionApproved, n: 2}, "weekly approved, version 2", "/portal/prompts/weekly", "version"},
-		{row{kind: "asset", item: "l", action: ActionRestored, n: 5, m: 2}, "Logo options restored from version 2, version 5", "/portal/assets/l", "version"},
-		{row{kind: "asset", item: "l", action: ActionMarked, to: "final"}, "Logo options marked final", "/portal/assets/l", "asset"},
-		{row{kind: "asset", item: "l", action: ActionMarked, from: "final"}, "Logo options no longer marked final", "/portal/assets/l", "asset"},
-		{row{kind: "asset", item: "l", action: ActionVerified, to: "verified"}, "Logo options verified", "/portal/assets/l", "asset"},
-		{row{kind: "asset", item: "l", action: ActionVerified}, "Logo options no longer verified", "/portal/assets/l", "asset"},
-		{row{kind: "asset", item: "l", action: ActionPublished, to: "3"}, "Logo options published, version 3", "/portal/assets/l", "asset"},
-		{row{kind: "asset", item: "l", action: ActionUnpublished, from: "3"}, "Logo options no longer publishes version 3", "/portal/assets/l", "asset"},
-		{row{kind: "automation", item: "n", action: ActionRan, n: 24, to: "24", from: "2026-12-18"}, "nightly: 24 runs, all succeeded", "/portal/automations/n", "automation"},
-		{row{kind: "automation", item: "n", action: ActionRan, n: 1, to: "1", from: "2026-12-18"}, "nightly: 1 run, succeeded", "/portal/automations/n", "automation"},
-		{row{kind: "automation", item: "n", action: ActionRan, n: 2, m: 1, to: "1", from: "2026-12-18"}, "nightly: 2 runs, 1 failed", "/portal/automations/n", "automation"},
-		{row{kind: "automation", item: "n", action: ActionRan, n: 2, to: "1", from: "2026-12-18"}, "nightly: 2 runs", "/portal/automations/n", "automation"},
+		{row{kind: "application", item: "b", action: change.Released, n: 4}, "booking released, release 4", "/portal/applications/booking", "release"},
+		{row{kind: "application", item: "b", action: change.Imported, n: 4}, "booking imported, release 4", "/portal/applications/booking", "release"},
+		{row{kind: "application", item: "b", action: change.Promoted, n: 4, to: "prod"}, "booking promoted to prod, release 4", "/portal/applications/booking", "release"},
+		{row{kind: "application", item: "b", action: change.RolledBack, n: 3, m: 4, to: "prod"}, "booking prod rolled back from release 4 to release 3", "/portal/applications/booking", "release"},
+		{row{kind: "application", item: "b", action: change.RolledBack, n: 5, m: 3}, "booking rolled back to release 3, release 5", "/portal/applications/booking", "release"},
+		{row{kind: "prompt", item: "p", action: change.Saved, n: 2}, "weekly saved, version 2", "/portal/prompts/weekly", "version"},
+		{row{kind: "prompt", item: "p", action: change.Approved, n: 2}, "weekly approved, version 2", "/portal/prompts/weekly", "version"},
+		{row{kind: "asset", item: "l", action: change.Restored, n: 5, m: 2}, "Logo options restored from version 2, version 5", "/portal/assets/l", "version"},
+		{row{kind: "asset", item: "l", action: change.Marked, to: "final"}, "Logo options marked final", "/portal/assets/l", "asset"},
+		{row{kind: "asset", item: "l", action: change.Marked, from: "final"}, "Logo options no longer marked final", "/portal/assets/l", "asset"},
+		{row{kind: "asset", item: "l", action: change.Verified, to: "verified"}, "Logo options verified", "/portal/assets/l", "asset"},
+		{row{kind: "asset", item: "l", action: change.Verified}, "Logo options no longer verified", "/portal/assets/l", "asset"},
+		{row{kind: "asset", item: "l", action: change.Published, to: "3"}, "Logo options published, version 3", "/portal/assets/l", "asset"},
+		{row{kind: "asset", item: "l", action: change.Unpublished, from: "3"}, "Logo options no longer publishes version 3", "/portal/assets/l", "asset"},
+		{row{kind: "automation", item: "n", action: change.Ran, n: 24, to: "24", from: "2026-12-18"}, "nightly: 24 runs, all succeeded", "/portal/automations/n", "automation"},
+		{row{kind: "automation", item: "n", action: change.Ran, n: 1, to: "1", from: "2026-12-18"}, "nightly: 1 run, succeeded", "/portal/automations/n", "automation"},
+		{row{kind: "automation", item: "n", action: change.Ran, n: 2, m: 1, to: "1", from: "2026-12-18"}, "nightly: 2 runs, 1 failed", "/portal/automations/n", "automation"},
+		{row{kind: "automation", item: "n", action: change.Ran, n: 2, to: "1", from: "2026-12-18"}, "nightly: 2 runs", "/portal/automations/n", "automation"},
 	} {
 		if tc.r.kind == "" {
 			tc.r.kind = KindProject

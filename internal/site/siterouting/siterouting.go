@@ -157,7 +157,7 @@ func (l *Lookup) Of(ctx context.Context, admin bool, hosts []string) map[string]
 	for h, st := range got {
 		out[h] = &site.Routing{
 			Status: st.Status, Message: st.Message, CheckedAt: st.CheckedAt, ScriptFailed: st.ScriptFailed,
-			RunID: st.RunID, RunScriptID: st.RunScriptID, RunError: st.RunError,
+			PendingSince: st.PendingSince, Overdue: st.Overdue, RunID: st.RunID, RunScriptID: st.RunScriptID, RunError: st.RunError,
 		}
 	}
 	return out
@@ -205,7 +205,7 @@ func (l *Lookup) Origin(ctx context.Context, admin bool, address string) *site.R
 
 // Retry asks the Site routing script to run again for someone who can see st
 // and domains: at once for an administrator; for anyone else only when one of
-// the site's hostnames failed, and not just after a run started
+// the site's hostnames failed or waits too long, and not just after a run started
 // (integration.Service.RetryFailed).
 func (l *Lookup) Retry(ctx context.Context, admin bool, st *site.Site, domains []site.Domain) error {
 	if l == nil || l.Service == nil {

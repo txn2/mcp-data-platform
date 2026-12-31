@@ -151,7 +151,6 @@ export function ProjectsPage({ currentPath, onNavigate }: { currentPath: string;
         state={shown}
         onState={onShown}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         columns={[...COLUMNS, ...LAST, ...attributeColumns<ProjectRow>(attributes)]}
         rowOf={rowOf}
         searchLabel="Search projects"

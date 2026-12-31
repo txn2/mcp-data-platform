@@ -9,14 +9,14 @@ import { STATES } from "../projects/work/workWords";
 export type WorkPart = "my-work" | "summary" | "all-work" | "my-entries" | "reports";
 
 /** The parts of the page, as its tabs name them. */
-export const WORK_PARTS: { id: WorkPart; label: string; /** Only where something can be logged (#3712). What it shows is its own in the address. */ logs?: boolean }[] = [
+export const WORK_PARTS: { id: WorkPart; label: string; /** Only where something can be logged (#3712). */ logs?: boolean; /** What it shows is its own in the address. */ own?: boolean }[] = [
   { id: "my-work", label: "My work" },
   { id: "summary", label: "Summary" },
   { id: "all-work", label: "All work" },
-  { id: "my-entries", label: "My entries", logs: true },
-  { id: "reports", label: "Reports", logs: true },
+  { id: "my-entries", label: "My entries", logs: true, own: true },
+  { id: "reports", label: "Reports", own: true },
 ];
-export const isOfLogs = (part: WorkPart) => WORK_PARTS.some((p) => p.id === part && p.logs);
+export const isOwn = (part: WorkPart) => WORK_PARTS.some((p) => p.id === part && p.own);
 
 export type Grouping = "due" | "person" | "project" | "state" | "none";
 
@@ -83,7 +83,7 @@ export function readLook(path: string): WorkLook {
 
 /** The address of a look. What it is without being said is left out. */
 export function toLook({ part, list, group, days, by }: WorkLook): string {
-  if (isOfLogs(part)) return `/work#${part}`;
+  if (isOwn(part)) return `/work#${part}`;
   const own = new URLSearchParams();
   if (part !== "summary" && group !== GROUPED_AT_FIRST[part]) own.set("group", group);
   if (days !== PERIOD) own.set("days", String(days));

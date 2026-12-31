@@ -161,6 +161,47 @@ describe("a work item", () => {
     expect(await button("Change assignee")).toBeInTheDocument();
   });
 
+  it("takes a press on a task of its description, and not over a text that is another one now", async () => {
+    serveProjects();
+    showProjects(ITEM);
+    const tasks = async () => within(await screen.findByRole("region", { name: "Description" })).findAllByRole("checkbox", { name: "Task" });
+    const pressed = (await tasks())[1]!;
+    fireEvent.click(pressed);
+    await waitFor(() => expect(findItem("prj_web", "WEB-23")!.text).toContain("- [x] Write down the opening hours"));
+    await waitFor(async () => expect((await tasks()).map((b) => (b as HTMLInputElement).checked)).toEqual([true, true, false]));
+    expect((await tasks())[1], "the box keeps its place, and with it the keyboard").toBe(pressed);
+    findItem("prj_web", "WEB-23")!.version += 1;
+    fireEvent.click((await tasks())[2]!);
+    await waitFor(() => expect(said()).toMatch(/^The task was not changed: .* changed this since you opened it\. Try again\.$/));
+    expect(findItem("prj_web", "WEB-23")!.text).toContain("- [ ] Choose the first one");
+  });
+
+  it("keeps two tasks that are pressed one after the other", async () => {
+    const waiting: (() => void)[] = [];
+    // Answers nothing itself: the mock portal does, once it is let go.
+    serveProjects(http.patch("*/api/v1/portal/projects/prj_web/work/:ref", async () => { await new Promise<void>((go) => waiting.push(go)); }));
+    showProjects(ITEM);
+    const tasks = async () => within(await screen.findByRole("region", { name: "Description" })).findAllByRole<HTMLInputElement>("checkbox", { name: "Task" });
+    const letGo = async () => { await waitFor(() => expect(waiting).toHaveLength(1)); waiting.pop()!(); };
+    fireEvent.click((await tasks())[1]!);
+    fireEvent.click((await tasks())[2]!);
+    expect((await tasks()).map((b) => b.checked)).toEqual([true, true, true]);
+    await letGo();
+    await letGo();
+    await waitFor(() => expect(findItem("prj_web", "WEB-23")!.text).toContain("- [x] Choose the first one"));
+    expect(findItem("prj_web", "WEB-23")!.text).toContain("- [x] Write down the opening hours");
+    expect(said()).toBeUndefined();
+  });
+
+  it("shows a viewer the tasks as they are", async () => {
+    localStorage.setItem("mock-persona", "analyst");
+    serveProjects();
+    showProjects(ITEM);
+    const about = within(await screen.findByRole("region", { name: "Description" }));
+    expect(about.queryByRole("checkbox")).toBeNull();
+    expect(about.getByText(/^Done:/)).toBeInTheDocument();
+  });
+
   it("never writes over what somebody else saved meanwhile", async () => {
     serveProjects();
     showProjects(ITEM);
@@ -180,7 +221,8 @@ describe("a work item", () => {
     serveProjects();
     showProjects(`${WORK}/WEB-23`);
     await press("Edit");
-    await press("Image");
+    // The comment box under it has an Image button of its own.
+    fireEvent.click(await within(await screen.findByRole("region", { name: "Edit" })).findByRole("button", { name: "Image" }));
     expect(await screen.findByRole("dialog", { name: "Add image" })).toBeInTheDocument();
     await press("Cancel");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

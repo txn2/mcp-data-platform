@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // prefixSpec describes an API served under /api/v1 on a host whose root also
@@ -114,9 +116,10 @@ func TestResolve_RequiredPathPrefix(t *testing.T) {
 			notWant: "operation_id",
 		},
 		{
-			name: "a query string is carried into the suggestion and ignored for the match",
-			path: "/admin/tools?kind=trino",
-			want: []string{`"/api/v1/admin/tools?kind=trino"`, `operation_id "GET /admin/tools"`},
+			name:    "a query is ignored for the match and not repeated",
+			path:    "/admin/tools?kind=trino",
+			want:    []string{`Send path "/api/v1/admin/tools" with the same query, or operation_id "GET /admin/tools"`},
+			notWant: "trino",
 		},
 		{
 			name: "a prefix sharing only characters is outside it",
@@ -126,7 +129,7 @@ func TestResolve_RequiredPathPrefix(t *testing.T) {
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := operationAddressing{Method: "get", Path: tc.path}.resolve(c)
+			_, err := operationAddressing{Method: "get", Path: tc.path}.resolve(c)
 			if err == nil {
 				t.Fatalf("path %q was admitted", tc.path)
 			}
@@ -143,8 +146,8 @@ func TestResolve_RequiredPathPrefix(t *testing.T) {
 
 	for _, path := range []string{"/api/v1", "/api/v1/admin/tools", "/api/v1/portal/knowledge-pages/x?y=1"} {
 		t.Run("admits "+path, func(t *testing.T) {
-			if _, got, err := (operationAddressing{Method: "GET", Path: path}).resolve(c); err != nil || got != path {
-				t.Fatalf("resolve(%q) = %q, %v; want the path unchanged", path, got, err)
+			if to, err := (operationAddressing{Method: "GET", Path: path}).resolve(c); err != nil || (pathtemplate.Address{Path: to.path, Query: to.query}).String() != path {
+				t.Fatalf("resolve(%q) = %+v, %v; want the path unchanged", path, to, err)
 			}
 		})
 	}
@@ -154,29 +157,29 @@ func TestResolve_RequiredPathPrefix(t *testing.T) {
 	// a path that is invalid in another way.
 	for _, path := range []string{"admin/tools", "//evil.example.com/admin"} {
 		t.Run("leaves an invalid path to path validation: "+path, func(t *testing.T) {
-			if _, _, err := (operationAddressing{Method: "GET", Path: path}).resolve(c); err != nil {
+			if _, err := (operationAddressing{Method: "GET", Path: path}).resolve(c); err != nil {
 				t.Fatalf("resolve(%q) = %v; want the path left to validatePath", path, err)
 			}
 		})
 	}
 
 	t.Run("an operation_id resolves inside the prefix", func(t *testing.T) {
-		m, p, err := operationAddressing{OperationID: "GET /admin/tools"}.resolve(c)
-		if err != nil || m != "GET" || p != "/api/v1/admin/tools" {
-			t.Fatalf("resolve = %q %q, %v; want GET /api/v1/admin/tools", m, p, err)
+		to, err := operationAddressing{OperationID: "GET /admin/tools"}.resolve(c)
+		if err != nil || to.method != "GET" || to.path != "/api/v1/admin/tools" {
+			t.Fatalf("resolve = %q %q, %v; want GET /api/v1/admin/tools", to.method, to.path, err)
 		}
 	})
 
 	t.Run("a base URL ending in the prefix supplies it", func(t *testing.T) {
 		carried := setupPrefixToolkit(t, "https://x/api/v1/", "/api/v1").connections["admin"]
-		if _, _, err := (operationAddressing{Method: "GET", Path: "/admin/tools"}).resolve(carried); err != nil {
+		if _, err := (operationAddressing{Method: "GET", Path: "/admin/tools"}).resolve(carried); err != nil {
 			t.Fatalf("resolve on a base URL carrying the prefix: %v", err)
 		}
 	})
 
 	t.Run("a connection with no prefix admits any path", func(t *testing.T) {
 		open := setupPrefixToolkit(t, "https://x", "").connections["admin"]
-		if _, _, err := (operationAddressing{Method: "GET", Path: "/admin/tools"}).resolve(open); err != nil {
+		if _, err := (operationAddressing{Method: "GET", Path: "/admin/tools"}).resolve(open); err != nil {
 			t.Fatalf("resolve without a prefix: %v", err)
 		}
 	})

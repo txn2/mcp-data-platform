@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
-import { isCollapsingRoute, canonicalRoute, isAdminRoute, isInSection, isKnownRoute, KNOWN_ROUTES, PROJECT_TABS, redirectFor } from "./portalRoutes";
+import { isCollapsingRoute, canonicalRoute, isAdminRoute, isInSection, isKnownRoute, isServedRoute, KNOWN_ROUTES, PROJECT_TABS, redirectFor } from "./portalRoutes";
 
 describe("isKnownRoute", () => {
   it("recognizes a section index and its detail alike", () => {
@@ -365,5 +365,23 @@ describe("the addresses of connections and webhooks", () => {
   it("knows a source, its editor and a new one", () => {
     for (const path of ["/admin/webhooks/new", "/admin/webhooks/new-orders", "/admin/webhooks/new-orders/edit"]) expect(isKnownRoute(path), path).toBe(true);
     expect(isKnownRoute("/admin/webhooks/new-orders/more")).toBe(false);
+  });
+});
+
+// Where the platform's notifications lead: what notifydelivery, connalert,
+// scriptincident, whalert, storagecap, apichange and notifybudget link to.
+describe("the link of a notification", () => {
+  it("is a page of the shell, or one the server draws", () => {
+    for (const at of [
+      "/view/2f1c", "/assets/a-1", "/collections/c-1", "/prompts/p-1", "/resources/r-1", "/knowledge/pages/kp-1", "/knowledge/insights/i-1",
+      "/approvals", "/approvals/apr-1", "/feedback", "/settings", "/projects/prj_1", "/projects/prj_1/work/WEB-1", "/sites/shop",
+      "/automations/s-1", "/automations/s-1/runs/run-1", "/admin/connections", "/admin/connections/api/shop", "/admin/webhooks",
+      "/admin/webhooks/orders", "/admin/storage", "/admin/api-catalogs", "/admin/platform-feedback", "/admin/users/ana@example.com",
+    ]) expect([at, isKnownRoute(at) || isServedRoute(at) || redirectFor(at) !== null]).toEqual([at, true]);
+  });
+
+  it("is loaded in full only where the server draws it", () => {
+    for (const at of ["/view/2f1c", "/auth/login", "/notifications/unsubscribe"]) expect([at, isServedRoute(at), isKnownRoute(at)]).toEqual([at, true, false]);
+    for (const at of ["/assets/a-1", "/views", "/viewer/1", "/feedback", "/notifications"]) expect([at, isServedRoute(at)]).toEqual([at, false]);
   });
 });

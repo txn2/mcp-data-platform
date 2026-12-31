@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // Statuses a post moves through.
@@ -402,7 +404,10 @@ type Stats struct {
 
 func (s pgStore) stats(ctx context.Context, since time.Time) (Stats, error) {
 	var st Stats
-	err := s.db.QueryRowContext(ctx, `WITH failed(id) AS (`+failedDeliveries+`)
+	err := nojit.Row(ctx, s.db, []any{
+		&st.Open, &st.ImprovementsOpen, &st.ReportsThisWeek, &st.RefusedThisWeek,
+		&st.DeliveryFailures, &st.BlockedFailed, &st.ImprovementsFailed, &st.PromptsThisWeek,
+	}, `WITH failed(id) AS (`+failedDeliveries+`)
 		SELECT (SELECT COUNT(*) FROM platform_feedback WHERE status = 'open' AND kind = 'blocked'),
 		       (SELECT COUNT(*) FROM platform_feedback WHERE status = 'open' AND kind = 'improvement'),
 		       (SELECT COUNT(*) FROM platform_feedback_reports WHERE reported_at >= $1),
@@ -412,8 +417,7 @@ func (s pgStore) stats(ctx context.Context, since time.Time) (Stats, error) {
 		       (SELECT COUNT(*) FROM platform_feedback WHERE kind = 'improvement' AND id IN (SELECT id FROM failed)),
 		       (SELECT COUNT(*) FROM audit_logs
 		         WHERE timestamp >= $1 AND feedback_prompt IS NOT NULL AND feedback_prompt <> $2)`,
-		since, promptQueryCorrected).Scan(&st.Open, &st.ImprovementsOpen, &st.ReportsThisWeek, &st.RefusedThisWeek,
-		&st.DeliveryFailures, &st.BlockedFailed, &st.ImprovementsFailed, &st.PromptsThisWeek)
+		since, promptQueryCorrected)
 	if err != nil {
 		return st, fmt.Errorf("counting platform feedback: %w", err)
 	}

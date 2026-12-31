@@ -120,3 +120,31 @@ func TestRealDB_ThreadLifecycle(t *testing.T) {
 	require.Len(t, events, 3) // initial comment + reply + resolution
 	assert.Equal(t, threads.EventTypeResolution, events[2].EventType)
 }
+
+// TestRealDB_NewestEvents (#3745): of each thread the newest events asked for,
+// oldest first, equal to what a read of the thread alone answers.
+func TestRealDB_NewestEvents(t *testing.T) {
+	db := testdb.New(t)
+	store := threads.NewPostgresThreadStore(db)
+	for id, n := range map[string]int{"long": 300, "short": 3} {
+		_, err := db.ExecContext(t.Context(), `INSERT INTO portal_threads (id, kind, target_type, author_id, author_email)
+			VALUES ($1, 'comment', 'standalone', 'u1', 'u1@example.com')`, id)
+		require.NoError(t, err)
+		_, err = db.ExecContext(t.Context(), `INSERT INTO portal_thread_events (id, thread_id, event_type, author_id, author_email, body, created_at)
+			SELECT $1 || '-' || lpad(n::text, 3, '0'), $1, 'comment', 'u1', 'u1@example.com', 'message ' || n, NOW() - interval '1 day' + n * interval '1 second' FROM generate_series(1, $2::int) n`, id, n)
+		require.NoError(t, err)
+	}
+	_, err := db.ExecContext(t.Context(), `UPDATE portal_thread_events SET deleted_at = NOW() WHERE id = 'short-002'`)
+	require.NoError(t, err)
+
+	got, err := store.NewestEvents(t.Context(), map[string]int{"long": 197, "short": 3, "none": 5})
+	require.NoError(t, err)
+	assert.Len(t, got, 2)
+	for id, n := range map[string]int{"long": 197, "short": 3} {
+		whole, err := store.ListEvents(t.Context(), id)
+		require.NoError(t, err)
+		assert.Equal(t, whole[len(whole)-n:], got[id], id)
+	}
+	assert.Empty(t, got["short"][1].Body, "the text of a deleted message is answered to nobody")
+	assert.NotNil(t, got["short"][1].DeletedAt)
+}

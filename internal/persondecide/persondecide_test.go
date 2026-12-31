@@ -11,6 +11,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/waitson"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
 // move is a change named by its key.
@@ -29,9 +33,9 @@ func (w *waiting) Waiting() Move { return w.m }
 func flow(filed *[]string) Flow {
 	return Flow{
 		Prefix: "test_move:",
-		File: func(_ context.Context, m Move) (string, error) {
+		File: func(_ context.Context, m Move) (*approval.Request, error) {
 			*filed = append(*filed, m.Key())
-			return "apr_1", nil
+			return &approval.Request{ID: "apr_1"}, nil
 		},
 		Message: func(err error) string { return "said: " + err.Error() },
 		Result: func(v any) *mcp.CallToolResult {
@@ -99,7 +103,7 @@ func TestRun_WithNoWayToAskTheRequestIsFiled(t *testing.T) {
 func TestRun_AFilingThatFailsIsSaid(t *testing.T) {
 	did := 0
 	f := flow(new([]string))
-	f.File = func(context.Context, Move) (string, error) { return "", errors.New("queue down") }
+	f.File = func(context.Context, Move) (*approval.Request, error) { return nil, errors.New("queue down") }
 	res := f.Run(context.Background(), nil, gated(move{key: "x"}, &did))
 	assert.True(t, res.IsError)
 	assert.Equal(t, "said: queue down", text(t, res))
@@ -214,6 +218,29 @@ func TestRun_AFiledRequestNamesItsPage(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, Filed{RequestID: "apr_1", URL: page, NotAsked: "this client does not support questions"}, sc["approval"])
 	assert.Contains(t, sc, "error")
+}
+
+// TestRun_AFiledRequestSaysWhoItWaitsOn is #3710: the person the agent works
+// for is told it is theirs, and anybody else by name.
+func TestRun_AFiledRequestSaysWhoItWaitsOn(t *testing.T) {
+	ctx := middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{UserEmail: "Sam@example.com"})
+	for who, says := range map[string]string{
+		"sam@example.com":  "It waits on the person you work for: give them the link.",
+		"dana@example.com": "It waits on dana@example.com.",
+	} {
+		did := 0
+		on := waitson.ByName(waitson.Owner, "site", who)
+		f := flow(new([]string))
+		f.File = func(context.Context, Move) (*approval.Request, error) {
+			return &approval.Request{ID: "apr_1", WaitsOn: &on}, nil
+		}
+		res := f.Run(ctx, nil, gated(move{key: "rename"}, &did))
+		assert.Contains(t, text(t, res), "call again once it is approved. "+says)
+		sc, ok := res.StructuredContent.(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, Filed{RequestID: "apr_1", NotAsked: "this client does not support questions", WaitsOn: &on}, sc["approval"])
+		assert.Zero(t, did)
+	}
 }
 
 // TestRun_AQuestionThatFailsIsFiledSayingWhy: a client that can be asked and

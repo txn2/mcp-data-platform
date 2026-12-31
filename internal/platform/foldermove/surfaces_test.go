@@ -64,6 +64,19 @@ func TestRoute(t *testing.T) {
 	assert.NotContains(t, out["error"], "down")
 }
 
+// What the Resources page reads to say what can be moved instead (#3730).
+func TestRoute_TooLarge(t *testing.T) {
+	l := full(map[string]int{"": 2, "photos": MaxFiles})
+	const move = `{"scope":"user","scope_id":"dana","from":"a","to":"b","dry_run":true}`
+	status, out := post(t, l.mover(), dana(), move)
+	assert.Equal(t, http.StatusConflict, status)
+	assert.Equal(t, map[string]any{
+		"files": float64(MaxFiles + 2), "limit": float64(MaxFiles), "direct": 2.0, "at_once": 500.0,
+		"folders": []any{map[string]any{"path": "a/photos", "files": float64(MaxFiles)}},
+	}, out["too_large"])
+	assert.NotContains(t, out, "plan")
+}
+
 type toolMover struct{ m Mover }
 
 func (w toolMover) MoveFolderTo(ctx context.Context, req Request, sites SiteNames, claims resource.Claims) (*Answer, error) {

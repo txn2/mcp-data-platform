@@ -87,7 +87,6 @@ export function PersonasPage({ currentPath, onNavigate }: { currentPath: string;
         state={state}
         onState={onState}
         startSort={{ key: "people", dir: "desc" }}
-        ranked={false}
         wraps
         columns={COLUMNS}
         rowOf={rowOf(editable, list.all === 1, onNavigate, setDoing)}

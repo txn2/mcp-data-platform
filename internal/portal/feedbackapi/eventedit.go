@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
@@ -42,6 +44,9 @@ const (
 // editEventRequest is the body of PATCH /threads/{id}/events/{eventID}.
 type editEventRequest struct {
 	Body string `json:"body" validate:"required"`
+	// Attachments are files to add to the message on a page of a project, as in
+	// a new one. The ones it has stay.
+	Attachments []string `json:"attachments,omitempty" example:"mcp:resource:3f0c9a52d1e84b7a"`
 }
 
 // deleteEventResponse reports a deleted message, and whether the thread went
@@ -57,13 +62,14 @@ type deleteEventResponse struct {
 // editThreadEvent handles PATCH /api/v1/portal/threads/{id}/events/{eventID}.
 //
 // @Summary      Edit a message
-// @Description  Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept, and read with GET .../revisions. The message keeps its format and its files. A person the new text mentions who was not mentioned before is notified; nobody else is.
+// @Description  Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept, and read with GET .../revisions. The message keeps its format. attachments adds files on a page of a project, and so does a picture put in the text; a picture taken out of the text is no longer one of its files, and stays in Resources. With If-Match, the version of the message that was read, a message changed since refuses it with 409 and says when. A person the new text mentions who was not mentioned before is notified; nobody else is.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
 // @Param        id       path  string            true  "Thread ID"
 // @Param        eventID  path  string            true  "Event ID"
 // @Param        body     body  editEventRequest  true  "New text"
+// @Param        If-Match  header  string  false  "Version of the message the change began from"
 // @Success      200  {object}  threads.ThreadEvent
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
@@ -97,6 +103,11 @@ func (h *Handler) editThreadEvent(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusForbidden, "only the author of a message can edit it")
 		return
 	}
+	files, ok := h.refile(w, r, c, body, req.Attachments)
+	if !ok {
+		return
+	}
+	body = files.Body
 	mentions := h.resolveMentions(r.Context(), thread, body, user.Email)
 	metadata, err := mention.ReplaceMentions(event.Metadata, mentions)
 	if err != nil {
@@ -105,6 +116,7 @@ func (h *Handler) editThreadEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	edited, err := c.editor.EditEvent(r.Context(), threads.EventEdit{
 		ThreadID: thread.ID, EventID: event.ID, Body: body, Metadata: metadata, EditorEmail: user.Email,
+		Files: files.Files, Dropped: files.dropped,
 	})
 	h.audit(r, c, "edit", err)
 	if err != nil {
@@ -122,6 +134,37 @@ func (h *Handler) editThreadEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, one[0])
+}
+
+// refiled is what an edit makes of a message's files.
+type refiled struct {
+	threads.Attached
+	dropped []string
+}
+
+// refile finds the files an edit adds and the pictures it takes out. It writes
+// the refusal itself.
+func (h *Handler) refile(w http.ResponseWriter, r *http.Request, c *eventChange, body string, references []string) (refiled, bool) {
+	out := refiled{Body: body}
+	before, after := threads.PlacedFiles(c.event.Body), threads.PlacedFiles(body)
+	if len(references)+len(before)+len(after) == 0 {
+		return out, true
+	}
+	now := []threads.ThreadEvent{*c.event}
+	if !h.fill(w, r, now) {
+		return out, false
+	}
+	var has []string
+	for _, f := range now[0].Files {
+		if slices.Contains(before, f.ResourceID) && !slices.Contains(after, f.ResourceID) {
+			out.dropped = append(out.dropped, f.ResourceID)
+			continue
+		}
+		has = append(has, f.ResourceID)
+	}
+	var ok bool
+	out.Attached, ok = h.attach(w, r, c.thread.KnowledgePageID, threads.Attaching{Body: body, References: references, Has: has})
+	return out, ok
 }
 
 // deleteThreadEvent handles DELETE /api/v1/portal/threads/{id}/events/{eventID}.
@@ -239,6 +282,7 @@ func newlyMentioned(before, now []string) []string {
 // writeEventChangeError answers a refused or failed edit or delete.
 func writeEventChangeError(w http.ResponseWriter, err error) {
 	switch {
+	case basedon.Write(w, err):
 	case errors.Is(err, threads.ErrEventNotFound):
 		httpjson.WriteError(w, http.StatusNotFound, errEventNotFound)
 	case errors.Is(err, threads.ErrEventNotEditable), errors.Is(err, threads.ErrEventDeleted):

@@ -174,7 +174,7 @@ func TestWhatALogRefusesRealDB(t *testing.T) {
 		many = append(many, logtest.Field("Field "+strings.Repeat("x", i+1), attribute.TypeText))
 	}
 	for want, in := range map[string]logdef.Input{
-		"a log's name is 1 to 80": {}, "a letter or a digit": {Label: "--"}, "at most 500": {Label: "X", Description: strings.Repeat("x", 501)},
+		"a logbook's name is 1 to 80": {}, "a letter or a digit": {Label: "--"}, "at most 500": {Label: "X", Description: strings.Repeat("x", 501)},
 		"recorded on": {Label: "X", On: []string{"site"}}, "leads or members": {Label: "X", On: logtest.Everything, Others: "all"},
 		"at least one field": {Label: "X", On: logtest.Everything, Fields: []logdef.Field{retired}}, "a field's name": {Label: "X", On: logtest.Everything, Fields: []logdef.Field{{}}},
 		"type is one of": {Label: "X", On: logtest.Everything, Fields: []logdef.Field{logtest.Field("A", "none")}}, "holds one value": {Label: "X", On: logtest.Everything, Fields: []logdef.Field{several}},
@@ -182,6 +182,7 @@ func TestWhatALogRefusesRealDB(t *testing.T) {
 		"has no field by the name Hours": {Label: "X", On: logtest.Everything, Fields: []logdef.Field{long}},
 		"one that adds up":               {Label: "X", On: logtest.Everything, Fields: []logdef.Field{hours}, Budget: &logdef.Budget{Field: "none", Attribute: "planning.estimate"}},
 		"different types":                {Label: "X", On: logtest.Everything, Fields: []logdef.Field{hours}, Budget: &logdef.Budget{Field: "Hours", Attribute: "planning.points"}},
+		"percentages from 1 to 100":      {Label: "X", On: logtest.Everything, Fields: []logdef.Field{hours}, Budget: &logdef.Budget{Field: "Hours", Attribute: "planning.estimate", Tell: []int{80, 101}}},
 		"the budget is an attribute":     {Label: "X", On: logtest.Everything, Fields: []logdef.Field{hours}, Budget: &logdef.Budget{Field: "hours", Attribute: "planning.theme"}},
 	} {
 		_, err := w.Defs.Save(ctx, admin, "", in, true)

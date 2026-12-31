@@ -453,6 +453,8 @@ func authenticateAndAuthorize(
 	// After the session resolver, whose validated handle is the session a write
 	// made by this call is recorded against.
 	ctx = stampProducer(ctx, params.pc)
+	// Each tool call is a call of its own, one made inside a run too.
+	ctx = producedby.InCall(ctx, params.pc.RequestID)
 	// Mirror the resolved persona where a toolkit can read it without importing
 	// this package (which would form a cycle). It is stamped here rather than in
 	// buildToolCallContext because the authorizer resolves the name a few lines

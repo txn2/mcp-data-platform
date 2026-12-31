@@ -18,8 +18,12 @@ func branchList(names map[string]string) listquery.Memory[site.BranchSummary] {
 	newest := func(a, b site.BranchSummary) int { return b.CreatedAt.Compare(a.CreatedAt) }
 	return listquery.Memory[site.BranchSummary]{
 		Text: func(b site.BranchSummary) []string {
-			return []string{b.Name, b.Description, b.OwnerEmail, owner(b)}
+			return []string{b.Name, b.Description}
 		},
+		Owners: func(b site.BranchSummary) []listquery.Owner {
+			return []listquery.Owner{{Address: b.OwnerEmail, Name: owner(b)}}
+		},
+		Name: func(b site.BranchSummary) []string { return []string{b.Name} },
 		Filters: map[string]func(site.BranchSummary) []string{
 			"state": func(b site.BranchSummary) []string {
 				if b.Status == site.BranchOpen {

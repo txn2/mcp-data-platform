@@ -40,3 +40,4 @@ issue_3700_test.go:TestIssue3700_AHangingDatabaseHoldsNoCallUp the claim is a la
 issue_3596_test.go:TestIssue3596_FiveHundredCommentsOpenInUnderASecond the ticket's own bound: three reads of a page of 500 comments within 1s, which take some 100 ms on a workstation
 issue_3716_test.go:TestIssue3716_ATypeListsWhatItsNumberCounted the claim is a latency: with the embedder silent an answer comes from the kept embedding and does not wait for its 10s limit
 issue_3716_test.go:TestIssue3716_AnAnswerWithoutMeaningSaysSoAndTheNextHasIt the claim is a latency: with the embedder silent a search answers by its 10s limit
+issue_3729_test.go:TestIssue3729_APageWithoutAMapDoesNotWait the claim is that a still page is not given the seconds a map is: it takes about 2s, against the 15s a map may take

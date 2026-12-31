@@ -37,6 +37,9 @@ func wireIntegrations(deps Deps, endpoints *epwire.Endpoints, sites *sitewire.Ru
 		if sites.Routing != nil {
 			sites.Routing.Service = svc
 		}
+		// A domain is checked again as soon as the script says it is ready
+		// (#3746), so that its page says so too.
+		svc.Ready = func(_, hostname string) { sites.Certificates.CheckSoon(hostname) }
 	}
 	endpoints.Integrations = svc
 	endpoints.IntegrationRuns = &integration.Runtime{Service: svc, DSN: deps.DSN}

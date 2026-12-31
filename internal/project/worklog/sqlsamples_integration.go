@@ -21,6 +21,8 @@ func SQLSamples() map[string]string {
 		out["entriesSQL/"+kind] = entriesSQL(list, tail)
 		sums.Arg("{}")
 		out["tallySQL/"+kind] = tallySQL(keyDay, sums)
+		out["countSQL/"+kind] = countSQL(r.Keep(f))
+		out["anySQL/"+kind] = anySQL(r.Keep(f))
 	}
 	return out
 }

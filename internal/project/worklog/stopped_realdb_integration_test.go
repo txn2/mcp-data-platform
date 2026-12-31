@@ -17,7 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/undo/undotest"
 )
 
-// kept is everything a change of an entry or a log writes.
+// kept is everything a change of an entry or a logbook writes.
 func kept(t *testing.T, w *logtest.World) func() string {
 	return func() string {
 		var out string
@@ -33,7 +33,7 @@ func kept(t *testing.T, w *logtest.World) func() string {
 }
 
 // TestAChangeThatStopsLeavesNothingBehindRealDB: whichever statement of a change
-// fails, the entries, their values and history, the logs and the project's
+// fails, the entries, their values and history, the logbooks and the project's
 // history are as they were.
 func TestAChangeThatStopsLeavesNothingBehindRealDB(t *testing.T) {
 	w := logtest.New(t)
@@ -128,7 +128,7 @@ func TestAReadThatStopsSaysSoRealDB(t *testing.T) {
 	}
 }
 
-// TestAnEntryOfALogThatIsGoneIsNotPutBackRealDB: the log an entry was in can be
+// TestAnEntryOfALogThatIsGoneIsNotPutBackRealDB: the logbook an entry was in can be
 // deleted once the entry is, and then the entry does not come back without it.
 func TestAnEntryOfALogThatIsGoneIsNotPutBackRealDB(t *testing.T) {
 	w := logtest.New(t)

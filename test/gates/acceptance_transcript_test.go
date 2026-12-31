@@ -230,23 +230,3 @@ print("root", len(m.affected(["pkg/platform/platform.go"])))
 		}
 	}
 }
-
-// A pull request can change the criteria of more tickets than one job's time
-// limit runs, so they are dealt across jobs: each ticket once, none over the group size until
-// the job cap is reached.
-func TestAffectedTicketsAreDealtAcrossJobs(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "python3", "-c", `
-import importlib.util, json, sys
-spec = importlib.util.spec_from_file_location("paths", "../../scripts/acceptance-pr-paths.py")
-m = importlib.util.module_from_spec(spec); sys.modules["paths"] = m; spec.loader.exec_module(m)
-print(json.dumps([len(m.ticket_groups(list(range(n)))) for n in (0, 1, 25, 26, 200, 900)]))
-print(sorted(int(x) for g in m.ticket_groups(list(range(60))) for x in g.split(",")) == list(range(60)))
-`) // #nosec G204 -- a fixed program over this repository
-	raw, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, raw)
-	}
-	if got := strings.TrimSpace(string(raw)); got != "[0, 1, 1, 2, 8, 8]\nTrue" {
-		t.Errorf("the groups: %s", got)
-	}
-}

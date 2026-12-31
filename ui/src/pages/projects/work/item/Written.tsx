@@ -11,6 +11,8 @@ import { Loading, Note } from "@/components/ui/say";
 import { TextField } from "@/components/ui/text-field";
 import { askToLeave, useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
+import { usePressedTasks } from "@/lib/tasks";
+import { toast } from "@/lib/toast";
 import { usePicture } from "../../knowledge/PictureSheet";
 import { useSayName } from "../usePeople";
 import { TEXT_MAX, TITLE_MAX, whyRefused } from "../workWords";
@@ -24,8 +26,9 @@ type Thing = WorkItem | Epic;
 
 /** What the item or epic is about, read and written in one place. */
 export function Written({ thing, can, editing, onEditing, onNavigate }: { thing: Thing; can: boolean; editing: boolean; onEditing: (on: boolean) => void; onNavigate: (path: string) => void }) {
-  if (editing) return <Writing thing={thing} onDone={() => onEditing(false)} />;
-  const text = thing.text ?? "";
+  const { text, version, saving, press } = useTasksOf(thing);
+  // Writing starts from the text with its tasks as they were pressed, so it waits until those are saved.
+  if (editing && !saving) return <Writing thing={{ ...thing, text, version }} onDone={() => onEditing(false)} />;
   const edit = (label: string, look: "ghost" | "outline") => can && <Button type="button" variant={look} className="self-start justify-self-start" data-focus="edit" onClick={() => onEditing(true)}><Pencil aria-hidden />{label}</Button>;
   return (
     <Card role="region" aria-label="Description" className="gap-1.5 px-3.5 py-3">
@@ -34,19 +37,36 @@ export function Written({ thing, can, editing, onEditing, onNavigate }: { thing:
         {text && edit("Edit", "ghost")}
       </div>
       {text
-        ? <Reading text={text} onNavigate={onNavigate} />
+        ? <Reading text={text} onTask={can ? press : undefined} onNavigate={onNavigate} />
         : <><p className="text-muted-foreground">No description yet.</p>{edit("Add description", "outline")}</>}
     </Card>
   );
 }
 
-function Reading({ text, onNavigate }: { text: string; onNavigate: (path: string) => void }) {
+/** The description, and pressing its tasks. */
+function useTasksOf(thing: Thing) {
+  const change = useChangeWork();
+  const refresh = useWorkRefresh();
+  const sayName = useSayName();
+  const why = (e: unknown) => {
+    const since = changedSince(e);
+    if (!since) return whyRefused(e, sayName);
+    void refresh(thing.project);
+    return `${since.by ? sayName(since.by, thing.project) : "Someone"} changed this since you opened it. Try again.`;
+  };
+  const save = (text: string, version: number) => change.mutateAsync({ project: thing.project, ref: thing.id, patch: { text, base_version: version } }).then(thingOf).then(savedOf);
+  return usePressedTasks(savedOf(thing), save, (e) => toast({ text: `The task was not changed: ${why(e)}` }));
+}
+
+const savedOf = (t: Thing) => ({ text: t.text ?? "", version: t.version });
+
+function Reading({ text, onTask, onNavigate }: { text: string; onTask?: (at: number, on: boolean) => void; onNavigate: (path: string) => void }) {
   const [all, setAll] = useState(false);
   const long = text.length > LONG;
   const cut = long && !all;
   return (
     <>
-      <div className={cut ? "relative max-h-80 overflow-hidden mask-b-from-70%" : ""} inert={cut}><MarkdownRenderer content={text} bare onNavigate={onNavigate} /></div>
+      <div className={cut ? "relative max-h-80 overflow-hidden mask-b-from-70%" : ""} inert={cut}><MarkdownRenderer content={text} bare onNavigate={onNavigate} onTask={onTask} /></div>
       {long && <Button type="button" variant="link" className="-ml-1 self-start justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );

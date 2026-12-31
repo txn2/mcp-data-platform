@@ -50,6 +50,7 @@ function useContent(widget: Widget, settings: Settings, on: boolean, gone: boole
 }
 
 const totalOf = (widget: Widget, data: unknown) => (data === undefined ? undefined : widget.total?.(data));
+const namedBy = (widget: Widget, data: unknown) => (data === undefined ? undefined : widget.named?.(data));
 const hidesNow = (settings: Settings, held: Held) => settings.hide === true && held === 0;
 const heldBy = (widget: Widget, data: unknown, lost: boolean): Held => (data !== undefined ? widget.count(data) : lost ? -1 : undefined);
 
@@ -70,25 +71,32 @@ export function WidgetFrame(p: FrameProps) {
   };
   return (
     <>
-      <section
-        ref={p.box}
-        aria-labelledby={id}
-        hidden={p.away}
-        data-widget={p.bare ? undefined : item.kind}
-        data-fresh={p.fresh || undefined}
-        style={p.style}
-        onPointerDown={p.onPointerDown}
-        className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1 rounded-lg border bg-card px-3.5 pt-2.5 pb-3 max-md:pt-1", p.away && "hidden", p.editing && "border-input select-none md:cursor-grab", p.fresh && "outline-2 outline-offset-2 outline-primary outline-solid", p.className)}
-      >
-        <Head frame={p} name={name} id={id} heading={heading} widget={widget} settings={settings} count={totalOf(widget, data)} />
+      <Box frame={p} id={id}>
+        <Head frame={p} name={name} id={id} heading={heading} widget={widget} settings={settings} count={totalOf(widget, data)} named={namedBy(widget, data)} />
         <Body item={item} widget={widget} settings={settings} data={data} failed={failed} gone={gone} on={on} away={p.away} still={p.bare || p.editing} onNavigate={p.onNavigate} onAgain={again} name={name} />
         {p.editing && hidesNow(settings, held) && <p className="mt-2 flex items-center gap-1.5 border-t pt-2 text-muted-foreground"><EyeOff aria-hidden className="size-4 shrink-0" />Not shown on Home while it is empty</p>}
         {p.edge}
-      </section>
+      </Box>
       {p.children?.((setting, choice) => widget.offers?.(setting, choice, settings, data) ?? true)}
     </>
   );
 }
+
+/** The card, as it stands on Home, in a preview and while Home is changed. */
+const Box = ({ frame: p, id, children }: { frame: FrameProps; id: string; children: ReactNode }) => (
+  <section
+    ref={p.box}
+    aria-labelledby={id}
+    hidden={p.away}
+    data-widget={p.bare ? undefined : p.item.kind}
+    data-fresh={p.fresh || undefined}
+    style={p.style}
+    onPointerDown={p.onPointerDown}
+    className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1 rounded-lg border bg-card px-3.5 pt-2.5 pb-3 max-md:pt-1", p.away && "hidden", p.editing && "border-input select-none md:cursor-grab", p.fresh && "outline-2 outline-offset-2 outline-primary outline-solid", p.className)}
+  >
+    {children}
+  </section>
+);
 
 interface HeadProps {
   frame: FrameProps;
@@ -98,11 +106,12 @@ interface HeadProps {
   widget: Widget;
   settings: Settings;
   count?: number;
+  named?: string;
 }
 
 /** The grip while editing, the three dots, the title with what was chosen, how many there are, and where to see all. */
-function Head({ frame: p, name, id, heading, widget, settings, count = 0 }: HeadProps) {
-  const said = [...choicesInTitle(p.item), ...(p.project ? [p.project] : [])].join(", ");
+function Head({ frame: p, name, id, heading, widget, settings, count = 0, named }: HeadProps) {
+  const said = [named, ...choicesInTitle(p.item), p.project].filter(Boolean).join(", ");
   return (
     <div className="-ml-2 flex min-h-8 items-center gap-1.5 max-md:-ml-3.5 max-md:gap-0">
       {p.grip && <IconButton label={`Move ${name}`} title="Drag to move, or use the arrow keys" data-grip={p.item.id} className="-mr-1.5 size-7 cursor-grab touch-none text-muted-foreground" onKeyDown={p.grip.onKeyDown}><GripVertical /></IconButton>}

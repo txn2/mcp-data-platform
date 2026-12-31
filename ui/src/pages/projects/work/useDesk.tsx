@@ -77,7 +77,7 @@ function backTo(was: WorkItem, { before, after }: Partial<Place>): WorkPatch {
 
 /** Records an entry on it, where a log is in use for its project. */
 const logAction = (logs: Log[], write: boolean, x: WorkItem, onSelect: () => void): Action | false =>
-  write && !x.archived_at && logs.some((l) => isLogged(l, "work_item", x.project)) && { id: "log", label: "Log…", icon: ClipboardList, onSelect };
+  write && !x.archived_at && logs.some((l) => isLogged(l, "work_item", x.project)) && { id: "log", label: "Add entry…", icon: ClipboardList, onSelect };
 
 /** Everything that is done to a work item where it is listed, the same on the board, in a list, in an epic and in My work. */
 export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false }: DeskOptions): Desk {

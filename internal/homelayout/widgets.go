@@ -31,6 +31,7 @@ const (
 	typeCount   = "count"
 	typeOn      = "on"
 	typeProject = "project"
+	typeReport  = "report"
 )
 
 // columns is how many columns Home has where it is wide.
@@ -39,8 +40,10 @@ const columns = 6
 // widths are the widths a widget can have: a third, half, two thirds and full.
 var widths = []int{2, 3, 4, columns}
 
-// projectID is an id as the setting for a project holds it, empty for any.
-var projectID = regexp.MustCompile(`^[A-Za-z0-9_-]{0,64}$`)
+// oneID is an id as the setting for a project holds it, empty for any, and the
+// one for a saved report (#3739), empty until one is chosen. Whether it is there
+// for the person is for the widget to find out as it reads.
+var oneID = regexp.MustCompile(`^[A-Za-z0-9_-]{0,64}$`)
 
 type choice struct {
 	Value json.RawMessage `json:"value"`
@@ -176,9 +179,9 @@ func (s setting) takes(value json.RawMessage) bool {
 	case typeOn:
 		var on *bool
 		return json.Unmarshal(value, &on) == nil && on != nil
-	case typeProject:
+	case typeProject, typeReport:
 		var id *string
-		return json.Unmarshal(value, &id) == nil && id != nil && projectID.MatchString(*id)
+		return json.Unmarshal(value, &id) == nil && id != nil && oneID.MatchString(*id)
 	}
 	return false
 }

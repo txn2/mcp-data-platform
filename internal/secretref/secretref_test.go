@@ -94,6 +94,72 @@ func TestFillValueCopies(t *testing.T) {
 	}
 }
 
+// TestFillPath_APathParameterEncodedWhole: a placeholder given in path_params
+// reaches the fill with its colon encoded too (#3727), and its value is encoded
+// as the parameter's would be. One written in path by hand leaves a colon in
+// the value readable, as a path written by hand is sent, and never lets the
+// value end its segment, start a query or name a host.
+func TestFillPath_APathParameterEncodedWhole(t *testing.T) {
+	look := func(string) (string, error) { return "7:a@b/c?d", nil }
+	for path, want := range map[string]string{
+		"/v1/%7B%7Bsecret%3Atoken%7D%7D/x":           "/v1/7%3Aa%40b%2Fc%3Fd/x",
+		"/v1/%7b%7btotp%3atoken%7d%7d":               "/v1/7%3Aa%40b%2Fc%3Fd",
+		"/v1/%7B%7Bsecret%3Aapp%2Fcrm%2Ftoken%7D%7D": "/v1/7%3Aa%40b%2Fc%3Fd",
+		"/bot{{secret:token}}/send":                  "/bot7:a%40b%2Fc%3Fd/send",
+	} {
+		if got, err := FillPath(path, look); err != nil || got != want {
+			t.Errorf("FillPath(%q) = %q, %v; want %q", path, got, err, want)
+		}
+	}
+}
+
+// TestFillQuery: a placeholder in a query written after a path is filled in
+// either form, its value unable to start another parameter, and one that is
+// malformed or not allowed fails the fill.
+func TestFillQuery(t *testing.T) {
+	look := func(name string) (string, error) {
+		if name != "token" {
+			return "", errors.New("no such secret")
+		}
+		return "a&b=c d#e", nil
+	}
+	for query, want := range map[string]string{
+		"f=(id,l:(sku))&api_key={{secret:token}}&page=1": "f=(id,l:(sku))&api_key=a%26b%3Dc%20d%23e&page=1",
+		"api_key=%7B%7Bsecret%3Atoken%7D%7D":             "api_key=a%26b%3Dc%20d%23e",
+		"api_key=%7B%7Bsecret:token%7D%7D":               "api_key=a%26b%3Dc%20d%23e",
+		"page=1":                                         "page=1",
+		"":                                               "",
+	} {
+		if got, err := FillQuery(query, look); err != nil || got != want {
+			t.Errorf("FillQuery(%q) = %q, %v; want %q", query, got, err, want)
+		}
+	}
+	for _, bad := range []string{"k={{secret:other}}", "k=%7B%7Bsecret%3Aother%7D%7D", "k={{secret:token"} {
+		if got, err := FillQuery(bad, look); err == nil {
+			t.Errorf("FillQuery(%q) = %q; want it refused", bad, got)
+		}
+	}
+}
+
+// TestRedactor_EveryFormASentValueTakes: whichever way a value was written into
+// the request's URL, an upstream that echoes the URL hands back no part of it.
+func TestRedactor_EveryFormASentValueTakes(t *testing.T) {
+	const value = "7:a b@c"
+	r := &Redactor{}
+	r.Add("token", value)
+	path, err := FillPath("/%7B%7Bsecret%3Atoken%7D%7D/{{secret:token}}", func(string) (string, error) { return value, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	query, err := FillQuery("k={{secret:token}}", func(string) (string, error) { return value, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := r.String(path+"?"+query), "/[REDACTED:token]/[REDACTED:token]?k=[REDACTED:token]"; got != want {
+		t.Errorf("an echoed URL reads %q; want %q", got, want)
+	}
+}
+
 func TestRedactor(t *testing.T) {
 	var nilR *Redactor
 	nilR.Add("x", "value!")

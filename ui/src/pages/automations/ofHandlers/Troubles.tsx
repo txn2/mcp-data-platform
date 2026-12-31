@@ -62,9 +62,10 @@ function Cannot(props: Props) {
   );
 }
 
-/** What stops it, or needs a look. One that is off needs nothing. */
+/** What stops it, or needs a look. One that somebody turned off needs nothing. */
 export function Troubles(props: Props) {
   const { handler: h, off } = props;
+  if (h.stopped) return <Note tone="error" title="It does not start the automation any more."><span className="wrap-anywhere">{h.stopped}</span></Note>;
   if (!h.enabled || h.type === "integration") return null;
   if (off || h.cannot_run || isGone(h)) return <Cannot {...props} />;
   const missed = h.events_not_run ?? h.versions_not_run;

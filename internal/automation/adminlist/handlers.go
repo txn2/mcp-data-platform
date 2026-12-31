@@ -38,7 +38,7 @@ const typeSchedule = "schedule"
 // Handler is one thing that starts an automation.
 type Handler struct {
 	ID         string     `json:"id" example:"5b1c4e2a-7d0f-4a63-9d5e-1f2a3b4c5d6e"`
-	Type       string     `json:"type" example:"webhook" enums:"schedule,endpoint,form,webhook,data,policy,transform,watch,integration"`
+	Type       string     `json:"type" example:"webhook" enums:"schedule,endpoint,form,webhook,data,project,policy,transform,watch,integration"`
 	Automation Automation `json:"automation"`
 	// CronSpec, Timezone and EndsOn are when a schedule starts it.
 	CronSpec string `json:"cron_spec,omitempty" example:"0 7 * * 1"`
@@ -86,7 +86,7 @@ type HandlerList struct {
 // handlers answers a page of all handlers.
 //
 // @Summary      List what starts the automations
-// @Description  For administrators: a page of all handlers. q searches what starts the automation, the automation, its owner and the reason of a problem. Filters, each repeatable: f.show (attention: on, but it cannot start its automation or some events started nothing; off), f.type, f.owner (an address), f.state (on, off, cannot_start, missed), f.source (a webhook source, a file or a connection), f.automation (an id). sort: automation (the order without one), state, owner, added, with - for descending. Turn several off or on with POST /portal/handlers/bulk.
+// @Description  For administrators: a page of all handlers. q searches what starts the automation, the automation, its owner and the reason of a problem. Filters, each repeatable: f.show (attention: on, but it cannot start its automation or some events started nothing; off), f.type, f.owner (an address), f.state (on, off, cannot_start, missed), f.source (a webhook source, a file, a project or a connection), f.automation (an id). sort: automation (the order without one), state, owner, added, with - for descending. Turn several off or on with POST /portal/handlers/bulk.
 // @Tags         Scripts
 // @Produce      json
 // @Param        q         query  string  false  "Search words"
@@ -124,8 +124,10 @@ var stateOrder = map[string]int{StateCannotStart: 0, StateMissed: 1, StateOn: 2,
 
 var handlerColumns = listquery.Memory[Handler]{
 	Text: func(h Handler) []string {
-		return append([]string{h.CronSpec, h.Endpoint, h.Source, h.Task, h.Reason, strings.Join(h.Operations, "\n")}, h.Automation.words()...)
+		return append([]string{h.CronSpec, h.Endpoint, h.Source, h.Task, h.Reason, strings.Join(h.Operations, "\n")}, h.Automation.names()...)
 	},
+	Owners: func(h Handler) []listquery.Owner { return h.Automation.owners() },
+	Name:   func(h Handler) []string { return h.Automation.names() },
 	Filters: map[string]func(Handler) []string{
 		"show": func(h Handler) []string {
 			switch h.State {
@@ -165,15 +167,16 @@ func byAutomation(x, y Handler) int {
 const handlersStmt = `SELECT h.id::text, h.type, h.enabled, h.created_at, s.id::text, s.name, s.display_name, s.owner_email,
 	       COALESCE(u.first_name || ' ' || u.last_name, ''),
 	       COALESCE(c.cron_spec, ''), COALESCE(c.timezone, ''), COALESCE(TO_CHAR(c.ends_on, 'YYYY-MM-DD'), ''), c.next_run_at,
-	       CASE WHEN h.kind IN ('endpoint', 'integration') THEN h.target ELSE '' END, COALESCE(w.source, f.name, k.connection, ''),
+	       CASE WHEN h.kind IN ('endpoint', 'integration') THEN h.target ELSE '' END, COALESCE(w.source, f.name, k.connection, CASE WHEN h.kind = 'project' THEN h.target END, ''),
 	       COALESCE(d.file_kind, ''), COALESCE(d.file_id, ''), d.id IS NOT NULL AND f.file_id IS NULL, COALESCE(k.operations, '{}'),
-	       COALESCE(c.environment, w.environment, d.environment, ''), COALESCE(w.not_run_count, d.not_run_count, 0),
-	       COALESCE(w.not_run_received_at, d.not_run_at), COALESCE(w.not_run_reason, d.not_run_reason, '')
+	       COALESCE(c.environment, w.environment, d.environment, j.environment, ''), COALESCE(w.not_run_count, d.not_run_count, j.not_run_count, 0),
+	       COALESCE(w.not_run_received_at, d.not_run_at, j.not_run_at), COALESCE(w.not_run_reason, d.not_run_reason, j.not_run_reason, ''), COALESCE(j.stopped, '')
 	  FROM script_handlers h JOIN scripts s ON s.id = h.script_id
 	  LEFT JOIN users u ON u.email = lower(s.owner_email)
 	  LEFT JOIN script_schedules c ON h.kind = 'schedule' AND c.id = h.id
 	  LEFT JOIN script_webhook_handlers w ON h.kind = 'webhook' AND w.id = h.id
 	  LEFT JOIN script_data_handlers d ON h.kind = 'data' AND d.id = h.id
+	  LEFT JOIN script_project_handlers j ON h.kind = 'project' AND j.id = h.id
 	  LEFT JOIN stored_files f ON f.kind = d.file_kind AND f.file_id = d.file_id
 	  LEFT JOIN call_handlers k ON h.kind IN ('policy', 'transform', 'watch') AND k.id = h.id`
 
@@ -209,13 +212,13 @@ func (a *api) allHandlers(ctx context.Context) ([]Handler, error) {
 func (a *api) scan(rows *sql.Rows) (Handler, error) {
 	h := Handler{State: StateOn}
 	var on bool
-	var name, reason string
+	var name, reason, stopped string
 	var due, last sql.NullTime
 	var missed int
 	au := &h.Automation
 	if err := rows.Scan(&h.ID, &h.Type, &on, &h.AddedAt, &au.ID, &au.Name, &au.DisplayName, &au.Owner, &au.ownerName,
 		&h.CronSpec, &h.Timezone, &h.EndsOn, &due, &name, &h.Source, &h.FileKind, &h.FileID, &h.FileGone, pq.Array(&h.Operations),
-		&h.Environment, &missed, &last, &reason); err != nil {
+		&h.Environment, &missed, &last, &reason, &stopped); err != nil {
 		return h, fmt.Errorf("a handler: %w", err)
 	}
 	h.AddedAt = h.AddedAt.UTC()
@@ -227,7 +230,7 @@ func (a *api) scan(rows *sql.Rows) (Handler, error) {
 	}
 	switch {
 	case !on:
-		h.State = StateOff
+		h.State, h.Reason = StateOff, stopped
 		h.RunsOnResume = h.Type == typeSchedule && a.missedOne(&h, due)
 	case missed > 0:
 		h.State, h.Reason, h.Missed = StateMissed, reason, &Missed{Count: missed, LastAt: last.Time.UTC()}

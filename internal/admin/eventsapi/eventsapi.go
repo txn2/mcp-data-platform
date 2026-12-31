@@ -207,7 +207,7 @@ func search(text string, titles toollist.Titles) sq.Sqlizer {
 	and := make(sq.And, 0, len(words))
 	for _, word := range words {
 		and = append(and, sq.Or{
-			listquery.Contains(word, "e.user_email", "e.user_id", "e.api_key", "e.tool_name", "e.connection", "e.persona", "e.purpose", "e.error_message"),
+			listquery.Owned(word, []listquery.Owner{{Address: "e.user_email", Name: "e.user_id"}}, "e.api_key", "e.tool_name", "e.connection", "e.persona", "e.purpose", "e.error_message"),
 			sq.Expr("e.tool_name = ANY(?::text[])", pq.Array(titles.Holding(word))),
 		})
 	}

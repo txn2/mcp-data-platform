@@ -27,7 +27,7 @@ import (
 // the bot check reach the list and the endpoint's page, each counted by
 // status class or reason, with the script and its owner named.
 func TestRealDB_ListAndDetailReadTheAuditRowsAndRefusals(t *testing.T) {
-	db := testdb.New(t)
+	db, compiled := testdb.Compiling(t)
 	ctx := context.Background()
 	scripts, bindings := scriptstore.New(db), epstore.New(db)
 	sc := &script.Script{Name: "contact-form", Source: "def handle(req):\n    return {\"status\": 200}\n", OwnerEmail: "jane@example.com", Enabled: true}
@@ -110,4 +110,5 @@ func TestRealDB_ListAndDetailReadTheAuditRowsAndRefusals(t *testing.T) {
 	swept, err := eprefusal.NewStore(db).Sweep(ctx, now.Add(time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), swept, "the sweep deletes the hours before its cutoff")
+	assert.Empty(t, compiled.Reading("FROM audit_logs"), "adding up the requests is not compiled (#3722)")
 }

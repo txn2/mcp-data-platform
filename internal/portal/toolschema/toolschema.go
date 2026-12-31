@@ -436,7 +436,7 @@ var ManageFeedback = json.RawMessage(`{
     "action": {
       "type": "string",
       "enum": ["list", "create", "get", "reply", "resolve", "request_validation", "respond_validation", "edit", "delete", "report"],
-      "description": "Action to perform. report (to the platform's operator, never a thread: kind=blocked, the default, is what the platform could not do for you, the first time a refusal you cannot fix by correcting your arguments, a missing tool, parameter or action, a limit or gate that forces a workaround, or a wrong or unclear error stops you, and takes trying_to and blocked_by (required), tool, suggestion; kind=improvement is what would have made you faster or more capable, and takes observed, proposal and benefit (required), benefit_kind, tool; both take calls, and no body or target. A fact about the data goes to memory_capture instead. Never put data a tool returned, or a credential, in a report: one holding either is refused). list (with NO target = the feedback waiting on you, as your portal Worklist shows it: open threads needing resolution on the assets and collections you own or can edit, General threads when the General feedback list reaches you, and threads awaiting your validation; with a target = threads on that one asset, collection, prompt, knowledge page or the standalone channel). Every thread action is the portal's own route served as you, so you may do exactly what you could do in the portal. create (open a new thread with body, attachments or both as its first comment, on exactly one of asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone; anyone who can view the target may, and you are the author). get (one thread + its timeline). reply (post a comment, with attachments when it has files). resolve (mark resolved). request_validation (route a validation request to the thread author). respond_validation (the thread author records validated/disputed via validation_result). edit (replace the text of a message you wrote; thread_id, event_id and body). delete (remove a message you wrote, or any message on a target you own or edit; thread_id and event_id). Only comments and replies can be edited or deleted; an approval, rejection, rating, status change or validation result cannot."
+      "description": "Action to perform. report (to the platform's operator, never a thread: kind=blocked, the default, is what the platform could not do for you, the first time a refusal you cannot fix by correcting your arguments, a missing tool, parameter or action, a limit or gate that forces a workaround, or a wrong or unclear error stops you, and takes trying_to and blocked_by (required), tool, suggestion; kind=improvement is what would have made you faster or more capable, and takes observed, proposal and benefit (required), benefit_kind, tool; both take calls, and no body or target. A fact about the data goes to memory_capture instead. Never put data a tool returned, or a credential, in a report: one holding either is refused). list (with NO target = the feedback waiting on you, as your portal Worklist shows it: open threads needing resolution on the assets and collections you own or can edit, General threads when the General feedback list reaches you, and threads awaiting your validation; with a target = threads on that one asset, collection, prompt, knowledge page or the standalone channel, and with messages=true what was said in each). A comment on an epic or a work item is written and read with manage_project (comments, comment_add), which takes WEB-42. Every thread action is the portal's own route served as you, so you may do exactly what you could do in the portal. create (open a new thread with body, attachments or both as its first comment, on exactly one of asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone; anyone who can view the target may, and you are the author). get (one thread + its timeline). reply (post a comment, with attachments when it has files). resolve (mark resolved). request_validation (route a validation request to the thread author). respond_validation (the thread author records validated/disputed via validation_result). edit (replace the text of a message you wrote, and add the attachments named; thread_id, event_id and body). delete (remove a message you wrote, or any message on a target you own or edit; thread_id and event_id). Only comments and replies can be edited or deleted; an approval, rejection, rating, status change or validation result cannot."
     },
     "asset_id": {
       "type": "string",
@@ -502,13 +502,13 @@ var ManageFeedback = json.RawMessage(`{
     },
     "body": {
       "type": "string",
-      "description": "Comment text, in Markdown (required for reply and for create, where it is the thread's first comment, unless attachments are given, and for edit, where it replaces the message's text). At most 2,000 characters"
+      "description": "Comment text, in Markdown (required for reply and for create, where it is the thread's first comment, unless attachments are given, and for edit, where it replaces the message's text). At most 20,000 characters"
     },
     "attachments": {
       "type": "array",
       "items": {"type": "string"},
       "maxItems": 20,
-      "description": "For create and reply on a page, an epic or a work item of a project: the files that go with the comment, as ids or references (mcp:resource:<id>) of managed resources you can open. A file of the project's own library is attached where it is; one from another library is copied into the discussion's folder of the project (discussions/ops-42). The people of the project then open it by the library's own rule"
+      "description": "For create, reply and edit on a page, an epic or a work item of a project: the files that go with the comment, as ids or references (mcp:resource:<id>) of managed resources you can open. A file of the project's own library is attached where it is; one from another library is copied into the discussion's folder of the project (discussions/ops-42). The people of the project then open it by the library's own rule"
     },
     "event_id": {
       "type": "string",
@@ -543,6 +543,10 @@ var ManageFeedback = json.RawMessage(`{
     "requires_resolution": {
       "type": "boolean",
       "description": "Filter a targeted list to threads that do (true) or do not (false) require resolution; for create, whether the new thread requires resolution"
+    },
+    "messages": {
+      "type": "boolean",
+      "description": "For a list with a target: answer each thread with its events, as get does, so one call reads what was said in all of them. A page then holds at most 50 threads and 200 events; a thread with more has its newest, and events_left_out says how many older ones there are"
     },
     "validation_result": {
       "type": "string",

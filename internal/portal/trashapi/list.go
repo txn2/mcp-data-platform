@@ -127,10 +127,6 @@ const from = `(
 	       deleted_from_scope, deleted_from_scope_id, path, filename, uploader_sub FROM resources WHERE deleted_at IS NOT NULL
 	) t`
 
-func namesOf(column string) string {
-	return "(SELECT concat_ws(' ', u.first_name, u.last_name) FROM users u WHERE u.email = t." + column + ")"
-}
-
 // details are read for the rows of a page alone.
 const details = `CASE t.kind WHEN 'collection' THEN (SELECT COUNT(*) FROM portal_collection_items ci JOIN portal_collection_sections cs
 		ON cs.id = ci.section_id JOIN portal_assets a ON a.id = ci.asset_id AND a.deleted_at IS NULL WHERE cs.collection_id = t.id) ELSE 0 END,
@@ -199,8 +195,9 @@ func (s *Store) listing(c Caller) listquery.SQL {
 		Default: "t.deleted_at DESC",
 		Tie:     "t.kind, t.id",
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, "t.name", "t.description", "t.owner", "t.deleted_by", namesOf("owner"), namesOf("deleted_by"))
+			return listquery.Owned(text, []listquery.Owner{{Address: "t.owner"}, {Address: "t.deleted_by"}}, "t.name", "t.description")
 		},
+		Named: []string{"t.name"},
 		Filters: map[string]listquery.Filter{
 			byKind:    {Column: "t.kind"},
 			byOwner:   {Column: "t.owner"},

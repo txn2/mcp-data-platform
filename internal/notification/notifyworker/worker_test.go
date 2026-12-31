@@ -460,7 +460,7 @@ func TestWorker_Deliver_WithholdsWhatMayNotBeTold(t *testing.T) {
 	queue := &fakeQueueStore{}
 	w := testWorker(t, queue, &fakeSettingsStore{settings: enabledSettings()}, sender)
 	var withheld []int64
-	w.cfg.Told = func(_ context.Context, n notification.Notification) bool { return n.ID != 2 }
+	w.cfg.Told = func(_ context.Context, n notification.Notification) (bool, error) { return n.ID != 2, nil }
 	w.cfg.Withhold = func(_ context.Context, ids []int64) error {
 		withheld = append(withheld, ids...)
 		return errors.New("logged")
@@ -478,6 +478,52 @@ func TestWorker_Deliver_WithholdsWhatMayNotBeTold(t *testing.T) {
 		t.Errorf("withheld %v", withheld)
 	}
 	w.cfg.Withhold = nil
+	if got := w.told(context.Background(), []notification.Notification{row(2, "x")}); len(got) != 0 {
+		t.Errorf("told %v", got)
+	}
+}
+
+// A row whose recipient could not be judged is neither sent nor withheld: it is
+// put back and judged again, and the others of its batch are sent (#3738).
+func TestWorker_Deliver_JudgesAgainWhatWasNotJudged(t *testing.T) {
+	sender := &fakeSender{}
+	queue := &fakeQueueStore{}
+	w := testWorker(t, queue, &fakeSettingsStore{settings: enabledSettings()}, sender)
+	down := true
+	w.cfg.Told = func(_ context.Context, n notification.Notification) (bool, error) {
+		if n.ID == 2 && down {
+			return false, errors.New("the database stopped")
+		}
+		return true, nil
+	}
+	w.cfg.Withhold = func(_ context.Context, ids []int64) error {
+		t.Errorf("withheld %v", ids)
+		return nil
+	}
+	var back []int64
+	w.cfg.PutBack = func(_ context.Context, ids []int64, wait time.Duration) error {
+		if wait <= 0 {
+			t.Errorf("wait %s", wait)
+		}
+		back = append(back, ids...)
+		return errors.New("logged")
+	}
+	row := func(id int64, said string) notification.Notification {
+		return notification.Notification{ID: id, Recipient: "a@b.io", Category: notification.CategoryBudget, Attempts: 1, Payload: notification.Payload{Kind: notification.KindComment, ItemTitle: "x", Message: said}}
+	}
+	_ = w.deliver(context.Background(), enabledSettings(), []notification.Notification{row(1, "first"), row(2, "second")})
+	if sent := sender.sentCopy(); len(sent) != 1 || strings.Contains(sent[0].Text, "second") {
+		t.Fatalf("sent %+v", sent)
+	}
+	if !reflect.DeepEqual(back, []int64{2}) || !reflect.DeepEqual(queue.sent, [][]int64{{1}}) || queue.failed != nil {
+		t.Errorf("put back %v, sent %v, failed %v", back, queue.sent, queue.failed)
+	}
+	down = false
+	_ = w.deliver(context.Background(), enabledSettings(), []notification.Notification{row(2, "second")})
+	if sent := sender.sentCopy(); len(sent) != 2 || !strings.Contains(sent[1].Text, "second") {
+		t.Fatalf("sent %+v", sent)
+	}
+	down, w.cfg.PutBack = true, nil
 	if got := w.told(context.Background(), []notification.Notification{row(2, "x")}); len(got) != 0 {
 		t.Errorf("told %v", got)
 	}

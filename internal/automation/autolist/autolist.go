@@ -73,7 +73,7 @@ type Item struct {
 // Start is one kind of thing that starts an automation, and how many of them
 // it has and are on.
 type Start struct {
-	Type  string `json:"type" example:"schedule" enums:"schedule,form,endpoint,webhook,data,policy,transform,watch,integration"`
+	Type  string `json:"type" example:"schedule" enums:"schedule,form,endpoint,webhook,data,project,policy,transform,watch,integration"`
 	Count int    `json:"count" example:"2"`
 	On    int    `json:"on" example:"1"`
 }
@@ -147,7 +147,7 @@ func Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler, d Deps) {
 // list answers a page of automations.
 //
 // @Summary      List automations
-// @Description  A page of the automations, for the list in the portal. q searches the name, category, tags, projects and owner. Filters, each repeatable: f.show (yours, attention: it cannot run, or its last run failed and nobody has looked at it), f.started_by (schedule, form, endpoint, webhook, data, policy, transform, watch, integration, none, library), f.owner (an address), f.state (working, failed, cannot_run, running, waiting, not_responding, paused, off, outdated, library), f.project (an id, only:<id>, none), f.category and f.tag (empty for none), f.behind_on (a library's name: automations that load an older version of it), f.automation (an id), attr. sort: name, owner, category, updated, created, next_run, last_run, with - for descending; next_run puts those with no planned run last. first=attention puts those that need attention before the others, in the same order (#3666). Each filter value comes with its number of automations. Everyone signed in sees every automation.
+// @Description  A page of the automations, for the list in the portal. q searches the name, category, tags, projects and owner. Filters, each repeatable: f.show (yours, attention: it cannot run, or its last run failed and nobody has looked at it), f.started_by (schedule, form, endpoint, webhook, data, project, policy, transform, watch, integration, none, library), f.owner (an address), f.state (working, failed, cannot_run, running, waiting, not_responding, paused, off, outdated, library), f.project (an id, only:<id>, none), f.category and f.tag (empty for none), f.behind_on (a library's name: automations that load an older version of it), f.automation (an id), attr. sort: name, owner, category, updated, created, next_run, last_run, with - for descending; next_run puts those with no planned run last. first=attention puts those that need attention before the others, in the same order (#3666). Each filter value comes with its number of automations. Everyone signed in sees every automation.
 // @Tags         Scripts
 // @Produce      json
 // @Param        q         query  string  false  "Search words"

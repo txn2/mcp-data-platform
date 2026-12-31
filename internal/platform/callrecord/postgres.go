@@ -2,7 +2,9 @@ package callrecord
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -10,7 +12,10 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/requestbody"
+	"github.com/txn2/mcp-data-platform/internal/storable"
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
@@ -465,31 +470,6 @@ func listQuery(f Filter) sq.SelectBuilder {
 	return qb.OrderBy("o.created_at DESC", "o.event_id DESC")
 }
 
-// noJIT turns JIT compilation off for a catalog read (#2231). The derived
-// read's estimated cost is high enough that the planner compiles it, and the
-// compile took a second and a half of every list and count on a catalog of
-// 100,000 records, longer than the read.
-const noJIT = "SET LOCAL jit = off"
-
-// withoutJIT runs fn in a read-only transaction under noJIT.
-func (s *PostgresStore) withoutJIT(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return fmt.Errorf("opening the call record read: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, noJIT); err != nil {
-		return fmt.Errorf("opening the call record read: %w", err)
-	}
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("closing the call record read: %w", err)
-	}
-	return nil
-}
-
 // listPage is listQuery with the filter's paging applied.
 func listPage(f Filter) sq.SelectBuilder {
 	qb := listQuery(f)
@@ -509,29 +489,25 @@ func (s *PostgresStore) List(ctx context.Context, f Filter) ([]Record, error) {
 		return nil, fmt.Errorf("building call record list query: %w", err)
 	}
 
-	records := make([]Record, 0, listCapacity(f.Limit))
-	err = s.withoutJIT(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, query, args...)
+	return s.records(ctx, make([]Record, 0, listCapacity(f.Limit)), query, args)
+}
+
+// records appends the records a statement of the catalog reads to out. The
+// derived read's estimated cost is high enough to be compiled, so it runs
+// without JIT.
+func (s *PostgresStore) records(ctx context.Context, out []Record, query string, args []any) ([]Record, error) {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
+		rec, err := scanRecord(rows)
 		if err != nil {
-			return fmt.Errorf("querying call records: %w", err)
+			return err
 		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			rec, err := scanRecord(rows)
-			if err != nil {
-				return err
-			}
-			records = append(records, rec)
-		}
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterating call records: %w", err)
-		}
+		out = append(out, rec)
 		return nil
-	})
+	}, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading call records: %w", err)
 	}
-	return records, nil
+	return out, nil
 }
 
 // countQuery counts the records the filter matches. With an outcome facet it
@@ -557,14 +533,9 @@ func (s *PostgresStore) Count(ctx context.Context, f Filter) (int, error) {
 		return 0, fmt.Errorf("building call record count query: %w", err)
 	}
 	var count int
-	err = s.withoutJIT(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
-			return fmt.Errorf("counting call records: %w", err)
-		}
-		return nil
-	})
+	err = nojit.Row(ctx, s.db, []any{&count}, query, args...)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("counting call records: %w", err)
 	}
 	return count, nil
 }
@@ -825,6 +796,28 @@ const insertQuery = `
 		duration_ms = EXCLUDED.duration_ms, response_chars = EXCLUDED.response_chars
 	WHERE $23::boolean`
 
+// An index entry holds 2,704 bytes at most, and a record over that is refused.
+const (
+	// maxIndexedChars is the most characters an indexed name keeps.
+	maxIndexedChars = 255
+	// maxMatchBytes is the longest statement kept as text to match reuse on.
+	maxMatchBytes = 1500
+)
+
+// indexed is a caller's name for something as an indexed column keeps it.
+func indexed(name string) string { return audit.LimitText(name, maxIndexedChars) }
+
+// matchKey is a normalized statement as statement_norm keeps it: the statement,
+// or its hash when it is long. A record written before v1.201.1 has a long one
+// as text, so reuse is matched on both.
+func matchKey(statement string) string {
+	if len(statement) <= maxMatchBytes {
+		return statement
+	}
+	sum := sha256.Sum256([]byte(statement))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 // Insert records one call.
 func (s *PostgresStore) Insert(ctx context.Context, r Record) error {
 	targets, err := json.Marshal(normalizeTargets(r.Targets))
@@ -839,13 +832,13 @@ func (s *PostgresStore) Insert(ctx context.Context, r Record) error {
 	if created.IsZero() {
 		created = time.Now().UTC()
 	}
-	if _, err := s.db.ExecContext(ctx, insertQuery,
-		r.EventID, r.Kind, r.ToolName, r.Connection, r.Statement, NormalizeStatement(r.Statement),
-		r.Method, r.Path, r.OperationID, targets, r.Purpose,
-		r.UserID, r.UserEmail, r.SessionID, r.Persona,
+	if _, err := s.db.ExecContext(ctx, insertQuery, storable.Args([]any{
+		r.EventID, r.Kind, r.ToolName, indexed(r.Connection), r.Statement, matchKey(NormalizeStatement(r.Statement)),
+		r.Method, r.Path, indexed(r.OperationID), json.RawMessage(targets), r.Purpose,
+		indexed(r.UserID), r.UserEmail, indexed(r.SessionID), r.Persona,
 		r.Success, r.ErrorMessage, r.DurationMS, r.ResponseChars, created,
 		r.ArgumentsNotKept, filesSent, r.WorkEnded,
-	); err != nil {
+	})...); err != nil {
 		return fmt.Errorf("inserting call record: %w", err)
 	}
 	return nil
@@ -906,7 +899,7 @@ const creditReuseQuery = `
 	  AND p.kind = $5
 	  AND p.connection = $6
 	  AND (
-	        ($5 = 'sql' AND $7 <> '' AND p.statement_norm = $7)
+	        ($5 = 'sql' AND $7 <> '' AND p.statement_norm IN ($7, $9))
 	     OR ($5 = 'api' AND jsonb_array_length($8::jsonb) > 0 AND p.targets = $8::jsonb)
 	      )
 	ON CONFLICT (call_record_id, session_id) DO NOTHING`
@@ -924,10 +917,11 @@ func (s *PostgresStore) CreditReuse(ctx context.Context, r Record) (int, error) 
 	if err != nil {
 		return 0, fmt.Errorf("encoding call record targets: %w", err)
 	}
-	res, err := s.db.ExecContext(ctx, creditReuseQuery,
-		r.SessionID, r.UserID, r.EventID, created,
-		r.Kind, r.Connection, NormalizeStatement(r.Statement), targets,
-	)
+	statement := NormalizeStatement(r.Statement)
+	res, err := s.db.ExecContext(ctx, creditReuseQuery, storable.Args([]any{
+		indexed(r.SessionID), indexed(r.UserID), r.EventID, created,
+		r.Kind, indexed(r.Connection), matchKey(statement), json.RawMessage(targets), statement,
+	})...)
 	if err != nil {
 		return 0, fmt.Errorf("crediting call record reuse: %w", err)
 	}
@@ -961,24 +955,7 @@ func (s *PostgresStore) ForTargets(ctx context.Context, urns []string, userID st
 	if err != nil {
 		return nil, fmt.Errorf("building call records for targets query: %w", err)
 	}
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying call records for targets: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	records := []Record{}
-	for rows.Next() {
-		rec, err := scanRecord(rows)
-		if err != nil {
-			return nil, err
-		}
-		records = append(records, rec)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating call records for targets: %w", err)
-	}
-	return records, nil
+	return s.records(ctx, []Record{}, query, args)
 }
 
 // Promote stores what the record became.

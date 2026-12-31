@@ -45,6 +45,11 @@ type State struct {
 	CheckedAt        *time.Time `json:"checked_at,omitempty"`
 	// CheckAgainAt is when another check may be asked for, absent for now.
 	CheckAgainAt *time.Time `json:"check_again_at,omitempty"`
+	// WaitingSince is when the script that connects domains first said that
+	// this one is not ready yet, absent once it says anything else. Kind is
+	// then never ok: no_certificate where nothing else is missing, and
+	// routing_failed once it has waited over an hour.
+	WaitingSince *time.Time `json:"waiting_since,omitempty"`
 }
 
 // Of is how d stands, from the certificate and the routing read with it.
@@ -58,11 +63,31 @@ func Of(d *site.Domain, now time.Time) State {
 			s.CheckAgainAt = &at
 		}
 	}
-	if r := d.Routing; r != nil && r.Status == statusFailed && s.Kind != StateExpired {
-		s.Kind, s.Detail = StateRouting, r.Message
+	if d.Routing != nil && s.Kind != StateExpired {
+		s.route(d.Routing)
 	}
 	s.Works = s.Kind == StateOK || s.Kind == StateExpiring
 	return s
+}
+
+// OnlyWaits reports whether nothing is missing but the time the script that
+// connects domains asked for, so there is nothing for a person to do. It is not
+// counted among the domains that need attention until it has waited an hour.
+func (s *State) OnlyWaits() bool { return s.WaitingSince != nil && s.Kind == StateNoCert }
+
+// NeedsAttention reports whether the domain is anything but well.
+func (s *State) NeedsAttention() bool { return s.Kind != StateOK && !s.OnlyWaits() }
+
+// route is what the script that connects domains says of the domain, which a
+// certificate alone does not outweigh: one that waits is not served yet.
+func (s *State) route(r *site.Routing) {
+	s.WaitingSince = r.PendingSince
+	switch {
+	case r.Status == statusFailed, r.Overdue:
+		s.Kind, s.Detail = StateRouting, r.Message
+	case r.PendingSince != nil && (s.Kind == StateOK || s.Kind == StateExpiring):
+		s.Kind = StateNoCert
+	}
 }
 
 // statusFailed is a site.Routing the script could not carry out.

@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -26,7 +28,13 @@ func TestCuts(t *testing.T) {
 	}{
 		{day(2026, 12, 1), day(2026, 12, 31), 30, "1d", 30, day(2026, 12, 1), day(2026, 12, 2)},
 		{day(2026, 12, 1), day(2026, 12, 31), 10, "3d", 10, day(2026, 12, 1), day(2026, 12, 4)},
+		// A week on a phone, which has room for four columns.
+		{day(2026, 12, 3), day(2026, 12, 10), 4, "3d", 3, day(2026, 12, 3), day(2026, 12, 6)},
 		{day(2026, 10, 20), day(2026, 10, 31), 30, "1d", 11, day(2026, 10, 20), day(2026, 10, 21)},
+		{day(2026, 10, 22), day(2026, 10, 29), 35, "6h", 28, day(2026, 10, 22), day(2026, 10, 22).Add(6 * time.Hour)},
+		{day(2026, 10, 25), day(2026, 11, 1), 35, "6h", 28, day(2026, 10, 25), day(2026, 10, 25).Add(7 * time.Hour)},
+		{day(2026, 3, 29), day(2026, 4, 5), 35, "6h", 28, day(2026, 3, 29), day(2026, 3, 29).Add(5 * time.Hour)},
+		{day(2026, 10, 22), day(2026, 10, 30), 60, "1d", 8, day(2026, 10, 22), day(2026, 10, 23)},
 		{day(2026, 12, 24), day(2026, 12, 25), 30, "1h", 24, day(2026, 12, 24), day(2026, 12, 24).Add(time.Hour)},
 		{day(2025, 1, 15), day(2026, 12, 25), 24, "1mo", 24, day(2025, 1, 15), day(2025, 2, 1)},
 		{day(1990, 5, 2), day(2026, 12, 25), 5, "1y", 6, day(1990, 5, 2), day(1991, 1, 1)},
@@ -74,6 +82,8 @@ func TestSentences(t *testing.T) {
 		{row{kind: p, action: projectevent.EpicCreated, subject: e, ref: "OPS-1", note: "Open"}, "created the epic Open"},
 		{row{kind: p, action: projectevent.EpicStatus, subject: e, note: "Open", to: "closed"}, "closed the epic Open"},
 		{row{kind: p, action: projectevent.WorkState, subject: w, ref: "OPS-1", note: "Van", to: "closed", outcome: "ato_work_dropped"}, "closed OPS-1 Van as dropped"},
+		{row{kind: p, action: projectevent.WorkState, subject: w, ref: "OPS-1", note: "Van", from: "todo", to: "blocked"}, "moved OPS-1 Van from To Do to Blocked"},
+		{row{kind: p, action: projectevent.WorkState, subject: w, ref: "OPS-1", note: "Van", to: "todo"}, "moved OPS-1 Van to To Do"},
 		{row{kind: p, action: projectevent.WorkDue, subject: w, ref: "OPS-1", note: "Van", from: "2026-12-11"}, "removed the due date December 11 2026-12-11 from OPS-1 Van"},
 		{row{kind: p, action: projectevent.EpicDue, subject: e, note: "Open", to: "2027-01-18"}, "set the due date of the epic Open to January 18 2027-01-18"},
 		{row{kind: p, action: projectevent.WorkMoved, subject: w, ref: "OPS-1", note: "Van", from: "Open"}, "removed OPS-1 Van from the epic Open"},
@@ -89,18 +99,18 @@ func TestSentences(t *testing.T) {
 		{row{kind: s, item: "shop", subject: "redirect", from: "https://example.com", to: "old"}, "redirected old of Harbor Street opening to https://example.com"},
 		{row{kind: s, item: "shop", subject: "offline", to: "live"}, "took Harbor Street opening offline on live"},
 		{row{kind: s, item: "shop", subject: "online", to: "live"}, "brought Harbor Street opening back online on live"},
-		{row{kind: "application", item: "a", action: ActionPromoted, n: 3, to: "production"}, "released version 3 of Shift planner to production"},
-		{row{kind: "application", item: "a", action: ActionRolledBack, n: 5, m: 3}, "rolled Shift planner back to version 3"},
-		{row{kind: "application", item: "a", action: ActionImported, n: 1}, "imported Shift planner from a file"},
-		{row{kind: "automation", item: "s", action: ActionApproved, n: 3}, "approved version 3 of Stock alerts"},
-		{row{kind: "automation", item: "s", action: ActionSaved, n: 1}, "created Stock alerts"},
-		{row{kind: "prompt", item: "p", action: ActionApproved, n: 2}, "approved version 2 of Write the notice"},
-		{row{kind: "resource", item: "f", action: ActionSaved, n: 2}, "uploaded version 2 of Drawings"},
-		{row{kind: "asset", item: "c", action: ActionMarked, from: "draft"}, "removed the status “draft” from Opening checklist"},
-		{row{kind: "asset", item: "c", action: ActionVerified, to: "yes"}, "verified Opening checklist"},
-		{row{kind: "asset", item: "c", action: ActionVerified}, "removed the verification of Opening checklist"},
-		{row{kind: "asset", item: "c", action: ActionPublished, to: "4"}, "published version 4 of Opening checklist"},
-		{row{kind: "asset", item: "c", action: ActionUnpublished, from: "4"}, "unpublished version 4 of Opening checklist"},
+		{row{kind: "application", item: "a", action: change.Promoted, n: 3, to: "production"}, "released version 3 of Shift planner to production"},
+		{row{kind: "application", item: "a", action: change.RolledBack, n: 5, m: 3}, "rolled Shift planner back to version 3"},
+		{row{kind: "application", item: "a", action: change.Imported, n: 1}, "imported Shift planner from a file"},
+		{row{kind: "automation", item: "s", action: change.Approved, n: 3}, "approved version 3 of Stock alerts"},
+		{row{kind: "automation", item: "s", action: change.Saved, n: 1}, "created Stock alerts"},
+		{row{kind: "prompt", item: "p", action: change.Approved, n: 2}, "approved version 2 of Write the notice"},
+		{row{kind: "resource", item: "f", action: change.Saved, n: 2}, "uploaded version 2 of Drawings"},
+		{row{kind: "asset", item: "c", action: change.Marked, from: "draft"}, "removed the status “draft” from Opening checklist"},
+		{row{kind: "asset", item: "c", action: change.Verified, to: "yes"}, "verified Opening checklist"},
+		{row{kind: "asset", item: "c", action: change.Verified}, "removed the verification of Opening checklist"},
+		{row{kind: "asset", item: "c", action: change.Published, to: "4"}, "published version 4 of Opening checklist"},
+		{row{kind: "asset", item: "c", action: change.Unpublished, from: "4"}, "unpublished version 4 of Opening checklist"},
 	} {
 		assert.Equal(t, tc.want, spoken(v.sentence(&tc.r), nil))
 	}

@@ -34,12 +34,12 @@ func (d *talk) Fill(_ *http.Request, events []threads.ThreadEvent) error {
 	return d.fillErr
 }
 
-func (d *talk) Attach(_ *http.Request, page string, refs []string) ([]threads.EventFile, error) {
-	d.page, d.asked = page, refs
+func (d *talk) Attach(_ *http.Request, page string, m threads.Attaching) (threads.Attached, error) {
+	d.page, d.asked = page, m.References
 	if d.attachErr != nil {
-		return nil, d.attachErr
+		return threads.Attached{}, d.attachErr
 	}
-	return []threads.EventFile{{ResourceID: "r1", Name: "plan.pdf"}}, nil
+	return threads.Attached{Files: []threads.EventFile{{ResourceID: "r1", Name: "plan.pdf"}}, Body: m.Body}, nil
 }
 
 type onePage struct{ knowledgepage.Store }

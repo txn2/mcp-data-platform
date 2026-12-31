@@ -42,8 +42,8 @@ func (i *items) rules() map[string]attributewire.Rule {
 		project.KindCollection:     i.collectionLevels,
 		project.KindResource:       i.resourceLevels,
 		project.KindAutomation:     i.automationLevels,
-		project.KindSite:           each(i.siteLevel),
-		project.KindApplication:    each(i.applicationLevel),
+		project.KindSite:           i.siteLevels,
+		project.KindApplication:    i.applicationLevels,
 		project.KindPrompt:         each(i.promptLevel),
 		project.KindKnowledgePage:  each(i.pageLevel),
 		project.KindResourceFolder: each(folderLevel),
@@ -180,47 +180,57 @@ func (i *items) automationLevels(ctx context.Context, actor project.Actor, ids [
 	return out, nil
 }
 
-// applicationLevel: everyone signed in opens an application, and its owner and
+// applicationLevels: everyone signed in opens an application, and its owner and
 // administrators change it.
-func (i *items) applicationLevel(ctx context.Context, actor project.Actor, name string) attribute.Level {
-	a, err := i.apps.GetByName(ctx, name)
-	if err != nil || a == nil {
-		return attribute.None
+func (i *items) applicationLevels(ctx context.Context, actor project.Actor, names []string) (map[string]attribute.Level, error) {
+	owners, err := i.apps.Owners(ctx, names)
+	if err != nil {
+		return nil, err
 	}
-	return levelOf(true, a.MayEdit(application.Actor{Email: actor.Email, Admin: actor.Admin}))
+	out := make(map[string]attribute.Level, len(owners))
+	for name, owner := range owners {
+		a := application.Application{OwnerEmail: owner}
+		out[name] = levelOf(true, a.MayEdit(application.Actor{Email: actor.Email, Admin: actor.Admin}))
+	}
+	return out, nil
 }
 
-// siteLevel: the people who manage a site manage it, and the people, personas
+// siteLevels: the people who manage a site manage it, and the people, personas
 // and project teams it is granted to read it. A public environment alone opens
 // the site to anyone and its attributes to nobody. An address the identity
-// provider says it has not verified matches nobody.
-func (i *items) siteLevel(ctx context.Context, actor project.Actor, name string) attribute.Level {
-	st, err := i.sites.GetByName(ctx, name)
-	if err != nil || st == nil {
-		return attribute.None
-	}
+// provider says it has not verified matches nobody. A list asks for all of its
+// sites, so what opens them is read once for all.
+func (i *items) siteLevels(ctx context.Context, actor project.Actor, names []string) (map[string]attribute.Level, error) {
 	who := sitesvc.Actor{Email: actor.Email, Admin: actor.Admin, EmailUnverified: emailUnverified(ctx)}
-	may, err := i.siteRule.PermissionsOf(ctx, who, st)
-	if err != nil {
-		return attribute.None
-	}
-	return levelOf(may.Manage || i.grantedSite(ctx, actor, st), may.Manage)
-}
-
-// grantedSite reports whether a grant opens any of st's environments for
-// actor.
-func (i *items) grantedSite(ctx context.Context, actor project.Actor, st *site.Site) bool {
-	email := actor.Email
-	if emailUnverified(ctx) {
+	email := who.Email
+	if who.EmailUnverified {
 		email = ""
 	}
-	persona := strings.Join(actor.Personas, personaname.Separator)
-	for _, e := range st.Environments {
-		if a, err := i.sites.SiteAccess(ctx, st.ID, e.Name, email, persona); err == nil && (a.ByEmail || a.ByPersona) {
-			return true
+	reaches, err := i.sites.Reaches(ctx, email, strings.Join(actor.Personas, personaname.Separator))
+	if err != nil {
+		return nil, err
+	}
+	out, sites := map[string]attribute.Level{}, []site.Site{}
+	for id, r := range reaches {
+		if !slices.Contains(names, r.Name) {
+			continue
+		}
+		sites = append(sites, site.Site{ID: id, Name: r.Name, OwnerEmail: r.OwnerEmail})
+		for _, a := range r.Access {
+			if sitesvc.GrantOpens(who, a) {
+				out[r.Name] = attribute.Read
+			}
 		}
 	}
-	return false
+	// A site without its environments is visible to whoever manages it.
+	managed, err := i.siteRule.Visible(ctx, who, sites, reaches)
+	if err != nil {
+		return nil, err
+	}
+	for n := range managed {
+		out[managed[n].Site.Name] = levelOf(true, managed[n].Perms.Manage)
+	}
+	return out, nil
 }
 
 // emailUnverified reports whether the caller's identity provider said it has

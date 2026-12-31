@@ -1,6 +1,7 @@
 package pathtemplate
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -83,8 +84,8 @@ func TestFill(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got != c.want {
-				t.Errorf("got %q; want %q", got, c.want)
+			if got.Sent != c.want {
+				t.Errorf("got %q; want %q", got.Sent, c.want)
 			}
 		})
 	}
@@ -98,8 +99,8 @@ func TestFill_EscapedAtPassesCallerPathCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateCallerPath(got); err != nil {
-		t.Fatalf("escaped path %q refused: %v", got, err)
+	if err := ValidateCallerPath(got.Sent); err != nil {
+		t.Fatalf("escaped path %q refused: %v", got.Sent, err)
 	}
 	if err := ValidateCallerPath("/v1/members/ana@example.com"); err == nil {
 		t.Fatal("a raw @ in path must stay refused")
@@ -202,8 +203,8 @@ func TestFill_MultiPlaceholderSegment(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got != c.want {
-				t.Errorf("got %q; want %q", got, c.want)
+			if got.Sent != c.want {
+				t.Errorf("got %q; want %q", got.Sent, c.want)
 			}
 		})
 	}
@@ -226,5 +227,53 @@ func TestFill_MultiPlaceholderReportsAllMissing(t *testing.T) {
 	// survive anywhere in the message.
 	if strings.Contains(err.Error(), "},{") {
 		t.Errorf("error %q still names a merged placeholder", err.Error())
+	}
+}
+
+// TestFill_EveryReservedCharacterIsEncoded is #3727: a value is encoded for
+// every character outside the unreserved set, the template's own text is not,
+// the upstream decodes the value that was given, and the path a route rule
+// reads is the one it has always read.
+func TestFill_EveryReservedCharacterIsEncoded(t *testing.T) {
+	cases := []struct {
+		name            string
+		template, value string
+		sent, ruled     string
+	}{
+		{"each character the ticket names", "/v2/shipments/{v}", "a:b=c&d+e$f,g;h i/j", "/v2/shipments/a%3Ab%3Dc%26d%2Be%24f%2Cg%3Bh%20i%2Fj", "/v2/shipments/a:b=c&d+e$f%2Cg%3Bh%20i%2Fj"},
+		{"the unreserved characters", "/v1/items/{v}", "aZ09-._~", "/v1/items/aZ09-._~", "/v1/items/aZ09-._~"},
+		{"the template's own colon", "/jobs/{v}:cancel", "nightly:7", "/jobs/nightly%3A7:cancel", "/jobs/nightly:7:cancel"},
+		{"the template's own comma", "/points/{v},0", "3,4", "/points/3%2C4,0", "/points/3%2C4,0"},
+		{"an email address", "/v1/members/{v}", "ana@example.com", "/v1/members/ana%40example.com", "/v1/members/ana%40example.com"},
+		{"a value already encoded is given as it is", "/v1/items/{v}", "wh%3A7", "/v1/items/wh%253A7", "/v1/items/wh%253A7"},
+		{"a ? and a # stay in the value", "/v1/items/{v}", "a?b=1#c", "/v1/items/a%3Fb%3D1%23c", "/v1/items/a%3Fb=1%23c"},
+		{"the other marks", "/v1/items/{v}", "!*'()[]{}|\\^\"<>", "/v1/items/%21%2A%27%28%29%5B%5D%7B%7D%7C%5C%5E%22%3C%3E", "/v1/items/%21%2A%27%28%29%5B%5D%7B%7D%7C%5C%5E%22%3C%3E"},
+		{"letters outside ASCII", "/v1/items/{v}", "caf\u00e9", "/v1/items/caf%C3%A9", "/v1/items/caf%C3%A9"},
+		{"dots that are not a segment", "/v1/items/{v}", "../secret", "/v1/items/..%2Fsecret", "/v1/items/..%2Fsecret"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Fill(c.template, map[string]string{"v": c.value})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Sent != c.sent || got.Ruled != c.ruled {
+				t.Errorf("Fill = sent %q, ruled %q; want %q, %q", got.Sent, got.Ruled, c.sent, c.ruled)
+			}
+			before, after, _ := strings.Cut(c.template, "{v}")
+			value := strings.TrimSuffix(strings.TrimPrefix(got.Sent, before), after)
+			if back, err := url.PathUnescape(value); err != nil || back != c.value {
+				t.Errorf("the upstream decodes %q as %q, %v; want %q", value, back, err, c.value)
+			}
+		})
+	}
+	for _, dots := range []string{".", ".."} {
+		got, err := Fill("/v1/items/{v}/x", map[string]string{"v": dots})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ValidateCallerPath(got.Sent) == nil {
+			t.Errorf("the value %q reaches the upstream as a dot segment: %q", dots, got.Sent)
+		}
 	}
 }

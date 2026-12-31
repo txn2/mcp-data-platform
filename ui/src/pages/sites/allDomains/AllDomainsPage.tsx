@@ -99,7 +99,6 @@ export function AllDomainsPage({ currentPath, onNavigate }: { currentPath: strin
         icon={Link2}
         state={shown}
         onState={(next) => onState(withShow(next))}
-        ranked={false}
         wraps
         columns={columns(addresses, list.nameOf)}
         rowOf={(d) => (addresses ? addressRow(d, onNavigate) : domainRow(d, doing))}

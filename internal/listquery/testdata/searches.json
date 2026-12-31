@@ -1,0 +1,91 @@
+{
+  "things": [
+    {
+      "name": "Atlas",
+      "note": "",
+      "owner": "sam.ortiz@example.com",
+      "person": ""
+    },
+    {
+      "name": "Example",
+      "note": "",
+      "owner": "priya@example.com",
+      "person": "Priya Patel"
+    },
+    {
+      "name": "Harbor",
+      "note": "An example for new staff",
+      "owner": "priya@example.com",
+      "person": "Priya Patel"
+    },
+    {
+      "name": "The example shop",
+      "note": "",
+      "owner": "sam.ortiz@example.com",
+      "person": ""
+    },
+    {
+      "name": "Zephyr examples",
+      "note": "",
+      "owner": "lee@example.com",
+      "person": "Lee Chen"
+    }
+  ],
+  "searches": {
+    "example": [
+      "Example",
+      "The example shop",
+      "Zephyr examples",
+      "Harbor"
+    ],
+    "EXAMPLE": [
+      "Example",
+      "The example shop",
+      "Zephyr examples",
+      "Harbor"
+    ],
+    "example.com": [],
+    "@example.com": [
+      "Atlas",
+      "Example",
+      "Harbor",
+      "The example shop",
+      "Zephyr examples"
+    ],
+    "priya@example.com": [
+      "Example",
+      "Harbor"
+    ],
+    "priya": [
+      "Example",
+      "Harbor"
+    ],
+    "patel  priya": [
+      "Example",
+      "Harbor"
+    ],
+    "sam.ortiz": [
+      "Atlas",
+      "The example shop"
+    ],
+    "the  example": [
+      "The example shop"
+    ],
+    "shop example": [
+      "The example shop"
+    ],
+    "example lee": [
+      "Zephyr examples"
+    ],
+    "example @example.com": [
+      "Example",
+      "Harbor",
+      "The example shop",
+      "Zephyr examples"
+    ],
+    "example priya@example": [
+      "Example",
+      "Harbor"
+    ]
+  }
+}

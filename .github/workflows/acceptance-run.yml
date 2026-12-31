@@ -1,13 +1,13 @@
-# One acceptance run on the dev stack, the definition both callers use (#2274):
-# the E2E Nightly runs one per group of the suite, and CI runs one on a pull
-# request that changes how the stack starts or how the suite is launched, and
-# one for the criteria a pull request changes (#2341). A
-# change to the setup is made here once, so the pull request's check and the
-# nightly cannot drift apart.
+# One group of acceptance criteria on the dev stack, the definition both callers
+# use (#2274): the E2E Nightly runs one per group of its plan, and the
+# Acceptance Repeat one per group of its own (#3726). A change to the setup is
+# made here once.
 #
-# scripts/release-acceptance.sh starts the dev stack with the environment's
-# settings, starts what the environment runs beside it, runs its criteria (and,
-# with smoke, `make dev-smoke` first), and stops what it started.
+# The caller's run holds the plan as the artifact acceptance-plan
+# (scripts/acceptance-plan.py). scripts/release-acceptance.sh starts the dev
+# stack with the environment's settings, starts what the environment runs beside
+# it, runs the group's criteria after `make dev-smoke`, and stops what it
+# started.
 name: Acceptance run
 
 on:
@@ -17,51 +17,38 @@ on:
         description: An environment in test/acceptance/environments.txt, or dev for the plain stack.
         required: true
         type: string
-      shard:
-        description: The group of the plain stack's criteria, as N/M; empty for an environment.
-        required: false
-        type: string
-        default: ""
-      tickets:
-        description: The tickets whose criteria run, as n,n; empty for the shard or environment.
-        required: false
-        type: string
-        default: ""
-      id:
-        description: Names the run's artifacts.
+      group:
+        description: The plan's group whose criteria run. It names the run's artifacts.
         required: true
         type: string
-      smoke:
-        description: Run make dev-smoke against the stack before the criteria.
-        required: false
-        type: boolean
-        default: false
-      repeat:
-        description: Repeat the run's time-sensitive criteria and repeat-tickets' criteria afterwards (make acceptance-repeat).
-        required: false
-        type: boolean
-        default: false
-      repeat-tickets:
-        description: The tickets whose criteria the repeat adds, as n,n.
-        required: false
-        type: string
-        default: ""
-      timeout-minutes:
-        description: The job's limit.
+      count:
+        description: How many times each criterion runs.
         required: false
         type: number
-        default: 120
+        default: 1
+      viewer:
+        description: Run the browser suite the Go binary serves after the criteria.
+        required: false
+        type: boolean
+        default: false
+      criteria-minutes:
+        description: The limit of the group's criteria. The job gets half an hour more for the stack.
+        required: false
+        type: number
+        default: 60
 
 permissions:
   contents: read
 
 jobs:
   run:
-    name: ${{ inputs.environment }}${{ inputs.shard && format(' {0}', inputs.shard) || '' }}${{ inputs.tickets && format(' {0}', inputs.id) || '' }}
+    name: ${{ inputs.group }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: ${{ inputs.timeout-minutes }}
+    # 40 minutes over the criteria's own limit: half an hour for the stack, and
+    # the browser suite.
+    timeout-minutes: ${{ fromJSON(inputs.criteria-minutes == 60 && '100' || '240') }}
     steps:
       # The dev stack pulls more than twenty images (two PostgreSQL majors for
       # the application database kind among them), and the runner's free disk
@@ -117,30 +104,46 @@ jobs:
         # the host itself.
         run: nohup scripts/host-sampler.sh build/release/host-samples.log 5 >/dev/null 2>&1 &
 
-      - name: Run the acceptance suite
+      - name: Read the plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: acceptance-plan
+          path: build/plan
+
+      - name: Run the group's criteria
         shell: bash
         env:
           ACCEPTANCE_ENV: ${{ inputs.environment }}
-          ACCEPTANCE_SHARD: ${{ inputs.shard }}
-          ACCEPTANCE_TICKETS: ${{ inputs.tickets }}
-          ACCEPTANCE_SMOKE: ${{ inputs.smoke && '1' || '' }}
-          ACCEPTANCE_REPEAT_RUN: ${{ inputs.repeat && '1' || '' }}
-          ACCEPTANCE_REPEAT_TICKETS: ${{ inputs.repeat-tickets }}
-          # One group holds the phone-width pass over every portal route
-          # (TestIssue2463_EveryPortalRouteFitsAPhone), 20 minutes for 468 tests
-          # and about 40 for the 892 of #3584.
-          ACCEPTANCE_TIMEOUT: 90m
-          # The repeat has a limit of its own: a branch that changes hundreds of
-          # tickets repeats for longer than its group's suite runs (#3584).
-          ACCEPTANCE_REPEAT_TIMEOUT: 120m
-        run: bash scripts/release-acceptance.sh 2>&1 | tee nightly-output-acceptance-${{ inputs.id }}.txt
+          ACCEPTANCE_PLAN: build/plan/plan.json
+          ACCEPTANCE_GROUP: ${{ inputs.group }}
+          ACCEPTANCE_COUNT: ${{ inputs.count }}
+          ACCEPTANCE_VIEWER: ${{ inputs.viewer && '1' || '' }}
+          ACCEPTANCE_SMOKE: "1"
+          ACCEPTANCE_TIMEOUT: ${{ inputs.criteria-minutes }}m
+        run: bash scripts/release-acceptance.sh 2>&1 | tee "nightly-output-acceptance-$ACCEPTANCE_GROUP.txt"
+
+      # What each criterion did, read by the caller's last job: a criterion
+      # that did not run is not one that passed.
+      - name: Read the results
+        if: always()
+        run: python3 scripts/acceptance-plan.py results --stream build/acceptance.jsonl --viewer build/viewer-suite.txt --out acceptance-results.json
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-results-${{ inputs.group }}
+          path: acceptance-results.json
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 30
 
       - name: Keep the test output for the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nightly-output-acceptance-${{ inputs.id }}
-          path: nightly-output-acceptance-${{ inputs.id }}.txt
+          name: nightly-output-acceptance-${{ inputs.group }}
+          path: nightly-output-acceptance-${{ inputs.group }}.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -155,7 +158,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: acceptance-logs-${{ inputs.id }}
+          name: acceptance-logs-${{ inputs.group }}
           # The Playwright output each browser criterion writes (screenshots,
           # error context, traces): build/<suite>-results from the configs
           # that name one, ui/test-results from the rest (#2694). Without it

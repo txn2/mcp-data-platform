@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -82,7 +83,7 @@ func (t *Toolkit) readPortal(ctx context.Context, caller mcpcontext.Caller, call
 		return toolkit.ErrorResult("could not " + what + ": " + err.Error())
 	}
 	if status != http.StatusOK && status != http.StatusCreated {
-		return toolkit.ErrorResult(portalRefusal(what, status, answer))
+		return toolkit.ErrorResult(portalcall.Refusal(what, status, answer))
 	}
 	if err := json.Unmarshal(answer, out); err != nil {
 		return toolkit.ErrorResult("reading the portal's answer: " + err.Error())
@@ -112,6 +113,9 @@ func (t *Toolkit) handleListThreads(ctx context.Context, input manageFeedbackInp
 	// No target at all: the feedback waiting on the caller, as the portal's
 	// worklists list it (the discovery entry point).
 	if !hasThreadTarget(input) {
+		if input.Messages {
+			return toolkit.ErrorResult("messages needs a target: name the asset, collection, prompt or knowledge page, or target_type=standalone"), nil, nil
+		}
 		return t.handleListPendingFeedback(ctx, caller, input)
 	}
 	var page portalPage
@@ -138,6 +142,9 @@ func listQuery(input manageFeedbackInput) url.Values {
 	set("validation_state", input.ValidationState)
 	if input.RequiresResolution != nil {
 		q.Set("requires_resolution", strconv.FormatBool(*input.RequiresResolution))
+	}
+	if input.Messages {
+		q.Set("messages", "true")
 	}
 	pageQuery(q, input)
 	return q

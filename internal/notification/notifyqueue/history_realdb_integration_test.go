@@ -10,6 +10,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
 // TestHistoryRealDB proves the history read path against real Postgres: the
@@ -131,4 +132,23 @@ func errFor(status string) string {
 		return "smtp refused"
 	}
 	return ""
+}
+
+// TestTheInboxIsNotCompiled_RealDB (#3738): what a budget's notice is held against
+// raises the estimated cost of a list or a count over PostgreSQL's limit for
+// compiling it, which takes longer than reading it.
+func TestTheInboxIsNotCompiled_RealDB(t *testing.T) {
+	db, compiled := testdb.Compiling(t)
+	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess {
+		return knowledgepage.ProjectAccess{Projects: []string{"p1", "p2"}, Leads: []string{"p1"}}
+	})
+	t.Cleanup(func() { knowledgepage.SetProjectScope(nil) })
+	store, filter := NewPostgresStore(db), notification.HistoryFilter{Recipient: "a@example.com", Inbox: true, Opened: true}
+	_, err := store.List(t.Context(), filter)
+	require.NoError(t, err)
+	_, err = store.Count(t.Context(), filter)
+	require.NoError(t, err)
+	_, err = store.CountsByStatus(t.Context(), filter)
+	require.NoError(t, err)
+	require.Empty(t, compiled.Reading("notifications"))
 }

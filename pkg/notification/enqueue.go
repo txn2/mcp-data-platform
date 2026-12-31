@@ -188,6 +188,29 @@ type row struct {
 // performs no rate limiting: that is the caller's choice of per-recipient
 // (Notify) or per-event (NotifyFanout).
 func (e *Enqueuer) enqueue(ctx context.Context, recipient, category string, p Payload, how row) (bool, error) {
+	n, tell, err := e.rowFor(ctx, recipient, category, p, how)
+	if err != nil || !tell {
+		return false, err
+	}
+	if err := e.queue.Enqueue(ctx, n); err != nil {
+		return false, fmt.Errorf("enqueueing %s notification for %s: %w",
+			n.Category, logsan.SanitizeForLog(n.Recipient), err)
+	}
+	return true, nil
+}
+
+// Prepare is the row Notify would write for a notification nobody caused, and
+// whether it would write one, for a caller that writes it in the transaction of
+// what it reports (#3738). A nil Enqueuer tells nobody.
+func (e *Enqueuer) Prepare(ctx context.Context, recipient, category string, p Payload) (n Notification, tell bool, err error) {
+	if e == nil {
+		return n, false, nil
+	}
+	return e.rowFor(ctx, recipient, category, p, row{email: true})
+}
+
+// rowFor is the recipient's row, and whether they are told at all.
+func (e *Enqueuer) rowFor(ctx context.Context, recipient, category string, p Payload, how row) (n Notification, tell bool, err error) {
 	// Normalize both sides of the self-check to the bare address: the
 	// candidate came from whatever shape a store holds ("Display Name
 	// <addr>" is accepted at rest), while the actor is the signed-in
@@ -197,7 +220,7 @@ func (e *Enqueuer) enqueue(ctx context.Context, recipient, category string, p Pa
 	// key agree on the person.
 	recipient = NormalizeAddress(recipient)
 	if recipient == "" || (recipient == NormalizeAddress(p.Actor) && !p.OwnAgent) {
-		return false, nil
+		return n, false, nil
 	}
 	// An address the platform minted for a keyless API key is an identity, not
 	// a mailbox (#1345). The check lives here rather than at the trigger sites
@@ -207,29 +230,25 @@ func (e *Enqueuer) enqueue(ctx context.Context, recipient, category string, p Pa
 	// agent-saved asset is a recipient of every comment on it, so a warning
 	// per event would be its own noise.
 	if !Deliverable(recipient) {
-		return false, nil
+		return n, false, nil
 	}
 	if g := guard.Load(); g != nil {
 		link, tell := (*g)(ctx, recipient, p)
 		if !tell {
-			return false, nil
+			return n, false, nil
 		}
 		p.Link = link
 	}
 	category = categoryFor(p, category)
-	n := Notification{Recipient: recipient, Category: category, Payload: p, Status: StatusInbox, VisibleAt: how.visibleAt}
+	n = Notification{Recipient: recipient, Category: category, Payload: p, Status: StatusInbox, VisibleAt: how.visibleAt}
 	if how.email {
 		mode, err := e.emailMode(ctx, recipient, category, how.orCategory)
 		if err != nil {
-			return false, err
+			return n, false, err
 		}
 		e.schedule(&n, mode)
 	}
-	if err := e.queue.Enqueue(ctx, n); err != nil {
-		return false, fmt.Errorf("enqueueing %s notification for %s: %w",
-			category, logsan.SanitizeForLog(recipient), err)
-	}
-	return true, nil
+	return n, true, nil
 }
 
 // emailMode is how recipient chose to be emailed category, or orCategory

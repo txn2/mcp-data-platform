@@ -1,6 +1,6 @@
 package site
 
-import "strings"
+import "github.com/txn2/mcp-data-platform/internal/listquery"
 
 // Addressing is where a deployment's sites and page origins answer: the pages
 // domain, and the scheme and port an address is written with. Every address a
@@ -120,25 +120,15 @@ func leadingDomain(environment string, domains []Domain) (Domain, bool) {
 	return best, found
 }
 
-// Matches reports whether query names st: a case-insensitive part of its
-// name, description, owner or one of its domains' hostnames (#2658). An
-// empty query names every site.
+// Matches reports whether query names st: every word of it is part of the
+// site's name, description or one of its domains' hostnames, or finds its
+// owner, in any letters (#2658, #3734). An empty query names every site.
 func Matches(st *Site, domains []Domain, query string) bool {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return true
-	}
-	for _, field := range []string{st.Name, st.Description, st.OwnerEmail} {
-		if strings.Contains(strings.ToLower(field), q) {
-			return true
-		}
-	}
+	texts := append(make([]string, 0, len(domains)), st.Name, st.Description)
 	for _, d := range domains {
-		if strings.Contains(strings.ToLower(d.Hostname), q) {
-			return true
-		}
+		texts = append(texts, d.Hostname)
 	}
-	return false
+	return listquery.Found(query, []listquery.Owner{{Address: st.OwnerEmail}}, texts...)
 }
 
 // Addresses is Address for each environment of st, by name.

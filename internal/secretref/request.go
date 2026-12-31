@@ -10,20 +10,25 @@ import (
 // ContentType is the type the body will be sent as, which says how a value
 // written into a string body is escaped.
 type Request struct {
-	Path        string
+	Path string
+	// RawQuery is the query the caller wrote after the path (#3728).
+	RawQuery    string
 	Headers     map[string]string
 	Query       map[string]any
 	Body        any
 	ContentType string
 }
 
-// FillRequest returns req with every placeholder in its path, headers,
-// query and body filled through lookup. req itself is not changed, so what
+// FillRequest returns req with every placeholder in its path, queries,
+// headers and body filled through lookup. req itself is not changed, so what
 // a caller recorded keeps its placeholders.
 func FillRequest(req Request, lookup Lookup) (Request, error) {
 	out := req
 	var err error
 	if out.Path, err = FillPath(req.Path, lookup); err != nil {
+		return req, err
+	}
+	if out.RawQuery, err = FillQuery(req.RawQuery, lookup); err != nil {
 		return req, err
 	}
 	if out.Headers, err = FillStrings(req.Headers, lookup); err != nil {

@@ -188,6 +188,7 @@ type manageScriptInput struct {
 	// (#2171), and list's library filter (#2273).
 	handlercmd.Target
 	handlercmd.DataSettings
+	handlercmd.ProjectSettings
 	epcmd.Input
 	scriptshare.ListInput
 	// A tool-call handler's settings and handler_test's call (#2436).

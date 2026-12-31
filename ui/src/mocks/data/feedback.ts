@@ -1,4 +1,6 @@
 import type { Thread, ThreadEvent, ThreadChainChangeset } from "@/api/portal/types";
+import { MOCKUPS } from "../isMockups";
+import { bookingPages } from "./mockupFiles";
 
 // The conversations of the mock portal: on assets, collections, a prompt and
 // knowledge pages, and the general ones. The reader is Sarah Chen.
@@ -116,6 +118,35 @@ const starts: Start[] = [
   { id: "thr-gen-4", kind: "correction", about: GENERAL, status: "resolved", lines: [{ who: CARLOS, ago: 5 * DAY, body: "Two stores have the same number in the store list." }, { who: LISA, ago: 4 * DAY, body: "Fixed. The older one was closed." }] },
 ];
 
+/** A comment with everything a comment can hold (#3731). */
+function forMockups(): Start[] {
+  const pictures = bookingPages;
+  const [before, after] = pictures.map((f, i) => `![${i ? "The list without the Pier" : "The list with the Pier"}](mcp:resource:${f.id})`);
+  const body = `I went through it at **Harbor Street** this morning.
+
+1. Open the booking page and pick a location. The Pier is still offered:
+
+   ${before}
+
+2. Save the new list, and open the page again:
+
+   ${after}
+
+| Location | Opens | Bookings |
+| --- | --- | --- |
+| Harbor Street | 8 to 6 | Yes |
+| Old Mill | 9 to 5 | Yes |
+| The Pier | 9 to 5 | From January |
+
+- [x] Leave out the Pier
+- [ ] Tell the desk at Harbor Street
+- [ ] Put it back in January`;
+  return [{
+    id: "thr-work-3", kind: "comment", about: { type: "knowledge_page", id: "kp_wi_23", name: "Pick which locations take bookings" },
+    lines: [{ who: ME, ago: 90, body, format: "markdown", files: pictures.map((f) => ({ resource_id: f.id, name: f.original_filename ?? f.filename, mime_type: f.mime_type, size_bytes: f.size_bytes })) }],
+  }];
+}
+
 const FIRST = ["Do these numbers include online orders?", "The chart is cut off on my phone.", "Could this also show last year?", "The totals are the same as last week. Is that right?", "This is what I needed. Thank you."];
 const KINDS: Thread["kind"][] = ["question", "correction", "suggestion", "question", "comment"];
 const WHO = [LISA, MARCUS, EMILY, CARLOS, PRIYA];
@@ -129,7 +160,7 @@ function older(i: number): Start {
   };
 }
 
-const all: Start[] = [...starts, ...Array.from({ length: 80 }, (_, i) => older(i))];
+const all: Start[] = [...(MOCKUPS ? forMockups() : []), ...starts, ...Array.from({ length: 80 }, (_, i) => older(i))];
 
 /** Every message and change of a conversation, by its number, the oldest first. */
 export const mockThreadEvents = (): Record<string, ThreadEvent[]> =>

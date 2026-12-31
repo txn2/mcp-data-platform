@@ -3,6 +3,8 @@
 package testdb
 
 import (
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -15,6 +17,10 @@ const (
 	// the limits were set on while nothing else runs there.
 	spins    = 20_000_000
 	spinTime = 28 * time.Millisecond
+	// spinners is how many cores do that work at once: a long list is read by as
+	// many, the statements of a page and the workers of each. One core alone says
+	// nothing of a machine that has few, or whose others are taken.
+	spinners = 4
 	// mostSlowness is the most a limit is stretched. The lists these limits hold
 	// were ten times slower than theirs and more.
 	mostSlowness = 5
@@ -48,15 +54,25 @@ func Within(t *testing.T, limit time.Duration, name string, read func() error) {
 // slowness is how many times slower than the machine the limits were set on
 // this one is now, at least 1.
 func slowness() float64 {
-	began, x := time.Now(), uint64(1)
+	var g sync.WaitGroup
+	var sum atomic.Uint64 // the work has to be done to know it
+	began := time.Now()
+	for n := range uint64(spinners) {
+		g.Go(func() { sum.Add(spin(n + 1)) })
+	}
+	g.Wait()
+	took := time.Since(began)
+	if sum.Load() == 0 {
+		return 1
+	}
+	return min(max(float64(took)/float64(spinTime), 1), mostSlowness)
+}
+
+func spin(x uint64) uint64 {
 	for range spins {
 		x ^= x << 13
 		x ^= x >> 7
 		x ^= x << 17
 	}
-	took := time.Since(began)
-	if x == 0 { // it never is, and the work has to be done to know that
-		return 1
-	}
-	return min(max(float64(took)/float64(spinTime), 1), mostSlowness)
+	return x
 }

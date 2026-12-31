@@ -238,6 +238,10 @@ through the deployment's ingress. `get`, `domains` and `add_domain` then carry
 addresses): `pending` until the script answers, then `ready` or `failed` with
 its message. A domain you add is saved at once and reads `pending`; tell the
 person it routes once it reads `ready`, and pass on a `failed` message as it is.
+A script may also answer `pending` itself, for a certificate that is still being
+issued: `routing` then has its message and `pending_since`, the platform asks it
+again by itself, and there is nothing to do but wait. `overdue: true` is one that
+has waited for more than an hour: pass its message on, as for a `failed` one.
 With no script chosen there is no `routing`, and a person adds the ingress.
 
 `set_environment ... main=true` gives an environment the main address, and
@@ -259,9 +263,11 @@ those environments a domain. Of a site the person can open nothing of, `get`
 answers its name and its owner, whom they can ask, and every other command
 answers that there is no such site.
 
-`list` holds the sites the person can open, and takes `query` (a part of a
-site's name, description, owner or domain), `limit` (at most 200) and `offset`,
-and answers the page of `sites`, `total`, how many sites match, and
+`list` holds the sites the person can open, and takes `query`,
+`limit` (at most 200) and `offset`. A site matches when every word of `query` is
+in its name, its description or a domain of its own, or in its owner's address
+before the @; a word with an @ is compared with the whole address. `list`
+answers the page of `sites`, `total`, how many sites match, and
 `production_addresses`, each listed site's production address by name. An
 endpoint's answer on a site's or an application's address is sent compressed
 when the client accepts it, unless it may hold one of the platform's tokens.
@@ -731,7 +737,7 @@ that cannot be drawn, so keep a first screen's images under the bound.
 | File | Meaning |
 |---|---|
 | `_redirects` | The redirect map, not served: `from to [status]`, with `/old/*` and `:splat`. Status 200 is a rewrite: the path is answered in place, with status 200, by the file of this site the target names, which is how a single-page application answers its routes (`/* /index.html 200`); a file the release holds still answers itself, and a rewrite to a file the release lacks is the 404 page |
-| `_headers` | The headers each path is served with, not served: a path line (`/*`), then indented `Name: value` lines. Only `Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy`, `X-Frame-Options` and `Referrer-Policy` (a standard policy, or a comma-separated fallback list, replacing the default `strict-origin-when-cross-origin`); anything else refuses the publish naming the line. A release declaring no framing rule is served with `frame-ancestors 'self'` |
+| `_headers` | The headers each path is served with, not served: a path line (`/*`), then indented `Name: value` lines. Only `Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy`, `X-Frame-Options` and `Referrer-Policy` (a standard policy, or a comma-separated fallback list, replacing the default `strict-origin-when-cross-origin`); anything else refuses the publish naming the line. A release declaring no framing rule is served with `frame-ancestors 'self'`. `capture` draws the page under its `Content-Security-Policy` and lists in `blocked` what that stopped, with the hash that allows an inline script |
 | `_build.json` | Compiles the release's TypeScript, TSX and JSX at publish, not served; see TypeScript, TSX and JSX above |
 | `AGENTS.md` | The site's guide, never served; see A site's guide above |
 | `_layouts/`, `_includes/`, `_data/` | The render's templates and records, never served, whether or not the site uses Liquid |
@@ -784,7 +790,10 @@ manage_site command=export site=marketing release=12 rendered=false
 `exports/sites/<site>/<site>-<n>.zip` (`-source` for the source) unless you give
 `path` and `filename`; a name already taken is refused. Only people who can edit the
 site export it. Nobody else sees the zip until it is shared; the answer says when the
-folder you named is one a site serves. Pages made from a content folder are not in a
+folder you named is one a site serves. A script run may export too, with its author's
+access: the zip lands in the author's library, the answer has no `download_link`, and
+because a name is never replaced the script gives a `filename` of its own, such as one with
+the date. Pages made from a content folder are not in a
 release: `left_out` names the folders the environment serves them from and, for served pages, the pages left out.
 
 ### Content folders

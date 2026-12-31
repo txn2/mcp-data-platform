@@ -12,11 +12,19 @@ export type WaitingKind = "approval" | "access_request" | "feedback" | "mention"
 /** Who something waits on, and why: people by name, or a queue any one of whose people may answer (#3600). */
 export interface WaitsOn {
   people: string[];
-  why: "named" | "asked" | "owner" | "queue";
+  /** "taken" and "handed": it was a queue's, or somebody else's, until a person took it or gave it to them (#3710). */
+  why: "named" | "asked" | "owner" | "queue" | "taken" | "handed";
   /** What an owner owns: site, application, automation, file, asset, collection or prompt. */
   owned?: string;
   /** "administrators", or the personas named, with a comma between two. */
   queue?: string;
+  /** Who handed it over, and since when it is theirs. */
+  by?: string;
+  at?: string;
+  /** It waited on them for longer than the setting allows: so many days. It is in the queue as well. */
+  days?: number;
+  /** When they were last reminded. */
+  reminded_at?: string;
 }
 
 export interface WaitingAbout {

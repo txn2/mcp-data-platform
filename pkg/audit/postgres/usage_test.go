@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
@@ -34,10 +35,12 @@ func TestPromptUsage_AggregatesServeEvents(t *testing.T) {
 	store := New(db, Config{})
 	last := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT parameters->>'prompt_id', COUNT\\(\\*\\), MAX\\(timestamp\\)").
 		WithArgs(pq.Array([]string{"p1", "p2"})).
 		WillReturnRows(sqlmock.NewRows([]string{"prompt_id", "count", "max"}).
 			AddRow("p1", int64(37), last))
+	mock.ExpectCommit()
 
 	out, err := store.PromptUsage(context.Background(), []string{"p1", "p2"})
 	require.NoError(t, err)
@@ -56,8 +59,10 @@ func TestPromptUsage_QueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT parameters->>'prompt_id'").
 		WillReturnError(errors.New("db down"))
+	mock.ExpectRollback()
 
 	_, err = store.PromptUsage(context.Background(), []string{"p1"})
 	assert.Error(t, err)
@@ -87,11 +92,13 @@ func TestResourceUsage_SumsSurfacesPerResource(t *testing.T) {
 
 	// The query groups by (resource, surface), so one resource read through two
 	// doors arrives as two rows that must sum rather than overwrite.
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT parameters->>'resource_id'").
 		WithArgs(pq.Array([]string{"r1", "r2"}), sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows([]string{"resource_id", "surface", "reads_short", "reads_long", "max"}).
 			AddRow("r1", resource.SurfaceMCPRead, int64(5), int64(9), older).
 			AddRow("r1", resource.SurfaceDownload, int64(2), int64(2), newer))
+	mock.ExpectCommit()
 
 	out, err := store.ResourceUsage(context.Background(), []string{"r1", "r2"})
 	require.NoError(t, err)
@@ -113,9 +120,11 @@ func TestResourceUsage_SurfacelessRowsStillCount(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT parameters->>'resource_id'").
 		WillReturnRows(sqlmock.NewRows([]string{"resource_id", "surface", "reads_short", "reads_long", "max"}).
 			AddRow("r1", "", int64(3), int64(3), time.Now()))
+	mock.ExpectCommit()
 
 	out, err := store.ResourceUsage(context.Background(), []string{"r1"})
 	require.NoError(t, err)
@@ -129,8 +138,10 @@ func TestResourceUsage_QueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT parameters->>'resource_id'").
 		WillReturnError(errors.New("db down"))
+	mock.ExpectRollback()
 
 	_, err = store.ResourceUsage(context.Background(), []string{"r1"})
 	assert.Error(t, err)

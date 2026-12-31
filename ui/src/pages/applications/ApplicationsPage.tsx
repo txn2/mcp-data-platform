@@ -101,7 +101,6 @@ export function ApplicationsPage({ currentPath, onNavigate }: { currentPath: str
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         wraps
         columns={columnsOf(doing)}
         notes={<OldFilter currentPath={currentPath} nameOf={(id) => list.rows.flatMap((r) => r.attributes ?? []).find((a) => a.filter === `attr.${id}`)?.label} nouns="applications" onNavigate={onNavigate} />}

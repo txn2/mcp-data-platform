@@ -1,0 +1,134 @@
+# Every route of the portal about projects and their work, with the command of manage_project that does the same (#3742),
+# "manage_feedback <action>" for one that tool has, or "people: " and why an agent does not need it.
+# test/structure/project_commands_test.go fails for a route that is not listed and for a command there is not.
+GET	/portal/attribute-groups	attributes
+GET	/portal/attribute-labels-in-use	people: the choices of a filter; list and work_list take a value as it is written
+GET	/portal/attribute-matches	people: how a list of another area is filtered by attributes; list and work_list take attributes
+POST	/portal/attribute-value-id	people: a value in the address of a page
+POST	/portal/attribute-values	people: the columns of a list; list, epics and work_list answer the attributes of each row
+GET	/portal/attribute-values-in-use	people: the choices of a filter; list and work_list take a value as it is written
+GET	/portal/attribute-work	list, work_list
+GET	/portal/attribute-work/list	list, work_list
+GET	/portal/calendar	people: a month as it is drawn; my_work and work_list with due_when answer what is due
+GET	/portal/item-attributes	get, work_get
+PATCH	/portal/item-attributes	update, epic_update, work_update
+GET	/portal/item-projects	projects_of
+GET	/portal/log-entries	log_list
+POST	/portal/log-entries	log_add
+PATCH	/portal/log-entries/{id}	log_update
+DELETE	/portal/log-entries/{id}	log_remove
+GET	/portal/log-entries/{id}/history	log_history
+GET	/portal/log-report	report
+GET	/portal/log-report.csv	people: a file for a spreadsheet; report answers the same figures
+GET	/portal/log-report/entries	report
+GET	/portal/reports	reports
+POST	/portal/reports	report_save
+PATCH	/portal/reports/{id}	report_save
+DELETE	/portal/reports/{id}	report_remove
+GET	/portal/logged	logs
+GET	/portal/logs	logs
+GET	/portal/my-entries	log_list
+GET	/portal/my-work	my_work
+GET	/portal/my-work/count	my_work
+GET	/portal/project-connections	people: the choices of a dialog; list_connections answers the connections
+GET	/portal/project-counts	people: the numbers beside the projects of a filter; get and items answer them
+GET	/portal/project-webhook-sources	people: the choices of a dialog for an administrator; link names what it cannot find
+GET	/portal/projects	list
+POST	/portal/projects	create
+GET	/portal/projects/list	list
+GET	/portal/projects/{id}	get
+PATCH	/portal/projects/{id}	update
+DELETE	/portal/projects/{id}	delete
+GET	/portal/projects/{id}/attribute-groups	attributes
+PUT	/portal/projects/{id}/attribute-groups/{group}	group_on, group_off
+GET	/portal/projects/{id}/epics	epics
+POST	/portal/projects/{id}/epics	epic_create
+GET	/portal/projects/{id}/handlers	people: the automations of the project on its page; manage_script handler_list answers the handlers of a script
+GET	/portal/projects/{id}/header	get
+GET	/portal/projects/{id}/items	items
+GET	/portal/projects/{id}/items/folders	people: the choices of a dialog; manage_resource list answers the folders
+GET	/portal/projects/{id}/items/list	items
+POST	/portal/projects/{id}/items/take-out	unlink
+GET	/portal/projects/{id}/items/to-add	people: the choices of a dialog; search finds what link takes
+GET	/portal/projects/{id}/knowledge	knowledge
+POST	/portal/projects/{id}/knowledge	add_page
+GET	/portal/projects/{id}/knowledge/{page}	read_page
+POST	/portal/projects/{id}/links	link
+DELETE	/portal/projects/{id}/links	unlink
+GET	/portal/projects/{id}/logs	logs
+PUT	/portal/projects/{id}/logs/{log}	log_on, log_off
+GET	/portal/projects/{id}/logs/{log}/closed	log_close
+PUT	/portal/projects/{id}/logs/{log}/closed	log_close
+DELETE	/portal/projects/{id}/logs/{log}/closed	log_open
+POST	/portal/projects/{id}/members	set_member
+PUT	/portal/projects/{id}/members	set_member
+DELETE	/portal/projects/{id}/members	remove_member
+POST	/portal/projects/{id}/members/preview	people: what a dialog says before the change; get answers the team
+GET	/portal/projects/{id}/move-preview	people: what a dialog says before the change; update refuses a move that cannot be made
+PUT	/portal/projects/{id}/page-arrangement	page_move
+POST	/portal/projects/{id}/pages	add_page
+GET	/portal/projects/{id}/pages/list	knowledge
+GET	/portal/projects/{id}/pages/{page}	read_page
+PUT	/portal/projects/{id}/pages/{page}	update_page
+DELETE	/portal/projects/{id}/pages/{page}	page_remove
+POST	/portal/projects/{id}/pages/{page}/move	page_move
+GET	/portal/projects/{id}/pages/{page}/versions/list	page_versions
+GET	/portal/projects/{id}/pages/{page}/versions/{version}	page_versions
+GET	/portal/projects/{id}/people	get
+POST	/portal/projects/{id}/relations	relate
+DELETE	/portal/projects/{id}/relations/{other}	unrelate
+GET	/portal/projects/{id}/secrets	get
+GET	/portal/projects/{id}/standing	standing
+GET	/portal/projects/{id}/team	get
+GET	/portal/projects/{id}/timeline	timeline
+GET	/portal/projects/{id}/timeline/filters	people: the choices of a filter; timeline answers the entries
+GET	/portal/projects/{id}/timeline/lines	timeline
+GET	/portal/projects/{id}/timeline/marks	people: the drawing; timeline answers the entries
+GET	/portal/projects/{id}/timeline/offered	people: the choices of a filter; timeline answers the entries
+GET	/portal/projects/{id}/timeline/runs	people: the drawing of one automation; timeline answers the entries
+GET	/portal/projects/{id}/timeline/table	people: the drawing as a table; timeline answers the entries
+GET	/portal/projects/{id}/uses	get
+GET	/portal/projects/{id}/work	work_list
+POST	/portal/projects/{id}/work	work_create
+GET	/portal/projects/{id}/work-archive	work_list
+POST	/portal/projects/{id}/work-archive	work_archive
+GET	/portal/projects/{id}/work-archive/closed-before	work_archive
+POST	/portal/projects/{id}/work-archive/closed-before	work_archive
+PUT	/portal/projects/{id}/work-key	set_key
+POST	/portal/projects/{id}/work-restore	work_restore
+POST	/portal/projects/{id}/work/bulk	work_update
+GET	/portal/projects/{id}/work/list	work_list
+GET	/portal/projects/{id}/work/{ref}	work_get
+PATCH	/portal/projects/{id}/work/{ref}	epic_update, work_update
+GET	/portal/threads	manage_feedback list
+POST	/portal/threads	comment_add
+GET	/portal/threads/counts	people: the numbers beside a list; comments and manage_feedback list answer them
+GET	/portal/threads/general	manage_feedback list
+GET	/portal/threads/general/alike	people: what the form shows while a post is written
+GET	/portal/threads/list	people: the list of every conversation; comments answers those of an item and manage_feedback list those of the rest
+GET	/portal/threads/naming-me	my_work
+GET	/portal/threads/of-page	comments, work_get
+GET	/portal/threads/of-page/files	comments
+GET	/portal/threads/of-page/following	people: who follows an item, beside the button; follow answers it
+PUT	/portal/threads/of-page/following	follow, unfollow
+GET	/portal/threads/{id}	manage_feedback get
+PATCH	/portal/threads/{id}	comment_resolve, comment_reopen
+DELETE	/portal/threads/{id}	people: a whole conversation is deleted by a person; comment_remove deletes one comment
+GET	/portal/threads/{id}/chain	people: where a post on data went; manage_feedback get answers the insight
+GET	/portal/threads/{id}/conversation	comment_add, comment_resolve, comment_reopen
+GET	/portal/threads/{id}/events	manage_feedback get
+POST	/portal/threads/{id}/events	comment_add
+PATCH	/portal/threads/{id}/events/{eventID}	comment_update
+DELETE	/portal/threads/{id}/events/{eventID}	comment_remove
+PUT	/portal/threads/{id}/events/{eventID}/reaction	people: a reaction is a person's own; an agent writes with comment_add
+GET	/portal/threads/{id}/events/{eventID}/revisions	people: what a comment said before it was changed; comments says that it was
+POST	/portal/threads/{id}/events/{eventID}/undo	people: a change of the status is taken back where it was made; comment_resolve and comment_reopen set it
+POST	/portal/threads/{id}/insight	people: memory_capture takes the thread an agent learned from
+POST	/portal/threads/{id}/read	people: what a person has seen is theirs to say
+POST	/portal/threads/{id}/validation	manage_feedback respond_validation
+POST	/portal/threads/{id}/validation-request	manage_feedback request_validation
+POST	/portal/undo/{id}	log_restore
+POST	/portal/work/bulk	work_update
+GET	/portal/work/list	work_list, my_work
+GET	/portal/work/summary	work_counts
+GET	/portal/work/{ref}	work_get

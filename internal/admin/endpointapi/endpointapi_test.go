@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/botcheck"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprefusal"
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -98,8 +99,10 @@ func serve(t *testing.T, b *bindings, path string, expect func(sqlmock.Sqlmock))
 var trafficCols = []string{"endpoint", "requests", "s2", "s3", "s4", "s5", "failures", "p50", "p95", "callers", "last"}
 
 func expectTraffic(mock sqlmock.Sqlmock) {
+	nojittest.Opens(mock)
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT substr(tool_name, 10)")).
 		WillReturnRows(sqlmock.NewRows(trafficCols).AddRow("contact", 10, 7, 0, 2, 1, 1, 12.5, 80.0, 0, now.Add(-time.Minute)))
+	mock.ExpectCommit()
 }
 
 func expectRefusals(mock sqlmock.Sqlmock, endpoint string) {
@@ -148,7 +151,9 @@ func TestList_EveryBindingWithItsScriptOwnerAndTraffic(t *testing.T) {
 // TestList_NoBindingsIsAnEmptyList: the route answers [] rather than null.
 func TestList_NoBindingsIsAnEmptyList(t *testing.T) {
 	rec := serve(t, &bindings{}, "/api/v1/admin/endpoints", func(mock sqlmock.Sqlmock) {
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT substr").WillReturnRows(sqlmock.NewRows(trafficCols))
+		mock.ExpectCommit()
 		mock.ExpectQuery("FROM script_endpoint_refusals").WillReturnRows(sqlmock.NewRows([]string{"endpoint_id", "hour", "reason", "count"}))
 	})
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -173,7 +178,9 @@ func TestList_PagesAndFiltersOnTheServer(t *testing.T) {
 	read := func(path string) List {
 		t.Helper()
 		rec := serve(t, b, path, func(mock sqlmock.Sqlmock) {
+			nojittest.Opens(mock)
 			mock.ExpectQuery("SELECT substr").WillReturnRows(sqlmock.NewRows(trafficCols))
+			mock.ExpectCommit()
 			mock.ExpectQuery("FROM script_endpoint_refusals").WillReturnRows(sqlmock.NewRows([]string{"endpoint_id", "hour", "reason", "count"}))
 		})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -233,11 +240,15 @@ func TestDetail_TheChartCallersAndFailures(t *testing.T) {
 	rec := serve(t, b, "/api/v1/admin/endpoints/contact", func(mock sqlmock.Sqlmock) {
 		expectTraffic(mock)
 		expectRefusals(mock, contactBinding().ID)
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta("SELECT floor(extract(epoch FROM timestamp)")).
 			WithArgs(sqlmock.AnyArg(), "endpoint:contact", int64(3600)).
 			WillReturnRows(sqlmock.NewRows([]string{"bucket", "class", "n"}).AddRow(hour, "2", 7).AddRow(hour, "5", 1).AddRow(hour, nil, 3))
+		mock.ExpectCommit()
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta("SELECT parameters->>'caller'")).
 			WillReturnRows(sqlmock.NewRows([]string{"caller", "n"}).AddRow("ann@example.com", 5))
+		mock.ExpectCommit()
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var d Detail
@@ -266,15 +277,19 @@ func TestDetail_RefusalsAndFailures(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 
 	rec = serve(t, b, "/api/v1/admin/endpoints", func(mock sqlmock.Sqlmock) {
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT substr").WillReturnError(errors.New("db down"))
+		mock.ExpectRollback()
 	})
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 
 	rec = serve(t, b, "/api/v1/admin/endpoints/contact?range=week", func(mock sqlmock.Sqlmock) {
 		expectTraffic(mock)
 		expectRefusals(mock, contactBinding().ID)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT floor").WithArgs(sqlmock.AnyArg(), "endpoint:contact", int64(6*3600)).
 			WillReturnError(errors.New("db down"))
+		mock.ExpectRollback()
 	})
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }

@@ -17,7 +17,7 @@ import (
 // it, with what the reader may record there.
 type LoggedOn struct {
 	Logs []logview.Logged `json:"logs"`
-	// Recordable is the logs the reader records in here, by key, ForOthers the
+	// Recordable is the logbooks the reader records in here, by key, ForOthers the
 	// ones of those where they record for somebody else, and Fields the fields of
 	// each that they fill in.
 	Recordable []string            `json:"recordable"`
@@ -27,6 +27,9 @@ type LoggedOn struct {
 	Above *logview.Budget `json:"above,omitempty"`
 	// Archived is a work item in the archive, which takes no entries.
 	Archived bool `json:"archived"`
+	// Closed is up to which day a logbook is closed here, by the logbook's key, for the
+	// ones that are.
+	Closed map[string]ClosedDays `json:"closed,omitempty"`
 }
 
 // Logged is what is recorded on a project, an epic or a work item, ErrNotFound
@@ -49,6 +52,9 @@ func (s *Service) Logged(ctx context.Context, actor project.Actor, kind, id stri
 	if err := s.recordable(ctx, r, p, out); err != nil {
 		return nil, err
 	}
+	if out.Closed, err = s.closedLogs(ctx, r.Logs, p.Project); err != nil {
+		return nil, err
+	}
 	return out, s.above(ctx, r, p, out)
 }
 
@@ -69,7 +75,7 @@ func (s *Service) loggedAt(ctx context.Context, r *Reader, p *Place) ([]logview.
 
 // recordable fills in what the reader may record on a place.
 func (s *Service) recordable(ctx context.Context, r *Reader, p *Place, out *LoggedOn) error {
-	if p.Archived || !r.writes(p.Project) {
+	if p.Archived || !r.Writes(p.Project) {
 		return nil
 	}
 	on, err := s.Logs.Where(ctx, r.Logs, []string{p.Project})
@@ -108,7 +114,7 @@ func (r *Reader) sees(f *attribute.Attribute, in string) bool {
 
 // forOthers reports whether r records for somebody else in a project.
 func (r *Reader) forOthers(l *logdef.Log, in string) bool {
-	return r.Leads(in) || (l.Others == logdef.Members && r.writes(in))
+	return r.Leads(in) || (l.Others == logdef.Members && r.Writes(in))
 }
 
 // above fills in the budget of a work item's epic, when the item has none.
@@ -132,7 +138,7 @@ const ofWorkSQL = `SELECT page_id, project_id FROM project_work WHERE page_id = 
 
 // LoggedEach is what is recorded on each of a list's epics or work items, by
 // id: an empty list for one without entries and without a budget, and nothing
-// at all on a deployment without logs. An epic counts its work items.
+// at all on a deployment without logbooks. An epic counts its work items.
 func (s *Service) LoggedEach(ctx context.Context, actor project.Actor, kind string, ids []string) (map[string][]logview.Logged, error) {
 	out := make(map[string][]logview.Logged, len(ids))
 	logs, err := s.Logs.All(ctx)

@@ -37,6 +37,8 @@ func (described) OperationTemplate(_ context.Context, _, method, path string) st
 	return ""
 }
 
+func (described) CallPath(_ context.Context, _, written string) string { return written }
+
 func (d described) OperationKey(ctx context.Context, connection, method, path, id string) string {
 	if id != "" {
 		return id
@@ -52,7 +54,7 @@ func (described) ResolveOperationRequest(_ context.Context, _, id, _ string, par
 		if op == id {
 			m, tpl, _ := strings.Cut(key, " ")
 			p, err := pathtemplate.Fill(tpl, params)
-			return m, p, err == nil
+			return m, p.Sent, err == nil
 		}
 	}
 	return "", "", false

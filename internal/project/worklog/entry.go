@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/closeddays"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logview"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
@@ -36,13 +37,16 @@ type Entry struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	// CanChange is a reader who may change and delete it: the person it is of,
-	// or a Lead, and nobody on an archived work item.
+	// or a Lead, and nobody on an archived work item or on a closed day.
 	CanChange bool `json:"can_change"`
 	Archived  bool `json:"archived,omitempty"`
+	// Closed is an entry of a day that is closed on its project.
+	Closed bool `json:"closed,omitempty"`
 
-	def   *logdef.Log
-	place *Place
-	held  []attribute.Entry
+	def     *logdef.Log
+	place   *Place
+	held    []attribute.Entry
+	closing *closeddays.Close
 }
 
 // Person is somebody by address, with their name where one is known.
@@ -80,12 +84,16 @@ const (
 // Part is which of a list's entries are read.
 type Part struct{ Offset, Limit int }
 
-func (p Part) sql(k Kept) string {
-	limit := p.Limit
-	if limit <= 0 {
-		limit = usualPage
+// Size is how many a page has.
+func (p Part) Size() int {
+	if p.Limit <= 0 {
+		return usualPage
 	}
-	return " LIMIT " + k.Arg(min(limit, MaxPage)) + " OFFSET " + k.Arg(max(p.Offset, 0))
+	return min(p.Limit, MaxPage)
+}
+
+func (p Part) sql(k Kept) string {
+	return " LIMIT " + k.Arg(p.Size()) + " OFFSET " + k.Arg(max(p.Offset, 0))
 }
 
 // entriesSQL reads the entries a statement keeps, as they are read with what
@@ -174,6 +182,9 @@ func (s *Service) entriesIn(ctx context.Context, db querier, r *Reader, k Kept, 
 	if err != nil || len(out) == 0 {
 		return out, err
 	}
+	if err := closedEntries(ctx, db, out); err != nil {
+		return nil, err
+	}
 	return out, s.fill(ctx, db, r, out)
 }
 
@@ -193,7 +204,7 @@ func (r *Reader) scan(scan scanner) (Entry, error) {
 	if e.def != nil {
 		e.Log, e.LogLabel = e.def.Key, e.def.Label
 	}
-	e.CanChange = !p.Archived && (r.Leads(p.Project) || (r.writes(p.Project) && e.Person.Email == r.Actor.Email))
+	e.CanChange = !p.Archived && (r.Leads(p.Project) || (r.Writes(p.Project) && e.Person.Email == r.Actor.Email))
 	return e, err
 }
 
@@ -229,7 +240,7 @@ func (s *Service) fill(ctx context.Context, db querier, r *Reader, list []Entry)
 // noName is what is shown of a connection its reader does not see.
 const noName = "A connection"
 
-// values is what an entry holds as r reads it, in the order of the log's
+// values is what an entry holds as r reads it, in the order of the logbook's
 // fields. One that is for Leads only is left out for anyone else.
 func (s *Service) values(ctx context.Context, r *Reader, e *Entry) []Value {
 	out := []Value{}

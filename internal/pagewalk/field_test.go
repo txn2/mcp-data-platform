@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // scripted answers each request with the next of its bodies, recording what
@@ -19,7 +21,11 @@ type scripted struct {
 }
 
 func (s *scripted) Do(_ context.Context, t Target) (*http.Response, error) {
-	t.Query = maps.Clone(t.Query) // the address moves the one it holds
+	// What the upstream reads of the request: the query sent as it is
+	// written and the encoded one. The address moves the map it holds.
+	sent := pathtemplate.QueryValues(t.RawQuery)
+	maps.Copy(sent, t.Query)
+	t.Query = sent
 	s.targets = append(s.targets, t)
 	i := min(len(s.targets), len(s.bodies)) - 1
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(s.bodies[i]))}, nil

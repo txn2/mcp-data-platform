@@ -216,6 +216,7 @@ func TestThreadActions_ReportThePortalsRefusal(t *testing.T) {
 		want  string
 	}{
 		{manageFeedbackInput{Action: fbActionList, AssetID: "a1"}, "GET " + threadsRoute + "?asset_id=a1", "list the threads"},
+		{manageFeedbackInput{Action: fbActionList, AssetID: "a1", Messages: true}, "GET " + threadsRoute + "?asset_id=a1&messages=true", "list the threads"},
 		{manageFeedbackInput{Action: fbActionList}, "GET " + worklistPractitioner, "list the feedback needing resolution"},
 		{manageFeedbackInput{Action: fbActionGet, ThreadID: "t1"}, "GET " + threadsRoute + "/t1", "read the thread"},
 		{manageFeedbackInput{Action: fbActionReply, ThreadID: "t1", Body: "x"}, "POST " + threadsRoute + "/t1/events", "reply"},
@@ -272,6 +273,7 @@ func TestThreadActions_RefuseWhatThePortalCannotBeAsked(t *testing.T) {
 	}{
 		{"no thread store", noStore, callerCtx(), manageFeedbackInput{Action: fbActionList}, threadsUnavail},
 		{"no caller", nil, strangerCtx(), manageFeedbackInput{Action: fbActionList}, "signed-in caller"},
+		{"messages of no target", nil, callerCtx(), manageFeedbackInput{Action: fbActionList, Messages: true}, "messages needs a target"},
 		{"get with no thread", nil, callerCtx(), manageFeedbackInput{Action: fbActionGet}, threadIDRequired},
 		{"reply with no thread", nil, callerCtx(), manageFeedbackInput{Action: fbActionReply, Body: "x"}, threadIDRequired},
 		{"reply with no body", nil, callerCtx(), manageFeedbackInput{Action: fbActionReply, ThreadID: "t1", Body: " "}, "body is required"},

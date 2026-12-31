@@ -66,7 +66,7 @@ func (a *API) timelineQuery(w http.ResponseWriter, r *http.Request) (actor proje
 // timeline handles GET /api/v1/portal/projects/{id}/timeline.
 //
 // @Summary      A project's history
-// @Description  What happened in the project and when, newest first (#3159): its own changes, and the releases, versions and runs of the linked work the caller may open, each as far as that item's own history shows it to them. An automation's runs are one entry for each day. Nothing the caller may not open is named, counted or hinted at. An attribute's entry names the attribute and never a value.
+// @Description  What happened in the project and when, newest first (#3159): its own changes, the comments of the discussions the caller reads, and the releases, versions and runs of the linked work they may open, each as far as that item's own history shows it to them. An automation's runs are one entry for each day. Nothing the caller may not open is named, counted or hinted at. An attribute's entry names the attribute and never a value. An entry of a logbook says what it holds now, as the caller may read it. A comment's text is in comment, apart from the summary: it is what somebody wrote, how it begins, as it is now (#3735).
 // @Tags         Projects
 // @Produce      json
 // @Param        id                    path   string    true   "Project id"
@@ -167,7 +167,7 @@ func (a *API) timelineFilters(w http.ResponseWriter, r *http.Request) {
 // timelineLines handles GET /api/v1/portal/projects/{id}/timeline/lines.
 //
 // @Summary      What happened in a project, as sentences
-// @Description  The changes of a time, newest first, each as a sentence in parts, with how many lines and what they stand for (#3322). An automation's runs of a day are one line; days on which every run did well are only counted in quiet_runs unless all_runs is set. Only what the caller may open is listed and counted.
+// @Description  The changes of a time, newest first, each as a sentence in parts, with how many lines and what they stand for (#3322). An automation's runs of a day are one line; days on which every run did well are only counted in quiet_runs unless all_runs is set. The versions of one thing that one automation, or one person's assistant, saved in one day are one line, where the newest of them is, with the versions in it (#3735). A comment is a line for whoever reads the discussion: note is how it begins, as text, and pictures those that came with it. Only what the caller may open is listed and counted.
 // @Tags         Projects
 // @Produce      json
 // @Param        id                    path   string    true   "Project id"
@@ -177,7 +177,7 @@ func (a *API) timelineFilters(w http.ResponseWriter, r *http.Request) {
 // @Param        what                  query  []string  false  "Only these kinds of change, as .../timeline/offered lists them, such as work:close"
 // @Param        who                   query  []string  false  "Only what these people did, by email, or an agent for them; - is the automations"
 // @Param        wrong                 query  boolean   false  "Only failed runs and what was rolled back"
-// @Param        q                     query  string    false  "Words that a sentence, its note or the name of who did it holds"
+// @Param        q                     query  string    false  "Words that a sentence, its note, a whole comment or the name of who did it holds"
 // @Param        all_runs              query  boolean   false  "Also the days on which every run did well"
 // @Param        limit                 query  integer   false  "How many lines, 50 when omitted and at most 2000"
 // @Param        cursor                query  string    false  "next_cursor of the page before"
@@ -196,7 +196,7 @@ func (a *API) timelineLines(w http.ResponseWriter, r *http.Request) {
 // timelineTable handles GET /api/v1/portal/projects/{id}/timeline/table.
 //
 // @Summary      What happened in a project, by kind and piece of time
-// @Description  How many changes and runs of each kind there are in each piece of a time (#3322). The pieces are the shortest of 15 minutes to a year that need no more than the columns asked for. Only what the caller may open is counted.
+// @Description  How many changes and runs of each kind there are in each piece of a time (#3322). The pieces are the shortest of 15 minutes to a year that need no more than the columns asked for. Versions that are one line are counted as one. Only what the caller may open is counted.
 // @Tags         Projects
 // @Produce      json
 // @Param        id                    path   string    true   "Project id"
@@ -206,7 +206,7 @@ func (a *API) timelineLines(w http.ResponseWriter, r *http.Request) {
 // @Param        what                  query  []string  false  "Only these kinds of change, as .../timeline/offered lists them, such as work:close"
 // @Param        who                   query  []string  false  "Only what these people did, by email, or an agent for them; - is the automations"
 // @Param        wrong                 query  boolean   false  "Only failed runs and what was rolled back"
-// @Param        q                     query  string    false  "Words that a sentence, its note or the name of who did it holds"
+// @Param        q                     query  string    false  "Words that a sentence, its note, a whole comment or the name of who did it holds"
 // @Param        columns               query  integer   false  "How many columns there is room for, 30 when omitted and at most 200"
 // @Param        include_sub_projects  query  boolean   false  "Also every sub-project below"
 // @Param        tz                    query  string    false  "The time zone days are cut in, by name; UTC when omitted"

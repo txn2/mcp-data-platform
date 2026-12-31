@@ -71,7 +71,6 @@ export function DescriptionsPage({ currentPath, onNavigate }: CatalogPartProps) 
         onState={onState}
         startSort={{ key: "connection", dir: "asc" }}
         nameLabel="File"
-        ranked={false}
         columns={COLUMNS}
         rowOf={rowOf}
         open={open.id}

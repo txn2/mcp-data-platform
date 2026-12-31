@@ -20,8 +20,8 @@ func TestTheListOfWidgets(t *testing.T) {
 		Defaults map[string][]Widget `json:"defaults"`
 	}
 	require.NoError(t, json.Unmarshal(listJSON, &list))
-	assert.Len(t, list.Widgets, 16)
-	assert.Len(t, specs, 16, "no kind is listed twice")
+	assert.Len(t, list.Widgets, 17)
+	assert.Len(t, specs, 17, "no kind is listed twice")
 	for _, w := range list.Widgets {
 		assert.Contains(t, widths, w.Width, w.Kind)
 		for _, s := range w.Settings {
@@ -48,6 +48,10 @@ func TestCheckRefusesWhatThePortalDoesNotHave(t *testing.T) {
 		"a kind twice":           `{"kind":"recent","column":0,"width":2,"settings":{"kinds":["asset","asset"]}}`,
 		"an unknown kind of one": `{"kind":"recent","column":0,"width":2,"settings":{"kinds":["asset","car"]}}`,
 		"a project by its name":  `{"kind":"work","column":0,"width":2,"settings":{"project":"Harbor Street"}}`,
+		"a report by its name":   `{"kind":"report","column":0,"width":3,"settings":{"report":"Open work by department"}}`,
+		"a report as a number":   `{"kind":"report","column":0,"width":3,"settings":{"report":7}}`,
+		"no report as a null":    `{"kind":"report","column":0,"width":3,"settings":{"report":null}}`,
+		"rows of a report":       `{"kind":"report","column":0,"width":3,"settings":{"n":7}}`,
 		"an object":              `{"kind":"work","column":0,"width":2,"settings":{"show":{"a":1}}}`,
 		"a width of its own":     `{"kind":"work","column":0,"width":5}`,
 		"past the last column":   `{"kind":"work","column":5,"width":2}`,
@@ -65,6 +69,17 @@ func TestASettingThatEqualsItsDefaultIsNotKept(t *testing.T) {
 	require.NoError(t, w.check())
 	require.Len(t, w.Settings, 1)
 	assert.JSONEq(t, `"sun"`, string(w.Settings["start"]))
+}
+
+// A widget keeps which saved report it shows by its id (#3739).
+func TestAWidgetOfASavedReport(t *testing.T) {
+	var w Widget
+	require.NoError(t, json.Unmarshal([]byte(`{"kind":"report","column":0,"width":3,"settings":{"report":"rep_5QYV0K3MZ1","as":"bars"}}`), &w))
+	require.NoError(t, w.check())
+	require.Len(t, w.Settings, 1)
+	assert.JSONEq(t, `"rep_5QYV0K3MZ1"`, string(w.Settings["report"]))
+	assert.True(t, w.keep())
+	assert.Len(t, w.Settings, 1)
 }
 
 // Insights left Waiting for you (#3600). A widget the last release saved with

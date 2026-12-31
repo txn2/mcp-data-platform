@@ -58,6 +58,7 @@ func (s *Service) in(ctx context.Context, c *resource.Claims, pg *page, filename
 		Scope: resource.ScopeProject, ScopeID: pg.project, Path: folder, Filename: name,
 		Description: "Attached to the discussion of " + pg.name(),
 		Admit:       func(ctx context.Context, res *resource.Resource) error { return s.admit(ctx, pg.id, by, res) },
+		NextName:    func(ctx context.Context) (string, error) { return s.freeName(ctx, pg.project, folder, filename) },
 	}, nil
 }
 

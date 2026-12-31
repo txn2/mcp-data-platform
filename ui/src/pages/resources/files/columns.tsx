@@ -33,7 +33,7 @@ export function fileColumns({ nameOf, shared, admin }: { nameOf: NameOf; /** The
   };
   return [
     { id: shared ? "shared" : "changed", label: shared ? "Shared" : "Changed", text: words, cell: (i) => <WhenAndWho item={i} nameOf={nameOf} shared={shared} />, width: 190, order: "time" },
-    { id: "size", label: "Size", text: sizeOf, width: 84, order: "amount", number: true },
+    { id: "size", label: "Size", text: sizeOf, width: 96, order: "amount", number: true },
     { id: "kind", label: "Type", text: (i) => (i.kind === "file" ? kindOfFile(i.row) : ""), width: 110, ...FILES_ONLY },
     { id: "person", label: "Uploaded by", text: (i) => nameOf(fileOf(i)?.uploader_email ?? ""), width: 140, ...FILES_ONLY },
     { id: "tags", label: "Tags", text: (i) => listed(fileOf(i)?.tags), cell: (i) => <TagChips tags={fileOf(i)?.tags ?? []} />, width: 150, ...FILES_ONLY },
@@ -44,12 +44,12 @@ export function fileColumns({ nameOf, shared, admin }: { nameOf: NameOf; /** The
 
 export const libraryColumns: ListColumn<Item>[] = [
   { id: "changed", label: "Latest file", text: (i) => day(changedAt(i)), cell: (i) => <WhenAndWho item={i} nameOf={String} shared={false} />, width: 150 },
-  { id: "size", label: "Size", text: sizeOf, width: 84, number: true },
+  { id: "size", label: "Size", text: sizeOf, width: 96, number: true },
 ];
 
 export const peopleColumns: ListColumn<Item>[] = [
   { id: "newest", label: "Changed", text: (i) => day(changedAt(i)), cell: (i) => <WhenAndWho item={i} nameOf={String} shared={false} />, width: 150, order: "time" },
-  { id: "files", label: "Size", text: sizeOf, width: 84, order: "amount", number: true },
+  { id: "files", label: "Size", text: sizeOf, width: 96, order: "amount", number: true },
 ];
 
 type Choices = (filter: string, name?: (value: string) => string | undefined) => FilterChoice[];

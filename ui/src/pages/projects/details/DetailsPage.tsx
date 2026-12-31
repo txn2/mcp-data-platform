@@ -13,6 +13,7 @@ import { ArchivedTag, LinkTo, PartCard } from "../parts";
 import { takesSubProject, TOO_DEEP, toProject, type PartProps } from "../words";
 import { AboutCard } from "./AboutCard";
 import { EndCard } from "./EndCard";
+import { HandlersCard } from "./HandlersCard";
 import { LogsCard } from "./LogsCard";
 import { PlaceCard } from "./PlaceCard";
 import { RelatedCard } from "./RelatedCard";
@@ -31,6 +32,7 @@ export function DetailsPage(props: PartProps) {
           <AttributesCard kind="project" id={project.id} onNavigate={onNavigate} onSeeChanges={() => onNavigate(`${toProject(project.id, "/timeline")}?view=log&range=all&what=project:attr`)} />
           <WorkAttributesCard {...props} />
           <LogsCard {...props} />
+          <HandlersCard {...props} />
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 @4xl:w-72 @4xl:shrink-0">
           <PlaceCard {...props} />

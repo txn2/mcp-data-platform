@@ -68,6 +68,7 @@ func (s *Service) Fields() listquery.Fields { return s.catalogs().Fields() }
 func (*Service) catalogs() listquery.Memory[Catalog] {
 	return listquery.Memory[Catalog]{
 		Text: func(c Catalog) []string { return c.words },
+		Name: func(c Catalog) []string { return []string{c.Name} },
 		Filters: map[string]func(Catalog) []string{
 			byStateKey: func(c Catalog) []string { return []string{c.State} },
 			"format":   func(c Catalog) []string { return c.Formats },

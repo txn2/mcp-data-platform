@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Picker } from "@/components/ui/picker";
 import { TextAreaField } from "@/components/ui/text-field";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { writeAt } from "@/lib/writeAt";
 import { tableSource, useColumnsOf } from "./tables";
 
 /** Puts a word where the cursor is, with a space around it where one is missing. */
@@ -37,11 +38,8 @@ export function SqlField({ label, help, required, value, onChange }: { label: st
     const area = box.current?.querySelector("textarea");
     if (!area) return;
     const next = putAt(value, area.selectionStart, area.selectionEnd, word);
-    onChange(next.text);
-    setTimeout(() => {
-      area.focus();
-      area.setSelectionRange(next.at, next.at);
-    });
+    writeAt(area, () => onChange(next.text), next.at);
+    area.focus();
   };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">

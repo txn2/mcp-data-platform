@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 
 import type { SiteRequest } from "@/api/sites/site";
 import type { SiteGroup, SiteRow } from "@/api/sites/siteList";
@@ -21,7 +21,9 @@ const rank = (r: SiteRow) => (r.status[0] ? RANK.indexOf(r.status[0].kind) + 1 :
 const attention = (r: SiteRow) => r.status.some((n) => n.kind === "domain" || n.kind === "offline");
 
 const LIST: MockList<SiteRow> = {
-  text: (r) => [r.name, r.description, r.owner_email, nameOf(r.owner_email), r.address, ...(findSite(r.id)?.domains.map((d) => d.hostname) ?? [])],
+  named: (r) => r.name,
+  text: (r) => [r.description, ...(r.own_addresses ?? [])],
+  owners: (r) => [{ address: r.owner_email, name: nameOf(r.owner_email) }],
   filters: {
     attention: (r) => [attention(r) ? "yes" : "no"], open_to: (r) => [r.open_to], owner: (r) => [r.owner_email], project: (r) => (r.projects.length ? r.projects.map((p) => p.id) : ["none"]), status: (r) => (r.status.length ? r.status.map((n) => n.kind) : ["up_to_date"]),
   },
@@ -40,9 +42,16 @@ function groupsOf(rows: SiteRow[]): SiteGroup[] {
   return [...projects.map((p) => group(p.id, p.name, rows.filter((r) => r.projects.some((x) => x.id === p.id)))), ...(alone.length ? [group("", "", alone)] : [])];
 }
 
+function listed(): SiteRow[] {
+  if (mode() === "empty") return [];
+  const rows = sites.filter((s) => canOpen(s) && s.name !== "ab").map(rowOf);
+  return mode() === "many" ? Array.from({ length: 200 }, (_, i) => rows[i] ?? { ...rows[i % rows.length]!, id: `many-${i}`, name: `store-${i}`, own_addresses: [] }) : rows;
+}
+
 async function answerList(request: Request) {
+  if (mode() === "many") await delay(400);
   const q = search(request);
-  const rows = (mode() === "empty" ? [] : sites).filter((s) => canOpen(s) && s.name !== "ab").map(rowOf).filter((r) => q.getAll("attr").every((a) => r.attributes.some((x) => a.startsWith(`${x.filter}:`) && x.values.some((v) => a.endsWith(v)))));
+  const rows = listed().filter((r) => q.getAll("attr").every((a) => r.attributes.some((x) => a.startsWith(`${x.filter}:`) && x.values.some((v) => a.endsWith(v)))));
   const more = { need_attention: rows.filter(attention).length, pages_domain: noDomain() ? "" : PAGES, can_create: isAdmin(), admin: isAdmin(), removed_filters: [] };
   const answer = mockList(request, rows, LIST, more);
   if (q.get("group") !== "project" || !answer.ok) return answer;
@@ -54,7 +63,10 @@ async function answerList(request: Request) {
   return HttpResponse.json({ ...body, groups: groupsOf(items) });
 }
 
-/** localStorage["mock-sites"] = "no-domain" is a server where sites have no address of their own, "empty" one without sites. */
+/**
+ * localStorage["mock-sites"] = "no-domain" is a server where sites have no address of their own, "empty" one without
+ * sites, and "many" one with 200, whose list takes a while to answer.
+ */
 const mode = () => globalThis.localStorage?.getItem("mock-sites");
 const noDomain = () => mode() === "no-domain";
 

@@ -50,6 +50,25 @@ func TestNormalizeProvider(t *testing.T) {
 	}
 }
 
+// TestAllocate_ASecondMatchAsGoodScoresZero: two files hold the words, one of
+// them with a hair less than the other, and nothing else was found. The scores
+// are spread over the source, so the second gets 0 (#3723). That it matched is
+// said by Match, not by the score.
+func TestAllocate_ASecondMatchAsGoodScoresZero(t *testing.T) {
+	groups, _ := allocate([]sourceResult{{source: SourceResources, hits: []Hit{
+		{Source: SourceResources, Ref: "original", Text: "the quorvex ledger", Score: 0.812, Match: MatchText},
+		{Source: SourceResources, Ref: "copy", Text: "the quorvex ledger", Score: 0.811, Match: MatchText},
+	}}}, matcherFor(&Query{Intent: "quorvex"}, rankingHybrid), 10)
+	if len(groups) != 1 || len(groups[0].Hits) != 2 {
+		t.Fatalf("groups = %+v, want both files", groups)
+	}
+	for i, want := range []float64{1, 0} {
+		if h := groups[0].Hits[i]; h.Score != want || h.Match != MatchText {
+			t.Errorf("%s: score %v, match %q; want %v, %q", h.Ref, h.Score, h.Match, want, MatchText)
+		}
+	}
+}
+
 func TestNormalizeProvider_DoesNotMutateInput(t *testing.T) {
 	in := []Hit{{Ref: "a", Score: 0.2}, {Ref: "b", Score: 0.8}}
 	_ = normalizeProvider(in)

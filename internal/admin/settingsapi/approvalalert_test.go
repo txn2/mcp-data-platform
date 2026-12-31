@@ -17,16 +17,17 @@ func TestApprovalAlert_ReadAndWrite(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d; want 200", res.Code)
 	}
-	if v := decodeView(t, res.Body.Bytes()); v.OldestPendingDays != reviewalert.DefaultApprovalOldestDays {
-		t.Errorf("the unconfigured view must carry the approvals default age: %+v", v)
+	if v := decodeView(t, res.Body.Bytes()); v.OldestPendingDays != reviewalert.DefaultApprovalOldestDays ||
+		v.RemindPersonDays == nil || *v.RemindPersonDays != 2 || v.ShowOthersDays == nil || *v.ShowOthersDays != 5 {
+		t.Errorf("the unconfigured view must carry the approvals default ages: %+v", v)
 	}
 	res = doJSON(t, mux, http.MethodPut, approvalAlertPath, map[string]any{
-		"enabled": true, "pending_threshold": 5, "oldest_pending_days": 1, "cooldown_hours": 12, "recipients": map[string]any{"people": []string{"Ops@Example.com"}},
+		"enabled": true, "pending_threshold": 5, "oldest_pending_days": 1, "cooldown_hours": 12, "remind_person_days": 0, "recipients": map[string]any{"people": []string{"Ops@Example.com"}},
 	})
 	if res.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d: %s", res.Code, res.Body.String())
 	}
-	if store.lastSet == nil || store.lastSet.OldestPendingDays != 1 {
+	if store.lastSet == nil || store.lastSet.OldestPendingDays != 1 || store.lastSet.RemindPersonDays == nil || *store.lastSet.RemindPersonDays != 0 {
 		t.Errorf("the PUT did not store the approvals settings: %+v", store.lastSet)
 	}
 	if res := doJSON(t, testMux(Config{Mutable: true}), http.MethodGet, approvalAlertPath, nil); res.Code != http.StatusNotFound {

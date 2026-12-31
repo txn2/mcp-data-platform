@@ -73,7 +73,7 @@ func TestValidate(t *testing.T) {
 func call() *Call {
 	return &Call{
 		Tool: "api_invoke_endpoint", Connection: "billing-api", Operation: "addSubscribers", Method: "PUT",
-		Path: "/lists/7/subscribers", PathParams: map[string]string{"id": "7"}, Query: map[string]any{"q": "x"},
+		Path: "/lists/7/subscribers", PathParams: map[string]string{"id": "7"}, Query: map[string]any{"q": "x", "twice": []any{"a", "b"}},
 		Body: map[string]any{"subscribers": []any{1, 2, 3}, "account": map[string]any{"id": 123.0}, "flag": true},
 		User: "jo@example.com", Persona: "marketing",
 	}
@@ -124,6 +124,8 @@ func TestMatches(t *testing.T) {
 		{Condition{In: InBody, Name: "flag", Equals: "true"}, true},
 		{Condition{In: InBody, Name: "account.none", Equals: "x"}, false},
 		{Condition{In: InQuery, Name: "q", Equals: "x"}, true},
+		{Condition{In: InQuery, Name: "twice", Equals: "b"}, true},
+		{Condition{In: InQuery, Name: "twice", Equals: "c"}, false},
 	} {
 		h.Conditions = []Condition{tc.cond}
 		assert.Equal(t, tc.want, h.Matches(c), "%+v", tc.cond)

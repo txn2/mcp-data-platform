@@ -5,6 +5,8 @@ package timeline
 import (
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+
 	"github.com/txn2/mcp-data-platform/internal/project"
 )
 
@@ -12,14 +14,17 @@ import (
 // in force, for the gate that hands store SQL to a real PostgreSQL to parse and
 // plan (#1512).
 func SQLSamples() map[string]string {
-	v := &view{Reading: &project.Reading{}, items: []item{}}
+	v := &view{Reading: &project.Reading{}, items: []item{}, discusses: true}
+	outside := &view{Reading: &project.Reading{}, items: []item{}, discusses: true, sharedOnly: true}
 	day := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
 	all := Query{From: day, To: day.AddDate(0, 0, 1), Zone: time.UTC, Limit: defaultLimit}
+	lines := all
+	lines.lines = true
 	one := all
-	one.Actions, one.Actor = []string{ActionSaved}, "dana@example.com"
+	one.Actions, one.Actor = []string{change.Saved}, "dana@example.com"
 	page := &scope{
 		Ask:  Ask{From: day, To: day.AddDate(0, 0, 1), Zone: time.UTC, Kinds: []string{KindWork}, What: []string{"work:close"}, People: []string{Automations}, Wrong: true, Limit: defaultLimit},
-		view: v, base: all, keys: []string{"p1"}, scripts: []string{},
+		view: v, base: lines, scripts: []string{},
 	}
 	hours := []time.Time{day, day.Add(time.Hour)}
 	out := map[string]string{}
@@ -27,6 +32,7 @@ func SQLSamples() map[string]string {
 		"entriesSQL":       func() (string, []any) { return all.entriesSQL(v, place{}) },
 		"entriesSQL/after": func() (string, []any) { return all.entriesSQL(v, place{At: day.UnixMicro(), Key: "p1"}) },
 		"entriesSQL/one":   func() (string, []any) { return one.entriesSQL(v, place{}) },
+		"entriesSQL/out":   func() (string, []any) { return all.entriesSQL(outside, place{}) },
 		"firstSQL":         func() (string, []any) { return all.firstSQL(v) },
 		"lanesSQL":         func() (string, []any) { return all.lanesSQL(v) },
 		"daysSQL":          func() (string, []any) { return all.daysSQL(v) },

@@ -125,10 +125,15 @@ type InProject struct {
 	Name string `json:"name" example:"Acme website"`
 }
 
-func (r *Reader) on(p *Place) On {
-	at := "/portal/projects/" + url.PathEscape(p.Project)
+// Path is where the portal shows a place.
+func (p *Place) Path() string {
+	at := "/projects/" + url.PathEscape(p.Project)
 	if p.Reference != "" {
 		at += "/work/" + url.PathEscape(p.Reference)
 	}
-	return On{Kind: p.Kind, ID: p.ID, Reference: p.Reference, Title: p.Title, URL: at, Project: InProject{ID: p.Project, Name: r.Name(p.Project)}}
+	return at
+}
+
+func (r *Reader) on(p *Place) On {
+	return On{Kind: p.Kind, ID: p.ID, Reference: p.Reference, Title: p.Title, URL: "/portal" + p.Path(), Project: InProject{ID: p.Project, Name: r.Name(p.Project)}}
 }

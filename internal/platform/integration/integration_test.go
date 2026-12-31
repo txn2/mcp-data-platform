@@ -89,6 +89,10 @@ func TestReadResult(t *testing.T) {
 	assert.Contains(t, got["b.example.com"].Message, "<b>dns</b>", "kept as text; the page renders it as text")
 	assert.NotContains(t, got, "other.example.com", "a key the request did not name is ignored")
 
+	got, err = ReadResult(map[string]any{"a.example.com": map[string]any{"status": "pending", "message": "Waiting for\nthe certificate\u202e"}}, keys)
+	require.NoError(t, err)
+	assert.Equal(t, ItemResult{Status: StatusPending, Message: "Waiting for the certificate"}, got["a.example.com"], "not ready yet, its message cleaned as any other (#3746)")
+
 	got, err = ReadResult(map[string]any{"a.example.com": map[string]any{"status": "ready", "message": nil}}, keys)
 	require.NoError(t, err)
 	assert.Empty(t, got["a.example.com"].Message)
@@ -106,6 +110,7 @@ func TestReadResult(t *testing.T) {
 		"none":            {nil, "None"},
 		"value not dict":  {map[string]any{"a.example.com": "ready"}, "a string"},
 		"bad status":      {map[string]any{"a.example.com": map[string]any{"status": "ok"}}, `"ok"`},
+		"another word":    {map[string]any{"a.example.com": map[string]any{"status": "waiting"}}, `is "waiting", and is "ready", "pending" or "failed"`},
 		"message not str": {map[string]any{"a.example.com": map[string]any{"status": "ready", "message": 3.0}}, "a number"},
 		"bool value":      {map[string]any{"a.example.com": true}, "a bool"},
 		"dict message":    {map[string]any{"a.example.com": map[string]any{"status": "ready", "message": map[string]any{}}}, "a dict"},

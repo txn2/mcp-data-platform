@@ -390,7 +390,9 @@ func (h *handler) accessOf(roles []string, inv personaaccess.Inventory) Access {
 func (h *handler) keyList() listquery.Memory[Key] {
 	now := h.cfg.Now()
 	return listquery.Memory[Key]{
-		Text: searched,
+		Text:   searched,
+		Owners: owners,
+		Name:   func(k Key) []string { return []string{k.Name} },
 		Filters: map[string]func(Key) []string{
 			"state":      func(k Key) []string { return []string{k.State} },
 			"belongs_to": func(k Key) []string { return []string{k.BelongsTo} },
@@ -436,16 +438,23 @@ func (h *handler) personaLabel(name string) string {
 }
 
 func searched(k Key) []string {
-	out := []string{k.Name, k.Description, k.Contact, k.Address, k.CreatedBy}
-	if k.Owner != nil {
-		out = append(out, k.Owner.Email, k.Owner.FirstName, k.Owner.LastName)
-	} else {
+	out := []string{k.Name, k.Description}
+	if k.Owner == nil {
 		out = append(out, "a program")
 	}
 	for _, p := range k.Access.Personas {
 		out = append(out, p.Name, p.DisplayName)
 	}
 	return append(out, k.Roles...)
+}
+
+// owners are the people a key is found by: its own, its contact, and who made it.
+func owners(k Key) []listquery.Owner {
+	out := []listquery.Owner{{Address: k.Contact}, {Address: k.Address}, {Address: k.CreatedBy}}
+	if k.Owner != nil {
+		out = append(out, listquery.Owner{Address: k.Owner.Email, Name: k.Owner.FirstName + " " + k.Owner.LastName})
+	}
+	return out
 }
 
 func personaNames(k Key) []string {

@@ -91,6 +91,55 @@ func TestSQLAnswersAsMemoryDoes_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"Store list"}, got)
 }
 
+// A list in the database finds an owner and orders the matches as one in memory
+// does (#3734), with the owner's name in a column of its own and read from the
+// directory of people.
+func TestSQLFindsOwnersAndRanksAsMemoryDoes_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `CREATE TABLE listed (name text, note text, owner text, person text);
+		INSERT INTO users (email, first_name, last_name, source) VALUES ('priya@example.com', 'Priya', 'Patel', 'admin'), ('lee@example.com', 'Lee', 'Chen', 'admin')`)
+	require.NoError(t, err)
+	for _, s := range sites {
+		_, err := db.ExecContext(ctx, `INSERT INTO listed VALUES ($1, $2, $3, NULLIF($4, ''))`, s.name, s.note, s.owner, s.person)
+		require.NoError(t, err)
+	}
+	for from, name := range map[string]string{"a column": "t.person", "the directory": "", "the address without one": "COALESCE(t.person, t.owner)"} {
+		list := SQL{
+			From: "listed t", Reach: sq.Expr("TRUE"), Named: []string{"t.name"},
+			Search: func(q string) sq.Sqlizer {
+				return Owned(q, []Owner{{Address: "t.owner", Name: name}}, "t.name", "t.note")
+			},
+			Sorts:   map[string]string{"owner": "t.owner"},
+			Default: "t.name COLLATE \"C\"",
+		}
+		for typed, want := range ownerSearches {
+			got, counts := read(t, db, list, Request{Query: typed, Page: 1, PerPage: 50})
+			assert.Equal(t, want, got, "%q, with the name from %s", typed, from)
+			assert.Equal(t, len(want), counts.Total, "%q, with the name from %s", typed, from)
+		}
+		got, _ := read(t, db, list, Request{Query: "example", Sort: "owner", Page: 1, PerPage: 50})
+		assert.Equal(t, []string{"Zephyr examples", "Example", "Harbor", "The example shop"}, got, "a chosen order stands")
+
+		// Another order that has something to say about some words only stands
+		// after the name's.
+		list.Best = func(text string) sq.Sqlizer {
+			if text != "example" {
+				return nil
+			}
+			return sq.Expr("t.note = ''")
+		}
+		got, _ = read(t, db, list, Request{Query: "example", Page: 1, PerPage: 50})
+		assert.Equal(t, []string{"Example", "The example shop", "Zephyr examples", "Harbor"}, got)
+		got, _ = read(t, db, list, Request{Query: "priya", Page: 1, PerPage: 50})
+		assert.Equal(t, []string{"Example", "Harbor"}, got)
+
+		list.Group = "t.owner"
+		got, _ = read(t, db, list, Request{Query: "example", Page: 1, PerPage: 50})
+		assert.Equal(t, groupedExamples, got, "the best match is first within its group")
+	}
+}
+
 // Every number is taken from what the caller may see.
 func TestSQLCountsOnlyWhatTheCallerSees_RealDB(t *testing.T) {
 	db := testdb.New(t)

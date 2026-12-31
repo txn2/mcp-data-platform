@@ -92,26 +92,54 @@ func TestTheEmailOfAHostileComment(t *testing.T) {
 	assert.NotRegexp(t, `<[^>]*\sonerror=`, html)
 }
 
+// reachWhenSent opens a page to the addresses in it, and could not say for the
+// one whose error it holds.
+type reachWhenSent map[string]error
+
+func (r reachWhenSent) StillOpens(_ context.Context, email, _, _ string) (bool, error) {
+	err, held := r[email]
+	return held && err == nil, err
+}
+
 // What was said on a page is judged again when it is sent.
 func TestStillOpens(t *testing.T) {
-	still := StillOpens(fakeReach{"in@b.io": true})
+	down := errors.New("down")
+	still := StillOpens(reachWhenSent{"in@b.io": nil, "unread@b.io": down})
 	row := func(to, kind string, about *notification.About) notification.Notification {
 		return notification.Notification{Recipient: to, Payload: notification.Payload{Kind: kind, About: about}}
 	}
 	page := &notification.About{Kind: aboutPage, ID: "kp1"}
 	ctx := context.Background()
-	assert.True(t, still(ctx, row("in@b.io", notification.KindComment, page)))
-	assert.False(t, still(ctx, row("left@b.io", notification.KindComment, page)))
-	assert.False(t, still(ctx, row("left@b.io", notification.KindMention, page)))
-	assert.True(t, still(ctx, row("left@b.io", notification.KindComment, nil)))
-	assert.True(t, still(ctx, row("left@b.io", notification.KindComment, &notification.About{Kind: "asset", ID: "a1"})))
-	assert.True(t, still(ctx, row("left@b.io", notification.KindScriptRun, page)))
-	assert.True(t, still(ctx, row("channel:ops", notification.KindComment, page)))
+	says := func(want bool, by judge, n notification.Notification, why string) {
+		t.Helper()
+		got, err := by(ctx, n)
+		require.NoError(t, err, why)
+		assert.Equal(t, want, got, why)
+	}
+	says(true, still, row("in@b.io", notification.KindComment, page), "they open it")
+	says(false, still, row("left@b.io", notification.KindComment, page), "they left")
+	says(false, still, row("left@b.io", notification.KindMention, page), "they left")
+	says(true, still, row("left@b.io", notification.KindComment, nil), "about nothing")
+	says(true, still, row("left@b.io", notification.KindComment, &notification.About{Kind: "asset", ID: "a1"}), "about an asset")
+	says(true, still, row("left@b.io", notification.KindScriptRun, page), "about a run")
+	says(true, still, row("channel:ops", notification.KindComment, page), "to a channel")
+	_, err := still(ctx, row("unread@b.io", notification.KindComment, page))
+	require.ErrorIs(t, err, down, "neither yes nor no")
 
 	var none *Handle
 	none.TellOnly(still)
 	h := &Handle{}
-	assert.True(t, h.mayTell(ctx, row("left@b.io", notification.KindComment, page)), "everybody, until a rule is set")
+	says(true, h.mayTell, row("left@b.io", notification.KindComment, page), "everybody, until a rule is set")
 	h.TellOnly(still)
-	assert.False(t, h.mayTell(ctx, row("left@b.io", notification.KindComment, page)))
+	says(false, h.mayTell, row("left@b.io", notification.KindComment, page), "the rule")
+	budgets := false
+	h.TellOnly(func(_ context.Context, n notification.Notification) (bool, error) {
+		return n.Payload.Kind != notification.KindBudget || budgets, nil
+	})
+	says(false, h.mayTell, row("left@b.io", notification.KindComment, page), "the first rule still holds")
+	says(false, h.mayTell, row("left@b.io", notification.KindBudget, nil), "the second one")
+	budgets = true
+	says(true, h.mayTell, row("left@b.io", notification.KindBudget, nil), "both rules")
+	_, err = h.mayTell(ctx, row("unread@b.io", notification.KindComment, page))
+	require.ErrorIs(t, err, down, "one judge that could not judge")
 }

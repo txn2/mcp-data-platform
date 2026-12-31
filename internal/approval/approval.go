@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/txn2/mcp-data-platform/internal/waitson"
 )
 
 // The subject kinds and purposes a request has.
@@ -219,6 +221,11 @@ type Request struct {
 	// Kind is what the request is about: call, handler_version, form, site,
 	// application, plan or file.
 	Kind string `json:"kind"`
+	// WaitsOn is who the request waits on and URL where a person opens it, in
+	// what an agent is answered (#3710). They are worked out when it is read,
+	// and are not part of the record.
+	WaitsOn *waitson.On `json:"waits_on,omitempty"`
+	URL     string      `json:"url,omitempty" example:"https://platform.example.com/portal/approvals/apr_0f3c9d2e"`
 	// Owner is who owns what the request is about, empty for a call. The
 	// request is about it, not theirs, and it is not part of the record.
 	Owner string `json:"-"`
@@ -229,6 +236,10 @@ type Request struct {
 	PlanSubject
 	FileSubject
 }
+
+// SayWaits is who r waits on and where it opens, as the agent of the person with
+// the address reads it, "" when neither is known.
+func (r *Request) SayWaits(email string) string { return waitson.Say(r.WaitsOn, email, r.URL) }
 
 // CallSubject is a call request's subject (#2437): the call as the caller
 // sent it, frozen when filed, what the platform made of it, the handlers

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,7 +7,7 @@ import { WorkPage } from "@/pages/work/WorkPage";
 import { button, endProjects, pick, press, said, serveProjects, showProjects } from "@/test/projects";
 import { renderAt } from "@/test/serve";
 
-// Reports over logs (#3714), on the Work page and on a project.
+// Reports over logbooks (#3714), on the Work page and on a project.
 
 const API = "*/api/v1/portal";
 const saved = vi.hoisted(() => ({ files: [] as { name: string; blob: Blob }[] }));
@@ -90,7 +90,7 @@ describe("a report", () => {
     await waitFor(async () => expect(await button("Download CSV")).toBeEnabled());
   });
 
-  it("of a log with nothing to add up counts its entries", async () => {
+  it("of a logbook with nothing to add up counts its entries", async () => {
     entries.push({ ...entries[0]!, id: "ent_c", log: "contact", kind: "project", item: "prj_web", values: { kind: "call" } });
     turnLog("prj_web", "contact", true);
     open("/work?log=contact&dates=all#reports");
@@ -143,12 +143,47 @@ describe("a report", () => {
     expect(address()).toBe("?dates=all#reports");
   });
 
-  it("starts with the choices of another log when that is chosen", async () => {
+  it.each([
+    ["?log=time&show=salary&rows=person&dates=all", "The field it adds up", "?log=time&rows=person&dates=all"],
+    ["?log=time&rows=field%3Asalary&dates=all", "The field or attribute of its rows", "?log=time&dates=all"],
+    ["?log=work_items&columns=attribute%3Apay.grade&dates=all", "The field or attribute of its columns", "?log=work_items&dates=all"],
+    ["?log=work_items&project=prj_none&dates=all", "The project it covers", "?log=work_items&dates=all"],
+  ])("without something that is gone says which it is, and is shown without it: %s", async (at, what, then) => {
+    open(`/work${at}#reports`);
+    expect(await screen.findByText(`${what} no longer exists, or you do not have access to it.`)).toBeInTheDocument();
+    expect(document.body, "what it was called is not said").not.toHaveTextContent(/salary|pay\.grade|prj_none/);
+    await press("Show it without that");
+    await row("Sarah Chen");
+    expect(address()).toBe(`${then}#reports`);
+  });
+
+  it("starts with the choices of another logbook when that is chosen", async () => {
     open("/work?show=hours&columns=field%3Aactivity&dates=all#reports");
     await row("Sarah Chen");
-    await pick("Log", "Site visits");
+    await pick("What", "Site visits");
     await waitFor(() => expect(address()).toBe("?log=visits&dates=all#reports"));
     expect(within(await row("All")).getByRole("button")).toHaveTextContent("35.5 miles");
+  });
+
+  it("over the work items counts those that are open, and leads to the items of each figure", async () => {
+    const sent = open("/work#reports");
+    await pick("What", "Work items");
+    await waitFor(() => expect(address()).toBe("?log=work_items&dates=all#reports"));
+    await row("Sarah Chen");
+    expect(screen.getByRole("combobox", { name: /^Show/ })).toHaveTextContent("Number of items");
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(Object.fromEntries(asked(sent))).toEqual({ log: "work_items", tz: zone });
+    await pick("State", "Closed");
+    await waitFor(() => expect(asked(sent).get("states")).toBe("closed"));
+    expect(screen.getByRole("combobox", { name: /^Closed/ }), "the dates are of when it was closed").toHaveTextContent("All time");
+    await pick("State", "Open and closed");
+    await pick("Rows", "Department");
+    await screen.findByRole("columnheader", { name: "Department" });
+    const web = within(await row("Web")).getByRole("button");
+    expect(web).toHaveAccessibleName(/^Web, total: (\d+), \1 work items?$/);
+    fireEvent.click(web);
+    const behind = await screen.findByRole("region", { name: /^Web \d+ work items?$/ });
+    await waitFor(() => expect(within(behind).getAllByRole("link").length).toBe(Number(web.textContent)));
   });
 
   it("says so where nothing is recorded in those days", async () => {
@@ -176,14 +211,36 @@ describe("a report", () => {
     await row("Sarah Chen");
   });
 
-  it("on a project has a log that was turned off, with what was recorded in it", async () => {
+  it("on a project has a logbook that was turned off, with what was recorded in it", async () => {
     turnLog("prj_web", "visits", false);
     serveProjects();
     showProjects("/projects/prj_web/reports?log=visits&dates=all");
     expect(await row("All")).toHaveTextContent("35.5 miles");
-    fireEvent.click(await screen.findByRole("combobox", { name: /^Log/ }));
+    fireEvent.click(await screen.findByRole("combobox", { name: /^What/ }));
     // Client contact is off here and has no entries.
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Time", "Site visits"]);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Work items", "Time", "Site visits"]);
+  });
+
+  it("has its tab in view on a phone, on a project and on the Work page", async () => {
+    // Tabs of 100 pixels in a row that is 250 wide.
+    const place = (el: Element) => [...(el.parentElement?.children ?? [])].indexOf(el);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) { return place(this) * 100; });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(250);
+    const inView = async () => {
+      const tab = await screen.findByRole("tab", { name: "Reports", selected: true });
+      const row = tab.closest<HTMLElement>("[role=tablist]")!;
+      await waitFor(() => expect(row.scrollLeft).toBeLessThanOrEqual(tab.offsetLeft));
+      expect(row.scrollLeft + 250).toBeGreaterThanOrEqual(tab.offsetLeft + 100);
+      expect(row.scrollLeft, "it is not where the row starts").toBeGreaterThan(0);
+    };
+    serveProjects();
+    showProjects("/projects/prj_web/reports?dates=all");
+    await inView();
+    cleanup();
+    open("/work?dates=all#reports");
+    await inView();
+    vi.restoreAllMocks();
   });
 
   it("on a project covers that project, and has no choice of another", async () => {

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -29,9 +30,11 @@ func TestTimeseries_Success(t *testing.T) {
 		AddRow(time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC), 10, 8, 2, 42.5, 0).
 		AddRow(time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC), 5, 5, 0, 30.0, 0)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, end).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Timeseries(context.Background(), audit.TimeseriesFilter{
 		Resolution: audit.ResolutionHour,
@@ -84,9 +87,11 @@ func TestTimeseries_EmptyResult(t *testing.T) {
 	end := time.Date(2025, 6, 15, 11, 0, 0, 0, time.UTC)
 
 	rows := sqlmock.NewRows([]string{"bucket", "count", "success_count", "error_count", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, end).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Timeseries(context.Background(), audit.TimeseriesFilter{
 		Resolution: audit.ResolutionHour,
@@ -109,7 +114,9 @@ func TestTimeseries_QueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnError(fmt.Errorf("db error"))
+	mock.ExpectRollback()
 
 	_, err = store.Timeseries(context.Background(), audit.TimeseriesFilter{
 		Resolution: audit.ResolutionHour,
@@ -125,7 +132,9 @@ func TestTimeseries_ScanError(t *testing.T) {
 	store := New(db, Config{})
 	rows := sqlmock.NewRows([]string{"bucket", "count", "success_count", "error_count", "avg_duration_ms", "hold_count"}).
 		AddRow("not-a-time", "bad", "bad", "bad", "bad", "bad")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	_, err = store.Timeseries(context.Background(), audit.TimeseriesFilter{
 		Resolution: audit.ResolutionHour,
@@ -142,7 +151,9 @@ func TestTimeseries_AllResolutions(t *testing.T) {
 
 			store := New(db, Config{})
 			rows := sqlmock.NewRows([]string{"bucket", "count", "success_count", "error_count", "avg_duration_ms", "hold_count"})
+			nojittest.Opens(mock)
 			mock.ExpectQuery("SELECT").WillReturnRows(rows)
+			mock.ExpectCommit()
 
 			result, err := store.Timeseries(context.Background(), audit.TimeseriesFilter{
 				Resolution: res,
@@ -160,7 +171,9 @@ func TestTimeseries_DefaultTimeRange(t *testing.T) {
 
 	store := New(db, Config{})
 	rows := sqlmock.NewRows([]string{"bucket", "count", "success_count", "error_count", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	// No start/end time -- should use defaults (last 24h)
 	result, err := store.Timeseries(context.Background(), audit.TimeseriesFilter{
@@ -186,9 +199,11 @@ func TestBreakdown_Success(t *testing.T) {
 		AddRow("trino_query", 50, 0.96, 45.2, 0).
 		AddRow("search", 30, 1.0, 20.1, 0)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy:   audit.BreakdownByToolName,
@@ -235,7 +250,9 @@ func TestBreakdown_AllDimensions(t *testing.T) {
 
 			store := New(db, Config{})
 			rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+			nojittest.Opens(mock)
 			mock.ExpectQuery("SELECT").WillReturnRows(rows)
+			mock.ExpectCommit()
 
 			result, err := store.Breakdown(context.Background(), audit.BreakdownFilter{
 				GroupBy: dim,
@@ -273,7 +290,9 @@ func TestBreakdown_CustomLimit(t *testing.T) {
 
 	store := New(db, Config{})
 	rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	_, err = store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy: audit.BreakdownByToolName,
@@ -289,7 +308,9 @@ func TestBreakdown_LimitCapped(t *testing.T) {
 
 	store := New(db, Config{})
 	rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	// Limit exceeds max -- should be capped to maxBreakdownLimit
 	_, err = store.Breakdown(context.Background(), audit.BreakdownFilter{
@@ -306,7 +327,9 @@ func TestBreakdown_EmptyResult(t *testing.T) {
 
 	store := New(db, Config{})
 	rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy: audit.BreakdownByUserID,
@@ -322,7 +345,9 @@ func TestBreakdown_QueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnError(fmt.Errorf("db error"))
+	mock.ExpectRollback()
 
 	_, err = store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy: audit.BreakdownByToolName,
@@ -338,7 +363,9 @@ func TestBreakdown_ScanError(t *testing.T) {
 	store := New(db, Config{})
 	rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"}).
 		AddRow("tool", "bad", "bad", "bad", "bad")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	_, err = store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy: audit.BreakdownByToolName,
@@ -362,9 +389,11 @@ func TestOverview_Success(t *testing.T) {
 		"unique_users", "unique_tools", "enrichment_rate", "error_count", "hold_count",
 	}).AddRow(100, 0.95, 35.5, 5, 8, 0.80, 5, 3)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Overview(context.Background(), audit.MetricsFilter{StartTime: &start, EndTime: &now})
 
@@ -390,9 +419,11 @@ func TestMetrics_EventKindFilter(t *testing.T) {
 		defer func() { _ = db.Close() }()
 
 		rows := sqlmock.NewRows([]string{"bucket", "count", "success_count", "error_count", "avg_duration_ms", "hold_count"})
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT").
 			WithArgs(start, now, "apigateway_invoke").
 			WillReturnRows(rows)
+		mock.ExpectCommit()
 
 		_, err = New(db, Config{}).Timeseries(context.Background(), audit.TimeseriesFilter{
 			Resolution: audit.ResolutionHour,
@@ -410,9 +441,11 @@ func TestMetrics_EventKindFilter(t *testing.T) {
 		defer func() { _ = db.Close() }()
 
 		rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT").
 			WithArgs(start, now, "apigateway_invoke").
 			WillReturnRows(rows)
+		mock.ExpectCommit()
 
 		_, err = New(db, Config{}).Breakdown(context.Background(), audit.BreakdownFilter{
 			GroupBy:   audit.BreakdownByToolName,
@@ -433,9 +466,11 @@ func TestMetrics_EventKindFilter(t *testing.T) {
 			"total_calls", "success_rate", "avg_duration_ms",
 			"unique_users", "unique_tools", "enrichment_rate", "error_count", "hold_count",
 		}).AddRow(0, 0, 0, 0, 0, 0, 0, 0)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT").
 			WithArgs(start, now, "apigateway_invoke").
 			WillReturnRows(rows)
+		mock.ExpectCommit()
 
 		_, err = New(db, Config{}).Overview(context.Background(), audit.MetricsFilter{
 			StartTime: &start,
@@ -455,9 +490,11 @@ func TestMetrics_EventKindFilter(t *testing.T) {
 			"p50_ms", "p95_ms", "p99_ms", "avg_ms", "max_ms",
 			"avg_response_chars", "avg_request_chars",
 		}).AddRow(0, 0, 0, 0, 0, 0, 0)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT").
 			WithArgs(start, now, "apigateway_invoke").
 			WillReturnRows(rows)
+		mock.ExpectCommit()
 
 		_, err = New(db, Config{}).Performance(context.Background(), audit.MetricsFilter{
 			StartTime: &start,
@@ -479,9 +516,11 @@ func TestMetrics_EventKindFilter(t *testing.T) {
 			"total_tokens_full", "total_tokens_dedup", "tokens_saved",
 			"avg_tokens_full", "avg_tokens_dedup", "unique_sessions",
 		}).AddRow(0, 0, 0, 0, 0, 0, 0, int64(0), int64(0), int64(0), 0, 0, 0)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT").
 			WithArgs(start, now, "apigateway_invoke").
 			WillReturnRows(rows)
+		mock.ExpectCommit()
 
 		_, err = New(db, Config{}).Enrichment(context.Background(), audit.MetricsFilter{
 			StartTime: &start,
@@ -504,7 +543,9 @@ func TestOverview_DefaultTimeRange(t *testing.T) {
 		"unique_users", "unique_tools", "enrichment_rate", "error_count", "hold_count",
 	}).AddRow(0, 0, 0, 0, 0, 0, 0, 0)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Overview(context.Background(), audit.MetricsFilter{})
 	require.NoError(t, err)
@@ -518,7 +559,9 @@ func TestOverview_QueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnError(fmt.Errorf("db error"))
+	mock.ExpectRollback()
 
 	_, err = store.Overview(context.Background(), audit.MetricsFilter{})
 	assert.ErrorContains(t, err, "querying overview")
@@ -540,9 +583,11 @@ func TestPerformance_Success(t *testing.T) {
 		"avg_response_chars", "avg_request_chars",
 	}).AddRow(25.0, 100.0, 250.0, 45.0, 500.0, 1024.0, 256.0)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Performance(context.Background(), audit.MetricsFilter{StartTime: &start, EndTime: &now})
 
@@ -569,7 +614,9 @@ func TestPerformance_DefaultTimeRange(t *testing.T) {
 		"avg_response_chars", "avg_request_chars",
 	}).AddRow(0, 0, 0, 0, 0, 0, 0)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Performance(context.Background(), audit.MetricsFilter{})
 	require.NoError(t, err)
@@ -582,7 +629,9 @@ func TestPerformance_QueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnError(fmt.Errorf("db error"))
+	mock.ExpectRollback()
 
 	_, err = store.Performance(context.Background(), audit.MetricsFilter{})
 	assert.ErrorContains(t, err, "querying performance")
@@ -602,9 +651,11 @@ func TestTimeseries_WithUserID(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{"bucket", "count", "success_count", "error_count", "avg_duration_ms", "hold_count"}).
 		AddRow(time.Date(2025, 6, 15, 11, 0, 0, 0, time.UTC), 3, 3, 0, 15.0, 0)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, end, "user-42").
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Timeseries(context.Background(), audit.TimeseriesFilter{
 		Resolution: audit.ResolutionHour,
@@ -634,9 +685,11 @@ func TestBreakdown_WithUserID(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"}).
 		AddRow("trino_query", 10, 1.0, 20.0, 0)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now, "user-42").
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy:   audit.BreakdownByToolName,
@@ -669,9 +722,11 @@ func TestBreakdown_WithToolName(t *testing.T) {
 		AddRow("low_frequency_tool", 3, 1.0, 12.0, 0)
 	// The tool_name argument must appear in the args list — proves
 	// the filter actually made it into the WHERE clause.
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now, "low_frequency_tool").
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy:   audit.BreakdownByToolName,
@@ -701,9 +756,11 @@ func TestBreakdown_WithToolNameAndUserID(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"}).
 		AddRow("trino_query", 7, 0.85, 145.0, 0)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now, "user-42", "trino_query").
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy:   audit.BreakdownByToolName,
@@ -731,9 +788,11 @@ func TestOverview_WithUserID(t *testing.T) {
 		"total_calls", "success_rate", "avg_duration_ms",
 		"unique_users", "unique_tools", "enrichment_rate", "error_count", "hold_count",
 	}).AddRow(5, 1.0, 30.0, 1, 2, 0.8, 0, 0)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now, "user-42").
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Overview(context.Background(), audit.MetricsFilter{
 		StartTime: &start,
@@ -759,9 +818,11 @@ func TestPerformance_WithUserID(t *testing.T) {
 		"p50_ms", "p95_ms", "p99_ms", "avg_ms", "max_ms",
 		"avg_response_chars", "avg_request_chars",
 	}).AddRow(50.0, 200.0, 500.0, 80.0, 1000.0, 3000.0, 200.0)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now, "user-42").
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Performance(context.Background(), audit.MetricsFilter{
 		StartTime: &start,
@@ -825,7 +886,9 @@ func TestTimeseries_RowsErr(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"bucket", "count", "success_count", "error_count", "avg_duration_ms", "hold_count"}).
 		AddRow(time.Now(), 1, 1, 0, 10.0, 0).
 		RowError(0, fmt.Errorf("row iteration error"))
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	_, err = store.Timeseries(context.Background(), audit.TimeseriesFilter{
 		Resolution: audit.ResolutionHour,
@@ -842,7 +905,9 @@ func TestBreakdown_RowsErr(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"}).
 		AddRow("tool", 1, 1.0, 10.0, 0).
 		RowError(0, fmt.Errorf("row iteration error"))
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	_, err = store.Breakdown(context.Background(), audit.BreakdownFilter{
 		GroupBy: audit.BreakdownByToolName,
@@ -868,9 +933,11 @@ func TestEnrichment_Success(t *testing.T) {
 		"avg_tokens_full", "avg_tokens_dedup", "unique_sessions",
 	}).AddRow(200, 150, 0.75, 80, 50, 20, 50, int64(100000), int64(40000), int64(60000), 500.0, 200.0, 25)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").
 		WithArgs(start, now).
 		WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Enrichment(context.Background(), audit.MetricsFilter{StartTime: &start, EndTime: &now})
 
@@ -905,7 +972,9 @@ func TestEnrichment_DefaultTimeRange(t *testing.T) {
 		"avg_tokens_full", "avg_tokens_dedup", "unique_sessions",
 	}).AddRow(0, 0, 0, 0, 0, 0, 0, int64(0), int64(0), int64(0), 0, 0, 0)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectCommit()
 
 	result, err := store.Enrichment(context.Background(), audit.MetricsFilter{})
 	require.NoError(t, err)
@@ -919,7 +988,9 @@ func TestEnrichment_QueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT").WillReturnError(fmt.Errorf("db error"))
+	mock.ExpectRollback()
 
 	_, err = store.Enrichment(context.Background(), audit.MetricsFilter{})
 	assert.ErrorContains(t, err, "querying enrichment")
@@ -942,18 +1013,22 @@ func TestDiscovery_Success(t *testing.T) {
 		"discovery_before_query", "discovery_rate", "query_without_discovery",
 	}).AddRow(100, 60, 80, 50, 0.60, 20)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").
 		WithArgs(start, now, "").
 		WillReturnRows(patternRows)
+	mock.ExpectCommit()
 
 	// Top tools query result
 	toolRows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms"}).
 		AddRow("search", 120, 0.98, 15.5).
 		AddRow("fetch", 80, 1.0, 25.0)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT tool_name").
 		WithArgs(start, now, "").
 		WillReturnRows(toolRows)
+	mock.ExpectCommit()
 
 	result, err := store.Discovery(context.Background(), audit.MetricsFilter{StartTime: &start, EndTime: &now})
 
@@ -984,14 +1059,18 @@ func TestDiscovery_EventKindFilter(t *testing.T) {
 		"total_sessions", "discovery_sessions", "query_sessions",
 		"discovery_before_query", "discovery_rate", "query_without_discovery",
 	}).AddRow(0, 0, 0, 0, 0, 0)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").
 		WithArgs(start, now, "apigateway_invoke").
 		WillReturnRows(patternRows)
+	mock.ExpectCommit()
 
 	toolRows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT tool_name").
 		WithArgs(start, now, "apigateway_invoke").
 		WillReturnRows(toolRows)
+	mock.ExpectCommit()
 
 	_, err = store.Discovery(context.Background(), audit.MetricsFilter{
 		StartTime: &start,
@@ -1013,10 +1092,14 @@ func TestDiscovery_DefaultTimeRange(t *testing.T) {
 		"total_sessions", "discovery_sessions", "query_sessions",
 		"discovery_before_query", "discovery_rate", "query_without_discovery",
 	}).AddRow(0, 0, 0, 0, 0, 0)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").WillReturnRows(patternRows)
+	mock.ExpectCommit()
 
 	toolRows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT tool_name").WillReturnRows(toolRows)
+	mock.ExpectCommit()
 
 	result, err := store.Discovery(context.Background(), audit.MetricsFilter{})
 	require.NoError(t, err)
@@ -1031,7 +1114,9 @@ func TestDiscovery_PatternQueryError(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	store := New(db, Config{})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").WillReturnError(fmt.Errorf("db error"))
+	mock.ExpectRollback()
 
 	_, err = store.Discovery(context.Background(), audit.MetricsFilter{})
 	assert.ErrorContains(t, err, "querying discovery patterns")
@@ -1048,9 +1133,13 @@ func TestDiscovery_TopToolsQueryError(t *testing.T) {
 		"total_sessions", "discovery_sessions", "query_sessions",
 		"discovery_before_query", "discovery_rate", "query_without_discovery",
 	}).AddRow(10, 5, 8, 4, 0.50, 3)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").WillReturnRows(patternRows)
+	mock.ExpectCommit()
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT tool_name").WillReturnError(fmt.Errorf("tool query error"))
+	mock.ExpectRollback()
 
 	_, err = store.Discovery(context.Background(), audit.MetricsFilter{})
 	assert.ErrorContains(t, err, "querying top discovery tools")
@@ -1067,11 +1156,15 @@ func TestDiscovery_TopToolsScanError(t *testing.T) {
 		"total_sessions", "discovery_sessions", "query_sessions",
 		"discovery_before_query", "discovery_rate", "query_without_discovery",
 	}).AddRow(10, 5, 8, 4, 0.50, 3)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").WillReturnRows(patternRows)
+	mock.ExpectCommit()
 
 	toolRows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"}).
 		AddRow("tool", "bad", "bad", "bad", "bad")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT tool_name").WillReturnRows(toolRows)
+	mock.ExpectCommit()
 
 	_, err = store.Discovery(context.Background(), audit.MetricsFilter{})
 	assert.Error(t, err)
@@ -1088,12 +1181,16 @@ func TestDiscovery_TopToolsRowsErr(t *testing.T) {
 		"total_sessions", "discovery_sessions", "query_sessions",
 		"discovery_before_query", "discovery_rate", "query_without_discovery",
 	}).AddRow(10, 5, 8, 4, 0.50, 3)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").WillReturnRows(patternRows)
+	mock.ExpectCommit()
 
 	toolRows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"}).
 		AddRow("search", 10, 1.0, 15.0, 0).
 		RowError(0, fmt.Errorf("row iteration error"))
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT tool_name").WillReturnRows(toolRows)
+	mock.ExpectCommit()
 
 	_, err = store.Discovery(context.Background(), audit.MetricsFilter{})
 	assert.Error(t, err)
@@ -1110,10 +1207,14 @@ func TestDiscovery_EmptyTopTools(t *testing.T) {
 		"total_sessions", "discovery_sessions", "query_sessions",
 		"discovery_before_query", "discovery_rate", "query_without_discovery",
 	}).AddRow(10, 0, 10, 0, 0, 10)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("WITH session_tools").WillReturnRows(patternRows)
+	mock.ExpectCommit()
 
 	toolRows := sqlmock.NewRows([]string{"dimension", "count", "success_rate", "avg_duration_ms", "hold_count"})
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT tool_name").WillReturnRows(toolRows)
+	mock.ExpectCommit()
 
 	result, err := store.Discovery(context.Background(), audit.MetricsFilter{})
 	require.NoError(t, err)

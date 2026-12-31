@@ -153,6 +153,8 @@ export interface ThreadEvent {
   created_at: string;
   /** When the author last changed the text (#2514). */
   edited_at?: string;
+  /** Goes with a change of the text, which is refused when it changed since (#3731). */
+  version?: string;
   /** Set on a deleted message, which comes back with no body (#2514). */
   deleted_at?: string;
   /** How the body is written. Plain is a comment on a work item from before they were Markdown (#3596). */

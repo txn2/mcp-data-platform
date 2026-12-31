@@ -74,6 +74,8 @@ export const SEARCH_WORDS: Record<SectionId, Searched> = {
       one("pending_threshold", "Number of requests waiting", "threshold pending count queue", whenOn("Send reminders about waiting approvals")),
       one("oldest_pending_days", "Waiting longer than", "age pending days", whenOn("Send reminders about waiting approvals")),
       one("cooldown_hours", "Remind again after", "repeat cooldown remind tell", whenOn("Send reminders about waiting approvals")),
+      one("remind_person_days", "Remind them after", "person assigned taken handed days", whenOn("Send reminders about waiting approvals")),
+      one("show_others_days", "Show to all administrators after", "person assigned overdue late days escalate", whenOn("Send reminders about waiting approvals")),
     ],
   },
   "connection-revocations": {
@@ -168,10 +170,10 @@ export const SEARCH_WORDS: Record<SectionId, Searched> = {
     ],
   },
   logs: {
-    words: "entries record log field budget report add up",
+    words: "logbook tracker tracking entries record log hours time timesheet expenses mileage approval sign-off visit field budget report add up",
     settings: [
-      one("log-fields", "Fields of a log", "field type option unit required", "Open a log to see its fields. Use New log to create one."),
-      one("log-budget", "Budget of a log", "budget compare used left over attribute", "Open a log that has a field that adds up."),
+      one("log-fields", "Fields of a logbook", "field type option unit required", "Open a logbook to see its fields. Use New logbook to create one."),
+      one("log-budget", "Budget of a logbook", "budget compare used left over attribute", "Open a logbook that has a field that adds up."),
     ],
   },
   resources: {

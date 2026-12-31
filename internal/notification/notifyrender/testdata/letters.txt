@@ -499,6 +499,88 @@ Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms
 Privacy: https://example.com/privacy
 
+==== handed over
+From: Priya Shah via Data Platform
+Subject: Priya Shah handed you a request: Update opening hours
+
+Update opening hours
+
+Priya Shah (priya.shah@example.com) handed this request to you with this message:
+
+> You know these stores better.
+
+Review request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You are receiving this email because “Approvals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== handed over, no message
+From: Priya Shah via Data Platform
+Subject: Priya Shah handed you a request: Update opening hours
+
+Update opening hours
+
+Priya Shah (priya.shah@example.com) handed this request to you.
+
+Review request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You are receiving this email because “Approvals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== reminded
+From: Priya Shah via Data Platform
+Subject: Reminder: Update opening hours
+
+Update opening hours
+
+Priya Shah (priya.shah@example.com) reminds you of this request. It is waiting for your decision.
+
+Review request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You are receiving this email because “Approvals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== reminded by the platform
+From: Data Platform
+Subject: Reminder: Update opening hours
+
+Update opening hours
+
+This request is still waiting for your decision.
+
+Review request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You are receiving this email because “Approvals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
 ==== approved
 From: Priya Shah via Data Platform
 Subject: Approved: Update opening hours
@@ -1219,6 +1301,66 @@ Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms
 Privacy: https://example.com/privacy
 
+==== budget, a work item
+From: Data Platform
+Subject: WEB-12 has used 80% of its hours budget
+
+WEB-12 has used 80% of its hours budget
+
+32h of 40h, 8h left. Send the survey text after the sale
+
+Open:
+https://portal.example.com/portal/projects/p1/work/WEB-12
+
+--
+You are receiving this email because “Budgets and goals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-budget
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== budget, an epic
+From: Data Platform
+Subject: The epic Booking launch has used 100% of its hours budget
+
+The epic Booking launch has used 100% of its hours budget
+
+41h 30m of 40h
+
+Open:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You are receiving this email because “Budgets and goals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-budget
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== goal, a project
+From: Data Platform
+Subject: Customer survey has reached 100% of its goal for answers
+
+Customer survey has reached 100% of its goal for answers
+
+500 of 500
+
+Open:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You are receiving this email because “Budgets and goals” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-budget
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
 ==== channel
 From: Data Platform
 Subject: Store report for December 21
@@ -1575,6 +1717,34 @@ From the channel Store operations (2)
 You are receiving this email because an administrator added your address to the channel Store operations.
 Change your notification settings: https://portal.example.com/portal/settings
 Stop these emails: https://portal.example.com/unsubscribe/token-channel
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day, budgets
+From: Data Platform
+Subject: 2 updates: Tuesday, December 22
+
+Tuesday, December 22
+
+2 updates to read. No action needed.
+
+Updates (2)
+- The epic Booking launch has used 80% of its hours budget
+  8 of 10, 2 left
+  Open: https://portal.example.com/portal/assets/a1#thread-t1
+- The epic Booking launch has used 80% of its travel budget
+  8 of 10, 2 left
+  Open: https://portal.example.com/portal/assets/a1#thread-t1
+
+Open Inbox:
+https://portal.example.com/portal/feedback#notifications
+
+--
+You are receiving this daily summary at about 7:00 AM because you selected daily emails in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-budget
 Need help? Write to help@example.com
 Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms

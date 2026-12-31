@@ -96,6 +96,11 @@ type InvokeInput struct {
 	// Find (text) or Pattern (RE2) searches what select returned (#3118).
 	Find    string `json:"find,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
+
+	// rawQuery is the query the caller wrote after Path, which address takes
+	// off it (#3728): sent as it is written, ahead of Query. ruled is Path as
+	// a persona's route rules read it (target.ruled), "" for Path itself.
+	rawQuery, ruled string
 }
 
 // InvokeOutput is the structured result returned to the model and to
@@ -464,7 +469,7 @@ func buildFilledRequest(ctx context.Context, cfg Config, auth Authenticator, cat
 	if err != nil {
 		return nil, err
 	}
-	reqURL, err := buildURL(base, wirePath(sop, in.Path), in.Query)
+	reqURL, err := pathtemplate.Address{Path: wirePath(sop, in.Path), Query: in.rawQuery}.On(base, in.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -521,60 +526,6 @@ func NormalizeMethodLabel(method string) string {
 // validatePath refuses a caller's path whose shape would reach another host
 // or slip past a route rule (pathtemplate.ValidateCallerPath).
 var validatePath = pathtemplate.ValidateCallerPath
-
-// buildURL composes the upstream URL from the connection's base
-// URL and the model-supplied path + query. Defense against SSRF:
-// the base URL is parsed independently of the path; the path is
-// joined with url.URL.JoinPath rather than string-concatenated;
-// and the resulting URL's scheme + host MUST equal the base's. If
-// any of those checks fail (a model-crafted path that escapes the
-// base, a future Go change to JoinPath semantics, etc.) the call
-// is refused before the request is built.
-func buildURL(baseURL, path string, query map[string]any) (string, error) {
-	base, err := url.Parse(baseURL)
-	if err != nil {
-		return "", fmt.Errorf("apigateway: parsing base_url: %w", err)
-	}
-	if base.Scheme == "" || base.Host == "" {
-		return "", fmt.Errorf("apigateway: base_url %q must include scheme and host", baseURL)
-	}
-	u := base.JoinPath(path)
-	if u.Scheme != base.Scheme || u.Host != base.Host {
-		return "", fmt.Errorf("apigateway: path %q would change the request host (base=%q, joined=%q); refusing", path, base.Host, u.Host)
-	}
-	if len(query) > 0 {
-		q := u.Query()
-		for k, v := range query {
-			appendQueryValue(q, k, v)
-		}
-		u.RawQuery = q.Encode()
-	}
-	return u.String(), nil
-}
-
-// appendQueryValue handles scalars, slices, and arbitrary types by
-// stringifying. The output is never sensitive — query string values
-// come from the model's tool arguments, not from connection
-// credentials.
-func appendQueryValue(q url.Values, key string, val any) {
-	switch v := val.(type) {
-	case nil:
-	case []any:
-		for _, item := range v {
-			appendQueryValue(q, key, item)
-		}
-	default:
-		q.Add(key, scalarToString(v))
-	}
-}
-
-// scalarToString renders one JSON scalar as the text a wire format
-// carries it in. Shared by query-string assembly, multipart field
-// encoding (internal/formdata), and the page walk's page parameter, so a number reaching the
-// upstream reads the same whichever side of the request it travels on.
-func scalarToString(val any) string {
-	return pagewalk.ScalarString(val)
-}
 
 // applicationJSON is the canonical content-type literal used across
 // the spec-driven negotiation logic; named so the same string isn't

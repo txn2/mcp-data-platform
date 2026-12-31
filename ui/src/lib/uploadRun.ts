@@ -81,13 +81,16 @@ export class UploadRun {
     if (files.some((f, i) => f.clash !== was[i]!.clash || f.twice !== was[i]!.twice || f.as !== was[i]!.as || f.take !== was[i]!.take)) this.show({ files });
   }
 
-  add(picked: Picked[]) {
+  /** Puts files on the list. Returns the ones that are to be sent: not those that are refused, on it already or too many. */
+  add(picked: Picked[]): UploadFile[] {
     const { rules } = this.setup;
+    const known = new Set(this.shown.files.map((f) => f.id));
     const one = rules.maxCount === 1;
     const { files, over } = addTo(one ? [] : this.shown.files, one ? picked.slice(0, 1) : picked, rules, () => `u${++this.last}`);
     this.show({ files, over: one ? Math.max(0, picked.length - 1) : over, ended: false });
     // Files added to a run join it, unless their name needs an answer.
     if (this.shown.running) this.queue((f) => willGo(f) && !f.clash);
+    return files.filter((f) => !known.has(f.id) && f.state !== "refused");
   }
 
   remove(id: string) {

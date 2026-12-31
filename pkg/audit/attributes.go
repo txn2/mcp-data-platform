@@ -3,7 +3,10 @@ package audit
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // attributesKey is the argument a tool sets or filters an item's attributes
@@ -79,12 +82,14 @@ func withoutValuesInEach(v any) any {
 }
 
 // namesRoute reports whether a call through an API connection is to one of the
-// platform's own routes, by its path or its operation.
+// platform's own routes, by its path or its operation, in any spelling the
+// platform answers.
 func namesRoute(params map[string]any, routes []string) bool {
 	for _, key := range []string{pathKey, operationKey} {
-		route, _ := params[key].(string)
-		for _, r := range routes {
-			if strings.Contains(route, r) {
+		written, _ := params[key].(string)
+		path := pathtemplate.ReadAddress(written).Path
+		for _, spelled := range append(pathtemplate.Readings(path), path, written) {
+			if slices.ContainsFunc(routes, func(r string) bool { return strings.Contains(spelled, r) }) {
 				return true
 			}
 		}

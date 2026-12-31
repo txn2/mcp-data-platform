@@ -12,15 +12,15 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 )
 
-// A log is a group kept apart from the others (#3712): is_log says so, its key
+// A logbook is a group kept apart from the others (#3712): is_log says so, its key
 // is stored after logKey, and builtin keeps the release before from changing
-// it. The store of the logs reads and writes nothing else, and no other store
+// it. The store of the logbooks reads and writes nothing else, and no other store
 // reads them.
 
-// logKey is what the key of a log begins with where it is stored.
+// logKey is what the key of a logbook begins with where it is stored.
 const logKey = "log/"
 
-// Logs is the store of the logs.
+// Logs is the store of the logbooks.
 func Logs(db *sql.DB) *Store { return &Store{db: db, logs: true} }
 
 // In is the store with everything read and written in tx.
@@ -34,15 +34,15 @@ func (s *Store) stored(key string) string {
 	return key
 }
 
-// asLog makes a group read from the table the log it is.
+// asLog makes a group read from the table the logbook it is.
 func asLog(g *attribute.Group) { g.Key, g.Builtin = strings.TrimPrefix(g.Key, logKey), false }
 
-// ChangedLog records a change of what a log has beside its fields.
+// ChangedLog records a change of what a logbook has beside its fields.
 func ChangedLog(ctx context.Context, tx *sql.Tx, id, by string, fields []string) error {
 	return changed(ctx, tx, groupChange{action: "update", groupID: id, by: by, fields: fields})
 }
 
-// HoldLog waits for every write to an entry of the log and holds off the next.
+// HoldLog waits for every write to an entry of the logbook and holds off the next.
 func HoldLog(ctx context.Context, tx *sql.Tx, id string) error {
 	return exec(ctx, tx, "hold the log", `SELECT 1 FROM attribute_groups WHERE id = $1 AND is_log FOR UPDATE`, id)
 }
@@ -63,14 +63,14 @@ func DropField(ctx context.Context, tx *sql.Tx, logID, field, by string) (bool, 
 	return false, fmt.Errorf("delete the field: %w", err)
 }
 
-// logsOnSQL is the projects of $1 each log was turned on in, the ones on every
+// logsOnSQL is the projects of $1 each logbook was turned on in, the ones on every
 // project left out.
 const logsOnSQL = ofEach + theseProjects + nearest + `
 	SELECT c.group_id, c.project FROM chosen c WHERE c.item_kind = 'log_entry' AND c.is_on ORDER BY c.group_id, c.project`
 
 const theseProjects = `p.id, p.id, 0 FROM projects p WHERE p.id = ANY($1)`
 
-// LogsOn is which of the projects each log was turned on in, by the log's id.
+// LogsOn is which of the projects each logbook was turned on in, by the logbook's id.
 func (s *Store) LogsOn(ctx context.Context, projects []string) (map[string][]string, error) {
 	return s.pairs(ctx, logsOnSQL, pq.Array(projects))
 }

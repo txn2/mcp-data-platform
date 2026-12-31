@@ -40,14 +40,17 @@ func byName(a, b Listed) int {
 	return cmp.Or(cmp.Compare(strings.ToLower(a.Tag.Tag), strings.ToLower(b.Tag.Tag)), cmp.Compare(a.Tag.Tag, b.Tag.Tag))
 }
 
+// spelled is every way a tag is written.
+func spelled(t Listed) []string {
+	out := make([]string, len(t.Spellings))
+	for i, s := range t.Spellings {
+		out[i] = s.Tag
+	}
+	return out
+}
+
 var listing = listquery.Memory[Listed]{
-	Text: func(t Listed) []string {
-		out := make([]string, len(t.Spellings))
-		for i, s := range t.Spellings {
-			out[i] = s.Tag
-		}
-		return out
-	},
+	Text: spelled, Name: spelled,
 	Filters: map[string]func(Listed) []string{
 		"looks_like": flagged(func(t Listed) bool { return t.LooksLike != "" }),
 		"many_ways":  flagged(func(t Listed) bool { return len(t.Spellings) > 1 }),

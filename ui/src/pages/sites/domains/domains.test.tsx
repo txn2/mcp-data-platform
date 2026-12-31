@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 
-import { findSite, type DomainKind } from "@/mocks/data/siteStore";
+import { ago, findSite, type DomainKind } from "@/mocks/data/siteStore";
 import { act, begin, changes, end, menu, open, press, reads, said, type } from "../testSite";
 
 const copied = vi.fn(async (_text: string) => undefined);
@@ -53,6 +53,29 @@ describe("connecting a domain", () => {
     setKind("spring.example.com", kind);
     open("/sites/marketing/domains");
     expect(await row("spring.example.com")).toHaveTextContent(words);
+  });
+
+  const waits = (kind: DomainKind, minutes: number) => Object.assign(findSite("marketing")!.domains.find((d) => d.hostname === "spring.example.com")!, { kind, waitingSince: ago(minutes) });
+
+  it("shows a domain that is not ready yet as waiting, with what the script said and since when", async () => {
+    waits("no_certificate", 3);
+    open("/sites/marketing/domains");
+    const spring = await row("spring.example.com");
+    expect(spring).toHaveTextContent("Setup is not finished: the domain is not ready yet.");
+    expect(within(spring).getByText("Wait for the certificate").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(spring).toHaveTextContent(/Waiting for the certificateWaiting since 3 min ago/);
+    expect(within(spring).queryByRole("button", { name: /^Connect again/ })).toBeNull();
+  });
+
+  it("shows one that has waited over an hour as a problem, and connects it again", async () => {
+    waits("routing_failed", 70);
+    const sent = open("/sites/marketing/domains");
+    const spring = await row("spring.example.com");
+    expect(spring).toHaveTextContent("The domain has not been ready for over an hour.");
+    expect(spring).toHaveTextContent(/Waiting for the certificateWaiting since 1 hour ago/);
+    expect(spring).not.toHaveTextContent("The script that connects domains failed");
+    await press(/^Connect again ?spring/);
+    await waitFor(() => expect(changes(sent)).toHaveLength(1));
   });
 
   it("starts the script that connects domains again", async () => {

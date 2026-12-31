@@ -18,7 +18,7 @@ const SETTINGS_ONLY = ["kind", "cron", "timezone", "args", "ends_on", "approve",
 /** An address, a connection or a file that is refused when it is saved. */
 const TAKEN = /taken-just-now/;
 /** Which runs a handler starts. The others are asked and start none. */
-const BY: Partial<Record<HandlerType, StartedBy>> = { schedule: "schedule", webhook: "event", data: "data", watch: "watch" };
+const BY: Partial<Record<HandlerType, StartedBy>> = { schedule: "schedule", webhook: "event", data: "data", project: "project", watch: "watch" };
 const versionOf = (h: MockHandler) => `v${Date.parse(h.changed_at ?? h.added)}`;
 
 /** What is said of a handler besides its settings, by its type. */
@@ -45,7 +45,7 @@ function addressOf(h: MockHandler): Partial<OfHandler> {
 }
 
 export function fullHandler(a: MockAutomation, h: MockHandler) {
-  const own = runs.filter((r) => r.automation.id === a.id && (h.cron_spec ? r.schedule_id === h.id : r.started_by === BY[h.type]));
+  const own = runs.filter((r) => r.automation.id === a.id && (h.cron_spec ? r.schedule_id === h.id : h.type === "project" || r.started_by === BY[h.type]));
   const last = own[0];
   const { name: _name, ...settings } = h.settings;
   return {

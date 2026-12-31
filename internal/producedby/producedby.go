@@ -30,6 +30,7 @@ package producedby
 
 import (
 	"context"
+	"crypto/rand"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
@@ -147,14 +148,15 @@ const DefaultProducerLimit = 200
 type contextKey struct{}
 
 // writer is what a context says of the writes made under it: who makes them,
-// and the run they are made in, nil outside one.
+// the run they are made in, nil outside one, and the call they are part of.
 type writer struct {
 	producer Producer
 	run      *Run
+	call     string
 }
 
-// writerOf is what ctx says so far. Each half is set on its own, and setting
-// one leaves the other as it was.
+// writerOf is what ctx says so far. Each part is set on its own, and setting
+// one leaves the others as they were.
 func writerOf(ctx context.Context) writer {
 	w, _ := ctx.Value(contextKey{}).(writer)
 	return w
@@ -177,6 +179,26 @@ func With(ctx context.Context, p Producer) context.Context {
 	w.producer = p
 	return context.WithValue(ctx, contextKey{}, w)
 }
+
+// InCall returns ctx for one call, a tool's or a request to the portal, named
+// id: what several transactions of it write is known to belong together (#3740).
+func InCall(ctx context.Context, id string) context.Context {
+	w := writerOf(ctx)
+	w.call = id
+	return context.WithValue(ctx, contextKey{}, w)
+}
+
+// InSomeCall returns ctx as part of the call it is in already, or of one of its
+// own: a request that a tool call makes to the platform itself is no other call.
+func InSomeCall(ctx context.Context) context.Context {
+	if CallID(ctx) != "" {
+		return ctx
+	}
+	return InCall(ctx, "web-"+rand.Text())
+}
+
+// CallID is the call ctx is part of, "" outside one.
+func CallID(ctx context.Context) string { return writerOf(ctx).call }
 
 // From returns the producer carried by ctx, and whether there was one.
 func From(ctx context.Context) (Producer, bool) {

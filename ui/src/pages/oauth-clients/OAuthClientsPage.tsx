@@ -97,7 +97,6 @@ export function OAuthClientsPage({ currentPath, onNavigate }: { currentPath: str
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         wraps
         columns={columns}
         rowOf={rowOf}

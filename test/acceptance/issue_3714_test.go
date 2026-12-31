@@ -17,7 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
-// Acceptance for #3714: reports over a log. The portal's Reports page and the
+// Acceptance for #3714: reports over a logbook. The portal's Reports page and the
 // Reports tab of a project ask what these criteria ask, open the entries behind
 // a figure, and download them as CSV; an assistant asks with manage_project
 // command=report.

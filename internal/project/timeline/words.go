@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 )
@@ -19,6 +21,7 @@ const (
 	linkWork    = "Work"
 
 	linkKnowledge = "Knowledge"
+	linkComment   = "comment"
 )
 
 // said is what an entry says: the line, the name in it, and where it happened.
@@ -28,13 +31,18 @@ type said struct{ summary, name, path, link string }
 func (v *view) entry(r *row) Entry {
 	e := Entry{
 		ID: r.key, At: r.at, Kind: r.kind, Action: r.action, Actor: r.actor, Agent: r.agent, Who: who(r.actor, r.agent), Note: r.note,
-		Project: r.project, ProjectName: v.projects[r.project],
+		Project: r.project, ProjectName: v.projects[r.project], Automation: r.by, Comment: r.comment,
+	}
+	if r.by != nil {
+		e.Who = r.by.Name
 	}
 	var s said
 	switch {
+	case r.action == change.Commented:
+		s = commentChange(r)
 	case r.kind == KindProject:
-		s, e.Note = v.ofProject(r), ""
-	case r.action == ActionRan:
+		s, e.Note = v.ofProject(r), r.wrote()
+	case r.action == change.Ran:
 		s = v.ofRuns(r, &e)
 	default:
 		s = v.ofWork(r)
@@ -55,7 +63,7 @@ func who(actor string, agent bool) string {
 
 // before reports whether r is work done before its item was linked.
 func (v *view) before(r *row) bool {
-	if r.kind == KindProject || r.action == ActionRan {
+	if r.kind == KindProject || r.action == change.Ran {
 		return false
 	}
 	it, ok := v.held[ref(r.kind, r.item)]
@@ -64,8 +72,6 @@ func (v *view) before(r *row) bool {
 
 const (
 	space = " "
-	// subjectOwn marks a page or file that is the project's own.
-	subjectOwn = "own"
 )
 
 // about is a line that starts with the item's name.
@@ -204,8 +210,11 @@ func (v *view) recordChange(r *row) said {
 		return said{summary: "Changed the work item prefix from " + r.from + " to " + r.to}
 	case projectevent.GroupAdded, projectevent.GroupRemoved:
 		return groupChange(r)
-	case projectevent.LogOn, projectevent.LogOff:
-		return ending("Turned "+strings.TrimPrefix(r.action, "log_"), r.note, aLog)
+	case projectevent.LogClosed, projectevent.LogOpened:
+		return daysChange(r)
+	}
+	if did := didToLog(r.action); did != "" {
+		return ending(capital(did), r.note, aLog)
 	}
 	return ending("Changed", r.note, "an attribute "+gone)
 }
@@ -252,29 +261,54 @@ func attributeOfWork(r *row) said {
 	return s.at(workPath(r), linkWork)
 }
 
-// aLog is a log whose name went with it.
-const aLog = "a log " + gone
-
-// entryVerbs is what became of an entry of a log, as a sentence says it.
-var entryVerbs = map[string]string{
-	projectevent.LogEntryAdded: "recorded an entry in ", projectevent.LogEntryChanged: "changed an entry in ", projectevent.LogEntryRemoved: "deleted an entry from ",
+// didToLog is what action did with a logbook, "" for another kind of action.
+func didToLog(action string) string {
+	for _, a := range change.LogActions {
+		if a[0] == action {
+			return a[1]
+		}
+	}
+	return ""
 }
 
-// entryChange is an entry of a log recorded, changed or deleted. It names the
-// log and the item, and nothing the entry holds.
+// capital is s as a sentence starts with it.
+func capital(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
+// aLog is a logbook whose name went with it.
+const aLog = "a logbook " + gone
+
+// daysChange is the days of a logbook closed on the project, or opened again.
+func daysChange(r *row) said {
+	if r.action == projectevent.LogOpened {
+		return ending("Opened all days of", r.note, aLog)
+	}
+	s := ending("Closed", r.note, aLog)
+	s.summary += " up to " + r.to
+	return s
+}
+
+// entryVerb is what became of an entry of a logbook, before the name of it.
+func entryVerb(r *row) string {
+	switch {
+	case r.action == projectevent.LogEntryRemoved:
+		return "deleted an entry from "
+	case r.note == "":
+		return entryVerbs[r.action] + "an entry in "
+	}
+	return entryVerbs[r.action]
+}
+
+var entryVerbs = map[string]string{projectevent.LogEntryAdded: "recorded ", projectevent.LogEntryChanged: "changed "}
+
+// entryChange is an entry of a logbook recorded, changed or deleted: the
+// sentence the page has, with what the entry holds.
 func entryChange(r *row) said {
-	verb := strings.TrimSpace(entryVerbs[r.action])
-	s := ending(strings.ToUpper(verb[:1])+verb[1:], r.note, aLog)
-	if r.n == 0 {
-		s.summary += " on " + theProject
-		return s.at(projectPath(r.project, ""), linkWork)
+	s := plain(sentenceOfEntry(r))
+	path := projectPath(r.project, "")
+	if r.n > 0 {
+		path = workPath(r)
 	}
-	it := r.from
-	if it == "" {
-		it = oneGone
-	}
-	s.summary += " on " + it
-	return s.at(workPath(r), linkWork)
+	return said{summary: capital(s), name: r.note, path: path, link: linkWork}
 }
 
 // workPath is the page of the item r changed an attribute of, or an entry on.
@@ -385,7 +419,7 @@ func (v *view) ofWork(r *row) said {
 // project itself.
 func (v *view) itemOf(r *row) project.Item {
 	switch {
-	case r.subject != subjectOwn:
+	case r.subject != change.SubjectOwn:
 		return v.names[ref(r.kind, r.item)]
 	case r.kind == project.KindResource:
 		return project.Item{Name: r.from, Path: "/portal/resources/" + url.PathEscape(r.item)}
@@ -425,13 +459,13 @@ func siteChange(name string, r *row) said {
 
 func applicationChange(name string, r *row) said {
 	switch {
-	case r.action == ActionPromoted:
+	case r.action == change.Promoted:
 		return about(name, fmt.Sprintf(" promoted to %s, release %d", r.to, r.n))
-	case r.action == ActionRolledBack && r.to != "":
+	case r.action == change.RolledBack && r.to != "":
 		return about(name, fmt.Sprintf(" %s rolled back from release %d to release %d", r.to, r.m, r.n))
-	case r.action == ActionRolledBack:
+	case r.action == change.RolledBack:
 		return about(name, fmt.Sprintf(" rolled back to release %d, release %d", r.m, r.n))
-	case r.action == ActionImported:
+	case r.action == change.Imported:
 		return about(name, fmt.Sprintf(" imported, release %d", r.n))
 	}
 	return about(name, fmt.Sprintf(" released, release %d", r.n))
@@ -440,23 +474,23 @@ func applicationChange(name string, r *row) said {
 // versionChange is a saved version, or a mark on an asset.
 func versionChange(name string, r *row) said {
 	switch r.action {
-	case ActionRestored:
+	case change.Restored:
 		return about(name, fmt.Sprintf(" restored from version %d, version %d", r.m, r.n))
-	case ActionApproved:
+	case change.Approved:
 		return about(name, fmt.Sprintf(" approved, version %d", r.n))
-	case ActionMarked:
+	case change.Marked:
 		if r.to == "" {
 			return about(name, " no longer marked "+r.from)
 		}
 		return about(name, " marked "+r.to)
-	case ActionVerified:
+	case change.Verified:
 		if r.to == "" {
 			return about(name, " no longer verified")
 		}
 		return about(name, " verified")
-	case ActionPublished:
+	case change.Published:
 		return about(name, " published, version "+r.to)
-	case ActionUnpublished:
+	case change.Unpublished:
 		return about(name, " no longer publishes version "+r.from)
 	}
 	return about(name, fmt.Sprintf(" saved, version %d", r.n))
@@ -499,6 +533,8 @@ func triggerWords(kinds string) string {
 			words = append(words, "Run by an agent")
 		case "watch":
 			words = append(words, "Watch")
+		case "project":
+			words = append(words, "Project event")
 		}
 	}
 	return strings.Join(words, ", ")

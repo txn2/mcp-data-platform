@@ -1,6 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { detailOf } from "@/mocks/data/automations/details";
+import { runs } from "@/mocks/data/automations/store";
 import { press, said, sentTo, type } from "@/test/doing";
 import { asAnalyst, dialog, here, open, startWithMocks } from "../testAutomations";
 
@@ -102,5 +105,24 @@ describe("running again", () => {
     expect(field).toHaveValue("");
     fireEvent.click(within(sheet).getByRole("button", { name: "Run now" }));
     expect(sentTo(sent, "POST", /again/)).toHaveLength(0);
+  });
+});
+
+describe("a run that something in a project started", () => {
+  const started = (project_event: object) => {
+    const run = runs.find((r) => r.id === "au-region-ok")!;
+    open(at("ok"), http.get("*/portal/scripts/au-region/runs/au-region-ok", () => HttpResponse.json({ ...detailOf(run), trigger: "project", requested_by: undefined, continues_run_id: undefined, data: undefined, project_event })));
+  };
+
+  it("leads to the project", async () => {
+    started({ changes: 1, project: { id: "prj_web", name: "Northwind website" } });
+    const link = await screen.findByRole("link", { name: "Northwind website" });
+    expect(link).toHaveAttribute("href", expect.stringContaining("/projects/prj_web"));
+    expect(link.closest("dd")).toHaveTextContent("Project event in Northwind website");
+  });
+
+  it("says how many changes it was, also across projects", async () => {
+    started({ changes: 50 });
+    expect(await screen.findByText("50 changes in several projects")).toBeInTheDocument();
   });
 });

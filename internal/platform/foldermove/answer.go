@@ -64,12 +64,14 @@ type Answer struct {
 }
 
 // RefusedError is a move refused whole, with the status that says why and, where
-// the caller may see it, the plan it was refused on.
+// the caller may see it, the plan it was refused on or what is in a folder too
+// large to move.
 type RefusedError struct {
-	Status int
-	Plan   *Answer
-	msg    string
-	cause  error
+	Status   int
+	Plan     *Answer
+	TooLarge *TooLarge
+	msg      string
+	cause    error
 }
 
 func (e *RefusedError) Error() string { return e.msg }

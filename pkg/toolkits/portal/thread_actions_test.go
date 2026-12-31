@@ -41,6 +41,10 @@ func (*fakeThreadStore) ListEvents(context.Context, string) ([]portal.ThreadEven
 	return nil, nil
 }
 
+func (*fakeThreadStore) NewestEvents(context.Context, map[string]int) (map[string][]portal.ThreadEvent, error) {
+	return nil, nil //nolint:nilnil // test stub
+}
+
 func (*fakeThreadStore) AppendEvent(_ context.Context, e portal.ThreadEvent) (*portal.ThreadEvent, error) {
 	return &e, nil
 }

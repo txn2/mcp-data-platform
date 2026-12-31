@@ -262,7 +262,7 @@ connection). Your client asks the person, naming the application, the
 environment, the release, what it pins and the migrations it applies. A client
 that cannot ask gets `APPROVAL_REQUIRED`, and a request (purpose
 `application_release`) is filed in Approvals. The answer gives its address, to
-hand to the person, and why the question was not asked; call again with the same
+hand to the person, whom it waits on, and why the question was not asked; call again with the same
 arguments once an administrator approves it. The approval covers that one move
 of that one release: anything released or promoted in between makes you ask
 again. A managed script never releases. You also cannot set it to `anyone`,

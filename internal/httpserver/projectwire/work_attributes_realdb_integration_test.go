@@ -39,7 +39,10 @@ func (m mounted) tool(who string, args map[string]any) (text string, failed bool
 	srv := m.p.MCPServer()
 	srv.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-			return next(auth.WithToken(ctx, "key-"+who), method, req)
+			if auth.GetToken(ctx) == "" { // a call before this one left its own layer below
+				ctx = auth.WithToken(ctx, "key-"+who)
+			}
+			return next(ctx, method, req)
 		}
 	})
 	near, far := mcp.NewInMemoryTransports()

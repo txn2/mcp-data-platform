@@ -106,7 +106,6 @@ export function AskedTab({ currentPath, onNavigate }: { currentPath: string; onN
         onState={onState}
         startSort={{ key: "all", dir: "desc" }}
         nameLabel="Persona"
-        ranked={false}
         columns={COLUMNS}
         rowOf={(r) => rowOf(r, onNavigate)}
         wraps

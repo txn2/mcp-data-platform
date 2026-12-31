@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 
-import { makeFolder, useFolderPlan } from "@/api/portal/hooks/fileActions";
+import { makeFolder, tooLargeOf, useFolderPlan } from "@/api/portal/hooks/fileActions";
 import type { FolderMovePlan } from "@/api/resources/types";
 import { CheckField } from "@/components/ui/choice-field";
 import { Loading, LoadingRows, Note } from "@/components/ui/say";
@@ -13,6 +13,7 @@ import { sayItems, type FolderItem, type Kept } from "./items";
 import { isPerson, libraryName, NO_DEEPER } from "./libraries";
 import { goesTo, PlaceFields, type Chosen } from "./PlaceFields";
 import { DEEPEST, depthOf, isUnder, joinPath, nameOf, parentOf, type FilePlace } from "./place";
+import { TooLarge } from "./TooLarge";
 
 const upOf = (item: Kept) => (item.kind === "folder" ? parentOf(item.row.path) : (item.row.path ?? ""));
 
@@ -52,12 +53,15 @@ function Plan({ plan, agreed, onAgree }: { plan: FolderMovePlan; agreed: boolean
 const whyWait = (one: boolean, plan: { isFetching: boolean; error: Error | null; data?: FolderMovePlan }) => {
   if (!one) return undefined;
   if (plan.isFetching) return "Still checking.";
+  if (tooLargeOf(plan.error)) return "This folder is too large to move at once.";
   if (plan.data && plan.data.conflict_count > 0) return "A file name already exists there.";
   return undefined;
 };
 
 function Checked({ plan, agreed, onAgree }: { plan: { isFetching: boolean; error: Error | null; data?: FolderMovePlan }; agreed: boolean; onAgree: (yes: boolean) => void }) {
   if (plan.isFetching) return <Loading label="Checking the move"><LoadingRows rows={1} /></Loading>;
+  const large = tooLargeOf(plan.error);
+  if (large) return <TooLarge of={large} />;
   if (plan.error) return <Note tone="error" title="The items cannot be moved there">{plan.error.message}</Note>;
   return plan.data ? <Plan plan={plan.data} agreed={agreed} onAgree={onAgree} /> : null;
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -89,7 +90,9 @@ func TestRoutes_ListAndGet(t *testing.T) {
 	mock.ExpectQuery(qList).WithArgs(StatusOpen, "manage_asset", "%shared%", 50, 0, "", true).WillReturnRows(
 		sqlmock.NewRows(append(itemCols, "total")).
 			AddRow("pfb_1", KindBlocked, "list shared assets", "no filter", "manage_asset", "", "", "", "", "", StatusOpen, "", "", 3, 2, 3, now, now, "", nil, 7))
+	nojittest.Opens(mock)
 	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "bf", "if", "p"}).AddRow(4, 5, 9, 2, 1, 1, 0, 6))
+	mock.ExpectCommit()
 	mock.ExpectQuery(qFacets).WillReturnRows(sqlmock.NewRows([]string{"o", "p", "d", "x", "t"}).AddRow(1, 2, 3, 4, pq.StringArray{"fetch", "manage_asset"}))
 	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"?status=open&tool=manage_asset&q=shared&delivery=failed&limit=900&offset=-3", "")
 	var page ListResponse
@@ -108,12 +111,16 @@ func TestRoutes_ListAndGet(t *testing.T) {
 		t.Errorf("a failed list = %d", rec.Code)
 	}
 	mock.ExpectQuery(qList).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	nojittest.Opens(mock)
 	mock.ExpectQuery(qStats).WillReturnError(errDown)
+	mock.ExpectRollback()
 	if rec := serveAdmin(t, svc, http.MethodGet, postsPath, ""); rec.Code != http.StatusInternalServerError {
 		t.Errorf("failed counts = %d", rec.Code)
 	}
 	mock.ExpectQuery(qList).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	nojittest.Opens(mock)
 	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "bf", "if", "p"}).AddRow(0, 0, 0, 0, 0, 0, 0, 0))
+	mock.ExpectCommit()
 	mock.ExpectQuery(qFacets).WillReturnError(errDown)
 	if rec := serveAdmin(t, svc, http.MethodGet, postsPath, ""); rec.Code != http.StatusInternalServerError {
 		t.Errorf("failed facets = %d", rec.Code)

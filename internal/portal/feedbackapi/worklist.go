@@ -248,3 +248,66 @@ func firstSet(times ...time.Time) time.Time {
 	}
 	return time.Time{}
 }
+
+// The bounds of a list of threads that carries their events (#3745).
+const (
+	paramMessages  = "messages"
+	maxThreadsRead = 50
+	maxEventsRead  = 200
+)
+
+// threadRead is a thread of a list with its events, as a read of that thread
+// alone answers them.
+type threadRead struct {
+	threads.ThreadWithMeta
+	Events []threads.ThreadEvent `json:"events"`
+	// LeftOut is how many older events the thread has beside these.
+	LeftOut int `json:"events_left_out,omitempty"`
+}
+
+// listWithMessages answers a page of threads with the events of each. The
+// threads are the ones the caller's list holds, so nothing here is of one they
+// may not open.
+func (h *Handler) listWithMessages(w http.ResponseWriter, r *http.Request, found []threads.ThreadWithMeta, page pagedResponse) {
+	of, err := h.cfg.Threads.NewestEvents(r.Context(), shareOut(found, maxEventsRead))
+	if err != nil {
+		h.logFailed(r.Context(), "reading the messages of threads failed", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to list the messages")
+		return
+	}
+	var all []threads.ThreadEvent
+	for i := range found {
+		all = append(all, of[found[i].ID]...)
+	}
+	if !h.fill(w, r, all) {
+		return
+	}
+	out := make([]threadRead, len(found))
+	for i := range found {
+		n := len(of[found[i].ID])
+		out[i] = threadRead{ThreadWithMeta: found[i], Events: append([]threads.ThreadEvent{}, all[:n]...), LeftOut: max(found[i].EventCount-n, 0)}
+		all = all[n:]
+	}
+	page.Data = out
+	httpjson.WriteJSON(w, http.StatusOK, page)
+}
+
+// shareOut is how many events are read of each thread, at most most together:
+// a short thread whole, and what is left shared by the long ones.
+func shareOut(found []threads.ThreadWithMeta, most int) map[string]int {
+	take := make(map[string]int, len(found))
+	for open := len(found); most > 0 && open > 0; {
+		each := max(most/open, 1)
+		open = 0
+		for i := range found {
+			id := found[i].ID
+			n := min(each, found[i].EventCount-take[id], most)
+			take[id] += n
+			most -= n
+			if take[id] < found[i].EventCount {
+				open++
+			}
+		}
+	}
+	return take
+}

@@ -492,8 +492,8 @@ WHAT IS AVAILABLE
   run.run_id, run.fire_time, run.params["name"], run.state  The
       frozen run record. run.state is the script's state as it stood when the
       run was created, {} with none saved; read it with
-      run.state.get("key", default). run.event and run.data are what an event
-      run and a data event run were started for, or None.
+      run.state.get("key", default). run.event, run.data and
+      run.project_event are what started the run, or None.
       A parameter is typed string, int, float, bool, date, enum or connection.
       run.params holds every declared one: an omitted optional parameter is
       its default, else 0 (int), 0.0 (float), False (bool), [] (list) or ""
@@ -630,10 +630,10 @@ WHAT IS NOT, AND WHAT TO WRITE INSTEAD
                       its credentials and authorizes the call. A credential the
                       request itself must carry (a password typed into a login
                       form, a key in a body field) is a stored secret: write
-                      "{{secret:<name>}}" where it goes in an
-                      api_invoke_endpoint body, query_params, path_params or
-                      headers; it is filled in as the request is sent and
-                      redacted from the response, so the run never holds it.
+                      "{{secret:<name>}}" where it goes in the call's body,
+                      query_params, path_params, path or headers; it is
+                      filled in as the request is sent and redacted from the
+                      response, so the run never holds it.
   a reserved word     These cannot name a function, a parameter, a variable or
   as a name           an attribute: and, as, async, await, break, class,
                       continue, def, del, elif, else, except, finally, for,

@@ -13,7 +13,7 @@ import { refreshWaiting } from "./waiting";
 // and everything that can be done in it.
 
 /** The most characters a message can have. */
-export const MESSAGE_MOST = 2_000;
+export const MESSAGE_MOST = 20_000;
 
 export interface ConversationAbout {
   type: ThreadTargetType;
@@ -135,10 +135,12 @@ export function usePost() {
 }
 
 const LONG_ENOUGH = 12;
+/** What is compared of a post: how it begins. */
+const COMPARED = 2_000;
 
 /** Posts that may say the same already, once there is enough to compare. */
 export function useAlike(text: string) {
-  const words = text.trim().slice(0, MESSAGE_MOST);
+  const words = text.trim().slice(0, COMPARED);
   return useQuery({
     queryKey: [...CONVERSATIONS, "alike", words],
     queryFn: () => apiFetch<{ items: Conversation[] }>(`/threads/general/alike?text=${encodeURIComponent(words)}`).then((r) => r.items),

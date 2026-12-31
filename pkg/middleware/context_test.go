@@ -202,6 +202,24 @@ func TestPlatformContext_DiscoveryScopeKey(t *testing.T) {
 	})
 }
 
+// TestPlatformContext_ActingPerson: a call is made for its caller, and a script
+// run's for the author it acts for, never for the owner whose address it
+// carries.
+func TestPlatformContext_ActingPerson(t *testing.T) {
+	person := &PlatformContext{UserID: "sub-1", UserEmail: "a@example.com"}
+	if email, subject := person.ActingPerson(); email != "a@example.com" || subject != "sub-1" {
+		t.Errorf("a person acts as %q, %q", email, subject)
+	}
+	run := &PlatformContext{UserID: "script:nightly", UserEmail: "owner@example.com", OnBehalfOfEmail: "author@example.com", OnBehalfOfSub: "sub-2"}
+	if email, subject := run.ActingPerson(); email != "author@example.com" || subject != "sub-2" {
+		t.Errorf("a run acts as %q, %q", email, subject)
+	}
+	run.OnBehalfOfSub = ""
+	if _, subject := run.ActingPerson(); subject != "" {
+		t.Errorf("a run whose author's subject is unknown acts as %q", subject)
+	}
+}
+
 // TestPlatformContext_RateLimitKey pins the per-user rate-limit key derivation
 // (issue #929): user-first when the identity is genuinely distinct, session
 // fallback for shared/anonymous identities so one caller cannot drain another's

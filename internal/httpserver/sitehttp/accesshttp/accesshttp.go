@@ -81,6 +81,7 @@ func access() listquery.Memory[siteopeners.Entry] {
 		Text: func(e siteopeners.Entry) []string {
 			return []string{e.Name(), e.Email, e.Persona, e.ProjectName}
 		},
+		Name: func(e siteopeners.Entry) []string { return []string{shown(e)} },
 		Filters: map[string]func(siteopeners.Entry) []string{
 			factLevel:     func(e siteopeners.Entry) []string { return []string{e.Level} },
 			"environment": func(e siteopeners.Entry) []string { return e.Environments },

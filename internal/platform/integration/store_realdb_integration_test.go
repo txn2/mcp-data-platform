@@ -72,10 +72,12 @@ func TestStore_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, out.Finished)
 
-	require.NoError(t, s.Apply(ctx, OpSiteRouting, Applied{
+	ready, err := s.Apply(ctx, OpSiteRouting, Applied{
 		RunID: "run-1", Status: "succeeded",
 		Results: map[string]ItemResult{"a.example.com": {Status: StatusReady, Message: "ok"}},
-	}))
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a.example.com"}, ready, "ready at its first answer")
 	items, err := s.ItemsByKey(ctx, OpSiteRouting, []string{"a.example.com"})
 	require.NoError(t, err)
 	assert.Equal(t, StatusReady, items["a.example.com"].Status)
@@ -185,7 +187,8 @@ func TestStore_ApplyAndClearDoNotDeadlock_RealDB(t *testing.T) {
 
 	applied := make(chan error, 1)
 	go func() {
-		applied <- s.Apply(ctx, OpSiteRouting, Applied{RunID: "run-dl", Results: map[string]ItemResult{item.Key: {Status: StatusReady}}, Status: "succeeded"})
+		_, err := s.Apply(ctx, OpSiteRouting, Applied{RunID: "run-dl", Results: map[string]ItemResult{item.Key: {Status: StatusReady}}, Status: "succeeded"})
+		applied <- err
 	}()
 	// Wait until Apply is blocked on a lock, then take Clear's second step.
 	require.Eventually(t, func() bool {

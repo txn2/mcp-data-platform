@@ -4,6 +4,7 @@ package notifyqueue
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -102,6 +103,27 @@ func TestQueueStoreRealDB(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, orphan.ID, reclaimed.ID)
 	require.Equal(t, 2, reclaimed.Attempts)
+}
+
+// TestANoticeIsPartOfAChangeRealDB (#3738): it is there when the change is, and
+// is not when the change was taken back.
+func TestANoticeIsPartOfAChangeRealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	notice := notification.Notification{Recipient: "a@example.com", Category: notification.CategoryBudget, Payload: notification.Payload{Kind: notification.KindBudget, ItemTitle: "Report"}}
+	for _, end := range []func(*sql.Tx) error{(*sql.Tx).Rollback, (*sql.Tx).Commit} {
+		_, err := store.ClaimImmediate(ctx, time.Minute, allTransports)
+		require.ErrorIs(t, err, notification.ErrNoWork)
+		tx, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		require.NoError(t, EnqueueIn(ctx, tx, notice))
+		require.NoError(t, end(tx))
+		require.Error(t, EnqueueIn(ctx, tx, notice), "it ended")
+	}
+	got, err := store.ClaimImmediate(ctx, time.Minute, allTransports)
+	require.NoError(t, err)
+	require.Equal(t, "Report", got.Payload.ItemTitle)
 }
 
 // TestQueuePurgeRealDB proves the retention pass against real Postgres

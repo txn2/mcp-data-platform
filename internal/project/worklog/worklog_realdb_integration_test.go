@@ -29,7 +29,7 @@ import (
 
 var ctx = context.Background()
 
-// texts is what is logged in short: each log's label, count and totals.
+// texts is what is logged in short: each logbook's label, count and totals.
 func texts(list []logview.Logged) map[string]string {
 	out := map[string]string{}
 	for _, l := range list {
@@ -81,8 +81,10 @@ func TestThreeUnlikeLogsRecordTheSameWayRealDB(t *testing.T) {
 	assert.True(t, e.CanChange)
 
 	for _, c := range []struct{ kind, id, hours, spent string }{
-		{"work_item", item.ID, "Hours 1h 30m", "Amount 10.00 EUR, Amount 12.50 USD"}, {"epic", epic.ID, "Hours 2h", "Amount 10.00 EUR, Amount 12.50 USD"},
-		{"project", logtest.Website, "Hours 3h 15m", "Amount 10.00 EUR, Amount 12.50 USD"}, {"project", logtest.Shop, "Hours 15m", ""},
+		{"work_item", item.ID, "Hours 1h 30m", "Amount 10.00 EUR, Amount 12.50 USD"},
+		{"epic", epic.ID, "Hours 2h", "Amount 10.00 EUR, Amount 12.50 USD"},
+		{"project", logtest.Website, "Hours 3h 15m", "Amount 10.00 EUR, Amount 12.50 USD"},
+		{"project", logtest.Shop, "Hours 15m", ""},
 	} {
 		on, err := w.Logs.Logged(ctx, logtest.Mia, c.kind, c.id)
 		require.NoError(t, err)
@@ -220,7 +222,7 @@ func TestWhoRecordsForWhomRealDB(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, refusal(t, send(logtest.Mia, worklog.NewEntry{Kind: "epic"})).Msg, "no project, epic or work item")
 	_, err = w.Logs.Add(ctx, logtest.Mia, []worklog.NewEntry{{Log: "none", ID: item.ID}}, false)
-	assert.Equal(t, "there is no log by that name", refusal(t, err).Msg)
+	assert.Equal(t, "there is no logbook by that name", refusal(t, err).Msg)
 }
 
 // TestTheSameEntryIsSavedOnceRealDB (#3712): sent twice, sent in one request,
@@ -558,13 +560,13 @@ func TestAMoveTellsNothingForLeadsRealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, logtest.Harbor, moved.On.Project.ID)
 
-	// A log that never had anything for Leads only: the entry is its person's to move.
+	// A logbook that never had anything for Leads only: the entry is its person's to move.
 	w.Define(logdef.Input{Label: "Visits", EveryProject: true, Fields: []logdef.Field{logtest.Field("Shops", attribute.TypeWhole)}})
 	free := w.Add(logtest.Mia, worklog.NewEntry{Log: "visits", ID: logtest.Website, Values: logtest.Values(`{"shops":2}`)})
 	_, err = w.Logs.Update(ctx, logtest.Mia, free.ID, worklog.Patch{ID: ptr(logtest.Harbor)})
 	require.NoError(t, err)
 
-	// One whose history has such a value, though no field of the log is for Leads now.
+	// One whose history has such a value, though no field of the logbook is for Leads now.
 	free = w.Add(logtest.Mia, worklog.NewEntry{Log: "visits", ID: logtest.Website, Values: logtest.Values(`{"shops":3}`)})
 	_, err = w.DB.ExecContext(ctx, `INSERT INTO project_log_entry_versions (entry_id, version, held, changed_by, by_agent)
 		VALUES ($1, 0, '{"day":"2027-01-20","person":"mia@example.com","on":"prj_website","values":[{"field":"gone","label":"Rate","text":"85 USD","leads":true}]}', 'dana@example.com', false)`, free.ID)

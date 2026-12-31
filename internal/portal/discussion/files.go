@@ -167,47 +167,113 @@ func kept(files []attached, l library) int {
 	return n
 }
 
-// Attach is the files references name, for a message the caller is about to
-// write on a page of a project. A file of the project's own library is attached
-// where it is. One from another library that the caller can open is copied into
-// the discussion's folder, or nobody else in the project could open it.
-func (s *Service) Attach(r *http.Request, pageID string, references []string) ([]threads.EventFile, error) {
-	ctx := r.Context()
-	if len(references) > maxFiles {
-		return nil, &threads.RefusedError{Status: http.StatusBadRequest, Msg: fmt.Sprintf("a message takes at most %d files", maxFiles)}
+// Attach is the files of a message the caller is about to write on a page of a
+// project: the ones m.References name, and the pictures that stand in its text
+// (#3731). A file of the project's own library is attached where it is. One
+// from another library that the caller can open is copied into the discussion's
+// folder, or nobody else in the project could open it, and the text names the
+// copy.
+func (s *Service) Attach(r *http.Request, pageID string, m threads.Attaching) (threads.Attached, error) {
+	ctx, out := r.Context(), threads.Attached{Body: m.Body}
+	if len(m.References)+len(m.Placed()) > 2*maxFiles || len(m.References) > maxFiles {
+		return out, tooMany()
 	}
 	pg, err := s.writable(ctx, pageID)
 	if errors.Is(err, errGone) {
-		return nil, &threads.RefusedError{Status: http.StatusBadRequest, Msg: "files are attached only to a message on a page, an epic or a work item of a project"}
+		return out, onlyFor(m, &threads.RefusedError{Status: http.StatusBadRequest, Msg: "files are attached only to a message on a page, an epic or a work item of a project"})
 	}
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	if s.files.Store == nil {
-		return nil, &threads.RefusedError{Status: http.StatusServiceUnavailable, Msg: "files cannot be attached here: this deployment keeps no Resources"}
+		return out, onlyFor(m, &threads.RefusedError{Status: http.StatusServiceUnavailable, Msg: "files cannot be attached here: this deployment keeps no Resources"})
 	}
 	c, err := s.claims(r)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	var out []threads.EventFile
-	for _, ref := range references {
-		res, err := s.ofProject(ctx, c, pg, ref)
+	return s.filesFor(ctx, c, pg, m)
+}
+
+// filesFor is Attach for a caller who may write on the page.
+func (s *Service) filesFor(ctx context.Context, c *resource.Claims, pg *page, m threads.Attaching) (threads.Attached, error) {
+	out := threads.Attached{Body: m.Body}
+	found, err := s.asked(ctx, c, m)
+	if err != nil {
+		return out, err
+	}
+	if len(m.Has)+len(found) > maxFiles {
+		return out, tooMany()
+	}
+	moved := map[string]string{}
+	for _, res := range found {
+		here, err := s.ofProject(ctx, c, pg, res)
+		if err != nil {
+			return out, err
+		}
+		if here.ID != res.ID {
+			moved[res.ID] = here.ID
+		}
+		out.Files = append(out.Files, fileOf(here))
+	}
+	out.Body = threads.WithFilesMoved(m.Body, moved)
+	return out, nil
+}
+
+func tooMany() error {
+	return &threads.RefusedError{Status: http.StatusBadRequest, Msg: fmt.Sprintf("a message takes at most %d files, pictures in its text included", maxFiles)}
+}
+
+// onlyFor is refused for a message that attaches files. One that only shows
+// pictures in its text is written as it is.
+func onlyFor(m threads.Attaching, refused error) error {
+	if len(m.References) == 0 {
+		return nil
+	}
+	return refused
+}
+
+// asked is every file m names that it does not hold yet, once each. All of them
+// are found before one is copied, so a message that is refused leaves nothing.
+func (s *Service) asked(ctx context.Context, c *resource.Claims, m threads.Attaching) ([]*resource.Resource, error) {
+	var out []*resource.Resource
+	seen := map[string]bool{}
+	for _, id := range m.Has {
+		seen[id] = true
+	}
+	add := func(res *resource.Resource) {
+		if !seen[res.ID] {
+			seen[res.ID] = true
+			out = append(out, res)
+		}
+	}
+	for _, ref := range m.References {
+		res, err := s.named(ctx, c, ref)
 		if err != nil {
 			return nil, err
 		}
-		if f := fileOf(res); !slices.Contains(out, f) {
-			out = append(out, f)
+		add(res)
+	}
+	for _, id := range m.Placed() {
+		if seen[id] {
+			continue
 		}
+		res, err := s.named(ctx, c, id)
+		if _, refused := errors.AsType[*threads.RefusedError](err); refused {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		add(res)
 	}
 	return out, nil
 }
 
-// ofProject is the file a reference names, in the project's library.
-func (s *Service) ofProject(ctx context.Context, c *resource.Claims, pg *page, ref string) (*resource.Resource, error) {
-	res, err := s.named(ctx, c, ref)
-	if err != nil || res.Scope == resource.ScopeProject && res.ScopeID == pg.project {
-		return res, err
+// ofProject is a file in the project's library: itself, or a copy of it.
+func (s *Service) ofProject(ctx context.Context, c *resource.Claims, pg *page, res *resource.Resource) (*resource.Resource, error) {
+	if res.Scope == resource.ScopeProject && res.ScopeID == pg.project {
+		return res, nil
 	}
 	return s.copied(ctx, c, pg, res)
 }

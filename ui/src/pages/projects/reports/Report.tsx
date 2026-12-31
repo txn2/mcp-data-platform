@@ -1,19 +1,22 @@
-import { useState } from "react";
-import { ChartColumn, Download, Link2, SearchX } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChartColumn, Download, Link2 } from "lucide-react";
 
 import { useLogReport, type Behind, type LogReport, type ReportAsked } from "@/api/portal/hooks/logReport";
 import { useLogged, useLogsRead, type Log } from "@/api/portal/hooks/logs";
+import { useSavedReports } from "@/api/portal/hooks/savedReports";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Loading, NotLoaded, Say } from "@/components/ui/say";
 import { copyLink } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
 import { cn } from "@/lib/utils";
-import { capital } from "../work/workWords";
 import type { Navigate } from "../words";
+import { sayClosedReport } from "../logs/closedWords";
 import { BehindCard } from "./BehindCard";
+import { Failed } from "./Failed";
 import { Pickers } from "./Pickers";
-import { askedOf, readReport, writeReport, type ReportLook } from "./reportAddress";
+import { askedOf, readReport, WORK_ITEMS, writeReport, type ReportLook } from "./reportAddress";
+import { SavedReports } from "./SavedReports";
 import { ReportTable } from "./ReportTable";
 import { useReportFile } from "./useReportFile";
 
@@ -38,59 +41,84 @@ function useReported(project?: string) {
   return { read, pending: read.isPending || here.isLoading, logs: project ? all.filter((l) => isOn(l, project) || held.has(l.key)) : all };
 }
 
-/** What is recorded in a log, by one thing down and one across (#3714). */
+/** What is recorded in a logbook, or the work items, by one thing down and one across (#3714, #3739). */
 export function Report({ project, ...props }: Props) {
   const { read, pending, logs } = useReported(project);
-  if (pending) return inCard(<Loading label="Loading the logs" />);
-  if (read.isError) return inCard(<NotLoaded what="The logs" onRetry={() => void read.refetch()} />);
-  if (logs.length === 0) return inCard(<Say icon={ChartColumn} title="Nothing to report">{project ? "This project has no log." : "No project that you can open has a log."}</Say>);
+  if (pending) return inCard(<Loading label="Loading the logbooks" />);
+  if (read.isError) return inCard(<NotLoaded what="The logbooks" onRetry={() => void read.refetch()} />);
   return <Chosen {...props} project={project} logs={logs} />;
 }
 
 function Chosen({ location, project, onNavigate, logs }: Props & { logs: Log[] }) {
-  const look = readReport(location);
-  const log = look.log ?? logs[0]!.key;
-  const asked = askedOf(look, log, project);
+  const at = readReport(location);
+  const log = at.log ?? logs[0]?.key ?? WORK_ITEMS;
+  // On the page of a project a report is over that project, also once it is saved.
+  const look: ReportLook = { ...at, log, project: project ?? at.project };
+  const asked = askedOf(look, log);
   const read = useLogReport(asked);
-  const { busy, save } = useReportFile();
+  const report = read.isError ? undefined : read.data;
+  // Until the answer to these choices is there, the one before is shown. It says nothing about them.
+  const answer = read.isPlaceholderData ? undefined : report;
   const go = (next: ReportLook) => onNavigate(writeReport(location, next), { replace: true });
-  const report = read.data;
-  const known = logs.some((l) => l.key === log);
   return (
     <>
+      <Saved look={look} report={answer} project={project} onLook={go}>
+        <Button type="button" variant="outline" onClick={() => copyLink(inBase(writeReport(location, at)))}><Link2 aria-hidden />Copy link</Button>
+        <Csv asked={asked} report={answer} name={nameOf(log, logs)} />
+      </Saved>
       <div className="flex flex-wrap items-end gap-2">
-        <Pickers look={look} logs={known ? logs : [...logs, { ...logs[0]!, key: log, label: "Another log" }]} log={log} report={report} anyProject={!project} onLook={(next) => go({ ...look, ...next })} />
-        <span className="flex flex-wrap gap-2 md:ml-auto">
-          <Button type="button" variant="outline" onClick={() => copyLink(inBase(writeReport(location, look)))}><Link2 aria-hidden />Copy link</Button>
-          <Button type="button" variant="outline" disabled={!report || report.entries === 0} busy={busy !== "" && "Downloading…"} onClick={() => void save({ ...asked, show: report?.show, currency: report?.currency }, logs.find((l) => l.key === log)?.label ?? log)}><Download aria-hidden />Download CSV</Button>
-        </span>
+        <Pickers look={at} logs={withThis(log, logs)} log={log} report={read.data} anyProject={!project} onLook={(next) => go({ ...at, ...next })} />
       </div>
-      {report && !read.isError && <Drawn key={JSON.stringify(asked)} report={report} asked={asked} stale={read.isPlaceholderData} onNavigate={onNavigate} />}
-      {!report && !read.isError && inCard(<Loading label="Adding up the entries" onRestart={() => void read.refetch()} />)}
-      {read.isError && inCard(<Failed error={read.error} onAgain={() => void read.refetch()} onClear={() => go({ dates: look.dates })} onSmaller={() => go({ ...look, rows: undefined, columns: undefined, currency: undefined })} />)}
+      <Answer asked={asked} read={read} saved={at.saved !== undefined} onClear={() => go({ dates: at.dates })} onWithout={(without) => go({ ...at, ...without })} onNavigate={onNavigate} />
     </>
   );
 }
 
-/** A link can name a log, a field or a project that this reader does not have, or that is gone. */
-function Failed({ error, onAgain, onClear, onSmaller }: { error: Error & { status?: number }; onAgain: () => void; onClear: () => void; onSmaller: () => void }) {
-  // The server says what is wrong with the choices, such as more rows than it answers.
-  if (error.status === 400) return <Say error icon={ChartColumn} title="This report cannot be shown" actions={<Button type="button" onClick={onSmaller}>Show it by person</Button>}>{capital(error.message)}</Say>;
-  if (![403, 404].includes(error.status ?? 0)) return <NotLoaded what="The report" onRetry={onAgain} />;
-  return (
-    <Say error icon={SearchX} title="This report is not available" actions={<Button type="button" onClick={onClear}>Start with another report</Button>}>
-      A log, field or project in the link no longer exists, or you do not have access to it.
-    </Say>
-  );
+const nameOf = (log: string, logs: Log[]) => logs.find((l) => l.key === log)?.label ?? (log === WORK_ITEMS ? "Work items" : log);
+
+/** A link can name a logbook that this reader does not have. */
+const withThis = (log: string, logs: Log[]) => (log === WORK_ITEMS || logs.some((l) => l.key === log) ? logs : [...logs, { key: log, label: "Another logbook" }]);
+
+/** The saved reports there are here: on the page of a project, those over it. */
+function Saved({ look, report, project, onLook, children }: { look: ReportLook; report?: LogReport; project?: string; onLook: (next: ReportLook) => void; children: ReactNode }) {
+  const reports = useSavedReports().data?.filter((r) => !project || r.look.project === project) ?? [];
+  // It is saved with the figure and the rows that are shown, so that it stays the same when another field comes first.
+  const whole = { ...look, show: look.show ?? report?.show, rows: look.rows ?? report?.rows.key };
+  return <SavedReports reports={reports} look={look} whole={whole} project={project} onLook={onLook}>{children}</SavedReports>;
+}
+
+function Csv({ asked, report, name }: { asked: ReportAsked; report?: LogReport; name: string }) {
+  const { busy, save } = useReportFile();
+  return <Button type="button" variant="outline" disabled={!report || report.entries === 0} busy={busy !== "" && "Downloading…"} onClick={() => void save({ ...asked, show: report?.show, currency: report?.currency }, name)}><Download aria-hidden />Download CSV</Button>;
+}
+
+interface AnswerProps {
+  asked: ReportAsked;
+  read: ReturnType<typeof useLogReport>;
+  saved: boolean;
+  onClear: () => void;
+  onWithout: (without: Partial<ReportLook>) => void;
+  onNavigate: Navigate;
+}
+
+function Answer({ asked, read, saved, onClear, onWithout, onNavigate }: AnswerProps) {
+  const again = () => void read.refetch();
+  if (read.isError) return inCard(<Failed error={read.error} saved={saved} onAgain={again} onClear={onClear} onWithout={onWithout} />);
+  if (!read.data) return inCard(<Loading label="Adding up" onRestart={again} />);
+  return <Drawn key={JSON.stringify(asked)} report={read.data} asked={asked} stale={read.isPlaceholderData} onNavigate={onNavigate} />;
 }
 
 function Drawn({ report, asked, stale, onNavigate }: { report: LogReport; asked: ReportAsked; stale: boolean; onNavigate: Navigate }) {
   const [open, setOpen] = useState<Behind>();
-  if (report.entries === 0) return inCard(<Say icon={ChartColumn} title="No entries match">Choose other dates or another log.</Say>);
+  if (report.entries === 0) return inCard(asked.log === WORK_ITEMS
+    ? <Say icon={ChartColumn} title="No work items match">Choose other dates or another project.</Say>
+    : <Say icon={ChartColumn} title="No entries match">Choose other dates or another logbook.</Say>);
+  const closed = sayClosedReport(report.closed);
   const same = (b: Behind) => open !== undefined && open.row === b.row && open.column === b.column;
   return (
     <div aria-busy={stale} className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", stale && "opacity-70")}>
       <ReportTable report={report} open={open} onOpen={(b) => setOpen(same(b) ? undefined : b)} />
+      {closed && <p className="text-xs text-muted-foreground">{closed}</p>}
       {open && !stale && <BehindCard key={`${open.row}:${open.column}`} report={report} asked={{ ...asked, currency: report.currency ?? asked.currency }} behind={open} onClose={() => setOpen(undefined)} onNavigate={onNavigate} />}
     </div>
   );

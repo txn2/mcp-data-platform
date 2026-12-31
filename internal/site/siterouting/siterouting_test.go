@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -167,6 +168,12 @@ func TestLookup(t *testing.T) {
 	assert.Equal(t, "upstream said no", admin["a.example.com"].RunError)
 	require.NoError(t, l.Retry(context.Background(), true, &site.Site{}, nil))
 	assert.True(t, store.retried)
+
+	began := time.Now().Add(-2 * time.Hour)
+	store.items["c.example.com"] = integration.StoredItem{Key: "c.example.com", Status: integration.StatusPending, Message: "Waiting for the certificate", PendingSince: &began}
+	waits := l.Of(context.Background(), false, []string{"b.example.com", "c.example.com"})
+	assert.Equal(t, site.Routing{Status: "pending", Message: "Waiting for the certificate", PendingSince: &began, Overdue: true}, *waits["c.example.com"], "what the script said, and since when (#3746)")
+	assert.Nil(t, waits["b.example.com"].PendingSince)
 
 	st := &site.Site{Name: "handbook", MainEnvironment: "prod", Environments: []site.Environment{{Name: "prod"}}}
 	domains := []site.Domain{{Hostname: "a.example.com"}}

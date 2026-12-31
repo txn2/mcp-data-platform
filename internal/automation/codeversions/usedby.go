@@ -45,8 +45,9 @@ func usersQuery(au *automation) listquery.SQL {
 		From:  "scripts lib JOIN scripts s ON TRUE CROSS JOIN LATERAL (SELECT DISTINCT split_part(l, '@', 2)::int AS version FROM unnest(s.library_loads) l WHERE split_part(l, '@', 1) = lib.name) u",
 		Reach: sq.Expr("lib.id = ?::uuid", au.id),
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, "s.display_name", "s.name", "s.owner_email", person)
+			return listquery.Owned(text, []listquery.Owner{{Address: "s.owner_email", Name: person}}, "s.display_name", "s.name")
 		},
+		Named: []string{"s.display_name", "s.name"},
 		Filters: map[string]listquery.Filter{"show": {Fixed: []string{showOlder}, Match: func(v []string) (sq.Sqlizer, error) {
 			for _, one := range v {
 				if one != showOlder {

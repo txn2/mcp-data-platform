@@ -193,6 +193,9 @@ func tagsOf(column string) string {
 	return "ARRAY(SELECT DISTINCT LOWER(t) FROM unnest(" + column + ") t WHERE t <> '' AND NOT starts_with(t, '_sys-'))"
 }
 
+// namedFirst is how many of named hold a file's own name.
+const namedFirst = 3
+
 // named are the columns a file is found by in any letters. Its text is found
 // by the words of the full-text index.
 var named = []string{"resources.display_name", "resources.filename", "resources.original_filename", "resources.description", seenPath, "array_to_string(resources.tags, ' ')"}
@@ -214,15 +217,14 @@ func (c Caller) find(text string) sq.Sqlizer {
 // withText is the files with the words in their text.
 var withText = "FROM resources t WHERE t.deleted_at IS NULL AND t.search_fts @@ " + typed
 
-// best puts the files with the words in their name first, then those with them
-// in the description, folder or tags, the newest first, and last those with
-// them in the text alone, by how well it fits. That means reading all of a
-// text, so only the newest of the files with the words are ranked: the others
-// follow them.
+// best puts the files with the words in the description, folder or tags before
+// those with them in the text alone, the newest first, and the last by how well
+// the text fits. That means reading all of a text, so only the newest of the
+// files with the words are ranked: the others follow them.
 func best(text string) sq.Sqlizer {
-	return sq.Expr("CASE WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END, CASE WHEN ? OR resources.updated_at < (SELECT t.updated_at "+withText+
+	return sq.Expr("CASE WHEN ? THEN 0 ELSE 1 END, CASE WHEN ? OR resources.updated_at < (SELECT t.updated_at "+withText+
 		" ORDER BY t.updated_at DESC OFFSET ? LIMIT 1) THEN 0 ELSE ts_rank_cd("+seenText+", "+typed+") END DESC, resources.updated_at DESC",
-		listquery.Contains(text, named[:3]...), listquery.Contains(text, named...), listquery.Contains(text, named...), text, maxRanked, text)
+		listquery.Contains(text, named...), listquery.Contains(text, named...), text, maxRanked, text)
 }
 
 // maxRanked is how many files are put in order by how well their text fits.
@@ -238,6 +240,7 @@ func (c Caller) list(place sq.Sqlizer) listquery.SQL {
 		Tie:         fileID,
 		Interpreted: true,
 		Search:      c.find,
+		Named:       named[:namedFirst],
 		Best:        best,
 		Filters: map[string]listquery.Filter{
 			filterKind:     {Column: mimeType, Of: filekind.SQL},

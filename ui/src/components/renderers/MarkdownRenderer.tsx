@@ -1,15 +1,17 @@
-import { Children, lazy, Suspense, useCallback, useContext, useState, type ReactNode } from "react";
+import { Children, useCallback, useContext, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
-import { Square, SquareCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TaskSign, useTasks } from "@/components/ui/task-box";
 import { useViewerPlace, ViewerEmpty, ViewerFrame } from "@/components/ui/viewer";
 import { CodeBox } from "./CodeBox";
+import { Diagram, isDiagram } from "./Diagram";
 import { TableBox } from "./TableBox";
 import { EntityChip, PlaceIcon } from "@/components/knowledge/EntityChip";
 import { AssetLinkContext, assetLinkId, externalLinkProps, portalAssetHref } from "@/lib/assetLinks";
-import { isRefUrn, namedRef, REF_TOKEN_SOURCE, trimRefToken, unopenedText, type ResolvedRef } from "@/lib/entityRefs";
+import { isRefUrn, namedRef, REF_TOKEN_SOURCE, trimRefToken, unopenedText, wordsOfRef, type ResolvedRef } from "@/lib/entityRefs";
+import { rehypeTaskPlaces } from "@/lib/tasks";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MdNode = { type?: string; value?: string; url?: string; children?: any[] };
@@ -88,11 +90,6 @@ function remarkValues(values: string[]) {
 
 const pluginsFor = (values: string[] = []): React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"] => [remarkGfm, remarkEntityRefs, [remarkValues, values]];
 
-// Mermaid is loaded only when a document actually contains a diagram fence.
-// See MermaidBlock for why it is a separate module.
-const MermaidBlock = lazy(() => import("./MermaidBlock"));
-
-
 /** imageAddress is where an image would load from, shown in its place. */
 export function imageAddress(src: unknown): string {
   if (typeof src !== "string" || src === "") return "no address";
@@ -127,13 +124,6 @@ function UndrawnDiagram({ source }: { source: string }) {
   );
 }
 
-/** isDiagram tells a block whose code is a Mermaid diagram. */
-function isDiagram(pre: unknown): boolean {
-  const code = (pre as { children?: { properties?: { className?: unknown } }[] } | undefined)?.children?.[0];
-  const names = code?.properties?.className;
-  return Array.isArray(names) && names.includes("language-mermaid");
-}
-
 /** writtenText is the plain text of a link's children, "" when they hold markup. */
 function writtenText(children: ReactNode): string | null {
   const parts = Children.toArray(children);
@@ -148,12 +138,6 @@ function Unopened({ urn, children }: { urn: string; children?: ReactNode }) {
   return text === written ? <>{children}</> : <span className="text-muted-foreground">{text}</span>;
 }
 
-/** The box of a task in a list, which is read and not pressed. */
-const Tick = ({ checked }: React.ComponentProps<"input"> & { node?: unknown }) => {
-  const Box = checked ? SquareCheck : Square;
-  return <><Box aria-hidden className="mr-1.5 inline size-4 align-text-bottom text-muted-foreground" /><span className="sr-only">{checked ? "Done: " : "Open: "}</span></>;
-};
-
 export function MarkdownRenderer({
   content,
   bare,
@@ -162,6 +146,7 @@ export function MarkdownRenderer({
   onNavigate,
   vendor,
   values,
+  onTask,
 }: {
   content: string | null | undefined;
   bare?: boolean;
@@ -175,10 +160,13 @@ export function MarkdownRenderer({
   vendor?: boolean;
   /** The values that a prompt asks for. Each `{{name}}` of them is drawn as a small sign. */
   values?: string[];
+  /** Presses the task whose list item starts at a place in the text, for whoever may change it. Without it the boxes are only read. */
+  onTask?: (at: number, on: boolean) => void;
 }) {
   const follower = useContext(AssetLinkContext);
   const { fill } = useViewerPlace();
   const name = fileName || "Markdown";
+  const task = useTasks(TaskSign, onTask);
   const components: Components = {
     // Render mcp:/urn: links as entity chips; ordinary links are unchanged.
     a: useCallback(
@@ -212,7 +200,8 @@ export function MarkdownRenderer({
           if (resolved && !namedRef(href as string, resolved)) {
             return <Unopened urn={href as string}>{children}</Unopened>;
           }
-          return <EntityChip urn={href as string} resolved={resolved} onNavigate={onNavigate} />;
+          // Where nothing resolves it, the author's own words say what it is.
+          return <EntityChip urn={href as string} resolved={resolved} words={resolved ? undefined : wordsOfRef(href as string, writtenText(children))} onNavigate={onNavigate} />;
         }
         // A link to another site opens in a new tab, so the reader keeps the
         // portal (#2501).
@@ -236,13 +225,7 @@ export function MarkdownRenderer({
         if (lang === "mermaid" && vendor) {
           return <UndrawnDiagram source={text} />;
         }
-        if (lang === "mermaid") {
-          return (
-            <Suspense fallback={<div className="my-4 h-24 rounded-lg border border-border bg-muted/30" />}>
-              <MermaidBlock content={text} />
-            </Suspense>
-          );
-        }
+        if (lang === "mermaid") return <Diagram source={text} />;
 
         return (
           <code className={className} {...rest}>
@@ -253,7 +236,7 @@ export function MarkdownRenderer({
       [vendor],
     ),
     table: TableBox,
-    input: Tick,
+    input: task,
     // Strip the `node` prop from <pre> as well to prevent DOM warnings.
     pre: useCallback(
       ({ node, ...rest }: React.ComponentProps<"pre"> & { node?: unknown }) => (
@@ -280,6 +263,7 @@ export function MarkdownRenderer({
     >
       <ReactMarkdown
         remarkPlugins={pluginsFor(values)}
+        rehypePlugins={[rehypeTaskPlaces]}
         components={components}
         // Preserve entity-reference URNs (mcp:/urn:) so the `a` override can chip
         // them; everything else keeps react-markdown's default URL sanitization.

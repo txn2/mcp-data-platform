@@ -102,7 +102,7 @@ func TestNotificationsList_RealDB(t *testing.T) {
 	assert.Equal(t, "th-1", p.Items[1].ThreadID)
 	assert.Equal(t, "store-news", p.Items[2].Channel)
 	assert.Equal(t, []listquery.Value{{Value: "channel", Count: 1}, {Value: "mention", Count: 1}, {Value: "share", Count: 1}}, p.Filters["category"])
-	for q, want := range map[string]int{"gift+card": 1, "samuel": 2, "mentioned+you": 1, "50%25": 1, "store-news": 1, "salaries": 0, "yet": 0} {
+	for q, want := range map[string]int{"gift+card": 1, "samuel": 2, "example.com": 0, "mentioned+you": 1, "50%25": 1, "store-news": 1, "salaries": 0, "yet": 0} {
 		require.Equal(t, 200, f.send(t, http.MethodGet, "ann@example.com", listPath+"?q="+q, nil, &p), q)
 		assert.Equal(t, want, p.Total, q)
 	}
@@ -179,6 +179,8 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 		{about("validation_answer", "validated"), ""},
 		{about("validation_answer", "disputed"), ""},
 		{about("approval_request", ""), "asked for approval of"},
+		{about("request_handed", ""), ""},
+		{about("request_reminder", ""), ""},
 		{about("approval_decision", "approved"), "decided your request for approval of"},
 		{about("approval_decision", "denied"), "decided"},
 		{about("approval_decision", "expired"), "decided"},
@@ -207,6 +209,15 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 		{connection(func(c *notification.ConnectionAuth) { c.Escalated = true }), "still unauthorized"},
 		{connection(func(c *notification.ConnectionAuth) { c.SignedAssertion = true }), "cannot get an access token"},
 		{with(about("message", ""), func(p *notification.Payload) { p.People = &notification.PeopleMessage{SenderName: "Samuel Ortiz"} }), "sent you"},
+		{with(about("budget", ""), func(p *notification.Payload) {
+			p.Budget = &notification.BudgetMark{Percent: 80, Of: "hours", Used: "32h", Budget: "40h", Reference: "WEB-12"}
+		}), "hours budget"},
+		{with(about("budget", ""), func(p *notification.Payload) {
+			p.About, p.Budget = &notification.About{Kind: "epic"}, &notification.BudgetMark{Percent: 80, Of: "hours", Used: "32h", Budget: "40h"}
+		}), "the epic"},
+		{with(about("budget", ""), func(p *notification.Payload) {
+			p.Budget = &notification.BudgetMark{Percent: 100, Of: "answers", Goal: true, Used: "500", Budget: "500"}
+		}), "reached 100% of its goal"},
 		{with(about("alert", ""), func(p *notification.Payload) { p.Document = &notification.Document{Title: "Storage is almost full"} }), ""},
 		{with(about("channel", ""), func(p *notification.Payload) { p.Document = &notification.Document{Title: "Slow on Sunday"} }), ""},
 	}
@@ -239,6 +250,61 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 			assert.Equal(t, 1, p.Total, "%s %s: %q", c.p.Kind, c.p.Status, q)
 		}
 	}
+}
+
+// TestABudgetSomebodyMayNotReadIsNotTold_RealDB (#3738): its figures are not in
+// the Inbox, its count or its search for a person who does not open the item now,
+// or who may not read what is compared, whatever they could when it was written.
+func TestABudgetSomebodyMayNotReadIsNotTold_RealDB(t *testing.T) {
+	f := newListFixture(t)
+	in := knowledgepage.ProjectAccess{}
+	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess { return in })
+	t.Cleanup(func() { knowledgepage.SetProjectScope(nil) })
+	exec := func(q string, args ...any) {
+		_, err := f.db.Exec(q, args...)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO projects (id, name, created_by, work_key) VALUES ('p1', 'Stores', 'x', 'STO')`)
+	exec(`INSERT INTO portal_knowledge_pages (id, slug, title, body, project_id, work_kind) VALUES ('kp1', 'kp1', 'Order the tills', '', 'p1', 'work_item')`)
+	exec(`INSERT INTO project_work (page_id, project_id, kind, number) VALUES ('kp1', 'p1', 'work_item', 12)`)
+	exec(`INSERT INTO attribute_groups (id, key, label, kinds) VALUES ('g1', 'planning', 'Planning', '{project,work_item}')`)
+	exec(`INSERT INTO attributes (id, group_id, key, label, type, visibility) VALUES ('hours', 'g1', 'hours', 'Hours', 'duration', 'readers'), ('estimate', 'g1', 'estimate', 'Estimate', 'duration', 'readers')`)
+	for _, about := range [][]string{{"work_item", "kp1"}, {"project", "p1"}} {
+		exec(`INSERT INTO notifications (recipient, category, payload, visible_at, status) VALUES ('eve@example.com', 'budget', jsonb_build_object('kind', 'budget', 'item_title', 'Order the tills',
+			'about', jsonb_build_object('kind', $1::text, 'id', $2::text),
+			'budget', '{"percent":80,"of":"hours","used":"32h","budget":"40h","reference":"STO-12","log_id":"g2","field_id":"hours","attribute_id":"estimate"}'::jsonb), NOW(), 'inbox')`, about[0], about[1])
+	}
+	seen := func(why string, want int) {
+		t.Helper()
+		var p ListPage
+		for _, path := range []string{listPath, listPath + "?q=hours+budget", listPath + "?f.category=budget"} {
+			require.Equal(t, 200, f.send(t, http.MethodGet, "eve@example.com", path, nil, &p))
+			assert.Equal(t, []int{want, want}, []int{p.Total, len(p.Items)}, "%s: %s", why, path)
+		}
+		n, err := notifyqueue.NewPostgresStore(f.db).Count(context.Background(), notification.HistoryFilter{Recipient: "eve@example.com", Unread: true, Inbox: true, Opened: true})
+		require.NoError(t, err)
+		assert.Equal(t, want, n, why)
+	}
+	seen("she opens no project", 0)
+	in.Projects = []string{"p1"}
+	seen("a Member reads both", 2)
+	for _, attr := range []string{"hours", "estimate"} {
+		exec(`UPDATE attributes SET visibility = 'managers' WHERE id = $1`, attr)
+		in.Leads = nil
+		seen(attr+" is for Leads", 0)
+		in.Leads = []string{"p1"}
+		seen("a Lead reads "+attr, 2)
+		exec(`UPDATE attributes SET visibility = 'readers' WHERE id = $1`, attr)
+	}
+	in.Projects, in.Leads = []string{"p2"}, []string{"p1"}
+	seen("a team she was taken off", 0)
+	in.Projects = []string{"p1"}
+	exec(`DELETE FROM project_work`)
+	seen("the work item is gone, the project is not", 1)
+	exec(`DELETE FROM attributes WHERE id = 'estimate'`)
+	seen("nobody can say who reads what is gone", 0)
+	in = knowledgepage.ProjectAccess{All: true}
+	seen("an administrator reads everything", 2)
 }
 
 // TestWhatAPersonWasToldOfAProjectTheyLeft_RealDB: it is not in the Inbox, its

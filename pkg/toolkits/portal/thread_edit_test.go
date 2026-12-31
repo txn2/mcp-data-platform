@@ -25,6 +25,12 @@ func TestHandleEditMessage_EditsThroughThePortalAsTheCaller(t *testing.T) {
 	assert.Equal(t, otherID, stub.caller.UserID)
 	assert.Equal(t, map[string]any{"body": "fixed"}, stub.body)
 	assert.Equal(t, "fixed", decodeResult(t, res)["body"])
+
+	_, _, err = tk.handleManageFeedback(callerCtx(), nil, manageFeedbackInput{
+		Action: fbActionEdit, ThreadID: "thr_1", EventID: "evt_1", Body: "fixed", Attachments: []string{"mcp:resource:r1"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"body": "fixed", "attachments": []any{"mcp:resource:r1"}}, stub.body, "an edit can add a file (#3731)")
 }
 
 func TestHandleDeleteMessage_DeletesThroughThePortal(t *testing.T) {

@@ -33,6 +33,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	knowledgekit "github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
 )
@@ -90,6 +91,9 @@ type Target struct {
 	// DefaultOldestDays is the age threshold applied before an operator has
 	// configured one.
 	DefaultOldestDays int
+	// OnPeople is a queue some of whose requests wait on a person by name
+	// (#3710), who is reminded apart.
+	OnPeople bool
 }
 
 // KnowledgeTarget describes the knowledge insight review queue (#803).
@@ -120,6 +124,7 @@ func ApprovalsTarget() Target {
 		Title:             "Approvals queue",
 		Route:             approvalsQueueRoute,
 		DefaultOldestDays: DefaultApprovalOldestDays,
+		OnPeople:          true,
 	}
 }
 
@@ -143,6 +148,13 @@ type Settings struct {
 	// Recipients is who the alert is sent to (#2909): people by address,
 	// each member of a persona when it is sent, and channels (#1724).
 	Recipients notification.Routing `json:"recipients"`
+	// RemindPersonDays is after how many days the person a request waits on is
+	// reminded of it, once, and ShowOthersDays after how many it is in the
+	// queue of the others as well (#3710). Zero is never. Both are nil for a
+	// queue that waits on nobody by name, and where nobody set them, until
+	// SettingsOf fills in the defaults.
+	RemindPersonDays *int `json:"remind_person_days,omitempty"`
+	ShowOthersDays   *int `json:"show_others_days,omitempty"`
 	// UpdatedBy and UpdatedAt describe the last admin write. They live in the
 	// platform_settings audit columns, which are authoritative, so they are
 	// excluded from the section value rather than written into it twice.
@@ -154,11 +166,40 @@ type Settings struct {
 // written one for this queue: on, alerting on the queue's own age threshold,
 // once a day at most, to nobody yet.
 func (t Target) DefaultSettings() Settings {
-	return Settings{
+	return t.complete(Settings{
 		Enabled:           true,
 		OldestPendingDays: t.DefaultOldestDays,
 		CooldownHours:     DefaultCooldownHours,
+	})
+}
+
+// complete fills in the periods of a queue that waits on people where nobody
+// set them, and leaves them out for any other.
+func (t Target) complete(s Settings) Settings {
+	if !t.OnPeople {
+		s.RemindPersonDays, s.ShowOthersDays = nil, nil
+		return s
 	}
+	if s.RemindPersonDays == nil {
+		s.RemindPersonDays = new(holding.DefaultRemindDays)
+	}
+	if s.ShowOthersDays == nil {
+		s.ShowOthersDays = new(holding.DefaultShowDays)
+	}
+	return s
+}
+
+// Days are the periods of requests that wait on a person. Nobody is reminded
+// while the reminders about the queue are off.
+func (s Settings) Days() holding.Days {
+	out := holding.Days{}
+	if s.RemindPersonDays != nil && s.Enabled {
+		out.Remind = *s.RemindPersonDays
+	}
+	if s.ShowOthersDays != nil {
+		out.Show = *s.ShowOthersDays
+	}
+	return out
 }
 
 // Cooldown returns the configured re-alert gap, falling back to the default

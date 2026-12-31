@@ -55,7 +55,7 @@ const (
 // groupings is what a list can be grouped by.
 var groupings = map[string]grouping{
 	person: {key: personKey, place: listquery.ByName("NULLIF(" + personKey + ", '')"), named: true},
-	byProject: {key: "w.project_id", place: "tree.place", join: func(a *asked, _ time.Time) sq.Sqlizer {
+	byProject: {key: inProject, place: "tree.place", join: func(a *asked, _ time.Time) sq.Sqlizer {
 		return sq.Expr("JOIN unnest(?::text[]) WITH ORDINALITY AS tree(project, place) ON tree.project = w.project_id", pq.Array(idsOf(a.opens)))
 	}},
 	byState: {key: worksql.StateKey, place: order},
@@ -89,10 +89,10 @@ const closedLast = "NOT (" + isOpen + ")"
 
 // orderFirst puts an order before each the list has.
 func (a *asked) orderFirst(by string) {
-	a.Default = by + ", " + a.Default
-	for name, sort := range a.Sorts {
-		a.Sorts[name] = by + ", " + sort
+	if a.Group != "" {
+		by += ", " + a.Group
 	}
+	a.Group = by
 }
 
 // groups counts the matching items under each heading.

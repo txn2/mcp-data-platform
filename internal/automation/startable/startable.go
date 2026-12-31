@@ -43,6 +43,7 @@ const (
 	kindSchedule = "schedule"
 	kindWebhook  = "webhook"
 	kindData     = "data"
+	kindProject  = "project"
 	kindEndpoint = "endpoint"
 	kindWatch    = "watch"
 	kindOther    = "integration"
@@ -127,6 +128,9 @@ const handlersStmt = `
 	       f.file_id IS NOT NULL, FALSE
 	  FROM script_data_handlers d LEFT JOIN stored_files f ON f.kind = d.file_kind AND f.file_id = d.file_id
 	 WHERE d.enabled AND ($1::uuid[] IS NULL OR d.script_id = ANY($1::uuid[]))
+	UNION ALL
+	SELECT j.id::text, j.script_id::text, 'project', j.environment, '', '', '{}'::jsonb, '', '', TRUE, FALSE
+	  FROM script_project_handlers j WHERE j.enabled AND ($1::uuid[] IS NULL OR j.script_id = ANY($1::uuid[]))
 	UNION ALL
 	SELECT e.id::text, e.script_id::text, 'endpoint', '', '', '', '{}'::jsonb, '', e.name, TRUE, FALSE
 	  FROM script_endpoints e WHERE e.enabled AND ($1::uuid[] IS NULL OR e.script_id = ANY($1::uuid[]))
@@ -301,7 +305,7 @@ func (r Reader) versions(ctx context.Context, handlers []handler, saved map[stri
 
 // startsRuns is a kind that binds values and starts a run with them.
 func startsRuns(kind string) bool {
-	return kind == kindSchedule || kind == kindWebhook || kind == kindData
+	return kind == kindSchedule || kind == kindWebhook || kind == kindData || kind == kindProject
 }
 
 // reason is why h starts nothing, "" when it does.

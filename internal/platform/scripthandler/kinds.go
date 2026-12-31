@@ -35,6 +35,8 @@ const (
 	KindWebhook  = "webhook"
 	// KindData is a data event: each new version of a stored file (#2439).
 	KindData = "data"
+	// KindProject is what happens in a project (#3740).
+	KindProject = "project"
 	// The tool-call kinds (#2436, #2634, #2635): bound by an administrator
 	// to a connection's calls, kept in call_handlers.
 	KindPolicy    = callhandler.KindPolicy
@@ -123,6 +125,12 @@ var kinds = []Kind{
 		Creator:  "the script's owner or an administrator; anyone but an administrator only for a file they own",
 	},
 	{
+		Name:     KindProject,
+		Contract: "main()",
+		Settings: []string{"project", "sub_projects", "events", "only_when"},
+		Creator:  "the script's owner or an administrator; anyone but an administrator only for a project they lead",
+	},
+	{
 		Name:     KindPolicy,
 		Contract: callhandler.Contract(callhandler.KindPolicy),
 		Check:    callhandler.CheckPolicy,
@@ -163,7 +171,7 @@ func Kinds() []string {
 
 // Types is every type a handler list filters on, in list order.
 func Types() []string {
-	return []string{KindEndpoint, TypeForm, KindSchedule, KindWebhook, KindData, KindPolicy, KindTransform, KindWatch, KindIntegration, TypeNone}
+	return []string{KindEndpoint, TypeForm, KindSchedule, KindWebhook, KindData, KindProject, KindPolicy, KindTransform, KindWatch, KindIntegration, TypeNone}
 }
 
 // KindOf is the registered kind with the name.

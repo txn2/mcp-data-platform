@@ -27,17 +27,23 @@
 // nothing else writes to. What is shared is one postgres process.
 //
 // `make test-realdb` sets that up (start one container, migrate the template,
-// export the DSN). With the variable unset the harness falls back to a
-// container per test, so a bare `go test -tags=integration ./...` still works
-// with no orchestration.
+// export the DSN). With the variable unset each test process does the same for
+// itself: its first test starts one container and migrates the template, and every
+// test clones it. So a bare `go test -tags=integration ./...` still works with no
+// orchestration, and has one container for each package that runs.
 package testdb
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -85,19 +91,19 @@ func NewWithDSN(t *testing.T) (*sql.DB, string) {
 		t.Skip("skipping real-DB integration test in short mode")
 	}
 	if dsn := os.Getenv(EnvDSN); dsn != "" {
-		return fromSharedServer(t, dsn)
+		return clone(t, dsn, cmp.Or(os.Getenv(EnvTemplate), DefaultTemplate))
 	}
-	return fromOwnContainer(t)
+	own, err := ownServer()
+	if err != nil {
+		t.Fatalf("this process has no database for its tests: %v", err)
+	}
+	return clone(t, own.adminDSN, DefaultTemplate)
 }
 
-// fromSharedServer clones the migrated template into a database of this test's
-// own on the server TESTDB_DSN names.
-func fromSharedServer(t *testing.T, adminDSN string) (*sql.DB, string) {
+// clone copies the migrated template of a server into a database of this test's
+// own there.
+func clone(t *testing.T, adminDSN, template string) (*sql.DB, string) {
 	t.Helper()
-	template := os.Getenv(EnvTemplate)
-	if template == "" {
-		template = DefaultTemplate
-	}
 	name := fmt.Sprintf("testdb_%d_%d", os.Getpid(), dbSeq.Add(1))
 
 	admin, err := sql.Open("postgres", adminDSN)
@@ -113,7 +119,7 @@ func fromSharedServer(t *testing.T, adminDSN string) (*sql.DB, string) {
 		`CREATE DATABASE %s TEMPLATE %s`, quoteIdent(name), quoteIdent(template),
 	)); err != nil {
 		t.Fatalf("create test database from template %q: %v\n"+
-			"(%s names a server but its template is missing; `make test-realdb` creates it)",
+			"(a server that %s names needs the template `make test-realdb` creates)",
 			template, err, EnvDSN)
 	}
 
@@ -139,10 +145,20 @@ func fromSharedServer(t *testing.T, adminDSN string) (*sql.DB, string) {
 	return db, dsn
 }
 
-// fromOwnContainer is the no-orchestration path: one container for this test,
-// migrated in place. Used when TESTDB_DSN is unset.
-func fromOwnContainer(t *testing.T) (*sql.DB, string) {
-	t.Helper()
+// ownServer is the server of a process that TESTDB_DSN names none for. It is
+// started once. What went wrong is kept with it, so every test that needs the
+// server fails with that and not only the first.
+var ownServer = sync.OnceValues(startServer)
+
+type server struct {
+	adminDSN string
+	// alive is open for as long as the process runs; see removeAfter.
+	alive io.Closer
+}
+
+// startServer starts a container with the migrated template, for as long as the
+// process runs.
+func startServer() (own *server, err error) {
 	ctx := context.Background()
 
 	// The wait strategy requires BOTH the second "ready" log line (postgres
@@ -153,9 +169,11 @@ func fromOwnContainer(t *testing.T) (*sql.DB, string) {
 	container, err := tcpostgres.Run(ctx,
 		"pgvector/pgvector:pg16",
 		pgmemory.Data(),
-		tcpostgres.WithDatabase("testdb"),
+		tcpostgres.WithDatabase(DefaultTemplate),
 		tcpostgres.WithUsername("test"),
 		tcpostgres.WithPassword("test"),
+		// Each clone is written to the log too, which may be in memory.
+		testcontainers.WithCmdArgs("-c", "full_page_writes=off", "-c", "synchronous_commit=off", "-c", "max_wal_size=128MB"),
 		testcontainers.WithWaitStrategy(
 			wait.ForAll(
 				wait.ForLog("database system is ready to accept connections").
@@ -164,26 +182,57 @@ func fromOwnContainer(t *testing.T) (*sql.DB, string) {
 			).WithStartupTimeoutDefault(5*time.Minute),
 		),
 	)
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, testcontainers.TerminateContainer(container))
+		}
+	}()
 	if err != nil {
-		t.Fatalf("start postgres container: %v", err)
+		return nil, fmt.Errorf("start postgres container: %w", err)
 	}
-	t.Cleanup(func() { _ = container.Terminate(ctx) })
-
+	alive, err := removeAfter(container.GetContainerID())
+	if err != nil {
+		return nil, fmt.Errorf("remove the container after the tests: %w", err)
+	}
 	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
-		t.Fatalf("connection string: %v", err)
+		return nil, fmt.Errorf("connection string: %w", err)
 	}
+	if err := migrated(dsn); err != nil {
+		return nil, err
+	}
+	return &server{adminDSN: replaceDatabase(dsn, "postgres"), alive: alive}, nil
+}
 
+// migrated applies the migrations to the template, and leaves no connection to it:
+// a database that somebody is connected to cannot be cloned.
+func migrated(dsn string) error {
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
-		t.Fatalf("open database: %v", err)
+		return fmt.Errorf("open the template: %w", err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
+	if err := errors.Join(migrate.Run(db), db.Close()); err != nil {
+		return fmt.Errorf("migrate the template: %w", err)
+	}
+	return nil
+}
 
-	if err := migrate.Run(db); err != nil {
-		t.Fatalf("run migrations: %v", err)
+// removeAfter removes the container once this process ends, however it ends: a
+// shell reads a pipe that is closed then, or when what it answers is dropped. A
+// test process has nothing that runs after its last test, and the reaper of
+// testcontainers waits for the end of the whole `go test`, with a container of
+// every package before it still in memory.
+func removeAfter(container string) (io.Closer, error) {
+	cmd := exec.CommandContext(context.Background(), "sh", "-c", `read -r _; docker rm -fv "$TESTDB_CONTAINER"`)
+	cmd.Env = append(os.Environ(), "TESTDB_CONTAINER="+container)
+	pipe, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("open a pipe: %w", err)
 	}
-	return db, dsn
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start a shell: %w", err)
+	}
+	return pipe, nil
 }
 
 // quoteIdent wraps a SQL identifier in double quotes, doubling any embedded

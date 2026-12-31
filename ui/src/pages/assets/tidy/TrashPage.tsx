@@ -224,7 +224,6 @@ export function TrashPage({ currentPath, onNavigate }: PageProps) {
         icon={Trash2}
         state={state}
         onState={onState}
-        ranked={false}
         wraps
         startSort={{ key: "deleted", dir: "desc" }}
         columns={columns}

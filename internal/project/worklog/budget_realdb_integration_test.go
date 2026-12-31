@@ -30,7 +30,7 @@ func spent(b *logview.Budget) []string {
 	return append(out, "left "+b.Left.Text)
 }
 
-// connect compares a log's field with an attribute.
+// connect compares a logbook's field with an attribute.
 func connect(t *testing.T, w *logtest.World, l *logdef.Log, field, of string) {
 	t.Helper()
 	fields := make([]logdef.Field, 0, len(l.Fields))
@@ -60,7 +60,7 @@ func budgetOf(on *worklog.LoggedOn) *logview.Budget {
 }
 
 // TestABudgetIsComparedWithWhatIsRecordedRealDB (#3713): on an item, its epic, a
-// project and the one above it, with a value that was there before the log was.
+// project and the one above it, with a value that was there before the logbook was.
 func TestABudgetIsComparedWithWhatIsRecordedRealDB(t *testing.T) {
 	w := logtest.New(t)
 	w.Group("Planning", attribute.Attribute{Label: "Estimate", Type: attribute.TypeDuration})
@@ -159,6 +159,29 @@ func TestABudgetForLeadsIsNotToldRealDB(t *testing.T) {
 			assert.Len(t, e.Values, 2)
 		}
 	}
+}
+
+// TestABudgetLeavesOutAPartItsReaderDoesNotLeadRealDB: Dana leads Website and is a
+// Viewer of the project below it. What Shop's entries hold in a field for Leads is
+// not hers to read, and it is not in what a budget of Website has used either.
+func TestABudgetLeavesOutAPartItsReaderDoesNotLeadRealDB(t *testing.T) {
+	w := logtest.New(t)
+	w.Group("Money", attribute.Attribute{Label: "Budget", Type: attribute.TypeMoney})
+	connect(t, w, w.Time(), "rate", "money.budget")
+	w.Set("project", logtest.Website, `{"money":{"budget":"100 USD"}}`)
+	for _, in := range []string{logtest.Website, logtest.Shop} {
+		w.Add(logtest.Dana, worklog.NewEntry{Log: "time", ID: in, Values: logtest.Values(`{"hours":"1h","rate":"30 USD"}`)})
+	}
+	assert.Equal(t, []string{"100.00 USD", "60.00 USD", "left 40.00 USD"}, spent(budgetOf(onOne(t, w, logtest.Dana, "project", logtest.Website))))
+
+	for who, role := range map[string]string{logtest.Olu.Email: project.RoleLead, logtest.Dana.Email: project.RoleViewer} {
+		_, err := w.Projects.SetMember(ctx, logtest.Admin, logtest.Shop, project.MemberInput{Email: who, Role: role}, nil)
+		require.NoError(t, err)
+	}
+	on := onOne(t, w, logtest.Dana, "project", logtest.Website)
+	assert.Equal(t, map[string]string{"Time": "Hours 2h"}, texts(on.Logs))
+	assert.Nil(t, budgetOf(on), "the 60.00 USD would say what Shop's entries hold")
+	assert.Equal(t, []string{"100.00 USD", "60.00 USD", "left 40.00 USD"}, spent(budgetOf(onOne(t, w, logtest.Admin, "project", logtest.Website))))
 }
 
 // TestWhatAFilterKeepsRealDB: each narrows the entries and their totals alike.

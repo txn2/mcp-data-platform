@@ -9,9 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -75,17 +77,26 @@ func (s Reader) Keep(ctx context.Context, id, path, template string) (published 
 // published is path without its query, and none for a path that has something v
 // leaves out, as a credential, or that does not fit the template.
 func (v *Values) published(path, template string) string {
-	path, _, _ = strings.Cut(path, "?")
+	path = pathtemplate.ReadAddress(path).Path
 	values, fits := pathValues(template, path)
 	if !fits {
 		return ""
 	}
 	for name, value := range values {
-		if shown, ok := v.Path[name]; !ok || shown != value && url.PathEscape(shown) != value {
+		if shown, ok := v.Path[name]; !ok || shown != value && shown != unescaped(value) {
 			return ""
 		}
 	}
 	return path
+}
+
+// unescaped is a value as a path parameter gives it, read back out of a path.
+func unescaped(value string) string {
+	out, err := url.PathUnescape(value)
+	if err != nil {
+		return value
+	}
+	return out
 }
 
 // Kept reads what Keep made for the example of a call, whose operation has the
@@ -119,12 +130,15 @@ func (v *Values) orNone() *Values {
 // same rule here.
 func of(args map[string]any, template string) *Values {
 	args = audit.SanitizeParameters(args)
-	out := &Values{Path: map[string]string{}, Query: known(args["query_params"]), Headers: known(args["headers"])}
+	path, _ := args["path"].(string)
+	at := pathtemplate.ReadAddress(path)
+	out := &Values{Path: map[string]string{}, Query: known(pathtemplate.QueryValues(at.Query)), Headers: known(args["headers"])}
+	maps.Copy(out.Query, known(args["query_params"]))
 	for name, v := range known(args["path_params"]) {
 		out.Path[name] = fmt.Sprint(v)
 	}
-	if path, ok := args["path"].(string); ok && len(out.Path) == 0 {
-		out.Path = shownInPath(template, path)
+	if at.Path != "" && len(out.Path) == 0 {
+		out.Path = shownInPath(template, at.Path)
 	}
 	if out.Body = withoutHidden(args["body"]); out.Body == hidden {
 		out.Body = nil
@@ -169,7 +183,6 @@ func withoutHidden(v any) any {
 // shownInPath is the values of a path by the rule of every other one: a
 // credential is left out.
 func shownInPath(template, path string) map[string]string {
-	path, _, _ = strings.Cut(path, "?")
 	values, _ := pathValues(template, path)
 	named := make(map[string]any, len(values))
 	for name, v := range values {

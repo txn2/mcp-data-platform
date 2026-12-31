@@ -101,7 +101,7 @@ func TestSources_RealDB(t *testing.T) {
 		"list?f.kind=database":     {"orders-table"},
 		"list?f.kind=system":       {"new-orders", "old-till"},
 		"list?f.on=no":             {"old-till"},
-		"list?q=orders&per_page=1": {"new-orders"},
+		"list?q=orders&per_page=1": {"orders-table"}, // its name starts with the word
 	} {
 		l = List{}
 		require.Equal(t, http.StatusOK, get(query, &l), query)

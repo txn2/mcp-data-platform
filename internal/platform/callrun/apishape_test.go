@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // gateway answers for one connection whose catalog holds getThing at
@@ -26,6 +28,10 @@ func (gateway) ResolveOperationRequest(_ context.Context, connection, operationI
 		return "", "", false
 	}
 	return "GET", "/things/" + params["id"], true
+}
+
+func (gateway) CallPath(_ context.Context, _, written string) string {
+	return pathtemplate.ReadAddress(written).Path
 }
 
 func (gateway) OperationTemplate(_ context.Context, connection, method, _ string) string {

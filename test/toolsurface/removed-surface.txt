@@ -116,3 +116,6 @@ v1.200.1 | tool-parameter manage_site width | size, such as 1100x800 (#3693)
 v1.200.1 | tool-value manage_asset action=add_to_collection | set_sections (#3693)
 v1.200.1 | tool-value manage_asset action=remove_from_collection | set_sections (#3693)
 v1.200.1 | tool-value manage_site command=branch_copy | the Release tab of a branch in the portal, or publish with base (#3693)
+v1.201.1 | tool-parameter manage_project work_items[].epic_status | it did nothing for a work item; epic_update has it
+v1.201.1 | tool-parameter manage_project work_items[].owner | it did nothing for a work item, which has assignee; epic_update has it
+v1.201.1 | tool-parameter manage_project work_items[].sub_project | it did nothing for a work item; epic_update has it

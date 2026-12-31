@@ -19,10 +19,10 @@ export function Logs() {
   const [open, setOpen] = useState<{ key?: string } | null>(null);
   const log = data?.logs.find((l) => l.key === open?.key);
   if (data && open && (log || !open.key)) return <LogEditor key={open.key} settings={data} log={log} onClose={() => setOpen(null)} />;
-  const top = { title: "Logs", about: "Entries recorded on projects, epics and work items." };
+  const top = { title: "Logbooks", about: "What people record on projects, epics and work items, such as hours, expenses or sign-offs." };
   if (!data) return <SettingsSection {...top} load={isError ? "failed" : "loading"} onAgain={() => void refetch()}>{null}</SettingsSection>;
-  const add = <Button type="button" onClick={() => setOpen({})}><Plus aria-hidden />New log</Button>;
-  if (data.logs.length === 0) return <SettingsSection {...top}><Say icon={ClipboardList} title="No logs yet" actions={add}>A log holds entries that people record repeatedly, each with a person, a day and the fields that you choose.</Say></SettingsSection>;
+  const add = <Button type="button" onClick={() => setOpen({})}><Plus aria-hidden />New logbook</Button>;
+  if (data.logs.length === 0) return <SettingsSection {...top}><Say icon={ClipboardList} title="No logbooks yet" actions={add}>A logbook holds what people record over and over, such as hours, expenses or sign-offs. Each entry has a person, a day and the fields that you choose.</Say></SettingsSection>;
   return <SettingsSection {...top} actions={add}><List of={data} onOpen={(key) => setOpen({ key })} /></SettingsSection>;
 }
 
@@ -33,7 +33,7 @@ function List({ of: { logs }, onOpen }: { of: LogsSettings; onOpen: (key: string
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Log</TableHead>
+            <TableHead>Logbook</TableHead>
             <TableHead>Fields</TableHead>
             <TableHead>Recorded on</TableHead>
             <TableHead>Projects</TableHead>

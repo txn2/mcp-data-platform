@@ -66,12 +66,23 @@ function runOf({ routing: r }: Domain): string {
   return r?.run_id && r.run_script_id ? `/admin/automations/${encodeURIComponent(r.run_script_id)}/runs/${encodeURIComponent(r.run_id)}` : "";
 }
 
+/** What the script that connects domains said of one that is not ready yet, and since when. */
+export function Waiting({ domain: { state, routing } }: Pick<Props, "domain">) {
+  if (!state?.waiting_since) return null;
+  return (
+    <>
+      {routing?.message && <p className="wrap-anywhere">{routing.message}</p>}
+      <p><Quiet>Waiting since <When at={state.waiting_since} /></Quiet></p>
+    </>
+  );
+}
+
 function WhatFailed({ domain: d, manage, admin }: Props & { admin: boolean }) {
   if (admin) return <p className="wrap-anywhere">The script that connects domains failed{d.state?.detail ? `: ${d.state.detail}` : "."}</p>;
   return <p>{manage ? "Try again. If the problem continues, contact an administrator." : "The people who manage this site can try again."}</p>;
 }
 
-/** What to do when the script that connects domains failed. */
+/** What to do when the script that connects domains failed, or a domain has waited too long. */
 export function ConnectAgain(props: Props & { admin: boolean; onNavigate: Navigate }) {
   const { domain: d, site, manage, admin, onNavigate } = props;
   const { connect } = useDomainWork(site);
@@ -79,7 +90,8 @@ export function ConnectAgain(props: Props & { admin: boolean; onNavigate: Naviga
   const start = () => connect.mutate(d.hostname, { onSuccess: () => toast({ text: `${d.hostname} is being connected again. This can take a few minutes.` }) });
   return (
     <div className="grid gap-1.5">
-      <WhatFailed {...props} />
+      <Waiting domain={d} />
+      {!(admin && d.state?.waiting_since) && <WhatFailed {...props} />}
       <div className="flex flex-wrap items-center gap-3 empty:hidden">
         {manage && <Button type="button" variant="outline" busy={connect.isPending && "Starting…"} onClick={start}><RefreshCw aria-hidden />Connect again<span className="sr-only"> {d.hostname}</span></Button>}
         {run && <PageLink to={run} onNavigate={onNavigate}><ExternalLink aria-hidden className="size-3.5" />Open script run</PageLink>}

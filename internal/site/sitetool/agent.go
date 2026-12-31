@@ -20,13 +20,9 @@ const movePrefix = "site_move:"
 func (t *Tool) decisionFlow(actor sitesvc.Actor, result func(any) *mcp.CallToolResult) persondecide.Flow {
 	return persondecide.Flow{
 		Prefix: movePrefix,
-		File: func(ctx context.Context, m persondecide.Move) (string, error) {
+		File: func(ctx context.Context, m persondecide.Move) (*persondecide.Request, error) {
 			move, _ := m.(siteenv.AgentMove)
-			filed, err := t.ops().RequestMove(ctx, actor, move)
-			if err != nil {
-				return "", err
-			}
-			return filed.ID, nil
+			return t.ops().RequestMove(ctx, actor, move)
 		},
 		Message:   message,
 		Result:    result,

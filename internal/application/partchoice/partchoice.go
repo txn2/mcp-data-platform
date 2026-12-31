@@ -56,11 +56,9 @@ func candidateList(app *application.Application, actor application.Actor) listqu
 	return listquery.SQL{
 		From: candidatesFrom, Reach: reach,
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, "c.name", "c.slug", "c.description", "c.owner_email")
+			return listquery.Owned(text, []listquery.Owner{{Address: "c.owner_email"}}, "c.name", "c.slug", "c.description")
 		},
-		Best: func(text string) sq.Sqlizer {
-			return sq.Expr("CASE WHEN lower(c.name) LIKE lower(?) || '%' THEN 0 ELSE 1 END", text)
-		},
+		Named: []string{"c.name", "c.slug"},
 		Filters: map[string]listquery.Filter{
 			"kind": {Column: "c.kind"},
 			"free": {Column: "CASE WHEN a.id IS NULL THEN 'yes' ELSE 'no' END"},

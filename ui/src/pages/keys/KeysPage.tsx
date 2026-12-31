@@ -84,7 +84,6 @@ export function KeysPage({ currentPath, onNavigate }: { currentPath: string; onN
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         wraps
         columns={columns}
         rowOf={rowOf}

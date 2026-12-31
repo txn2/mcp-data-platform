@@ -26,7 +26,7 @@ func TestWhatACallSent_RealDB(t *testing.T) {
 	unkept := record("e2", `{"path_params":{"order_id":"1"}}`, false)
 	bare := record("e3", `{"path":"/orders/77"}`, true)
 	r := Reader{DB: db}
-	want := &Values{Path: map[string]string{"order_id": "10482"}, Headers: map[string]any{}, Body: map[string]any{"note": "call back"}}
+	want := &Values{Path: map[string]string{"order_id": "10482"}, Query: map[string]any{}, Headers: map[string]any{}, Body: map[string]any{"note": "call back"}}
 	got, err := r.Of(ctx, sent, template)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
@@ -40,7 +40,7 @@ func TestWhatACallSent_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, path)
 	assert.NotContains(t, string(raw), "REDACTED")
-	want.Headers = nil
+	want.Query, want.Headers = nil, nil
 	assert.Equal(t, want, Kept(raw, sent, template))
 	path, raw, err = r.Keep(ctx, bare, "/orders/77", template)
 	require.NoError(t, err)

@@ -52,14 +52,14 @@ func TestWhatASiteAnswerDoesNotGive_RealDB(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM site_grants`).Scan(&grants))
 	assert.Equal(t, 2, grants)
 
-	assert.True(t, s.manages(ctx, person("max"), "site_1"))
-	assert.False(t, s.manages(ctx, person("eve"), "site_1"))
-	assert.False(t, s.manages(ctx, person("max"), "gone"))
+	assert.True(t, s.managedBy(ctx, "site_1")(person("max")))
+	assert.False(t, s.managedBy(ctx, "site_1")(person("eve")))
+	assert.False(t, s.managedBy(ctx, "gone")(person("max")))
 	assert.Nil(t, s.target(ctx, "gone"))
 	assert.Empty(t, s.link(ctx, "gone", "prod"))
 	var none *siteAccess // a deployment without sites
 	assert.Nil(t, none.target(ctx, "site_1"))
-	assert.False(t, none.manages(ctx, person("owner"), "site_1"))
+	assert.False(t, none.managedBy(ctx, "site_1")(person("owner")))
 	assert.Empty(t, none.link(ctx, "site_1", "prod"))
 
 	_, err = unshareSite(ctx, db, siteGrantPrefix+"{")

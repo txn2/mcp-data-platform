@@ -25,6 +25,16 @@ type memStore struct {
 	refusals []string
 	locked   bool
 	err      error
+	// at is the database's clock; nil is time.Now.
+	at func() time.Time
+}
+
+func (m *memStore) now() *time.Time {
+	now := time.Now()
+	if m.at != nil {
+		now = m.at()
+	}
+	return &now
 }
 
 func newMem() *memStore {
@@ -109,16 +119,14 @@ func (m *memStore) StartRun(_ context.Context, op string, r NewRun) error {
 	m.started = append(m.started, r)
 	m.runs[r.ID] = RunOutcome{Call: r.Call}
 	b := m.bindings[op]
-	now := time.Now()
-	b.CurrentRunID, b.RetryRequested, b.LastStartedAt, b.LastReason = r.ID, false, &now, r.Reason
+	b.CurrentRunID, b.RetryRequested, b.LastStartedAt, b.LastReason = r.ID, false, m.now(), r.Reason
 	return nil
 }
 
 func (m *memStore) RecordRefusal(_ context.Context, op, reason string) error {
 	m.refusals = append(m.refusals, reason)
 	b := m.bindings[op]
-	now := time.Now()
-	b.RetryRequested, b.LastStartedAt, b.LastStatus, b.LastError = false, &now, "failed", reason
+	b.RetryRequested, b.LastStartedAt, b.LastFinishedAt, b.LastStatus, b.LastError = false, m.now(), m.now(), "failed", reason
 	return nil
 }
 
@@ -126,13 +134,21 @@ func (m *memStore) RunOutcome(_ context.Context, id string) (RunOutcome, error) 
 	return m.runs[id], nil
 }
 
-func (m *memStore) Apply(_ context.Context, op string, a Applied) error {
+func (m *memStore) Apply(_ context.Context, op string, a Applied) (ready []string, err error) {
 	for k, r := range a.Results {
 		it := m.items[op][k]
 		if it.Removing {
 			continue
 		}
+		if r.Status == StatusReady && (it.PendingSince != nil || (it.Status != StatusReady && it.FailedRun == "")) {
+			ready = append(ready, k)
+		}
 		it.Status, it.Message, it.FailedRun = r.Status, r.Message, ""
+		if r.Status != StatusPending {
+			it.PendingSince = nil
+		} else if it.PendingSince == nil {
+			it.PendingSince = m.now()
+		}
 		m.items[op][k] = it
 	}
 	for _, k := range a.Failed {
@@ -149,8 +165,8 @@ func (m *memStore) Apply(_ context.Context, op string, a Applied) error {
 		}
 	}
 	b := m.bindings[op]
-	b.CurrentRunID, b.LastRunID, b.LastStatus, b.LastError = "", a.RunID, a.Status, a.Error
-	return nil
+	b.CurrentRunID, b.LastRunID, b.LastStatus, b.LastError, b.LastFinishedAt = "", a.RunID, a.Status, a.Error, m.now()
+	return ready, nil
 }
 
 func (m *memStore) Lock(context.Context) (release func(), ok bool, err error) {
@@ -610,8 +626,9 @@ func TestRetryFailed(t *testing.T) {
 	mem.items[OpSiteRouting] = map[string]StoredItem{
 		"a.example.com": {Key: "a.example.com", Status: StatusFailed},
 		"b.example.com": {Key: "b.example.com", Status: StatusReady},
+		"c.example.com": {Key: "c.example.com", Status: StatusPending, PendingSince: new(now.Add(-59 * time.Minute))},
 	}
-	require.ErrorIs(t, svc.RetryFailed(ctx, OpSiteRouting, []string{"b.example.com"}), ErrNothingFailed)
+	require.ErrorIs(t, svc.RetryFailed(ctx, OpSiteRouting, []string{"b.example.com", "c.example.com", "new.example.com"}), ErrNothingFailed)
 	err := svc.RetryFailed(ctx, OpSiteRouting, []string{"a.example.com", "b.example.com"})
 	require.ErrorIs(t, err, ErrTooSoon)
 	require.ErrorContains(t, err, "ask again in 10s")
@@ -619,6 +636,11 @@ func TestRetryFailed(t *testing.T) {
 
 	now = now.Add(RetryInterval)
 	require.NoError(t, svc.RetryFailed(ctx, OpSiteRouting, []string{"a.example.com", "b.example.com"}))
+	assert.True(t, mem.bindings[OpSiteRouting].RetryRequested)
+
+	mem.bindings[OpSiteRouting].RetryRequested = false
+	now = now.Add(time.Minute)
+	require.NoError(t, svc.RetryFailed(ctx, OpSiteRouting, []string{"c.example.com"}), "one that has waited over an hour is shown as a problem (#3746)")
 	assert.True(t, mem.bindings[OpSiteRouting].RetryRequested)
 }
 

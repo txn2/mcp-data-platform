@@ -119,8 +119,10 @@ var accessOrder = map[string]int{epbinding.AuthPublic: 0, epbinding.AuthBotCheck
 
 var endpointColumns = listquery.Memory[Endpoint]{
 	Text: func(e Endpoint) []string {
-		return append([]string{epbinding.PathPrefix + e.Name, accessWords[e.Access], e.BotCheck, strings.Join(e.Callers, "\n")}, e.Automation.words()...)
+		return append([]string{epbinding.PathPrefix + e.Name, accessWords[e.Access], e.BotCheck, strings.Join(e.Callers, "\n")}, e.Automation.names()...)
 	},
+	Owners: func(e Endpoint) []listquery.Owner { return e.Automation.owners() },
+	Name:   func(e Endpoint) []string { return []string{e.Name} },
 	Filters: map[string]func(Endpoint) []string{
 		"show": func(e Endpoint) []string {
 			var out []string
@@ -314,7 +316,9 @@ type CandidateList struct {
 }
 
 var candidateColumns = listquery.Memory[Candidate]{
-	Text: func(c Candidate) []string { return c.words() },
+	Text:   func(c Candidate) []string { return c.names() },
+	Owners: func(c Candidate) []listquery.Owner { return c.owners() },
+	Name:   func(c Candidate) []string { return c.names() },
 	Default: func(x, y Candidate) int {
 		first := func(c Candidate) int {
 			if c.CanAnswer {

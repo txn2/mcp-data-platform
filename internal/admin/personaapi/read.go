@@ -272,6 +272,7 @@ var rows = listquery.Memory[Row]{
 	Text: func(r Row) []string {
 		return append([]string{r.DisplayName, r.Name, r.Description, forLabels[r.For]}, r.Roles...)
 	},
+	Name: func(r Row) []string { return []string{r.DisplayName, r.Name} },
 	Filters: map[string]func(Row) []string{
 		"role":       func(r Row) []string { return some(r.Roles, none) },
 		"tool":       func(r Row) []string { return some(r.tools, none) },

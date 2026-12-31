@@ -320,31 +320,32 @@ func (d *declared) hold(tool string, args, out map[string]any) error {
 }
 
 // setRunBuiltin is testing.set_run(params=None, state=None, remaining_ms=None,
-// call=None, variables=None, environment=None, data=None): what run.params,
-// run.state, run.call and run.data read for the rest of the test, in place of
-// the recording's, what
+// call=None, variables=None, environment=None, data=None, project_event=None):
+// what run.params, run.state, run.call, run.data and run.project_event read for
+// the rest of the test, in place of the recording's, what
 // platform.remaining_ms() returns (#2004), and what platform.env and
 // platform.environment read (#3077). call is the tool call a watch's run is
-// handed (#2635), and data the file version a data event's is started for
-// (#2439). params binds against defs, the script's declared
+// handed (#2635), data the file version a data event's is started for (#2439)
+// and project_event what happened in a project (#3740). params binds against defs, the script's declared
 // parameters, as a run's values do (#3067).
 func setRunBuiltin(in *scriptrun.TestInputs, defs []script.Param) *starlark.Builtin {
 	return starlark.NewBuiltin("testing.set_run", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-		var params, state, call, variables, data *starlark.Dict
+		var params, state, call, variables, data, happened *starlark.Dict
 		remaining := starlark.Value(starlark.None)
 		environment := starlark.Value(starlark.None)
 		if err := starlark.UnpackArgs(b.Name(), args, kwargs, "params?", &params, "state?", &state, "remaining_ms?", &remaining,
-			"call?", &call, "variables?", &variables, "environment?", &environment, "data?", &data); err != nil {
+			"call?", &call, "variables?", &variables, "environment?", &environment, "data?", &data, "project_event?", &happened); err != nil {
 			return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
 		}
 		set, err := setRunSettings(in, remaining, variables, environment)
 		if err != nil {
 			return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 		}
-		if set && params == nil && state == nil && call == nil && data == nil {
+		gave := given{params: params, state: state, call: call, data: data, project: happened}
+		if set && gave == (given{}) {
 			return starlark.None, nil
 		}
-		if err := setInputs(in, defs, given{params: params, state: state, call: call, data: data}); err != nil {
+		if err := setInputs(in, defs, gave); err != nil {
 			return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 		}
 		in.Set = true
@@ -414,10 +415,10 @@ func milliseconds(v starlark.Value) (int64, error) {
 const fieldData = "data"
 
 // given is what a test gave of a run's inputs, each nil when it gave none.
-type given struct{ params, state, call, data *starlark.Dict }
+type given struct{ params, state, call, data, project *starlark.Dict }
 
-// setInputs sets what a test gave of params, state, call and data; a nil one
-// stays the recording's.
+// setInputs sets what a test gave of params, state, call, data and project_event;
+// a nil one stays the recording's.
 func setInputs(in *scriptrun.TestInputs, defs []script.Param, g given) (err error) {
 	if g.params != nil {
 		if in.Params, err = boundParams(defs, g.params); err != nil {
@@ -428,7 +429,7 @@ func setInputs(in *scriptrun.TestInputs, defs []script.Param, g given) (err erro
 		name string
 		dict *starlark.Dict
 		into *map[string]any
-	}{{stateID, g.state, &in.State}, {"call", g.call, &in.Call}, {fieldData, g.data, &in.Data}} {
+	}{{stateID, g.state, &in.State}, {"call", g.call, &in.Call}, {fieldData, g.data, &in.Data}, {"project_event", g.project, &in.ProjectEvent}} {
 		if one.dict == nil {
 			continue
 		}

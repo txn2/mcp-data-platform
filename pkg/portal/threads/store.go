@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/archivedwork"
+	"github.com/txn2/mcp-data-platform/internal/mdwords"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 )
@@ -207,6 +210,9 @@ type ThreadEvent struct {
 	// EditedAt is when the author last changed the text (#2514); the text
 	// before each edit is kept in portal_thread_event_revisions.
 	EditedAt *time.Time `json:"edited_at,omitempty"`
+	// Version is the text as it was read: a change that sends it in If-Match is
+	// refused when the text changed since (#3731).
+	Version string `json:"version,omitempty" example:"1798636500123456"`
 	// DeletedAt marks a deleted message (#2514). Every read returns it with
 	// no body and no metadata, so its place in the timeline stays and its
 	// text reaches nobody.
@@ -351,6 +357,9 @@ type ThreadStore interface {
 	GetThread(ctx context.Context, id string) (*Thread, error)
 	// ListEvents returns a thread's events oldest-first.
 	ListEvents(ctx context.Context, threadID string) ([]ThreadEvent, error)
+	// NewestEvents returns, for each of many threads, as many of its newest
+	// events as its number says, oldest first (#3745).
+	NewestEvents(ctx context.Context, take map[string]int) (map[string][]ThreadEvent, error)
 	// AppendEvent inserts an event and bumps the thread's updated_at.
 	AppendEvent(ctx context.Context, e ThreadEvent) (*ThreadEvent, error)
 	// UpdateThread applies the update and, when the status changes, records a
@@ -569,7 +578,7 @@ func (s *postgresThreadStore) SearchThreads(ctx context.Context, ownerEmail, int
 
 func (s *postgresThreadStore) ListEvents(ctx context.Context, threadID string) ([]ThreadEvent, error) { //nolint:revive // interface impl
 	// #nosec G202 -- eventSelectColumns is a fixed package-internal column list, not user input
-	query := `SELECT ` + eventSelectColumns + ` FROM portal_thread_events WHERE thread_id = $1 ORDER BY created_at ASC`
+	query := `SELECT ` + eventSelectColumns + ` FROM portal_thread_events WHERE thread_id = $1 ORDER BY created_at ASC, id ASC`
 	rows, err := s.db.QueryContext(ctx, query, threadID)
 	if err != nil {
 		return nil, fmt.Errorf("querying thread events: %w", err)
@@ -587,6 +596,11 @@ func EventsOf(ctx context.Context, db *sql.DB, threadIDs []string) (map[string][
 	if err != nil {
 		return nil, fmt.Errorf("querying the events of threads: %w", err)
 	}
+	return eventsByThread(rows)
+}
+
+// eventsByThread reads rows of events to their end, each to its thread.
+func eventsByThread(rows *sql.Rows) (map[string][]ThreadEvent, error) {
 	all, err := eventsIn(rows)
 	if err != nil {
 		return nil, err
@@ -596,6 +610,24 @@ func EventsOf(ctx context.Context, db *sql.DB, threadIDs []string) (map[string][
 		out[all[i].ThreadID] = append(out[all[i].ThreadID], all[i])
 	}
 	return out, nil
+}
+
+// newestEvents reads as many of each thread's newest events as is asked for.
+const newestEvents = `SELECT ` + eventSelectColumns + ` FROM unnest($1::text[], $2::int[]) AS wanted(of_thread, take)
+	CROSS JOIN LATERAL (SELECT * FROM portal_thread_events WHERE thread_id = wanted.of_thread ORDER BY created_at DESC, id DESC LIMIT wanted.take) portal_thread_events
+	ORDER BY created_at ASC, id ASC`
+
+// NewestEvents reads the newest events of many threads at once.
+func (s *postgresThreadStore) NewestEvents(ctx context.Context, take map[string]int) (map[string][]ThreadEvent, error) {
+	ids, most := make([]string, 0, len(take)), make([]int64, 0, len(take))
+	for id, n := range take {
+		ids, most = append(ids, id), append(most, int64(n))
+	}
+	rows, err := s.db.QueryContext(ctx, newestEvents, pq.Array(ids), pq.Array(most))
+	if err != nil {
+		return nil, fmt.Errorf("querying the newest events of threads: %w", err)
+	}
+	return eventsByThread(rows)
 }
 
 // eventsIn reads rows of events to their end and closes them.
@@ -1199,22 +1231,49 @@ func threadUpdateSetMap(u ThreadUpdate) map[string]any {
 	return setMap
 }
 
-// insertEventTx inserts one event row inside an existing transaction.
-func insertEventTx(ctx context.Context, tx *sql.Tx, e *ThreadEvent) error {
-	query := `
+// insertEventSQL adds an event, and hands a comment on a project's page, epic or
+// work item to the automations that run for one (#3740).
+const insertEventSQL = `
+	WITH said AS (
 		INSERT INTO portal_thread_events
 		(id, thread_id, event_type, author_id, author_email, body, rating, parent_event_id, metadata, format)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING created_at
-	`
-	err := tx.QueryRowContext(ctx, query,
+		RETURNING id, thread_id, event_type, author_email, created_at
+	), told AS (
+		INSERT INTO project_handler_events (handler_id, event, call_id, action, project_id, subject_kind, subject_id, item_id, actor, by_agent, run_id)
+		SELECT h.handler_id, h.event, COALESCE(NULLIF($11, ''), 'tx' || pg_current_xact_id()::text), 'commented', p.project_id,
+		       COALESCE(p.work_kind, 'project_page'), c.id, p.id, c.author_email, $12, $13
+		  FROM said c
+		  JOIN portal_threads t ON t.id = c.thread_id
+		  JOIN portal_knowledge_pages p ON p.id = t.knowledge_page_id AND p.project_id IS NOT NULL
+		 CROSS JOIN LATERAL project_handlers_for(p.project_id, ARRAY['comment']) h
+		 WHERE c.event_type = 'comment'
+	)
+	SELECT created_at FROM said`
+
+// insertEventTx inserts one event row inside an existing transaction.
+func insertEventTx(ctx context.Context, tx *sql.Tx, e *ThreadEvent) error {
+	err := tx.QueryRowContext(ctx, insertEventSQL,
 		e.ID, e.ThreadID, e.EventType, e.AuthorID, e.AuthorEmail,
 		nullString(e.Body), nullIntPtr(e.Rating), nullString(e.ParentEventID), metadataOrEmpty(e.Metadata), nullString(e.Format),
+		producedby.CallID(ctx), producedby.ByAgent(ctx), producedby.RunID(ctx),
 	).Scan(&e.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("inserting thread event: %w", err)
 	}
+	e.Version = versionOf(e.CreatedAt, sql.NullTime{})
 	return attachTx(ctx, tx, e)
+}
+
+// decimal is the base a version is written in.
+const decimal = 10
+
+// versionOf names a message's text by when it was last written.
+func versionOf(created time.Time, edited sql.NullTime) string {
+	if edited.Valid {
+		created = edited.Time
+	}
+	return strconv.FormatInt(created.UnixMicro(), decimal)
 }
 
 // touchThreadTx bumps a thread's updated_at within a transaction.
@@ -1305,6 +1364,7 @@ func scanThreadEvent(rows interface{ Scan(...any) error }) (ThreadEvent, error) 
 		e.DeletedAt = &deletedAt.Time
 	}
 	e.Body = body.String
+	e.Version = versionOf(e.CreatedAt, editedAt)
 	e.ParentEventID = parentID.String
 	if rating.Valid {
 		r := int(rating.Int64)
@@ -1432,19 +1492,7 @@ func metadataOrEmpty(raw json.RawMessage) []byte {
 // at most 400 characters of the first body, so a long first line is cut here.
 const firstMessageRunes = 160
 
-// FirstLineSnippet returns the first non-blank line of a message, trimmed and
-// cut to firstMessageRunes with an ellipsis (#2513).
-func FirstLineSnippet(body string) string {
-	for line := range strings.SplitSeq(body, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		runes := []rune(line)
-		if len(runes) > firstMessageRunes {
-			return strings.TrimSpace(string(runes[:firstMessageRunes])) + "\u2026"
-		}
-		return line
-	}
-	return ""
-}
+// FirstLineSnippet returns the first line of a message that has words, without
+// the marks of its Markdown and cut to firstMessageRunes with an ellipsis
+// (#2513, #3731).
+func FirstLineSnippet(body string) string { return mdwords.First(body, firstMessageRunes) }

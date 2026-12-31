@@ -1,14 +1,19 @@
 package notifyhttp
 
+import "github.com/txn2/mcp-data-platform/internal/listquery"
+
 // saidIn is what a search of the Inbox reads of a row: what its sentence
 // names, its message, the automation that sent it, its channel, and the words
 // of the sentence.
 var saidIn = []string{
-	"n.payload->>'actor'", "n.payload->>'item_title'", "n.payload->>'message'", "n.payload->>'persona'", "n.payload->>'status'",
+	"n.payload->>'item_title'", "n.payload->>'message'", "n.payload->>'persona'", "n.payload->>'status'",
 	"n.payload#>>'{document,title}'", "n.payload#>>'{document,body}'", "n.payload#>>'{people,automation}'", "n.payload#>>'{people,sender_name}'",
-	"n.payload#>>'{connection,name}'", "n.channel", "n.payload->>'repeats'", "n.payload#>>'{review,pending}'",
-	"u.first_name", "u.last_name", sentence,
+	"n.payload#>>'{connection,name}'", "n.channel", "n.payload->>'repeats'", "n.payload#>>'{review,pending}'", "n.payload#>>'{budget,reference}'",
+	sentence,
 }
+
+// did is who the row tells of.
+var did = []listquery.Owner{{Address: "n.payload->>'actor'", Name: "concat_ws(' ', u.first_name, u.last_name)"}}
 
 // sentence is the words each kind is told in (notifyrender.Subject), then the
 // ones it was told in before #3531, which a reader may remember from an email:
@@ -41,6 +46,8 @@ const sentence = `CASE n.payload->>'kind'
 			WHEN 'denied' THEN 'Declined:'
 			WHEN 'expired' THEN 'Expired:'
 			ELSE 'Update:' END
+	WHEN 'request_handed' THEN 'handed you a request:'
+	WHEN 'request_reminder' THEN 'Reminder:'
 	WHEN 'approval_queue' THEN 'requests waiting for a decision in Approvals'
 	WHEN 'access_request' THEN CASE n.payload->>'access' WHEN 'editor' THEN 'requests edit access to' ELSE 'requests access to' END || ' asked for'
 	WHEN 'access_decision' THEN 'answered your request for access to ' || CASE n.payload->>'status'
@@ -66,4 +73,7 @@ const sentence = `CASE n.payload->>'kind'
 			WHEN n.payload#>>'{connection,escalated}' = 'true' THEN 'Reminder: sign in again to the connection is still unauthorized'
 			ELSE 'Sign in again to the connection before to keep needs to be reauthorized' END || ' sign-in'
 	WHEN 'message' THEN 'sent you'
+	WHEN 'budget' THEN CASE n.payload#>>'{about,kind}' WHEN 'epic' THEN 'The epic ' ELSE '' END || 'has ' || CASE
+			WHEN n.payload#>>'{budget,goal}' = 'true' THEN 'reached ' || (n.payload#>>'{budget,percent}') || '% of its goal for ' || (n.payload#>>'{budget,of}')
+			ELSE 'used ' || (n.payload#>>'{budget,percent}') || '% of its ' || (n.payload#>>'{budget,of}') || ' budget' END
 	ELSE CASE n.category WHEN 'share' THEN 'shared with you' ELSE '' END END`

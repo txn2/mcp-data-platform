@@ -29,6 +29,8 @@ export interface LogBudget {
   field: string;
   attribute: string;
   label: string;
+  /** The percentages of it at which people are told (#3738). */
+  tell?: number[];
 }
 
 export interface Log {
@@ -64,6 +66,22 @@ export interface EntryValue {
   text: string;
 }
 
+/** Up to which day a logbook is closed on a project, that day included (#3737). */
+export interface ClosedDays {
+  /** YYYY-MM-DD */
+  up_to: string;
+  by: EntryPerson;
+  at: string;
+}
+
+/** What a close would cover. */
+export interface Closing {
+  entries: number;
+  totals: Amount[];
+  /** There are entries in sub-projects that the reader does not open. */
+  more: boolean;
+}
+
 /** What an entry is recorded on. */
 export interface EntryOn {
   kind: LogTarget;
@@ -91,6 +109,8 @@ export interface LogEntry {
   updated_at: string;
   can_change: boolean;
   archived?: boolean;
+  /** Its day is closed. */
+  closed?: boolean;
 }
 
 export interface Budget {
@@ -125,6 +145,8 @@ export interface LoggedOn {
   fields?: Record<string, string[]>;
   /** The budget of the epic, on a work item without one of its own. */
   above?: Budget;
+  /** The logbooks that are closed here up to a day. */
+  closed?: Record<string, ClosedDays>;
   archived: boolean;
 }
 
@@ -135,6 +157,7 @@ export interface ProjectLog {
   on: LogTarget[];
   every_project: boolean;
   is_on: boolean;
+  closed?: ClosedDays;
 }
 
 export interface NewEntry {
@@ -225,6 +248,21 @@ export function useTurnLog(project: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ log, on }: { log: string; on: boolean }) => apiFetch<unknown>(`${projectPath(project)}/logs/${encodeURIComponent(log)}`, { method: "PUT", body: JSON.stringify({ on }) }),
+    onSettled: () => rereadLogs(qc),
+  });
+}
+
+const closedAt = (project: string, log: string) => `${projectPath(project)}/logs/${encodeURIComponent(log)}/closed`;
+
+export const useClosing = (project: string, log: string, upTo: string) =>
+  useQuery({ queryKey: [...LOGS, "closing", project, log, upTo], queryFn: () => apiFetch<Closing>(`${closedAt(project, log)}?${queryOf({ up_to: upTo })}`), enabled: upTo !== "", placeholderData: keepPreviousData });
+
+/** Closes a logbook up to a day, or opens it again where there is none. */
+export function useCloseLog(project: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ log, up_to, expected }: { log: string; up_to?: string; /** The entries the dialog named: one that was added since is refused. */ expected?: number }) =>
+      apiFetch<{ logs: ProjectLog[] }>(closedAt(project, log), up_to ? { method: "PUT", body: JSON.stringify({ up_to, expected }) } : { method: "DELETE" }),
     onSettled: () => rereadLogs(qc),
   });
 }

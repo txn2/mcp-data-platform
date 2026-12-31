@@ -3,6 +3,7 @@
 package loghttp_test
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
@@ -15,9 +16,11 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worklist"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/loghttp"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logreport"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logtest"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/savedreport"
 )
 
 // site is the routes over a deployment, for whoever as names.
@@ -25,6 +28,8 @@ type site struct {
 	t   *testing.T
 	w   *logtest.World
 	mux *http.ServeMux
+	// saved is the reports kept under a name.
+	saved *savedreport.Service
 }
 
 func serve(t *testing.T) *site {
@@ -32,8 +37,10 @@ func serve(t *testing.T) *site {
 	w := logtest.New(t)
 	s := &site{t: t, w: w, mux: http.NewServeMux()}
 	pass := func(next http.Handler) http.Handler { return next }
+	s.saved = &savedreport.Service{Entries: w.Logs}
+	s.saved.RegisterUndo(w.Steps, func(context.Context) (project.Actor, bool) { return w.Caller, w.Caller.Email != "" })
 	(&loghttp.API{
-		Entries: w.Logs, Reports: &logreport.Service{Entries: w.Logs}, Author: func(*http.Request) string { return logtest.Admin.Email },
+		Entries: w.Logs, Reports: &logreport.Service{Entries: w.Logs, Items: &worklist.Service{DB: w.DB, Work: w.Work}}, Saved: s.saved, Author: func(*http.Request) string { return logtest.Admin.Email },
 		Actor: func(*http.Request) (project.Actor, bool) { return w.Caller, w.Caller.Email != "" },
 	}).Register(s.mux, pass, pass)
 	return s
@@ -64,6 +71,7 @@ type problem struct {
 	Currencies []string `json:"currencies"`
 	ChangedBy  string   `json:"changed_by"`
 	Type       string   `json:"type"`
+	Missing    string   `json:"missing"`
 }
 
 type entry struct {
@@ -75,7 +83,7 @@ type entry struct {
 const timeLog = `{"log":{"label":"Time","on":["project","epic","work_item"],"every_project":true,"others":"leads","fields":[
 	{"label":"Hours","type":"duration","required":true},{"label":"Cost","type":"money","visibility":"managers"}]}}`
 
-// #3712: an administrator defines a log, and everybody else records in it.
+// #3712: an administrator defines a logbook, and everybody else records in it.
 func TestALogIsDefinedAndRecordedInRealDB(t *testing.T) {
 	s := serve(t)
 	assert.JSONEq(t, `{"logs":[]}`, s.ask(logtest.Mia, 200, "GET", "/portal/logs", ""))
@@ -147,7 +155,7 @@ func TestAnEntryIsChangedAndDeletedRealDB(t *testing.T) {
 	s.ask(logtest.Mia, 404, "GET", at+"/history", "")
 }
 
-// #3712: a Lead turns a log on for a project.
+// #3712: a Lead turns a logbook on for a project.
 func TestALeadTurnsALogOnRealDB(t *testing.T) {
 	s := serve(t)
 	s.ask(logtest.Admin, 201, "POST", "/admin/logs", strings.Replace(timeLog, `"every_project":true,`, "", 1))

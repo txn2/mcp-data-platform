@@ -388,6 +388,7 @@ func live(at place) listquery.SQL {
 			sq.Expr("s.expires_at > NOW() AND s.last_seen_at + make_interval(secs => s.idle_seconds) > NOW()"),
 		},
 		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, "s.name", "s.email", "s.subject") },
+		Named:  []string{"s.name", "s.email"},
 		Filters: map[string]listquery.Filter{
 			"signed_in": {Time: signedInAt}, "active": {Time: lastActiveAt},
 		},

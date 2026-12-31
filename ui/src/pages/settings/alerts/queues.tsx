@@ -13,6 +13,7 @@ const APPROVALS: QueueWords = {
   days: 2,
   stop: "No reminders are sent about waiting approvals. They are still listed under Approvals.",
   toItem: toApproval,
+  onPeople: true,
 };
 
 const KNOWLEDGE: QueueWords = {

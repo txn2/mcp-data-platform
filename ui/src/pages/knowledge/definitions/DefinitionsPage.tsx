@@ -157,7 +157,6 @@ function List({ part, currentPath, onNavigate }: KnowledgePageProps & { part: Ca
         nouns={[shown.one, shown.many]}
         nameLabel={shown.One}
         icon={WORDS[shown.kind].icon}
-        ranked={false}
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}

@@ -56,7 +56,8 @@ const (
 )
 
 var recentCalls = listquery.Memory[Recent]{
-	Text: func(c Recent) []string { return []string{c.Person, c.Persona, c.Operation, c.Tool, c.Line} },
+	Text:   func(c Recent) []string { return []string{c.Persona, c.Operation, c.Tool, c.Line} },
+	Owners: func(c Recent) []listquery.Owner { return []listquery.Owner{{Address: c.Person}} },
 	Filters: map[string]func(Recent) []string{
 		"by":        func(c Recent) []string { return []string{c.Person} },
 		"operation": func(c Recent) []string { return []string{c.Operation} },

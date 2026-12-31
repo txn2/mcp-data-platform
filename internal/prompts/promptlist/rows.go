@@ -16,6 +16,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -221,20 +222,16 @@ func (s *Store) Row(ctx context.Context, v Viewer, id string) (*Row, error) {
 // read reads every prompt v may see, or with ids those among them whose page v
 // can open.
 func (s *Store) read(ctx context.Context, v Viewer, words string, ids []string) ([]Row, error) {
-	rows, err := s.DB.QueryContext(ctx, rowsQuery, strings.ToLower(v.Email), v.UserID, v.Persona, v.Everything, s.Runs, words, pq.Array(ids))
-	if err != nil {
-		return nil, fmt.Errorf("listing prompts: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	out := []Row{}
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.DB, func(rows *sql.Rows) error {
 		r, err := s.scan(rows, v)
 		if err != nil {
-			return nil, fmt.Errorf("listing prompts: %w", err)
+			return fmt.Errorf("listing prompts: %w", err)
 		}
 		out = append(out, *r)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, rowsQuery, strings.ToLower(v.Email), v.UserID, v.Persona, v.Everything, s.Runs, words, pq.Array(ids))
+	if err != nil {
 		return nil, fmt.Errorf("listing prompts: %w", err)
 	}
 	return out, nil

@@ -20,7 +20,7 @@ Never release a known bug or a security failure. Everything below is judgment: t
 
 ### Build
 
-6. **Start from the person**: Name who uses this and for what, state what they will see, and trace that use through every surface. A feature has its place in the portal, or a written reason why there is nothing to see.
+6. **Start from the person**: Name who uses this and for what, state what they will see, and trace that use through every surface. A feature has its place in the portal, or a written reason why there is nothing to see. A mockup is the portal's own page on made-up data, approved as pictures in `ui/e2e/approved/`; CI fails a page that differs from its picture (`docs/reference/development-rules.md`).
 7. **Criteria before code**: Write the observable outcomes first, as `test/acceptance/issue_<n>_test.go`, and run them through the real client against a running platform. A criterion that did not run has not passed, and every tool a change registers is called by one. `.claude/rules/acceptance.md` has the details.
 8. **Tests that can fail**: A test checks behavior through the wiring that ships, with real inputs and every form the schema admits. It does not depend on timing or order, and does not restate the code.
 9. **Trace every secret**: For anything touching untrusted input, credentials, authorization, encryption, or what is stored, logged or served, write the threat model before the first edit: who is on each side of each boundary, every place a secret could land, and why it does not. Each "never" becomes a criterion that searches that place.
@@ -32,7 +32,7 @@ Never release a known bug or a security failure. Everything below is judgment: t
 
 ### Finish
 
-15. **Test what changed, then verify once**: Run the quick tests of what you changed while you write, the older ones it reaches included, then `make verify` once when the work is done. It is the last confirmation, not a debugger. The `verify` skill explains each step.
+15. **Test what changed and what it reaches**: As each piece is written, name what it could break and run the older acceptance criteria of those areas with the new ones (`make acceptance ACCEPTANCE_TICKETS=<n>,<n>`). Before the push, `make pre-push` and one `make codeql`. CI then runs everything once; a push after a failed run runs what failed, what changed and the tickets its commit names (`Affects: #2705`). `docs/reference/development-rules.md` has the flow, the `verify` skill each step.
 16. **A warning is a question**: A soft warning from a gate (docs, acceptance, portal surface, state readers) is answered before the work is called done.
 17. **Cover the change**: New code is tested as it is written. The coverage gates are a floor, and a function nothing exercises is found by reading the report.
 18. **Keep the docs true**: A change to behavior updates the docs that describe it, `docs/llms.txt` and `docs/llms-full.txt` with them. Diagrams are Mermaid.
@@ -59,7 +59,9 @@ go build -o mcp-data-platform ./cmd/mcp-data-platform
 make dev                                                # local stack with the portal
 make acceptance ISSUE=<n>                               # a ticket's criteria, against the stack
 make lint                                               # the lint gate
-make verify                                             # the full gate, once
+make acceptance ACCEPTANCE_TICKETS=<n>,<n>              # the older criteria a change can affect
+make pre-push                                           # before a push: the checks CI lacks, and the affected tests
+make verify                                             # everything CI runs, on this machine
 make upgrade-test                                       # the last release's data on this build
 ```
 

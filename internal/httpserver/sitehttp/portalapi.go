@@ -486,10 +486,10 @@ func (c *caller) canCreate() bool {
 // list handles GET /api/v1/portal/sites.
 //
 // @Summary      List sites
-// @Description  The sites the caller manages or can open an environment of that q names (a part of a name, description, owner or domain hostname, any case; every site without it), limit at a time from offset, each with its environments, its production address and its domains, what the caller may do to each, the pages domain and the limits a release is held to. total counts every one of them q names. Of a site they do not manage they see only the environments they can open and the domains on those.
+// @Description  The sites the caller manages or can open an environment of that q names (every word is in the name, the description, a domain of the site's own or the owner's address before the @, any case, and a word with an @ is compared with the whole address; every site without it), limit at a time from offset, each with its environments, its production address and its domains, what the caller may do to each, the pages domain and the limits a release is held to. total counts every one of them q names. Of a site they do not manage they see only the environments they can open and the domains on those.
 // @Tags         Sites
 // @Produce      json
-// @Param        q       query  string   false  "A part of a site's name, description, owner or domain hostname"
+// @Param        q       query  string   false  "Words of a site's name, description, owner or own domain"
 // @Param        limit   query  integer  false  "How many sites to return, at most 200; every match without it"
 // @Param        offset  query  integer  false  "How many matching sites to skip"
 // @Success      200  {object}  SiteList
@@ -693,7 +693,7 @@ func (a *portalAPI) withRouting(ctx context.Context, c *caller, v SiteView) Site
 // retryRouting handles POST /api/v1/portal/sites/{site}/routing/retry.
 //
 // @Summary      Retry site routing
-// @Description  Asks the Site routing script to run now with every hostname (#2659). An administrator may ask at any time. Anyone else who can see the site may ask when one of its addresses or domains failed, as the Retry on a failed row offers, and not within 15 seconds of the script's last run starting (429, saying when). 409 when nothing of the site failed; 404 when no routing script is chosen.
+// @Description  Asks the Site routing script to run now with every hostname (#2659). An administrator may ask at any time. Anyone else who can see the site may ask when one of its addresses or domains failed or has waited over an hour to be ready (#3746), as the Retry on such a row offers, and not within 15 seconds of the script's last run starting (429, saying when). 409 when nothing of the site failed or has waited that long; 404 when no routing script is chosen.
 // @Tags         Sites
 // @Produce      json
 // @Param        site  path      string  true  "Site name or id"

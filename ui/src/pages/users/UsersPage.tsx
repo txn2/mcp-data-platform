@@ -96,7 +96,6 @@ export function UsersPage({ currentPath, onNavigate }: { currentPath: string; on
         state={state}
         onState={onState}
         startSort={{ key: "last_sign_in", dir: "desc" }}
-        ranked={false}
         wraps
         columns={columnsOf((email) => names[email.toLowerCase()] ?? email)}
         rowOf={rowOf(state.q, onNavigate, setDoing)}

@@ -10,6 +10,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 )
 
 var eventColumns = []string{
@@ -22,8 +24,28 @@ func lockRows(eventType string, deleted bool) *sqlmock.Rows {
 	if deleted {
 		deletedAt = time.Now()
 	}
-	return sqlmock.NewRows([]string{"event_type", "body", "metadata", "deleted_at"}).
-		AddRow(eventType, "old text", []byte(`{"mentions":["a@x.io"]}`), deletedAt)
+	return sqlmock.NewRows([]string{"event_type", "body", "metadata", "author_email", "created_at", "edited_at", "deleted_at"}).
+		AddRow(eventType, "old text", []byte(`{"mentions":["a@x.io"]}`), "u1@x.io", written, nil, deletedAt)
+}
+
+// written is when the message of lockRows was written.
+var written = time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
+
+// An edit that began from another text than the one there is is refused, and
+// says when that one was written (#3731).
+func TestEditEvent_RefusesATextChangedSince(t *testing.T) {
+	store, mock := newThreadStoreMock(t)
+	mock.ExpectBegin()
+	live(mock)
+	mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeComment, false))
+	mock.ExpectRollback()
+	_, err := store.EditEvent(basedon.With(context.Background(), "1"), EventEdit{ThreadID: "t", EventID: "e", Body: "x"})
+	stale, ok := errors.AsType[*basedon.StaleError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, versionOf(written, sql.NullTime{}), stale.Current)
+	assert.Equal(t, "u1@x.io", stale.By)
+	assert.True(t, written.Equal(stale.At))
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestGetEvent(t *testing.T) {
@@ -54,7 +76,7 @@ func TestEditEvent_KeepsThePreviousText(t *testing.T) {
 	now := time.Now()
 	mock.ExpectBegin()
 	live(mock)
-	mock.ExpectQuery("SELECT event_type, body, metadata, deleted_at FROM portal_thread_events").
+	mock.ExpectQuery("SELECT event_type, body, metadata, author_email, created_at, edited_at, deleted_at FROM portal_thread_events").
 		WithArgs("thr_1", "evt_1").WillReturnRows(lockRows(EventTypeComment, false))
 	mock.ExpectExec("INSERT INTO portal_thread_event_revisions").
 		WithArgs("evt_1", "old text", []byte(`{"mentions":["a@x.io"]}`), "u1@x.io").

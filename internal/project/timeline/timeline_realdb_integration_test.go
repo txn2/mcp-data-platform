@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -38,6 +40,7 @@ const (
 // by their rules.
 type shared struct {
 	names map[string]string           // "<kind>/<id>" to its name
+	types map[string]string           // "<kind>/<id>" to its MIME type
 	opens map[string]map[string]Reach // person to "<kind>/<id>"
 }
 
@@ -45,7 +48,7 @@ func (s shared) Resolve(_ context.Context, actor project.Actor, kind string, ids
 	out := map[string]project.Item{}
 	for _, id := range ids {
 		if _, ok := s.opens[actor.Email][ref(kind, id)]; ok {
-			out[id] = project.Item{Kind: kind, ID: id, Name: s.names[ref(kind, id)], Path: "/portal/" + kind + "s/" + id}
+			out[id] = project.Item{Kind: kind, ID: id, Name: s.names[ref(kind, id)], Path: "/portal/" + kind + "s/" + id, Facts: map[string]any{"type": s.types[ref(kind, id)]}}
 		}
 	}
 	return out, nil
@@ -490,18 +493,18 @@ func TestFiltersRealDB(t *testing.T) {
 		"site: acme-preview promoted to prod, release 14 | " + dana, "site: acme-preview published to dev, release 14 | agent for " + dana,
 		"knowledge_page: Booking flow saved, version 6 | lee@example.com", "site: acme-preview published to dev, release 13 | agent for " + dana,
 	}, lines(list(t, s, dana, day)))
-	assert.Len(t, list(t, s, dana, Query{Kinds: []string{project.KindApplication}, Actions: []string{ActionRolledBack}}), 1)
+	assert.Len(t, list(t, s, dana, Query{Kinds: []string{project.KindApplication}, Actions: []string{change.RolledBack}}), 1)
 	assert.Equal(t, []string{"knowledge_page: Booking flow saved, version 6 | lee@example.com"}, lines(list(t, s, dana, Query{Actor: "Lee@Example.com"})))
-	assert.Empty(t, list(t, s, dana, Query{Actor: dana, Actions: []string{ActionRan}}))
+	assert.Empty(t, list(t, s, dana, Query{Actor: dana, Actions: []string{change.Ran}}))
 
-	runs := list(t, s, dana, Query{Actions: []string{ActionRan}})
+	runs := list(t, s, dana, Query{Actions: []string{change.Ran}})
 	require.Len(t, runs, 10)
 	assert.Equal(t, "2026-12-11", runs[0].Runs.Day)
 	assert.Equal(t, at(11, 0, 0), runs[0].Runs.From.UTC())
 	assert.Equal(t, at(12, 0, 0), runs[0].Runs.To.UTC())
 	tokyo, err := Zone("Asia/Tokyo")
 	require.NoError(t, err)
-	assert.Equal(t, "2026-12-12", list(t, s, dana, Query{Actions: []string{ActionRan}, Zone: tokyo})[0].Runs.Day)
+	assert.Equal(t, "2026-12-12", list(t, s, dana, Query{Actions: []string{change.Ran}, Zone: tokyo})[0].Runs.Day)
 
 	got, err := s.Runs(context.Background(), project.Actor{Email: dana}, Query{Project: "prj_a", From: at(2, 0, 0), To: at(3, 0, 0)}, nightly)
 	require.NoError(t, err)

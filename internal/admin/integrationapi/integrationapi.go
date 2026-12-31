@@ -77,7 +77,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 // list handles GET /api/v1/admin/integrations.
 //
 // @Summary      List integrations
-// @Description  Returns every operation the platform hands to a script (Site routing first): its contract, the script chosen for it with the version approved for handlers, how its last run went (with the run's error, which only administrators read), each item's status, an item it was not handed yet as pending, and the counts by status. An operation with no script chosen has no binding and no items.
+// @Description  Returns every operation the platform hands to a script (Site routing first): its contract, the script chosen for it with the version approved for handlers, how its last run went (with the run's error, which only administrators read), each item's status, an item it was not handed yet as pending, one the script said is not ready yet as pending with pending_since, and with overdue once that is over an hour ago (#3746), and the counts by status. An operation with no script chosen has no binding and no items.
 // @Tags         Integrations
 // @Produce      json
 // @Success      200  {object}  IntegrationList

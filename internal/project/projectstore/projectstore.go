@@ -210,16 +210,27 @@ func fits(ctx context.Context, tx *sql.Tx, id, parent string) error {
 	return project.Fits(id, max(levels, 1), name, above)
 }
 
+// place holds the project tree for a change of the project's parent, and refuses
+// one it does not fit under. A close of days of the projects above it waits for
+// it, and it for the close, also where it leaves them for none (#3737).
+func place(ctx context.Context, tx *sql.Tx, id string, parent *string) error {
+	switch {
+	case parent == nil:
+		return nil
+	case *parent == "":
+		return lockTree(ctx, tx)
+	}
+	return fits(ctx, tx, id, *parent)
+}
+
 // Update writes the fields in names for by onto the project as it is held, so a
 // field somebody else changed meanwhile keeps their value, and records each one
 // that changed.
 func (s *Store) Update(ctx context.Context, id string, in project.Patch, by string) (*project.Project, error) {
 	var p project.Project
 	err := s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
-		if in.Parent != nil && *in.Parent != "" {
-			if err := fits(ctx, tx, id, *in.Parent); err != nil {
-				return nil, err
-			}
+		if err := place(ctx, tx, id, in.Parent); err != nil {
+			return nil, err
 		}
 		was, err := scanProject(tx.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE id = $1 FOR UPDATE`, id))
 		if errors.Is(err, sql.ErrNoRows) {

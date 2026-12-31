@@ -54,13 +54,22 @@ type Info struct {
 	// BackgroundExports finished or failed since the caller was last briefed
 	// (#2212), each with the key its tool reads it again by.
 	BackgroundExports []notices.ExportNotice `json:"background_exports,omitempty"`
-	Features          Features               `json:"features"`
-	ConfigVersion     ConfigVersionInfo      `json:"config_version"`
+	// WaitingOnYou is the requests that wait on the caller by name (#3710),
+	// newest first, each with its link, and WaitingOnYouTotal how many there
+	// are. Both are absent when there are none.
+	WaitingOnYou      []notices.WaitingNotice `json:"waiting_on_you,omitempty"`
+	WaitingOnYouTotal int                     `json:"waiting_on_you_total,omitempty"`
+	Features          Features                `json:"features"`
+	ConfigVersion     ConfigVersionInfo       `json:"config_version"`
 	// Limits is the ceilings this deployment puts on what the caller's tools
 	// return or write, with the key that sets each (#2057). Absent when the
 	// caller reaches no bounded tool.
 	Limits *Limits `json:"limits,omitempty"`
 }
+
+// SetWaiting sets where platform_info reads the requests that wait on a caller
+// (#3710), before the first session is served.
+func SetWaiting(p *Platform, src notices.WaitingSource) { p.portalStore.Notices().SetWaiting(src) }
 
 // Notices is the caller's session-start digest, aliased so a library consumer
 // can name the type the Info field carries.
@@ -259,7 +268,9 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 	}
 	digest := p.portalStore.Notices().Build(ctx, middleware.GetPlatformContext(ctx))
 	feedbackCount, shareCount, automationCount := digest.Counts()
-	notes = append(notes, instructions.NoticesNote(accessibleTools, feedbackCount, shareCount, automationCount), instructions.CallerNote(ctx, caller))
+	waiting, waitingTotal := digest.Waiting()
+	notes = append(notes, instructions.NoticesNote(accessibleTools, feedbackCount, shareCount, automationCount),
+		instructions.WaitingNote(waitingTotal), instructions.CallerNote(ctx, caller))
 	agentInstructions := instructions.ComposeForCaller(
 		p.config.ServerAgentInstructions(ctx),
 		registeredTools,
@@ -296,6 +307,8 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 		FailingAutomations:      failing,
 		FailingAutomationsTotal: failingTotal,
 		BackgroundExports:       digest.Exports(),
+		WaitingOnYou:            waiting,
+		WaitingOnYouTotal:       waitingTotal,
 		Features:                p.buildFeatures(ctx, accessibleTools),
 		Limits:                  p.buildLimits(accessibleTools),
 		ConfigVersion: ConfigVersionInfo{

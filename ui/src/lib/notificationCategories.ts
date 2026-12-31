@@ -7,6 +7,7 @@ export const NOTIFICATION_CATEGORIES: { value: string; label: string; plural: st
   { value: "share", label: "Shared with you", plural: "Shares" },
   { value: "comment", label: "Feedback", plural: "Feedback" },
   { value: "mention", label: "Mentions", plural: "Mentions" },
+  { value: "budget", label: "Budgets and goals", plural: "Budgets and goals" },
   { value: "approval", label: "Approvals", plural: "Approvals" },
   { value: "alert", label: "Alerts", plural: "Alerts" },
   { value: "script_run", label: "Automations", plural: "Automations" },

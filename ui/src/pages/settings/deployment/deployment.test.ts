@@ -31,6 +31,8 @@ describe("site routing", () => {
     expect(addressesFound(items, "", true)).toHaveLength(1);
     expect(addressesFound(items, "shop", false)).toHaveLength(4);
     expect(sayStates(items)).toBe("2 ready, 1 waiting, 1 failed");
+    const late = { ...item("y.example.com", "pending"), pending_since: "2026-12-01T09:00:00Z", overdue: true };
+    expect(addressesFound([...items, late], "", false).map((i) => i.key[0])).toEqual(["y", "z", "w", "a", "b"]);
   });
 
   it("says what an address belongs to", () => {

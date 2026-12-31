@@ -38,10 +38,10 @@ type Release struct {
 const (
 	// releaseNumber is the column of a release's number.
 	releaseNumber = "r.number"
-	errListing    = "listing releases: %w"
+	// releasedBy is the column of who made it.
+	releasedBy = "r.created_by"
+	errListing = "listing releases: %w"
 )
-
-const releaseWho = `COALESCE((SELECT trim(concat_ws(' ', u.first_name, u.last_name)) FROM users u WHERE u.email = lower(r.created_by)), '')`
 
 // releaseList is the releases of one application. The history is readable by
 // whoever reads the application, which its caller has checked.
@@ -51,11 +51,11 @@ func releaseList(applicationID string) listquery.SQL {
 		From:  "application_releases r",
 		Reach: sq.Eq{"r.application_id": applicationID},
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, "'release ' || r.number", "r.note", "r.created_by", releaseWho)
+			return listquery.Owned(text, []listquery.Owner{{Address: releasedBy}}, "'release ' || r.number", "r.note")
 		},
 		Filters: map[string]listquery.Filter{
 			"action":      {Column: "r.action"},
-			"by":          {Column: "r.created_by"},
+			"by":          {Column: releasedBy},
 			"environment": {Column: runs, Array: true},
 			"assistant":   {Column: "CASE WHEN r.by_agent THEN 'yes' ELSE 'no' END"},
 			"released":    {Time: "r.created_at"},
@@ -68,7 +68,7 @@ func releaseList(applicationID string) listquery.SQL {
 
 // releaseColumns are what a release reads.
 var releaseColumns = []string{
-	releaseNumber, "r.action", "r.restored", "r.note", "r.created_by", "r.created_at", "r.by_agent",
+	releaseNumber, "r.action", "r.restored", "r.note", releasedBy, "r.created_at", "r.by_agent",
 	"r.migration_version", "r.changes",
 	`COALESCE((SELECT json_agg(e.name ORDER BY e.position) FROM application_environments e WHERE e.application_id = r.application_id AND e.release = r.number), '[]'::json)`,
 }

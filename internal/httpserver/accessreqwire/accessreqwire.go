@@ -16,18 +16,22 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/iam"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
+	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/accessreq"
+	"github.com/txn2/mcp-data-platform/internal/portal/holder"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourceshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/internal/undo"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // Deps is what the routes are mounted with: the portal's authentication
@@ -46,6 +50,9 @@ type Deps struct {
 	// Waiting is the Inbox's Waiting on you (#2907); the requests waiting
 	// on a person are added to it. nil adds nothing.
 	Waiting *waiting.Service
+	// Holder is where a request is taken, handed over and reminded of (#3710).
+	// nil adds nothing.
+	Holder *holder.Service
 	// Portal is a person's portal access, has false for an account without a
 	// persona.
 	Portal func(*access.User) (a persona.PortalAccess, has bool)
@@ -97,6 +104,7 @@ func sourceOf(p *platform.Platform, isAdmin func([]string) bool) source {
 
 func storesOf(p *platform.Platform) stores {
 	return stores{
+		roles:  rolesNow(people.Directory(user.NewPostgresStore(p.DB()), p.BoundPrincipals())),
 		assets: p.PortalAssetStore(), collections: p.PortalCollectionStore(),
 		prompts: p.PromptStore(), shares: p.PortalShareStore(), personas: p.PersonaRegistry(),
 		resources: resourcesOf(p), resourceShares: resourceshare.NewStore(p.DB()),
@@ -130,6 +138,9 @@ func assemble(src source, d Deps) (accessreq.Deps, sectionSettings) {
 		Settings: settings.Read,
 		MayGive:  st.mayGive,
 		Files:    st.files.waiting,
+		Others:   st.others(src.admins),
+		Holdings: holding.NewStore(src.db),
+		Days:     reviewalert.PersonDays(src.db),
 		Share:    share,
 		Unshare:  unshare,
 		Steps:    d.Steps,
@@ -139,6 +150,7 @@ func assemble(src source, d Deps) (accessreq.Deps, sectionSettings) {
 	}
 	if bridge := d.Notify.PortalNotifier(notifydelivery.PortalStores{}, src.base); bridge != nil {
 		deps.NotifyOwner, deps.NotifyRequester = notices(bridge, src)
+		deps.Ended = bridge.WithdrawApprovalRequest
 	}
 	return deps, settings
 }
@@ -170,6 +182,7 @@ func register(mux *http.ServeMux, src source, d Deps) {
 	deps, settings := assemble(src, d)
 	accessreq.Register(mux, d.Wrap, d.SignedIn, deps)
 	d.Waiting.Add(accessreq.WaitingSource(deps))
+	d.Holder.Add(waiting.KindAccessRequest, accessreq.Holding(deps))
 	if d.AdminWrap != nil {
 		accessreq.RegisterSettings(mux, d.AdminWrap, settings, d.Author)
 	}
@@ -204,6 +217,8 @@ type stores struct {
 	sites *siteAccess
 	// files says who gives access to a file.
 	files *files
+	// roles is the roles everybody has now, by address in lower case.
+	roles func(ctx context.Context) (map[string][]string, error)
 }
 
 // resourceReader reads a file.
@@ -280,33 +295,50 @@ func (s stores) file(ctx context.Context, id string) *resource.Resource {
 // authority over an asset, a collection or a prompt, managing a site, and
 // files.judge for a file. An administrator has all of it.
 func (s stores) mayGive(ctx context.Context, u *access.User, targetType, id string) bool {
+	return s.giving(ctx, targetType, id)(u)
+}
+
+func nobody(*access.User) bool { return false }
+
+// giving is mayGive for one item, which is read once for any number of people.
+func (s stores) giving(ctx context.Context, targetType, id string) func(u *access.User) bool {
 	switch targetType {
 	case accessreq.TargetAsset:
-		return s.managesAsset(ctx, u, id)
+		return s.givingAsset(ctx, id)
 	case accessreq.TargetCollection:
-		return s.managesCollection(ctx, u, id)
+		return s.givingCollection(ctx, id)
 	case accessreq.TargetPrompt:
-		pr, err := s.prompts.GetByID(ctx, id)
-		return err == nil && pr != nil && s.checker.CanManageEmail(pr.OwnerEmail, u)
+		if pr, err := s.prompts.GetByID(ctx, id); err == nil && pr != nil {
+			return func(u *access.User) bool { return s.checker.CanManageEmail(pr.OwnerEmail, u) }
+		}
 	case accessreq.TargetResource:
-		r := s.file(ctx, id)
-		return r != nil && s.files.judge(ctx, u)(r)
+		if r := s.file(ctx, id); r != nil {
+			return func(u *access.User) bool { return s.files.judge(ctx, u)(r) }
+		}
 	case accessreq.TargetSite:
-		return s.sites.manages(ctx, u, id)
+		return s.sites.managedBy(ctx, id)
 	}
-	return false
+	return nobody
 }
 
-func (s stores) managesAsset(ctx context.Context, u *access.User, id string) bool {
+func (s stores) givingAsset(ctx context.Context, id string) func(u *access.User) bool {
 	a, err := s.assets.Get(ctx, id)
-	return err == nil && a != nil && a.DeletedAt == nil && s.checker.CanManageAsset(a, u)
+	if err != nil || a == nil || a.DeletedAt != nil {
+		return nobody
+	}
+	return func(u *access.User) bool { return s.checker.CanManageAsset(a, u) }
 }
 
-// managesCollection reads the owner as an id and an address, as an asset's is
-// recorded.
-func (s stores) managesCollection(ctx context.Context, u *access.User, id string) bool {
+// givingCollection is giving for a collection, whose owner is an id and an
+// address, as an asset's is recorded.
+func (s stores) givingCollection(ctx context.Context, id string) func(u *access.User) bool {
 	c, err := s.collections.Get(ctx, id)
-	return err == nil && c != nil && c.DeletedAt == nil && (s.checker.CanManage(c.OwnerID, u) || s.checker.CanManageEmail(c.OwnerEmail, u))
+	if err != nil || c == nil || c.DeletedAt != nil {
+		return nobody
+	}
+	return func(u *access.User) bool {
+		return s.checker.CanManage(c.OwnerID, u) || s.checker.CanManageEmail(c.OwnerEmail, u)
+	}
 }
 
 // resourceReach reports whether the person already opens the file, through a

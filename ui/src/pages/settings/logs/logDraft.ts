@@ -21,7 +21,13 @@ export interface LogDraft extends Pick<Log, "label" | "description" | "on" | "ev
   fields: FieldDraft[];
   /** The field and the attribute that are compared (#3713), or null. */
   budget: { field: string; attribute: string } | null;
+  /** The percentages of it at which people are told (#3738). */
+  tell: number[];
 }
+
+/** Those an administrator chooses from, and the ones a new budget starts with. */
+export const PERCENTAGES = [50, 75, 80, 90, 100];
+const TOLD_AT_FIRST = [80, 100];
 
 /** The types a field can have: the ones that add up first. */
 const OFFERED: AttributeType[] = ["duration", "number", "whole_number", "money", "choice", "yes_no", "text", "person", "link"];
@@ -41,9 +47,9 @@ function fieldDraft(a: AttributeDefinition): FieldDraft {
 }
 
 export function draftOf(log?: Log): LogDraft {
-  if (!log) return { label: "", description: "", on: ["work_item"], every_project: true, others: "leads", fields: [newField()], budget: null };
+  if (!log) return { label: "", description: "", on: ["work_item"], every_project: true, others: "leads", fields: [newField()], budget: null, tell: TOLD_AT_FIRST };
   const { label, description, on, every_project, others, budget, fields } = log;
-  return { label, description, on, every_project, others, fields: fields.map(fieldDraft), budget: budget && { field: budget.field, attribute: budget.attribute } };
+  return { label, description, on, every_project, others, fields: fields.map(fieldDraft), budget: budget && { field: budget.field, attribute: budget.attribute }, tell: budget?.tell ?? TOLD_AT_FIRST };
 }
 
 export const inUse = (d: LogDraft) => d.fields.filter((f) => !f.retired);
@@ -58,7 +64,7 @@ export function inputOf(d: LogDraft, connectable: Connectable[]): LogInput {
   const of = d.budget && connectable.find((c) => c.attribute === d.budget!.attribute);
   return {
     label: d.label.trim(), description: d.description.trim(), on: d.on, every_project: d.every_project, others: d.others,
-    fields: d.fields.map(fieldInput), budget: field && d.budget ? { field: field.key ?? field.label.trim(), attribute: d.budget.attribute, label: of?.label ?? "" } : null,
+    fields: d.fields.map(fieldInput), budget: field && d.budget ? { field: field.key ?? field.label.trim(), attribute: d.budget.attribute, label: of?.label ?? "", tell: d.tell } : null,
   };
 }
 

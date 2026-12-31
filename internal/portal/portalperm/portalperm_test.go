@@ -65,6 +65,9 @@ func TestRefusedNamesTheAreaAPersonaLacks(t *testing.T) {
 		{http.MethodGet, "/api/v1/portal/approvals//calls", AreaAutomations},
 		{http.MethodGet, "/api/v1/portal/approvals/apr_1/other", AreaAutomations},
 		{http.MethodGet, "/api/v1/portal/waiting", ""},
+		// #3710: whose a request is, which its own rule decides.
+		{http.MethodPost, "/api/v1/portal/waiting/approval/apr_1/holder", ""},
+		{http.MethodDelete, "/api/v1/portal/waiting/access_request/ar_1/holder", ""},
 		{http.MethodGet, "/api/v1/portal/sites", AreaSites},
 		{http.MethodPost, "/api/v1/portal/sites", AreaSites},
 		{http.MethodGet, "/api/v1/portal/sites/marketing/releases", AreaSites},
@@ -123,6 +126,8 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 		"/api/v1/portal/views", "/api/v1/portal/views/v1/run",
 		// #2907: what is waiting on them, each source applying their areas.
 		"/api/v1/portal/waiting",
+		// #3710: refused by the route itself, as a request that does not exist.
+		"/api/v1/portal/waiting/approval/apr_1/holder",
 	} {
 		assert.Empty(t, Refused(ext, http.MethodGet, path), path)
 	}

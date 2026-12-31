@@ -53,6 +53,8 @@ import { projectTimelineHandlers } from "./handlers/projectTimeline";
 import { projectWorkHandlers } from "./handlers/projectWork";
 import { attributeWorkHandlers } from "./handlers/attributeWork";
 import { logHandlers } from "./handlers/logs";
+import { projectHandlerHandlers } from "./handlers/projectHandlers";
+import { savedReportHandlers } from "./handlers/savedReports";
 import { attributeHandlers, attributeHits, findWork } from "./handlers/attributes";
 import { sitePageHandlers } from "./handlers/site";
 import { siteTextHandlers } from "./handlers/site/addresses";
@@ -1637,6 +1639,8 @@ export const handlers = [
   ...attributeHandlers,
   ...attributeWorkHandlers,
   ...logHandlers,
+  ...savedReportHandlers,
+  ...projectHandlerHandlers,
   ...sitePageHandlers,
   ...approvalHandlers,
   ...homeHandlers,

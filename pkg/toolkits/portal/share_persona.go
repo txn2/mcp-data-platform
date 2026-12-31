@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
+	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -83,7 +84,7 @@ func (t *Toolkit) askPortal(ctx context.Context, ask portalAsk, out any) *mcp.Ca
 		return toolkit.ErrorResult("asking the portal to " + ask.what + ": " + err.Error())
 	}
 	if status != http.StatusOK && status != http.StatusCreated {
-		return toolkit.ErrorResult(portalRefusal(ask.what, status, answer))
+		return toolkit.ErrorResult(portalcall.Refusal(ask.what, status, answer))
 	}
 	if err := json.Unmarshal(answer, out); err != nil {
 		return toolkit.ErrorResult("reading the portal's answer: " + err.Error())

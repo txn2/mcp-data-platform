@@ -1,14 +1,12 @@
 package worklog
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
 	"math/big"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/lib/pq"
 
@@ -20,16 +18,8 @@ import (
 // Amount is a sum of a field as every surface shows it. sum is a decimal
 // number as it is stored: an amount of money in the currency's minor units.
 func (s *Service) Amount(ctx context.Context, f *attribute.Attribute, sum, currency string) logview.Amount {
-	v := s.Fields.Show(ctx, attribute.Who{}, f, attribute.Entry{Number: plain(sum), Currency: currency})
-	return logview.Amount{Field: f.Key, Label: f.Label, Type: f.Type, Text: v.Text, Value: number(v.Value, plain(sum)), Currency: currency}
-}
-
-// plain is a decimal number without the zeros a sum ends in: 15.0 is 15.
-func plain(n string) string {
-	if !strings.Contains(n, ".") {
-		return cmp.Or(n, "0")
-	}
-	return strings.TrimSuffix(strings.TrimRight(n, "0"), ".")
+	v := s.Fields.Show(ctx, attribute.Who{}, f, attribute.Entry{Number: logview.Plain(sum), Currency: currency})
+	return logview.Amount{Field: f.Key, Label: f.Label, Type: f.Type, Text: v.Text, Value: number(v.Value, logview.Plain(sum)), Currency: currency}
 }
 
 const floatBits = 64
@@ -53,13 +43,7 @@ func rat(n string) *big.Rat {
 	return out
 }
 
-// decimals is how many digits after the point a number is kept with.
-const decimals = 9
-
-// Decimal is a sum as a number is stored.
-func Decimal(n *big.Rat) string { return plain(n.FloatString(decimals)) }
-
-// tally is what the entries of one log hold, of one item, day or all.
+// tally is what the entries of one logbook hold, of one item, day or all.
 type tally struct {
 	count int
 	// partial is a tally of a project the reader does not lead, of which a
@@ -81,7 +65,15 @@ func (t *tally) add(field, currency string, n *big.Rat) {
 	of[currency].Add(of[currency], n)
 }
 
-// tallies are by what they are of, and then by the log's id.
+// of is what the entries hold of a field in a currency, for no entries too.
+func (t *tally) of(field, currency string) *big.Rat {
+	if t == nil || t.sums[field][currency] == nil {
+		return new(big.Rat)
+	}
+	return t.sums[field][currency]
+}
+
+// tallies are by what they are of, and then by the logbook's id.
 type tallies map[string]map[string]*tally
 
 func (t tallies) of(key, log string) *tally {
@@ -94,7 +86,7 @@ func (t tallies) of(key, log string) *tally {
 	return t[key][log]
 }
 
-// tallySQL counts and adds up what a filter keeps, by key, log and project. Each
+// tallySQL counts and adds up what a filter keeps, by key, logbook and project. Each
 // field that adds up is in the list last. The values are read by their entry, one
 // entry at a time, whatever the planner knows of the table: as a plain join it
 // compared every entry with every value of a field until the table was next
@@ -158,7 +150,7 @@ func (s *Service) tally(ctx context.Context, r *Reader, k Kept, key string) (tal
 }
 
 // sums is a tally of one item, day or all as its reader sees it, in the order
-// of the logs.
+// of the logbooks.
 func (s *Service) sums(ctx context.Context, r *Reader, by map[string]*tally) []logview.Logged {
 	out := []logview.Logged{}
 	for i := range r.Logs {
@@ -178,13 +170,13 @@ func (s *Service) sum(ctx context.Context, l *logdef.Log, t *tally) logview.Logg
 		}
 		of := t.sums[f.ID]
 		for _, currency := range slices.Sorted(maps.Keys(of)) {
-			out.Totals = append(out.Totals, s.Amount(ctx, f, Decimal(of[currency]), currency))
+			out.Totals = append(out.Totals, s.Amount(ctx, f, logview.Decimal(of[currency]), currency))
 		}
 	}
 	return out
 }
 
-// Totals is what a filter keeps adds up to, by log.
+// Totals is what a filter keeps adds up to, by logbook.
 func (s *Service) Totals(ctx context.Context, r *Reader, f Filter) ([]logview.Logged, error) {
 	by, err := s.tally(ctx, r, r.Keep(f), keyAll)
 	if err != nil {

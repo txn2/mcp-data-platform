@@ -3,14 +3,14 @@ import type { Log } from "@/api/portal/hooks/logs";
 import { useProjects } from "@/api/portal/hooks/projects";
 import { ListField } from "@/components/ui/choice-field";
 import { compareNames } from "@/lib/sortByName";
-import { DATES, type Dates, type ReportLook } from "./reportAddress";
+import { DATES, ITEM_STATES, statesOf, WORK_ITEMS, type Dates, type ItemStates, type ReportLook } from "./reportAddress";
 
 // A listbox has no empty value, so "none" and "all" stand for nothing chosen.
 const NONE = "-";
 
 interface Props {
   look: ReportLook;
-  logs: Log[];
+  logs: Pick<Log, "key" | "label">[];
   log: string;
   /** What is shown now, with what else there is to choose. Undefined until it is read. */
   report?: LogReport;
@@ -22,15 +22,18 @@ interface Props {
 const options = (list: { key: string; label: string }[]) => list.map(({ key, label }) => ({ value: key, label }));
 const FIELD = "min-w-0 max-md:min-w-[45%] max-md:flex-1 md:w-44";
 
-/** The choices of a report: which log, what of it, by what, when and where. */
+/** The choices of a report: which logbook or the work items, what of it, by what, when and where. */
 export function Pickers({ look, logs, log, report, anyProject, onLook }: Props) {
   // Another log has other fields, so what was chosen of the last one goes.
-  const onLog = (key: string) => onLook({ log: key, show: undefined, rows: undefined, columns: undefined, currency: undefined });
+  const work = log === WORK_ITEMS;
+  const onLog = (key: string) => onLook({ log: key, show: undefined, rows: undefined, columns: undefined, currency: undefined, states: undefined, ...((key === WORK_ITEMS) !== work && { dates: key === WORK_ITEMS ? "all" : "month" }) });
+  const states = statesOf(look);
   return (
     <>
-      <ListField className={FIELD} label="Log" required value={log} options={options(logs)} onChange={onLog} />
+      <ListField className={FIELD} label="What" required value={log} options={[{ value: WORK_ITEMS, label: "Work items" }, ...options(logs)]} onChange={onLog} />
+      {work && <ListField<ItemStates> className={FIELD} label="State" required value={states} options={[...ITEM_STATES]} onChange={(next) => onLook({ states: next })} />}
       {report && <OfLog report={report} look={look} onLook={onLook} />}
-      <ListField<Dates> className={FIELD} label="Dates" required value={look.dates} options={[...DATES]} onChange={(dates) => onLook({ dates })} />
+      <ListField<Dates> className={FIELD} label={work ? (states === "closed" ? "Closed" : "Created") : "Dates"} required value={look.dates} options={[...DATES]} onChange={(dates) => onLook({ dates })} />
       {anyProject && <Project value={look.project} onLook={onLook} />}
     </>
   );

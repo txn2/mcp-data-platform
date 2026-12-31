@@ -50,3 +50,28 @@ func TestSignedIn_PersonaMembers(t *testing.T) {
 	_, _, err := SignedIn(rows{err: assert.AnError}, r).List(ctx, user.Filter{})
 	assert.ErrorIs(t, err, assert.AnError)
 }
+
+// pages answers a directory of n people a page at a time, and fails from the
+// offset down on.
+type pages struct {
+	user.Store
+	n, down int
+}
+
+func (p pages) List(_ context.Context, f user.Filter) ([]user.User, int, error) {
+	if !f.ConfirmedOnly || (p.down > 0 && f.Offset >= p.down) {
+		return nil, 0, assert.AnError
+	}
+	return make([]user.User, min(f.Limit, p.n-f.Offset)), p.n, nil
+}
+
+func TestEverybody(t *testing.T) {
+	for _, n := range []int{0, 1, user.MaxListLimit, 2*user.MaxListLimit + 5} {
+		all, err := Everybody(context.Background(), pages{n: n})
+		require.NoError(t, err)
+		assert.Len(t, all, n)
+	}
+	some, err := Everybody(context.Background(), pages{n: 3 * user.MaxListLimit, down: user.MaxListLimit})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Len(t, some, user.MaxListLimit)
+}

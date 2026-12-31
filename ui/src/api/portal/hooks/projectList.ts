@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useServerList, type ServerList } from "@/api/list";
 import type { ListState } from "@/lib/list";
+import type { Findable } from "@/lib/listSearch";
 import { apiFetch } from "../client";
 import type { AttributeChanges, AttributeType } from "./attributes";
 import { PROJECTS, projectPath, sendOnly, type ProjectRow } from "./projectHeader";
@@ -30,7 +31,13 @@ export interface WithAttributes {
   removed_filters?: string[];
 }
 
-export const useProjectList = (state: ListState) => useServerList<ProjectRow, WithAttributes>({ queryKey: PROJECTS, path: "/projects/list", state });
+export const useProjectList = (state: ListState) => useServerList<ProjectRow, WithAttributes>({ queryKey: PROJECTS, path: "/projects/list", state, found });
+
+const found = (p: ProjectRow): Findable => ({
+  names: [p.name, p.key],
+  text: [p.description, ...p.leads.map((l) => l.persona), ...(p.attributes ?? []).flatMap((g) => g.attributes).flatMap((a) => a.values).filter((v) => !v.hidden).map((v) => v.text)],
+  owners: p.leads.map((l) => ({ address: l.email, name: l.name })),
+});
 
 /** The same list without a search or a filter, read for its counts. */
 export const useAllProjects = (enabled: boolean) =>

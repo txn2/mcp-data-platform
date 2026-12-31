@@ -116,7 +116,9 @@ func fields(projects *linkfilter.Projects) listquery.Memory[Item] {
 		return func(a, b Item) int { return cmp.Compare(of(a), of(b)) }
 	}
 	return listquery.Memory[Item]{
-		Text: Item.text,
+		Text:   Item.text,
+		Owners: func(i Item) []listquery.Owner { return []listquery.Owner{{Address: i.CreatedBy}} },
+		Name:   func(i Item) []string { return []string{i.Name} },
 		Filters: map[string]func(Item) []string{
 			fieldState:               func(i Item) []string { return []string{i.State} },
 			"kind":                   func(i Item) []string { return []string{i.Kind} },

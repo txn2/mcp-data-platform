@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/archivedwork"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 )
 
 // Editing and deleting one message of a thread (#2514), and the people a
@@ -59,6 +60,11 @@ type EventEdit struct {
 	Metadata json.RawMessage
 	// EditorEmail is who made the change, kept beside the previous text.
 	EditorEmail string
+	// Files are added to the message's, and Dropped are the resources it no
+	// longer has: pictures that were taken out of its text (#3731). The files
+	// themselves stay in the project's Resources.
+	Files   []EventFile
+	Dropped []string
 }
 
 // EventEditor edits and deletes one message of a thread and lists the people
@@ -69,7 +75,8 @@ type EventEditor interface {
 	// was deleted.
 	GetEvent(ctx context.Context, threadID, eventID string) (*ThreadEvent, error)
 	// EditEvent replaces a comment's text, keeping the previous text, and
-	// returns the event as it now reads.
+	// returns the event as it now reads. It refuses one whose text is not the
+	// version the change began from (internal/basedon).
 	EditEvent(ctx context.Context, e EventEdit) (*ThreadEvent, error)
 	// DeleteEvent marks a comment deleted. When it is the thread's opening
 	// message and nothing else was said, the thread is deleted with it and
@@ -97,27 +104,42 @@ func (s *postgresThreadStore) GetEvent(ctx context.Context, threadID, eventID st
 	return &e, nil
 }
 
+// held is a message as a change finds it.
+type held struct {
+	body     string
+	metadata []byte
+	author   string
+	version  string
+	// written is when the text was last written.
+	written time.Time
+}
+
 // lockEditable locks a message for change and refuses one that cannot be
 // changed.
-func lockEditable(ctx context.Context, tx *sql.Tx, threadID, eventID string) (body string, metadata []byte, err error) {
+func lockEditable(ctx context.Context, tx *sql.Tx, threadID, eventID string) (*held, error) {
+	var h held
 	var eventType string
-	var bodyNull sql.NullString
-	var deletedAt sql.NullTime
-	err = tx.QueryRowContext(ctx,
-		`SELECT event_type, body, metadata, deleted_at FROM portal_thread_events
+	var body sql.NullString
+	var editedAt, deletedAt sql.NullTime
+	err := tx.QueryRowContext(ctx,
+		`SELECT event_type, body, metadata, author_email, created_at, edited_at, deleted_at FROM portal_thread_events
 		  WHERE thread_id = $1 AND id = $2 FOR UPDATE`, threadID, eventID,
-	).Scan(&eventType, &bodyNull, &metadata, &deletedAt)
+	).Scan(&eventType, &body, &h.metadata, &h.author, &h.written, &editedAt, &deletedAt)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return "", nil, ErrEventNotFound
+		return nil, ErrEventNotFound
 	case err != nil:
-		return "", nil, fmt.Errorf("loading thread event: %w", err)
+		return nil, fmt.Errorf("loading thread event: %w", err)
 	case eventType != EventTypeComment:
-		return "", nil, ErrEventNotEditable
+		return nil, ErrEventNotEditable
 	case deletedAt.Valid:
-		return "", nil, ErrEventDeleted
+		return nil, ErrEventDeleted
 	}
-	return bodyNull.String, metadata, nil
+	h.body, h.version = body.String, versionOf(h.written, editedAt)
+	if editedAt.Valid {
+		h.written = editedAt.Time
+	}
+	return &h, nil
 }
 
 // EditEvent replaces a comment's text and keeps the text it had.
@@ -131,14 +153,18 @@ func (s *postgresThreadStore) EditEvent(ctx context.Context, e EventEdit) (*Thre
 		return nil, err
 	}
 
-	oldBody, oldMetadata, err := lockEditable(ctx, tx, e.ThreadID, e.EventID)
+	was, err := lockEditable(ctx, tx, e.ThreadID, e.EventID)
 	if err != nil {
 		return nil, err
+	}
+	// Only its author changes a text, from another window or through an agent.
+	if err := basedon.Check(ctx, was.version, was.author, was.written); err != nil {
+		return nil, fmt.Errorf("changing the message: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO portal_thread_event_revisions (event_id, body, metadata, edited_by)
 		 VALUES ($1, $2, $3, $4)`,
-		e.EventID, oldBody, metadataOrEmpty(oldMetadata), e.EditorEmail); err != nil {
+		e.EventID, was.body, metadataOrEmpty(was.metadata), e.EditorEmail); err != nil {
 		return nil, fmt.Errorf("keeping the previous text: %w", err)
 	}
 	// #nosec G202 -- eventSelectColumns is a fixed package-internal column list, not user input
@@ -149,6 +175,12 @@ func (s *postgresThreadStore) EditEvent(ctx context.Context, e EventEdit) (*Thre
 		e.ThreadID, e.EventID, nullString(e.Body), metadataOrEmpty(e.Metadata))
 	edited, err := scanThreadEvent(row)
 	if err != nil {
+		return nil, err
+	}
+	if err := detachTx(ctx, tx, e.EventID, e.Dropped); err != nil {
+		return nil, err
+	}
+	if err := attachTx(ctx, tx, &ThreadEvent{ID: e.EventID, ThreadID: e.ThreadID, AuthorEmail: e.EditorEmail, Files: e.Files}); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -169,7 +201,7 @@ func (s *postgresThreadStore) DeleteEvent(ctx context.Context, threadID, eventID
 		return false, err
 	}
 
-	if _, _, err := lockEditable(ctx, tx, threadID, eventID); err != nil {
+	if _, err := lockEditable(ctx, tx, threadID, eventID); err != nil {
 		return false, err
 	}
 	if _, err := tx.ExecContext(ctx,

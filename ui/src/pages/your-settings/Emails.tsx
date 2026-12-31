@@ -144,7 +144,7 @@ function ListLine({ line: l }: { line: Line }) {
     <li className="flex items-start justify-between gap-3 border-b py-2.5">
       <Words name={l.name} what={l.what} save={l.save} />
       <Select value={l.mode ?? ""} disabled={l.off} onValueChange={(v) => l.onChoose(v as NotificationMode)}>
-        <SelectTrigger aria-label={l.name} className="w-32 shrink-0"><SelectValue placeholder="Mixed" /></SelectTrigger>
+        <SelectTrigger aria-label={l.name} className="w-38 shrink-0"><SelectValue placeholder="Mixed" /></SelectTrigger>
         <SelectContent>{MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
       </Select>
     </li>

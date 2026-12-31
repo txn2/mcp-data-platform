@@ -1,4 +1,5 @@
 import type { ReportAsked } from "@/api/portal/hooks/logReport";
+import { homeZone } from "@/lib/fieldTime";
 import { dayFromNow, isoDay, today } from "../work/workWords";
 
 // What a report shows, as its address holds it (#3714): the log, the figure,
@@ -14,6 +15,16 @@ export const DATES = [
 export type Dates = (typeof DATES)[number]["value"];
 const AT_FIRST: Dates = "month";
 
+/** A report over work items in place of a logbook (#3739). No logbook has a key with an underscore. */
+export const WORK_ITEMS = "work_items";
+
+export const ITEM_STATES = [
+  { value: "open", label: "Open" },
+  { value: "closed", label: "Closed" },
+  { value: "any", label: "Open and closed" },
+] as const;
+export type ItemStates = (typeof ITEM_STATES)[number]["value"];
+
 export interface ReportLook {
   /** What is left out is the first choice there is. */
   log?: string;
@@ -23,9 +34,13 @@ export interface ReportLook {
   dates: Dates;
   project?: string;
   currency?: string;
+  /** Of work items: which. */
+  states?: string;
+  /** The saved report it was opened from. */
+  saved?: string;
 }
 
-const KEYS = ["log", "show", "rows", "columns", "project", "currency"] as const;
+const KEYS = ["saved", "log", "show", "rows", "columns", "project", "currency", "states"] as const;
 
 /** The parts of an address: "/work", its search and "#reports". */
 function split(location: string): [route: string, query: URLSearchParams, hash: string] {
@@ -36,7 +51,8 @@ function split(location: string): [route: string, query: URLSearchParams, hash: 
 export function readReport(location: string): ReportLook {
   const [, q] = split(location);
   const set = KEYS.flatMap((k) => (q.get(k) ? [[k, q.get(k)]] : []));
-  return { ...Object.fromEntries(set), dates: DATES.find((d) => d.value === q.get("dates"))?.value ?? AT_FIRST };
+  const known = set.filter(([k, v]) => k !== "states" || ITEM_STATES.some((s) => s.value === v));
+  return { ...Object.fromEntries(known), dates: DATES.find((d) => d.value === q.get("dates"))?.value ?? AT_FIRST };
 }
 
 export function writeReport(location: string, look: ReportLook): string {
@@ -46,6 +62,18 @@ export function writeReport(location: string, look: ReportLook): string {
   if (look.dates !== AT_FIRST) q.set("dates", look.dates);
   return `${route}${q.size > 0 ? `?${q}` : ""}${hash}`;
 }
+
+/** Which work items a report is over. Without a choice, the open ones. */
+export const statesOf = (look: ReportLook): ItemStates => ITEM_STATES.find((s) => s.value === look.states)?.value ?? "open";
+
+/** The same choices, whatever they were saved as. */
+export function sameReport(a: ReportLook, b: ReportLook): boolean {
+  const said = (l: ReportLook) => JSON.stringify([l.dates, l.log === WORK_ITEMS && statesOf(l), ...KEYS.filter((k) => k !== "saved" && k !== "states").map((k) => l[k] ?? "")]);
+  return said(a) === said(b);
+}
+
+/** Where a saved report is opened. */
+export const toReport = ({ id, look }: { id: string; look: ReportLook }) => writeReport("/work#reports", { ...look, saved: id });
 
 /** The Monday of the week that is `weeks` from this one. */
 export function mondayOf(weeks = 0, now = new Date()): string {
@@ -64,8 +92,8 @@ export function spanOf(dates: Dates, now = new Date()): { from?: string; to?: st
 }
 
 /** What the server is asked. `project` is the one whose page it is on. */
-export function askedOf({ dates, ...look }: ReportLook, log: string, project?: string): ReportAsked {
-  return { ...look, log, project: project ?? look.project, ...spanOf(dates) };
+export function askedOf({ dates, saved: _saved, states, ...look }: ReportLook, log: string, project?: string): ReportAsked {
+  return { ...look, log, project: project ?? look.project, ...spanOf(dates), ...(log === WORK_ITEMS && { states, tz: homeZone() }) };
 }
 
 /** The name of the file: "time 2026-12-29.csv". */

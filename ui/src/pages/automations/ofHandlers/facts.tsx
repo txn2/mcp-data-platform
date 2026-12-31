@@ -13,7 +13,9 @@ import { Few } from "../parts/Few";
 import { nameOf as questionOf, sayDay, sayValue } from "../run/values";
 import { linkTo } from "../routes";
 import type { Navigate } from "../words";
+import { toProject } from "@/pages/projects/words";
 import { pageOf } from "./handlerWords";
+import { PROJECT_EVENTS, sayOnlyWhen } from "./projectEvents";
 
 // What is set for each kind of handler, as rows of its details (#3409 to #3414).
 
@@ -170,7 +172,15 @@ const onCalls = (own: (h: OfHandler) => Row[]) => (h: OfHandler, { one }: Ctx): 
   ["Values for the code", Object.keys(h.args ?? {}).length > 0 && valuesOf(h, one)],
 ];
 
-export const FACTS_OF: Record<HandlerType, (h: OfHandler, ctx: Ctx) => Row[]> = { schedule, webhook, data, endpoint, form, policy: onCalls(ofPolicy), transform: onCalls(ofTransform), watch: onCalls(() => []), integration: () => [] };
+const project = (h: OfHandler, { one: { go } }: Ctx): Row[] => [
+  ["Project", h.project ? link(h.project_name || h.project, toProject(h.project), go) : "Every project"],
+  ["Sub-projects", h.project && (h.sub_projects ? "Included" : "Not included")],
+  ["Starts when", <Lines key="events" items={PROJECT_EVENTS.filter((e) => h.events?.includes(e.value)).map((e) => e.label)} />],
+  ["Only when", sayOnlyWhen(h)],
+  ["What the code reads", <code key="code" className="font-mono text-code">run.project_event</code>],
+];
+
+export const FACTS_OF: Record<HandlerType, (h: OfHandler, ctx: Ctx) => Row[]> = { schedule, webhook, data, project, endpoint, form, policy: onCalls(ofPolicy), transform: onCalls(ofTransform), watch: onCalls(() => []), integration: () => [] };
 
 /** Who added it and when. */
 export const added = (h: OfHandler): Row => ["Added", <span key="a" className="inline-flex flex-wrap items-center gap-x-1.5"><When at={h.created_at} />{h.created_by && <> by <Person email={h.created_by} /></>}</span>];

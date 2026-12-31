@@ -24,7 +24,7 @@ func named(rows any, id any) map[string]any {
 	return nil
 }
 
-// TestLogsAsTheServerMountsThemRealDB (#3712, #3713, #3714): a log defined in
+// TestLogsAsTheServerMountsThemRealDB (#3712, #3713, #3714): a logbook defined in
 // the settings is recorded in by a person and by an assistant, and the item,
 // its epic, its project, the lists, the report and the tool say the same.
 func TestLogsAsTheServerMountsThemRealDB(t *testing.T) {
@@ -128,4 +128,41 @@ func TestLogsAsTheServerMountsThemRealDB(t *testing.T) {
 	// An archived item takes no entry.
 	o.ask(priya, 200, http.MethodPost, "/projects/"+o.web+"/work-archive", `{"refs":["`+str(item["reference"])+`"]}`)
 	o.ask(sam, 400, http.MethodPost, "/log-entries", entry)
+}
+
+// TestCommentsAndValuesOnATimelineRealDB (#3735): as the server is put
+// together, a comment and what an entry holds are on the timeline of the
+// project and of the one above it, in the portal and in the tool.
+func TestCommentsAndValuesOnATimelineRealDB(t *testing.T) {
+	o := opened(t)
+	o.admin(201, http.MethodPost, "/logs", timeLog)
+	item := o.work(priya, o.sub, `{"title":"Order the tills"}`)
+	o.ask(priya, 201, http.MethodPost, "/log-entries", `{"entries":[{"log":"time","kind":"work_item","id":"`+str(item["id"])+`","values":{"hours":"1h 30m","rate":{"amount":40,"currency":"USD"}}}]}`)
+	for _, q := range []string{
+		`INSERT INTO portal_threads (id, kind, target_type, knowledge_page_id, author_id, author_email) VALUES ('th', 'comment', 'knowledge_page', $1, 'p', '` + priya + `')`,
+		`INSERT INTO portal_thread_events (id, thread_id, event_type, author_id, author_email, body, format) SELECT 'said', 'th', 'comment', 'p', '` + priya + `', 'The supplier **answered**.', 'markdown' WHERE $1 <> ''`,
+	} {
+		_, err := o.p.DB().ExecContext(t.Context(), q, item["id"])
+		require.NoError(t, err)
+	}
+	lines := func(who string) []any {
+		return list(o.get(who, "/projects/"+o.web+"/timeline/lines?include_sub_projects=true")["lines"])
+	}
+	seen := lines(priya)
+	comment, _ := seen[0].(map[string]any)
+	assert.Equal(t, []any{"comment", "The supplier answered.", "Checkout"}, []any{comment["what"], comment["note"], comment["project_name"]})
+	assert.Contains(t, str(within(comment, "said", 1, "path")), "#comment-said")
+	recorded := func(lines []any) (said string) {
+		for _, part := range list(within(lines, 1, "said")) {
+			said += str(within(part, "text")) + str(within(part, "name"))
+		}
+		return said
+	}
+	hours := "recorded Time on " + str(item["reference"]) + " Order the tills: Hours 1h 30m"
+	assert.Equal(t, hours+", Rate 40.00 USD", recorded(seen))
+	assert.Equal(t, hours, recorded(lines(sam)), "a Member does not read a field for Leads only")
+
+	entries := list(o.answered(sam, map[string]any{"command": "timeline", "project": o.web, "include_sub_projects": true})["entries"])
+	assert.Equal(t, "The supplier answered.", within(entries, 0, "comment", "text"))
+	assert.Equal(t, "Recorded Time on "+str(item["reference"])+" Order the tills: Hours 1h 30m", within(entries, 1, "summary"))
 }

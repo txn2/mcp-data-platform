@@ -32,6 +32,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/exporttrunc"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/provenance"
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	apigatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway"
 	trinokit "github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
@@ -226,23 +227,25 @@ func (e *APIExporter) CreatePublicShare(ctx context.Context, assetID, createdBy 
 // apiOwnCall renders the export's record of itself as a captured call: the
 // request it issued and how the upstream answered. An upstream error status is
 // recorded as a failed call — the export still produced an asset, and what it
-// holds is that response.
+// holds is that response. The arguments are kept as the call's audit row keeps
+// them, with every secret hidden.
 func apiOwnCall(calls []apigatewaykit.ExportProvenanceCall) *portal.ProvenanceCall {
 	if len(calls) == 0 {
 		return nil
 	}
 	c := calls[len(calls)-1]
+	params := audit.SanitizeParameters(c.Parameters)
 	call := &portal.ProvenanceCall{
 		Kind:       portal.ProvenanceKindAPI,
 		Tool:       c.ToolName,
-		Connection: stringParam(c.Parameters, "connection"),
-		Method:     stringParam(c.Parameters, "method"),
-		Path:       stringParam(c.Parameters, "path"),
+		Connection: stringParam(params, "connection"),
+		Method:     stringParam(params, "method"),
+		Path:       stringParam(params, "path"),
 		Outcome:    portal.ProvenanceOutcomeSuccess,
 		Timestamp:  parseTimestamp(c.Timestamp),
 	}
-	call.Request = provenance.APIRequestText(call, c.Parameters)
-	if status, ok := c.Parameters["upstream_status"].(int); ok && status >= httpErrorStatus {
+	call.Request = provenance.APIRequestText(call, params)
+	if status, ok := params["upstream_status"].(int); ok && status >= httpErrorStatus {
 		call.Outcome = portal.ProvenanceOutcomeError
 		call.Error = fmt.Sprintf("upstream returned %d", status)
 	}

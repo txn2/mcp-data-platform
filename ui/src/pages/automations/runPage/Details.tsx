@@ -7,6 +7,7 @@ import { CopyId, ItemLink, When } from "@/components/ui/values";
 import { pathOfRef } from "@/lib/entityRefs";
 import { formatBytes } from "@/lib/format";
 import { plural, sayCount, sayDuration } from "@/lib/values";
+import { toProject } from "@/pages/projects/words";
 import type { One } from "../page/useOne";
 import { Few } from "../parts/Few";
 import { usePeople } from "../parts/useYou";
@@ -30,6 +31,11 @@ function StartedBy({ run, one: { go, base } }: { run: RunDetail; one: One }) {
   if (run.data) {
     const to = pathOfRef(run.data.reference);
     return <>Version {sayCount(run.data.version)} of {to ? <ItemLink name={run.data.name} href={linkTo(to)} onOpen={() => go(to)} /> : run.data.name}</>;
+  }
+  if (run.project_event) {
+    const { changes, project } = run.project_event;
+    const what = changes > 1 ? `${sayCount(changes)} changes` : STARTED_BY.project;
+    return project ? <>{what} in <ItemLink name={project.name} href={linkTo(toProject(project.id))} onOpen={() => go(toProject(project.id))} /></> : <>{what} in several projects</>;
   }
   return <>{STARTED_BY[run.trigger] ?? "Something else"}{run.requested_by && `, ${inText(nameOf(run.requested_by))}`}</>;
 }

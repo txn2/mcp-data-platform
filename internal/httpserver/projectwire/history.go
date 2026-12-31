@@ -6,6 +6,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -42,6 +43,20 @@ func (i *items) Histories(ctx context.Context, actor project.Actor, kind string,
 		out[id] = timeline.Reach{Key: id, Whole: true}
 	}
 	return out, nil
+}
+
+// discusses is who reads the comments of a timeline (#3735), by the rule a
+// discussion is opened by: who has Feedback in the portal, and of them a person
+// of an external persona only what is shared. portal is what a person's roles
+// open.
+func discusses(portal func(roles []string) persona.PortalAccess) func(actor project.Actor) (reads, sharedOnly bool) {
+	if portal == nil {
+		return nil
+	}
+	return func(actor project.Actor) (reads, sharedOnly bool) {
+		opens := portal(actor.Roles)
+		return portalperm.ReadsThreads(opens, actor.Admin), opens.External
+	}
 }
 
 func eachHistory(ids []string, one func(id string) (timeline.Reach, bool)) map[string]timeline.Reach {

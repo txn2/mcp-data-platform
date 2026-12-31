@@ -118,6 +118,26 @@ func afterSteps(x, y float64) string {
 		`requestAnimationFrame(()=>requestAnimationFrame(()=>r("")))})`
 }
 
+// awaitMapsAgain waits for the page's maps after its steps, which can move one
+// or open another, until what the page was given to settle ends: a page with a
+// map not drawn by then is taken as it stands (#3729). Steps may end after
+// that, which alone does not make the page unsettled.
+func (rs *render) awaitMapsAgain(ctx context.Context) error {
+	if rs.settleBy.IsZero() {
+		return rs.awaitMaps(ctx)
+	}
+	sctx, cancel := context.WithDeadline(ctx, rs.settleBy)
+	defer cancel()
+	err := rs.awaitMaps(sctx)
+	if err != nil && sctx.Err() != nil && ctx.Err() == nil {
+		before := rs.unsettled
+		drawn := rs.noteUnsettled(ctx)
+		rs.unsettled = before || !drawn
+		return nil
+	}
+	return err
+}
+
 // runSteps does the page's steps in order, waits for what they started to
 // settle, notes where they left the page, and puts it back where it was
 // before them: its top, or where its address's fragment scrolled it (#3034).
@@ -138,7 +158,10 @@ func (rs *render) runSteps(ctx context.Context, session string) error {
 		}
 	}
 	if rs.page.Quiet > 0 {
-		rs.awaitQuiet(ctx)
+		rs.awaitQuiet(ctx, rs.page.Quiet, rs.page.QuietMax)
+	}
+	if err := rs.awaitMapsAgain(ctx); err != nil {
+		return err
 	}
 	leftX, leftY, err := rs.pair(ctx, session, scrolled, "how far it is scrolled")
 	if err != nil {

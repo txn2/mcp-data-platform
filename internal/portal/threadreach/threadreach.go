@@ -24,6 +24,7 @@ package threadreach
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
@@ -188,6 +189,10 @@ func (r *Reach) knowledgePage(ctx context.Context, known bool, id string) Outcom
 	if r.cfg.KnowledgePages == nil {
 		return Unavailable
 	}
+	// Asked first: a page of a project that could not be read looks missing.
+	if knowledgepage.Projects(ctx).Err != nil {
+		return Failed
+	}
 	page, err := r.cfg.KnowledgePages.Get(ctx, id)
 	switch {
 	case errors.Is(err, knowledgepage.ErrNotFound), err == nil && (page == nil || page.DeletedAt != nil):
@@ -219,22 +224,32 @@ func (r *Reach) personOf(ctx context.Context, email string) person {
 }
 
 // lookup builds the person recorded under userID and email, with the roles
-// the directory last recorded for the address.
+// the directory last recorded for the address, and none when it was not read.
 func (r *Reach) lookup(ctx context.Context, userID, email string) person {
+	p, _ := r.read(ctx, userID, email)
+	return p
+}
+
+// read is lookup with the error of a directory that was not read, which says
+// nothing about the person.
+func (r *Reach) read(ctx context.Context, userID, email string) (person, error) {
 	p := person{User: &access.User{UserID: userID, Email: email}}
 	if r.cfg.Directory == nil || email == "" {
-		return p
+		return p, nil
 	}
 	u, err := r.cfg.Directory.Get(ctx, email)
-	if err != nil || u == nil {
-		return p
+	switch {
+	case errors.Is(err, user.ErrNotFound), err == nil && u == nil:
+		return p, nil
+	case err != nil:
+		return p, fmt.Errorf("reading the person an address belongs to: %w", err)
 	}
 	p.Known = true
 	p.User.Roles = u.Roles
 	if r.cfg.PersonaName != nil {
 		p.Persona = r.cfg.PersonaName(u.Roles)
 	}
-	return p
+	return p, nil
 }
 
 // Person is the principal a record's owner is judged as -- the owner id and
@@ -279,6 +294,25 @@ func (r *Reach) CanOpen(ctx context.Context, email, targetType, targetID string)
 	}
 	p := r.personOf(ctx, email)
 	return r.given(asPerson(ctx, p), p.User, p.Known, targetType, targetID) == Open
+}
+
+// StillOpens is CanOpen for something that is told to a person or kept from
+// them for good by the answer: the error is a check that could not complete,
+// which is no answer.
+func (r *Reach) StillOpens(ctx context.Context, email, targetType, targetID string) (bool, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if r == nil || email == "" {
+		return false, nil
+	}
+	p, err := r.read(ctx, personIDPrefix+email, email)
+	if err != nil {
+		return false, err
+	}
+	outcome := r.given(asPerson(ctx, p), p.User, p.Known, targetType, targetID)
+	if outcome == Failed {
+		return false, errUndecided
+	}
+	return outcome == Open, nil
 }
 
 // asPerson is ctx with p as its caller. A knowledge page's store takes who is

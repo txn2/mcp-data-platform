@@ -36,6 +36,7 @@ const EFFECT: Partial<Record<HandlerType, React.ReactNode>> = {
   form: "people cannot open or send the form",
   webhook: "events are still stored, but events that arrive while it is off never start it",
   data: "new versions of the file do not start it, also not later",
+  project: "what happens in the project while it is off never starts it",
   policy: <b>calls that it would stop or hold for approval go through</b>,
   transform: <b>people get the answers unchanged, also data that it would hide</b>,
   watch: "calls that people make while it is off never start it",

@@ -2,6 +2,8 @@ package producedby
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"sync"
 )
 
@@ -51,6 +53,20 @@ func InRun(ctx context.Context, r *Run) context.Context {
 
 // RunOf is the execution ctx is part of, nil outside one.
 func RunOf(ctx context.Context) *Run { return writerOf(ctx).run }
+
+// InTx names the run ctx is part of to tx, for what the database itself writes
+// down of a change: a budget that a run's entries used up is told as that run's
+// (#3740). Outside a run it does nothing.
+func InTx(ctx context.Context, tx *sql.Tx) error {
+	run := RunID(ctx)
+	if run == "" {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT set_config('platform.run_id', $1, true)`, run); err != nil {
+		return fmt.Errorf("name the run of a change: %w", err)
+	}
+	return nil
+}
 
 // RunID is the id of the saved run ctx is part of, "" outside one.
 func RunID(ctx context.Context) string {

@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, RotateCcw, Trash2, type LucideIcon } from "lucide-react";
 
 import type { ProjectSummary } from "@/api/portal/hooks/projects";
+import { useSavedReports } from "@/api/portal/hooks/savedReports";
 import { Button } from "@/components/ui/button";
 import { SEGMENT, SEGMENTS } from "@/components/ui/segments";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -82,6 +83,7 @@ function SettingField({ setting, value, choices, projects, onChange }: FieldProp
     case "on": return <TickLine className={TICK} label={setting.label} checked={value === true} onTurn={onChange} />;
     case "kinds": return <Kinds label={setting.label} value={value as string[]} choices={choices} onChange={onChange} />;
     case "project": return <ProjectField label={setting.label} value={String(value)} projects={projects} onChange={onChange} />;
+    case "report": return <ReportField label={setting.label} value={String(value)} onChange={onChange} />;
     case "count": return <Segments label={setting.label} value={value} choices={choices} onChange={onChange} />;
     default: return choices.length === 2
       ? <Segments label={setting.label} value={value} choices={choices} onChange={onChange} />
@@ -119,6 +121,13 @@ function PickField({ label, value, choices, onChange }: { label: string; value: 
       </Select>
     </div>
   );
+}
+
+/** One of the saved reports that the person opens (#3739). */
+function ReportField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const reports = useSavedReports().data ?? [];
+  const gone = value && !reports.some((r) => r.id === value) ? [{ value, label: "Report no longer available" }] : [];
+  return <PickField label={label} value={value} choices={[{ value: "", label: "Select a report" }, ...gone, ...reports.map((r) => ({ value: r.id, label: r.name }))]} onChange={onChange} />;
 }
 
 /** One project, or any. One the person can no longer open is not named. */

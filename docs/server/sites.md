@@ -123,7 +123,11 @@ takes the second.
    one added or removed, to route through the ingress itself
    ([Integrations](../scripts/integrations.md), #2659). A domain added then reads
    `pending` until the script answers, and `ready` or `failed` with the
-   script's message after, on its row and in `manage_site`.
+   script's message after, on its row and in `manage_site`. A script that answers
+   `pending`, while the certificate is being issued for example, is asked again by
+   itself, and meanwhile the domain is shown as not ready yet, with the script's message
+   and since when; after an hour it is shown as a problem and counted under
+   Needs attention (#3746).
 
 The platform does not manage or check DNS, certificates or who owns a name, and
 TLS belongs to the ingress. Which record to create depends on the deployment's
@@ -708,6 +712,13 @@ loops are stopped, the picture is taken, `settled` is `false` and a note says so
 (#3112). CSS animations and SVG SMIL animations are paused at their start or end
 before every picture.
 
+A page that draws a map is taken once every map on it is drawn, with its tiles, data
+and labels, and again after `steps`, within the same 45 seconds (#3729). Nothing is
+asked of the page: every map it makes with MapLibre's global `maplibregl` is followed,
+in the page and in the frames of its own address that are shown. A map that is not
+finished by then, because its tiles do not arrive or it never stops moving, is taken as
+it stands: `settled` is `false` and a note says that a map was not finished.
+
 A page being captured writes nothing, on `dev` as anywhere (#3693). A write to its own
 application's endpoint, to `/endpoints/<name>` at the platform's address, to another
 host or from a frame is refused, and `failed` lists it with why. What the browser asks
@@ -737,6 +748,34 @@ there, as they are for a visitor. Nothing a page leaves reaches the next capture
 each capture has its own browser, with its own storage, at an address no other
 capture shares, and a page that registers a service worker is refused it, as a
 browser with service workers switched off refuses it.
+
+### What the page's own policy stopped
+
+A page is captured under the `Content-Security-Policy` its release declares in
+[`_headers`](#response-headers), so the policy stops there what it stops for a visitor.
+`blocked` lists what that was (#3743):
+
+```json
+"blocked": [
+  {"directive": "script-src", "address": "inline", "count": 1, "hash": "sha256-GfV6DSHIwBscRt0+xsa90g7kijNGkZeCo6CplpvNfis="},
+  {"directive": "img-src", "address": "https://images.example.com/menu.png", "count": 2}
+]
+```
+
+- `directive` is the policy's directive that stopped it, and `count` how often.
+- `address` is the address that was stopped, without its query, or `inline`, `eval`,
+  `wasm-eval` or `trusted-types`.
+- `hash` is there for an inline script or style. Added to that directive in single quotes,
+  it allows exactly that code; moving the code to a file of the site needs none. Code in an
+  attribute (`onclick`, `style`) has `attribute: true`: a hash allows it only beside
+  `'unsafe-hashes'`, and the browser gives none for an event handler.
+
+Each thing is listed once, however many sizes were drawn, and at most 50 are:
+`blocked_more` counts the rest. `notes` say it in words. None of a script's text is
+returned. A page with no policy, or one that stopped nothing, has no `blocked`. A file the
+policy stopped was never asked for, so it is not in `failed`, which lists the files that
+were asked for and did not load. **Take a screenshot** in the portal lists the same beside
+the picture.
 
 ### Capturing an environment an application signs people in to
 
@@ -836,6 +875,8 @@ A release may set only `Content-Security-Policy`,
 other header (a cookie, caching, CORS), a value holding a control character, or
 a malformed line refuses the publish, naming the file and line. Where two blocks
 match a path, the later one's header replaces the earlier one's of the same name.
+What a `Content-Security-Policy` stops on a page is in `blocked` of a
+[capture](#what-the-pages-own-policy-stopped), with the hash that allows an inline script.
 
 A site's files carry `Referrer-Policy: strict-origin-when-cross-origin` unless
 their release declares one. A declared `Referrer-Policy` replaces that default
@@ -1551,6 +1592,14 @@ rendered has the same files either way.
 - **Who sees it.** Nobody else until it is shared, and the answer says so. When the
   caller names a folder a site serves, the answer says `served: true` and that
   everyone who can open that site can now open the zip.
+- **From a script.** A [script run](../scripts/running.md) may export (#3744), with the
+  access of the script's author: a site they may not read does not exist for the run, and
+  a library they may not write to refuses it and keeps nothing. The zip is filed in the
+  author's own library unless the script names another, and the answer has no
+  `download_link`, which would open the zip for whoever holds it. Nothing is replaced, so a
+  script that keeps a copy every night names the file itself, with the date for example, or
+  exports only when `releases` shows a new one. `promote`, `rollback` and everything else that
+  changes what visitors are served stay a person's.
 - **What is left out.** Pages made from a content folder are not part of a release.
   For an environment with content folders the answer carries `left_out`: the
   `content_folders` it serves, its own or the site's (every environment's, for a
@@ -1797,8 +1846,10 @@ is left out.
 The platform checks the certificate each domain serves (#3114), so an expiring or
 missing one is seen before visitors see a browser warning. A check is one TLS
 handshake to the domain on port 443 that sends the name and nothing else: no
-request, no credentials. It runs when a domain is added, every 12 hours on one
-replica, and when someone asks with **Check again**. The domain's state is one of:
+request, no credentials. It runs when a domain is added, when the [Site
+routing](../scripts/integrations.md) script first answers that it is ready (#3746), every
+12 hours on one replica, and when someone asks with **Check again**. The domain's state
+is one of:
 
 | State | Shown as | Means |
 |---|---|---|
@@ -1870,7 +1921,7 @@ part `<site>/default` is added as `<site>/dev`.
 | Route | What it does |
 |---|---|
 | `GET /api/v1/portal/shared-sites` | The environments a share to the caller's verified email or persona opens, each `{site, environment, address, online, message?}`, in site name order; `[]` for none. Every signed-in person, external included; nothing else of those sites is named (#2718) |
-| `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites the caller manages or can open an environment of that `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
+| `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites the caller manages or can open an environment of that `q` names (every word is in the name, the description, a domain of the site's own or the owner's address before the @, any case; a word with an @ is compared with the whole address, #3734), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; the picture another environment the caller may open has of the same release while it has none (#3706); 404 for none, no release, offline or redirecting, or one the caller may not open (#2658) |
 | `POST /api/v1/portal/sites/{site}/environments/{name}/tile` | Has the picture drawn again, for whoever manages the site (#3706). 204; 422 where nothing draws or no release is shown |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
@@ -1909,7 +1960,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |
 | `POST /api/v1/portal/sites/{site}/branch/release` | `{release?, note?}`: releases the branch into its original's `dev` |
 | `POST /api/v1/portal/sites/{site}/branch/close` | Ends the branch without releasing it |
-| `GET /api/v1/portal/sites/list`, `.../sites/{site}/{releases,branches,history,domains,access}/list` | The lists as the portal shows them, a page at a time: `q`, `f.<name>`, `sort`, `page`, `per_page` |
+| `GET /api/v1/portal/sites/list`, `.../sites/{site}/{releases,branches,history,domains,access}/list` | The lists as the portal shows them, a page at a time: `q`, `f.<name>`, `sort`, `page`, `per_page`. `sites/list` with `q` and no `sort` has the best match by name first, and compares a site's own domains and not the one all sites share (#3734) |
 | `POST /api/v1/portal/sites/{site}/access/share` | Access for up to 50 people and personas, or the team of one project, with `notify` and a message |
 | `POST /api/v1/portal/sites/{site}/files/move`, `.../files/remove`, `.../files/preview` | Renames or moves a file or folder of `dev` with the links to it, deletes one, or makes a page with a change that is not saved. The page has its styles, pictures and fonts in it, each of up to 1 MB and 8 MB together; `left_out` is how many are not |
 | `POST /api/v1/portal/sites/{site}/uploads/compare`, `PUT .../uploads/{sha256}`, `POST .../uploads/publish` | Says what a release of the chosen files would change, receives them one at a time, and publishes them. The publish is a job: a replica reads the files of one publish at a time, and the others wait with the phase `Waiting for another publish`, at most 20 with it |
@@ -1980,7 +2031,9 @@ redirect inside the site is followed, to another address of the same site too; a
 page that goes to any other website is not followed there, and that is recorded.
 A call that fails does not stop the picture, and a page still busy after 45
 seconds is drawn as it stands. The page's own application is reached as in a
-capture, with every write refused.
+capture, with every write refused. The page has the `Content-Security-Policy` its
+release declares, and a map on it is waited for (#3729); a picture whose map was not
+finished is drawn again on the schedule below.
 
 What could not be drawn is recorded as the environment's `tile_failure`, on the
 first attempt when the page is the reason and after five when the renderer did
@@ -1989,7 +2042,8 @@ hour, 4 hours, 16 hours, and then once a day. A picture that lacks something tha
 may arrive later, because a call answered 5xx or 429 or a host did not answer, is
 stored and drawn again on the same schedule, five times at most. A picture of the
 release stays while it is drawn again. Tiles recorded by v1.200.2, failures
-included, are drawn again after the upgrade (renderer generation 5).
+included, are drawn again after the upgrade (renderer generation 5), and those of
+v1.201.0 likewise (renderer generation 6).
 
 While an environment has no picture of the release it serves, it shows the one
 another environment has of the same release, if the reader may open that

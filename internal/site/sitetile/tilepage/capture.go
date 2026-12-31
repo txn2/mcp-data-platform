@@ -77,7 +77,7 @@ func (r Release) Capture(ctx context.Context, route *site.Route, viewer *epform.
 			}
 			return t.serve(u, h), true
 		},
-		Substitute: t.substitute, Preflight: t.preflight, Ready: ready, Quiet: quiet, QuietMax: quietMax,
+		Substitute: t.substitute, Preflight: t.preflight, Ready: ready, Quiet: quiet, QuietMax: quietMax, Maps: true,
 	}
 	if v.FullHeight > 0 {
 		p.Ready = WholePage(ready)

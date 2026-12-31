@@ -5,6 +5,7 @@ import { SearchInput } from "@/components/patterns/SearchInput";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Status } from "@/components/ui/status";
+import { When } from "@/components/ui/values";
 import type { Tone } from "@/lib/status";
 import { plural } from "@/lib/values";
 import { Shortened } from "../section/Shortened";
@@ -15,6 +16,8 @@ const STATES: Record<IntegrationItem["status"], { word: string; tone: Tone }> = 
   pending: { word: "Waiting for the automation", tone: "wait" },
   failed: { word: "Failed", tone: "bad" },
 };
+
+const stateOf = (i: IntegrationItem) => (i.pending_since ? { word: "Waiting", tone: i.overdue ? "bad" : "wait" } as const : STATES[i.status]);
 
 const SEARCHED_FROM = 6;
 
@@ -41,7 +44,7 @@ export function Addresses({ items, failed }: { items: IntegrationItem[]; /** The
             {shown.map((i) => (
               <li key={i.key} aria-label={i.key} className="grid gap-x-4 gap-y-1 border-t py-2 wrap-anywhere last:pb-0 @2xl:grid-cols-2">
                 <div className="min-w-0"><b className="font-medium">{i.key}</b><p className="text-xs text-muted-foreground">{sayFor(i)}</p></div>
-                <div className="grid min-w-0 content-start justify-items-start gap-0.5"><Status {...STATES[i.status]} />{i.status !== "pending" && <Message text={failed ? "The automation failed" : i.message} />}</div>
+                <div className="grid min-w-0 content-start justify-items-start gap-0.5"><Status {...stateOf(i)} /><Said item={i} failed={failed} /></div>
               </li>
             ))}
           </ul>
@@ -49,6 +52,13 @@ export function Addresses({ items, failed }: { items: IntegrationItem[]; /** The
       </Shortened>
     </Card>
   );
+}
+
+/** What the automation said of an address, and since when one waits. */
+function Said({ item: i, failed }: { item: IntegrationItem; failed: boolean }) {
+  if (i.status !== "pending") return <Message text={failed ? "The automation failed" : i.message} />;
+  if (!i.pending_since) return null;
+  return <><Message text={i.message} /><p className="text-xs text-muted-foreground">Waiting since <When at={i.pending_since} /></p></>;
 }
 
 const LONG = 140;

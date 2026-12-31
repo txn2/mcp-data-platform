@@ -41,7 +41,7 @@ var (
 		runwait.StatusDeclined: "declined", runwait.StatusWithdrawn: "withdrawn", runwait.StatusExpired: "expired",
 	}
 	saidStart = map[string]string{
-		script.TriggerSchedule: "schedule", runstate.TriggerEvent: "webhook", runstate.TriggerData: "data event", runstate.TriggerWatch: "watch",
+		script.TriggerSchedule: "schedule", runstate.TriggerEvent: "webhook", runstate.TriggerData: "data event", runstate.TriggerProject: "project event", runstate.TriggerWatch: "watch",
 		runstate.TriggerIntegration: "integration", script.TriggerPortal: "by hand", script.TriggerTool: "ai assistant",
 		runwait.TriggerApproval: "approval",
 	}
@@ -133,7 +133,9 @@ func startedBy(values []string) (sq.Sqlizer, error) {
 		if uuid.Validate(id) != nil {
 			return nil, &listquery.RefusedError{Msg: "handler is the id of a handler"}
 		}
-		or = append(or, sq.Expr(`r.schedule_id = ?::uuid`, id), sq.Expr(`r.call_handler_id = ?::uuid`, id), sq.Expr(`r.data_handlers @> ARRAY[?::uuid]`, id),
+		or = append(or, sq.Expr(`r.schedule_id = ?::uuid`, id), sq.Expr(`r.call_handler_id = ?::uuid`, id),
+			sq.Expr(`(r.data_handlers @> ARRAY[?::uuid] AND r.script_id = (SELECT d.script_id FROM script_data_handlers d WHERE d.id = ?::uuid))`, id, id),
+			sq.Expr(`r.id IN (SELECT p.run_id FROM script_project_runs p WHERE p.handler_id = ?::uuid)`, id),
 			sq.Expr(`(r.trigger_kind = 'event' AND EXISTS (SELECT 1 FROM script_webhook_handlers h WHERE h.id = ?::uuid AND h.script_id = r.script_id
 				AND h.source = r.event_source AND h.environment = r.environment))`, id))
 	}
@@ -148,7 +150,7 @@ func search(admin bool) func(string) sq.Sqlizer {
 		and := make(sq.And, 0, len(words))
 		for _, word := range words {
 			and = append(and, sq.Or{
-				sq.ConcatExpr(ofNamed, listquery.Contains(word, "z.display_name", "z.name", "z.owner_email", "u.first_name || ' ' || u.last_name"), ")"),
+				sq.ConcatExpr(ofNamed, listquery.Owned(word, []listquery.Owner{{Address: "z.owner_email", Name: "u.first_name || ' ' || u.last_name"}}, "z.display_name", "z.name"), ")"),
 				sq.And{sq.Expr("(? OR "+notAdminsOnly+")", admin), listquery.Contains(word, "r.error")},
 				sq.Expr("("+resultExpr+") = ANY(?::text[])", pq.Array(named(saidResult, word))),
 				sq.Expr("r.trigger_kind = ANY(?::text[])", pq.Array(named(saidStart, word))),

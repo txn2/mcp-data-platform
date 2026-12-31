@@ -22,6 +22,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/period"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -217,7 +218,7 @@ func (d Deps) read(ctx context.Context, user string, w period.Period, compared b
 }
 
 func (d Deps) totals(ctx context.Context, user string, from, to time.Time) (t Totals, err error) {
-	err = d.DB.QueryRowContext(ctx, `SELECT `+totals+mine, user, from, to).Scan(&t.Calls, &t.Failed, &t.Median, &t.P95)
+	err = nojit.Row(ctx, d.DB, []any{&t.Calls, &t.Failed, &t.Median, &t.P95}, `SELECT `+totals+mine, user, from, to)
 	if err != nil {
 		return t, fmt.Errorf("counting calls: %w", err)
 	}
@@ -282,17 +283,7 @@ func (d Deps) slowest(ctx context.Context, user string, w period.Period) ([]Slow
 }
 
 func (d Deps) each(ctx context.Context, query string, row func(*sql.Rows) error, args ...any) error {
-	rows, err := d.DB.QueryContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("reading calls: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		if err := row(rows); err != nil {
-			return err
-		}
-	}
-	if err := rows.Err(); err != nil {
+	if err := nojit.Rows(ctx, d.DB, row, query, args...); err != nil {
 		return fmt.Errorf("reading calls: %w", err)
 	}
 	return nil

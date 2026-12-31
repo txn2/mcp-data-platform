@@ -291,6 +291,7 @@ func (s *Service) items(in Scope, opens []project.Summary) listquery.SQL {
 	out := listquery.SQL{
 		From: from, Interpreted: true,
 		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, columns...) },
+		Named:  []string{"pg.title", columns[0]},
 		Filters: map[string]listquery.Filter{
 			"epic": {Column: "w.epic_id"}, person: {Column: "asg.text_value"}, byState: {Column: worksql.StateKey},
 			byDue:     {Match: s.due, Fixed: []string{dueLate, dueToday, dueWeek, dueMonth, dueNone}},

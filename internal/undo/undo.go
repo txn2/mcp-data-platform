@@ -239,8 +239,24 @@ const (
 	// restores it.
 	useSQL = `UPDATE undo_steps SET used_at = NOW()
 		WHERE id = $1 AND made_by = $2 AND used_at IS NULL AND expires_at > NOW()`
+	ofSQL = `SELECT id FROM undo_steps WHERE kind = $1 AND subject = $2 AND made_by = $3
+		AND used_at IS NULL AND expires_at > NOW() ORDER BY expires_at DESC LIMIT 1`
 	freeSQL = `UPDATE undo_steps SET used_at = NULL, before = COALESCE($2::jsonb, before) WHERE id = $1`
 )
+
+// Of is the id of the last step by made of kind on subject that can still be
+// taken back, ErrNotThere when there is none.
+func (s *Steps) Of(ctx context.Context, kind, subject, by string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, ofSQL, kind, subject, strings.ToLower(by)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotThere
+	}
+	if err != nil {
+		return "", fmt.Errorf("undo: finding the step: %w", err)
+	}
+	return id, nil
+}
 
 // Taken is a try to take a change back, as the audit log has it.
 type Taken struct {

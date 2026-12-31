@@ -248,6 +248,10 @@ func AdminDeps(deps *admin.Deps, p *platform.Platform, notify *notifydelivery.Ha
 // against in seconds rather than an hour.
 const EnvReviewAlertInterval = "MCP_PLATFORM_REVIEW_ALERT_INTERVAL"
 
+// ReviewAlertInterval is that interval, 0 for the default. The people a request
+// waits on are reminded at the same pace (#3710).
+func ReviewAlertInterval() time.Duration { return envInterval(EnvReviewAlertInterval) }
+
 // EnvConnAlertInterval overrides how often an open connection revocation is
 // checked for escalation (default every minute, connalert.DefaultSweepInterval),
 // as a Go duration; an environment knob for the same reason (#2232).

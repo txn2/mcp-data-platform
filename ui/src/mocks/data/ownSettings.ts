@@ -17,7 +17,7 @@ function nextDaily() {
 }
 
 const prefs = (): NotificationPrefs => ({
-  categories: { share: "daily", comment: now, mention: now, approval: now, alert: now, script_run: now, connection_auth: now, review_queue: now, verification: "off", channel: now, message: now },
+  categories: { share: "daily", comment: now, mention: now, budget: now, approval: now, alert: now, script_run: now, connection_auth: now, review_queue: now, verification: "off", channel: now, message: now },
   delivery_available: true,
   inbox_retention_days: 90,
   daily_at: nextDaily(),

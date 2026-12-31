@@ -3,10 +3,13 @@ package timeline
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
 
 	"github.com/lib/pq"
 
@@ -102,10 +105,10 @@ func (q *Query) firstSQL(v *view) (stmt string, values []any) {
 	}
 	if q.wantsRuns() {
 		arms = append(arms, `SELECT min(r.created_at) FROM i JOIN script_runs r ON r.script_id = i.uid
-			WHERE i.kind = 'automation' AND r.created_at < `+a.add("to", q.To)+`::timestamptz AND `+ranSQL)
+			WHERE i.kind = 'automation' AND r.created_at < `+a.Add("to", q.To)+`::timestamptz AND `+ranSQL)
 	}
-	arms = append(arms, "SELECT "+a.add("before", q.To)+"::timestamptz")
-	return with + " SELECT min(at) FROM (" + strings.Join(arms, " UNION ALL ") + ") f(at)", a.values
+	arms = append(arms, "SELECT "+a.Add("before", q.To)+"::timestamptz")
+	return with + " SELECT min(at) FROM (" + strings.Join(arms, " UNION ALL ") + ") f(at)", a.Values
 }
 
 // first is when the first entry q names is, the project's creation where it
@@ -113,8 +116,8 @@ func (q *Query) firstSQL(v *view) (stmt string, values []any) {
 func (s *Service) first(ctx context.Context, v *view, q *Query) (time.Time, error) {
 	stmt, values := q.firstSQL(v)
 	var at time.Time
-	if err := s.DB.QueryRowContext(ctx, stmt, values...).Scan(&at); err != nil {
-		return time.Time{}, fmt.Errorf("read the timeline's start: %w", err)
+	if err := s.each(ctx, "the timeline's start", stmt, values, func(scan discussed.Scan) error { return scan(&at) }); err != nil {
+		return time.Time{}, err
 	}
 	if at.Equal(q.To) && v.Created.Before(at) {
 		at = v.Created
@@ -134,8 +137,8 @@ func (q *Query) lanesSQL(v *view) (stmt string, values []any) {
 	return with + `
 		SELECT kind, min(at), max(at), count(*)::int, (count(*) FILTER (WHERE action = 'rolled_back'))::int
 		  FROM (` + changes + `) x
-		 GROUP BY kind, floor(extract(epoch FROM at - ` + a.add("from", q.From) + `::timestamptz) / ` + a.add("width", width) + `::float8)
-		 ORDER BY kind, 2`, a.values
+		 GROUP BY kind, floor(extract(epoch FROM at - ` + a.Add("from", q.From) + `::timestamptz) / ` + a.Add("width", width) + `::float8)
+		 ORDER BY kind, 2`, a.Values
 }
 
 // lanes counts the changes of each kind in each of the range's buckets.
@@ -145,7 +148,7 @@ func (s *Service) lanes(ctx context.Context, v *view, q *Query, out *Marks) erro
 		return nil
 	}
 	byKind := map[string][]Mark{}
-	err := s.each(ctx, "timeline marks", stmt, values, func(scan scanner) error {
+	err := s.each(ctx, "timeline marks", stmt, values, func(scan discussed.Scan) error {
 		var kind string
 		var m Mark
 		if err := scan(&kind, &m.From, &m.To, &m.Count, &m.RolledBack); err != nil {
@@ -164,25 +167,25 @@ func (s *Service) lanes(ctx context.Context, v *view, q *Query, out *Marks) erro
 }
 
 // ranWithin is the runs of the items in i in q's range.
-func (q *Query) ranWithin(a *args) string {
+func (q *Query) ranWithin(a *change.Args) string {
 	return ` FROM i JOIN script_runs r ON r.script_id = i.uid
-		 WHERE i.kind = 'automation' AND ` + ranSQL + ` AND r.created_at >= ` + a.add("from", q.From) + `::timestamptz AND r.created_at < ` + a.add("to", q.To) + `::timestamptz`
+		 WHERE i.kind = 'automation' AND ` + ranSQL + ` AND r.created_at >= ` + a.Add("from", q.From) + `::timestamptz AND r.created_at < ` + a.Add("to", q.To) + `::timestamptz`
 }
 
 func (q *Query) daysSQL(v *view) (stmt string, values []any) {
 	a, with := statement(v)
-	zone := a.add("zone", q.Zone.String()) + "::text"
+	zone := a.Add("zone", q.Zone.String()) + "::text"
 	return with + `
 		SELECT (d AT TIME ZONE ` + zone + `), ((d + INTERVAL '1 day') AT TIME ZONE ` + zone + `), n, failed FROM (
 			SELECT date_trunc('day', r.created_at AT TIME ZONE ` + zone + `) AS d, count(*)::int AS n,
 			       (count(*) FILTER (WHERE r.status = 'failed'))::int AS failed` + q.ranWithin(a) + `
-			 GROUP BY 1) x ORDER BY d`, a.values
+			 GROUP BY 1) x ORDER BY d`, a.Values
 }
 
 // days counts every opened automation's runs by day.
 func (s *Service) days(ctx context.Context, v *view, q *Query, out *Marks) error {
 	stmt, values := q.daysSQL(v)
-	return s.each(ctx, "timeline runs", stmt, values, func(scan scanner) error {
+	return s.each(ctx, "timeline runs", stmt, values, func(scan discussed.Scan) error {
 		var d DayRuns
 		if err := scan(&d.From, &d.To, &d.Runs, &d.Failed); err != nil {
 			return err
@@ -197,12 +200,12 @@ func (q *Query) failuresSQL(v *view) (stmt string, values []any) {
 	a, with := statement(v)
 	return with + `
 		SELECT r.created_at` + q.ranWithin(a) + ` AND r.status = 'failed'
-		 ORDER BY 1 DESC LIMIT ` + a.add("failures", maxFailures) + `::int`, a.values
+		 ORDER BY 1 DESC LIMIT ` + a.Add("failures", maxFailures) + `::int`, a.Values
 }
 
 func (s *Service) failures(ctx context.Context, v *view, q *Query, out *Marks) error {
 	stmt, values := q.failuresSQL(v)
-	return s.each(ctx, "failed runs", stmt, values, func(scan scanner) error {
+	return s.each(ctx, "failed runs", stmt, values, func(scan discussed.Scan) error {
 		var at time.Time
 		if err := scan(&at); err != nil {
 			return err
@@ -216,9 +219,12 @@ func (s *Service) failures(ctx context.Context, v *view, q *Query, out *Marks) e
 const (
 	usualColumns = 30
 	maxColumns   = 200
-	// finest is the longest time drawn in pieces shorter than a day.
-	finest       = 4 * 24 * time.Hour
+	// finest is the longest time drawn in pieces shorter than a day: a week, one
+	// day of which may have 25 hours.
+	finest       = 7*24*time.Hour + time.Hour
 	monthsOfYear = 12
+
+	minutesOfHour = 60
 )
 
 // step is a length of time a table's columns have: minutes, days or months.
@@ -233,7 +239,6 @@ var steps = []step{
 	{"3h", 180, 0, 0},
 	{"6h", 360, 0, 0},
 	{"1d", 0, 1, 0},
-	{"2d", 0, 2, 0},
 	{"3d", 0, 3, 0},
 	{"7d", 0, 7, 0},
 	{"14d", 0, 14, 0},
@@ -245,11 +250,15 @@ var steps = []step{
 }
 
 // at is the start of the n-th column of a table from from: days begin at
-// midnight, months on the 1st and years in January, where the reader is.
+// midnight, months on the 1st and years in January, where the reader is, and
+// pieces of several hours at the same hours of every day, the one the clocks
+// change on too.
 func (s step) at(from time.Time, n int) time.Time {
 	switch {
 	case n == 0:
 		return from
+	case s.minutes > minutesOfHour:
+		return time.Date(from.Year(), from.Month(), from.Day(), from.Hour(), from.Minute()+n*s.minutes, 0, 0, from.Location())
 	case s.minutes > 0:
 		return from.Add(time.Duration(n*s.minutes) * time.Minute)
 	case s.days > 0:
@@ -309,19 +318,45 @@ func (s *Sum) add(o Sum) {
 	s.Changes, s.Runs, s.Failed, s.RolledBack = s.Changes+o.Changes, s.Runs+o.Runs, s.Failed+o.Failed, s.RolledBack+o.RolledBack
 }
 
-// column is which of cuts at is in, from 0.
-func column(a *args, cuts []time.Time) string {
+// column is which of cuts at is in, from 0. What is written meanwhile with a time
+// before the first cut is in the first one.
+func column(a *change.Args, cuts []time.Time) string {
 	starts := make([]string, 0, len(cuts))
 	for _, c := range cuts[:len(cuts)-1] {
 		starts = append(starts, c.UTC().Format(time.RFC3339Nano))
 	}
-	return "width_bucket(at, " + a.add("cuts", pq.Array(starts)) + "::timestamptz[]) - 1"
+	return "GREATEST(width_bucket(at, " + a.Add("cuts", pq.Array(starts)) + "::timestamptz[]) - 1, 0)"
 }
 
 func (s *scope) cellsSQL(cuts []time.Time) (stmt string, values []any) {
 	a, with := statement(s.view)
 	return with + ` SELECT line, ` + column(a, cuts) + `, count(*)::int, 0, 0, (count(*) FILTER (WHERE action = 'rolled_back'))::int
-		FROM ` + s.lineSQL(a) + ` WHERE ` + s.wanted(a) + ` GROUP BY 1, 2 ORDER BY 2`, a.values
+		FROM ` + s.lineSQL(a) + ` WHERE ` + s.wanted(a) + ` GROUP BY 1, 2 ORDER BY 2`, a.Values
+}
+
+// changeCells is the cells of the changes, counted from what a search found
+// where there was one.
+func (s *Service) changeCells(ctx context.Context, sc *scope, cuts []time.Time) (map[string][]Cell, error) {
+	if sc.found == nil {
+		stmt, values := sc.cellsSQL(cuts)
+		return s.cells(ctx, stmt, values)
+	}
+	out, later := map[string][]Cell{}, cuts[min(1, len(cuts)-1):len(cuts)-1]
+	for i := range slices.Backward(sc.found) {
+		r := &sc.found[i]
+		n := sort.Search(len(later), func(c int) bool { return later[c].After(r.at) })
+		cells := out[r.line]
+		if len(cells) == 0 || cells[len(cells)-1].Column != n {
+			cells = append(cells, Cell{Column: n})
+		}
+		c := &cells[len(cells)-1]
+		c.Changes++
+		if r.action == change.RolledBack {
+			c.RolledBack++
+		}
+		out[r.line] = cells
+	}
+	return out, nil
 }
 
 func (s *scope) runCellsSQL(cuts []time.Time) (stmt string, values []any) {
@@ -331,14 +366,14 @@ func (s *scope) runCellsSQL(cuts []time.Time) (stmt string, values []any) {
 		only = " AND r.status = 'failed'"
 	}
 	return with + ` SELECT 'automation', ` + column(a, cuts) + `, 0, count(*)::int, (count(*) FILTER (WHERE failed))::int, 0
-		FROM (SELECT r.created_at AS at, r.status = 'failed' AS failed` + s.base.ranWithin(a) + only + ` AND i.item ` + among(a.add("scripts", pq.Array(s.scripts))+"::text[]") + `) x
-		GROUP BY 1, 2 ORDER BY 2`, a.values
+		FROM (SELECT r.created_at AS at, r.status = 'failed' AS failed` + s.base.ranWithin(a) + only + ` AND i.item ` + change.Among(a.Add("scripts", pq.Array(s.scripts))+"::text[]") + `) x
+		GROUP BY 1, 2 ORDER BY 2`, a.Values
 }
 
 // cells reads the cells a statement answers.
 func (s *Service) cells(ctx context.Context, stmt string, values []any) (map[string][]Cell, error) {
 	out := map[string][]Cell{}
-	return out, s.each(ctx, "timeline table", stmt, values, func(scan scanner) error {
+	return out, s.each(ctx, "timeline table", stmt, values, func(scan discussed.Scan) error {
 		var kind string
 		var c Cell
 		if err := scan(&kind, &c.Column, &c.Changes, &c.Runs, &c.Failed, &c.RolledBack); err != nil {
@@ -360,8 +395,7 @@ func (s *Service) Table(ctx context.Context, actor project.Actor, a Ask) (*Table
 	out.Step, out.Cuts = cuts(sc.From.In(sc.Zone), sc.To.In(sc.Zone), min(cmp.Or(max(sc.Columns, 0), usualColumns), maxColumns))
 	var changes, runs map[string][]Cell
 	err = both(ctx, func(ctx context.Context) (err error) {
-		stmt, values := sc.cellsSQL(out.Cuts)
-		changes, err = s.cells(ctx, stmt, values)
+		changes, err = s.changeCells(ctx, sc, out.Cuts)
 		return err
 	}, func(ctx context.Context) (err error) {
 		if !sc.ran() {

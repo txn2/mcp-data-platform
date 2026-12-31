@@ -69,6 +69,6 @@ An option can have other spellings that mean the same. **Merge** turns one optio
 
 When a new name looks like one in use, a dialog lists the similar names. Select one to open it, **Keep editing** to change the name, or **Add anyway** to keep it.
 
-A length of time, an amount or a number of projects, epics or work items can be the budget of a [log](logs.md#budgets), which is set in **Admin > Settings > Logs**.
+A length of time, an amount or a number of projects, epics or work items can be the budget of a [logbook](logs.md#budgets), which is set in **Admin > Settings > Logbooks**.
 
 Groups and attributes are put in order by dragging the handle beside their name. With the keyboard, press Space on the handle, move with the arrow keys, and press Space again. Every page shows them in that order.

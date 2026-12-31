@@ -40,6 +40,9 @@ type folderMoveRequest struct {
 type refusedMove struct {
 	Error string  `json:"error"`
 	Plan  *Answer `json:"plan,omitempty"`
+	// TooLarge comes with the refusal of a folder with more files than one
+	// move carries: what can be moved instead.
+	TooLarge *TooLarge `json:"too_large,omitempty"`
 }
 
 // Register mounts the route.
@@ -50,7 +53,7 @@ func (h Handler) Register(mux *http.ServeMux) {
 // move handles POST /api/v1/resources/folders/move.
 //
 // @Summary      Move or rename a folder
-// @Description  Moves a folder and everything in it, empty folders included, to another path or another library, in a single transaction. Every file keeps its id, versions and references, and its previous URI keeps answering for people who may read the file where it now is. dry_run answers the number of files and their size, the names already taken, the sites that serve the folder and who can open the files before and after, and moves nothing. One name taken refuses the whole move. A folder a site serves is refused until the call passes back the confirm value of the plan. The caller must be able to change every file in the folder and to write where it goes.
+// @Description  Moves a folder and everything in it, empty folders included, to another path or another library, in a single transaction. Every file keeps its id, versions and references, and its previous URI keeps answering for people who may read the file where it now is. dry_run answers the number of files and their size, the names already taken, the sites that serve the folder and who can open the files before and after, and moves nothing. One name taken refuses the whole move. A folder a site serves is refused until the call passes back the confirm value of the plan. One move carries up to 20,000 files: a folder with more is refused, for a dry run too, with too_large, which names up to 20 of the folders directly in it with their number of files, counts the files that are in none of them and says how many one call moves by naming them (#3730). The caller must be able to change every file in the folder and to write where it goes.
 // @Tags         Resources
 // @Accept       json
 // @Produce      json
@@ -96,7 +99,7 @@ func (h Handler) move(w http.ResponseWriter, r *http.Request) {
 // with neither.
 func writeRefusal(w http.ResponseWriter, r *http.Request, err error) {
 	if refused, ok := errors.AsType[*RefusedError](err); ok {
-		httpjson.WriteJSON(w, refused.Status, refusedMove{Error: refused.Error(), Plan: refused.Plan})
+		httpjson.WriteJSON(w, refused.Status, refusedMove{Error: refused.Error(), Plan: refused.Plan, TooLarge: refused.TooLarge})
 		return
 	}
 	reqlog.Failed(r, "resource folder move failed", err)

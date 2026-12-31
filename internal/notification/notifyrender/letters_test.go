@@ -163,6 +163,10 @@ func letters() []sent {
 		})},
 		{"approval asked, no end", approve(notification.KindApprovalRequest, "", "")},
 		{"approval asked by the reader's own assistant", to(priya, approve(notification.KindApprovalRequest, "", ""))},
+		{"handed over", approve(notification.KindRequestHanded, "", "You know these stores better.")},
+		{"handed over, no message", approve(notification.KindRequestHanded, "", "")},
+		{"reminded", approve(notification.KindRequestReminder, "", "")},
+		{"reminded by the platform", one(notification.CategoryApproval, notification.Payload{Kind: notification.KindRequestReminder, ItemTitle: "update opening hours"})},
 		{"approved", approve(notification.KindApprovalDecision, "approved", "")},
 		{"not approved", approve(notification.KindApprovalDecision, "denied", "Two stores are missing. Add them and ask again.")},
 		{"nobody answered", approve(notification.KindApprovalDecision, "expired", "")},
@@ -227,6 +231,18 @@ func letters() []sent {
 		{"asset gone", one(notification.CategoryMessage, notification.Payload{
 			Kind: notification.KindAssetGone, ItemTitle: weekly, Message: "“Returns by region”, which it uses, was moved to Trash.",
 		})},
+		{"budget, a work item", one(notification.CategoryBudget, notification.Payload{
+			Kind: notification.KindBudget, ItemTitle: "Send the survey text after the sale", About: about("work_item", ""), Link: portal + "/projects/p1/work/WEB-12",
+			Budget: &notification.BudgetMark{Percent: 80, Of: "hours", Used: "32h", Budget: "40h", Left: "8h", Reference: "WEB-12"},
+		})},
+		{"budget, an epic", one(notification.CategoryBudget, notification.Payload{
+			Kind: notification.KindBudget, ItemTitle: "Booking launch", About: about("epic", ""),
+			Budget: &notification.BudgetMark{Percent: 100, Of: "hours", Used: "41h 30m", Budget: "40h"},
+		})},
+		{"goal, a project", one(notification.CategoryBudget, notification.Payload{
+			Kind: notification.KindBudget, ItemTitle: "Customer survey", About: about("project", ""),
+			Budget: &notification.BudgetMark{Percent: 100, Goal: true, Of: "answers", Used: "500", Budget: "500"},
+		})},
 		{"channel", channel},
 		{"report", message(notification.PeopleMessage{SenderName: "Marcus Webb", Automation: "Nightly store report"}, report)},
 		{"note", message(notification.PeopleMessage{SenderName: "Marcus Webb"}, &notification.Document{Title: "Please look at this before Monday", Body: look})},
@@ -274,6 +290,14 @@ func days() []sent {
 			report := one(notification.CategoryChannel, notification.Payload{Kind: notification.KindChannel, Document: &notification.Document{Title: "Stock count", Body: "All **counted**."}})[0]
 			report.Channel, report.Digest = "Store operations", true
 			return []notification.Notification{report, report}
+		}()}, {"day, budgets", func() (ns []notification.Notification) {
+			for _, of := range []string{"hours", "travel"} {
+				ns = append(ns, one(notification.CategoryBudget, notification.Payload{
+					Kind: notification.KindBudget, ItemTitle: "Booking launch", About: &notification.About{Kind: "epic", ID: "e1"},
+					Budget: &notification.BudgetMark{Percent: 80, Of: of, Used: "8", Budget: "10", Left: "2"},
+				})...)
+			}
+			return ns
 		}()},
 	}
 }

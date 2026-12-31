@@ -181,8 +181,12 @@ func lister(rows []*Row, names map[string]string, asked []string) listquery.Memo
 	}
 	return listquery.Memory[*Row]{
 		Text: func(r *Row) []string {
-			return []string{r.Name, r.Description, r.OwnerEmail, names[strings.ToLower(r.OwnerEmail)]}
+			return []string{r.Name, r.Description}
 		},
+		Owners: func(r *Row) []listquery.Owner {
+			return []listquery.Owner{{Address: r.OwnerEmail, Name: names[strings.ToLower(r.OwnerEmail)]}}
+		},
+		Name:    func(r *Row) []string { return []string{r.Name} },
 		Filters: filters,
 		Times:   map[string]func(*Row) time.Time{"updated": func(r *Row) time.Time { return r.UpdatedAt }},
 		Sorts: map[string]func(a, b *Row) int{

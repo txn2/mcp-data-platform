@@ -30,13 +30,9 @@ func (t *Tool) update(ctx context.Context, req *mcp.CallToolRequest, actor appli
 	}
 	flow := persondecide.Flow{
 		Prefix: apprename.KeyPrefix,
-		File: func(ctx context.Context, m persondecide.Move) (string, error) {
+		File: func(ctx context.Context, m persondecide.Move) (*persondecide.Request, error) {
 			move, _ := m.(apprename.Move)
-			filed, err := t.Renamer.RequestRename(ctx, actor, move, in.Reason)
-			if err != nil {
-				return "", err
-			}
-			return filed.ID, nil
+			return t.Renamer.RequestRename(ctx, actor, move, in.Reason)
 		},
 		Message: message, PortalURL: t.PortalURL,
 		Result: func(v any) *mcp.CallToolResult {

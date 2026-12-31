@@ -10,6 +10,7 @@ func TestFillRequest(t *testing.T) {
 	r := &Redactor{}
 	in := Request{
 		Path:        "/u/{{secret:token}}",
+		RawQuery:    "k={{secret:portal_password}}",
 		Headers:     map[string]string{"X-K": "{{secret:token}}"},
 		Query:       map[string]any{"q": "{{secret:token}}"},
 		Body:        "user=a&pw={{secret:portal_password}}",
@@ -19,7 +20,7 @@ func TestFillRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Path != "/u/tok-123456" || out.Headers["X-K"] != "tok-123456" || out.Query["q"] != "tok-123456" || out.Body != "user=a&pw=pa%22ss+w%2Frd" {
+	if out.Path != "/u/tok-123456" || out.RawQuery != "k=pa%22ss%20w%2Frd" || out.Headers["X-K"] != "tok-123456" || out.Query["q"] != "tok-123456" || out.Body != "user=a&pw=pa%22ss+w%2Frd" {
 		t.Errorf("FillRequest = %+v", out)
 	}
 	if in.Path != "/u/{{secret:token}}" {
@@ -37,6 +38,7 @@ func TestFillRequest(t *testing.T) {
 	}
 	for _, bad := range []Request{
 		{Path: "/{{secret:nope}}"},
+		{RawQuery: "k={{secret:nope}}"},
 		{Headers: map[string]string{"k": "{{secret:nope}}"}},
 		{Query: map[string]any{"k": "{{secret:nope}}"}},
 		{Body: "{{secret:nope}}"},

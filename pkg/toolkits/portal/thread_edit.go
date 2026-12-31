@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -22,15 +23,16 @@ import (
 
 const eventIDRequired = "thread_id and event_id are required; action=get lists a thread's events with their ids"
 
-// handleEditMessage replaces the text of a message the caller wrote.
+// handleEditMessage replaces the text of a message the caller wrote, and adds
+// the files it names.
 func (t *Toolkit) handleEditMessage(ctx context.Context, input manageFeedbackInput) (*mcp.CallToolResult, any, error) {
 	if strings.TrimSpace(input.Body) == "" {
 		return toolkit.ErrorResult("body is required for the edit action"), nil, nil
 	}
-	if len(input.Attachments) > 0 {
-		return toolkit.ErrorResult("edit changes a message's text and not its files; attach a file with action=reply"), nil, nil
-	}
-	raw, err := wirejson.Marshal(map[string]string{keyBody: input.Body})
+	raw, err := wirejson.Marshal(struct {
+		Body        string   `json:"body"`
+		Attachments []string `json:"attachments,omitempty"`
+	}{input.Body, input.Attachments})
 	if err != nil {
 		return toolkit.ErrorResult("encoding the message: " + err.Error()), nil, nil
 	}
@@ -61,7 +63,7 @@ func (t *Toolkit) changeMessage(ctx context.Context, input manageFeedbackInput, 
 		return toolkit.ErrorResult("could not " + what + ": " + err.Error()), nil, nil
 	}
 	if status != http.StatusOK {
-		return toolkit.ErrorResult(portalRefusal(what, status, answer)), nil, nil
+		return toolkit.ErrorResult(portalcall.Refusal(what, status, answer)), nil, nil
 	}
 	var result map[string]any
 	if err := json.Unmarshal(answer, &result); err != nil {

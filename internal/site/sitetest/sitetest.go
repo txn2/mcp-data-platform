@@ -474,7 +474,7 @@ func ReachesOf(ctx context.Context, m site.Store, email, persona string) (map[st
 	all, err := m.List(ctx)
 	out := map[string]*site.Reach{}
 	for _, st := range all {
-		r := &site.Reach{Access: map[string]*site.Access{}}
+		r := &site.Reach{Name: st.Name, OwnerEmail: st.OwnerEmail, Access: map[string]*site.Access{}}
 		if r.Level, err = m.HeldLevel(ctx, st.ID, email); err != nil {
 			return nil, err
 		}

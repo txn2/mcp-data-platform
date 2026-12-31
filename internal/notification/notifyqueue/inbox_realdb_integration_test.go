@@ -264,3 +264,29 @@ func TestWhatIsNoLongerOpenRealDB(t *testing.T) {
 	require.NoError(t, db.Close())
 	assert.Error(t, store.Withhold(ctx, []int64{1}))
 }
+
+// TestPutBack_RealDB: a claimed row that was put back is claimed again once its
+// wait is over, and not before, with no attempt counted (#3738).
+func TestPutBack_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	require.NoError(t, store.Enqueue(ctx, notification.Notification{
+		Recipient: "a@example.com", Category: notification.CategoryBudget, Payload: notification.Payload{Kind: notification.KindBudget},
+	}))
+	claim := func() (*notification.Notification, error) {
+		return store.ClaimImmediate(ctx, time.Minute, allTransports)
+	}
+	for range 2 {
+		row, err := claim()
+		require.NoError(t, err)
+		assert.Equal(t, 1, row.Attempts, "what was not tried is not counted")
+		require.NoError(t, store.PutBack(ctx, []int64{row.ID}, time.Minute))
+		_, err = claim()
+		require.ErrorIs(t, err, notification.ErrNoWork, "it waits")
+		_, err = db.ExecContext(ctx, `UPDATE notifications SET scheduled_for = scheduled_for - INTERVAL '1 minute'`)
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.Close())
+	assert.Error(t, store.PutBack(ctx, []int64{1}, time.Minute))
+}

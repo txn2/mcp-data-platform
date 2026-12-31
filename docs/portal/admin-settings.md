@@ -166,7 +166,10 @@ feedback](feedback.md).
 - **Approvals** and **Knowledge review** notify people when requests or suggestions
   are waiting: from how many, after how long, and how often to repeat the alert. An
   empty field turns that limit off. See [review queue
-  alerts](../server/notifications.md#review-queue-alerts).
+  alerts](../server/notifications.md#review-queue-alerts). Approvals also sets after
+  how many days a person is reminded of a request that is assigned to them (2) and
+  after how many it is shown to every administrator (5); see [Taking and handing over
+  a request](feedback.md#taking-and-handing-over-a-request).
 - **Connection sign-in** notifies more people when a connection stays signed out
   for longer than the time set here. The person who set the connection up is
   emailed immediately and does not have to be a recipient. See [connection revocation
@@ -185,7 +188,7 @@ feedback](feedback.md).
 **Attributes** defines the groups of details that projects and other work carry;
 see [Attributes](attributes.md#defining-groups) (#3156, #3157).
 
-**Logs** defines what people record on projects, epics and work items: see [Logs and reports](logs.md#defining-logs) (#3712).
+**Logbooks** defines what people record on projects, epics and work items: see [Logbooks and reports](logs.md#defining-logbooks) (#3712).
 
 **Maps** sets the street maps a map asset draws on, and the regions kept for
 them. See [Maps](../server/maps.md).

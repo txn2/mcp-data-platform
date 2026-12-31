@@ -13,12 +13,21 @@ type Memory[T any] struct {
 	// Text is what the search looks through. Every word of a search has to be
 	// in it, in any order and in any letters.
 	Text func(T) []string
+	// Owners are the people a search finds the item by too.
+	Owners func(T) []Owner
+	// Name is what the item is called. While words are typed and no order is
+	// chosen, the best match by name is first. A list in the order of time has
+	// none.
+	Name func(T) []string
 	// Filters gives the values an item has for each filter.
 	Filters map[string]func(T) []string
 	// Times gives an item's time for each filter by time.
 	Times map[string]func(T) time.Time
 	// Sorts compares two items for each order, the smaller first.
 	Sorts map[string]func(a, b T) int
+	// Group, when it is set, is the order of the groups the items are shown in.
+	// Every other order is that of the items within a group.
+	Group func(a, b T) int
 	// Default is the order without one being chosen, and between items that
 	// the chosen order holds equal. It has to tell any two items apart.
 	Default func(a, b T) int
@@ -45,14 +54,25 @@ func keys[V any](m map[string]V) []string {
 func (m Memory[T]) Of(items []T, req Request) ([]T, Counts) {
 	timed := m.at(req)
 	found := timed.matching(items, req)
-	order := timed.order(req)
-	slices.SortStableFunc(found, order)
+	slices.SortStableFunc(found, timed.order(req))
+	if _, chosen := m.Sorts[req.Sort]; m.Name != nil && !chosen && req.Query != "" {
+		found = m.bestFirst(found, req.Query)
+	}
+	if m.Group != nil {
+		slices.SortStableFunc(found, m.Group)
+	}
 	counts := Counts{Total: len(found), All: len(items), Filters: map[string][]Value{}, Page: req.Page, PerPage: req.PerPage}
 	for name := range timed.Filters {
 		counts.Filters[name] = timed.values(items, req, name)
 	}
 	from := min(req.offset(), len(found))
 	return found[from:min(from+req.PerPage, len(found))], counts
+}
+
+// Searched is the items the search finds, before anything else is read of them
+// than what it looks through.
+func (m Memory[T]) Searched(items []T, text string) []T {
+	return m.matching(items, Request{Query: text})
 }
 
 // Every is all items the request finds, in its order, whatever its page: what
@@ -119,8 +139,11 @@ func (m Memory[T]) hasWords(item T, words []string) bool {
 	if m.Text == nil {
 		return false
 	}
-	text := strings.ToLower(strings.Join(m.Text(item), "\n"))
-	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) })
+	var owners []Owner
+	if m.Owners != nil {
+		owners = m.Owners(item)
+	}
+	return holdsAll(words, owners, m.Text(item))
 }
 
 func (m Memory[T]) hasValues(item T, chosen map[string][]string) bool {

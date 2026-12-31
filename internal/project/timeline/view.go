@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
+
 	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
 
@@ -46,7 +48,11 @@ func newItem(kind, id string, r Reach) item {
 // items of them they open and how much of each one's history.
 type view struct {
 	*project.Reading
-	items []item
+	reader project.Actor
+	// discusses is a reader of discussions, and sharedOnly one who reads those
+	// that are shared with people outside the organization and no others.
+	discusses, sharedOnly bool
+	items                 []item
 	// held is each of items by its kind and id.
 	held map[string]*item
 	// names is every item an entry may name, by its kind and id.
@@ -66,7 +72,10 @@ func (s *Service) view(ctx context.Context, actor project.Actor, q *Query) (*vie
 	if err != nil {
 		return nil, err
 	}
-	v := &view{Reading: reading, items: []item{}, held: map[string]*item{}, names: map[string]project.Item{}, projects: map[string]string{}, zone: q.Zone}
+	v := &view{Reading: reading, reader: actor, items: []item{}, held: map[string]*item{}, names: map[string]project.Item{}, projects: map[string]string{}, zone: q.Zone}
+	if s.Discussions != nil {
+		v.discusses, v.sharedOnly = s.Discussions(actor)
+	}
 	for _, p := range reading.Projects {
 		v.projects[p.ID] = p.Name
 	}
@@ -190,7 +199,7 @@ func (s *Service) past(ctx context.Context, projects []string) ([]project.Link, 
 		SELECT e.subject_kind, e.subject_id FROM project_events e
 		 WHERE e.project_id = ANY($1) AND e.action = $2
 		   AND NOT EXISTS (SELECT 1 FROM project_links l WHERE l.project_id = ANY($1) AND l.kind = e.subject_kind AND l.item_id = e.subject_id)
-		 GROUP BY 1, 2 ORDER BY max(e.created_at) DESC LIMIT $3`, []any{pq.Array(projects), projectevent.Unlinked, maxPast}, func(scan scanner) error {
+		 GROUP BY 1, 2 ORDER BY max(e.created_at) DESC LIMIT $3`, []any{pq.Array(projects), projectevent.Unlinked, maxPast}, func(scan discussed.Scan) error {
 		var l project.Link
 		if err := scan(&l.Kind, &l.ItemID); err != nil {
 			return err

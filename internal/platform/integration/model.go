@@ -34,6 +34,11 @@ type StoredItem struct {
 	Removing  bool           `json:"-"`
 	FailedRun string         `json:"failed_run,omitempty"`
 	CheckedAt *time.Time     `json:"checked_at,omitempty"`
+	// PendingSince is when the script first answered that the item is not
+	// ready yet, absent when it has answered ready or failed since, or never
+	// answered; Overdue is true when that is over an hour ago.
+	PendingSince *time.Time `json:"pending_since,omitempty"`
+	Overdue      bool       `json:"overdue,omitempty"`
 }
 
 // ItemStatus is one item's status as the surfaces that show the item report
@@ -42,6 +47,9 @@ type ItemStatus struct {
 	Status    string     `json:"status"`
 	Message   string     `json:"message"`
 	CheckedAt *time.Time `json:"checked_at,omitempty"`
+	// PendingSince and Overdue are StoredItem's.
+	PendingSince *time.Time `json:"pending_since,omitempty"`
+	Overdue      bool       `json:"overdue,omitempty"`
 	// RunID and RunError are the failing run's, filled for an administrator
 	// only, when the script itself failed.
 	RunID       string `json:"run_id,omitempty"`

@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
@@ -20,9 +21,9 @@ type moveQueue struct {
 
 func (*moveQueue) MoveApproved(context.Context, string, string) bool { return false }
 
-func (q *moveQueue) FileMove(_ context.Context, _ application.Actor, m appsvc.Move, reason string) (string, error) {
+func (q *moveQueue) FileMove(_ context.Context, _ application.Actor, m appsvc.Move, reason string) (*approval.Request, error) {
 	q.filed, q.reasons = append(q.filed, m), append(q.reasons, reason)
-	return "apr_9", nil
+	return &approval.Request{ID: "apr_9"}, nil
 }
 
 // TestTool_ReleaseWaitsOnPerson is #2968 through the protocol: an agent's

@@ -3,8 +3,10 @@ package persona
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
@@ -179,7 +181,9 @@ type RouteQuery struct {
 	Connection string
 	// Method is the HTTP method, uppercase.
 	Method string
-	// Path is the concrete request path.
+	// Path is the concrete request path, with the query the caller wrote
+	// after it when there is one. Rules are matched on the path without the
+	// query; a deny rule is matched on the text with it too (#3728).
 	Path string
 	// Template is the catalog path template Path resolved from. Empty
 	// when the connection's catalog declares no matching operation, and
@@ -187,12 +191,48 @@ type RouteQuery struct {
 	Template string
 }
 
-// paths returns the path forms a rule's Paths globs are matched against.
+// paths returns the path forms a rule's Paths globs are matched against. An
+// allow rule is never matched on the query: "/v1/*/public" must not admit
+// "/v1/secret?x=/public", which asks for /v1/secret.
 func (q RouteQuery) paths() []string {
-	if q.Template == "" || q.Template == q.Path {
-		return []string{q.Path}
+	path := pathtemplate.ReadAddress(q.Path).Path
+	if q.Template == "" || q.Template == path {
+		return []string{path}
 	}
-	return []string{q.Path, q.Template}
+	return []string{path, q.Template}
+}
+
+// deniedBy reports whether a deny rule refuses the call. It is matched against
+// the forms an allow rule is, against the text as the caller wrote it when that
+// carries a query, and against the other paths a server may take this one for:
+// "/v1/items%2F42%2Fkeys" is "/v1/items/42/keys" to many. The rule's own
+// escapes are read the same way.
+func (q RouteQuery) deniedBy(rule APIRouteRule) bool {
+	if !matchAny(rule.Methods, q.Method) {
+		return false
+	}
+	if len(rule.Paths) == 0 {
+		return true
+	}
+	paths := q.paths()
+	readings := pathtemplate.Readings(paths[0])
+	forms := slices.Concat(paths, []string{q.Path}, readings)
+	return slices.ContainsFunc(rule.Paths, func(pattern string) bool {
+		return matchAnyPath(pathtemplate.RuleSpellings(pattern), forms) ||
+			slices.ContainsFunc(readings, func(path string) bool { return q.isOperation(path, pattern) })
+	})
+}
+
+// isOperation reports whether path, another reading of the call's own, is a call
+// of the operation that a rule names by its template. No operation was looked up
+// for a reading. One that still fits the call's own template is that operation,
+// as the call is, unless the rule's says more of the path:
+// "/v1/orders/summary/" is "/v1/orders/summary" too, and not "/v1/orders/{id}".
+func (q RouteQuery) isOperation(path, template string) bool {
+	if !pathtemplate.IsTemplated(template) || !pathtemplate.Match(path, template) {
+		return false
+	}
+	return q.Template == "" || !pathtemplate.Match(path, q.Template) || !pathtemplate.Narrower(q.Template, template)
 }
 
 // RouteDecision is the verdict a persona's APIRoutes rules produce for
@@ -252,14 +292,14 @@ func (f *ToolFilter) WhyAPIRouteAllowed(persona *Persona, q RouteQuery) RouteDec
 		// and the existing connection-level gate decides.
 		return RouteDecision{Allowed: true, Source: AccessSourceDefault}
 	}
-	paths := q.paths()
+	allowed := q.paths()
 	for i, rule := range relevant {
-		if rule.Action == ActionDeny && routeRuleMatches(rule, q.Method, paths) {
+		if rule.Action == ActionDeny && q.deniedBy(rule) {
 			return RouteDecision{Source: AccessSourceDeny, MatchedRule: &relevant[i]}
 		}
 	}
 	for i, rule := range relevant {
-		if rule.Action != ActionDeny && routeRuleMatches(rule, q.Method, paths) {
+		if rule.Action != ActionDeny && routeRuleMatches(rule, q.Method, allowed) {
 			return RouteDecision{Allowed: true, Source: AccessSourceAllow, MatchedRule: &relevant[i]}
 		}
 	}
@@ -470,7 +510,7 @@ func (a *Authorizer) IsConnectionAuthorized(ctx context.Context, roles []string,
 // expected to have already passed the tool/connection-level gate via
 // the standard MCP middleware, and this method adds per-route
 // granularity. Returns the resolved persona name (for audit) and a
-// reason on denial.
+// reason on denial, which leaves out the path's query: that may hold a secret.
 func (a *Authorizer) IsAPIRouteAllowed(ctx context.Context, roles []string, q RouteQuery) (allowed bool, personaName, reason string) {
 	per, err := a.roleMapper.MapToPersona(ctx, roles)
 	if err != nil {
@@ -480,7 +520,7 @@ func (a *Authorizer) IsAPIRouteAllowed(ctx context.Context, roles []string, q Ro
 		personaName = per.Name
 	}
 	if !a.filter.IsAPIRouteAllowed(per, q) {
-		return false, personaName, "persona " + personaName + " disallows " + q.Method + " " + q.Path + " on connection " + q.Connection
+		return false, personaName, "persona " + personaName + " disallows " + q.Method + " " + pathtemplate.ReadAddress(q.Path).Path + " on connection " + q.Connection
 	}
 	return true, personaName, ""
 }

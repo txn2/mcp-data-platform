@@ -28,7 +28,8 @@ import (
 // short.
 const MaxFiles = 20000
 
-// maxNamed is the most conflicts an answer names; the count is of all of them.
+// maxNamed is the most conflicts an answer names, and the most folders the
+// refusal of a folder that is too large does; the count is of all of them.
 const maxNamed = 20
 
 // auditWriters is how many of the files' audit events are written at once.
@@ -59,6 +60,7 @@ func (r Request) crosses() bool { return r.From.Library != r.To.Library }
 
 // Reader is what planning a move asks of the resource store.
 type Reader interface {
+	FolderLevel(ctx context.Context, filter resource.Filter, parent string) ([]resource.Folder, error)
 	FilesUnder(ctx context.Context, lib resource.ScopeFilter, path string, limit int) ([]resource.Resource, error)
 	FiledAt(ctx context.Context, uris []string) ([]resource.Resource, error)
 	FoldersUnder(ctx context.Context, lib resource.ScopeFilter, path string) (int, error)
@@ -174,13 +176,13 @@ func authority(claims *resource.Claims, req Request) error {
 // contents reads the folder's files, refusing one that is not there and one
 // holding more than a move carries.
 func (m Mover) contents(ctx context.Context, reader Reader, claims *resource.Claims, req Request) ([]resource.Resource, error) {
-	files, err := reader.FilesUnder(ctx, req.From.Library, req.From.Path, MaxFiles+1)
+	if err := m.fits(ctx, reader, req.From); err != nil {
+		return nil, err
+	}
+	// A file added since it was counted refuses the move when it is written.
+	files, err := reader.FilesUnder(ctx, req.From.Library, req.From.Path, MaxFiles)
 	if err != nil {
 		return nil, fmt.Errorf("reading the folder: %w", err)
-	}
-	if len(files) > MaxFiles {
-		return nil, refuse(http.StatusConflict, nil,
-			"%q holds more than %d files, the most one move carries; move a folder inside it at a time", req.From.Path, MaxFiles)
 	}
 	if len(files) == 0 {
 		// An empty folder moves when it is stored (#1872).

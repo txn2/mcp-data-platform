@@ -213,14 +213,14 @@ func TestSharedSpec_UnmatchedConnectionKeepsFirstServerPrefix(t *testing.T) {
 	if got, want := c.specs["aadt"].effectiveBasePath, "/adaptor/rest/FeatureServer"; got != want {
 		t.Errorf("effectiveBasePath = %q; want %q", got, want)
 	}
-	_, path, err := resolveOperationTarget(c, operationAddressing{
+	to, err := resolveOperationTarget(c, operationAddressing{
 		OperationID: "queryLayer", PathParams: map[string]string{"layerId": "0"},
 	})
 	if err != nil {
 		t.Fatalf("resolveOperationTarget: %v", err)
 	}
-	if want := "/adaptor/rest/FeatureServer/0/query"; path != want {
-		t.Errorf("resolved path = %q; want %q", path, want)
+	if want := "/adaptor/rest/FeatureServer/0/query"; to.path != want {
+		t.Errorf("resolved path = %q; want %q", to.path, want)
 	}
 }
 

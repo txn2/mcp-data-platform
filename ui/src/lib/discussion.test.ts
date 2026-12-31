@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { withoutMarks, actorsOf, applyFormat, byDay, dayHeading, did, groupRepeats, hourOf, keepFitting, placesOf, takenBack, whyNot, type HistoryEntry } from "./discussion";
+import { withoutMarks, actorsOf, byDay, dayHeading, did, groupRepeats, hourOf, keepFitting, placesOf, takenBack, whyNot, type HistoryEntry } from "./discussion";
 
 const now = new Date(2026, 11, 23, 16, 0);
 const at = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
@@ -77,24 +77,6 @@ it("putting back takes back only later changes of the same thing", () => {
   const e = (id: string, what: string): HistoryEntry => ({ id, at: at(1), who: {}, did: [], kind: "", what, after: "x" });
   const entries = [e("1", "text"), e("2", "tags"), e("3", "text"), e("4", "text")];
   expect(takenBack(entries, entries[2]!).map((x) => x.id)).toEqual(["1"]);
-});
-
-describe("formatting", () => {
-  const bold = { before: "**", after: "**", placeholder: "bold" };
-  const list = { before: "- ", after: "", placeholder: "item", line: true };
-
-  it("goes on, and comes off again", () => {
-    const on = applyFormat("make this loud", 10, 14, bold);
-    expect(on).toEqual({ text: "make this **loud**", start: 12, end: 16 });
-    expect(applyFormat(on.text, on.start, on.end, bold)).toEqual({ text: "make this loud", start: 10, end: 14 });
-  });
-
-  it("puts a mark on each whole line, and takes it off", () => {
-    const on = applyFormat("a\nbc", 0, 3, list);
-    expect(on.text).toBe("- a\n- bc");
-    expect(applyFormat(on.text, 0, on.text.length, list).text).toBe("a\nbc");
-    expect(applyFormat("some words", 5, 5, list).text).toBe("- some words");
-  });
 });
 
 it("says why something failed in the server’s words, or that no answer came", () => {

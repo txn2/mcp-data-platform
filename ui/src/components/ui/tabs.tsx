@@ -38,8 +38,11 @@ function showChosen(el: HTMLElement) {
   if (from < el.scrollLeft || to > el.scrollLeft + el.clientWidth - FADE) el.scrollLeft = from - PEEK;
 }
 
-/** Keeps the chosen tab in view, also when a count arrives in the row, and says whether there are more to the right. */
-function useRow(row: React.RefObject<HTMLDivElement | null>) {
+/** A row that moves sideways fades where there is more to the right. */
+export const FADES = "data-more:[mask-image:linear-gradient(90deg,#000_calc(100%-2.75rem),transparent)]";
+
+/** Keeps the chosen tab in view, also when a count or another tab arrives in the row, and says whether there are more to the right. */
+export function useRow(row: React.RefObject<HTMLDivElement | null>) {
   React.useEffect(() => {
     const el = row.current;
     if (!el) return;
@@ -48,9 +51,11 @@ function useRow(row: React.RefObject<HTMLDivElement | null>) {
     settle();
     el.addEventListener("scroll", look, { passive: true });
     const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(settle);
-    for (const it of [el, ...el.children]) grown?.observe(it);
-    const chosen = typeof MutationObserver === "undefined" ? null : new MutationObserver(settle);
-    chosen?.observe(el, { subtree: true, attributeFilter: ["data-state"] });
+    const watch = () => { for (const it of [el, ...el.children]) grown?.observe(it); };
+    watch();
+    // A tab can come later than the row, such as one that is only there when there is something in it.
+    const chosen = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => { watch(); settle(); });
+    chosen?.observe(el, { subtree: true, childList: true, attributeFilter: ["data-state"] });
     return () => {
       el.removeEventListener("scroll", look);
       grown?.disconnect();
@@ -64,7 +69,7 @@ type Look = "tabs" | "choice";
 const LookContext = React.createContext<Look>("tabs");
 
 const LISTS: Record<Look, string> = {
-  tabs: "relative flex w-full max-w-full items-stretch gap-0.5 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] group-data-[orientation=vertical]/tabs:w-fit group-data-[orientation=vertical]/tabs:flex-col group-data-[orientation=vertical]/tabs:border-b-0 data-more:[mask-image:linear-gradient(90deg,#000_calc(100%-2.75rem),transparent)]",
+  tabs: `relative flex w-full max-w-full items-stretch gap-0.5 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] group-data-[orientation=vertical]/tabs:w-fit group-data-[orientation=vertical]/tabs:flex-col group-data-[orientation=vertical]/tabs:border-b-0 ${FADES}`,
   choice: SEGMENTS,
 };
 

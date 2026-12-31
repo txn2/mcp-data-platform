@@ -5,6 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
+
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/worksql"
@@ -42,6 +45,7 @@ const (
 	oneGone = "an item " + gone
 	sentTo  = " to %s"
 	removed = "removed "
+	theEpic = "the epic "
 )
 
 // theProject is the project a line is of, in a sentence.
@@ -50,6 +54,8 @@ const theProject = "the project"
 // sentence is what r says after the name of who did it.
 func (v *view) sentence(r *row) []Part {
 	switch {
+	case r.action == change.Commented:
+		return sentenceOfComment(r)
 	case r.kind != KindProject:
 		return v.sentenceOfItem(r)
 	case r.subject == projectevent.SubjectWorkItem || r.subject == projectevent.SubjectEpic:
@@ -59,11 +65,7 @@ func (v *view) sentence(r *row) []Part {
 	case changesWorkAttribute(r):
 		return []Part{text("edited the attribute "), thing(r.note, "", gone), text(" of "), itemOf(r)}
 	case r.subject == projectevent.SubjectLogEntry:
-		on := Part{Name: theProject, Path: projectPath(r.project, "")}
-		if r.n > 0 {
-			on = itemOf(r)
-		}
-		return []Part{text("%s", entryVerbs[r.action]), thing(r.note, "", aLog), text(" on "), on}
+		return sentenceOfEntry(r)
 	}
 	switch r.action {
 	case projectevent.MemberAdded, projectevent.RoleChanged, projectevent.MemberGone:
@@ -145,8 +147,13 @@ func sentenceOfRecord(r *row) []Part {
 		return []Part{text("changed the work item prefix from %s to ", r.from), {Name: r.to, Path: details}}
 	case projectevent.GroupAdded, projectevent.GroupRemoved:
 		return sentenceOfGroup(r, details)
-	case projectevent.LogOn, projectevent.LogOff:
-		return []Part{text("turned %s ", strings.TrimPrefix(r.action, "log_")), thing(r.note, details, aLog)}
+	case projectevent.LogClosed:
+		return []Part{text("closed "), thing(r.note, details, aLog), text(" up to "), {Day: r.to}}
+	case projectevent.LogOpened:
+		return []Part{text("opened all days of "), thing(r.note, details, aLog)}
+	}
+	if did := didToLog(r.action); did != "" {
+		return []Part{text("%s ", did), thing(r.note, details, aLog)}
 	}
 	return []Part{text("edited the attribute "), thing(r.note, details, gone)}
 }
@@ -179,7 +186,7 @@ func sentenceOfWork(r *row) []Part {
 	case r.note == "":
 		name = ""
 	case epic:
-		the = "the epic "
+		the = theEpic
 	}
 	it := thing(name, projectPath(r.project, "/work/"+r.item), otherwise)
 	switch r.action {
@@ -227,17 +234,23 @@ func sentenceOfPerson(r *row, it Part) []Part {
 	return []Part{text("assigned "), it, text(" to "), {Person: r.to}}
 }
 
-// stateClosed ends a work item or an epic.
-const stateClosed = "closed"
+// A closed work item or epic has ended, and a blocked item waits on something.
+const (
+	stateClosed  = "closed"
+	stateBlocked = "blocked"
+)
 
 // outcomes is how a closed work item ended, as a sentence says it.
 var outcomes = map[string]string{worksql.Done: " as done", worksql.Dropped: " as dropped"}
 
 func sentenceOfState(r *row, the string, it Part) []Part {
 	if r.to == stateClosed {
-		return []Part{text("closed %s", the), it, text("%s", outcomes[r.outcome])}
+		return []Part{text("closed %s", the), it, {Text: outcomes[r.outcome]}}
 	}
-	return []Part{text("moved %s", the), it, text(sentTo, stateWords(r.to))}
+	if r.from == "" {
+		return []Part{text("moved %s", the), it, text(sentTo, stateWords(r.to))}
+	}
+	return []Part{text("moved %s", the), it, text(" from %s to %s", stateWords(r.from), stateWords(r.to))}
 }
 
 func sentenceOfDay(r *row, the string, it Part) []Part {
@@ -293,13 +306,13 @@ func sentenceOfSite(r *row, it Part) []Part {
 
 func sentenceOfApplication(r *row, it Part) []Part {
 	switch {
-	case r.action == ActionPromoted:
+	case r.action == change.Promoted:
 		return []Part{text("released version %d of ", r.n), it, text(sentTo, r.to)}
-	case r.action == ActionRolledBack && r.to != "":
+	case r.action == change.RolledBack && r.to != "":
 		return []Part{text("rolled "), it, text(" on %s back to version %d", r.to, r.n)}
-	case r.action == ActionRolledBack:
+	case r.action == change.RolledBack:
 		return []Part{text("rolled "), it, text(" back to version %d", r.m)}
-	case r.action == ActionImported:
+	case r.action == change.Imported:
 		return []Part{text("imported "), it, text(" from a file")}
 	}
 	return []Part{text("released version %d of ", r.n), it}
@@ -308,14 +321,16 @@ func sentenceOfApplication(r *row, it Part) []Part {
 // sentenceOfVersion is a saved version, or a mark on an asset.
 func sentenceOfVersion(r *row, it Part) []Part {
 	switch r.action {
-	case ActionRestored:
+	case change.Restored:
 		return []Part{text("restored version %d of ", r.m), it}
-	case ActionApproved:
+	case change.Approved:
 		return []Part{text("approved version %d of ", r.n), it}
-	case ActionMarked, ActionVerified, ActionPublished, ActionUnpublished:
+	case change.Marked, change.Verified, change.Published, change.Unpublished:
 		return sentenceOfMark(r, it)
 	}
 	switch {
+	case r.several():
+		return sentenceOfVersions(r, it)
 	case r.kind == project.KindResource && r.n == 1:
 		return []Part{text("uploaded "), it}
 	case r.n == 1:
@@ -330,13 +345,13 @@ func sentenceOfVersion(r *row, it Part) []Part {
 
 func sentenceOfMark(r *row, it Part) []Part {
 	switch {
-	case r.action == ActionPublished:
+	case r.action == change.Published:
 		return []Part{text("published version %s of ", r.to), it}
-	case r.action == ActionUnpublished:
+	case r.action == change.Unpublished:
 		return []Part{text("unpublished version %s of ", r.from), it}
-	case r.action == ActionMarked && r.to == "":
+	case r.action == change.Marked && r.to == "":
 		return []Part{text("removed the status “%s” from ", r.from), it}
-	case r.action == ActionMarked:
+	case r.action == change.Marked:
 		return []Part{text("marked "), it, text(" as %s", r.to)}
 	case r.to == "":
 		return []Part{text("removed the verification of "), it}
@@ -361,4 +376,67 @@ func spoken(parts []Part, names map[string]string) string {
 		}
 	}
 	return strings.Join(out, "")
+}
+
+// Picture is a picture that came with a comment.
+type Picture struct {
+	ResourceID string `json:"resource_id" example:"res_91b2"`
+	Name       string `json:"name" example:"booking.png"`
+}
+
+// sentenceOfComment is a comment on an epic or a work item, by its reference, or
+// on a page, and the files that came with it.
+func sentenceOfComment(r *row) []Part {
+	verb, the, on := "commented on ", "", Part{Name: r.from, Path: commentPath(r)}
+	if r.n > 0 {
+		verb = "replied to a comment on "
+	}
+	switch r.subject {
+	case projectevent.SubjectEpic:
+		the = theEpic
+	case projectevent.SubjectWorkItem:
+		on.Name = r.ref + space + r.from
+	}
+	out, joined := []Part{text("%s%s", verb, the), on}, " with "
+	if r.comment == nil {
+		return out
+	}
+	for _, f := range r.comment.Files {
+		if !f.Picture {
+			out = append(out, Part{Text: joined}, Part{Name: f.Name, Path: f.Path})
+			joined = ", "
+		}
+	}
+	return out
+}
+
+// commentPath opens the discussion at the comment. The page of an epic or a
+// work item has its discussion on it; a page of Knowledge opens one beside it,
+// by the discussion.
+func commentPath(r *row) string {
+	if r.subject == change.SubjectOwn {
+		return pagePath(r) + "#thread-" + r.to
+	}
+	return workPath(r) + "#comment-" + r.commentID()
+}
+
+// commentChange is a comment as an agent is answered it: where it is, and none
+// of its words, which stand apart as the comment.
+func commentChange(r *row) said {
+	verb := "Commented on"
+	if r.n > 0 {
+		verb = "Replied to a comment on"
+	}
+	return ending(verb, strings.TrimSpace(r.ref+space+r.from), "").at(commentPath(r), linkComment)
+}
+
+// pictures is the pictures among files, which the page draws.
+func pictures(files []discussed.File) []Picture {
+	var out []Picture
+	for _, f := range files {
+		if f.Picture {
+			out = append(out, Picture{ResourceID: f.ResourceID, Name: f.Name})
+		}
+	}
+	return out
 }

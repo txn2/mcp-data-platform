@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/approval"
 )
 
 // fakeMoves is a queue that approves the stamps it was told to and files
@@ -23,9 +24,9 @@ type fakeMoves struct {
 
 func (f *fakeMoves) MoveApproved(_ context.Context, _, stamp string) bool { return f.approved[stamp] }
 
-func (f *fakeMoves) FileMove(_ context.Context, _ application.Actor, m Move, reason string) (string, error) {
+func (f *fakeMoves) FileMove(_ context.Context, _ application.Actor, m Move, reason string) (*approval.Request, error) {
 	f.filed, f.reasons = append(f.filed, m), append(f.reasons, reason)
-	return "req_1", f.err
+	return &approval.Request{ID: "req_1"}, f.err
 }
 
 func waitingMove(t *testing.T, err error) Move {
@@ -104,9 +105,9 @@ func TestAgentRelease_ApprovedInApprovals(t *testing.T) {
 	assert.Equal(t, 1, m.Release)
 	assert.Contains(t, m.Question(), "make release 1 of application shop")
 
-	id, err := svc.RequestMove(ctx, agent, m, "the person asked for it")
+	filed, err := svc.RequestMove(ctx, agent, m, "the person asked for it")
 	require.NoError(t, err)
-	assert.Equal(t, "req_1", id)
+	assert.Equal(t, "req_1", filed.ID)
 	assert.Equal(t, []string{"the person asked for it"}, moves.reasons)
 
 	moves.approved[m.Stamp] = true

@@ -377,3 +377,45 @@ func TestCallerOpens(t *testing.T) {
 		t.Error("no caller must be an error, not an answer")
 	}
 }
+
+// brokenDirectory is a directory that cannot be read.
+type brokenDirectory struct{}
+
+func (brokenDirectory) Get(context.Context, string) (*user.User, error) {
+	return nil, errors.New("the database stopped")
+}
+
+// What is told to a person or kept from them for good tells "no" from a check
+// that did not complete: of the page, or of who the person is (#3738).
+func TestStillOpens(t *testing.T) {
+	ctx := context.Background()
+	r := newReach(&fakeShares{}, nil)
+	pages := &scopedPages{readers: map[string]bool{"known@x.io": true}}
+	r.cfg.KnowledgePages = pages
+	const spaced = " KNOWN@x.io"
+	for email, want := range map[string]bool{"known@x.io": true, spaced: true, "owner@x.io": false, "nobody@x.io": false, "": false} {
+		if got, err := r.StillOpens(ctx, email, targetKnowledgePage, "p1"); err != nil || got != want {
+			t.Errorf("%q = %v, %v; want %v", email, got, err, want)
+		}
+	}
+	r.cfg.KnowledgePages = &fakePages{err: errors.New("the database stopped")}
+	if _, err := r.StillOpens(ctx, "known@x.io", targetKnowledgePage, "p1"); err == nil {
+		t.Error("a page that could not be read is an answer")
+	}
+	r.cfg.KnowledgePages = &fakePages{err: knowledgepage.ErrNotFound}
+	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess {
+		return knowledgepage.ProjectAccess{Projects: []string{}, Err: errors.New("the database stopped")}
+	})
+	_, err := r.StillOpens(ctx, "known@x.io", targetKnowledgePage, "p1")
+	knowledgepage.SetProjectScope(nil)
+	if err == nil {
+		t.Error("a page hidden because the reader's projects could not be read is an answer")
+	}
+	r.cfg.KnowledgePages, r.cfg.Directory = pages, brokenDirectory{}
+	if _, err := r.StillOpens(ctx, "known@x.io", targetKnowledgePage, "p1"); err == nil {
+		t.Error("a person who could not be read is an answer")
+	}
+	if r.CanOpen(ctx, "known@x.io", targetKnowledgePage, "p1") {
+		t.Error("CanOpen admits a person who could not be read")
+	}
+}

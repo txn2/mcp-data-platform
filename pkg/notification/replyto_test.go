@@ -46,7 +46,7 @@ func TestReplyTo(t *testing.T) {
 				}
 				return
 			}
-			var re *ReplyToError
+			var re *replyToError
 			if !errors.As(err, &re) || re.Reason != tc.reason {
 				t.Fatalf("ReplyTo(%q) err = %v, want reason %q", tc.in, err, tc.reason)
 			}

@@ -1,13 +1,21 @@
-import { useState } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { ImageDown } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Components } from "react-markdown";
+import type { Components, ExtraProps } from "react-markdown";
 import { useDirectoryNames } from "@/api/portal/hooks";
+import { AuthImg } from "@/components/AuthImg";
+import { contentOf, pageOf } from "@/components/discussion/Files";
+import { placedId } from "@/components/discussion/placed";
+import { PlaceIcon } from "@/components/knowledge/EntityChip";
+import { Diagram, isDiagram, mayLoad } from "@/components/renderers/Diagram";
 import { Button } from "@/components/ui/button";
+import { TaskBox, useTasks } from "@/components/ui/task-box";
+import { isRefUrn, pathOfRef } from "@/lib/entityRefs";
 import { inBase } from "@/lib/inApp";
 import { scanMentions, splitBody } from "@/lib/mentions";
 import { sayAddress, sayPerson } from "@/lib/person";
+import { rehypeTaskPlaces } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 
 // MdNode is the part of an mdast node the two plugins below read and write.
@@ -100,6 +108,46 @@ function walk(node: MdNode, replace: (value: string) => MdNode[], matches: (valu
 /** A link of the portal opens in its place, any other in a new tab that is told nothing of the portal. */
 const opensHere = (href?: string) => Boolean(href?.startsWith("/") && !href.startsWith("//")) || Boolean(href?.startsWith(`${window.location.origin}/`));
 
+/** A link may name anything of this platform, a picture only a file. */
+const addressOf = (url: string, part: string) => ((part === "href" ? isRefUrn(url) : placedId(url)) ? url : defaultUrlTransform(url));
+
+/** What a link names on this platform opens in its place, under the words of whoever wrote it. What has no page is only its words. */
+function Linked({ href, children, node: _node, ...rest }: React.ComponentProps<"a"> & ExtraProps) {
+  const to = isRefUrn(href) ? pathOfRef(href!) : undefined;
+  if (to === null) return <>{children}</>;
+  if (to) return <a href={inBase(to)}><PlaceIcon href={to} />{children}</a>;
+  const elsewhere = !opensHere(href) && { target: "_blank", rel: "noopener noreferrer" };
+  return <a href={href} {...rest} {...elsewhere}>{children}</a>;
+}
+
+/** A diagram is drawn as in any other text. One that may load a picture from elsewhere is drawn when the reader asks. */
+function Code({ className, children, node: _node, ...rest }: React.ComponentProps<"code"> & ExtraProps) {
+  const [asked, setAsked] = useState(false);
+  if (!className?.includes("language-mermaid")) return <code className={className} {...rest}>{children}</code>;
+  const source = String(children).replace(/\n$/, "");
+  if (asked || !mayLoad(source)) return <Diagram source={source} />;
+  return <Button type="button" variant="outline" size="xs" onClick={() => setAsked(true)}><ImageDown aria-hidden />Load the diagram, with pictures from elsewhere</Button>;
+}
+
+const Pre = ({ node, ...rest }: React.ComponentProps<"pre"> & ExtraProps) => (isDiagram(node) ? <>{rest.children}</> : <pre {...rest} />);
+
+/** A picture of the project, at its place in the text. The server gives it only to who may open it. */
+function PlacedPicture({ id, alt }: { id: string; alt?: string }) {
+  const file = { resource_id: id };
+  return (
+    <a href={pageOf(file)} target="_blank" rel="noopener" aria-label={`Open ${alt || "the picture"}`} className="my-1.5 block w-fit max-w-full">
+      <AuthImg src={contentOf(file)} alt={alt ?? ""} loading="lazy" className="m-0 max-h-96 min-h-12 max-w-full rounded-md border object-contain md:max-w-140" />
+    </a>
+  );
+}
+
+function Picture({ src, alt }: { src?: string; alt?: string }) {
+  const id = placedId(src);
+  if (id) return <PlacedPicture id={id} alt={alt} />;
+  if (!src && alt?.startsWith("Uploading ")) return <span className="my-1.5 block w-fit rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">{alt}</span>;
+  return <RemotePicture src={src} alt={alt} />;
+}
+
 /**
  * A picture somewhere else is not loaded until the reader asks: loading it
  * tells whoever keeps it that the comment was read, and by whom.
@@ -123,7 +171,25 @@ function placeOf(src: string): string {
   }
 }
 
-const PROSE = "prose prose-sm max-w-none leading-normal wrap-anywhere text-sm text-foreground prose-headings:my-1.5 prose-headings:text-sm prose-headings:text-foreground prose-a:text-link prose-strong:text-foreground prose-code:text-foreground prose-p:my-1 prose-pre:my-1 prose-pre:bg-muted prose-pre:text-foreground prose-blockquote:my-1 prose-blockquote:font-normal prose-blockquote:text-muted-foreground [&_pre_code]:text-xs prose-ol:my-1 prose-ul:my-1 marker:text-muted-foreground";
+/** How a comment shows the people it names. */
+const Named = createContext<(email: string, raw: string) => ReactNode>((_, raw) => raw);
+
+function Span({ node: _node, ...props }: React.ComponentProps<"span"> & ExtraProps) {
+  const name = useContext(Named);
+  const { "data-mention": email, "data-raw": raw } = props as Record<string, unknown>;
+  return typeof email === "string" ? <>{name(email, String(raw ?? ""))}</> : <span {...props} />;
+}
+
+// They stay the same parts when a comment is drawn again, or its pictures and diagrams would be loaded again.
+const PARTS: Components = {
+  span: Span,
+  a: Linked,
+  code: Code,
+  pre: Pre,
+  img: ({ src, alt }) => <Picture src={typeof src === "string" ? src : undefined} alt={alt} />,
+};
+
+const PROSE = "prose prose-sm max-w-none leading-normal wrap-anywhere text-sm text-foreground prose-headings:my-1.5 prose-headings:text-sm prose-headings:text-foreground prose-a:text-link prose-strong:text-foreground prose-code:text-foreground prose-p:my-1 prose-pre:my-1 prose-pre:bg-muted prose-pre:text-foreground prose-blockquote:my-1 prose-blockquote:font-normal prose-blockquote:text-muted-foreground [&_pre_code]:text-xs prose-ol:my-1 prose-ul:my-1 marker:text-muted-foreground [&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0.5 [&_table]:my-1.5 [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_table]:w-auto";
 
 interface BodyProps {
   body: string;
@@ -132,20 +198,24 @@ interface BodyProps {
   plain?: boolean;
   /** Left out where no work item can be named. */
   refs?: WorkRefs;
+  /** Presses the task whose list item starts at a place in the text. Without it the boxes are only read. */
+  onTask?: (at: number, on: boolean) => void;
   className?: string;
 }
 
 /**
  * CommentBody renders a feedback thread body as Markdown (#2214): emphasis,
  * code, lists, headings, tables and links, with the author's line breaks kept
- * and delivered @-mentions as chips. Raw HTML is dropped, a link with a script
- * URL is not followed, as the asset Markdown renderer treats them, and a
- * picture from elsewhere is loaded only when asked for (#3596).
+ * and delivered @-mentions as chips, and diagrams drawn. Raw HTML is dropped, a
+ * link with a script URL is not followed, as the asset Markdown renderer treats
+ * them, and a picture from elsewhere is loaded only when asked for (#3596).
  *
  * A mention renders as a chip only when the server recorded it as delivered
  * (`metadata.mentions`); any other token reads as the text written.
  */
-export function CommentBody({ body, mentions, plain = false, refs, className }: BodyProps) {
+export function CommentBody({ body, mentions, plain = false, refs, onTask, className }: BodyProps) {
+  const task = useTasks(TaskBox, onTask);
+  const parts = useMemo((): Components => ({ ...PARTS, input: task }), [task]);
   const delivered = new Set((mentions ?? []).map((m) => m.toLowerCase()));
   const names = useDirectoryNames(scanMentions(body).flatMap((m) => (delivered.has(m.email) ? [m.email] : [])));
   const chip = (email: string, raw: string) => {
@@ -164,21 +234,13 @@ export function CommentBody({ body, mentions, plain = false, refs, className }: 
     );
   }
 
-  const components: Components = {
-    span: ({ node: _node, ...props }) => {
-      const email = (props as Record<string, unknown>)["data-mention"];
-      if (typeof email !== "string") return <span {...props} />;
-      return chip(email, String((props as Record<string, unknown>)["data-raw"] ?? ""));
-    },
-    a: ({ node: _node, ...props }) => (opensHere(props.href) ? <a {...props} /> : <a {...props} target="_blank" rel="noopener noreferrer" />),
-    img: ({ src, alt }) => <RemotePicture src={typeof src === "string" ? src : undefined} alt={alt} />,
-  };
-
   return (
     <div className={cn(PROSE, className)} data-testid="comment-body">
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMentions, [remarkWork, refs], remarkSoftBreaks]} components={components} skipHtml>
-        {body}
-      </ReactMarkdown>
+      <Named value={chip}>
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkMentions, [remarkWork, refs], remarkSoftBreaks]} rehypePlugins={[rehypeTaskPlaces]} components={parts} urlTransform={addressOf} skipHtml>
+          {body}
+        </ReactMarkdown>
+      </Named>
     </div>
   );
 }

@@ -7131,7 +7131,7 @@ const docTemplate = `{
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/callrecord.Decided"
+                            "$ref": "#/definitions/callhttp.Decided"
                         }
                     },
                     "500": {
@@ -7264,7 +7264,7 @@ const docTemplate = `{
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/callrecord.Decided"
+                            "$ref": "#/definitions/callhttp.Decided"
                         }
                     },
                     "500": {
@@ -8455,7 +8455,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Search term matching name, description, or owner email",
+                        "description": "Words of the name, the description or the owner's name or address before the @; a word with an @ is compared with the whole address",
                         "name": "search",
                         "in": "query"
                     },
@@ -14296,7 +14296,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns one page of every script's handlers (Admin \u003e Handlers): each one's id, kind, type (endpoint, form, schedule, webhook or data), script, owner, target (an endpoint's name, a schedule's cadence, a webhook handler's source, a data event handler's file), whether it is on, who created it and when. type narrows to handlers of any of the types named and may be repeated; search narrows to handlers whose script name or target contains it; owner to one person's scripts; enabled to handlers that are on or off. total counts every match.",
+                "description": "Returns one page of every script's handlers (Admin \u003e Handlers): each one's id, kind, type (endpoint, form, schedule, webhook, data or project), script, owner, target (an endpoint's name, a schedule's cadence, a webhook handler's source, a data event handler's file), whether it is on, who created it and when. type narrows to handlers of any of the types named and may be repeated; search narrows to handlers whose script name or target contains it; owner to one person's scripts; enabled to handlers that are on or off. total counts every match.",
                 "produces": [
                     "application/json"
                 ],
@@ -14378,7 +14378,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "For administrators: a page of all handlers. q searches what starts the automation, the automation, its owner and the reason of a problem. Filters, each repeatable: f.show (attention: on, but it cannot start its automation or some events started nothing; off), f.type, f.owner (an address), f.state (on, off, cannot_start, missed), f.source (a webhook source, a file or a connection), f.automation (an id). sort: automation (the order without one), state, owner, added, with - for descending. Turn several off or on with POST /portal/handlers/bulk.",
+                "description": "For administrators: a page of all handlers. q searches what starts the automation, the automation, its owner and the reason of a problem. Filters, each repeatable: f.show (attention: on, but it cannot start its automation or some events started nothing; off), f.type, f.owner (an address), f.state (on, off, cannot_start, missed), f.source (a webhook source, a file, a project or a connection), f.automation (an id). sort: automation (the order without one), state, owner, added, with - for descending. Turn several off or on with POST /portal/handlers/bulk.",
                 "produces": [
                     "application/json"
                 ],
@@ -15084,7 +15084,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns every operation the platform hands to a script (Site routing first): its contract, the script chosen for it with the version approved for handlers, how its last run went (with the run's error, which only administrators read), each item's status, an item it was not handed yet as pending, and the counts by status. An operation with no script chosen has no binding and no items.",
+                "description": "Returns every operation the platform hands to a script (Site routing first): its contract, the script chosen for it with the version approved for handlers, how its last run went (with the run's error, which only administrators read), each item's status, an item it was not handed yet as pending, one the script said is not ready yet as pending with pending_since, and with overdue once that is over an hour ago (#3746), and the counts by status. An operation with no script chosen has no binding and no items.",
                 "produces": [
                     "application/json"
                 ],
@@ -15910,14 +15910,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every log with its fields and options, retired ones included, and how many entries hold each (#3712), and the attributes of projects, epics and work items that a field can be compared with (#3713).",
+                "description": "Every logbook with its fields and options, retired ones included, and how many entries hold each (#3712), and the attributes of projects, epics and work items that a field can be compared with (#3713).",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "List every log",
+                "summary": "List every logbook",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -15936,7 +15936,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a log with its fields, in order, as one change (#3712): what it is recorded on (project, epic, work_item), whether every project has it, and who records for somebody else (leads or members). A field is an attribute with one value, of any type, and one can be compared with an attribute of the same type (#3713). A field's visibility managers shows it to a project's Leads only. A name that looks like one in use is answered 409 with the names, and accepted with new set.",
+                "description": "Creates a logbook with its fields, in order, as one change (#3712): what it is recorded on (project, epic, work_item), whether every project has it, and who records for somebody else (leads or members). A field is an attribute with one value, of any type, and one can be compared with an attribute of the same type (#3713). A field's visibility managers shows it to a project's Leads only. A name that looks like one in use is answered 409 with the names, and accepted with new set.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15944,12 +15944,12 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "Create a log",
+                "summary": "Create a logbook",
                 "parameters": [
                     {
-                        "description": "The log",
+                        "description": "The logbook",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -15990,7 +15990,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces a log's name, description, settings and fields, in the order given, as one change (#3712). A field is known by its key; one without a key is new, and one left out is deleted when no entry holds it and retired otherwise. merge moves the entries of one option of a choice to another. A changed name that looks like one in use is answered 409 with the names, and accepted with new set.",
+                "description": "Replaces a logbook's name, description, settings and fields, in the order given, as one change (#3712). A field is known by its key; one without a key is new, and one left out is deleted when no entry holds it and retired otherwise. merge moves the entries of one option of a choice to another. A changed name that looks like one in use is answered 409 with the names, and accepted with new set.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15998,19 +15998,19 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "Change a log",
+                "summary": "Change a logbook",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "The log's key",
+                        "description": "The logbook's key",
                         "name": "log",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "The whole log",
+                        "description": "The whole logbook",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -16055,18 +16055,18 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a log with its fields (#3712). One with entries is refused with 409 saying how many it has, and nothing changes.",
+                "description": "Deletes a logbook with its fields (#3712). One with entries is refused with 409 saying how many it has, and nothing changes.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "Delete a log without entries",
+                "summary": "Delete a logbook without entries",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "The log's key",
+                        "description": "The logbook's key",
                         "name": "log",
                         "in": "path",
                         "required": true
@@ -23624,7 +23624,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates the secret, or changes it. A value secret (kind value, the default) is referenced as {{secret:\u003cname\u003e}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers, and in an api, graphql or mcp connection's credential fields; the platform fills in the value as it sends the request and redacts it from the response. An authenticator seed (kind totp) is given as value in the otpauth://totp URI form a provider's QR code encodes, or as the bare base32 seed, and a request references its current one-time code as {{totp:\u003cname\u003e}}; the seed is never sent. allow_connections is required and names the connections it may be used by; allow_personas, when not empty, names the personas that may use it besides the administrator persona. value is required to create, unless waiting is true, and may be omitted to change the rest and keep the stored value; a value must be at least 6 characters. It is encrypted at rest and never returned. A secret created with waiting true has no value yet: connections may name it and save, every use of it is refused before anything is sent, and an administrator enters the value later in the portal or here, by sending value; the connections that name it then work with no other change. value_ends_on, sent with a value, is the last day it works. Send the version of a secret in If-Match, or 0 to create one only when nobody saved the name since.",
+                "description": "Creates the secret, or changes it. A value secret (kind value, the default) is referenced as {{secret:\u003cname\u003e}} in an api_invoke_endpoint or api_export request's body, query_params, path_params, path or headers, and in an api, graphql or mcp connection's credential fields; the platform fills in the value as it sends the request and redacts it from the response. An authenticator seed (kind totp) is given as value in the otpauth://totp URI form a provider's QR code encodes, or as the bare base32 seed, and a request references its current one-time code as {{totp:\u003cname\u003e}}; the seed is never sent. allow_connections is required and names the connections it may be used by; allow_personas, when not empty, names the personas that may use it besides the administrator persona. value is required to create, unless waiting is true, and may be omitted to change the rest and keep the stored value; a value must be at least 6 characters. It is encrypted at rest and never returned. A secret created with waiting true has no value yet: connections may name it and save, every use of it is refused before anything is sent, and an administrator enters the value later in the portal or here, by sending value; the connections that name it then work with no other change. value_ends_on, sent with a value, is the last day it works. Send the version of a secret in If-Match, or 0 to create one only when nobody saved the name since.",
                 "consumes": [
                     "application/json"
                 ],
@@ -24603,7 +24603,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the approvals queue staleness alert configuration (#2437): held calls and handler versions waiting for a decision. Before an operator has written one, the platform defaults are returned with no recipients, and warnings state that nothing will be delivered.",
+                "description": "Returns the approvals queue staleness alert configuration (#2437): held calls and handler versions waiting for a decision, and when the person a request waits on is reminded (remind_person_days) and the others see it too (show_others_days) (#3710): 2 and 5 days until an operator sets them, 0 for never. Before an operator has written one, the platform defaults are returned with no recipients, and warnings state that nothing will be delivered.",
                 "produces": [
                     "application/json"
                 ],
@@ -24629,7 +24629,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Upserts the approvals queue staleness alert configuration: the pending-count and age thresholds, the re-alert cooldown, and the recipients and channels the alert is delivered to.",
+                "description": "Upserts the approvals queue staleness alert configuration: the pending-count and age thresholds, the re-alert cooldown, the recipients and channels the alert is delivered to, and for requests that wait on a person after how many days they are reminded once (remind_person_days) and the request is among the administrator requests as well (show_others_days), each 0 to 365 with 0 for never (#3710). A period left out keeps its value. Nobody is reminded while enabled is false.",
                 "consumes": [
                     "application/json"
                 ],
@@ -31622,7 +31622,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a person share of the item for the requester with the permission given, viewer or editor, recorded with origin access_request (#2090), and tells the requester. Whoever may give access to the item now, where it is now: the owner of an asset, collection or prompt, who manages a site, who can open and change a file without a share of it, or an administrator. Nobody answers their own request: 404, as for everybody else. 403 when their persona withholds sharing, 409 for a prompt that is not personal any more, which has nothing to share. The share and the answer are written together. A site asked for from its own address (#3535) is approved as viewer, for the environment that was asked for. A request for the portal or a section (#3434) takes no body and gives nothing by itself: an administrator gives the person access on their own page, and this tells them it was done. The answer can be taken back with undo, which ends the share. 409 says who answered first, and when.",
+                "description": "Creates a person share of the item for the requester with the permission given, viewer or editor, recorded with origin access_request (#2090), and tells the requester. Whoever may give access to the item now, where it is now: the owner of an asset, collection or prompt, who manages a site, who can open and change a file without a share of it, or an administrator. Nobody answers their own request: 404, as for everybody else. 403 when their persona withholds sharing, 409 for a prompt that is not personal any more, which has nothing to share. The share and the answer are written together. A site asked for from its own address (#3535) is approved as viewer, for the environment that was asked for. A request for the portal or a section (#3434) takes no body and gives nothing by itself: an administrator gives the person access on their own page, and this tells them it was done. The answer can be taken back with undo, which ends the share. 409 says who answered first, and when. An agent is refused with 409 APPROVAL_REQUIRED, and nothing changes.",
                 "consumes": [
                     "application/json"
                 ],
@@ -31694,7 +31694,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Closes the request without a share and tells the requester (#2090), with the reason when one is given, up to 500 characters (#3306). Whoever may give access to the item now, or an administrator, and never the person who asked. The answer can be taken back with undo. 409 says who answered first, and when.",
+                "description": "Closes the request without a share and tells the requester (#2090), with the reason when one is given, up to 500 characters (#3306). Whoever may give access to the item now, or an administrator, and never the person who asked. The answer can be taken back with undo. 409 says who answered first, and when. An agent is refused with 409 APPROVAL_REQUIRED, and nothing changes.",
                 "consumes": [
                     "application/json"
                 ],
@@ -38691,7 +38691,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Narrow by collection name, description or owner address",
+                        "description": "Words of the name, the description or the owner's name or address before the @; a word with an @ is compared with the whole address",
                         "name": "search",
                         "in": "query"
                     }
@@ -42841,7 +42841,7 @@ const docTemplate = `{
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/callrecord.Decided"
+                            "$ref": "#/definitions/callhttp.Decided"
                         }
                     },
                     "500": {
@@ -42980,7 +42980,7 @@ const docTemplate = `{
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/callrecord.Decided"
+                            "$ref": "#/definitions/callhttp.Decided"
                         }
                     },
                     "500": {
@@ -47615,7 +47615,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Turns up to 500 handlers (schedules, forms, endpoints, webhooks, data events, policies, transforms, watches) on or off by id: action enable or disable. Each is allowed or refused as its own route does.",
+                "description": "Turns up to 500 handlers (schedules, forms, endpoints, webhooks, data events, project events, policies, transforms, watches) on or off by id: action enable or disable. Each is allowed or refused as its own route does.",
                 "consumes": [
                     "application/json"
                 ],
@@ -51561,7 +51561,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
                 "summary": "List entries",
                 "parameters": [
@@ -51590,7 +51590,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Only this log's, by key",
+                        "description": "Only this logbook's, by key",
                         "name": "log",
                         "in": "query"
                     },
@@ -51655,7 +51655,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records up to 50 entries as one change (#3712): one that is refused refuses all of them, naming which it is and the field. A Member records their own entries, and somebody else's where the log lets Members; a Lead records anybody's who can open the project. person is the caller when left out and day is today. An entry equal to one there is (the same log, item, person, day and values) is not recorded: it is answered in existing, unless again is set. An entry with a key is recorded once for each log and key, however often it is sent. A note that holds a credential is refused.",
+                "description": "Records up to 50 entries as one change (#3712): one that is refused refuses all of them, naming which it is and the field. A Member records their own entries, and somebody else's where the logbook lets Members; a Lead records anybody's who can open the project. person is the caller when left out and day is today. An entry equal to one there is (the same log, item, person, day and values) is not recorded: it is answered in existing, unless again is set. An entry with a key is recorded once for each logbook and key, however often it is sent. A note that holds a credential is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -51663,7 +51663,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
                 "summary": "Record entries",
                 "parameters": [
@@ -51715,12 +51715,12 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes an entry with its history (#3712). Somebody deletes their own and a Lead any. undo is what brings it back for a while, to the person who deleted it.",
+                "description": "Deletes an entry with its history (#3712). Somebody deletes their own and a Lead any. One that somebody else changed meanwhile is not deleted: the answer is 409 with who changed it and when. undo is what brings it back for a while, to the person who deleted it.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
                 "summary": "Delete an entry",
                 "parameters": [
@@ -51750,6 +51750,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/basedon.Conflict"
+                        }
                     }
                 }
             },
@@ -51770,7 +51776,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
                 "summary": "Change an entry",
                 "parameters": [
@@ -51840,7 +51846,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
                 "summary": "Read an entry's history",
                 "parameters": [
@@ -51878,18 +51884,18 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "What a field of a log adds up to, or the number of its entries, by one thing down and one across, over the projects the caller opens (#3714). choices is what can be asked for: rows and columns are person, project, epic, work_item, month, field:\u003ckey\u003e for a choice or yes/no field of the log, or attribute:\u003cgroup\u003e.\u003ckey\u003e for an attribute of what the entries are on, taken from the item, then its epic, then its project. Each figure has the number of entries it counts, which .../entries lists with the same parameters. Amounts in several currencies are not added together: the answer is 400 with currencies until currency names one, and then counts no entry in another. A field for Leads only is there for somebody who leads every project of the report with entries, and is refused for anyone else as one that does not exist.",
+                "description": "What a field of a logbook adds up to, or the number of its entries, by one thing down and one across, over the projects the caller opens (#3714). With log=work_items it is over work items (#3739): how many there are, or what a number, a length of time or an amount of theirs adds up to, counted as the Work list counts them with the same filters; states says which, and the days are those they were created on, or closed on with states=closed. choices is what can be asked for: rows and columns are person, project, epic, work_item, month, field:\u003ckey\u003e for a choice or yes/no field of the logbook, or attribute:\u003cgroup\u003e.\u003ckey\u003e for an attribute of what the entries are on, taken from the item, then its epic, then its project. For work items they are person, project, epic, state, created_week, created_month, closed_week, closed_month, attribute:\u003cgroup\u003e.\u003ckey\u003e of the item and project:\u003cgroup\u003e.\u003ckey\u003e of its project. Each figure has the number of entries it counts, which .../entries lists with the same parameters. Amounts in several currencies are not added together: the answer is 400 with currencies until currency names one, and then counts no entry in another. A field for Leads only is there for somebody who leads every project of the report with entries, and is refused for anyone else as one that does not exist: 404, with missing naming the choice.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "A report over a log",
+                "summary": "A report over a logbook or over work items",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "The log, by key",
+                        "description": "The logbook, by key, or work_items",
                         "name": "log",
                         "in": "query",
                         "required": true
@@ -51935,6 +51941,23 @@ const docTemplate = `{
                         "description": "The currency of an amount",
                         "name": "currency",
                         "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "open",
+                            "closed",
+                            "any"
+                        ],
+                        "type": "string",
+                        "description": "Of work items: open, closed or any; open when left out",
+                        "name": "states",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Of work items: the time zone of the days, as in Europe/Berlin; the deployment's when left out",
+                        "name": "tz",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -51953,7 +51976,7 @@ const docTemplate = `{
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/loghttp.Refusal"
                         }
                     }
                 }
@@ -51969,18 +51992,18 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The entries a report counts as a CSV file, one a line, the first day first (#3714). Without show it holds every entry, whatever their amounts are in. A length of time has a second column in minutes, and an amount one for its currency. A cell a spreadsheet would run as a formula is written as text.",
+                "description": "The entries a report counts as a CSV file, one a line, the first day first (#3714), or its work items with their attributes (#3739). Without show it holds every entry, whatever their amounts are in. A length of time has a second column in minutes, and an amount one for its currency. A cell a spreadsheet would run as a formula is written as text.",
                 "produces": [
                     "text/csv"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "Download the entries of a report",
+                "summary": "Download the entries or work items of a report",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "The log, by key",
+                        "description": "As in the report",
                         "name": "log",
                         "in": "query",
                         "required": true
@@ -52014,6 +52037,18 @@ const docTemplate = `{
                         "description": "As in the report",
                         "name": "currency",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "states",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "tz",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -52032,7 +52067,7 @@ const docTemplate = `{
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/loghttp.Refusal"
                         }
                     }
                 }
@@ -52048,18 +52083,18 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The entries of a report, the newest day first (#3714): those of one row, one column or both by their keys, where an empty key is the entries that have none, and all of them with neither. The other parameters are the report's.",
+                "description": "The entries of a report, the newest day first (#3714), or its work items as the Work list has them (#3739): those of one row, one column or both by their keys, where an empty key is the entries that have none, and all of them with neither. The other parameters are the report's.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "The entries a figure of a report counts",
+                "summary": "The entries or work items a figure of a report counts",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "The log, by key",
+                        "description": "As in the report",
                         "name": "log",
                         "in": "query",
                         "required": true
@@ -52108,6 +52143,18 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "As in the report",
+                        "name": "states",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "As in the report",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "The key of a row",
                         "name": "row",
                         "in": "query"
@@ -52147,7 +52194,7 @@ const docTemplate = `{
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/loghttp.Refusal"
                         }
                     }
                 }
@@ -52163,12 +52210,12 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "What each log's entries add up to there and beneath it (#3712), with the budget it is compared with, what is used and what is left or over (#3713); an epic counts its work items, and a project everything in it and in its sub-projects that the caller opens. recordable is the logs the caller records in there, for_others the ones where they record for somebody else, and fields what they fill in. above is the budget of a work item's epic when the item has none. A field or a budget for Leads only is left out for anyone else.",
+                "description": "What each logbook's entries add up to there and beneath it (#3712), with the budget it is compared with, what is used and what is left or over (#3713); an epic counts its work items, and a project everything in it and in its sub-projects that the caller opens. recordable is the logbooks the caller records in there, for_others the ones where they record for somebody else, and fields what they fill in. above is the budget of a work item's epic when the item has none. A field or a budget for Leads only is left out for anyone else.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
                 "summary": "What is recorded on a project, an epic or a work item",
                 "parameters": [
@@ -52218,14 +52265,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The logs that are on in a project the caller opens, or that have an entry there, each with its fields (#3712). A log that is not on every project names the ones it is on in. A field that no longer takes values is left out, and so is one for Leads only for somebody who leads none of those projects. The list is empty where there are no logs.",
+                "description": "The logbooks that are on in a project the caller opens, or that have an entry there, each with its fields (#3712). A logbook that is not on every project names the ones it is on in. A field that no longer takes values is left out, and so is one for Leads only for somebody who leads none of those projects. The list is empty where there are no logbooks.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "List the logs",
+                "summary": "List the logbooks",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -53496,7 +53543,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
                 "summary": "The caller's own entries",
                 "parameters": [
@@ -53692,7 +53739,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. A notification about a page of a project the caller can no longer open is left out. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
+                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
                 "produces": [
                     "application/json"
                 ],
@@ -53703,7 +53750,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
+                        "description": "Filter by category (share, comment, mention, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -53764,7 +53811,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out.",
+                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read.",
                 "produces": [
                     "application/json"
                 ],
@@ -54024,7 +54071,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. One about a page of a project the caller can no longer open is not counted. Self-scoped server-side. Works with no mail server configured.",
+                "description": "Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. One about a page of a project the caller can no longer open is not counted, nor one about a budget the caller may not read. Self-scoped server-side. Works with no mail server configured.",
                 "produces": [
                     "application/json"
                 ],
@@ -54759,6 +54806,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/handlers": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The automations that something in the project starts (#3740), for everyone who opens it: the handlers of the project, those of the projects above it that include sub-projects, and those of every project. Each has what it runs for, whose automation it is, how many of the runs that are kept it started, the last one, not_run (what happened and started no run in the last day, and why) and stopped (why it starts nothing any more). A handler of a project the reader does not open leaves out the assignee and the epic it is narrowed to, and why a run failed is said in full only to who opens automations. Added on the automation, with POST /portal/scripts/{id}/handlers.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List what starts for what happens in a project",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecteventwire.Handlers"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/header": {
             "get": {
                 "security": [
@@ -55386,14 +55488,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every log, and whether it is on in the project (#3712): on every project, or turned on for this one or for the nearest project above it that says.",
+                "description": "Every logbook, and whether it is on in the project (#3712): on every project, or turned on for this one or for the nearest project above it that says.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "Which logs a project has on",
+                "summary": "Which logbooks a project has on",
                 "parameters": [
                     {
                         "type": "string",
@@ -55429,7 +55531,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A Lead turns a log on or off for the project and the projects below it that do not say otherwise (#3712). Turned off, it takes no more entries there; the ones it has stay, and count. A log on every project cannot be turned off.",
+                "description": "A Lead turns a logbook on or off for the project and the projects below it that do not say otherwise (#3712). Turned off, it takes no more entries there; the ones it has stay, and count. A logbook on every project cannot be turned off.",
                 "consumes": [
                     "application/json"
                 ],
@@ -55437,9 +55539,9 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Logs"
+                    "Logbooks"
                 ],
-                "summary": "Turn a log on or off for a project",
+                "summary": "Turn a logbook on or off for a project",
                 "parameters": [
                     {
                         "type": "string",
@@ -55450,7 +55552,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "The log's key",
+                        "description": "The logbook's key",
                         "name": "log",
                         "in": "path",
                         "required": true
@@ -55463,6 +55565,213 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/loghttp.Switch"
                         }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.ProjectLogs"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/logs/{log}/closed": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How many entries there are up to the day in the project, its epics, its work items and its sub-projects, and what they add up to (#3737). more says that there are others in sub-projects that the caller cannot open; how many is not said. A Lead asks.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logbooks"
+                ],
+                "summary": "What closing a logbook up to a day covers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The logbook's key",
+                        "name": "log",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day to close, YYYY-MM-DD: today or one before it",
+                        "name": "up_to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Closing"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A Lead closes the days up to and with up_to, in the project and everything below it (#3737). Nobody can add, change, delete or restore an entry of a closed day until a Lead opens the days again. expected is the number of entries the caller was told it covers: with another number by now nothing is closed, and the answer is 409 with the new one. An earlier day than before opens the days after it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logbooks"
+                ],
+                "summary": "Close a logbook on a project up to a day",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The logbook's key",
+                        "name": "log",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The last day, and the number of entries",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/worklog.Close"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.ProjectLogs"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.Recounted"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A Lead opens every day the project closed (#3737). The days that a project above it closed stay closed: a Lead of that project opens them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logbooks"
+                ],
+                "summary": "Open the closed days of a logbook again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The logbook's key",
+                        "name": "log",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -56657,7 +56966,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "What happened in the project and when, newest first (#3159): its own changes, and the releases, versions and runs of the linked work the caller may open, each as far as that item's own history shows it to them. An automation's runs are one entry for each day. Nothing the caller may not open is named, counted or hinted at. An attribute's entry names the attribute and never a value.",
+                "description": "What happened in the project and when, newest first (#3159): its own changes, the comments of the discussions the caller reads, and the releases, versions and runs of the linked work they may open, each as far as that item's own history shows it to them. An automation's runs are one entry for each day. Nothing the caller may not open is named, counted or hinted at. An attribute's entry names the attribute and never a value. An entry of a logbook says what it holds now, as the caller may read it. A comment's text is in comment, apart from the summary: it is what somebody wrote, how it begins, as it is now (#3735).",
                 "produces": [
                     "application/json"
                 ],
@@ -56827,7 +57136,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The changes of a time, newest first, each as a sentence in parts, with how many lines and what they stand for (#3322). An automation's runs of a day are one line; days on which every run did well are only counted in quiet_runs unless all_runs is set. Only what the caller may open is listed and counted.",
+                "description": "The changes of a time, newest first, each as a sentence in parts, with how many lines and what they stand for (#3322). An automation's runs of a day are one line; days on which every run did well are only counted in quiet_runs unless all_runs is set. The versions of one thing that one automation, or one person's assistant, saved in one day are one line, where the newest of them is, with the versions in it (#3735). A comment is a line for whoever reads the discussion: note is how it begins, as text, and pictures those that came with it. Only what the caller may open is listed and counted.",
                 "produces": [
                     "application/json"
                 ],
@@ -56904,7 +57213,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Words that a sentence, its note or the name of who did it holds",
+                        "description": "Words that a sentence, its note, a whole comment or the name of who did it holds",
                         "name": "q",
                         "in": "query"
                     },
@@ -57235,7 +57544,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "How many changes and runs of each kind there are in each piece of a time (#3322). The pieces are the shortest of 15 minutes to a year that need no more than the columns asked for. Only what the caller may open is counted.",
+                "description": "How many changes and runs of each kind there are in each piece of a time (#3322). The pieces are the shortest of 15 minutes to a year that need no more than the columns asked for. Versions that are one line are counted as one. Only what the caller may open is counted.",
                 "produces": [
                     "application/json"
                 ],
@@ -57312,7 +57621,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Words that a sentence, its note or the name of who did it holds",
+                        "description": "Words that a sentence, its note, a whole comment or the name of who did it holds",
                         "name": "q",
                         "in": "query"
                     },
@@ -60854,6 +61163,212 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/reports": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The reports the caller saved and the ones shared with them, by name (#3739). A report is its choices, which GET .../log-report is asked for: it holds no figure, and each reader gets those of the projects they open now. One shared with a project is listed for whoever opens the project now. For a person of an external persona the list is empty.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logbooks"
+                ],
+                "summary": "The saved reports",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/loghttp.SavedReports"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Keeps the choices of a report under a name (#3739). look takes log (a log's key, or work_items), show, rows, columns, project, currency and states as GET .../log-report does, and dates: week, month, last or all, counted from the day it is read; anything else in it is refused. The name is one line of at most 100 characters, its owner's only one of that name, and is refused when it holds a credential. shared is empty for nobody else, project with the id of one the caller is a Member or a Lead of, or everyone; a persona that withholds sharing shares none. 409 is a name the caller has already, or the most reports one person keeps.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logbooks"
+                ],
+                "summary": "Save a report",
+                "parameters": [
+                    {
+                        "description": "The report",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/savedreport.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/savedreport.Report"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/reports/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes the caller's own report, or as an administrator one that is shared (#3739). The answer has a ticket that takes it back for a few minutes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logbooks"
+                ],
+                "summary": "Delete a saved report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The report",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/savedreport.Removed"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Renames a report, replaces its choices or changes who else opens it (#3739). What is left out stays. Only its owner may: anyone else who opens it gets 403, and somebody who does not gets 404.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Logbooks"
+                ],
+                "summary": "Change a saved report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The report",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/savedreport.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/savedreport.Report"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/resources/bulk": {
             "post": {
                 "security": [
@@ -62472,7 +62987,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page of the automations, for the list in the portal. q searches the name, category, tags, projects and owner. Filters, each repeatable: f.show (yours, attention: it cannot run, or its last run failed and nobody has looked at it), f.started_by (schedule, form, endpoint, webhook, data, policy, transform, watch, integration, none, library), f.owner (an address), f.state (working, failed, cannot_run, running, waiting, not_responding, paused, off, outdated, library), f.project (an id, only:\u003cid\u003e, none), f.category and f.tag (empty for none), f.behind_on (a library's name: automations that load an older version of it), f.automation (an id), attr. sort: name, owner, category, updated, created, next_run, last_run, with - for descending; next_run puts those with no planned run last. first=attention puts those that need attention before the others, in the same order (#3666). Each filter value comes with its number of automations. Everyone signed in sees every automation.",
+                "description": "A page of the automations, for the list in the portal. q searches the name, category, tags, projects and owner. Filters, each repeatable: f.show (yours, attention: it cannot run, or its last run failed and nobody has looked at it), f.started_by (schedule, form, endpoint, webhook, data, project, policy, transform, watch, integration, none, library), f.owner (an address), f.state (working, failed, cannot_run, running, waiting, not_responding, paused, off, outdated, library), f.project (an id, only:\u003cid\u003e, none), f.category and f.tag (empty for none), f.behind_on (a library's name: automations that load an older version of it), f.automation (an id), attr. sort: name, owner, category, updated, created, next_run, last_run, with - for descending; next_run puts those with no planned run last. first=attention puts those that need attention before the others, in the same order (#3666). Each filter value comes with its number of automations. Everyone signed in sees every automation.",
                 "produces": [
                     "application/json"
                 ],
@@ -62726,7 +63241,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page of the runs of all automations, newest first, for the list in the portal. q searches the automation's name, the message of a failure, the result, how it was started and the owner. Filters, each repeatable: f.show (attention: it failed, the automation has not worked since and nobody has looked at it; running; to_approve), f.result (done, failed, refused, not_responding, running, queued, waiting, skipped, stopped, approved, declined, withdrawn, expired), f.automation (an id), f.hide (an id to leave out), f.started_by (schedule, event for a webhook, data, watch, integration, portal for by hand, tool for an AI assistant, approval), f.owner (an address), f.handler (the schedule, webhook, data event or watch that started it, by its id), f.when (1h, 24h, 7d, 30d, or days such as 2026-12-01..2026-12-05, in the time zone tz). sort: started, took, result, files, version, owner, name, with - for descending. Everyone signed in sees every run; who asked for it, its progress and its approval request are left out for those who do not read all of it. The error of a run that a watch or an integration started is for administrators only: anyone else has failure.withheld, and a search does not find it. kept_days is how many days a run is kept after it ends.",
+                "description": "A page of the runs of all automations, newest first, for the list in the portal. q searches the automation's name, the message of a failure, the result, how it was started and the owner. Filters, each repeatable: f.show (attention: it failed, the automation has not worked since and nobody has looked at it; running; to_approve), f.result (done, failed, refused, not_responding, running, queued, waiting, skipped, stopped, approved, declined, withdrawn, expired), f.automation (an id), f.hide (an id to leave out), f.started_by (schedule, event for a webhook, data, project, watch, integration, portal for by hand, tool for an AI assistant, approval), f.owner (an address), f.handler (the schedule, webhook, data event, project event or watch that started it, by its id), f.when (1h, 24h, 7d, 30d, or days such as 2026-12-01..2026-12-05, in the time zone tz). sort: started, took, result, files, version, owner, name, with - for descending. Everyone signed in sees every run; who asked for it, its progress and its approval request are left out for those who do not read all of it. The error of a run that a watch or an integration started is for administrators only: anyone else has failure.withheld, and a search does not find it. kept_days is how many days a run is kept after it ends.",
                 "produces": [
                     "application/json"
                 ],
@@ -64163,7 +64678,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns what starts the script: each of its handlers (an endpoint, a form, a schedule, a webhook source or a data event) as its kind describes it, with its id, kind, type, settings and whether it is on; an endpoint's recent failed requests and, for a form, where its submissions are stored; a schedule's next fire and missed fires. add says, for each kind, whether the caller may add one and why not; endpoint says where a page would answer and, on a form, the connections its submissions could be stored on; sources are the webhook sources the caller may run the script for. Each handler has version (what a change of it is based on, sent as If-Match), created_at and created_by; one that starts runs has runs {total, last {id, status, at}}, an endpoint, policy or transform has calls {days, total, last}, and a webhook has source {kind, title, enabled, waiting, skipped}, a data event file_now {kind, id, name, owner, version, folder, saved_at} unless its file was deleted. Restricted to the script's owner and to administrators.",
+                "description": "Returns what starts the script: each of its handlers (an endpoint, a form, a schedule, a webhook source, a data event or what happens in a project) as its kind describes it, with its id, kind, type, settings and whether it is on; an endpoint's recent failed requests and, for a form, where its submissions are stored; a schedule's next fire and missed fires. add says, for each kind, whether the caller may add one and why not; endpoint says where a page would answer and, on a form, the connections its submissions could be stored on; sources are the webhook sources the caller may run the script for. Each handler has version (what a change of it is based on, sent as If-Match), created_at and created_by; one that starts runs has runs {total, last {id, status, at}}, an endpoint, policy or transform has calls {days, total, last}, and a webhook has source {kind, title, enabled, waiting, skipped}, a data event file_now {kind, id, name, owner, version, folder, saved_at} unless its file was deleted. A project event has project (empty for every one), project_name, sub_projects, events, only_when, set_by, events_not_run {count, at, reason} for what started no run lately, and stopped, why it starts nothing, when whoever set it no longer leads this project or is no administrator any more. Restricted to the script's owner and to administrators.",
                 "produces": [
                     "application/json"
                 ],
@@ -64222,7 +64737,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds what starts the script: kind endpoint (the endpoint settings manage_script's handler_set takes: endpoint, methods, path, auth_mode, callers, bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas), schedule (cron, where L as the day of the month is its last day, timezone, args, ends_on), webhook (event_source) or data (file, approvers): a data event handler starts one run for each new version of the file. An endpoint named like one the script already has changes that one; a name another script holds is refused, naming its handler. A schedule with the cadence and args of one the script already has is refused, naming it. A script holds at most max_per_kind handlers of a kind. The script's owner adds schedules, webhook handlers (only for the source of a form they own), data event handlers (only for a file they own; the refusal is 403 whether the file is another person's or does not exist) and the endpoint of their own form; an administrator adds any. With approve on a tool-call handler, version is the one whose code was read: when a newer one was saved since, nothing is approved or changed and the answer is 409 newer-version (basedon.Newer) with both; without it the latest is approved. For a form, an administrator who sets any auth_mode but authenticated approves a version of it for callers with no session: the one in version, with the same 409 when a newer one was saved since, or without version the one that runs, and only when none is approved yet. approved_version in the answer is the version that this set approved; without it nothing was approved. Answers the handler as GET /portal/handlers/{id} does.",
+                "description": "Adds what starts the script: kind endpoint (the endpoint settings manage_script's handler_set takes: endpoint, methods, path, auth_mode, callers, bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas), schedule (cron, where L as the day of the month is its last day, timezone, args, ends_on), webhook (event_source), data (file, approvers): a data event handler starts one run for each new version of the file, or project (project, sub_projects, events, only_when): one run for each call that did something in the project the events name. An endpoint named like one the script already has changes that one; a name another script holds is refused, naming its handler. A schedule with the cadence and args of one the script already has is refused, naming it. A script holds at most max_per_kind handlers of a kind. The script's owner adds schedules, webhook handlers (only for the source of a form they own), data event handlers (only for a file they own; the refusal is 403 whether the file is another person's or does not exist), project handlers (only for a project they lead, 403 in the same way; an administrator for any or for every one) and the endpoint of their own form; an administrator adds any. With approve on a tool-call handler, version is the one whose code was read: when a newer one was saved since, nothing is approved or changed and the answer is 409 newer-version (basedon.Newer) with both; without it the latest is approved. For a form, an administrator who sets any auth_mode but authenticated approves a version of it for callers with no session: the one in version, with the same 409 when a newer one was saved since, or without version the one that runs, and only when none is approved yet. approved_version in the answer is the version that this set approved; without it nothing was approved. Answers the handler as GET /portal/handlers/{id} does.",
                 "consumes": [
                     "application/json"
                 ],
@@ -68612,7 +69127,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The sites the caller manages or can open an environment of that q names (a part of a name, description, owner or domain hostname, any case; every site without it), limit at a time from offset, each with its environments, its production address and its domains, what the caller may do to each, the pages domain and the limits a release is held to. total counts every one of them q names. Of a site they do not manage they see only the environments they can open and the domains on those.",
+                "description": "The sites the caller manages or can open an environment of that q names (every word is in the name, the description, a domain of the site's own or the owner's address before the @, any case, and a word with an @ is compared with the whole address; every site without it), limit at a time from offset, each with its environments, its production address and its domains, what the caller may do to each, the pages domain and the limits a release is held to. total counts every one of them q names. Of a site they do not manage they see only the environments they can open and the domains on those.",
                 "produces": [
                     "application/json"
                 ],
@@ -68623,7 +69138,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "A part of a site's name, description, owner or domain hostname",
+                        "description": "Words of a site's name, description, owner or own domain",
                         "name": "q",
                         "in": "query"
                     },
@@ -68784,7 +69299,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The sites the caller manages or can open some environment of, each with what is different in it, its address, who can open it and its requests of the last 24 hours (#3378). A site the caller can open nothing of is neither listed nor counted. Filters: f.project (a project's id, \"only:\" and the id for it without its sub-projects, or none), f.status (domain, offline, redirect, behind, not_live, branch, new, up_to_date), f.open_to (anyone, people), f.owner (an email address), f.attention (yes, no), and attr for an attribute. group=project answers the first ten sites of each project as groups as well.",
+                "description": "The sites the caller manages or can open some environment of, each with what is different in it, its address, who can open it and its requests of the last 24 hours (#3378). A site the caller can open nothing of is neither listed nor counted. Filters: f.project (a project's id, \"only:\" and the id for it without its sub-projects, or none), f.status (domain, offline, redirect, behind, not_live, branch, new, up_to_date), f.open_to (anyone, people), f.owner (an email address), f.attention (yes, no), and attr for an attribute. With q and no sort, the site with exactly that name is first, then the names that start with it, then those that hold it. own_addresses are the domains of a site's own that q is compared with; the domain all sites share is not. group=project answers the first ten sites of each project as groups as well.",
                 "produces": [
                     "application/json"
                 ],
@@ -68795,7 +69310,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Words of the name, description, owner or a domain",
+                        "description": "Words of the name, the description, a domain of the site's own, or the owner's name or address before the @; a word with an @ is compared with the whole address",
                         "name": "q",
                         "in": "query"
                     },
@@ -72226,7 +72741,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px), desktop (1280 px, the default) or a width and height such as 1100x800; sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds is drawn as it stood, with settled false. The page's application endpoints run with every write refused. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load, what the Content-Security-Policy of the page's own release stopped (blocked, each once with how often, and the hash of an inline script or style that allows it, at most 50, blocked_more counting the rest, #3743) and whether the page is wider than the screen. size is phone (390 px), tablet (820 px), desktop (1280 px, the default) or a width and height such as 1100x800; sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds, or with a map that is not drawn by then (#3729), is drawn as it stood, with settled false and a note. The page's application endpoints run with every write refused. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -76079,7 +76594,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Asks the Site routing script to run now with every hostname (#2659). An administrator may ask at any time. Anyone else who can see the site may ask when one of its addresses or domains failed, as the Retry on a failed row offers, and not within 15 seconds of the script's last run starting (429, saying when). 409 when nothing of the site failed; 404 when no routing script is chosen.",
+                "description": "Asks the Site routing script to run now with every hostname (#2659). An administrator may ask at any time. Anyone else who can see the site may ask when one of its addresses or domains failed or has waited over an hour to be ready (#3746), as the Retry on such a row offers, and not within 15 seconds of the script's last run starting (429, saying when). 409 when nothing of the site failed or has waited that long; 404 when no routing script is chosen.",
                 "produces": [
                     "application/json"
                 ],
@@ -77051,6 +77566,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Answer each thread with its events, as GET /portal/threads/{id}/events does: at most 50 threads and 200 events a page",
+                        "name": "messages",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Page size",
                         "name": "limit",
@@ -77099,7 +77620,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 2,000 characters, and Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback opens a thread through this route with action=create.",
+                "description": "Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 20,000 characters, and Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:\u003cid\u003e), is attached the same way without being listed. Anywhere else attachments answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback opens a thread through this route with action=create.",
                 "consumes": [
                     "application/json"
                 ],
@@ -77325,7 +77846,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "What is being written, at most 2,000 characters",
+                        "description": "What is being written, its first 2,000 characters at most",
                         "name": "text",
                         "in": "query",
                         "required": true
@@ -77443,6 +77964,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/threads/naming-me": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The comments on work items, epics and pages of projects that mention the caller, the newest first, at most 50 with their number in total (#3742). A conversation is listed once, by the last comment that names the caller, and no longer when they wrote in it after that, when it is resolved, or when the work item is archived. Reading a notification changes nothing here.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "List the comments that name me and that I have not answered",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/conversations.NamingMe"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/threads/of-page": {
             "get": {
                 "security": [
@@ -77453,7 +78014,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), its files and reactions among it, so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. A page the caller cannot open answers as one that is not there. Reading marks nothing.",
+                "description": "The feedback threads about one knowledge page, a project's work item or epic among them, each with everything said in it (#3320), its files and reactions among it, so a page that shows its comments asks once. The one written in last comes first; in each the oldest message does. A deleted message keeps its place without its words. f.open=yes keeps those that are not resolved, and filters has their number. A page the caller cannot open answers as one that is not there. Reading marks nothing.",
                 "produces": [
                     "application/json"
                 ],
@@ -77468,6 +78029,12 @@ const docTemplate = `{
                         "name": "knowledge_page_id",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "yes: not resolved",
+                        "name": "f.open",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -78067,7 +78634,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 2,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. Anywhere else attachments answers 400.",
+                "description": "Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 20,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:\u003cid\u003e), is attached the same way without being listed. Anywhere else attachments answers 400.",
                 "consumes": [
                     "application/json"
                 ],
@@ -78218,7 +78785,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept, and read with GET .../revisions. The message keeps its format and its files. A person the new text mentions who was not mentioned before is notified; nobody else is.",
+                "description": "Replaces the text of a message the caller wrote. Only comment events (the opening message of a comment, question, correction or suggestion thread, and every reply) can be edited; an approval, rejection, rating, status change or validation result cannot. The previous text is kept, and read with GET .../revisions. The message keeps its format. attachments adds files on a page of a project, and so does a picture put in the text; a picture taken out of the text is no longer one of its files, and stays in Resources. With If-Match, the version of the message that was read, a message changed since refuses it with 409 and says when. A person the new text mentions who was not mentioned before is notified; nobody else is.",
                 "consumes": [
                     "application/json"
                 ],
@@ -78252,6 +78819,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/feedbackapi.editEventRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version of the message the change began from",
+                        "name": "If-Match",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -80459,7 +81032,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Everything that waits on the signed-in person by name (#3600), newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, and approval requests that name them, that they asked for and may decide, or that are about something they own and may decide. What waits on nobody in particular is in queues, each with its name, its newest entries (at most limit) and a total that no other number holds: a queue is shown to those who may answer it. An access or approval entry says who it waits on and why (waits_on: named, asked, owner or queue). Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting for you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. The kind insight is accepted and answers an empty list: insights that await a review are in Knowledge. limit is at most 200.",
+                "description": "Everything that waits on the signed-in person by name (#3600), newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, and approval requests that name them, that they asked for and may decide, or that are about something they own and may decide. What waits on nobody in particular is in queues, each with its name, its newest entries (at most limit) and a total that no other number holds: a queue is shown to those who may answer it. A request somebody took or was handed waits on them by name, and one that waits on a person for longer than Settings \u003e Approvals allows is late: both are in the queue of the others as well, with who has it (#3710). An access or approval entry says who it waits on and why (waits_on: named, asked, owner, queue, taken or handed), with who handed it over and since when, for how many days it waits once it is late, and when the person was last reminded. Each entry carries its source's own record for acting on it in place, and a feedback, mention or validation entry its conversation: what it is about, the message in full, the newest reply, who asked, who has not approved yet, and newest, the event to send as after with an answer. total is the one count the rail badge, the Inbox's Waiting for you tab and Home show, and kinds is that count for each kind; one kind keeps the entries of that kind without changing either, and with several total, kinds and unavailable are of those kinds alone (#3655). unavailable names the kinds that could not be read this time. The kind insight is accepted and answers an empty list: insights that await a review are in Knowledge. limit is at most 200.",
                 "produces": [
                     "application/json"
                 ],
@@ -80500,6 +81073,377 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/waiting/{kind}/{id}/holder": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Who a request waits on now (waits_on), for whoever may read the request, an agent included (#3710), and for whoever may decide it every change of whose it is (changes): who took it, handed it over or put it back, when, and what was written to the person it was handed to. waits_on.why is named, asked, owner or queue by the rules, and taken or handed once somebody made it theirs: then by and at say who and when. days is how many days it waits on them, once that is the period of Settings \u003e Approvals after which the others see it too, and reminded_at when they were reminded in the last 24 hours. A request that ended has no waits_on. 404 for a request the caller may not read, as for one that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Who a request waits on",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "approval or access_request",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/holder.Holder"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes a request that waits the caller's, or with person somebody else's (#3710). It decides nothing: whoever could decide the request still can, and is asked the same when they do. The request then waits on that person by name, and is in the queue of the others as well, with who has it. Only somebody who may decide a request takes it or hands it over, and only to a person who may decide it, who gets a notice with the note. held_by is who had it when the caller looked, empty for nobody: 409 with who has it now when that changed, so of two people who take it at once one gets it. Taking a request that is already the caller's changes nothing. 409 for a request that ended, and for an agent (APPROVAL_REQUIRED). kind is approval or access_request; the other kinds of the Inbox are written to one person (422). 404 for a request the caller may not read.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Take a request or hand it over",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "approval or access_request",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Whom to hand it to",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/holder.Hold"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/holder.Holder"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Gives a request the caller took or was handed back to everybody who may decide it (#3710): it waits on nobody by name, and is in their queue. Only the person who has it puts it back; 409 names who has it otherwise. 409 for a request that ended, and for an agent (APPROVAL_REQUIRED). 404 for a request the caller may not read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Put a request back",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "approval or access_request",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/holder.Holder"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/waiting/{kind}/{id}/holder/people": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everybody who may decide the request now, by name, for whoever may decide it themselves (#3710): the people it can be handed to. Nobody of an external persona is among them, and a request that ended has none. 403 for somebody who reads the request and may not decide it, 404 for a request the caller may not read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Who may decide a request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "approval or access_request",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/holder.People"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/waiting/{kind}/{id}/holder/remind": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sends the people a request waits on by name a notice that it waits (#3710), for whoever may decide it. A person is reminded of a request once in 24 hours, whoever asks and the platform's own reminder included: 429 with when the next one can be sent. 409 for a request that waits on nobody by name, on the caller or no more, when the person cannot be notified, and for an agent (APPROVAL_REQUIRED). 404 for a request the caller may not read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Remind whom a request waits on",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "approval or access_request",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/holder.Reminded"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -81787,7 +82731,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Moves a folder and everything in it, empty folders included, to another path or another library, in a single transaction. Every file keeps its id, versions and references, and its previous URI keeps answering for people who may read the file where it now is. dry_run answers the number of files and their size, the names already taken, the sites that serve the folder and who can open the files before and after, and moves nothing. One name taken refuses the whole move. A folder a site serves is refused until the call passes back the confirm value of the plan. The caller must be able to change every file in the folder and to write where it goes.",
+                "description": "Moves a folder and everything in it, empty folders included, to another path or another library, in a single transaction. Every file keeps its id, versions and references, and its previous URI keeps answering for people who may read the file where it now is. dry_run answers the number of files and their size, the names already taken, the sites that serve the folder and who can open the files before and after, and moves nothing. One name taken refuses the whole move. A folder a site serves is refused until the call passes back the confirm value of the plan. One move carries up to 20,000 files: a folder with more is refused, for a dry run too, with too_large, which names up to 20 of the folders directly in it with their number of files, counts the files that are in none of them and says how many one call moves by naming them (#3730). The caller must be able to change every file in the folder and to write where it goes.",
                 "consumes": [
                     "application/json"
                 ],
@@ -88211,6 +89155,7 @@ const docTemplate = `{
                         "form",
                         "webhook",
                         "data",
+                        "project",
                         "policy",
                         "transform",
                         "watch",
@@ -92025,7 +92970,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "handlers": {
-                    "description": "Handlers are what start the script: its endpoints, schedules and\nwebhook sources (format version 2). A tool-call handler governs a\ndeployment's people rather than an application, and a data event handler\nnames a file of the deployment, so neither is exported.",
+                    "description": "Handlers are what start the script: its endpoints, schedules and\nwebhook sources (format version 2). A tool-call handler governs a\ndeployment's people rather than an application, a data event handler names\na file of the deployment and a project handler one of its projects, so none\nof them is exported.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/appbundle.Handlers"
@@ -96929,9 +97874,21 @@ const docTemplate = `{
                 "until": {
                     "type": "string"
                 },
+                "url": {
+                    "type": "string",
+                    "example": "https://platform.example.com/portal/approvals/apr_0f3c9d2e"
+                },
                 "version": {
                     "type": "integer",
                     "example": 2
+                },
+                "waits_on": {
+                    "description": "WaitsOn is who the request waits on and URL where a person opens it, in\nwhat an agent is answered (#3710). They are worked out when it is read,\nand are not part of the record.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waitson.On"
+                        }
+                    ]
                 }
             }
         },
@@ -101031,6 +101988,7 @@ const docTemplate = `{
                         "endpoint",
                         "webhook",
                         "data",
+                        "project",
                         "policy",
                         "transform",
                         "watch",
@@ -101963,6 +102921,38 @@ const docTemplate = `{
                 }
             }
         },
+        "callhttp.Decided": {
+            "type": "object",
+            "properties": {
+                "decided_at": {
+                    "type": "string"
+                },
+                "decided_by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "detail": {
+                    "type": "string",
+                    "example": "resource not found"
+                },
+                "review": {
+                    "type": "string",
+                    "example": "declined"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 404
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Not Found"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "about:blank"
+                }
+            }
+        },
         "calllist.Asked": {
             "type": "object",
             "properties": {
@@ -102704,38 +103694,6 @@ const docTemplate = `{
                 }
             }
         },
-        "callrecord.Decided": {
-            "type": "object",
-            "properties": {
-                "decided_at": {
-                    "type": "string"
-                },
-                "decided_by": {
-                    "type": "string",
-                    "example": "dana@example.com"
-                },
-                "detail": {
-                    "type": "string",
-                    "example": "resource not found"
-                },
-                "review": {
-                    "type": "string",
-                    "example": "declined"
-                },
-                "status": {
-                    "type": "integer",
-                    "example": 404
-                },
-                "title": {
-                    "type": "string",
-                    "example": "Not Found"
-                },
-                "type": {
-                    "type": "string",
-                    "example": "about:blank"
-                }
-            }
-        },
         "callrecord.PersonaShare": {
             "type": "object",
             "properties": {
@@ -103234,6 +104192,17 @@ const docTemplate = `{
                             "$ref": "#/definitions/headless.Accessibility"
                         }
                     ]
+                },
+                "blocked": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policynotes.Blocked"
+                    }
+                },
+                "blocked_more": {
+                    "description": "BlockedMore is how many more were stopped than Blocked lists.",
+                    "type": "integer",
+                    "example": 150
                 },
                 "cut_off": {
                     "description": "CutOff is true for a full page longer than is captured.",
@@ -109958,6 +110927,81 @@ const docTemplate = `{
                 }
             }
         },
+        "conversations.Naming": {
+            "type": "object",
+            "properties": {
+                "author_email": {
+                    "type": "string",
+                    "example": "lena@example.com"
+                },
+                "body": {
+                    "type": "string",
+                    "example": "@omar@example.com does the form need a phone number?"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the comment, and Thread the conversation it is in.",
+                    "type": "string",
+                    "example": "evt_01HK7R8Z"
+                },
+                "kind": {
+                    "description": "Kind is what the comment is on.",
+                    "type": "string",
+                    "enum": [
+                        "work_item",
+                        "epic",
+                        "page"
+                    ],
+                    "example": "work_item"
+                },
+                "knowledge_page_id": {
+                    "description": "Page is its page, and Number with ProjectKey its reference, for an epic\nor a work item.",
+                    "type": "string",
+                    "example": "kp_51b2"
+                },
+                "number": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "project": {
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
+                "project_key": {
+                    "type": "string",
+                    "example": "WEB"
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Acme website"
+                },
+                "thread_id": {
+                    "type": "string",
+                    "example": "thr_5QYV0K3MZ1"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Booking form"
+                }
+            }
+        },
+        "conversations.NamingMe": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/conversations.Naming"
+                    }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
         "conversations.Page": {
             "type": "object",
             "properties": {
@@ -111064,6 +112108,51 @@ const docTemplate = `{
                 "reason": {
                     "type": "string",
                     "example": "no_answer"
+                }
+            }
+        },
+        "discussed.Comment": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/discussed.File"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "tev_41c0"
+                },
+                "reply": {
+                    "description": "Reply marks an answer to a comment.",
+                    "type": "boolean"
+                },
+                "text": {
+                    "description": "Text is how it begins, without the marks of Markdown.",
+                    "type": "string",
+                    "example": "The desk wants January first."
+                }
+            }
+        },
+        "discussed.File": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "booking.png"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/portal/resources/res_91b2"
+                },
+                "resource_id": {
+                    "type": "string",
+                    "example": "res_91b2"
                 }
             }
         },
@@ -113407,6 +114496,11 @@ const docTemplate = `{
                 "thread_status": {
                     "type": "string",
                     "example": "answered"
+                },
+                "version": {
+                    "description": "Version is the text as it was read: a change that sends it in If-Match is\nrefused when the text changed since (#3731).",
+                    "type": "string",
+                    "example": "1798636500123456"
                 }
             }
         },
@@ -113576,6 +114670,16 @@ const docTemplate = `{
                 "body"
             ],
             "properties": {
+                "attachments": {
+                    "description": "Attachments are files to add to the message on a page of a project, as in\na new one. The ones it has stay.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "mcp:resource:3f0c9a52d1e84b7a"
+                    ]
+                },
                 "body": {
                     "type": "string"
                 }
@@ -115322,6 +116426,19 @@ const docTemplate = `{
                 }
             }
         },
+        "foldermove.Inside": {
+            "type": "object",
+            "properties": {
+                "files": {
+                    "type": "integer",
+                    "example": 31016
+                },
+                "path": {
+                    "type": "string",
+                    "example": "documentation/drawings"
+                }
+            }
+        },
         "foldermove.Sites": {
             "type": "object",
             "properties": {
@@ -115332,6 +116449,38 @@ const docTemplate = `{
                     }
                 },
                 "others": {
+                    "type": "integer"
+                }
+            }
+        },
+        "foldermove.TooLarge": {
+            "type": "object",
+            "properties": {
+                "at_once": {
+                    "type": "integer",
+                    "example": 500
+                },
+                "direct": {
+                    "description": "Direct is how many files are in the folder itself. They are moved by\nnaming them, AtOnce in one call.",
+                    "type": "integer",
+                    "example": 1204
+                },
+                "files": {
+                    "type": "integer",
+                    "example": 61340
+                },
+                "folders": {
+                    "description": "Folders are up to 20 of the folders directly in it, by name, those\nwithout a file last, and MoreFolders is how many more there are.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/foldermove.Inside"
+                    }
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 20000
+                },
+                "more_folders": {
                     "type": "integer"
                 }
             }
@@ -115390,6 +116539,14 @@ const docTemplate = `{
                 },
                 "plan": {
                     "$ref": "#/definitions/foldermove.Answer"
+                },
+                "too_large": {
+                    "description": "TooLarge comes with the refusal of a folder with more files than one\nmove carries: what can be moved instead.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/foldermove.TooLarge"
+                        }
+                    ]
                 }
             }
         },
@@ -115546,12 +116703,14 @@ const docTemplate = `{
                     ]
                 },
                 "path": {
+                    "description": "Path is joined to the connection's base URL. A query may follow it\nafter \"?\": it is sent as it is written, with query_params after it\n(#3728).",
                     "type": "string"
                 },
                 "pattern": {
                     "type": "string"
                 },
                 "query_params": {
+                    "description": "QueryParams are encoded and sent as the query. A name the query in path\nhas too is refused.",
                     "type": "object",
                     "additionalProperties": {}
                 },
@@ -116503,7 +117662,7 @@ const docTemplate = `{
                     "additionalProperties": {}
                 },
                 "environments": {
-                    "description": "Environments are the environments of the application holding the\nscript, in promotion order, that a schedule, webhook or data handler\nmay run in (#2696); empty for a script no application holds.",
+                    "description": "Environments are the environments of the application holding the\nscript, in promotion order, that a schedule, webhook, data or project\nhandler may run in (#2696); empty for a script no application holds.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -116605,7 +117764,7 @@ const docTemplate = `{
                     "example": "2026-12-31"
                 },
                 "environment": {
-                    "description": "Environment is the application environment a schedule's, webhook or\ndata event handler's runs execute in (#2696); left out, a new one runs\nin the last and a changed one keeps its own.",
+                    "description": "Environment is the application environment a schedule's, webhook, data\nevent or project handler's runs execute in (#2696); left out, a new one runs\nin the last and a changed one keeps its own.",
                     "type": "string",
                     "example": "dev"
                 },
@@ -116613,6 +117772,30 @@ const docTemplate = `{
                     "description": "EventSource is a webhook handler's source.",
                     "type": "string",
                     "example": "form-contact"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "created",
+                            "state",
+                            "assigned",
+                            "due",
+                            "late",
+                            "moved",
+                            "archived",
+                            "attribute",
+                            "entry",
+                            "budget",
+                            "comment",
+                            "member",
+                            "linked"
+                        ]
+                    },
+                    "example": [
+                        "state"
+                    ]
                 },
                 "everyone": {
                     "description": "Everyone applies a new handler to every caller, which an empty\npersonas and users list no longer means on its own (#2650).",
@@ -116632,7 +117815,7 @@ const docTemplate = `{
                     "example": "subscribers"
                 },
                 "kind": {
-                    "description": "Kind is endpoint, schedule, webhook or data; a change reads it from the\nhandler and may leave it out.",
+                    "description": "Kind is endpoint, schedule, webhook, data or project; a change reads it from the\nhandler and may leave it out.",
                     "type": "string",
                     "example": "schedule"
                 },
@@ -116651,6 +117834,12 @@ const docTemplate = `{
                 "on_failure": {
                     "type": "string",
                     "example": "hold"
+                },
+                "only_when": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scripthandler.ProjectCondition"
+                    }
                 },
                 "operations": {
                     "description": "The tool-call kinds' settings (policy, transform, watch; #2436): each\nleft out keeps its value on a change. Connection is the connection\nsetting endpoints share.",
@@ -116708,6 +117897,11 @@ const docTemplate = `{
                     "description": "PreviewVersion is the saved version form_preview renders, 0 for the\nlatest (#2494).",
                     "type": "integer"
                 },
+                "project": {
+                    "description": "Project is the project a project handler runs for, \"\" for every one,\nSubProjects whether for the projects under it too, Events what it runs for\nand OnlyWhen what a change has to meet, all of them (#3740): left out keeps\na changed handler's.",
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
                 "protected": {
                     "type": "array",
                     "items": {
@@ -116720,6 +117914,9 @@ const docTemplate = `{
                 "response_mode": {
                     "description": "ResponseMode and PageCDNs make the endpoint a browser page (#2517).",
                     "type": "string"
+                },
+                "sub_projects": {
+                    "type": "boolean"
                 },
                 "timeout_ms": {
                     "type": "integer",
@@ -116782,6 +117979,19 @@ const docTemplate = `{
                 "tool": {
                     "type": "string",
                     "example": "api_invoke_endpoint"
+                }
+            }
+        },
+        "happened.Condition": {
+            "type": "object",
+            "properties": {
+                "is": {
+                    "type": "string",
+                    "example": "Blocked"
+                },
+                "what": {
+                    "type": "string",
+                    "example": "State"
                 }
             }
         },
@@ -116960,6 +118170,121 @@ const docTemplate = `{
                 },
                 "y": {
                     "type": "number"
+                }
+            }
+        },
+        "holder.Decider": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "name": {
+                    "description": "Name is empty for a person without one.",
+                    "type": "string",
+                    "example": "Dana Reyes"
+                }
+            }
+        },
+        "holder.Hold": {
+            "type": "object",
+            "properties": {
+                "held_by": {
+                    "description": "HeldBy is who had taken it or been handed it when the caller looked, empty\nfor nobody. The change is refused when that is somebody else now.",
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "note": {
+                    "description": "Note is what they are told, up to 500 characters.",
+                    "type": "string",
+                    "example": "You know this site better."
+                },
+                "person": {
+                    "description": "Person is whom it is handed to, empty to take it.",
+                    "type": "string",
+                    "example": "dana@example.com"
+                }
+            }
+        },
+        "holder.Holder": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "description": "Changes are who took it, handed it over or put it back, the oldest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/holding.Change"
+                    }
+                },
+                "notified": {
+                    "description": "Notified is whether the person it was handed to has a notice of it.",
+                    "type": "boolean"
+                },
+                "waits_on": {
+                    "description": "WaitsOn is absent for a request that ended.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waitson.On"
+                        }
+                    ]
+                }
+            }
+        },
+        "holder.People": {
+            "type": "object",
+            "properties": {
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/holder.Decider"
+                    }
+                }
+            }
+        },
+        "holder.Reminded": {
+            "type": "object",
+            "properties": {
+                "again_at": {
+                    "description": "Again is when the same people can be reminded of the request again,\nwhoever asks: once in 24 hours.",
+                    "type": "string"
+                },
+                "people": {
+                    "description": "People are who was reminded.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "dana@example.com"
+                    ]
+                }
+            }
+        },
+        "holding.Change": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "holder": {
+                    "description": "Holder is who has it since, absent when it was put back.",
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "note": {
+                    "description": "Note is what was written to the person it was handed to.",
+                    "type": "string",
+                    "example": "You know this site better."
+                },
+                "what": {
+                    "description": "What is taken, handed or put_back.",
+                    "type": "string",
+                    "example": "handed"
                 }
             }
         },
@@ -118509,6 +119834,13 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "message": {
+                    "type": "string"
+                },
+                "overdue": {
+                    "type": "boolean"
+                },
+                "pending_since": {
+                    "description": "PendingSince is when the script first answered that the item is not\nready yet, absent when it has answered ready or failed since, or never\nanswered; Overdue is true when that is over an hour ago.",
                     "type": "string"
                 },
                 "status": {
@@ -120685,6 +122017,17 @@ const docTemplate = `{
                 "label": {
                     "type": "string",
                     "example": "Estimate"
+                },
+                "tell": {
+                    "description": "Tell is the percentages at which the project's Leads and whoever the item\nis of are told (#3738), lowest first: none of them for nobody. A save that\nleaves it out keeps what there is, 80 and 100 at first.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "example": [
+                        80,
+                        100
+                    ]
                 }
             }
         },
@@ -120839,7 +122182,7 @@ const docTemplate = `{
                     "example": "Hours worked, by person and day"
                 },
                 "entries": {
-                    "description": "Entries is how many entries the log has, for administrators only.",
+                    "description": "Entries is how many entries the logbook has, for administrators only.",
                     "type": "integer"
                 },
                 "every_project": {
@@ -120875,7 +122218,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "projects": {
-                    "description": "Projects is, for a log that is not on every project, the ones the reader\nopens where it is on.",
+                    "description": "Projects is, for a logbook that is not on every project, the ones the reader\nopens where it is on.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -120943,6 +122286,19 @@ const docTemplate = `{
                 }
             }
         },
+        "loghttp.Recounted": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "type": "string"
+                },
+                "entries": {
+                    "description": "Entries is how many there are now.",
+                    "type": "integer",
+                    "example": 43
+                }
+            }
+        },
         "loghttp.Refusal": {
             "type": "object",
             "properties": {
@@ -120962,13 +122318,25 @@ const docTemplate = `{
                     "example": "resource not found"
                 },
                 "entry": {
-                    "description": "Entry is which of the entries sent it is about, the first being 0, and\nField the field of the log, or currency where one has to be chosen.",
+                    "description": "Entry is which of the entries sent it is about, the first being 0, and\nField the field of the logbook, or currency where one has to be chosen.",
                     "type": "integer",
                     "example": 0
                 },
                 "field": {
                     "type": "string",
                     "example": "hours"
+                },
+                "missing": {
+                    "description": "Missing is which choice of a report names something that is not there, or\nthat the caller does not read: log, show, rows, columns or project.",
+                    "type": "string",
+                    "enum": [
+                        "log",
+                        "show",
+                        "rows",
+                        "columns",
+                        "project"
+                    ],
+                    "example": "rows"
                 },
                 "status": {
                     "type": "integer",
@@ -120984,11 +122352,22 @@ const docTemplate = `{
                 }
             }
         },
+        "loghttp.SavedReports": {
+            "type": "object",
+            "properties": {
+                "reports": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/savedreport.Report"
+                    }
+                }
+            }
+        },
         "loghttp.Settings": {
             "type": "object",
             "properties": {
                 "connectable": {
-                    "description": "Connectable is the attributes a field of a log can be compared with.",
+                    "description": "Connectable is the attributes a field of a logbook can be compared with.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/logdef.Connectable"
@@ -121082,6 +122461,25 @@ const docTemplate = `{
                 }
             }
         },
+        "logreport.Closed": {
+            "type": "object",
+            "properties": {
+                "period": {
+                    "type": "string",
+                    "enum": [
+                        "whole",
+                        "part",
+                        "none"
+                    ],
+                    "example": "part"
+                },
+                "up_to": {
+                    "description": "UpTo is the last day that is closed in every project of the report, \"\"\nwhen there is none.",
+                    "type": "string",
+                    "example": "2027-01-31"
+                }
+            }
+        },
         "logreport.Line": {
             "type": "object",
             "properties": {
@@ -121113,6 +122511,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/worklog.Entry"
                     }
                 },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
                 "total": {
                     "type": "integer",
                     "example": 4
@@ -121127,6 +122531,14 @@ const docTemplate = `{
                 },
                 "choices": {
                     "$ref": "#/definitions/logreport.Choices"
+                },
+                "closed": {
+                    "description": "Closed is how much of the days that are shown is closed, and none of a\nreport over work items.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/logreport.Closed"
+                        }
+                    ]
                 },
                 "columns": {
                     "$ref": "#/definitions/logreport.Choice"
@@ -121143,6 +122555,7 @@ const docTemplate = `{
                     "example": "USD"
                 },
                 "entries": {
+                    "description": "Entries is how many entries, or work items, the report counts.",
                     "type": "integer",
                     "example": 42
                 },
@@ -121153,6 +122566,7 @@ const docTemplate = `{
                     }
                 },
                 "log": {
+                    "description": "Log is a log's key, or work_items.",
                     "type": "string",
                     "example": "time"
                 },
@@ -125186,7 +126600,7 @@ const docTemplate = `{
                     }
                 },
                 "paths": {
-                    "description": "Paths is a list of path globs. Each is matched against both the\npath a call reaches (\"/v1/orders/42\") and the catalog template it\nresolved from (\"/v1/orders/{id}\"), so a rule may name either form:\nthe templated path an operation is listed under governs the calls\nthat operation serves, and a glob written by hand still governs a\npath no catalog declares. Empty = any path.",
+                    "description": "Paths is a list of path globs. Each is matched against both the\npath a call reaches (\"/v1/orders/42\") and the catalog template it\nresolved from (\"/v1/orders/{id}\"), so a rule may name either form:\nthe templated path an operation is listed under governs the calls\nthat operation serves, and a glob written by hand still governs a\npath no catalog declares. A query the call has after its path is not\npart of the path. Empty = any path.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -128316,6 +129730,35 @@ const docTemplate = `{
                 },
                 "min_lon": {
                     "type": "number"
+                }
+            }
+        },
+        "policynotes.Blocked": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Address is the address that was stopped, without its query, or inline, eval, wasm-eval or trusted-types.",
+                    "type": "string",
+                    "example": "inline"
+                },
+                "attribute": {
+                    "description": "Attribute is true for inline code in an attribute, an event handler or a\nstyle attribute, which a hash allows only beside 'unsafe-hashes'.",
+                    "type": "boolean"
+                },
+                "count": {
+                    "description": "Count is how often it was stopped.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "directive": {
+                    "description": "Directive is the policy's directive that stopped it, by the name the\npolicy writes it with where the browser says so: \"default-src\" for a\nscript stopped by a policy with no script-src.",
+                    "type": "string",
+                    "example": "script-src"
+                },
+                "hash": {
+                    "description": "Hash is, for an inline script or style, the hash that allows it: added\nto the directive in single quotes. The browser gives none for an event\nhandler.",
+                    "type": "string",
+                    "example": "sha256-GfV6DSHIwBscRt0+xsa90g7kijNGkZeCo6CplpvNfis="
                 }
             }
         },
@@ -132140,6 +133583,143 @@ const docTemplate = `{
                 }
             }
         },
+        "projecteventwire.Automation": {
+            "type": "object",
+            "properties": {
+                "can_open": {
+                    "description": "CanOpen is whether the reader opens the pages of automations.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Tell the team about blocked work"
+                }
+            }
+        },
+        "projecteventwire.Handler": {
+            "type": "object",
+            "properties": {
+                "automation": {
+                    "$ref": "#/definitions/projecteventwire.Automation"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "created",
+                            "state",
+                            "assigned",
+                            "due",
+                            "late",
+                            "moved",
+                            "archived",
+                            "attribute",
+                            "entry",
+                            "budget",
+                            "comment",
+                            "member",
+                            "linked"
+                        ]
+                    },
+                    "example": [
+                        "state"
+                    ]
+                },
+                "handler": {
+                    "type": "string",
+                    "example": "0197a1f4-5b1e-7c3a-9d2e-3f4a5b6c7d8e"
+                },
+                "last": {
+                    "$ref": "#/definitions/projecteventwire.Run"
+                },
+                "not_run": {
+                    "description": "NotRun is what happened lately and started no run.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/projectrun.NotRun"
+                        }
+                    ]
+                },
+                "only_when": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/happened.Condition"
+                    }
+                },
+                "owner": {
+                    "$ref": "#/definitions/projecteventwire.Person"
+                },
+                "runs": {
+                    "description": "Runs is how many of the runs that are kept it started.",
+                    "type": "integer",
+                    "example": 31
+                },
+                "stopped": {
+                    "description": "Stopped is why it starts nothing any more: whoever set it may not have it.",
+                    "type": "string",
+                    "example": "Marcus Johnson no longer leads this project. A Lead can add it again."
+                },
+                "sub_projects": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "projecteventwire.Handlers": {
+            "type": "object",
+            "properties": {
+                "handlers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projecteventwire.Handler"
+                    }
+                }
+            }
+        },
+        "projecteventwire.Person": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Dana Lee"
+                }
+            }
+        },
+        "projecteventwire.Run": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "error": {
+                    "description": "Error is why it failed: for who opens automations in the words of the\nfailure, and else what kind of failure it was.",
+                    "type": "string",
+                    "example": "The code stopped at line 12."
+                },
+                "id": {
+                    "type": "string",
+                    "example": "sr_5d21a7"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "succeeded",
+                        "failed",
+                        "running"
+                    ]
+                }
+            }
+        },
         "projecthttp.Ambiguous": {
             "type": "object",
             "properties": {
@@ -133606,6 +135186,34 @@ const docTemplate = `{
                 "title": {
                     "type": "string",
                     "example": "Order the tills"
+                }
+            }
+        },
+        "projectrun.Brief": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "project": {
+                    "$ref": "#/definitions/project.Ref"
+                }
+            }
+        },
+        "projectrun.NotRun": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "reason": {
+                    "type": "string",
+                    "example": "the script is disabled"
                 }
             }
         },
@@ -137135,6 +138743,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/notification.RoutingInput"
                         }
                     ]
+                },
+                "remind_person_days": {
+                    "description": "RemindPersonDays and ShowOthersDays are for approvals alone (#3710):\nafter how many days the person a request waits on is reminded once, and\nafter how many it is among the administrator requests too. 0 is never, and\none left out keeps the stored value.",
+                    "type": "integer",
+                    "example": 2
+                },
+                "show_others_days": {
+                    "type": "integer",
+                    "example": 5
                 }
             }
         },
@@ -137159,6 +138776,15 @@ const docTemplate = `{
                 },
                 "recipients": {
                     "$ref": "#/definitions/notification.Routing"
+                },
+                "remind_person_days": {
+                    "description": "RemindPersonDays and ShowOthersDays are of approvals alone (#3710): when\nthe person a request waits on is reminded, and when the others see it too.",
+                    "type": "integer",
+                    "example": 2
+                },
+                "show_others_days": {
+                    "type": "integer",
+                    "example": 5
                 },
                 "updated_at": {
                     "type": "string"
@@ -137201,7 +138827,8 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "webhook",
-                        "data"
+                        "data",
+                        "project"
                     ],
                     "example": "webhook"
                 },
@@ -137896,6 +139523,137 @@ const docTemplate = `{
                 "version": {
                     "type": "integer",
                     "example": 7
+                }
+            }
+        },
+        "savedreport.Input": {
+            "type": "object",
+            "properties": {
+                "look": {
+                    "type": "object"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Open work by department"
+                },
+                "project": {
+                    "type": "string",
+                    "example": "prj_7c1f..."
+                },
+                "shared": {
+                    "description": "Shared is \"\" for nobody else, project or everyone, and Project the id of\nthe one.",
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "project",
+                        "everyone"
+                    ],
+                    "example": "project"
+                }
+            }
+        },
+        "savedreport.Look": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "type": "string",
+                    "example": "state"
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "USD"
+                },
+                "dates": {
+                    "description": "Dates is week, month, last (the last month) or all, counted from the day\nit is read.",
+                    "type": "string",
+                    "example": "month"
+                },
+                "log": {
+                    "description": "Log is a log's key, or work_items.",
+                    "type": "string",
+                    "example": "work_items"
+                },
+                "project": {
+                    "type": "string",
+                    "example": "prj_7c1f..."
+                },
+                "rows": {
+                    "type": "string",
+                    "example": "attribute:planning.department"
+                },
+                "show": {
+                    "type": "string",
+                    "example": "count"
+                },
+                "states": {
+                    "description": "States is which work items: open, closed or any.",
+                    "type": "string",
+                    "example": "open"
+                }
+            }
+        },
+        "savedreport.Person": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Dana Lee"
+                }
+            }
+        },
+        "savedreport.Removed": {
+            "type": "object",
+            "properties": {
+                "undo": {
+                    "$ref": "#/definitions/undo.Ticket"
+                }
+            }
+        },
+        "savedreport.Report": {
+            "type": "object",
+            "properties": {
+                "can_change": {
+                    "description": "CanChange is the owner, and CanDelete the owner or, of one that is shared,\nan administrator.",
+                    "type": "boolean"
+                },
+                "can_delete": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "rep_5QYV0K3MZ1"
+                },
+                "look": {
+                    "$ref": "#/definitions/savedreport.Look"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Open work by department"
+                },
+                "owner": {
+                    "$ref": "#/definitions/savedreport.Person"
+                },
+                "shared": {
+                    "description": "Shared is who else opens it: nobody when it is empty, the team of one\nproject, or everyone.",
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "project",
+                        "everyone"
+                    ],
+                    "example": "project"
+                },
+                "shared_with": {
+                    "description": "SharedWith is that project, for a reader who opens it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/project.Ref"
+                        }
+                    ]
                 }
             }
         },
@@ -139866,11 +141624,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "environment": {
-                    "description": "Environment is the application environment a schedule, webhook or\ndata handler runs in, empty for the last or for a script no\napplication holds (#3255).",
+                    "description": "Environment is the application environment a schedule, webhook, data\nor project handler runs in, empty for the last or for a script no\napplication holds (#3255).",
                     "type": "string"
                 },
                 "events_not_run": {
-                    "description": "EventsNotRun is the events a webhook handler could not start a run for\nsince the last run it did start (#3193), nil for none.",
+                    "description": "EventsNotRun is the events a webhook handler could not start a run for\nsince the last run it did start (#3193), and a project handler lately\n(#3740), nil for none.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/scriptevents.NotRun"
@@ -140008,6 +141766,26 @@ const docTemplate = `{
                 },
                 "reason": {
                     "type": "string"
+                }
+            }
+        },
+        "scripthandler.ProjectCondition": {
+            "type": "object",
+            "properties": {
+                "is": {
+                    "type": "string",
+                    "example": "Blocked"
+                },
+                "what": {
+                    "type": "string",
+                    "enum": [
+                        "State",
+                        "Assignee",
+                        "Epic",
+                        "Logbook",
+                        "Priority"
+                    ],
+                    "example": "State"
                 }
             }
         },
@@ -140396,6 +142174,14 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "project_event": {
+                    "description": "ProjectEvent is what happened in a project that started it, for them too.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/projectrun.Brief"
+                        }
+                    ]
+                },
                 "request_id": {
                     "description": "RequestID is the approval request a run that planned its writes filed\n(#2438), for a reader of the whole run; ContinuesRunID the run whose\napproval started this one; and Plan how many calls it planned and sent.",
                     "type": "string",
@@ -140568,6 +142354,14 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/script.RunProgress"
+                        }
+                    ]
+                },
+                "project_event": {
+                    "description": "ProjectEvent is what happened in a project that started it, for them too.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/projectrun.Brief"
                         }
                     ]
                 },
@@ -140842,6 +142636,14 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/script.RunProgress"
+                        }
+                    ]
+                },
+                "project_event": {
+                    "description": "ProjectEvent is what happened in a project that started it, for them too.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/projectrun.Brief"
                         }
                     ]
                 },
@@ -144950,6 +146752,12 @@ const docTemplate = `{
                 "message": {
                     "type": "string"
                 },
+                "overdue": {
+                    "type": "boolean"
+                },
+                "pending_since": {
+                    "type": "string"
+                },
                 "run_error": {
                     "type": "string"
                 },
@@ -145792,6 +147600,17 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "blocked": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policynotes.Blocked"
+                    }
+                },
+                "blocked_more": {
+                    "description": "BlockedMore is how many more were stopped than Blocked lists.",
+                    "type": "integer",
+                    "example": 150
+                },
                 "cut_off": {
                     "description": "CutOff is true for a full page longer than is captured.",
                     "type": "boolean"
@@ -146537,6 +148356,10 @@ const docTemplate = `{
                         "expiring",
                         "ok"
                     ]
+                },
+                "waiting_since": {
+                    "description": "WaitingSince is when the script that connects domains first said that\nthis one is not ready yet, absent once it says anything else. Kind is\nthen never ok: no_certificate where nothing else is missing, and\nrouting_failed once it has waited over an hour.",
+                    "type": "string"
                 },
                 "works": {
                     "description": "Works is whether people reach the website at the domain now.",
@@ -148601,6 +150424,16 @@ const docTemplate = `{
                 "own": {
                     "type": "boolean"
                 },
+                "own_addresses": {
+                    "description": "OwnAddresses are the domains of its own, of every environment the caller\nmay know of. A search finds the site by them, and by no part of the\ndomain all sites share.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "www.example.org"
+                    ]
+                },
                 "owner_email": {
                     "type": "string",
                     "example": "jane@example.com"
@@ -150432,9 +152265,21 @@ const docTemplate = `{
                 "until": {
                     "type": "string"
                 },
+                "url": {
+                    "type": "string",
+                    "example": "https://platform.example.com/portal/approvals/apr_0f3c9d2e"
+                },
                 "version": {
                     "type": "integer",
                     "example": 2
+                },
+                "waits_on": {
+                    "description": "WaitsOn is who the request waits on and URL where a person opens it, in\nwhat an agent is answered (#3710). They are worked out when it is read,\nand are not part of the record.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waitson.On"
+                        }
+                    ]
                 }
             }
         },
@@ -150696,7 +152541,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "download_link": {
-                    "description": "DownloadLink is a single-download link to the zip, absent where the\ndeployment hands out none.",
+                    "description": "DownloadLink is a single-download link to the zip, absent where the\ndeployment hands out none and in a script run.",
                     "type": "string"
                 },
                 "download_link_expires_at": {
@@ -154392,6 +156237,25 @@ const docTemplate = `{
                 },
                 "thread_id": {
                     "type": "string"
+                },
+                "version": {
+                    "description": "Version is the text as it was read: a change that sends it in If-Match is\nrefused when the text changed since (#3731).",
+                    "type": "string",
+                    "example": "1798636500123456"
+                }
+            }
+        },
+        "timeline.By": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Hourly stock report"
+                },
+                "path": {
+                    "description": "Path is where it opens, for a reader who may open it.",
+                    "type": "string",
+                    "example": "/portal/automations/scr_1"
                 }
             }
         },
@@ -154496,9 +156360,25 @@ const docTemplate = `{
                 "at": {
                     "type": "string"
                 },
+                "automation": {
+                    "description": "Automation is the automation that made the change, in place of an actor.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/timeline.By"
+                        }
+                    ]
+                },
                 "before_link": {
                     "description": "BeforeLink marks work done before the item was linked to the project.",
                     "type": "boolean"
+                },
+                "comment": {
+                    "description": "Comment is what somebody wrote in a discussion. It is their text, and none\nof it is in Summary.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/discussed.Comment"
+                        }
+                    ]
                 },
                 "id": {
                     "type": "string",
@@ -154576,7 +156456,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "actor": {
-                    "description": "Actor is who did it, by address, and Agent whether with an assistant.",
+                    "description": "Actor is who did it, by address, and Agent whether with an assistant.\nAutomation is the automation that did it, in place of a person.",
                     "type": "string",
                     "example": "dana@example.com"
                 },
@@ -154585,6 +156465,9 @@ const docTemplate = `{
                 },
                 "at": {
                     "type": "string"
+                },
+                "automation": {
+                    "$ref": "#/definitions/timeline.By"
                 },
                 "before_link": {
                     "type": "boolean"
@@ -154598,8 +156481,15 @@ const docTemplate = `{
                     "example": "work"
                 },
                 "note": {
+                    "description": "Note is what was written with it, or how a comment begins (#3735). It is\ntext, to be shown as it is.",
                     "type": "string",
                     "example": "The map did not open on phones."
+                },
+                "pictures": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/timeline.Picture"
+                    }
                 },
                 "project": {
                     "type": "string",
@@ -154617,6 +156507,17 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/timeline.Part"
+                    }
+                },
+                "version_count": {
+                    "type": "integer",
+                    "example": 1440
+                },
+                "versions": {
+                    "description": "Versions is the versions the line stands for, the newest first, and\nVersionCount how many there are when that is more than are listed.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/timeline.Version"
                     }
                 },
                 "what": {
@@ -154830,6 +156731,19 @@ const docTemplate = `{
                 }
             }
         },
+        "timeline.Picture": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "booking.png"
+                },
+                "resource_id": {
+                    "type": "string",
+                    "example": "res_91b2"
+                }
+            }
+        },
         "timeline.Ran": {
             "type": "object",
             "properties": {
@@ -155018,6 +156932,23 @@ const docTemplate = `{
                 "kind": {
                     "type": "string",
                     "example": "automation"
+                }
+            }
+        },
+        "timeline.Version": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Version 212"
+                },
+                "path": {
+                    "description": "Path is where that version opens, for the kinds of thing that show an\nearlier one.",
+                    "type": "string",
+                    "example": "/portal/assets/ast_1?version=212"
                 }
             }
         },
@@ -157913,6 +159844,19 @@ const docTemplate = `{
         "waitson.On": {
             "type": "object",
             "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "description": "By is who took it or handed it over, and At since when it is theirs.",
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "days": {
+                    "description": "Days is how many days it has waited on them, for the others and only when\nthat is longer than Settings allow.",
+                    "type": "integer",
+                    "example": 5
+                },
                 "owned": {
                     "description": "Owned is what an owner owns: site, application, automation, file, asset,\ncollection or prompt.",
                     "type": "string",
@@ -157929,12 +159873,16 @@ const docTemplate = `{
                     ]
                 },
                 "queue": {
-                    "description": "Queue is administrators, or the personas any one of whose people may\nanswer, with a comma between two.",
+                    "description": "Queue is administrators, or the personas any one of whose people may\nanswer, with a comma between two. What somebody took or was handed, and\nwhat waited too long on a person, has both: it is in the queue for the\nothers who may answer it (#3710).",
                     "type": "string",
                     "example": "administrators"
                 },
+                "reminded_at": {
+                    "description": "RemindedAt is when they were last reminded, for the others and only while\nthey cannot be reminded again.",
+                    "type": "string"
+                },
                 "why": {
-                    "description": "Why is named, asked, owner or queue.",
+                    "description": "Why is named, asked, owner, queue, taken or handed.",
                     "type": "string",
                     "example": "owner"
                 }
@@ -161761,6 +163709,55 @@ const docTemplate = `{
                 }
             }
         },
+        "worklog.Close": {
+            "type": "object",
+            "properties": {
+                "expected": {
+                    "description": "Expected is how many entries the caller was told it covers. With another\nnumber by now nothing is closed.",
+                    "type": "integer",
+                    "example": 42
+                },
+                "up_to": {
+                    "description": "UpTo is the last day that is closed.",
+                    "type": "string",
+                    "example": "2027-01-31"
+                }
+            }
+        },
+        "worklog.ClosedDays": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "$ref": "#/definitions/worklog.Person"
+                },
+                "up_to": {
+                    "type": "string",
+                    "example": "2027-01-31"
+                }
+            }
+        },
+        "worklog.Closing": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "more": {
+                    "description": "More is set when there are entries in sub-projects that they cannot open.\nHow many there are is not said.",
+                    "type": "boolean"
+                },
+                "totals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/logview.Amount"
+                    }
+                }
+            }
+        },
         "worklog.Entry": {
             "type": "object",
             "properties": {
@@ -161779,7 +163776,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "can_change": {
-                    "description": "CanChange is a reader who may change and delete it: the person it is of,\nor a Lead, and nobody on an archived work item.",
+                    "description": "CanChange is a reader who may change and delete it: the person it is of,\nor a Lead, and nobody on an archived work item or on a closed day.",
+                    "type": "boolean"
+                },
+                "closed": {
+                    "description": "Closed is an entry of a day that is closed on its project.",
                     "type": "boolean"
                 },
                 "created_at": {
@@ -161853,6 +163854,13 @@ const docTemplate = `{
                     "description": "Archived is a work item in the archive, which takes no entries.",
                     "type": "boolean"
                 },
+                "closed": {
+                    "description": "Closed is up to which day a logbook is closed here, by the logbook's key, for the\nones that are.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/worklog.ClosedDays"
+                    }
+                },
                 "fields": {
                     "type": "object",
                     "additionalProperties": {
@@ -161875,7 +163883,7 @@ const docTemplate = `{
                     }
                 },
                 "recordable": {
-                    "description": "Recordable is the logs the reader records in here, by key, ForOthers the\nones of those where they record for somebody else, and Fields the fields of\neach that they fill in.",
+                    "description": "Recordable is the logbooks the reader records in here, by key, ForOthers the\nones of those where they record for somebody else, and Fields the fields of\neach that they fill in.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -161912,7 +163920,7 @@ const docTemplate = `{
                     "example": "kp_9a10..."
                 },
                 "key": {
-                    "description": "Key names the entry in the system it comes from: a log has one entry with\na key, however often it is sent.",
+                    "description": "Key names the entry in the system it comes from: a logbook has one entry with\na key, however often it is sent.",
                     "type": "string",
                     "example": "timesheet-1042"
                 },
@@ -162052,6 +164060,14 @@ const docTemplate = `{
         "worklog.ProjectLog": {
             "type": "object",
             "properties": {
+                "closed": {
+                    "description": "Closed is up to which day it is closed in the project, nil for none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/worklog.ClosedDays"
+                        }
+                    ]
+                },
                 "description": {
                     "type": "string"
                 },
@@ -162136,7 +164152,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Logs", "description": "What people record on a project, an epic or a work item in the logs an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, and the reports over them with their CSV."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Logs", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Logbooks", "description": "What people record on a project, an epic or a work item in the logbooks an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, the days that are closed, and the reports over them with their CSV."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Logbooks", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

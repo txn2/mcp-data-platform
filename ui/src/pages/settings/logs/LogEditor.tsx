@@ -66,9 +66,9 @@ export function LogEditor(props: Props) {
   const parts = { draft, set };
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-1"><Button type="button" variant="link" size="text" onClick={() => askToLeave(onClose)}>Settings › Logs</Button></nav>
+      <nav aria-label="Breadcrumb" className="mb-1"><Button type="button" variant="link" size="text" onClick={() => askToLeave(onClose)}>Settings › Logbooks</Button></nav>
       <SettingsSection
-        title={log?.label ?? "New log"}
+        title={log?.label ?? "New logbook"}
         actions={<>
           {log && <Button type="button" variant="ghost" onClick={() => setDropping(true)}><Trash2 aria-hidden />Delete…</Button>}
           <Button type="button" variant="outline" disabled={busy} onClick={() => askToLeave(onClose)}>Cancel</Button>
@@ -76,7 +76,7 @@ export function LogEditor(props: Props) {
         </>}
         side={<FormPreview draft={draft} />}
       >
-        {failure && <Note tone="error" title="The log could not be saved">{failure}</Note>}
+        {failure && <Note tone="error" title="The logbook could not be saved">{failure}</Note>}
         <Card className="p-3 md:p-4">
           <Form id={form} className="gap-5" onSubmit={submit}>
             <LogTop {...parts} />
@@ -86,7 +86,7 @@ export function LogEditor(props: Props) {
         </Card>
       </SettingsSection>
       {asked.losses && <Losses title="Save these changes?" act="Save" says={asked.losses} busy={busy} onSave={() => void save()} onBack={back} />}
-      {asked.alike && <Alike names={asked.alike} what="Log" typed={draft.label.trim()} renamed={log !== undefined} busy={busy} onNew={() => void save(true)} onBack={back} />}
+      {asked.alike && <Alike names={asked.alike} what="Logbook" typed={draft.label.trim()} renamed={log !== undefined} busy={busy} onNew={() => void save(true)} onBack={back} />}
       {log && <DeleteLog log={log} open={dropping} onOpen={setDropping} onDeleted={() => { release(); onClose(); }} />}
     </>
   );
@@ -97,12 +97,12 @@ function DeleteLog({ log, open, onOpen, onDeleted }: { log: Log; open: boolean; 
   const same = { open, onOpenChange: onOpen };
   const held = log.entries ?? 0;
   if (held > 0) {
-    return <ConfirmDialog {...same} blocked title={`${log.label} has ${plural(held, "entry", "entries")}`} description="Only a log without entries can be deleted. To stop new entries, set Projects to “Selected by a Lead”, and turn the log off in the details of each project." />;
+    return <ConfirmDialog {...same} blocked title={`${log.label} has ${plural(held, "entry", "entries")}`} description="Only a logbook without entries can be deleted. To stop new entries, set Projects to “Selected by a Lead”, and turn the logbook off in the details of each project." />;
   }
   const go = async () => {
     await drop.mutateAsync(log.key);
     toast({ text: `${log.label} deleted` });
     onDeleted();
   };
-  return <ConfirmDialog {...same} destructive title={`Delete ${log.label}?`} description="It has no entries. This cannot be undone." confirmLabel="Delete log" cancelLabel="Cancel" onConfirm={go} />;
+  return <ConfirmDialog {...same} destructive title={`Delete ${log.label}?`} description="It has no entries. This cannot be undone." confirmLabel="Delete logbook" cancelLabel="Cancel" onConfirm={go} />;
 }

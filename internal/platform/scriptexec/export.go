@@ -192,14 +192,14 @@ func (w *outputWriter) priorAttempt(name, destination string) *scriptrun.ExportR
 	}
 }
 
-// changeSummary is the line a version this run writes carries in its
-// history: the script and version that wrote it and the run, or, for a draft
-// that was allowed to write, that a draft did (#1822).
+// changeSummary is the line a version this run writes carries in its history. A
+// run that is not kept is a draft's, which has no version (#1822).
 func (w *outputWriter) changeSummary(prefix string) string {
+	version := w.run.Version
 	if w.runs == nil {
-		return fmt.Sprintf("%s%s draft, run %s", prefix, w.script.Name, w.run.ID)
+		version = 0
 	}
-	return fmt.Sprintf("%s%s v%d, run %s", prefix, w.script.Name, w.run.Version, w.run.ID)
+	return producedby.RunNote(prefix, w.script.Name, version, w.run.ID)
 }
 
 // record notes one written output on the run row and on this attempt. A

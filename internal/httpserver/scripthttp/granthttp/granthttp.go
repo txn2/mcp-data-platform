@@ -285,6 +285,7 @@ type principalList struct {
 
 var principalQuery = listquery.Memory[scriptgrant.Principal]{
 	Text:    func(p scriptgrant.Principal) []string { return []string{p.Name, p.DisplayName} },
+	Name:    func(p scriptgrant.Principal) []string { return []string{p.DisplayName, p.Name} },
 	Filters: map[string]func(scriptgrant.Principal) []string{"kind": func(p scriptgrant.Principal) []string { return []string{p.Kind} }},
 	Default: func(a, b scriptgrant.Principal) int {
 		rank := map[string]int{scriptgrant.KindPersona: 0, scriptgrant.KindAPIKey: 1, scriptgrant.KindRole: 2}

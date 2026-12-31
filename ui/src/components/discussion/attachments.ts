@@ -4,6 +4,7 @@ import { resourceFetchRaw } from "@/api/resources/client";
 import { readPlace } from "@/api/portal/hooks/discussion";
 import { useUploadLimit } from "@/api/portal/hooks/uploadLimit";
 import { sendFile } from "@/pages/resources/bulk/send";
+import { numbered } from "@/lib/file";
 import { isShort, type Picked, type UploadFile } from "@/lib/upload";
 import { useUpload } from "@/lib/uploadRun";
 
@@ -25,6 +26,8 @@ export interface Ready {
   library?: boolean;
   /** When it was uploaded. */
   at: number;
+  /** What stood for it in the text while it was on its way. */
+  held?: string;
 }
 
 /** What of a kept draft is still there. */
@@ -35,6 +38,21 @@ export function pastedName(file: File, now = new Date()): string {
   if (!/^image\.\w+$/.test(file.name) && file.name) return file.name;
   const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "");
   return `picture-${stamp}.${(file.name || "image.png").split(".").pop()}`;
+}
+
+/**
+ * Gives each file a name that no other upload of the message has: plan.pdf,
+ * plan-2.pdf. The server numbers a name that is taken in the same way, but
+ * refuses the second of two that arrive at the same time.
+ */
+export function ownNames(picked: Picked[], { ready, moving }: Pick<Attachments, "ready" | "moving">): Picked[] {
+  const taken = new Set([...ready.filter((f) => !f.library), ...moving].map((f) => f.name));
+  return picked.map((p) => {
+    let name = p.name;
+    for (let n = 2; taken.has(name); n++) name = numbered(p.name, n, (x) => `-${x}`);
+    taken.add(name);
+    return { ...p, name };
+  });
 }
 
 /** The body of an upload. The page goes before the file, which the server streams where it finds it. */
@@ -58,6 +76,8 @@ export async function forget(page: string, files: Ready[]): Promise<void> {
   await Promise.all(uploaded.filter((f) => !posted.has(f.id)).map((f) => resourceFetchRaw(`/${encodeURIComponent(f.id)}`, { method: "DELETE" })));
 }
 
+let chosen = 0;
+
 /** The files of the message that is being written about `page`. Only a page of a project takes any: "" for anything else. */
 export function useAttachments(page: string, kept: Ready[] = []) {
   const [ready, setReady] = useState(() => stillThere(kept));
@@ -67,18 +87,29 @@ export function useAttachments(page: string, kept: Ready[] = []) {
     const done = await sendFile(uploadForm(page, f.file!, f.name), onProgress, undefined, signal);
     if (!done.ok || !done.id) throw new Error(done.error || "The file could not be added.");
     const { id } = done;
-    setReady((was) => [...was, { id, name: f.name, size: f.size, at: Date.now() }]);
+    setReady((was) => [...was, { id, name: f.name, size: f.size, at: Date.now(), held: f.held }]);
     up.run.remove(f.id);
   };
   const up = useUpload({ rules: { maxSize, maxCount: MOST_FILES }, send });
   const moving = up.shown.files.filter((f) => f.state !== "done");
   const forgetHere = (files: Ready[]) => void forget(page, files).catch(() => undefined);
-  const add = (picked: Picked[]) => {
-    const room = Math.max(0, MOST_FILES - ready.length - moving.length);
+  const room = Math.max(0, MOST_FILES - ready.length - moving.length);
+  /** Uploads files. Returns the ones that are on their way now. */
+  const add = (picked: Picked[]): UploadFile[] => {
     setOver(picked.length > room);
-    if (room === 0) return;
-    up.run.add(picked.slice(0, room).map((p) => ({ ...p, path: undefined })));
+    // Each is an upload of its own, also a second one of the same name: only its path tells the list so.
+    const taken = up.run.add(picked.slice(0, room).map((p) => ({ ...p, path: `${++chosen}/${p.name}` })));
     up.run.start();
+    return taken;
+  };
+  /** Takes files the project has. Returns the ones that are with the message now. */
+  const attach = (files: Ready[]): Ready[] => {
+    const has = (f: Ready) => ready.some((r) => r.id === f.id);
+    const more = files.filter((f) => !has(f));
+    const taken = more.slice(0, room);
+    setOver(more.length > room);
+    setReady((was) => [...was, ...taken]);
+    return files.filter((f) => has(f) || taken.includes(f));
   };
   return {
     ready,
@@ -88,7 +119,7 @@ export function useAttachments(page: string, kept: Ready[] = []) {
     busy: moving.some((f) => f.state === "sending" || f.state === "waiting"),
     failed: moving.some((f) => isShort(f) || f.state === "refused"),
     add,
-    attach: (files: Ready[]) => setReady((was) => [...was, ...files.filter((f) => !was.some((w) => w.id === f.id))].slice(0, MOST_FILES)),
+    attach,
     again: (id: string) => up.run.retry(id),
     /** Takes one out, wherever it is. */
     drop: (id: string) => {

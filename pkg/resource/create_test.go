@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -89,6 +90,63 @@ func TestCreateResourceReportsADuplicateAsAConflict(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "already exists")
 	assert.Empty(t, s3.objects, "a create that leaves no row must leave no object either")
+}
+
+// takenStore refuses the names that another file has, as the unique index does.
+type takenStore struct {
+	mockStore
+	taken map[string]bool
+	asked []string
+}
+
+func (s *takenStore) Insert(ctx context.Context, r Resource) error {
+	s.asked = append(s.asked, r.Filename)
+	if s.taken[r.Filename] {
+		return fmt.Errorf("pq: duplicate key value violates unique constraint %q", "resources_uri_key")
+	}
+	return s.mockStore.Insert(ctx, r)
+}
+
+// TestCreateResourceTakesTheNextName: a name that another file got while this
+// one was being stored is exchanged for the next one, and only when the writer
+// has one to give.
+func TestCreateResourceTakesTheNextName(t *testing.T) {
+	names := func(given ...string) func(context.Context) (string, error) {
+		return func(context.Context) (string, error) {
+			if len(given) == 0 {
+				return "", errors.New("the names could not be read")
+			}
+			name := given[0]
+			given = given[1:]
+			return name, nil
+		}
+	}
+	for name, c := range map[string]struct {
+		next  func(context.Context) (string, error)
+		asked []string
+		fails string
+	}{
+		"the second is free":   {names("weather-2.csv", "weather-3.csv"), []string{"weather.csv", "weather-2.csv", "weather-3.csv"}, ""},
+		"no name to be had":    {names(), []string{"weather.csv"}, "the names could not be read"},
+		"it gives a taken one": {func(context.Context) (string, error) { return "weather.csv", nil }, slices.Repeat([]string{"weather.csv"}, maxNames), "already exists"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s3, store := newMockS3(), &takenStore{mockStore: *newMockStore(), taken: map[string]bool{"weather.csv": true, "weather-2.csv": true}}
+			in := newResourceInput()
+			in.NextName = c.next
+			res, err := CreateResource(t.Context(), Deps{Store: store, S3Client: s3, S3Bucket: "b", URIScheme: "mcp"}, createClaims(), in)
+			assert.Equal(t, c.asked, store.asked)
+			if c.fails != "" {
+				require.ErrorContains(t, err, c.fails)
+				assert.Empty(t, s3.objects)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "weather-3.csv", res.Filename)
+			assert.Equal(t, "mcp://global/samples/weather-3.csv", res.URI)
+			assert.Contains(t, s3.objects, res.S3Key)
+		})
+	}
 }
 
 // recordingVersions captures the revision a create records as version 1.

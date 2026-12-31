@@ -9,18 +9,24 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 )
 
 // expectCounts queues one count: the personas query, then the principals one.
 func expectCounts(mock sqlmock.Sqlmock) {
+	nojittest.Opens(mock)
 	mock.ExpectQuery("GROUP BY persona").WithArgs(topCallersLimit).
 		WillReturnRows(sqlmock.NewRows([]string{"persona", "n", "total"}).
 			AddRow("integration", 990, 1000).
 			AddRow("analyst", 10, 1000))
+	mock.ExpectCommit()
+	nojittest.Opens(mock)
 	mock.ExpectQuery("GROUP BY user_id, persona").WithArgs(topCallersLimit).
 		WillReturnRows(sqlmock.NewRows([]string{"user_id", "email", "persona", "n"}).
 			AddRow("apikey:crm-sync", "", "integration", 990).
 			AddRow("user-1", "analyst@example.com", "analyst", 10))
+	mock.ExpectCommit()
 }
 
 func TestTopCallersNamesTheLargestShareFirst(t *testing.T) {
@@ -100,10 +106,14 @@ func TestTopCallersIsCountedAgainAfterASweepRemovedRecords(t *testing.T) {
 
 func TestTopCallersOfAnEmptyCatalogAreEmptyLists(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("GROUP BY persona").
 		WillReturnRows(sqlmock.NewRows([]string{"persona", "n", "total"}))
+	mock.ExpectCommit()
+	nojittest.Opens(mock)
 	mock.ExpectQuery("GROUP BY user_id, persona").
 		WillReturnRows(sqlmock.NewRows([]string{"user_id", "email", "persona", "n"}))
+	mock.ExpectCommit()
 
 	got, err := store.TopCallers(context.Background())
 	require.NoError(t, err)
@@ -120,35 +130,53 @@ func TestTopCallersReportsAFailedCount(t *testing.T) {
 		setup func(sqlmock.Sqlmock)
 	}{
 		{"persona query", func(m sqlmock.Sqlmock) {
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY persona").WillReturnError(errors.New("db down"))
+			m.ExpectRollback()
 		}},
 		{"persona scan", func(m sqlmock.Sqlmock) {
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY persona").
 				WillReturnRows(sqlmock.NewRows([]string{"persona", "n", "total"}).AddRow("x", "not-a-number", 1))
+			m.ExpectRollback()
 		}},
 		{"persona rows", func(m sqlmock.Sqlmock) {
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY persona").
 				WillReturnRows(sqlmock.NewRows([]string{"persona", "n", "total"}).
 					AddRow("x", 1, 1).RowError(0, errors.New("broken")))
+			m.ExpectRollback()
 		}},
 		{"principal query", func(m sqlmock.Sqlmock) {
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY persona").
 				WillReturnRows(sqlmock.NewRows([]string{"persona", "n", "total"}))
+			m.ExpectCommit()
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY user_id, persona").WillReturnError(errors.New("db down"))
+			m.ExpectRollback()
 		}},
 		{"principal scan", func(m sqlmock.Sqlmock) {
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY persona").
 				WillReturnRows(sqlmock.NewRows([]string{"persona", "n", "total"}))
+			m.ExpectCommit()
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY user_id, persona").
 				WillReturnRows(sqlmock.NewRows([]string{"user_id", "email", "persona", "n"}).
 					AddRow("u", "", "p", "not-a-number"))
+			m.ExpectRollback()
 		}},
 		{"principal rows", func(m sqlmock.Sqlmock) {
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY persona").
 				WillReturnRows(sqlmock.NewRows([]string{"persona", "n", "total"}))
+			m.ExpectCommit()
+			nojittest.Opens(m)
 			m.ExpectQuery("GROUP BY user_id, persona").
 				WillReturnRows(sqlmock.NewRows([]string{"user_id", "email", "persona", "n"}).
 					AddRow("u", "", "p", 1).RowError(0, errors.New("broken")))
+			m.ExpectRollback()
 		}},
 	}
 	for _, c := range cases {

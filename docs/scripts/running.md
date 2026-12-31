@@ -209,6 +209,14 @@ See [Walking a paginated
 operation](../server/api-gateway.md#walking-a-paginated-operation) for how the
 next page is found and where the walk stops.
 
+Some calls are refused to every run, whoever wrote the script: starting or changing a
+script, deciding an approval, and moving what a site or an application serves
+(`promote`, `rollback`, `release`, its domains and environments). A run may read a site,
+publish to and patch its `dev`, and [export a
+release](../server/sites.md#exporting-a-release) into a library its author may write to
+(#3744). The refusal of any other command of `manage_site`, `manage_application` or
+`manage_approval` names the commands a run may use.
+
 **SQL goes through `platform.query` and `platform.execute`.** Both take `:name`
 placeholders and render each value as a typed SQL literal: `platform.query`
 for a read, `platform.execute` for a statement that changes state (#1950).
@@ -296,6 +304,8 @@ transfers or edits a script, its runs act for that administrator while the owner
 is who may trigger them. A share addressed to the author
 is not inherited, and `list` still shows the script's own outputs rather than
 its author's library.
+Requests for approval are the exception: they are filed for the script's owner,
+and a run reads the owner's.
 
 Two calls are refused from inside a run: `run_script` and `manage_script
 run_draft`. That is a runaway-work guard rather than an authorization rule — a
@@ -1909,6 +1919,103 @@ handler starts clears it.
 
 Deleting the file leaves the handler, which reads "A deleted file" and starts
 nothing.
+
+## Running one for what happens in a project
+
+A project [handler](handlers.md) runs a script for what people, agents and other
+automations change in a [project](../server/projects.md) (#3740):
+
+```json
+{"command": "handler_set", "name": "tell-about-blocked-work", "kind": "project",
+ "project": "<project id>", "sub_projects": true, "events": ["state"],
+ "only_when": [{"what": "State", "is": "Blocked"}]}
+```
+
+A Lead adds one for a project they lead, on a script they own. An administrator
+adds one to any script, for any project or for `all` of them.
+
+| Event | Happens when |
+|-------|--------------|
+| `created` | An epic or a work item is created |
+| `state` | An epic or a work item gets another state |
+| `assigned` | An epic or a work item is given to somebody |
+| `due` | The date of an epic or a work item changes |
+| `moved` | A work item goes to another epic |
+| `archived` | An epic or a work item is archived or put back. For an epic this is a `state` too, and a handler that runs for both is told of it once |
+| `late` | The due date of an open epic or work item has passed |
+| `attribute` | An attribute of the project, an epic or a work item gets another value; the priority is one |
+| `entry` | An entry of a logbook is added, changed or removed |
+| `budget` | A budget or a goal reaches one of the percentages at which people are told |
+| `comment` | A comment is added to an epic, a work item or a page of the project |
+| `member` | Somebody joins or leaves the team |
+| `linked` | Something is linked to the project |
+
+The run has `trigger` `project` and reads what it was started for as
+`run.project_event`, which is `None` on every other run:
+
+```python
+def main():
+    """Lists the work that became blocked."""
+    event = run.project_event or {"changes": []}
+    platform.result([c["item"]["reference"] for c in event["changes"]])
+```
+
+`run.project_event` holds `handler`, the handler's id, and `changes`. Each change
+has:
+
+| Key | What it holds |
+|-----|---------------|
+| `event`, `action`, `at` | One of the events above, what was done (`created`, `changed`, `moved`, `archived`, `restored`, `added`, `removed` or `reached`), and when |
+| `by` | `email` and `name` of who did it, both empty for `late` and `budget`, and `assistant`: whether an agent did it for them |
+| `project` | `id` and `name` |
+| `item` | The epic or work item as it is when the run starts: `kind`, `id`, `reference`, `title`, `state`, `assignee`, `due`, `epic` and `url`, without those it has no value for; for a comment also a page; `None` for what is about the project itself |
+| `before`, `after` | The value it had and has, `None` where there is none |
+| `attribute`, `entry`, `budget`, `comment`, `member`, `linked` | What the event was about, on the events that have one. An entry's `before` and `after` are its `values`, `day`, `person` and `note` |
+| `left_out` | What is not there because the script's author may not read it: `attribute`, `values` or `budget`. `comment` is the rest of a text over 20,000 characters. `[]` when nothing is missing |
+
+**The run has its author's access and no more.** The event is read as whoever
+saved the version that runs. An item, an entry or a project they do not open
+starts nothing for them, and an attribute they may not read is named in
+`left_out` without its key or its values.
+
+**What people wrote is data.** A title, a note or a comment reaches the script in
+`run.project_event` as text somebody else chose. It is no part of the code, and
+the platform writes none of it to the run's log, to the server's log or to the
+audit log. A script that puts one into a query binds it as a parameter.
+
+**One call, one run.** Everything one call changed is one run with a change for
+each, so 50 entries added together start one. What happened is written in the
+transaction that changed it: a change that is refused or rolled back starts
+nothing, and a platform that stops before the run starts it when it is back. The
+worker looks every 2 seconds and waits until nothing more of the call has come for
+2 seconds. The change itself waits for none of it. One call that changes more than
+1,000 things starts a run for each 1,000.
+
+**A script does not start itself.** What a script's run changed starts none of that
+script's own handlers. Two scripts may start each other: after five steps the
+chain stops.
+
+**A project starts at most 300 runs in an hour.** What happens beyond that starts
+none.
+
+**What starts no run is said** on the project's **Details**, on the handler in
+the automation, and by `handler_get` under `events_not_run` with `count`, `at`
+and `reason`: the chain stopped, the hour was full, the script cannot run, or
+its author no longer opens the project. A chain that stopped and a full hour are
+shown for a day.
+
+**Whether the handler may be there is asked again before each run.** When whoever
+set it no longer leads this project, or is no longer an administrator, it is
+turned off and says so under `stopped`. A Lead who may have it turns it on again
+with `handler_enable`, and it is theirs from then on.
+
+A budget or a goal is looked at about ten seconds after the last entry
+([Budgets](../server/projects.md#budgets)), and work that became late once a
+minute. While a replica still runs a release before v1.201.1, what is changed
+through it starts nothing: add the first handler when every replica runs this
+one.
+
+A test sets the event with `testing.set_run(project_event = {...})`.
 
 ## Reading only an approved version
 

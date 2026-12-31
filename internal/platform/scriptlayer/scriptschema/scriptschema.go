@@ -110,7 +110,7 @@ func Manage(commands []string) any {
 			"true and false are read as refuse and off."},
 		"event_source": map[string]any{keyType: valString, keyDescription: "For handler_set kind=webhook: the webhook source the script runs for. Each event it stores (a post, a form submission, a filed message) enqueues one run, trigger event, reading run.event (id, type, key, received_at, source, payload) under the script's saved roles; " +
 			"one run per event id, at most scripts.events.max_queued waiting for this handler (past it, skipped_backlog), one at a time when exclusive. Several scripts may run for one source and one script for several. An administrator names any source; the owner only their own form's (form-<endpoint>)."},
-		"environment":   map[string]any{keyType: valString, keyDescription: "For handler_set kind=schedule, webhook or data, and handler_environment: the application environment (dev, prod, ...) the handler runs in, on a script an application holds: its runs execute the version that environment's release pins and read its variables through platform.env (#2696). A new handler that names none runs in the application's last environment. For handler_call: the environment the request runs in, required on an application's endpoint."},
+		"environment":   map[string]any{keyType: valString, keyDescription: "For handler_set kind=schedule, webhook, data or project, and handler_environment: the application environment (dev, prod, ...) the handler runs in, on a script an application holds: its runs execute the version that environment's release pins and read its variables through platform.env (#2696). A new handler that names none runs in the application's last environment. For handler_call: the environment the request runs in, required on an application's endpoint."},
 		fieldStatus:     map[string]any{keyType: valString, keyEnum: []string{script.StatusActive, script.StatusDeprecated, script.StatusSuperseded}, keyDescription: "Lifecycle transition to apply."},
 		"superseded_by": map[string]any{keyType: valString, keyDescription: "Name of the replacing script when superseding."},
 		"search":        map[string]any{keyType: valString, keyDescription: "Substring filter for list."},
@@ -220,6 +220,9 @@ func Manage(commands []string) any {
 	maps.Copy(props, scriptrename.Properties())
 	maps.Copy(props, runlooked.Properties())
 	maps.Copy(props, linkfilter.Properties("update", "automations (list)"))
+	props["project"] = map[string]any{keyType: valString, keyDescription: "A project's id, from manage_project. For list: only the automations linked to it; one " +
+		"you are not on the team of is refused. For handler_set kind=project: the project whose events run the script, which you lead; an administrator names any, or " +
+		handlercmd.EveryProject + " for every one."}
 	props["timeout_seconds"] = map[string]any{keyType: "integer", keyDescription: "For run_draft: how long the draft may run. " +
 		"Up to 60 for anyone, and for an administrator up to the deployment's draft_max_seconds, which help reports; asking for more runs at that limit " +
 		"and timeout_note says so. An administrator's draft asking for more than 60 runs in the background, even when its limit was lowered: run_draft " +
