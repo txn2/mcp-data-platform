@@ -319,7 +319,7 @@ func TestCIDeltaCarriesLintTestAndBuildPastAChangeTheyDoNotRead(t *testing.T) {
 // The jobs skip_test skips are carried together: one of them that failed is
 // not skipped on the next push because the others passed.
 func TestCIDeltaCarriesTestOnlyWithEveryJobItSkips(t *testing.T) {
-	for _, job := range []string{"Test suite", "Schedule lane (3)", "Benchmark allocations"} {
+	for _, job := range []string{"Test suite", "Test database", "Test coverage", "Schedule lane (3)", "Benchmark allocations"} {
 		failed := strings.Replace(greenRunJobs, `{"name": "Build"`, `{"name": "`+job+`", "conclusion": "failure"},
  {"name": "Build"`, 1)
 		got := carried(t, failed, map[string]string{"osv-scanner.toml": "# accepted\n"})

@@ -256,11 +256,6 @@ jobs:
       - name: Nothing is removed unlisted
         run: make surface-check
 
-      # Real-DB round-trip gate for tool write paths. Self-provisions pgvector
-      # via testcontainers (Docker is available on ubuntu-latest runners) and
-      # runs every *RealDB* test against the real schema. This is the gate the
-      # prompt-create defect bypassed: sqlmock rubber-stamped an INSERT that real
-      # Postgres rejects (NULL into NOT NULL tags). Blocks merge on failure.
       # The same migration gate against the next PostgreSQL major. PostgreSQL 17
       # restricts search_path to pg_catalog and pg_temp during maintenance
       # operations, so an index expression whose function body calls a function
@@ -273,12 +268,100 @@ jobs:
           MIGRATE_TEST_DSN: postgres://migrate:migrate@localhost:5433/migrate_check?sslmode=disable
         run: go test -count=1 -run TestMigrationsAgainstRealPostgres ./pkg/database/migrate/
 
+      - name: Keep the profile of the unit tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-unit
+          path: coverage.out
+          if-no-files-found: error
+          retention-days: 7
+
+  # The RealDB tests, beside the unit tests and not after them (#3726): one job
+  # took 28 minutes for the first and more than 20 for the second.
+  test-database:
+    name: Test database
+    needs: delta
+    if: ${{ !cancelled() && needs.delta.outputs.skip_test != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Rebuild the delta base
+        if: needs.delta.outputs.mode == 'delta'
+        env:
+          OLD_HEAD: ${{ needs.delta.outputs.old_head }}
+          OLD_MAIN: ${{ needs.delta.outputs.old_main }}
+        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$OLD_HEAD" "$OLD_MAIN")" >> "$GITHUB_ENV"
+
+      # Real-DB round-trip gate for tool write paths. Self-provisions pgvector
+      # via testcontainers (Docker is available on ubuntu-latest runners) and
+      # runs every *RealDB* test against the real schema. This is the gate the
+      # prompt-create defect bypassed: sqlmock rubber-stamped an INSERT that real
+      # Postgres rejects (NULL into NOT NULL tags). Blocks merge on failure.
       - name: Run real-DB round-trip gate
         run: make test-realdb
 
+      - name: Keep the profile of the database tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-realdb
+          path: coverage-realdb.out
+          if-no-files-found: error
+          retention-days: 7
+
+  # Coverage is of both suites, so it is read once both have passed.
+  test-coverage:
+    name: Test coverage
+    needs: [delta, test-suite, test-database]
+    if: ${{ needs.delta.outputs.skip_test != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Rebuild the delta base
+        if: needs.delta.outputs.mode == 'delta'
+        env:
+          OLD_HEAD: ${{ needs.delta.outputs.old_head }}
+          OLD_MAIN: ${{ needs.delta.outputs.old_main }}
+        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$OLD_HEAD" "$OLD_MAIN")" >> "$GITHUB_ENV"
+
+      - name: Read both profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+
+      # scripts/patch-coverage.sh leaves out a profile older than the source it
+      # covers, and this checkout is newer than both.
+      - name: The profiles are of this commit
+        run: touch coverage.out coverage-realdb.out
+
       # Threshold must equal COVERAGE_MIN in the Makefile and the Codecov
       # project target; TestGateFiguresAgree (test/structure/pins_test.go) enforces that.
-      # The total is of both suites: the unit tests and the RealDB tests above.
+      # The total is of both suites: the unit tests and the RealDB tests.
       - name: Check coverage threshold
         if: needs.delta.outputs.mode != 'delta'
         run: |
@@ -348,25 +431,28 @@ jobs:
           SCHEDULE_LANE_PART: ${{ matrix.part }}/4
         run: make schedule-lane
 
-  # The one result of the suite and the schedule lane, under the name the merge
-  # requires. It runs after a failed or cancelled job too. The lane is skipped
-  # on a push to main and nowhere else that this job runs.
+  # The one result of the suite, the database tests, their coverage and the
+  # schedule lane, under the name the merge requires. It runs after a failed or
+  # cancelled job too. The lane is skipped on a push to main and nowhere else
+  # that this job runs.
   test:
     name: Test
-    needs: [delta, test-suite, schedule-lane]
+    needs: [delta, test-suite, test-database, test-coverage, schedule-lane]
     if: ${{ always() && needs.delta.outputs.skip_test != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: The suite and every part of the schedule lane passed
+      - name: The suite, the database tests, the coverage and every part of the schedule lane passed
         env:
           SUITE: ${{ needs.test-suite.result }}
+          DATABASE: ${{ needs.test-database.result }}
+          COVERAGE: ${{ needs.test-coverage.result }}
           LANE: ${{ needs.schedule-lane.result }}
           LANE_WANTED: ${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}
         run: |
-          echo "suite: $SUITE, schedule lane: $LANE"
-          [ "$SUITE" = success ] && [ "$LANE" = "$LANE_WANTED" ]
+          echo "suite: $SUITE, database: $DATABASE, coverage: $COVERAGE, schedule lane: $LANE"
+          [ "$SUITE" = success ] && [ "$DATABASE" = success ] && [ "$COVERAGE" = success ] && [ "$LANE" = "$LANE_WANTED" ]
 
   build:
     name: Build
