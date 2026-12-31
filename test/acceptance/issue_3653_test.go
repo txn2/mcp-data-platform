@@ -21,14 +21,14 @@ func TestIssue3653_EveryWidgetCanBeAdded(t *testing.T) {
 	if status, out := save3650(t, who.c, 0, widget3650("projects", 0, 2, nil)); status != http.StatusOK {
 		t.Fatalf("saving a Home of one widget: %d %v", status, out)
 	}
-	all := []string{"Waiting for you", "My work", "Calendar", "Recently opened", "Favorites", "Drafts", "Shared with you", "Sites shared with you", "Projects", "Assets", "Prompts", "Automations", "Applications", "Sites", "Knowledge", "Resources"}
+	all := []string{"Waiting for you", "My work", "Calendar", "Recently opened", "Report", "Favorites", "Drafts", "Shared with you", "Sites shared with you", "Projects", "Assets", "Prompts", "Automations", "Applications", "Sites", "Knowledge", "Resources"}
 	browser3650(t, "every widget can be added and kept", who.key, "HOME_WIDGETS="+strings.Join(all, "|"))
 	_, widgets := stored3650(t, who.c)
 	kinds := map[any]int{}
 	for _, w := range widgets {
 		kinds[w["kind"]]++
 	}
-	if len(kinds) != 16 || kinds["assets"] != 1 || kinds["projects"] != 2 {
+	if len(kinds) != 17 || kinds["assets"] != 1 || kinds["projects"] != 2 {
 		t.Errorf("Home has %d widgets of %d kinds", len(widgets), len(kinds))
 	}
 }
