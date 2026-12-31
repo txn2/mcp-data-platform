@@ -17,9 +17,10 @@ type TestInputs struct {
 	// Call is what run.call reads once a test set it (#2635): the tool call
 	// a watch's run is handed. Nil leaves the run's own.
 	Call map[string]any
-	// Data is what run.data reads once a test set it (#2439).
-	Data map[string]any
-	Set  bool
+	// Data and ProjectEvent are what run.data (#2439) and run.project_event
+	// (#3740) read once a test set them.
+	Data, ProjectEvent map[string]any
+	Set                bool
 	// RemainingMS is what platform.remaining_ms returns for the rest of the
 	// test, nil to read the recording's values (#2004).
 	RemainingMS        *int64
@@ -41,17 +42,20 @@ func (h *hostState) runBinding() starlark.Value {
 type testRun struct{ h *hostState }
 
 func (r *testRun) record() *starlarkstruct.Struct {
-	in, params, state, call, data := r.h.opts.Test.Inputs, r.h.opts.Params, r.h.opts.State, r.h.opts.Call, r.h.opts.Data
+	o, in := r.h.opts, r.h.opts.Test.Inputs
 	if in.Set {
-		params, state = in.Params, in.State
+		o.Params, o.State = in.Params, in.State
 	}
 	if in.Call != nil {
-		call = in.Call
+		o.Call = in.Call
 	}
 	if in.Data != nil {
-		data = in.Data
+		o.Data = in.Data
 	}
-	return r.h.runRecord(params, state, call, data)
+	if in.ProjectEvent != nil {
+		o.ProjectEvent = in.ProjectEvent
+	}
+	return runRecord(&o)
 }
 
 // String, Type, Freeze, Truth and Hash make testRun read as the run record.

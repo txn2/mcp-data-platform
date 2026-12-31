@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // ErrNotFound is a handler that does not exist.
@@ -359,21 +361,17 @@ const statsSQL = `SELECT h->>'id',
 
 // Stats is every handler's last day on a connection's calls, by handler id.
 func (s *Store) Stats(ctx context.Context, connection string) (map[string]Stat, error) {
-	rows, err := s.DB.QueryContext(ctx, statsSQL, connection)
-	if err != nil {
-		return nil, fmt.Errorf("reading handler counts: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	out := map[string]Stat{}
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.DB, func(rows *sql.Rows) error {
 		var id string
 		var st Stat
 		if err := rows.Scan(&id, &st.Matched, &st.Denied, &st.Held, &st.Errors, &st.Queued, &st.P50MS, &st.P99MS); err != nil {
-			return nil, fmt.Errorf("reading handler counts: %w", err)
+			return fmt.Errorf("reading handler counts: %w", err)
 		}
 		out[id] = st
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, statsSQL, connection)
+	if err != nil {
 		return nil, fmt.Errorf("reading handler counts: %w", err)
 	}
 	return out, nil

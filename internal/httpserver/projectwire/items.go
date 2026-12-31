@@ -168,6 +168,7 @@ type items struct {
 	// who edits a knowledge page (#3157).
 	siteRule interface {
 		PermissionsOf(ctx context.Context, actor sitesvc.Actor, st *site.Site) (sitesvc.Permissions, error)
+		Visible(ctx context.Context, actor sitesvc.Actor, sites []site.Site, reaches map[string]*site.Reach) ([]sitesvc.Seen, error)
 		OpenableEnvironments(ctx context.Context, actor sitesvc.Actor, st *site.Site) ([]site.Environment, error)
 		See(ctx context.Context, actor sitesvc.Actor, st *site.Site) (*sitesvc.Seen, error)
 	}
@@ -175,6 +176,7 @@ type items struct {
 	changesProject  func(ctx context.Context, actor project.Actor, projectID string) bool
 	apps            interface {
 		GetByName(ctx context.Context, name string) (*application.Application, error)
+		Owners(ctx context.Context, names []string) (map[string]string, error)
 	}
 	scripts interface {
 		GetByID(ctx context.Context, id string) (*script.Script, error)
@@ -186,7 +188,7 @@ type items struct {
 	}
 	sites interface {
 		GetByName(ctx context.Context, name string) (*site.Site, error)
-		SiteAccess(ctx context.Context, siteID, env, email, persona string) (*site.Access, error)
+		Reaches(ctx context.Context, email, persona string) (map[string]*site.Reach, error)
 	}
 	conns interface {
 		ForPersona(ctx context.Context, personaName string, unrestricted bool) []connreach.Connection

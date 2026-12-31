@@ -295,6 +295,18 @@ export function isInSection(route: string, prefix: string): boolean {
   return route === prefix || route.startsWith(`${prefix}/`);
 }
 
+/** The addresses under the portal's own that the server answers itself: a shared page, signing in and out, and the end of an email. */
+const SERVED = /^\/(?:view\/|auth\/|notifications\/unsubscribe$)/;
+
+/**
+ * isServedRoute reports an address the shell has no page for and the server
+ * does. It is loaded in full: opened in the shell, a share's link said that the
+ * page was not found.
+ */
+export function isServedRoute(route: string): boolean {
+  return SERVED.test(route);
+}
+
 /** isKnownRoute reports whether the shell renders a page for this path. */
 export function isKnownRoute(route: string): boolean {
   if (KNOWN_ROUTES.includes(route)) return true;

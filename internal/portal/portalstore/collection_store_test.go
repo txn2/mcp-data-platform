@@ -820,8 +820,8 @@ func TestCollectionListQueryUnscopedSearchesOwnerEmail(t *testing.T) {
 	countSQL, _, err := countQB.ToSql()
 	require.NoError(t, err)
 
-	assert.Contains(t, selectSQL, "owner_email ILIKE")
-	assert.Contains(t, countSQL, "owner_email ILIKE")
+	assert.Contains(t, selectSQL, "split_part(owner_email, '@', 1)")
+	assert.Contains(t, countSQL, "split_part(owner_email, '@', 1)")
 	assert.Contains(t, args, "%alice%")
 	// An empty OwnerID must not narrow the page to one owner.
 	assert.NotContains(t, selectSQL, "owner_id =")

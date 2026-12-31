@@ -10,6 +10,7 @@ import (
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -112,6 +113,7 @@ func TestHistoryList(t *testing.T) {
 		defer done()
 
 		created := time.Date(2026, 7, 29, 14, 0, 0, 0, time.UTC)
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(
 			`FROM notifications WHERE recipient = $1 AND status = $2 ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`)).
 			WithArgs("a@b.io", notification.StatusFailed, 10, 20).
@@ -120,6 +122,7 @@ func TestHistoryList(t *testing.T) {
 				Status: notification.StatusFailed, Attempts: 5, LastError: "refused",
 				Payload: notification.Payload{Kind: notification.KindAsset, ItemTitle: "Report"}, CreatedAt: created,
 			}))
+		mock.ExpectCommit()
 
 		rows, err := store.List(context.Background(), notification.HistoryFilter{
 			Recipient: "a@b.io", Status: notification.StatusFailed, Limit: 10, Offset: 20,
@@ -139,9 +142,11 @@ func TestHistoryList(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
 
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(`LIMIT $1 OFFSET $2`)).
 			WithArgs(notification.DefaultHistoryLimit, 0).
 			WillReturnRows(notificationRows(t))
+		mock.ExpectCommit()
 
 		rows, err := store.List(context.Background(), notification.HistoryFilter{})
 		if err != nil {
@@ -159,9 +164,11 @@ func TestHistoryList(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
 
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(`LIMIT $1 OFFSET $2`)).
 			WithArgs(notification.DefaultHistoryLimit, 0).
 			WillReturnRows(notificationRows(t))
+		mock.ExpectCommit()
 
 		if _, err := store.List(context.Background(), notification.HistoryFilter{Offset: -5}); err != nil {
 			t.Fatalf("List: %v", err)
@@ -174,6 +181,7 @@ func TestHistoryList(t *testing.T) {
 	t.Run("query failure", func(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
+		nojittest.Opens(mock)
 		mock.ExpectQuery("FROM notifications").WillReturnError(errors.New("boom"))
 		if _, err := store.List(context.Background(), notification.HistoryFilter{}); err == nil {
 			t.Error("expected an error")
@@ -188,6 +196,7 @@ func TestHistoryList(t *testing.T) {
 			"status", "attempts", "last_error", "scheduled_for", "sent_at", "created_at",
 			"channel",
 		}).AddRow(1, "a@b.io", "share", []byte("{"), false, "sent", 1, "", time.Now(), nil, time.Now(), nil)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("FROM notifications").WillReturnRows(rows)
 		if _, err := store.List(context.Background(), notification.HistoryFilter{}); err == nil {
 			t.Error("expected a decode error")
@@ -200,9 +209,11 @@ func TestHistoryCount(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
 
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT COUNT(*) FROM notifications WHERE category = $1`)).
 			WithArgs(notification.CategoryShare).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(42))
+		mock.ExpectCommit()
 
 		total, err := store.Count(context.Background(),
 			notification.HistoryFilter{Category: notification.CategoryShare, Limit: 5, Offset: 10})
@@ -220,6 +231,7 @@ func TestHistoryCount(t *testing.T) {
 	t.Run("query failure", func(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT COUNT").WillReturnError(errors.New("boom"))
 		if _, err := store.Count(context.Background(), notification.HistoryFilter{}); err == nil {
 			t.Error("expected an error")
@@ -232,10 +244,12 @@ func TestHistoryCountsByStatus(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
 
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT status, COUNT(*) FROM notifications GROUP BY status`)).
 			WillReturnRows(sqlmock.NewRows([]string{"status", "count"}).
 				AddRow(notification.StatusSent, 12).
 				AddRow(notification.StatusFailed, 3))
+		mock.ExpectCommit()
 
 		counts, err := store.CountsByStatus(context.Background(), notification.HistoryFilter{})
 		if err != nil {
@@ -257,9 +271,11 @@ func TestHistoryCountsByStatus(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
 
+		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(`WHERE recipient = $1 GROUP BY status`)).
 			WithArgs("a@b.io").
 			WillReturnRows(sqlmock.NewRows([]string{"status", "count"}).AddRow(notification.StatusSent, 1))
+		mock.ExpectCommit()
 
 		if _, err := store.CountsByStatus(context.Background(),
 			notification.HistoryFilter{Recipient: "a@b.io"}); err != nil {
@@ -273,6 +289,7 @@ func TestHistoryCountsByStatus(t *testing.T) {
 	t.Run("query failure", func(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
+		nojittest.Opens(mock)
 		mock.ExpectQuery("GROUP BY status").WillReturnError(errors.New("boom"))
 		if _, err := store.CountsByStatus(context.Background(), notification.HistoryFilter{}); err == nil {
 			t.Error("expected an error")
@@ -282,6 +299,7 @@ func TestHistoryCountsByStatus(t *testing.T) {
 	t.Run("unscannable row", func(t *testing.T) {
 		store, mock, done := newMockQueueStore(t)
 		defer done()
+		nojittest.Opens(mock)
 		mock.ExpectQuery("GROUP BY status").
 			WillReturnRows(sqlmock.NewRows([]string{"status", "count"}).AddRow("sent", "not-a-number"))
 		if _, err := store.CountsByStatus(context.Background(), notification.HistoryFilter{}); err == nil {

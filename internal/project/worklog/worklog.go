@@ -1,5 +1,5 @@
 // Package worklog is what people record on projects, epics and work items in
-// the logs administrators define (#3712): the entries, what they add up to, and
+// the logbooks administrators define (#3712): the entries, what they add up to, and
 // how much of a budget they use (#3713).
 //
 // Every read starts from the projects its reader opens now, as every read of
@@ -40,12 +40,16 @@ var (
 type RefusedError struct {
 	Msg string
 	// Entry is which of the entries sent it is about, -1 for none of them, and
-	// Field the field of the log.
+	// Field the field of the logbook.
 	Entry int
 	Field string
 }
 
 func (e *RefusedError) Error() string { return e.Msg }
+
+// Refusal is what the undo of a deleted entry answers when the entry cannot be
+// put back.
+func (e *RefusedError) Refusal() string { return e.Msg }
 
 func refused(format string, args ...any) error {
 	return &RefusedError{Msg: fmt.Sprintf(format, args...), Entry: -1}
@@ -63,7 +67,7 @@ type Projects interface {
 	List(ctx context.Context, actor project.Actor, f project.ListFilter) ([]project.Summary, error)
 }
 
-// Service reads and changes the entries of logs.
+// Service reads and changes the entries of logbooks.
 type Service struct {
 	DB       *sql.DB
 	Projects Projects
@@ -71,7 +75,7 @@ type Service struct {
 	// Attributes is what administrators add to projects, epics and work items: a
 	// budget is one of them.
 	Attributes *attribute.Service
-	// Fields checks and shows the values of entries: the service of the logs'
+	// Fields checks and shows the values of entries: the service of the logbooks'
 	// own attributes.
 	Fields *attribute.Service
 	// Secrets refuses a credential in a note.
@@ -90,8 +94,11 @@ type Service struct {
 	Now  func() time.Time
 }
 
-// today is the day it is now where the deployment is.
-func (s *Service) today() string {
+// thisDay is the day it is now where the deployment is.
+func (s *Service) thisDay() string { return s.Today().Format(time.DateOnly) }
+
+// Today is now where the deployment is.
+func (s *Service) Today() time.Time {
 	now, zone := time.Now(), time.UTC
 	if s.Now != nil {
 		now = s.Now()
@@ -99,7 +106,7 @@ func (s *Service) today() string {
 	if s.Zone != nil {
 		zone = s.Zone
 	}
-	return now.In(zone).Format(time.DateOnly)
+	return now.In(zone)
 }
 
 func (s *Service) record(ctx context.Context, actor project.Actor, action string, detail map[string]any) {
@@ -108,7 +115,7 @@ func (s *Service) record(ctx context.Context, actor project.Actor, action string
 	}
 }
 
-// Reader is who asks, with the projects they open now and the logs there are.
+// Reader is who asks, with the projects they open now and the logbooks there are.
 type Reader struct {
 	Actor project.Actor
 	Logs  []logdef.Log
@@ -149,8 +156,8 @@ func (r *Reader) Leads(id string) bool {
 	return ok && (r.Actor.Admin || p.Role == project.RoleLead)
 }
 
-// writes reports whether r records in a project.
-func (r *Reader) writes(id string) bool {
+// Writes reports whether r is a Member or a Lead of a project, who record in it.
+func (r *Reader) Writes(id string) bool {
 	p, ok := r.opens[id]
 	return ok && (r.Actor.Admin || project.AtLeast(p.Role, project.RoleMember))
 }
@@ -178,14 +185,14 @@ func (r *Reader) Under(id string) []string {
 	return out
 }
 
-// Log is the log with a key.
+// Log is the logbook with a key.
 func (r *Reader) Log(key string) (*logdef.Log, error) {
 	for i := range r.Logs {
 		if r.Logs[i].Key == strings.TrimSpace(key) {
 			return &r.Logs[i], nil
 		}
 	}
-	return nil, refused("there is no log by that name")
+	return nil, refused("there is no logbook by that name")
 }
 
 func (r *Reader) logByID(id string) *logdef.Log {
@@ -196,9 +203,9 @@ func (r *Reader) logByID(id string) *logdef.Log {
 	return &r.Logs[at]
 }
 
-// List is the logs an actor sees: the ones on in a project they open, or with an
+// List is the logbooks an actor sees: the ones on in a project they open, or with an
 // entry there. A field that no longer takes values is left out, and so is one
-// for Leads only when the actor leads nowhere the log is on.
+// for Leads only when the actor leads nowhere the logbook is on.
 func (s *Service) List(ctx context.Context, actor project.Actor) ([]logdef.Log, error) {
 	logs, err := s.Logs.All(ctx)
 	if err != nil || len(logs) == 0 {
@@ -238,7 +245,7 @@ func (r *Reader) opened(in map[string]bool) []string {
 	return out
 }
 
-// seen is a log without what r reads nowhere, in being where it is on.
+// seen is a logbook without what r reads nowhere, in being where it is on.
 func (r *Reader) seen(l logdef.Log, in []string) logdef.Log {
 	leads := slices.ContainsFunc(in, r.Leads)
 	l.Fields = slices.DeleteFunc(slices.Clone(l.Fields), func(a attribute.Attribute) bool {
@@ -260,10 +267,10 @@ func budgetField(l logdef.Log) string {
 	return l.Budget.Field
 }
 
-// used is which logs have an entry that r reads.
+// used is which logbooks have an entry that r reads.
 func (s *Service) used(ctx context.Context, r *Reader) (map[string]bool, error) {
 	out := map[string]bool{}
-	err := s.each(ctx, "the logs in use", usedSQL, func(scan scanner) error {
+	err := s.each(ctx, "the logbooks in use", usedSQL, func(scan scanner) error {
 		var id string
 		err := scan(&id)
 		out[id] = true
@@ -272,7 +279,7 @@ func (s *Service) used(ctx context.Context, r *Reader) (map[string]bool, error) 
 	return out, err
 }
 
-// usedSQL stops at the first entry of each log: as EXISTS the planner turns it
+// usedSQL stops at the first entry of each logbook: as EXISTS the planner turns it
 // into a read of every entry there is.
 const usedSQL = `
 	SELECT l.group_id FROM project_logs l

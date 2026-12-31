@@ -64,7 +64,6 @@ export function TrashPage({ currentPath, onNavigate }: KnowledgePageProps) {
         onState={onState}
         startSort={{ key: "deleted", dir: "desc" }}
         nameLabel="Page"
-        ranked={false}
         columns={COLUMNS}
         rowOf={rowOf}
         filters={[

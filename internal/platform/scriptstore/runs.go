@@ -40,7 +40,7 @@ const runColumns = `id, script_id, script_version_id, version, trigger_kind, sta
 	progress_at, cancel_requested_at, cancel_requested_by, reclaims, attempts, claimed_at,
 	heartbeat_at, failure_cause, created_at, updated_at, state_checkpoint, event_source, event_id, event,
 	call, run_as, COALESCE(call_handler_id::text, ''), environment, looked_at, looked_by, looked_note,
-	COALESCE(request_id, ''), COALESCE(continues_run_id, ''), data`
+	COALESCE(request_id, ''), COALESCE(continues_run_id, ''), data, project_event`
 
 // optionalJSON decodes a run column NULL on most runs.
 func optionalJSON(raw []byte, into any, what string) error {
@@ -140,6 +140,7 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 		stateRead, stateWritten              []byte
 		attemptsJSON, eventJSON              []byte
 		callJSON, runAsJSON, dataJSON        []byte
+		projectJSON                          []byte
 		revisionWritten                      sql.NullInt64
 		live                                 liveColumns
 		looked                               runstate.Looked
@@ -153,15 +154,16 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 		&r.CancelRequestedAt, &r.CancelRequestedBy, &r.Reclaims, &attemptsJSON, &r.ClaimedAt,
 		&r.HeartbeatAt, &r.Cause, &r.CreatedAt, &r.UpdatedAt, &r.StateCheckpoint,
 		&r.EventSource, &r.EventID, &eventJSON, &callJSON, &runAsJSON, &r.CallHandlerID, &r.Environment,
-		&lookedAt, &looked.By, &looked.Note, &r.RequestID, &r.ContinuesRunID, &dataJSON)
+		&lookedAt, &looked.By, &looked.Note, &r.RequestID, &r.ContinuesRunID, &dataJSON, &projectJSON)
 	if err != nil {
 		return nil, fmt.Errorf("scanning script run row: %w", err)
 	}
 	r.EventID = runstate.EventIDOf(r.EventID, r.Environment)
 	// call and run_as are NULL on every run but a watch's (#2635), event on
-	// every run but an event run's (#2332), data on all but a data event's (#2439).
+	// every run but an event run's (#2332), data on all but a data event's (#2439),
+	// project_event on all but a project event's (#3740).
 	if err := errors.Join(optionalJSON(callJSON, &r.Call, "call"), optionalJSON(runAsJSON, &r.RunAs, "identity"),
-		optionalJSON(eventJSON, &r.Event, "event"), optionalJSON(dataJSON, &r.Data, "data")); err != nil {
+		optionalJSON(eventJSON, &r.Event, "event"), optionalJSON(dataJSON, &r.Data, "data"), optionalJSON(projectJSON, &r.ProjectEvent, "project event")); err != nil {
 		return nil, err //nolint:wrapcheck // each part names its column
 	}
 	live.apply(r)
@@ -232,7 +234,8 @@ func (s *Store) insertPending(ctx context.Context, r *script.Run) error {
 	// What an earlier run was started for, on one that repeats it (#3417).
 	event, eventErr := nullableJSON(r.Event)
 	data, dataErr := nullableJSON(r.Data)
-	if err := errors.Join(eventErr, dataErr); err != nil {
+	happened, happenedErr := nullableJSON(r.ProjectEvent)
+	if err := errors.Join(eventErr, dataErr, happenedErr); err != nil {
 		return fmt.Errorf("marshal what the run repeats: %w", err)
 	}
 	// A zero ScheduledFor or FireTime means "now", stamped with the database
@@ -241,18 +244,19 @@ func (s *Store) insertPending(ctx context.Context, r *script.Run) error {
 	// and must never move the other. The state read is pinned in the same
 	// statement, for the same reason the parameters are bound before the row
 	// exists: it is an input of the run. One a run started carries that run's
-	// data event handlers, which what it saves does not start again (#2439).
+	// data event and project handlers, which what it changes does not start again
+	// (#2439) or starts a limited number of times (#3740).
 	var stateRead []byte
 	row := s.db.QueryRowContext(ctx, `
 		INSERT INTO script_runs (id, script_id, script_version_id, version, trigger_kind,
 		                         status, params, requested_by, fire_time, scheduled_for,
-		                         state_revision, state_read, exclusive, queued, environment, data_handlers, event, data)
+		                         state_revision, state_read, exclusive, queued, environment, data_handlers, event, data, project_event)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, NOW()), COALESCE($10, NOW()),
 		        `+StateAtCreation+`, `+exclusiveAtCreation+`, `+queuedAtCreation+`, $11,
-		        COALESCE((SELECT data_handlers FROM script_runs WHERE id = $12), '{}'), $13, $14)
+		        COALESCE((SELECT data_handlers FROM script_runs WHERE id = $12), '{}'), $13, $14, $15)
 		RETURNING fire_time, scheduled_for, state_revision, state_read, created_at, updated_at`,
 		r.ID, r.ScriptID, r.VersionID, r.Version, r.Trigger, script.RunStatusPending,
-		params, r.RequestedBy, orNilTime(r.FireTime), orNilTime(r.ScheduledFor), r.Environment, producedby.RunID(ctx), event, data)
+		params, r.RequestedBy, orNilTime(r.FireTime), orNilTime(r.ScheduledFor), r.Environment, producedby.RunID(ctx), event, data, happened)
 	if err := row.Scan(&r.FireTime, &r.ScheduledFor, &r.StateRevision, &stateRead, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return fmt.Errorf("enqueue script run: %w", err)
 	}

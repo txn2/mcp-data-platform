@@ -1,0 +1,97 @@
+# The criteria that can pass or fail by chance, five times each (#3726).
+#
+# A criterion that asserts a duration, a rate or background work
+# (test/acceptance/time-sensitive.txt) can hold on one run and fail on the next,
+# and so can a new one. They used to be repeated on every pull request, which
+# doubled its run. Here they run on main once a day, with the criteria main
+# changed in the last two days. One that both failed and passed is listed in the
+# issue "Flaky criteria"; one that failed every time is reported as any failed
+# scheduled run is. The E2E Nightly's result is its own: this run never turns it
+# red and holds no tag.
+name: Acceptance Repeat
+
+on:
+  schedule:
+    # 12:00 UTC daily, after the E2E Nightly.
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: acceptance-repeat
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Choose the criteria
+        id: plan
+        run: python3 scripts/acceptance-plan.py repeat-plan --out plan.json
+
+      - name: Keep the plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-plan
+          path: plan.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  acceptance:
+    name: Repeat (${{ matrix.group }})
+    needs: [plan]
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.groups) }}
+    uses: ./.github/workflows/acceptance-run.yml
+    with:
+      environment: ${{ matrix.environment }}
+      group: ${{ matrix.group }}
+      count: ${{ matrix.count }}
+      criteria-minutes: 200
+
+  report:
+    name: Report
+    needs: [plan, acceptance]
+    if: (success() || failure()) && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Gather the results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: acceptance-results-*
+          path: results
+
+      - name: Report
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUTCOME: ${{ needs.acceptance.result == 'success' && 'success' || 'failure' }}
+        run: |
+          mkdir -p results
+          python3 scripts/acceptance-plan.py flaky --results results > flaky.txt
+          python3 scripts/scheduled_report.py report "$OUTCOME" --flaky flaky.txt

@@ -71,3 +71,23 @@ func TestPortalPermissions(t *testing.T) {
 	assert.False(t, may("viewer"))
 	assert.True(t, may("editor"))
 }
+
+// TestWhoReadsTheCommentsOfATimeline (#3735): whoever Feedback is open to in
+// the portal reads them, an administrator always, and an external person those
+// that are shared.
+func TestWhoReadsTheCommentsOfATimeline(t *testing.T) {
+	off := false
+	opens := map[string]persona.PortalAccess{
+		"staff": {}, "no-feedback": {Feedback: &off}, "client": {External: true}, "quiet-client": {External: true, Feedback: &off},
+	}
+	may := discusses(func(roles []string) persona.PortalAccess { return opens[roles[0]] })
+	for who, want := range map[string][2]bool{
+		"staff": {true, false}, "no-feedback": {false, false}, "client": {true, true}, "quiet-client": {false, true},
+	} {
+		reads, sharedOnly := may(project.Actor{Roles: []string{who}})
+		assert.Equal(t, want, [2]bool{reads, sharedOnly}, who)
+	}
+	reads, _ := may(project.Actor{Roles: []string{"no-feedback"}, Admin: true})
+	assert.True(t, reads)
+	assert.Nil(t, discusses(nil), "nothing says who reads one, so nobody does")
+}

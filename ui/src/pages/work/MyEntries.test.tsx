@@ -25,7 +25,7 @@ const address = () => window.location.search + window.location.hash;
 const inWeek = (from: string, to: string) => entries.filter((e) => e.person === ME && e.day >= from && e.day <= to);
 
 describe("My entries", () => {
-  it("shows the week by day in every project, with what each log adds up to", async () => {
+  it("shows the week by day in every project, with what each logbook adds up to", async () => {
     open("/work#my-entries");
     const day = await region(/^Today /);
     expect(day).toHaveTextContent("2h 15m");
@@ -74,8 +74,8 @@ describe("My entries", () => {
   it("records one here, after asking what it is for", async () => {
     open("/work#my-entries");
     await region(/^Today /);
-    await press("Log");
-    const form = await screen.findByRole("dialog", { name: "Log" });
+    await press("Add entry");
+    const form = await screen.findByRole("dialog", { name: "Add entry" });
     expect(within(form).queryByRole("textbox", { name: /^Hours/ })).toBeNull();
     await pick(/^Work item, epic or project/, /^WEB-26/, "WEB-26");
     fireEvent.change(await within(form).findByRole("textbox", { name: /^Hours/ }), { target: { value: "20m" } });
@@ -107,12 +107,12 @@ describe("the Work page", () => {
     expect(document.querySelector('[data-column="logged"]')).not.toBeNull();
   });
 
-  it("looks as it did without a log", async () => {
+  it("has nothing of the entries without a logbook, and still reports over the work", async () => {
     resetLogs();
     open("/work#all-work");
     await screen.findAllByRole("button", { name: /^More actions for/ });
-    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/ \d+$/, ""))).toEqual(["My work", "Summary", "All work"]);
-    expect(screen.queryByRole("button", { name: "Log" })).toBeNull();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/ \d+$/, ""))).toEqual(["My work", "Summary", "All work", "Reports"]);
+    expect(screen.queryByRole("button", { name: "Add entry" })).toBeNull();
     expect(document.querySelector('[data-column="logged"]')).toBeNull();
     expect(screen.queryByText("Logged")).toBeNull();
   });

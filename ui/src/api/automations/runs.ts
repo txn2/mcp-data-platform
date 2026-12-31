@@ -102,7 +102,7 @@ export interface AgainValues {
   wrong?: { name: string; reason: string }[];
   run_version?: number;
   version?: number;
-  event?: { id: string; kind: "webhook" | "data"; source?: string; received_at?: string };
+  event?: { id: string; kind: "webhook" | "data" | "project"; source?: string; received_at?: string };
   /** Why it cannot run now. */
   refusal?: string;
 }

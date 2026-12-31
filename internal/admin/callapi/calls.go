@@ -6,6 +6,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
+	"github.com/txn2/mcp-data-platform/internal/platform/callrecord/callhttp"
 )
 
 // callListResponse wraps a paginated list of call records. Its shape matches
@@ -46,7 +47,7 @@ type rejectRequest struct {
 // @Router       /admin/calls [get]
 func (h *handler) listCalls(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	filter := callrecord.FilterFromQuery(q)
+	filter := callhttp.FilterFromQuery(q)
 	// The operator's user facet is read here rather than in the shared
 	// parser: it is the one parameter the two surfaces cannot share, since
 	// the portal overwrites it with the authenticated caller.
@@ -104,7 +105,7 @@ func (h *handler) getCall(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  callrecord.Record
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  callrecord.Decided
+// @Failure      409  {object}  callhttp.Decided
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -118,7 +119,7 @@ func (h *handler) promoteCall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rec, err := h.cfg.Promoter.Promote(r.Context(), callrecord.Scope{ID: r.PathValue("id")}, h.actor(r), how)
-	if callrecord.WriteActionError(w, err) {
+	if callhttp.WriteActionError(w, err) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, rec)
@@ -135,7 +136,7 @@ func (h *handler) promoteCall(w http.ResponseWriter, r *http.Request) {
 // @Param        request  body  rejectRequest  false  "Why the record was declined"
 // @Success      200  {object}  callrecord.Record
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  callrecord.Decided
+// @Failure      409  {object}  callhttp.Decided
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -148,7 +149,7 @@ func (h *handler) rejectCall(w http.ResponseWriter, r *http.Request) {
 	_ = httpjson.DecodeBody(w, r, &body, httpjson.MaxBody)
 
 	rec, err := h.cfg.Promoter.Reject(r.Context(), callrecord.Scope{ID: r.PathValue("id")}, h.actor(r), body.Note)
-	if callrecord.WriteActionError(w, err) {
+	if callhttp.WriteActionError(w, err) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, rec)

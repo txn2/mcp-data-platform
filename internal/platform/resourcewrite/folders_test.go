@@ -34,6 +34,12 @@ func (s treeStore) FilesUnder(ctx context.Context, lib resource.ScopeFilter, pat
 	return found, err
 }
 
+func (s treeStore) FolderLevel(ctx context.Context, filter resource.Filter, parent string) ([]resource.Folder, error) {
+	filter.Path = parent
+	_, total, err := s.List(ctx, filter)
+	return []resource.Folder{{Path: parent, Count: total}}, err
+}
+
 func (treeStore) FiledAt(context.Context, []string) ([]resource.Resource, error) { return nil, nil }
 
 func (treeStore) FoldersUnder(context.Context, resource.ScopeFilter, string) (int, error) {

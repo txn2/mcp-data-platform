@@ -89,7 +89,6 @@ export function CatalogsPage({ currentPath, onNavigate }: { currentPath: string;
         onState={onState}
         startSort={{ key: "state", dir: "asc" }}
         nameLabel="API"
-        ranked={false}
         columns={COLUMNS}
         rowOf={rowOf(onNavigate, setDeleting)}
         wraps

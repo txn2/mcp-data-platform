@@ -5,6 +5,7 @@ import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { Button } from "@/components/ui/button";
 import { TextAreaField, TextField } from "@/components/ui/text-field";
 import { useDebounced } from "@/lib/useDebounced";
+import { writeAt } from "@/lib/writeAt";
 import { ipProblem, isHost } from "./hosts";
 import { PLACEHOLDERS, unknownWords } from "./sitesPlan";
 
@@ -19,11 +20,8 @@ export function Instructions({ label, value, onChange, addresses }: { label: str
     const area = box.current?.querySelector("textarea");
     const [from, to] = area ? [area.selectionStart, area.selectionEnd] : [value.length, value.length];
     const text = `{{${word}}}`;
-    onChange(value.slice(0, from) + text + value.slice(to));
-    requestAnimationFrame(() => {
-      area?.focus();
-      area?.setSelectionRange(from + text.length, from + text.length);
-    });
+    writeAt(area, () => onChange(value.slice(0, from) + text + value.slice(to)), from + text.length);
+    area?.focus();
   };
   return (
     <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-2">

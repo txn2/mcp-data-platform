@@ -42,18 +42,18 @@ const CHIP = "not-prose mx-0.5 rounded-md border align-baseline no-underline";
 type ParsedRef = ReturnType<typeof parseRef>;
 
 // chipIdentity is what a reference calls itself: the server's resolution when it
-// has one, the URN's own shape when it does not, and the raw URN as a last
-// resort — a chip always says something.
-function chipIdentity(urn: string, parsed: ParsedRef, resolved?: ResolvedRef) {
+// has one, the author's words or the URN's own shape when it does not, and the raw
+// URN as a last resort — a chip always says something.
+function chipIdentity(urn: string, parsed: ParsedRef, resolved?: ResolvedRef, words?: string) {
   return {
     type: (resolved?.type ?? parsed?.type ?? "unknown") as RefType,
-    label: resolved?.label ?? parsed?.fallbackLabel ?? urn,
+    label: resolved?.label ?? words ?? parsed?.fallbackLabel ?? urn,
   };
 }
 
 // chipFace adds where the reference goes, if anywhere: a destination only for a
 // live reference with both a route and a navigator.
-function chipFace(urn: string, hasNavigator: boolean, resolved?: ResolvedRef) {
+function chipFace(urn: string, hasNavigator: boolean, resolved?: ResolvedRef, words?: string) {
   const parsed = parseRef(urn);
   const broken = resolved != null && !resolved.exists;
   const href =
@@ -64,7 +64,7 @@ function chipFace(urn: string, hasNavigator: boolean, resolved?: ResolvedRef) {
   // and a name already stands for it (#3048); a connection's or a table's says
   // where it is.
   const address = parsed?.id ? undefined : urn;
-  return { ...chipIdentity(urn, parsed, resolved), broken, href, address };
+  return { ...chipIdentity(urn, parsed, resolved, words), broken, href, address };
 }
 
 /**
@@ -85,13 +85,16 @@ function chipFace(urn: string, hasNavigator: boolean, resolved?: ResolvedRef) {
 export function EntityChip({
   urn,
   resolved,
+  words,
   onNavigate,
 }: {
   urn: string;
   resolved?: ResolvedRef;
+  /** What the author of the link calls it, shown until the server names it. */
+  words?: string;
   onNavigate?: (path: string) => void;
 }) {
-  const { type, label, broken, href, address } = chipFace(urn, onNavigate != null, resolved);
+  const { type, label, broken, href, address } = chipFace(urn, onNavigate != null, resolved, words);
   const Icon = broken ? Unlink : (TYPE_ICONS[type] ?? Link2);
 
   // A live (non-broken) reference deep-links when it has a route and a navigator.

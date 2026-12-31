@@ -2,10 +2,12 @@ import { http, HttpResponse } from "msw";
 
 import type { AccessRequest, AccessRequestPage } from "@/api/portal/hooks/accessRequests";
 import type { NotificationItem } from "@/api/portal/hooks/notifications";
-import type { WaitingEntry } from "@/api/portal/hooks/waiting";
+import type { WaitingEntry, WaitsOn } from "@/api/portal/hooks/waiting";
+import { isByHand } from "@/lib/waiting";
 import { mockAssets } from "../data/assets";
 import { mockCollections } from "../data/collections";
 import { ME, type MockThread } from "../data/feedback";
+import { holders } from "../data/holders";
 import { mockAccessRequests, mockNotifications, mockPortalRequests } from "../data/inbox";
 import { mockList, type MockList } from "../serverList";
 import { mockWaitingRequests, waitsOn } from "./approvals";
@@ -17,6 +19,8 @@ import { mockConversations, waitingConversationOf } from "./threads";
 
 const BASE = "/api/v1/portal";
 const DAY = 86_400_000;
+const HOLDER = `${BASE}/waiting/:kind/:id/holder`;
+const DECIDERS = [{ email: ME, name: "Sarah Chen" }, { email: "marcus.johnson@example.com", name: "Marcus Johnson" }, { email: "lisa.chang@example.com", name: "Lisa Chang" }, { email: "jennifer.martinez@example.com", name: "Jennifer Martinez" }];
 
 const problem = (status: number, detail: string, more: object = {}) => HttpResponse.json({ type: "about:blank", title: detail, status, detail, ...more }, { status });
 const administers = () => globalThis.localStorage?.getItem("mock-persona") !== "analyst";
@@ -51,7 +55,7 @@ function waiting() {
     ...forMe().map((r) => ({
       kind: "access_request", id: r.id, title: askTitle(r), asked_by: r.requester_email, about: { type: r.target_type, id: r.target_id, title: r.target_name }, since: r.created_at,
       link: r.target_type === "portal" || r.target_type === "section" ? `/portal/admin/users/${encodeURIComponent(r.requester_email)}` : `/portal/${r.target_type}s/${r.target_id}`, record: r,
-      waits_on: r.owner_email ? { people: [ME], why: "owner", owned: r.target_type } : { people: [], why: "queue", queue: "administrators" },
+      waits_on: holders.get(r.id) ?? (r.owner_email ? { people: [ME], why: "owner", owned: r.target_type } : { people: [], why: "queue", queue: "administrators" }),
     })),
     ...threads.filter((t) => t.status === "open" && t.requires_resolution && t.about.type !== "standalone").map((t) => ({ ...onThread("feedback", t), asked_by: t.author_email })),
     ...threads.filter((t) => t.validation_state === "pending").map((t) => onThread("validation", t)),
@@ -61,6 +65,15 @@ function waiting() {
     }),
   ];
   return (entries as unknown as WaitingEntry[]).sort((a, b) => b.since.localeCompare(a.since));
+}
+
+const NO_REQUEST = "not found";
+const waitsNow = (kind: string, id: string) => waiting().find((e) => e.kind === kind && e.id === id)?.waits_on;
+
+/** Makes a request somebody's, or everybody's again. */
+function holdNow(id: string, on: WaitsOn) {
+  holders.set(id, on);
+  return HttpResponse.json({ waits_on: on, changes: [], ...(on.why === "handed" && { notified: true }) });
 }
 
 /** Answers a request for access, or says who was faster. */
@@ -129,10 +142,34 @@ export const inboxHandlers = [
     const [limit, offset] = [Number(asked.get("limit") ?? 50), Number(asked.get("offset") ?? 0)];
     const shown = (e: WaitingEntry) => chosen.length === 0 || chosen.includes(e.kind);
     const of = all.filter(shown);
-    const queued = read.filter((e) => e.waits_on?.why === "queue" && shown(e));
+    const queued = read.filter((e) => e.waits_on?.queue && !e.waits_on.people.includes(ME) && shown(e));
     const queues = queued.length > 0 ? [{ name: "administrators", total: queued.length, data: queued.slice(0, limit) }] : [];
     return HttpResponse.json({ data: of.slice(offset, offset + limit), total: all.length, kinds, queues, unavailable: [], limit, offset });
   }),
+
+  http.get(HOLDER, ({ params }) => {
+    const on = waitsNow(String(params.kind), String(params.id));
+    return on ? HttpResponse.json({ waits_on: on, changes: [] }) : problem(404, NO_REQUEST);
+  }),
+  http.get(`${HOLDER}/people`, () => HttpResponse.json({ people: DECIDERS })),
+  http.post(`${HOLDER}/remind`, ({ params }) => {
+    const id = String(params.id);
+    const on = waitsNow(String(params.kind), id);
+    if (!on) return problem(404, NO_REQUEST);
+    if (on.people.length === 0) return problem(409, "This request waits on nobody by name");
+    if (on.reminded_at) return problem(429, `${on.people[0]} was reminded in the last 24 hours`);
+    holders.set(id, { ...on, reminded_at: now() });
+    return HttpResponse.json({ people: on.people, again_at: new Date(Date.now() + DAY).toISOString() });
+  }),
+  http.post(HOLDER, async ({ params, request }) => {
+    const { person = ME, held_by } = (await request.json()) as { person?: string; held_by?: string };
+    const on = waitsNow(String(params.kind), String(params.id));
+    if (!on) return problem(404, NO_REQUEST);
+    const has = isByHand(on) ? on.people[0] : undefined;
+    if (has !== held_by) return problem(409, has ? `${has} has this request` : "Nobody has this request any more");
+    return holdNow(String(params.id), { people: [person], why: person === ME ? "taken" : "handed", queue: person === ME ? undefined : "administrators", by: ME, at: now() });
+  }),
+  http.delete(HOLDER, ({ params }) => holdNow(String(params.id), { people: [], why: "queue", queue: "administrators" })),
 
   http.get(`${BASE}/access-requests`, ({ request }) => {
     const target = new URL(request.url).searchParams.get("target_id");

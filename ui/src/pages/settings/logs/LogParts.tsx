@@ -1,9 +1,11 @@
+import { useState } from "react";
+
 import type { Connectable } from "@/api/admin/hooks/logs";
 import { LOG_TARGETS } from "@/api/portal/hooks/logs";
 import { TARGET_WORDS } from "@/components/logs/logWords";
 import { ChecksField, ListField } from "@/components/ui/choice-field";
 import { TextField } from "@/components/ui/text-field";
-import { budgetChoices, whyNoBudget, type LogDraft } from "./logDraft";
+import { budgetChoices, PERCENTAGES, whyNoBudget, type LogDraft } from "./logDraft";
 
 interface Props {
   draft: LogDraft;
@@ -45,9 +47,24 @@ function Budget({ draft, set, connectable }: Props & { connectable: Connectable[
     set({ budget: c ? { field: c.field, attribute: c.attribute } : null });
   };
   return (
+    <div className="grid gap-5">
     <ListField
-      label="Budget" help="Compares what is logged with an attribute of the project, epic or work item." reason={whyNoBudget(draft, choices) || undefined}
+      label="Budget" help="Compares what is recorded with an attribute of the project, epic or work item." reason={whyNoBudget(draft, choices) || undefined}
       value={now?.value ?? NONE} onChange={choose} options={[{ value: NONE, label: "None" }, ...choices.map(({ value, label }) => ({ value, label }))]}
+    />
+    {draft.budget && <TellAt draft={draft} set={set} />}
+    </div>
+  );
+}
+
+/** When people are told how much of the budget is used (#3738). An assistant can have set other percentages than those offered here: they stay. */
+function TellAt({ draft, set }: Props) {
+  const [saved] = useState(draft.tell);
+  const all = [...new Set([...PERCENTAGES, ...saved])].sort((a, b) => a - b);
+  return (
+    <ChecksField
+      label="Send a notification at" help="To the Leads of the project, and to the assignee of the work item or the owner of the epic. Each percentage is sent once."
+      value={draft.tell.map(String)} onChange={(tell) => set({ tell: tell.map(Number) })} options={all.map((p) => ({ value: String(p), label: `${p}%` }))}
     />
   );
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/runrefusal"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -112,7 +113,10 @@ const description = "Approvals: a request for an administrator's decision. A for
 	"that version alone and starts every run that waits for it; the people and personas named decide it, or an administrator, never the " +
 	"automation's owner unless an administrator. Every other request is decided by administrators, " +
 	"their own included (recorded as self-approved). list answers your own requests and those naming you, or for an " +
-	"administrator every request (status, kind and purpose filter it), a page at a time with the total that match."
+	"administrator every request (status, kind and purpose filter it), a page at a time with the total that match. A request that waits " +
+	"says who it waits on (waits_on: people by name, or the queue of a group; taken and handed when somebody took it or was handed it), " +
+	"and where a person opens it (url); get also says who had it before (holder_changes). A person takes a request, hands it to somebody " +
+	"or puts it back in the portal, never through a tool."
 
 // JSON Schema words the input schema is written in.
 const (
@@ -171,11 +175,22 @@ func (t *Tool) actorOf(ctx context.Context) approval.Actor {
 		return approval.Actor{}
 	}
 	// Every manage_approval call is an agent's (#2643).
-	a := approval.Actor{Email: pc.UserEmail, Admin: pc.IsAdmin, Roles: pc.Roles, Agent: true}
+	email, _ := pc.ActingPerson()
+	a := approval.Actor{Email: email, Admin: pc.IsAdmin, Roles: pc.Roles, Agent: true}
 	if t.Persona != nil {
 		a.Persona = t.Persona(pc.Roles)
 	}
 	return a
+}
+
+// readerOf is whose requests a caller reads. What a run waits for is filed for
+// its script's owner, who is told how it was decided, so a run reads the
+// owner's requests, with the roles of its version's author.
+func readerOf(ctx context.Context, actor approval.Actor) approval.Actor {
+	if insideRun(ctx) {
+		actor.Email = middleware.GetPlatformContext(ctx).UserEmail
+	}
+	return actor
 }
 
 // insideRun reports whether a managed-script run made the call.
@@ -208,7 +223,7 @@ func (t *Tool) run(ctx context.Context, actor approval.Actor, in Input) (any, er
 			return nil, err
 		}
 		return map[string]any{"request": r, "message": fmt.Sprintf(
-			"Requested approval of version %d of %s. An administrator decides it; you are notified then.", r.Version, r.ScriptName)}, nil
+			"Requested approval of version %d of %s. An administrator decides it; you are notified then.", r.Version, r.ScriptName) + said(r, actor)}, nil
 	case CmdList:
 		return t.list(ctx, actor, in)
 	case CmdGet:
@@ -223,22 +238,47 @@ func (t *Tool) run(ctx context.Context, actor approval.Actor, in Input) (any, er
 	return nil, &approval.RefusedError{Msg: fmt.Sprintf("unknown command %q: one of %v", in.Command, Commands)}
 }
 
-// read is what get answers: the request, and the recorded call asked for.
+// read is what get answers: the request, the recorded call asked for, and who
+// took and handed over the request (#3710).
 type read struct {
 	*approval.Request
-	Call *approval.PlanCall `json:"call,omitempty"`
+	Call    *approval.PlanCall `json:"call,omitempty"`
+	Changes []holding.Change   `json:"holder_changes,omitempty"`
+}
+
+// tell says who the requests that wait are waiting on.
+func (t *Tool) tell(ctx context.Context, actor approval.Actor, of ...*approval.Request) {
+	if t.Service.Tell != nil {
+		t.Service.Tell(ctx, actor, of...)
+	}
+}
+
+// said is who r waits on and where it opens, after a sentence.
+func said(r *approval.Request, actor approval.Actor) string {
+	if more := r.SayWaits(actor.Email); more != "" {
+		return " " + more
+	}
+	return ""
 }
 
 func (t *Tool) get(ctx context.Context, actor approval.Actor, in Input) (any, error) {
-	r, err := t.Service.Get(ctx, actor, in.ID)
-	if err != nil || in.Call == 0 {
-		return read{Request: r}, err
-	}
-	call, err := t.Service.PlanCall(ctx, actor, in.ID, in.Call)
+	reader := readerOf(ctx, actor)
+	r, err := t.Service.Get(ctx, reader, in.ID)
 	if err != nil {
 		return nil, err
 	}
-	return read{Request: r, Call: call}, nil
+	t.tell(ctx, actor, r)
+	out := read{Request: r}
+	if t.Service.Changes != nil && approval.MayDecide(actor, r) {
+		if out.Changes, err = t.Service.Changes(ctx, r.ID); err != nil {
+			return nil, err
+		}
+	}
+	if in.Call == 0 {
+		return out, nil
+	}
+	out.Call, err = t.Service.PlanCall(ctx, reader, in.ID, in.Call)
+	return out, err
 }
 
 // submitCall files a held call: the policies are asked again, so the
@@ -291,12 +331,17 @@ func (t *Tool) list(ctx context.Context, actor approval.Actor, in Input) (any, e
 		size = approval.DefaultLimit
 	}
 	size = min(size, approval.MaxLimit)
-	rs, total, err := t.Service.Page(ctx, actor, approval.Filter{
+	rs, total, err := t.Service.Page(ctx, readerOf(ctx, actor), approval.Filter{
 		Status: in.Status, Kind: in.Kind, Purpose: in.Purpose, Limit: size, Offset: size * max(in.Page-1, 0),
 	})
 	if err != nil {
 		return nil, err
 	}
+	of := make([]*approval.Request, len(rs))
+	for i := range rs {
+		of[i] = &rs[i]
+	}
+	t.tell(ctx, actor, of...)
 	return listed{Requests: rs, Count: len(rs), Total: total}, nil
 }
 

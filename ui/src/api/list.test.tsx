@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { useAddress } from "@/components/layout/address";
 import { EMPTY_LIST } from "@/lib/list";
+import type { Findable } from "@/lib/listSearch";
 import { useListAddress } from "@/lib/useListAddress";
 import { sharedHandlers } from "@/mocks/handlers/shared";
 import { mockList, mockPlace, type MockList } from "@/mocks/serverList";
@@ -38,7 +39,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function shown(search = "", options: { grows?: boolean; base?: string; countsApart?: boolean } = {}) {
+function shown(search = "", options: { grows?: boolean; base?: string; countsApart?: boolean; found?: (s: Site) => Findable } = {}) {
   window.history.replaceState(null, "", `/portal/sites${search}`);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
@@ -241,4 +242,70 @@ it("shows the rows before they are counted, and keeps the counts from page to pa
   await waitFor(() => expect(page.current.all.rows.map((s) => s.id)).toEqual(["3", "4"]));
   expect(page.current.all.total).toBe(5);
   expect(asked).toEqual(["rows 1", "counts 1", "rows 2"]);
+});
+
+const byName = { found: (s: Site) => ({ names: [s.name], owners: [{ address: s.by }] }) };
+
+/** The requests of the list, each with its search and how many rows it asks for. */
+function counted() {
+  const asked: string[] = [];
+  serve(http.get("/api/v1/portal/sites/list", async ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    asked.push(`${q.get("q") ?? ""}/${q.get("per_page")}`);
+    // The server takes its time over a search, and none over the rows.
+    if (q.get("q")) await new Promise((done) => setTimeout(done, 300));
+    return mockList(request, sites, { ...list, named: (s) => s.name });
+  }), ...handlers);
+  return asked;
+}
+
+it("shows what a search finds among all rows before the server answers, and then the server's answer", async () => {
+  sites = [...make(5), { id: "9", name: "3", by: "", at: "" }];
+  const asked = counted();
+  const page = shown("", byName);
+  await waitFor(() => expect(asked).toEqual(["/2", "/200"]));
+  await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
+
+  act(() => page.current.onState({ ...page.current.state, q: "3" }));
+  // The best match is first, without the pause after the last key.
+  expect(page.current.all.rows.map((s) => s.name)).toEqual(["3", "Site 3"]);
+  expect(page.current.all).toMatchObject({ total: 2, load: undefined });
+  expect(asked).toHaveLength(2);
+
+  // Somebody else made a site since the rows were read: the server's answer has it.
+  sites = [{ id: "10", name: "3 more", by: "", at: "" }, ...sites];
+  await waitFor(() => expect(page.current.all.total).toBe(3));
+  expect(asked).toEqual(["/2", "/200", "3/2"]);
+
+  act(() => page.current.onState({ ...page.current.state, q: "" }));
+  await waitFor(() => expect(page.current.all.total).toBe(7));
+});
+
+it("asks for the rows once where the first answer holds them all", async () => {
+  sites = make(2);
+  const asked = counted();
+  const page = shown("", byName);
+  await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
+  act(() => page.current.onState({ ...page.current.state, q: "site 2" }));
+  expect(page.current.all.rows.map((s) => s.name)).toEqual(["Site 2"]);
+  expect(asked).toEqual(["/2"]);
+});
+
+it("finds a row by its owner's name, and leaves a list of more rows than one answer holds to the server", async () => {
+  counted();
+  const page = shown("", byName);
+  await waitFor(() => expect(page.current.all.choices("by")[0]!.label).toBe("Sarah Chen"));
+  await waitFor(() => expect(page.current.all.rows).toHaveLength(2));
+  // The name comes a moment after the rows.
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  act(() => page.current.onState({ ...page.current.state, q: "chen" }));
+  expect(page.current.all).toMatchObject({ total: 3, load: undefined });
+
+  sites = make(201);
+  const long = shown("", byName);
+  await waitFor(() => expect(long.current.all.total).toBe(201));
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  act(() => long.current.onState({ ...long.current.state, q: "site 20" }));
+  expect(long.current.all.load).toBe("searching");
+  await waitFor(() => expect(long.current.all.total).toBe(4));
 });

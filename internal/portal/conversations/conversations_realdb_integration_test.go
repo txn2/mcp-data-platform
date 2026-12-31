@@ -172,6 +172,8 @@ func TestRecentRealDB(t *testing.T) {
 	assert.Equal(t, []string{"t-page"}, f.recent("priya", "q=gift"))
 	assert.Equal(t, "No, 100% when it is used.", f.list("priya", recentPath+"?q=100%25").Items[0].Excerpt, "the message with the words")
 	assert.Equal(t, []string{"t-mine"}, f.recent("priya", "q=weber+question+store"), "a name, a kind and an item")
+	assert.Equal(t, []string{"t-mine"}, f.recent("priya", "q=lena@example.com+store"), "the whole address of who wrote")
+	assert.Empty(t, f.recent("priya", "q=example.com"), "everybody's address ends so (#3734)")
 	assert.Empty(t, f.recent("priya", "q=took+back"), "a deleted message is not found")
 	assert.Empty(t, f.recent("priya", "q=payroll"))
 	assert.Empty(t, f.recent("priya", "q=bonus"), "somebody else's is not found")
@@ -375,21 +377,21 @@ func TestTakeBackWithLessAccessRealDB(t *testing.T) {
 	assert.Equal(t, http.StatusOK, f.ask("lena", http.MethodPost, "/api/v1/portal/undo/"+own.Undo.ID, "", nil), "her own question")
 }
 
-// TestMessageLimitRealDB: 2,000 characters, counted as a person counts them.
+// TestMessageLimitRealDB: 20,000 characters, counted as a person counts them.
 func TestMessageLimitRealDB(t *testing.T) {
 	f := newInbox(t)
 	long := func(n int) string {
 		return `{"body":"` + strings.Repeat("ü", n) + `","kind":"comment","target_type":"standalone"}`
 	}
-	assert.Equal(t, http.StatusCreated, f.ask("lena", http.MethodPost, "/api/v1/portal/threads", long(2000), nil))
-	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPost, "/api/v1/portal/threads", long(2001), nil))
-	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPost, "/api/v1/portal/threads/g-1/events", long(2001), nil))
+	assert.Equal(t, http.StatusCreated, f.ask("lena", http.MethodPost, "/api/v1/portal/threads", long(20000), nil))
+	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPost, "/api/v1/portal/threads", long(20001), nil))
+	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPost, "/api/v1/portal/threads/g-1/events", long(20001), nil))
 	event := "/api/v1/portal/threads/g-1/events/e8"
-	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPatch, event, long(2001), nil))
-	_, err := f.db.Exec(`UPDATE portal_thread_events SET body = repeat('ü', 3000) WHERE id = 'e8'`)
+	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPatch, event, long(20001), nil))
+	_, err := f.db.Exec(`UPDATE portal_thread_events SET body = repeat('ü', 30000) WHERE id = 'e8'`)
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, f.ask("lena", http.MethodPatch, event, long(3000), nil), "a longer one from before is saved unchanged")
-	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPatch, event, long(2999), nil))
+	assert.Equal(t, http.StatusOK, f.ask("lena", http.MethodPatch, event, long(30000), nil), "a longer one from before is saved unchanged")
+	assert.Equal(t, http.StatusBadRequest, f.ask("lena", http.MethodPatch, event, long(29999), nil))
 }
 
 // marked gives every message a file named after it, or fails.

@@ -213,9 +213,7 @@ func (a apiKeyAuth) Apply(req *http.Request) error {
 	case CredentialPlacementHeader:
 		req.Header.Set(a.header, credential)
 	case CredentialPlacementQuery:
-		q := req.URL.Query()
-		q.Set(a.param, credential)
-		req.URL.RawQuery = q.Encode()
+		secretref.SetInQuery(req.URL, a.param, credential)
 	default:
 		return a.cfg.errf("invalid api_key_placement %q", a.placement)
 	}

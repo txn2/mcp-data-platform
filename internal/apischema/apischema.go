@@ -81,7 +81,7 @@ const paginateSchemaProperty = `
         },
         "page_param": {
           "type": "string",
-          "description": "Parameter advanced when a page carries no next signal (page, offset). Its starting value must be in query_params, or in body with in \"body\"; the first page is requested exactly as given."
+          "description": "Parameter advanced when a page carries no next signal (page, offset). Its starting value must be in query_params or path's query, or in body with in \"body\"; the first page is requested exactly as given."
         },
         "page_step": {
           "type": "integer",
@@ -158,7 +158,7 @@ var Export = json.RawMessage(`{
     },
     "path_params": {
       "type": "object",
-      "description": "Values for the {placeholder} holes in the resolved operation's path template, e.g. {\"id\": \"123\"} for /v1/users/{id}. One segment may carry more than one placeholder or mix a placeholder with literal text (/points/{latitude},{longitude}, /files/{name}.json); name each placeholder separately. Only valid with operation_id. Every template placeholder must have a value; each value is URL-escaped in place.",
+      "description": "Values for the {placeholder} holes in the resolved operation's path template, e.g. {\"id\": \"123\"} for /v1/users/{id}. One segment may carry more than one placeholder or mix a placeholder with literal text (/points/{latitude},{longitude}, /files/{name}.json); name each placeholder separately. Only valid with operation_id. Every template placeholder must have a value; give each value as it is, not encoded: its reserved characters are percent-encoded for you.",
       "additionalProperties": {"type": "string"}
     },` + hostSchemaProperty + `
     "spec": {
@@ -172,11 +172,11 @@ var Export = json.RawMessage(`{
     },
     "path": {
       "type": "string",
-      "description": "Request path joined to the connection's base URL. Required unless operation_id is supplied. Must start with \"/\", or be a whole https URL on one of the connection's hosts (list_connections shows them), whose path starts with the base URL's path."
+      "description": "Request path joined to the connection's base URL. Required unless operation_id is supplied. Must start with \"/\", or be a whole https URL on one of the connection's hosts (list_connections shows them), whose path starts with the base URL's path. A query may follow it after \"?\": it is sent as it is written, with query_params after it."
     },
     "query_params": {
       "type": "object",
-      "description": "Optional HTTP query-string parameters sent to the upstream. Distinct from api_discover's \"query\" field (which is search text).",
+      "description": "Optional HTTP query-string parameters sent to the upstream, encoded for you. A name path's own query has too is refused. Distinct from api_discover's \"query\" field (which is search text).",
       "additionalProperties": true
     },
     "headers": {
@@ -239,7 +239,7 @@ var Invoke = json.RawMessage(`{
     },
     "path_params": {
       "type": "object",
-      "description": "Values for the {placeholder} holes in the resolved operation's path template, e.g. {\"id\": \"123\"} for /v1/users/{id}. One segment may carry more than one placeholder or mix a placeholder with literal text (/points/{latitude},{longitude}, /files/{name}.json); name each placeholder separately. Only valid with operation_id. Every template placeholder must have a value; each value is URL-escaped in place.",
+      "description": "Values for the {placeholder} holes in the resolved operation's path template, e.g. {\"id\": \"123\"} for /v1/users/{id}. One segment may carry more than one placeholder or mix a placeholder with literal text (/points/{latitude},{longitude}, /files/{name}.json); name each placeholder separately. Only valid with operation_id. Every template placeholder must have a value; give each value as it is, not encoded: its reserved characters are percent-encoded for you.",
       "additionalProperties": {"type": "string"}
     },` + hostSchemaProperty + `
     "spec": {
@@ -253,11 +253,11 @@ var Invoke = json.RawMessage(`{
     },
     "path": {
       "type": "string",
-      "description": "Request path joined to the connection's base URL. Examples: \"/v1/users/123\", \"/api/items\". Required unless operation_id is supplied. Must start with \"/\", or be a whole https URL on one of the connection's hosts (list_connections shows them), whose path starts with the base URL's path. When you use method+path you substitute any path parameters yourself."
+      "description": "Request path joined to the connection's base URL. Examples: \"/v1/users/123\", \"/api/items\". Required unless operation_id is supplied. Must start with \"/\", or be a whole https URL on one of the connection's hosts (list_connections shows them), whose path starts with the base URL's path. When you use method+path you substitute and percent-encode any path parameters yourself. A query may follow the path after \"?\": it is sent as it is written, with query_params after it."
     },
     "query_params": {
       "type": "object",
-      "description": "Optional HTTP query-string parameters sent to the upstream. Values may be strings, numbers, or booleans; arrays send the parameter once per value. Distinct from api_discover's \"query\" field (which is search text).",
+      "description": "Optional HTTP query-string parameters sent to the upstream. Values may be strings, numbers, or booleans; arrays send the parameter once per value. They are encoded for you; a name path's own query has too is refused. Distinct from api_discover's \"query\" field (which is search text).",
       "additionalProperties": true
     },
     "headers": {

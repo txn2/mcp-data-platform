@@ -14,7 +14,7 @@ back to what it was.
 **Emails** decides what is also sent to you by email (#2906): everything you
 are told stays in your Inbox for 90 days by default, whatever you choose here.
 Each kind is sent **Immediately**, **Daily summary** or as **No email**. Shares,
-Mentions, Feedback, Approvals and Messages are about you and your work;
+Mentions, Feedback, Budgets and goals, Approvals and Messages are about you and your work;
 Automations, Connections and Verification are about what you look after;
 Alerts, Knowledge review and Channels reach you only if an administrator chose
 you. **All notifications** sets every kind, and **Undo** takes that back. **Account**

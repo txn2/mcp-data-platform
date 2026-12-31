@@ -25,14 +25,14 @@ export function LogSheet({ start, project, onClose }: { start: EntryStart; proje
       <Sheet
         open
         onClose={onClose}
-        title={changes ? "Change entry" : "Log"}
+        title={changes ? "Change entry" : "Add entry"}
         dirty={form.touched}
         busy={busy}
         onSubmit={form.save}
         failure={form.failure}
         footer={<SheetButtons busy={busy} onClose={onClose} disabled={on !== undefined && !ready}>Save</SheetButtons>}
       >
-        {!changes && form.offered.length > 0 && <ListField label="Log" required value={form.key} onChange={(log) => form.set({ log })} options={form.offered.map((l) => ({ value: l.key, label: l.label }))} />}
+        {!changes && form.offered.length > 0 && <ListField label="Logbook" required value={form.key} onChange={(log) => form.set({ log })} options={form.offered.map((l) => ({ value: l.key, label: l.label }))} />}
         {ready ? <Filled form={form} project={project} /> : <><OnField form={form} project={project} /><NotReady form={form} /></>}
       </Sheet>
       {form.twins.length > 0 && <Twice entries={form.twins} busy={busy} onAgain={form.again} onBack={form.dropTwins} />}
@@ -45,7 +45,7 @@ function Filled({ form, project }: { form: EntryForm; project?: string }) {
     <EntryFields
       on={<OnField form={form} project={project} />}
       fields={form.fields} draft={form.draft} onField={form.setField} refused={form.refused}
-      day={form.day} onDay={(day) => form.set({ day })} note={form.note} onNote={(note) => form.set({ note })}
+      day={form.day} closed={form.here.data?.closed?.[form.key ?? ""]} onDay={(day) => form.set({ day })} note={form.note} onNote={(note) => form.set({ note })}
       person={<PersonField form={form} project={form.on?.project.id ?? ""} />}
     />
   );
@@ -76,13 +76,13 @@ function PersonField({ form, project }: { form: EntryForm; project: string }) {
 /** Why nothing can be filled in yet, or at all. */
 function NotReady({ form: { on, here } }: { form: EntryForm }) {
   if (!on) return null;
-  if (here.isError) return <NotLoaded small what="The logs of this project" onRetry={() => void here.refetch()} />;
-  if (!here.data) return <Loading label="Loading the logs" />;
+  if (here.isError) return <NotLoaded small what="The logbooks of this project" onRetry={() => void here.refetch()} />;
+  if (!here.data) return <Loading label="Loading the logbooks" />;
   return <Note>{sayClosed(here.data, on)}</Note>;
 }
 
 const sayClosed = (here: LoggedOn, { kind }: Target) =>
-  here.archived ? `This ${TARGET_WORDS[kind].one} is archived. Restore it to record entries.` : `You cannot record entries on this ${TARGET_WORDS[kind].one}. Its project has no log for it, or you can only view the project.`;
+  here.archived ? `This ${TARGET_WORDS[kind].one} is archived. Restore it to record entries.` : `You cannot record entries on this ${TARGET_WORDS[kind].one}. Its project has no logbook for it, or you can only view the project.`;
 
 /** Asked where the same entry is there already. */
 function Twice({ entries, busy, onAgain, onBack }: { entries: LogEntry[]; busy: boolean; onAgain: () => void; onBack: () => void }) {

@@ -21,6 +21,7 @@ func TestMatching(t *testing.T) {
 	}
 	for search, want := range map[string][]string{
 		"": {"1", "2"}, "APPROVAL dana": {"2"}, "approval lee": {}, "hidden": {}, "night": {"1"},
+		"example": {}, "lee@example.com": {"1"}, "at": {"1"}, "limit": {"2"},
 	} {
 		got, projects, err := Matching(context.Background(), all(), search)
 		require.NoError(t, err)

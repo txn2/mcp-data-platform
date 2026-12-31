@@ -113,4 +113,7 @@ var refusalSQL = `CASE WHEN n.status <> 'failed' THEN 'not_failed'
 		(SELECT 1 FROM portal_thread_events e WHERE e.id = n.payload->>'event_id' AND e.deleted_at IS NULL) THEN 'message'
 	WHEN n.payload->>'kind' = '` + notification.KindApprovalRequest + `' AND NOT EXISTS
 		(SELECT 1 FROM approval_requests a WHERE a.id = n.payload->>'item_id' AND a.status = 'pending') THEN 'decided'
+	WHEN n.payload->>'kind' IN ('` + notification.KindRequestHanded + `', '` + notification.KindRequestReminder + `')
+		AND NOT EXISTS (SELECT 1 FROM approval_requests a WHERE a.id = n.payload->>'item_id' AND a.status = 'pending')
+		AND NOT EXISTS (SELECT 1 FROM access_requests a WHERE a.id = n.payload->>'item_id' AND a.status = 'pending') THEN 'decided'
 	ELSE '' END`

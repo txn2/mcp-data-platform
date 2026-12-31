@@ -19,3 +19,8 @@
 #   id = "GHSA-xxxx-xxxx-xxxx"
 #   ignoreUntil = 2027-01-14
 #   reason = "why it does not reach what we ship, and why there is no upgrade"
+
+[[IgnoredVulns]]
+id = "GHSA-fjhj-hvgg-j937"
+ignoreUntil = 2027-02-28
+reason = "A crafted retry delay blocks an OTLP exporter. It is fixed in the exporters the platform uses (otlptracegrpc and otlpmetricgrpc v1.48.0, otlploggrpc v0.24.0). The advisory also lists the base module otlptrace, whose own retry code was removed after v1.2.0, with no fixed version, so v1.48.0 is reported and there is nothing newer."

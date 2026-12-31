@@ -92,6 +92,8 @@ export interface RunDetail {
   files?: AskedFile[];
   /** The new version of a file that started it. */
   data?: { name: string; reference: string; version: number };
+  /** What happened in a project that started it: how many changes, and where, unless they were in several. */
+  project_event?: { changes: number; project?: { id: string; name: string } };
   plan?: Plan;
   request_id?: string;
   /** The run whose approval started this one. */

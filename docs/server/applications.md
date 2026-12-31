@@ -149,7 +149,7 @@ An application is renamed with `manage_application update rename_to=<name>`, `PA
 
 A bundle exported before the rename imports as a new application with the old name, and descriptions, knowledge pages, prompts and code are not rewritten. Each rename is audited with who made it, the old name and the new. An agent's rename of an application with an environment only people release into waits on a person: the agent's client asks them, or a request (purpose `application_rename`) is filed in Approvals and the agent calls again once an administrator approves it. An approval holds for exactly the rename asked, from that name to that name, and not after the application has changed since. Approvals keeps these requests about an application or a script (migration 000276).
 
-The portal's Applications list has a search on name, description and owner that ignores case and is kept in the address as `?q=` (#2874). The list shows what each application needs, the most serious first in **Most serious first**, does not wait for one that is slow to count, and says how old counts are that are not of now.
+The portal's Applications list has a search on name, description and owner that ignores case and is kept in the address as `?q=` (#2874). An owner is found by name or by the address before the @, by the whole address when an @ is typed, and the application with the typed name is first (#3734). The list shows what each application needs, the most serious first in **Most serious first**, does not wait for one that is slow to count, and says how old counts are that are not of now.
 
 ## An environment's own identity provider
 

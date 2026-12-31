@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -86,4 +87,24 @@ func TestLimitParameters_RedactedBeforeCut(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(b), "sk_live_51HxQ")
 	assert.Contains(t, string(b), redactedSentinel)
+}
+
+func TestLimitText(t *testing.T) {
+	long := strings.Repeat("é", 5000)
+	for name, tt := range map[string]struct {
+		text  string
+		chars int
+		want  string
+	}{
+		"within the length":           {"trino", 5, "trino"},
+		"over it":                     {long, 100, strings.Repeat("é", 76) + " [truncated: 5000 chars]"},
+		"no room for the marker":      {long, 20, strings.Repeat("é", 20)},
+		"a length that is the marker": {long, 24, strings.Repeat("é", 24)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := LimitText(tt.text, tt.chars)
+			assert.Equal(t, tt.want, got)
+			assert.LessOrEqual(t, utf8.RuneCountInString(got), tt.chars)
+		})
+	}
 }

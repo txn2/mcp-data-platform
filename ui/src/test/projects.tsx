@@ -17,6 +17,7 @@ import { projectSecretHandlers } from "@/mocks/handlers/projectSecrets";
 import { projectTimelineHandlers } from "@/mocks/handlers/projectTimeline";
 import { projectWorkHandlers } from "@/mocks/handlers/projectWork";
 import { projectHandlers } from "@/mocks/handlers/projects";
+import { kept, savedReportHandlers } from "@/mocks/handlers/savedReports";
 import { sharedHandlers } from "@/mocks/handlers/shared";
 import { threadHandlers } from "@/mocks/handlers/threads";
 import { userHandlers } from "@/mocks/handlers/users";
@@ -29,7 +30,7 @@ export function serveProjects(...first: HttpHandler[]): SentRequest[] {
   const email = "sarah.chen@example.com";
   useAuthStore.setState({ user: { user_id: email, email, roles: [], is_admin: false }, authMethod: "cookie", apiKey: "" });
   return serve(
-    ...first, ...sharedHandlers, ...logHandlers, ...projectSecretHandlers, ...projectTimelineHandlers, ...projectWorkHandlers, ...projectListHandlers, ...projectItemHandlers,
+    ...first, ...sharedHandlers, ...logHandlers, ...savedReportHandlers, ...projectSecretHandlers, ...projectTimelineHandlers, ...projectWorkHandlers, ...projectListHandlers, ...projectItemHandlers,
     ...projectPageHandlers, ...projectHandlers, ...attributeHandlers, ...attributeWorkHandlers, ...knowledgePageHandlers, ...threadHandlers, ...peopleHandlers, ...userHandlers,
   );
 }
@@ -47,6 +48,7 @@ export function endProjects() {
   resetProjects();
   resetWork();
   resetLogs();
+  kept.length = 0;
 }
 
 export const button = (name: string | RegExp) => screen.findByRole("button", { name });

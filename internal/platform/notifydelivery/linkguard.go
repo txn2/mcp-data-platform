@@ -31,19 +31,26 @@ func InstallRecipientGuard(base string, person PersonLookup, checker *access.Che
 // item among them, names as its item's kind.
 const aboutPage = "knowledge_page"
 
+// SendingReach reports whether the person at an address can still open a target
+// when a message about it is sent, with an error for a check that could not
+// complete. Satisfied by internal/portal/threadreach.Reach.
+type SendingReach interface {
+	StillOpens(ctx context.Context, email, targetType, targetID string) (bool, error)
+}
+
 // StillOpens is the judgment of a message about to be sent (#3596): what was
 // said on a page is told to nobody who cannot open the page any more, a person
 // taken off the project's team since it was written.
-func StillOpens(reach TargetReach) func(context.Context, notification.Notification) bool {
-	return func(ctx context.Context, n notification.Notification) bool {
+func StillOpens(reach SendingReach) func(context.Context, notification.Notification) (bool, error) {
+	return func(ctx context.Context, n notification.Notification) (bool, error) {
 		about := n.Payload.About
 		if about == nil || about.Kind != aboutPage || !notification.IsThreadKind(n.Payload.Kind) {
-			return true
+			return true, nil
 		}
 		if _, channel := notification.ChannelName(n.Recipient); channel {
-			return true
+			return true, nil
 		}
-		return reach.CanOpen(ctx, n.Recipient, aboutPage, about.ID)
+		return reach.StillOpens(ctx, n.Recipient, aboutPage, about.ID)
 	}
 }
 

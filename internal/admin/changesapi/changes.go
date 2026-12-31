@@ -117,15 +117,13 @@ func search(text string, titles toollist.Titles) sq.Sqlizer {
 		found := changewords.Find(word)
 		either := make(sq.Or, 0, len(found.Starts))
 		either = append(either,
-			listquery.Contains(word, "c.key", personSQL, "replace(array_to_string(c.fields, ' '), '_', ' ')"),
+			listquery.Owned(word, []listquery.Owner{{Address: personSQL}}, "c.key", "replace(array_to_string(c.fields, ' '), '_', ' ')"),
 			sq.And{sq.Expr(changewords.HoldsTextSQL), listquery.Contains(word, "c.value_text")},
 			sq.Expr("(c.kind = ? AND c.key = ANY(?::text[]))", configlog.KindSetting, pq.Array(found.Keys)),
 			sq.Expr(changewords.KindSQL+" = ANY(?::text[])", pq.Array(found.Kinds)),
 			sq.Expr("c.fields && ?::text[]", pq.Array(found.Fields)),
 			sq.Expr(actionSQL+" = ANY(?::text[])", pq.Array(actionsNamed(word))),
 			sq.Expr("c.key = ANY(?::text[])", pq.Array(toolKeys(word, titles))),
-			sq.Expr("lower("+personSQL+") IN (SELECT u.email FROM users u WHERE ? UNION SELECT a.alias FROM users u JOIN user_aliases a ON a.email = u.email WHERE ?)",
-				listquery.Contains(word, "u.first_name", "u.last_name"), listquery.Contains(word, "u.first_name", "u.last_name")),
 		)
 		for _, start := range found.Starts {
 			either = append(either, sq.Expr("(c.kind = ? AND starts_with(c.key, ?))", configlog.KindSetting, start))

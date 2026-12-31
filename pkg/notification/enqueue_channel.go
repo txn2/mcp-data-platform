@@ -261,7 +261,7 @@ func SettleReplyTo(doc Document, ch Channel) Document {
 		return doc
 	}
 	addr, err := ReplyTo(doc.ReplyTo)
-	if refused, ok := errors.AsType[*ReplyToError](err); ok {
+	if refused, ok := errors.AsType[*replyToError](err); ok {
 		doc.ReplyToRefused = refused.Reason
 	}
 	if addr != "" {

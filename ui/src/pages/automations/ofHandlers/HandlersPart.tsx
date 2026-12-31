@@ -28,7 +28,7 @@ const FIRST = 8;
 
 type Over = { form: HandlerType; now?: OfHandler } | { remove: OfHandler } | null;
 
-const hasTrouble = (h: OfHandler) => h.enabled && Boolean(h.cannot_run || isGone(h) || h.events_not_run || h.versions_not_run);
+const hasTrouble = (h: OfHandler) => Boolean(h.stopped) || h.enabled && Boolean(h.cannot_run || isGone(h) || h.events_not_run || h.versions_not_run);
 /** What needs a look stands first, and the rest in the order it was added. */
 const inOrder = (list: OfHandler[]) => [...list.filter(hasTrouble), ...list.filter((h) => !hasTrouble(h))];
 

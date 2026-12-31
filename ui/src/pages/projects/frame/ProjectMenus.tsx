@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, BookOpen, ChevronDown, Copy, ExternalLink, FolderPlus, Layers, Link, LogOut, Plus, SquareCheck, Upload, UserPlus } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, ChevronDown, ClipboardList, Copy, ExternalLink, FolderPlus, Layers, Link, LogOut, Plus, SquareCheck, Upload, UserPlus } from "lucide-react";
 
 import { PROJECTS, useArchiveProject, useLeaveProject, type ProjectHeader } from "@/api/portal/hooks/projectHeader";
 import { ActionMenu } from "@/components/ui/action-menu";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { copyLink, copyText } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
 import { toast } from "@/lib/toast";
 import { plural } from "@/lib/values";
 import { useAuthStore } from "@/stores/auth";
 import { NewProjectSheet } from "../list/NewProjectSheet";
+import { useProjectLogs } from "../logs/LogButton";
+import { LogSheet } from "../logs/LogSheet";
 import { actions, takesSubProject, TOO_DEEP, toProject, type May, type Navigate } from "../words";
 import { AskSheet } from "./AskSheet";
 import { TextMenu } from "./TextMenu";
@@ -24,6 +27,9 @@ interface MenuProps {
 /** What can be put into a project, from any of its parts. */
 export function AddMenu({ project, may, main, onNavigate }: MenuProps & { /** The part has no main action of its own. */ main: boolean }) {
   const [sub, setSub] = useState(false);
+  const [entry, setEntry] = useState(false);
+  const { here, on } = useProjectLogs(project);
+  const phone = useIsMobile();
   const qc = useQueryClient();
   const go = (part: string, what: string) => () => onNavigate(withNew(toProject(project.id, part), what));
   return (
@@ -40,12 +46,15 @@ export function AddMenu({ project, may, main, onNavigate }: MenuProps & { /** Th
             { id: "files", label: "Files to Resources…", icon: Upload, onSelect: go("/resources", "files") },
             { id: "thing", label: "Existing item…", hint: "A site, asset or table", icon: Link, onSelect: go("", "thing") },
           ],
+          // On a wide screen it is a button of its own.
+          actions(phone && here && { id: "entry", label: "Entry in a logbook…", icon: ClipboardList, onSelect: () => setEntry(true) }),
           actions(
             may.lead && { id: "person", label: "Person…", icon: UserPlus, onSelect: go("/team", "person") },
             { id: "sub", label: "Sub-project…", icon: FolderPlus, reason: takesSubProject(project) ? undefined : TOO_DEEP, onSelect: () => setSub(true) },
           ),
         ]}
       />
+      {entry && <LogSheet start={{ on }} project={project.id} onClose={() => setEntry(false)} />}
       {sub && <NewProjectSheet inside={project} onClose={() => setSub(false)} onNavigate={onNavigate} onChanged={() => void qc.invalidateQueries({ queryKey: PROJECTS })} />}
     </>
   );

@@ -104,7 +104,8 @@ func TestNumbers_RealDB(t *testing.T) {
 }
 
 func TestNumbersOfNothing_RealDB(t *testing.T) {
-	log := &Log{DB: testdb.New(t), Titles: func(context.Context) toollist.Titles { return nil }}
+	db, compiled := testdb.Compiling(t)
+	log := &Log{DB: db, Titles: func(context.Context) toollist.Titles { return nil }}
 	p, err := period.Of("24h", nil, time.Now())
 	require.NoError(t, err)
 	got, err := log.Numbers(context.Background(), p, Of{Kinds: ToolCalls})
@@ -115,6 +116,14 @@ func TestNumbersOfNothing_RealDB(t *testing.T) {
 	assert.Equal(t, "mcp-new", SourceName("mcp-new"))
 	assert.Equal(t, "refused", ReasonOf("upstream_4xx"))
 	assert.Equal(t, other, ReasonOf("no such"))
+
+	events, err := log.OtherEvents(context.Background(), p)
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	failing, err := log.Failing(context.Background(), time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, failing)
+	assert.Empty(t, compiled.Reading("audit_logs"), "no count of the log is compiled (#3722)")
 }
 
 func TestFailing_RealDB(t *testing.T) {

@@ -85,6 +85,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/records"
 	"github.com/txn2/mcp-data-platform/internal/portal/shareditems"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
+	"github.com/txn2/mcp-data-platform/internal/project/happened"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist"
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages"
@@ -106,6 +107,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/sqlrank"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/internal/thumbdue"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whoutbox"
 	auditpg "github.com/txn2/mcp-data-platform/pkg/audit/postgres"
 	promptpg "github.com/txn2/mcp-data-platform/pkg/prompt/postgres"
@@ -215,9 +217,13 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter":     {linkfilter.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist":    {projectlist.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages":   {projectpages.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/project/timeline":       {timeline.SQLSamples, 8},
-	"github.com/txn2/mcp-data-platform/internal/project/work":           {work.SQLSamples, 2},
-	"github.com/txn2/mcp-data-platform/internal/project/workitem":       {workitem.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/project/happened":       {happened.SQLSamples, 3},
+	"github.com/txn2/mcp-data-platform/internal/project/timeline":       {timeline.SQLSamples, 4},
+	// change writes the statements of timeline, which renders them with its filters.
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change": {timeline.SQLSamples, 5},
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding":         {holding.SQLSamples, 7},
+	"github.com/txn2/mcp-data-platform/internal/project/work":            {work.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/project/workitem":        {workitem.SQLSamples, 0},
 	// worksql writes the statements of workitem, which renders them with its filters.
 	"github.com/txn2/mcp-data-platform/internal/project/worksql":                {workitem.SQLSamples, 6},
 	"github.com/txn2/mcp-data-platform/internal/project/workattr":               {workattr.SQLSamples, 0},

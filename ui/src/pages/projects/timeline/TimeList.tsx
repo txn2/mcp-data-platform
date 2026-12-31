@@ -12,7 +12,7 @@ import { plural, sayCount } from "@/lib/values";
 import type { Navigate } from "../words";
 import { TimeLine } from "./TimeLine";
 import { asText } from "./timeCopy";
-import { kindOf, saySpan, saySum, type ChosenCell } from "./timeWords";
+import { kindOf, peopleIn, saySpan, saySum, type ChosenCell } from "./timeWords";
 
 interface ListProps {
   project: string;
@@ -116,7 +116,7 @@ function CopyList({ project, asked, runs }: { project: string; asked: TimelineAs
     setBusy(true);
     try {
       const read = await readLines(project, asked, { limit: LINES_AT_MOST, all_runs: runs });
-      const names = await readNames(read.lines.flatMap((l) => [l.actor ?? "", ...(l.said ?? []).map((p) => p.person ?? "")]).filter(Boolean));
+      const names = await readNames(read.lines.flatMap((l) => [l.actor ?? "", ...(l.said ?? []).map((p) => p.person ?? ""), ...peopleIn(l.note ?? "")]).filter(Boolean));
       await navigator.clipboard.writeText(asText(read.lines, names));
       const n = read.lines.length;
       toast({ text: read.total > n ? `The latest ${sayCount(n)} of ${sayCount(read.total)} copied. Select a shorter period to copy the rest` : `${plural(n, "line")} copied` });

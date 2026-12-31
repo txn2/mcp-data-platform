@@ -59,21 +59,32 @@ func (h *Handler) complete(w http.ResponseWriter, r *http.Request, e *threads.Th
 		httpjson.WriteError(w, http.StatusBadRequest, "format is markdown or plain")
 		return false
 	}
-	if len(with.Attachments) == 0 {
-		return true
+	got, ok := h.attach(w, r, pageID, threads.Attaching{Body: e.Body, References: with.Attachments})
+	e.Files, e.Body = got.Files, got.Body
+	return ok
+}
+
+// attach finds the files a message on a page gains, the pictures in its text
+// among them (#3731). It writes the refusal itself.
+func (h *Handler) attach(w http.ResponseWriter, r *http.Request, pageID string, m threads.Attaching) (threads.Attached, bool) {
+	as := threads.Attached{Body: m.Body}
+	if len(m.References) == 0 && len(m.Placed()) == 0 {
+		return as, true
 	}
 	if h.cfg.Discussion == nil || pageID == "" {
+		if len(m.References) == 0 {
+			return as, true
+		}
 		httpjson.WriteError(w, http.StatusBadRequest, "files are attached only to a message on a page, an epic or a work item of a project")
-		return false
+		return as, false
 	}
-	files, err := h.cfg.Discussion.Attach(r, pageID, with.Attachments)
+	got, err := h.cfg.Discussion.Attach(r, pageID, m)
 	if err != nil {
 		h.logFailed(r.Context(), "attaching files to a message failed", err)
 		failWrite(w, err, "the files could not be attached; try again")
-		return false
+		return as, false
 	}
-	e.Files = files
-	return true
+	return got, true
 }
 
 // fill adds the files and the reactions of events as the caller reads them.

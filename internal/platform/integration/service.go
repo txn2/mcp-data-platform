@@ -26,7 +26,8 @@ var (
 	ErrNotAllowed = errors.New("not allowed")
 	// ErrInvalid is a request that cannot be carried out as it is.
 	ErrInvalid = errors.New("invalid integration request")
-	// ErrNothingFailed is a reader's retry when nothing they can see failed.
+	// ErrNothingFailed is a reader's retry when nothing they can see failed or
+	// has waited too long.
 	ErrNothingFailed = errors.New("nothing it shows failed")
 	// ErrTooSoon is a reader's retry within RetryInterval of the last run.
 	ErrTooSoon = errors.New("asked too soon")
@@ -72,7 +73,9 @@ type Bindings interface {
 	StartRun(ctx context.Context, op string, r NewRun) error
 	RecordRefusal(ctx context.Context, op, reason string) error
 	RunOutcome(ctx context.Context, runID string) (RunOutcome, error)
-	Apply(ctx context.Context, op string, a Applied) error
+	// Apply records a finished run; ready is the items that are ready now and
+	// were not before.
+	Apply(ctx context.Context, op string, a Applied) (ready []string, err error)
 	// Lock takes the lock one replica's pass holds; ok is false when another
 	// replica holds it.
 	Lock(ctx context.Context) (release func(), ok bool, err error)
@@ -86,7 +89,10 @@ type Service struct {
 	// Sources computes each operation's items; an operation with none is
 	// never run.
 	Sources map[string]Source
-	now     func() time.Time
+	// Ready is told of an item the script answered ready for that was not ready
+	// before; nil tells no one.
+	Ready func(op, key string)
+	now   func() time.Time
 }
 
 func (s *Service) clock() time.Time {
@@ -233,9 +239,10 @@ func (s *Service) Retry(ctx context.Context, op string) error {
 const RetryInterval = 15 * time.Second
 
 // RetryFailed is a retry asked for by someone who is not an administrator
-// and can see keys (#2659): honored only when one of keys failed, and not
-// within RetryInterval of the last run's start, so a reader can ask again for
-// what failed but cannot keep the script running.
+// and can see keys (#2659): honored only when one of keys failed or has waited
+// longer than WaitingLimit, and not within RetryInterval of the last run's
+// start, so a reader can ask again for what is shown as a problem but cannot
+// keep the script running.
 func (s *Service) RetryFailed(ctx context.Context, op string, keys []string) error {
 	if _, ok := SpecOf(op); !ok {
 		return fmt.Errorf("operation %q: %w", op, ErrUnknown)
@@ -251,7 +258,11 @@ func (s *Service) RetryFailed(ctx context.Context, op string, keys []string) err
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(keys, func(k string) bool { it, ok := stored[k]; return ok && it.Status == StatusFailed }) {
+	if !slices.ContainsFunc(keys, func(k string) bool {
+		it := stored[k]
+		_, overdue := it.since(s.clock())
+		return it.Status == StatusFailed || overdue
+	}) {
 		return fmt.Errorf("retrying: %w", ErrNothingFailed)
 	}
 	if b.LastStartedAt != nil {
@@ -312,6 +323,7 @@ func (s *Service) overviewOf(ctx context.Context, spec Spec) (Overview, error) {
 	for _, it := range items {
 		if !it.Removing {
 			handed[it.Key] = true
+			it.PendingSince, it.Overdue = it.since(s.clock())
 			o.Counts[it.Status]++
 			o.Items = append(o.Items, it)
 		}
@@ -359,15 +371,16 @@ func (s *Service) Statuses(ctx context.Context, op string, keys []string, admin 
 			out[k] = ItemStatus{Status: StatusPending, Message: ""}
 			continue
 		}
-		out[k] = statusOf(it, b, admin)
+		out[k] = statusOf(&it, b, admin, s.clock())
 	}
 	return out, nil
 }
 
 // statusOf is one stored item's status; an administrator also reads the
 // failing run's error when the script itself failed.
-func statusOf(it StoredItem, b *Binding, admin bool) ItemStatus {
+func statusOf(it *StoredItem, b *Binding, admin bool, now time.Time) ItemStatus {
 	st := ItemStatus{Status: it.Status, Message: it.Message, CheckedAt: it.CheckedAt, ScriptFailed: it.FailedRun != ""}
+	st.PendingSince, st.Overdue = it.since(now)
 	if !admin || it.FailedRun == "" {
 		return st
 	}
@@ -380,7 +393,8 @@ func statusOf(it StoredItem, b *Binding, admin bool) ItemStatus {
 
 // Pass runs every bound operation once, on one replica at a time: it applies
 // a finished run, then starts the next when the items changed, a retry was
-// asked for, or the timer is due.
+// asked for, an item waits and is due to be asked about again, or the timer is
+// due.
 func (s *Service) Pass(ctx context.Context) error {
 	release, ok, err := s.Store.Lock(ctx)
 	if err != nil {
@@ -447,7 +461,16 @@ func (s *Service) finish(ctx context.Context, spec Spec, runID string) (bool, er
 		}
 		a.Failed, a.FailWith = items, spec.FailedMessage
 	}
-	return true, s.Store.Apply(ctx, spec.Name, a)
+	ready, err := s.Store.Apply(ctx, spec.Name, a)
+	if err != nil {
+		return true, err
+	}
+	for _, key := range ready {
+		if s.Ready != nil {
+			s.Ready(spec.Name, key)
+		}
+	}
+	return true, nil
 }
 
 // maybeStart starts the operation's next run when it is owed one.
@@ -461,12 +484,22 @@ func (s *Service) maybeStart(ctx context.Context, spec Spec, src Source, b *Bind
 		return err
 	}
 	c := diff(now, stored)
-	due := b.RetryRequested || b.LastStartedAt == nil ||
-		!s.clock().Before(b.LastStartedAt.Add(time.Duration(b.IntervalSeconds)*time.Second))
-	if !due && c.reason != ReasonChange {
+	if c.reason != ReasonChange && !s.due(b, stored) {
 		return nil
 	}
 	return s.start(ctx, spec, b, c)
+}
+
+// due reports whether the script is called with nothing changed: a retry was
+// asked for, the timer's interval passed, or an item waits and is due to be
+// asked about again.
+func (s *Service) due(b *Binding, stored []StoredItem) bool {
+	now := s.clock()
+	if b.RetryRequested || b.LastStartedAt == nil || !now.Before(b.LastStartedAt.Add(time.Duration(b.IntervalSeconds)*time.Second)) {
+		return true
+	}
+	at, waiting := askAgainAt(stored, b)
+	return waiting && !now.Before(at)
 }
 
 // change is what a run is made for: the items now, the ones added, changed

@@ -72,6 +72,8 @@ func triggerWords(trigger string) string {
 		return "a webhook event"
 	case runstate.TriggerData:
 		return "a new version of a file"
+	case runstate.TriggerProject:
+		return "what happened in a project"
 	case runwait.TriggerApproval:
 		return "an approval"
 	default:

@@ -164,7 +164,7 @@ func TestHistory(t *testing.T) {
 	mock.ExpectQuery(`SELECT project_id FROM project_work`).WithArgs("kp_a").WillReturnRows(sqlmock.NewRows([]string{"project_id"}).AddRow("prj_1"))
 	mock.ExpectQuery(`UPDATE project_work`).WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(3))
 	mock.ExpectExec("INSERT INTO project_events").
-		WithArgs(`{"prj_1","prj_1"}`, `{"attribute_changed","attribute_changed"}`, some, false, `{"attribute","attribute"}`, `{"a1","a2"}`, `{"kp_a","kp_a"}`, `{"",""}`, "{f,t}", `{"8h",""}`, `{"12h",""}`).
+		WithArgs(`{"prj_1","prj_1"}`, `{"attribute_changed","attribute_changed"}`, some, false, `{"attribute","attribute"}`, `{"a1","a2"}`, `{"kp_a","kp_a"}`, `{"",""}`, "{f,t}", `{"8h",""}`, `{"12h",""}`, `{"attribute","attribute"}`, "", "").
 		WillReturnResult(sqlmock.NewResult(0, 2))
 	require.NoError(t, write())
 	mock.ExpectBegin()

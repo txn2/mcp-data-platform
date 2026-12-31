@@ -210,6 +210,11 @@ drawing (MapLibre's `idle`, bounded at 20 seconds), on one page the size of
 its screen layout, since a map fitted to the screen's width and printed on a
 narrower paper size would be cut at the page edge.
 
+A picture `manage_asset capture` or `manage_site capture` takes, and a site's preview,
+wait for the page's maps in the same way (#3729), and again after `steps`, within the 45
+seconds a page is given to settle. A map that is not finished by then is in the picture as
+far as it was drawn, and a capture answers `settled: false` with a note.
+
 ## Telling agents
 
 The platform ships a knowledge page, `mcp:knowledge_page:platform-maps`, and

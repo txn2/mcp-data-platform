@@ -98,7 +98,6 @@ export function SecretsPage({ currentPath, onNavigate, adding }: PageProps) {
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         wraps
         columns={columns}
         rowOf={rowOf}

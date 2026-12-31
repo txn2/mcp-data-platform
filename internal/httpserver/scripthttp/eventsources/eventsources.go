@@ -94,8 +94,9 @@ func list(email string, admin bool) listquery.SQL {
 	return listquery.SQL{
 		From: "webhook_sources s", Reach: reach(email, admin),
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, "s.name", handlerfacts.SourceTitle)
+			return listquery.Contains(text, sourceName, handlerfacts.SourceTitle)
 		},
+		Named: []string{sourceName, handlerfacts.SourceTitle},
 		Filters: map[string]listquery.Filter{
 			"kind": {Column: handlerfacts.SourceKind},
 			"on":   {Column: "CASE WHEN s.enabled THEN 'yes' ELSE 'no' END"},
@@ -103,7 +104,7 @@ func list(email string, admin bool) listquery.SQL {
 		Sorts: map[string]string{
 			"name": "lower(COALESCE(NULLIF(" + handlerfacts.SourceTitle + ", ''), s.name))", "events": events, "last": lastAt,
 		},
-		Default: "lower(COALESCE(NULLIF(" + handlerfacts.SourceTitle + ", ''), s.name))", Tie: "s.name",
+		Default: "lower(COALESCE(NULLIF(" + handlerfacts.SourceTitle + ", ''), s.name))", Tie: sourceName,
 	}
 }
 
@@ -153,10 +154,13 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
+// sourceName is the column of a source's name.
+const sourceName = "s.name"
+
 const used = `ARRAY(SELECT h.environment FROM script_webhook_handlers h WHERE h.source = s.name AND h.script_id::text = ? ORDER BY 1)`
 
 func (a *api) page(ctx context.Context, l listquery.SQL, req listquery.Request, scriptID string) ([]Source, error) {
-	q, err := l.Rows(req, "s.name", handlerfacts.SourceTitle, handlerfacts.SourceKind, "s.enabled", events, lastAt)
+	q, err := l.Rows(req, sourceName, handlerfacts.SourceTitle, handlerfacts.SourceKind, "s.enabled", events, lastAt)
 	if err != nil {
 		return nil, fmt.Errorf("asking for the webhook sources: %w", err)
 	}
@@ -238,9 +242,9 @@ func (a *api) event(ctx context.Context, name string, within sq.Sqlizer) (epsubm
 // newest is a source within reach and the start of its newest window that holds
 // an event, zero for none.
 func (a *api) newest(ctx context.Context, name string, within sq.Sqlizer) (*whsource.Source, time.Time, error) {
-	query, args, err := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select("s.name", "s.connection_name", "COALESCE(s.config->>'input', '')",
+	query, args, err := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select(sourceName, "s.connection_name", "COALESCE(s.config->>'input', '')",
 		"(SELECT MAX(w.window_start) FROM webhook_windows w WHERE w.source = s.name AND w.expired_at IS NULL AND GREATEST(w.events, w.raw_events) > 0)").
-		From("webhook_sources s").Where(sq.Eq{"s.name": name}).Where(within).ToSql()
+		From("webhook_sources s").Where(sq.Eq{sourceName: name}).Where(within).ToSql()
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("asking for a webhook source: %w", err)
 	}

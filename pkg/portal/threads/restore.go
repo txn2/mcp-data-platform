@@ -9,9 +9,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/archivedwork"
 )
 
-// MaxMessage is the most characters a message holds (#3307, #3308). A message
-// stored before there was a limit stays as it is.
-const MaxMessage = 2000
+// MaxMessage is the most characters a message holds (#3731), wherever it is
+// written: in the portal, through its API or by an agent. A message stored
+// before there was a limit stays as it is.
+const MaxMessage = 20_000
 
 // ErrRestoreChanged refuses to restore what somebody restored, or deleted
 // again, since.

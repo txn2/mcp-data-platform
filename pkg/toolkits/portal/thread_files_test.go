@@ -28,7 +28,6 @@ func TestAMessageCarriesItsFiles(t *testing.T) {
 		}
 	}
 	for want, in := range map[string]manageFeedbackInput{
-		"attach a file with action=reply":    {Action: fbActionEdit, ThreadID: "t", EventID: "e", Body: "x", Attachments: refs},
 		"body is required for the reply":     {Action: fbActionReply, ThreadID: "t"},
 		"action=report takes no attachments": {Action: fbActionReport, TryingTo: "x", BlockedBy: "y", Attachments: refs},
 	} {

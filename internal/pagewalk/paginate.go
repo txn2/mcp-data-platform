@@ -153,30 +153,6 @@ func firstScalar(v any) any {
 	return v
 }
 
-// ScalarString renders one JSON scalar as the text a wire format carries
-// it in. The gateway uses it for query-string assembly and multipart
-// field encoding, the walk for reading a page parameter back, so a
-// number reaching the upstream reads the same whichever side of the
-// request it travels on — notably float64, which the JSON decoder
-// produces for every number and which %v would otherwise render in
-// exponent form.
-func ScalarString(val any) string {
-	switch v := val.(type) {
-	case string:
-		return v
-	case bool:
-		return strconv.FormatBool(v)
-	case int:
-		return strconv.Itoa(v)
-	case int64:
-		return strconv.FormatInt(v, base10)
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, float64Bits)
-	default:
-		return fmt.Sprintf("%v", v)
-	}
-}
-
 // Bound is the page bound a walk runs under, and whether it is the caller's:
 // false when max_pages was left unset (the default bound) or set past the
 // ceiling (which the ceiling replaces). An export judges a walk stopped at

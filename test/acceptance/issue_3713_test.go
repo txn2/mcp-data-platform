@@ -11,17 +11,17 @@ import (
 )
 
 // Acceptance for #3713: a budget and what is used of it. An administrator
-// connects a field of a log with an attribute under Settings > Logs; the budget
+// connects a field of a logbook with an attribute under Settings > Logbooks; the budget
 // of a project, an epic or a work item is then shown with what its entries use,
 // on its page, on the board's cards and in the lists, and by an assistant.
 //
-// Wire forms: the admin route takes the log as a JSON object with its budget as
+// Wire forms: the admin route takes the logbook as a JSON object with its budget as
 // an object ({field, attribute}) and as null; the budget itself is an attribute,
 // set through the portal's JSON objects and manage_project's attributes as an
 // object; manage_project's log_add takes values as an object, and logs takes ref
 // and project as strings.
 
-// budget3713 is a group with an attribute for each kind of budget, and a log
+// budget3713 is a group with an attribute for each kind of budget, and a logbook
 // connected with one of them.
 type budget3713 struct {
 	group, log string
@@ -29,7 +29,7 @@ type budget3713 struct {
 }
 
 // connected3713 defines a group on every epic and work item and on projects,
-// with an attribute called Budget, and connects a new log's field with it.
+// with an attribute called Budget, and connects a new logbook's field with it.
 func connected3713(t *testing.T, admin *client, field map[string]any, budget ...map[string]any) budget3713 {
 	t.Helper()
 	attribute := map[string]any{"label": "Budget", "type": field["type"]}
@@ -41,7 +41,7 @@ func connected3713(t *testing.T, admin *client, field map[string]any, budget ...
 	return budget3713{group: group, log: asString(made["key"]), saved: connect3713(t, admin, made, map[string]any{"field": "used", "attribute": group + ".budget"})}
 }
 
-// connect3713 saves a log again with its budget, null for none.
+// connect3713 saves a logbook again with its budget, null for none.
 func connect3713(t *testing.T, admin *client, log map[string]any, budget any) map[string]any {
 	t.Helper()
 	sent := map[string]any{"budget": budget}
@@ -50,7 +50,7 @@ func connect3713(t *testing.T, admin *client, log map[string]any, budget any) ma
 	}
 	status, got := admin.rest(http.MethodPut, "/api/v1/admin/logs/"+asString(log["key"]), jsonBody(t, map[string]any{"log": sent, "new": true}))
 	if status != http.StatusOK || (budget != nil) != (got["budget"] != nil) {
-		t.Fatalf("connecting the log: %d %v", status, got)
+		t.Fatalf("connecting the logbook: %d %v", status, got)
 	}
 	return got
 }

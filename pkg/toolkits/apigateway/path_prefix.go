@@ -44,11 +44,12 @@ func validatePathKey(key, p, example string) error {
 //
 // A path validatePath refuses is left to it: prefixing "admin/tools" or
 // "//host" would suggest a path that is wrong in a second way, and the
-// request pipeline refuses the original with the reason that applies. A
+// request pipeline refuses the original with the reason that applies. The
+// query is not repeated: it may hold a secret, and a refusal is recorded. A
 // base_url whose own path already ends with the prefix supplies it, so raw
 // paths on that connection are relative to it and none is refused.
-func (c *conn) checkRequiredPathPrefix(method, path string) error {
-	prefix := c.cfg.RequiredPathPrefix
+func (c *conn) checkRequiredPathPrefix(method string, at pathtemplate.Address) error {
+	prefix, path := c.cfg.RequiredPathPrefix, at.Path
 	if prefix == "" || baseURLCarriesPrefix(c.cfg.BaseURL, prefix) || validatePath(path) != nil ||
 		withinPathPrefix(stripQueryAndFragment(path), prefix) {
 		return nil
@@ -56,6 +57,9 @@ func (c *conn) checkRequiredPathPrefix(method, path string) error {
 	suggested := prefix + path
 	msg := fmt.Sprintf("apigateway: connection %q serves its routes under %q, and path %q is outside it, so the request was not sent. Send path %q",
 		c.cfg.ConnectionName, prefix, path, suggested)
+	if at.Query != "" {
+		msg += " with the same query"
+	}
 	upper := strings.ToUpper(strings.TrimSpace(method))
 	if id := c.resolveViaRouter(upper, stripQueryAndFragment(suggested)); id != "" {
 		msg += fmt.Sprintf(", or operation_id %q as api_discover lists it", id)

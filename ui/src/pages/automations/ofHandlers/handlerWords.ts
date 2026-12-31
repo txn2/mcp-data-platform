@@ -7,13 +7,14 @@ import { plural, sayWhen } from "@/lib/values";
 import type { Switchable } from "../parts/useOnOff";
 import { dayAndTime } from "../schedules/scheduleText";
 import { HANDLER, quoted, saySchedule, sayTask } from "../words";
+import { sayProject } from "./projectEvents";
 
 // What the part "Handlers" of an automation says about each of them (#3409).
 
-export type Group = "times" | "outside" | "files" | "calls" | "tasks";
-export const GROUPS: Record<Group, string> = { times: "At fixed times", outside: "From outside", files: "When a file changes", calls: "On calls to a connection", tasks: "Portal tasks" };
+export type Group = "times" | "outside" | "files" | "projects" | "calls" | "tasks";
+export const GROUPS: Record<Group, string> = { times: "At fixed times", outside: "From outside", files: "When a file changes", projects: "When something happens in a project", calls: "On calls to a connection", tasks: "Portal tasks" };
 
-export const GROUP_OF: Record<HandlerType, Group> = { schedule: "times", form: "outside", endpoint: "outside", webhook: "outside", data: "files", policy: "calls", transform: "calls", watch: "calls", integration: "tasks" };
+export const GROUP_OF: Record<HandlerType, Group> = { schedule: "times", form: "outside", endpoint: "outside", webhook: "outside", data: "files", project: "projects", policy: "calls", transform: "calls", watch: "calls", integration: "tasks" };
 
 export const isOnCalls = (type: HandlerType): boolean => GROUP_OF[type] === "calls";
 /** The others are asked and answer. They start no run of their own. */
@@ -27,6 +28,7 @@ export const OFFERS: { kind: HandlerKind; type: HandlerType; hint: string }[] = 
   { kind: "endpoint", type: "endpoint", hint: "A website or another system calls an address and gets an answer, such as the stock of a store" },
   { kind: "webhook", type: "webhook", hint: "Another system sends an event, such as a new order" },
   { kind: "data", type: "data", hint: "A file gets a new version, such as a new price list" },
+  { kind: "project", type: "project", hint: "Such as a work item that becomes blocked, or a new logbook entry" },
   { kind: "policy", type: "policy", hint: "It checks calls before they are sent and can stop them, such as refunds over $500" },
   { kind: "transform", type: "transform", hint: "It changes the answers of calls, such as hiding phone numbers" },
   { kind: "watch", type: "watch", hint: "It runs after a call has worked, such as a message after a price change" },
@@ -53,6 +55,7 @@ const NAMES: Record<HandlerType, (h: OfHandler) => string> = {
   form: (h) => `/forms/${h.endpoint}`,
   webhook: (h) => `Each event of ${quoted(h.source?.title || h.event_source || "", 80)}`,
   data: (h) => `Each new version of ${quoted(h.file_now?.name || h.file_name || "a deleted file", 100)}`,
+  project: sayProject,
   policy: calls,
   transform: calls,
   watch: calls,
@@ -94,7 +97,7 @@ export function mayOf(h: OfHandler, { admin, me, writes }: { admin: boolean; me:
 
 function ofOwner(h: OfHandler, { admin, me }: { admin: boolean; me: string }): May {
   if (h.type === "integration") return NOTHING;
-  if (admin || h.type === "schedule" || h.type === "form") return ALL;
+  if (admin || h.type === "schedule" || h.type === "form" || h.type === "project") return ALL;
   if (h.type === "endpoint" || isOnCalls(h.type)) return { ...NOTHING, why: "Only an administrator can change it" };
   return isOwn(h, me) ? ALL : { change: false, off: true, on: false, remove: true, why: h.enabled ? undefined : "Only an administrator can turn it on" };
 }

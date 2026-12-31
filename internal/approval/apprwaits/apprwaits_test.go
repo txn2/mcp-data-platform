@@ -2,14 +2,25 @@ package apprwaits
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/waitson"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 )
+
+func waitsOf(t *testing.T, p People, reader approval.Actor, of ...*approval.Request) map[string]waitson.On {
+	t.Helper()
+	got, err := p.WaitsOn(context.Background(), reader, of)
+	require.NoError(t, err)
+	return got
+}
 
 // TestWaitsOn is who a request waits on (#3600), by the first rule that fits:
 // the people it names, whoever asked when they may decide it, the owner when
@@ -56,22 +67,22 @@ func TestWaitsOn(t *testing.T) {
 		"the approver's own run needs it":   {file("cam@example.com", "", "lee@example.com", "lee@example.com"), admins},
 		"the owner is of the persona":       {file("cam@example.com", "fay@example.com", "cam@example.com", "finance"), waitson.ByName(waitson.Owner, "file", "fay@example.com")},
 	} {
-		tc.r.ID, tc.r.Status = "r", approval.StatusPending
-		got := s.WaitsOn(context.Background(), approval.Actor{}, []*approval.Request{&tc.r})
+		tc.r.ID, tc.r.Status, tc.r.CreatedAt = "r", approval.StatusPending, time.Now()
+		got := waitsOf(t, s, approval.Actor{}, &tc.r)
 		assert.Equal(t, tc.want, got["r"], name)
 	}
 	done := release(boss, boss)
 	done.Status = approval.StatusApproved
-	assert.Empty(t, s.WaitsOn(context.Background(), approval.Actor{}, []*approval.Request{&done}), "a decided request waits on nobody")
+	assert.Empty(t, waitsOf(t, s, approval.Actor{}, &done), "a decided request waits on nobody")
 }
 
 // TestWaitsOn_TheReaderIsAnAdministratorNow: a reader whose roles make them one
 // is one, whatever the directory last recorded.
 func TestWaitsOn_TheReaderIsAnAdministratorNow(t *testing.T) {
-	r := &approval.Request{ID: "r", Status: approval.StatusPending, SubjectKind: approval.SubjectScript, RequesterEmail: "new@example.com", Owner: "new@example.com"}
+	r := &approval.Request{ID: "r", Status: approval.StatusPending, CreatedAt: time.Now(), SubjectKind: approval.SubjectScript, RequesterEmail: "new@example.com", Owner: "new@example.com"}
 	s := People{}
-	assert.Equal(t, waitson.InQueue(), s.WaitsOn(context.Background(), approval.Actor{}, []*approval.Request{r})["r"])
-	assert.True(t, s.WaitsOn(context.Background(), approval.Actor{Email: "New@example.com", Admin: true}, []*approval.Request{r})["r"].Is("new@example.com"))
+	assert.Equal(t, waitson.InQueue(), waitsOf(t, s, approval.Actor{}, r)["r"])
+	assert.True(t, waitsOf(t, s, approval.Actor{Email: "New@example.com", Admin: true}, r)["r"].Is("new@example.com"))
 }
 
 func TestOwned(t *testing.T) {
@@ -129,4 +140,44 @@ func TestAsked(t *testing.T) {
 	call.Approvers, call.RequesterEmail = []string{"finance"}, cam.Email
 	assert.Empty(t, p.Asked(ctx, cam, call), "somebody who can no longer sign in is told of nothing")
 	assert.Empty(t, People{}.Asked(ctx, cam, call))
+}
+
+// failing is a store of who has requests that cannot be read.
+type failing struct{}
+
+func (failing) States(context.Context, string, []string) (map[string]holding.State, error) {
+	return nil, errors.New("down")
+}
+
+// TestTeller is #3710: an agent is told who a request waits on and where it
+// opens. A person outside is told whether it is theirs and never whose else, a
+// decided request says neither, and one whose holder cannot be read still says
+// where it opens.
+func TestTeller(t *testing.T) {
+	outside := false
+	p := People{Approvers: func(context.Context) []string { return []string{"ann@example.com"} }}
+	tell := func(p People, reader string) (named, decided approval.Request) {
+		named = approval.Request{ID: "apr_1", Status: approval.StatusPending, SubjectKind: approval.SubjectCall, RequesterEmail: "sam@example.com", Approvers: []string{"dana@example.com", "kim@partner.example"}}
+		decided = approval.Request{ID: "apr_2", Status: approval.StatusApproved}
+		p.Teller("https://platform.example.com", func(context.Context) bool { return outside })(
+			context.Background(), approval.Actor{Email: reader, Agent: true}, &named, &decided)
+		return named, decided
+	}
+	r, done := tell(p, "sam@example.com")
+	require.NotNil(t, r.WaitsOn)
+	assert.Equal(t, []string{"dana@example.com", "kim@partner.example"}, r.WaitsOn.People)
+	assert.Equal(t, "https://platform.example.com/portal/approvals/apr_1", r.URL)
+	assert.Nil(t, done.WaitsOn)
+	assert.Empty(t, done.URL)
+
+	outside = true
+	r, _ = tell(p, "sam@example.com")
+	assert.Empty(t, r.WaitsOn.People)
+	r, _ = tell(p, "kim@partner.example")
+	assert.Equal(t, []string{"kim@partner.example"}, r.WaitsOn.People)
+
+	p.Holdings = failing{}
+	r, _ = tell(p, "sam@example.com")
+	assert.Nil(t, r.WaitsOn)
+	assert.NotEmpty(t, r.URL)
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrtool"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttool/viaportal"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logtool"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
@@ -50,19 +51,11 @@ const (
 	CmdProjectsOf   = "projects_of"
 )
 
-// Commands is every command, in the order the schema lists them.
-var Commands = []string{
-	CmdList, CmdGet, CmdCreate, CmdUpdate, CmdDelete, CmdSetMember, CmdRemoveMember,
-	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdUpdatePage, CmdAttributes, CmdProjectsOf,
-	CmdTimeline,
-	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkCounts, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdArchive, CmdRestore,
-	CmdStanding, CmdMyWork, CmdSetKey,
-	logtool.CmdLogs, logtool.CmdAdd, logtool.CmdUpdate, logtool.CmdRemove, logtool.CmdList, logtool.CmdReport,
-}
-
 // Input is the tool's arguments.
 type Input struct {
-	Command     string  `json:"command"`
+	Command string `json:"command"`
+	// About is the command or the area help answers about.
+	About       string  `json:"about,omitempty"`
 	Project     string  `json:"project,omitempty"`
 	Name        *string `json:"name,omitempty"`
 	Description *string `json:"description,omitempty"`
@@ -97,6 +90,10 @@ type Input struct {
 	ScopeID string      `json:"scope_id,omitempty"`
 	History
 	WorkArgs
+	viaportal.Given
+	Attachments names `json:"attachments,omitempty"`
+	// ClosedBefore is the day before which closed work items are archived.
+	ClosedBefore string `json:"closed_before,omitempty"`
 	logtool.Args
 }
 
@@ -141,6 +138,9 @@ type Tool struct {
 	// Logs is what is recorded on projects and their work (#3712); nil leaves
 	// the log commands out.
 	Logs *logtool.Tool
+	// Via is the commands that do what a route of the portal does (#3742);
+	// nil leaves them out.
+	Via *viaportal.Commands
 }
 
 // Register adds manage_project to the server.
@@ -159,121 +159,15 @@ func (t *Tool) Register(server *mcp.Server) {
 	})
 }
 
-const description = "Projects: a team's place for a piece of work and everything made for it. A project has a team " +
-	"(people by email and personas, each a lead, member or viewer), attribute groups an administrator defines (Client project: a " +
-	"billing code, a contact; listed by command=attributes, set with attributes={\"client-project\": {\"billing-code\": \"ACME-2041\"}}, " +
-	"added to a project with add_group; a list filtered with attributes={\"client-project.billing-code\": \"ACME-2041\"}), a page about it (\"About\" and its name) and other " +
-	"knowledge pages, a Resources folder (get returns its scope and scope_id as resources_folder: pass both to manage_resource, an export or a site's media mount to file the project's work there), linked work (sites, " +
-	"applications, automations, assets, collections, resource folders, knowledge pages, prompts, connections, webhook " +
-	"sources, catalog tables), related " +
-	"projects, and sub-projects up to three levels deep. A team on a project is a team on every sub-project below it; a " +
-	"sub-project's own entry for someone wins. Linking an item opens it to nobody: each reader sees only the linked items " +
-	"its own rules let them open. Viewers read; members link, write pages and the Resources folder and set the " +
-	"attributes every reader sees; leads change the team, name, status, parent, attribute groups and managers-only attributes, and delete a project with no sub-projects. " +
-	"A project you are on no team of is answered as missing. Never put a credential in an attribute: it is refused. " +
-	"get also returns uses: what the linked automations and applications use (webhook sources their handlers name, " +
-	"connections their sources call, tables their runs read) that the project does not link, each named only when you " +
-	"may open it and counted otherwise, and secrets: the stored secrets the work relies on and why, named to an administrator and " +
-	"to an application's owner for what it stores and names, counted otherwise, never a value. Only an administrator links a webhook source or a secret. " +
-	"Pages: knowledge lists them, read_page reads one (the first page, which says what the project is about, when no page is named), add_page adds one, update_page " +
-	"changes one (body, or edits anchored in the current text as manage_asset patch takes them, with base_version). " +
-	"timeline is what happened and when, newest first: the project's own changes and the releases, versions and runs of the " +
-	"linked work you may open, with next_cursor for the page after. " +
-	"Answers carry portal_url, the address a person opens the project or page at. " +
-	workDescription + logtool.Description +
-	"Start with list, then get for brief, the page about the project, and the linked work by kind. " +
-	"The knowledge page mcp:knowledge_page:platform-projects-and-attributes shows how to write and find values."
-
-// The JSON Schema words the input schema is written in.
-const (
-	kType        = "type"
-	kDescription = "description"
-	kEnum        = "enum"
-	kMinimum     = "minimum"
-	kItems       = CmdItems
-	kKind        = "kind"
-	kProperties  = "properties"
-	tString      = "string"
-	tInteger     = "integer"
-	tBoolean     = "boolean"
-	tArray       = "array"
-	tObject      = "object"
-)
-
-// editsSchema is update_page's edits: the textpatch grammar manage_asset patch
-// takes, described for this command.
-func editsSchema() map[string]any {
-	e := map[string]any{}
-	if base, ok := textpatch.PropertiesMap()[textpatch.FieldEdits].(map[string]any); ok {
-		maps.Copy(e, base)
-	}
-	e[kDescription] = "update_page: anchored changes to the page's current markdown, in place of body, in the grammar manage_asset patch takes. Every edit resolves or nothing is written."
-	return e
-}
-
-func schema() map[string]any {
-	str := func(desc string) map[string]any { return map[string]any{kType: tString, kDescription: desc} }
-	props := attrtool.Properties("create, update", "projects (list)")
-	// Epics and work items take values and no group of their own (#3711).
-	props["attributes"] = attrtool.Properties("create, update, epic_create, epic_update, work_create, work_update",
-		"projects (list), epics (epics) or work items (work_list)")["attributes"]
-	maps.Copy(props, properties(str))
-	maps.Copy(props, timelineProperties(str))
-	maps.Copy(props, workProperties(str))
-	maps.Copy(props, logtool.Properties())
-	return map[string]any{kType: tObject, "required": []string{"command"}, kProperties: props}
-}
-
-// properties are the tool's own arguments.
-func properties(str func(string) map[string]any) map[string]any {
-	return map[string]any{
-		"command":    map[string]any{kType: tString, kEnum: Commands, kDescription: "The operation."},
-		"project":    str("The project's id (every command but list, create, attributes and projects_of; work_list and work_counts read every project you are on without it; for work_get, work_update, epic_update, standing and the log commands with ref, only to choose between two projects that share a key; my_work takes none. log_add, logs, log_list and report: the project itself, with everything in it and below it where they add up)."),
-		"name":       str("create, update: the project's name."),
-		kDescription: str("create, update: what the project is for."),
-		"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived, project.StatusAny}, kDescription: "update: archive or reopen (active or archived). list: the status listed (active when omitted, \"any\" for both)."},
-		"parent":     str("create, update: the parent project's id; update with \"\" makes it top level. list: only the parent's sub-projects."),
-		"email":      str("set_member, remove_member: the person, by email (or persona)."),
-		"persona":    str("set_member, remove_member: the persona (or email)."),
-		"role":       map[string]any{kType: tString, kEnum: []string{project.RoleLead, project.RoleMember, project.RoleViewer}, kDescription: "set_member: the role (member when omitted)."},
-		kKind:        map[string]any{kType: tString, kEnum: append([]string{attribute.KindProject}, project.Kinds...), kDescription: "link, unlink, projects_of: the item's kind. items: only this kind. attributes: only the groups this kind carries."},
-		kItem:        str("link, unlink, projects_of: the item. A knowledge_page is unlinked by a Lead, a webhook_source by an administrator. " + itemForms),
-		kItems: map[string]any{
-			kType: tArray, "maxItems": project.MaxBulkItems,
-			kDescription: "link, unlink: many items in one call, in place of kind and item; each is checked and applied as its own call " +
-				"would be, and the answer lists applied and skipped, each skipped item with its reason.",
-			kItems: map[string]any{
-				kType: tObject, "required": []string{kKind, kItem},
-				kProperties: map[string]any{
-					kKind:      map[string]any{kType: tString, kEnum: project.Kinds},
-					kItem:      str("The item, in the form its kind takes (see item)."),
-					"scope":    map[string]any{kType: tString, kEnum: folderScopes, kDescription: "resource_folder: the library of a plain path."},
-					"scope_id": str("resource_folder: the persona's name or user's id of that library."),
-				},
-			},
-		},
-		"scope":              map[string]any{kType: tString, kEnum: folderScopes, kDescription: "link, unlink with kind=resource_folder: the library item's plain path is in, as manage_resource takes it."},
-		"scope_id":           str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
-		"other":              str("relate, unrelate: the other project's id."),
-		"label":              str("relate: how the projects are related, e.g. \"same client\"."),
-		"label_other":        str("relate: what the other project reads, when it is not the same words: label \"needs\", label_other \"is needed by\"."),
-		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list, work_counts: work items with every word of this in their reference, title, text, discussion, project or epic."),
-		"page":               str("read_page, update_page: the page's id; the page about the project when omitted. add_page: the parent page's id."),
-		"title":              str("add_page: the page's title."),
-		"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
-		textpatch.FieldEdits: editsSchema(),
-		"base_version": map[string]any{
-			kType: tInteger, kMinimum: 1,
-			kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written. epic_update, work_update: the version work_get answered; a change made since is refused, naming who made it and what. log_update: the version log_list answered.",
-		},
-		"include_sub_projects": map[string]any{
-			kType: tBoolean, kDescription: "items, timeline, work_list, work_counts: also those of every sub-project below, each labeled with its project.",
-		},
-	}
-}
-
 // Handle runs one command.
 func (t *Tool) Handle(ctx context.Context, in Input) (*mcp.CallToolResult, any, error) {
+	if in.Command == CmdHelp {
+		v, ok := help(in.About)
+		if !ok {
+			return errorResult("about is a command, or one of the areas " + areaNames())
+		}
+		return jsonResult(v)
+	}
 	h, ok := t.handlers()[in.Command]
 	if !ok {
 		return errorResult(fmt.Sprintf("command is one of %s", strings.Join(Commands, ", ")))
@@ -385,13 +279,37 @@ func (t *Tool) handlers() map[string]handler {
 			out[command] = t.logCommand
 		}
 	}
+	if t.Via != nil {
+		for command, h := range t.Via.Handlers() {
+			out[command] = func(ctx context.Context, a project.Actor, in Input) (any, error) { return h(ctx, a, in.via()) }
+		}
+		out[viaportal.CmdPageMove] = t.pageMove(out[viaportal.CmdPageMove], out[CmdKnowledge])
+	}
 	return out
+}
+
+// via is a call of a command that a route of the portal serves.
+func (in *Input) via() viaportal.Args {
+	return viaportal.Args{
+		Given: in.Given, Project: in.Project, Ref: in.Ref, Page: in.Page, Body: in.Body, Attachments: in.Attachments, BaseVersion: in.BaseVersion,
+		Open: in.Open, Limit: in.Limit, Offset: in.Offset, Entry: in.Entry, Log: in.Log, Kind: in.Kind, Parent: in.Parent, Before: in.Before,
+	}
+}
+
+// pageMove moves a page, then lists the project's pages as they stand.
+func (*Tool) pageMove(move, list handler) handler {
+	return func(ctx context.Context, a project.Actor, in Input) (any, error) {
+		if _, err := move(ctx, a, in); err != nil {
+			return nil, err
+		}
+		return list(ctx, a, in)
+	}
 }
 
 // logCommand runs a command of the logs with the arguments it shares.
 func (t *Tool) logCommand(ctx context.Context, a project.Actor, in Input) (any, error) {
 	return t.Logs.Run(ctx, a, in.Command, in.Args, logtool.Shared{
-		Project: in.Project, Ref: in.Ref, Key: in.Key, From: in.From, To: in.To, Limit: in.Limit, Offset: in.Offset, BaseVersion: in.BaseVersion,
+		Name: in.Name, Project: in.Project, Ref: in.Ref, Key: in.Key, From: in.From, To: in.To, Limit: in.Limit, Offset: in.Offset, BaseVersion: in.BaseVersion,
 	})
 }
 
@@ -446,7 +364,7 @@ func (t *Tool) external(ctx context.Context) func(string) bool {
 func Message(err error, id string) string {
 	var r *project.RefusedError
 	var of *attribute.RefusedError
-	if msg := cmp.Or(logtool.Message(err), workMessage(err)); msg != "" {
+	if msg := cmp.Or(logtool.Message(err), workMessage(err), viaportal.Message(err)); msg != "" {
 		return msg
 	}
 	switch {

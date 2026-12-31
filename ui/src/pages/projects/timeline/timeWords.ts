@@ -1,6 +1,7 @@
 import { BookOpen, Box, FileText, Folder, FolderKanban, Globe, MessageSquare, SquareCheck, Workflow, type LucideIcon } from "lucide-react";
 
 import type { TimelineAsked, TimelineSum } from "@/api/portal/hooks/projectTimeline";
+import { splitBody } from "@/lib/mentions";
 import { plural, sayCount, sayHour, sayShortDate } from "@/lib/values";
 
 // What a timeline shows, as its address keeps it, and its times in words.
@@ -74,7 +75,8 @@ export function readLook(location: string): TimeLook {
     what: listed(q.get("what")),
     who: listed(q.get("who") ?? q.get("person")),
     wrong: q.get("wrong") === "1",
-    sub: q.get("sub") === "1",
+    // On unless it was turned off, so that the work of a sub-project is never left out unsaid (#3735).
+    sub: q.get("sub") !== "0",
     q: q.get("q") ?? "",
     runs: q.get("runs") === "1",
     cell: readCell(q.get("cell")),
@@ -94,7 +96,7 @@ export function writeLook(path: string, look: TimeLook): string {
     ["what", look.what.join(",")],
     ["who", look.who.join(",")],
     ["wrong", look.wrong && "1"],
-    ["sub", look.sub && "1"],
+    ["sub", !look.sub && "0"],
     ["q", look.q],
     ["runs", look.runs && "1"],
     ["cell", cell !== null && [cell.kind, cell.from, cell.to].join(",")],
@@ -173,3 +175,7 @@ export function saySum({ changes, runs, failed }: TimelineSum): { text: string; 
   return { text: text || (failed ? "" : "Nothing"), failed: failed > 0 ? `${sayCount(failed)} failed` : "" };
 }
 export const plainSum = (s: TimelineSum) => { const { text, failed } = saySum(s); return [text, failed].filter(Boolean).join(", "); };
+
+/** The people named in a text, and the text with their names in place of their addresses. */
+export const peopleIn = (text: string) => splitBody(text).flatMap((s) => (s.kind === "mention" ? [s.email] : []));
+export const withNames = (text: string, names: Record<string, string>) => splitBody(text).map((s) => (s.kind === "mention" ? `@${names[s.email.toLowerCase()] ?? s.email}` : s.text)).join("");

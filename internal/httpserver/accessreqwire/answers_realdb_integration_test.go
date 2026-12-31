@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/accessreq"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourceshare"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -64,13 +65,18 @@ func newAnswers(t *testing.T) *answers {
 	}}
 	st := newStores(&fakeShares{})
 	st.personas, st.resources, st.resourceShares = personas(t), dbFiles{a.db}, resourceshare.NewStore(a.db)
-	st.assets = fakeAssets{byID: map[string]*portaldomain.Asset{"a1": {ID: "a1", Name: "Totals", OwnerID: "ann", OwnerEmail: "ann@example.com"}}}
+	st.assets = a.assets()
 	a.deps, _ = assemble(source{db: a.db, stores: st, sites: sites}, Deps{IsAdmin: isRoot, Steps: undo.New(a.db)})
 	a.deps.NotifyOwner = func(_ context.Context, _ *accessreq.Request, _ string, to []string) { a.told = to }
 	pass := func(h http.Handler) http.Handler { return h }
 	accessreq.Register(a.mux, pass, pass, a.deps)
 	a.deps.Steps.Mount(a.mux, undo.Portal{SignedIn: pass, Gate: undotest.Open, Who: func(r *http.Request) string { return access.GetUser(r.Context()).Email }})
 	return a
+}
+
+// assets is the store that has the asset.
+func (*answers) assets() fakeAssets {
+	return fakeAssets{byID: map[string]*portaldomain.Asset{"a1": {ID: "a1", Name: "Totals", OwnerID: "ann", OwnerEmail: "ann@example.com"}}}
 }
 
 // holds makes a person hold a role beside "staff", "" for none, in what they
@@ -125,7 +131,16 @@ func (a *answers) count(q string) (n int) {
 }
 
 func (a *answers) do(user, method, path, body string) (code int, out map[string]any) {
-	r := httptest.NewRequestWithContext(access.ContextWithUser(context.Background(), &access.User{UserID: user, Email: user + "@example.com", Roles: a.rolesOf(user)}), method, path, strings.NewReader(body))
+	return a.on(context.Background(), user, method, path, body)
+}
+
+// byAgent is do as the user's agent, whose tool call reaches the routes.
+func (a *answers) byAgent(user, method, path, body string) (code int, out map[string]any) {
+	return a.on(selfcall.MarkTool(context.Background()), user, method, path, body)
+}
+
+func (a *answers) on(ctx context.Context, user, method, path, body string) (code int, out map[string]any) {
+	r := httptest.NewRequestWithContext(access.ContextWithUser(ctx, &access.User{UserID: user, Email: user + "@example.com", Roles: a.rolesOf(user)}), method, path, strings.NewReader(body))
 	w := httptest.NewRecorder()
 	a.mux.ServeHTTP(w, r)
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
@@ -245,6 +260,39 @@ func TestWhereAFileIsNow_RealDB(t *testing.T) {
 			assert.Equal(t, http.StatusOK, code, out)
 		})
 	}
+}
+
+// TestAnAgentAnswersNothing_RealDB: an agent of the owner gives nobody access
+// and takes no answer back, and the owner still can afterwards. It takes back
+// its own person's request, and that again.
+func TestAnAgentAnswersNothing_RealDB(t *testing.T) {
+	a := newAnswers(t)
+	route := a.ask("assets/a1")
+	refused := func(path, body string) {
+		t.Helper()
+		code, out := a.byAgent("ann", http.MethodPost, path, body)
+		assert.Equal(t, http.StatusConflict, code, path)
+		assert.Contains(t, out["detail"], "APPROVAL_REQUIRED: a person answers a request for access", path)
+	}
+	refused(route+"/approve", asViewer)
+	refused(route+"/decline", "")
+	assert.Zero(t, a.count(shares))
+	assert.Equal(t, 1, a.count(`SELECT count(*) FROM access_requests WHERE status = 'pending' AND COALESCE(decided_by, '') = ''`))
+
+	code, out := a.do("ann", http.MethodPost, route+"/approve", asViewer)
+	require.Equal(t, http.StatusOK, code, out)
+	step := "/api/v1/portal/undo/" + out["undo"].(map[string]any)["id"].(string)
+	refused(step, "")
+	assert.Equal(t, 1, a.count(shares))
+	code, out = a.do("ann", http.MethodPost, step, "")
+	assert.Equal(t, http.StatusOK, code, out)
+	assert.Zero(t, a.count(shares))
+
+	code, out = a.byAgent("kim", http.MethodDelete, route, "")
+	require.Equal(t, http.StatusOK, code, out)
+	code, out = a.byAgent("kim", http.MethodPost, "/api/v1/portal/undo/"+out["undo"].(map[string]any)["id"].(string), "")
+	assert.Equal(t, http.StatusOK, code, out)
+	assert.Equal(t, 1, a.count(`SELECT count(*) FROM access_requests WHERE status = 'pending'`))
 }
 
 // TestOwnRequest_RealDB: an administrator neither finds nor answers a request

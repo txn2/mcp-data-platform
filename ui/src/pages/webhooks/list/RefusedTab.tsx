@@ -104,7 +104,6 @@ export function RefusedTab({ currentPath, onNavigate }: { currentPath: string; o
         startSort={{ key: "at", dir: "desc" }}
         nameLabel="Reason"
         nameSorts={false}
-        ranked={false}
         partFilter="at"
         parts={<Time value={range} compared=" " onChange={setRange} />}
         columns={COLUMNS}

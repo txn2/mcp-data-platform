@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/automation/runagain"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
@@ -98,7 +99,7 @@ func (h *Handler) portalRunScript(w http.ResponseWriter, r *http.Request, user *
 // RunAgain starts the script in the path as the run route does, with what an
 // earlier run was started for (#3417). Whether the caller reads that run is
 // asked before.
-func (h *Handler) RunAgain(w http.ResponseWriter, r *http.Request, params, event, data map[string]any) {
+func (h *Handler) RunAgain(w http.ResponseWriter, r *http.Request, params map[string]any, of runagain.For) {
 	user := h.deps.PortalUser(r)
 	if user == nil {
 		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
@@ -109,7 +110,7 @@ func (h *Handler) RunAgain(w http.ResponseWriter, r *http.Request, params, event
 		return
 	}
 	if version, ok := h.admittedVersion(w, r, sc); ok {
-		h.runWith(w, r, queuedRun{script: sc, version: version, params: params, user: user, event: event, data: data}, 0)
+		h.runWith(w, r, queuedRun{script: sc, version: version, params: params, user: user, of: of}, 0)
 	}
 }
 
@@ -362,9 +363,8 @@ type queuedRun struct {
 	version *script.Version
 	params  map[string]any
 	user    *PortalIdentity
-	// event and data are what an earlier run was started for, on a run that
-	// repeats it.
-	event, data map[string]any
+	// of is what an earlier run was started for, on a run that repeats it.
+	of runagain.For
 }
 
 // enqueueRun mints the run identity and puts the run on the queue.
@@ -380,7 +380,7 @@ func (h *Handler) enqueueRun(
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to queue the run")
 		return nil, false
 	}
-	run.Event, run.Data = req.event, req.data
+	run.Event, run.Data, run.ProjectEvent = req.of.Event, req.of.Data, req.of.ProjectEvent
 	if err := h.deps.Runs.Enqueue(r.Context(), run); err != nil {
 		// An exclusive script with a run still open (#1986): nothing was
 		// queued, and the refusal names the run so the owner can wait for it

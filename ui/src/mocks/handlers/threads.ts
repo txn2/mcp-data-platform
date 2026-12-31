@@ -234,8 +234,12 @@ export const threadHandlers = [
     const e = eventsOf(String(params.id)).find((x) => x.id === params.event);
     if (!e) return problem(404, "message not found");
     if (!SAID.includes(e.event_type)) return problem(409, "only comment and reply text can be edited or deleted");
+    const { body, attachments = [] } = (await request.json()) as { body: string; attachments?: string[] };
+    const based = request.headers.get("If-Match")?.replace(/"/g, "");
+    if (based && based !== (e.version ?? "")) return problem(409, "this was changed since you opened it", { type: "urn:mcp-data-platform:problem:changed-since", changed_by: e.author_email, latest_version: e.version });
     keepBefore(e);
-    return HttpResponse.json(Object.assign(e, { body: ((await request.json()) as ThreadEvent).body, edited_at: new Date().toISOString() }));
+    const files = [...(e.files ?? []), ...(attached(attachments) ?? [])];
+    return HttpResponse.json(Object.assign(e, { body, files, version: String(Date.now()), edited_at: new Date().toISOString() }));
   }),
   http.delete(`${BASE}/threads/:id/events/:event`, ({ params }) => {
     const t = find(params.id);

@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
 
 // Item is one conversation in a list.
@@ -75,9 +76,11 @@ const (
 	unsettled = "t.status NOT IN ('resolved', 'wont_fix')"
 	// kindWord is the word a kind is shown as, so that typing it finds it.
 	kindWord = "CASE t.kind WHEN 'rejection' THEN 'decline' ELSE t.kind END"
-	// everything is every message with the name and address of who wrote it.
-	everything = `(SELECT string_agg(concat_ws(' ', ` + words + `, u.first_name, u.last_name, e.author_email), E'\n')
-		FROM portal_thread_events e LEFT JOIN users u ON u.email = LOWER(e.author_email) WHERE e.thread_id = t.id AND ` + said + `)`
+	// everything is every message.
+	everything = `(SELECT string_agg(` + words + `, E'\n') FROM portal_thread_events e WHERE e.thread_id = t.id AND ` + said + `)`
+	// wroteIn is whether somebody a word names wrote in the thread.
+	wroteIn = `EXISTS (SELECT 1 FROM portal_thread_events e LEFT JOIN users u ON u.email = LOWER(e.author_email)
+		WHERE e.thread_id = t.id AND ` + said + ` AND ?)`
 	firstMessage = `SELECT LEFT(` + words + `, 20000) FROM portal_thread_events e WHERE e.thread_id = t.id AND ` + said
 	inOrder      = ` ORDER BY e.created_at, e.id LIMIT 1`
 )
@@ -149,13 +152,27 @@ const (
 	lastFirst  = "s.last_at DESC"
 	threadID   = "t.id"
 	mustFilter = "must"
+	openFilter = "open"
 )
+
+// found is the threads with every word of text in what was said, in who said it
+// or in one of the columns.
+func found(text string, columns ...string) sq.Sqlizer {
+	columns = append(columns, everything)
+	wrote := []listquery.Owner{{Address: "e.author_email", Name: "concat_ws(' ', u.first_name, u.last_name)"}}
+	fields := strings.Fields(text)
+	and := make(sq.And, 0, len(fields))
+	for _, word := range fields {
+		and = append(and, sq.Or{listquery.Contains(word, columns...), sq.Expr(wroteIn, listquery.Owned(word, wrote))})
+	}
+	return and
+}
 
 // recent is the list of the conversations about items (#3307).
 func (c caller) recent(ctx context.Context) listquery.SQL {
 	return listquery.SQL{
 		From: from, Reach: c.itemsOf(ctx),
-		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, aboutName, kindWord, everything) },
+		Search: func(text string) sq.Sqlizer { return found(text, aboutName, kindWord) },
 		Filters: map[string]listquery.Filter{
 			"new": yes("new", c.isNew()), mustFilter: yes(mustFilter, sq.Expr(mustClose)), "mine": yes("mine", c.wrote()),
 		},
@@ -167,9 +184,9 @@ func (c caller) recent(ctx context.Context) listquery.SQL {
 func (c caller) general() listquery.SQL {
 	return listquery.SQL{
 		From: from, Reach: append(c.visible(), sq.Expr("t.target_type = 'standalone'")),
-		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, kindWord, everything) },
+		Search: func(text string) sq.Sqlizer { return found(text, kindWord) },
 		Filters: map[string]listquery.Filter{
-			"open": yes("open", sq.Expr(unsettled)), mustFilter: yes(mustFilter, sq.Expr(mustClose)),
+			openFilter: yes(openFilter, sq.Expr(unsettled)), mustFilter: yes(mustFilter, sq.Expr(mustClose)),
 		},
 		Default: lastFirst, Tie: threadID,
 	}
@@ -181,7 +198,11 @@ const aboutPage = "knowledge_page"
 // about is the list of the conversations about one knowledge page the caller
 // opens (#3320).
 func (c caller) about(page string) listquery.SQL {
-	return listquery.SQL{From: from, Reach: append(c.visible(), sq.Expr("t.knowledge_page_id = ?", page)), Default: lastFirst, Tie: threadID}
+	return listquery.SQL{
+		From: from, Reach: append(c.visible(), sq.Expr("t.knowledge_page_id = ?", page)),
+		Filters: map[string]listquery.Filter{openFilter: yes(openFilter, sq.Expr(unsettled))},
+		Default: lastFirst, Tie: threadID,
+	}
 }
 
 // with adds an item's columns to a statement. text picks the message the
@@ -273,7 +294,7 @@ const (
 // excerptOf is the part of a message a row shows: its beginning, or the part
 // around the first word of text when that stands further on.
 func excerptOf(message, text string) string {
-	runes := []rune(strings.Join(strings.Fields(message), " "))
+	runes := []rune(strings.Join(strings.Fields(threads.WithFileNames(message)), " "))
 	if len(runes) <= excerptRunes {
 		return string(runes)
 	}

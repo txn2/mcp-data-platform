@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -78,29 +79,25 @@ type asked struct {
 }
 
 func firstOf(ctx context.Context, db *sql.DB, a asked, fn func(Call)) (Read, error) {
-	rows, err := db.QueryContext(ctx, callsSQL, a.connection, a.since, a.most+1, largest, largestValue)
-	if err != nil {
-		return Read{}, fmt.Errorf("reading the calls of a connection: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	out := Read{All: true, Oldest: a.since.UTC()}
-	for rows.Next() {
-		if out.Calls == a.most {
+	err := nojit.Rows(ctx, db, func(rows *sql.Rows) error {
+		if out.Calls == a.most { // the one row more that was asked for
 			out.All = false
-			break
+			return nil
 		}
 		c, err := scan(rows)
 		if err != nil {
-			return out, err
+			return err
 		}
 		out.Calls++
 		out.Oldest = c.At
 		fn(c)
-	}
+		return nil
+	}, callsSQL, a.connection, a.since, a.most+1, largest, largestValue)
 	if out.All {
 		out.Oldest = a.since.UTC()
 	}
-	if err := rows.Err(); err != nil {
+	if err != nil {
 		return out, fmt.Errorf("reading the calls of a connection: %w", err)
 	}
 	return out, nil

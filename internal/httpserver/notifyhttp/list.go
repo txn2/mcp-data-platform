@@ -90,7 +90,7 @@ func shown(r *http.Request, email string) sq.And {
 	if hidden := hiddenKinds(r); len(hidden) > 0 {
 		out = append(out, sq.Expr("COALESCE(n.payload->>'kind', '') <> ALL(?::text[])", pq.Array(hidden)))
 	}
-	if reads := notifyqueue.ReachedPages(r.Context(), "n"); reads != nil {
+	if reads := notifyqueue.Reached(r.Context(), "n"); reads != nil {
 		out = append(out, reads)
 	}
 	return out
@@ -101,7 +101,7 @@ func notifications(r *http.Request, email string) listquery.SQL {
 		From: `notifications n LEFT JOIN users u ON u.email = lower(n.payload->>'actor')
 			LEFT JOIN portal_thread_events e ON e.id = n.payload->>'event_id'`,
 		Reach:  shown(r, email),
-		Search: func(text string) sq.Sqlizer { return listquery.Contains(text, saidIn...) },
+		Search: func(text string) sq.Sqlizer { return listquery.Owned(text, did, saidIn...) },
 		Filters: map[string]listquery.Filter{
 			"category": {Column: "n.category"},
 			"unread": {Fixed: []string{"yes"}, Match: func(values []string) (sq.Sqlizer, error) {
@@ -119,7 +119,7 @@ func notifications(r *http.Request, email string) listquery.SQL {
 // list answers a page of the caller's notifications.
 //
 // @Summary      List my notifications
-// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out.
+// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read.
 // @Tags         Notifications
 // @Produce      json
 // @Param        q           query  string    false  "Words"

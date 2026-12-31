@@ -80,6 +80,10 @@ const (
 	// rather than to a channel (#2909): storage, webhook, application
 	// database, API change and platform feedback alerts.
 	CategoryAlert = "alert"
+	// CategoryBudget covers a budget or goal of a project the recipient leads,
+	// or of a work item or epic that is theirs, reaching a percentage an
+	// administrator chose (#3738). The settings page calls it Budgets and goals.
+	CategoryBudget = "budget"
 	// CategoryMessage covers a message or a report another person, or their
 	// automation, sent the recipient by name (#3044). The settings page calls
 	// it Messages.
@@ -179,6 +183,14 @@ const (
 	// KindApprovalDecision marks the decision on a person's request for
 	// approval. Message says how it was decided.
 	KindApprovalDecision = "approval_decision"
+	// KindRequestHanded tells a person that somebody handed them a waiting
+	// request (#3710). ItemTitle names the request, ItemID is its id, Actor who
+	// handed it over and Message what they wrote.
+	KindRequestHanded = "request_handed"
+	// KindRequestReminder reminds a person of a request that waits on them
+	// (#3710). ItemTitle names the request, ItemID is its id, and Actor who
+	// reminded them, empty for the platform.
+	KindRequestReminder = "request_reminder"
 	// KindFeedbackReceived tells the person who posted to the General feedback
 	// channel that it was sent to the people who handle feedback (#2603),
 	// without naming them. ItemTitle is the thread's title.
@@ -217,6 +229,11 @@ const (
 	// first sentence, Status approved, declined or outdated, and Message the
 	// reason.
 	KindInsightDecision = "insight_decision"
+	// KindBudget tells the Leads of a project, and the person a work item or
+	// epic is of, that a percentage of its budget or goal was reached (#3738).
+	// Budget says which and holds the figures as the recipient reads them, About
+	// is the project, epic or work item, and ItemTitle its title.
+	KindBudget = "budget"
 )
 
 // threadKinds are the kinds about a feedback thread. A person whose persona
@@ -326,8 +343,31 @@ type ScriptRecovery struct {
 	OpeningLink string `json:"opening_link,omitempty"`
 }
 
+// BudgetMark is the percentage of a budget or goal that a KindBudget notification
+// reports. The figures are the ones its recipient reads, so a row is made for
+// one person and never sent on to another.
+type BudgetMark struct {
+	Percent int `json:"percent"`
+	// Goal is a goal, which is reached, and not a budget, which is used.
+	Goal bool `json:"goal,omitempty"`
+	// Of is what is counted, as a sentence says it: hours.
+	Of string `json:"of"`
+	// Used and Budget are the figures, and Left what is left of it, "" for
+	// none.
+	Used   string `json:"used"`
+	Budget string `json:"budget"`
+	Left   string `json:"left,omitempty"`
+	// Reference is a work item's, WEB-12.
+	Reference string `json:"reference,omitempty"`
+	// LogID, FieldID and AttributeID are what is compared: the recipient is
+	// shown and emailed the row only while they read both.
+	LogID       string `json:"log_id"`
+	FieldID     string `json:"field_id"`
+	AttributeID string `json:"attribute_id"`
+}
+
 // About names an item: its kind (asset, collection, prompt, resource, site,
-// knowledge_page), its id and its owner's address, which only the owner's own
+// knowledge_page, and project, epic and work_item for a budget), its id and its owner's address, which only the owner's own
 // email uses, to say that the item is theirs.
 type About struct {
 	Kind  string `json:"kind,omitempty"`
@@ -401,6 +441,9 @@ type Payload struct {
 	// Review carries the review-queue rollup of a KindReviewQueue alert and
 	// is nil for every other kind.
 	Review *ReviewQueue `json:"review,omitempty"`
+	// Budget is the percentage a KindBudget row reports, nil for every other
+	// kind.
+	Budget *BudgetMark `json:"budget,omitempty"`
 	// Connection carries the revocation a KindConnectionAuth alert reports and
 	// is nil for every other kind.
 	Connection *ConnectionAuth `json:"connection,omitempty"`

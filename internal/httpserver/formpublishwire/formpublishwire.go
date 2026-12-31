@@ -20,8 +20,11 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
+	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/portal/holder"
 	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
+	"github.com/txn2/mcp-data-platform/internal/waitson/holding"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -37,6 +40,9 @@ type Deps struct {
 	// Waiting is the Inbox's Waiting on you (#2907); the requests a person
 	// can decide are added to it. nil adds nothing.
 	Waiting *waiting.Service
+	// Holder is where a request is taken, handed over and reminded of (#3710).
+	// nil adds nothing.
+	Holder *holder.Service
 }
 
 // Mount registers the preview route and the Approvals routes, and points the
@@ -53,8 +59,12 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		Members: func(ctx context.Context, name string) []string {
 			return p.PersonaRegistry().Members(ctx, people.Directory(users, p.BoundPrincipals()), name)
 		},
+		Holdings: holding.NewStore(p.DB()), Days: reviewalert.PersonDays(p.DB()),
 	}
 	e.Approvals.Asked = asked.Asked
+	outside := external(p.PersonaRegistry())
+	e.Approvals.Tell = asked.Teller(p.Config().Portal.PublicBaseURL, outside)
+	e.Approvals.Changes = changes(outside, holding.NewStore(p.DB()))
 	if bridge := d.Notify.PortalNotifier(notifydelivery.PortalStores{}, p.Config().Portal.PublicBaseURL); bridge != nil {
 		e.Approvals.Notifier = Notifier{Bridge: bridge}
 	}
@@ -67,7 +77,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 
 // Administrators lists whom a request that administrators answer is told to.
 func Administrators(p *platform.Platform, isAdmin func([]string) bool) func(ctx context.Context) []string {
-	return Approvers(user.NewPostgresStore(p.DB()), isAdmin, keyAdmins(p.Config().Auth.APIKeys.Keys, isAdmin)...)
+	return Approvers(people.Directory(user.NewPostgresStore(p.DB()), p.BoundPrincipals()), isAdmin, keyAdmins(p.Config().Auth.APIKeys.Keys, isAdmin)...)
 }
 
 // keyAdmins are the addresses of the configured API keys whose roles make
@@ -93,6 +103,26 @@ func personaName(reg *persona.Registry) func(roles []string) string {
 			return found.Name
 		}
 		return ""
+	}
+}
+
+// external reports whether whoever a tool call is made for is a person of an
+// external persona. A caller nobody knows counts as one.
+func external(reg *persona.Registry) func(ctx context.Context) bool {
+	return func(ctx context.Context) bool {
+		pc := middleware.GetPlatformContext(ctx)
+		return pc == nil || reg.IsExternalRoles(pc.Roles)
+	}
+}
+
+// changes is who took and handed over a request, for a tool's answer to
+// somebody who works here.
+func changes(outside func(context.Context) bool, store *holding.Store) func(ctx context.Context, id string) ([]holding.Change, error) {
+	return func(ctx context.Context, id string) ([]holding.Change, error) {
+		if outside(ctx) {
+			return nil, nil
+		}
+		return store.History(ctx, holding.KindApproval, id)
 	}
 }
 
@@ -132,6 +162,7 @@ func register(mux *http.ServeMux, d Deps, r routes) {
 	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent, As: as(d.IsAdmin, r.personaOf), Lists: &apprlist.Lists{DB: r.db, Disconnected: r.approvals.Disconnected, WaitsOn: r.asked.WaitsOn}}
 	apprhttp.Register(mux, d.Wrap, cfg)
 	d.Waiting.Add(apprhttp.WaitingSource(cfg))
+	d.Holder.Add(waiting.KindApproval, apprhttp.Holding(cfg, r.asked))
 }
 
 // Opener is the portal caller as the opener of a preview, nil when signed out.
@@ -170,15 +201,11 @@ func as(isAdmin func([]string) bool, personaOf func([]string) string) func(r *ht
 	}
 }
 
-// Users lists the people the platform knows.
-type Users interface {
-	List(ctx context.Context, filter user.Filter) ([]user.User, int, error)
-}
-
 // Approvers lists the administrators to notify, each once: the people whose
-// roles, as their identity provider last reported them, make them
-// administrators, and the configured addresses.
-func Approvers(users Users, isAdmin func([]string) bool, configured ...string) func(ctx context.Context) []string {
+// roles make them administrators, and the configured addresses. users is
+// people.Directory, so that a role or a persona given in the platform counts,
+// and somebody set to No access does not.
+func Approvers(users people.Lister, isAdmin func([]string) bool, configured ...string) func(ctx context.Context) []string {
 	return func(ctx context.Context) []string {
 		seen := map[string]bool{}
 		out := []string{}
@@ -192,23 +219,16 @@ func Approvers(users Users, isAdmin func([]string) bool, configured ...string) f
 		for _, email := range configured {
 			add(email)
 		}
-		// The store answers at most a page at a time, and a platform has more
-		// people than one holds.
-		for offset := 0; ; offset += user.MaxListLimit {
-			listed, _, err := users.List(ctx, user.Filter{ConfirmedOnly: true, Limit: user.MaxListLimit, Offset: offset})
-			if err != nil {
-				slog.WarnContext(ctx, "approvals: listing administrators failed", "error", logsan.SanitizeForLog(err.Error()))
-				return out
-			}
-			for _, u := range listed {
-				if isAdmin(u.Roles) {
-					add(u.Email)
-				}
-			}
-			if len(listed) < user.MaxListLimit {
-				return out
+		known, err := people.Everybody(ctx, users)
+		if err != nil {
+			slog.WarnContext(ctx, "approvals: listing administrators failed", "error", logsan.SanitizeForLog(err.Error()))
+		}
+		for _, u := range known {
+			if isAdmin(u.Roles) {
+				add(u.Email)
 			}
 		}
+		return out
 	}
 }
 

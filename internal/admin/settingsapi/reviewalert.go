@@ -88,7 +88,7 @@ func (h *handler) storeReviewAlert(w http.ResponseWriter, r *http.Request, route
 		writeError(w, http.StatusInternalServerError, "reading review queue alert settings failed")
 		return
 	}
-	next, err := req.Settings(stored.Recipients)
+	next, err := req.Settings(route.target, stored)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -119,7 +119,7 @@ func registerApprovalAlert(mux *http.ServeMux, h *handler) {
 // getApprovalAlert handles GET /api/v1/admin/settings/approval-queue-alert.
 //
 // @Summary      Get approvals queue alert settings
-// @Description  Returns the approvals queue staleness alert configuration (#2437): held calls and handler versions waiting for a decision. Before an operator has written one, the platform defaults are returned with no recipients, and warnings state that nothing will be delivered.
+// @Description  Returns the approvals queue staleness alert configuration (#2437): held calls and handler versions waiting for a decision, and when the person a request waits on is reminded (remind_person_days) and the others see it too (show_others_days) (#3710): 2 and 5 days until an operator sets them, 0 for never. Before an operator has written one, the platform defaults are returned with no recipients, and warnings state that nothing will be delivered.
 // @Tags         Settings
 // @Produce      json
 // @Success      200  {object}  reviewalert.SettingsView
@@ -133,7 +133,7 @@ func (h *handler) getApprovalAlert(w http.ResponseWriter, r *http.Request) {
 // setApprovalAlert handles PUT /api/v1/admin/settings/approval-queue-alert.
 //
 // @Summary      Update approvals queue alert settings
-// @Description  Upserts the approvals queue staleness alert configuration: the pending-count and age thresholds, the re-alert cooldown, and the recipients and channels the alert is delivered to.
+// @Description  Upserts the approvals queue staleness alert configuration: the pending-count and age thresholds, the re-alert cooldown, the recipients and channels the alert is delivered to, and for requests that wait on a person after how many days they are reminded once (remind_person_days) and the request is among the administrator requests as well (show_others_days), each 0 to 365 with 0 for never (#3710). A period left out keeps its value. Nobody is reminded while enabled is false.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json

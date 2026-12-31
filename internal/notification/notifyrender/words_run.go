@@ -8,13 +8,14 @@ import (
 )
 
 // Triggers a run alert names (script.TriggerSchedule, runstate.TriggerEvent,
-// runstate.TriggerData, runwait.TriggerApproval), spelled here for the reason
+// runstate.TriggerData, runstate.TriggerProject, runwait.TriggerApproval), spelled here for the reason
 // the causes below are.
 const (
 	triggerSchedule = "schedule"
 	triggerEvent    = "event"
 	triggerApproval = "approval"
 	triggerData     = "data"
+	triggerProject  = "project"
 )
 
 // Causes a script run failure is recorded with (script.Cause*, #1859). They
@@ -168,8 +169,9 @@ func failure(p notification.Payload) runWords {
 
 // byEvent is what comes next for a run that no schedule started.
 var byEvent = map[string]string{
-	triggerData:  "It runs again when the next file arrives. This file will not be processed again automatically.",
-	triggerEvent: "It runs again when the next event arrives. This event will not be processed again automatically.",
+	triggerData:    "It runs again when the next file arrives. This file will not be processed again automatically.",
+	triggerEvent:   "It runs again when the next event arrives. This event will not be processed again automatically.",
+	triggerProject: "It runs again when something else happens in the project. What started this run will not be processed again automatically.",
 }
 
 func refusal(message string) runWords {
@@ -184,7 +186,7 @@ func refusal(message string) runWords {
 // starts are what starts a run, by its trigger.
 var starts = map[string]string{
 	triggerSchedule: "on its schedule", triggerApproval: "after its plan was approved",
-	triggerEvent: "because an event arrived", triggerData: "because a file arrived",
+	triggerEvent: "because an event arrived", triggerData: "because a file arrived", triggerProject: "because something happened in a project",
 }
 
 // begun says when and by what a run was started: " today at 2:00 AM, Chicago

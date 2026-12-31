@@ -160,22 +160,3 @@ func days(in Input) []string {
 	}
 	return out
 }
-
-// listProperties are the arguments of work_list and work_counts in the schema.
-func listProperties() map[string]any {
-	several := func(what string, items map[string]any) map[string]any {
-		return map[string]any{kType: []string{tArray, tString}, kItems: items, kDescription: "work_list, work_counts: " + what + "; a list, the list as a string of JSON, or one."}
-	}
-	word := map[string]any{kType: tString}
-	return map[string]any{
-		"states":    several("only items in these states", map[string]any{kType: tString, kEnum: workitem.States}),
-		"assignees": several("only these people's items, by email, \"me\" for yours, \"none\" for unassigned", word),
-		"projects":  several("only these projects, by id, in place of project, without any you cannot open; include_sub_projects adds the ones below each", word),
-		"late":      map[string]any{kType: tBoolean, kDescription: "work_list, work_counts: only open items past their due date."},
-		"due_when":  map[string]any{kType: tString, kEnum: []string{"late", "today", "7d", "30d", "none"}, kDescription: "work_list, work_counts: only open items past their due date, due today, due in the next 7 or 30 days counted from today, or items with no due date."},
-		"by":        map[string]any{kType: tString, kEnum: []string{"person", "project"}, kDescription: "work_counts: a row for each person and one, with no key, for unassigned work (when omitted), or a row for each project."},
-		"closed_days": map[string]any{
-			kType: tInteger, kMinimum: 1, "maximum": longest, kDescription: "work_counts: how many days back closed items are counted (14 when omitted).",
-		},
-	}
-}

@@ -160,11 +160,13 @@ test: add tests for persona filtering
   unit tests count, and the check says so
 - Test both success and failure paths
 - Use descriptive test names: `TestFunctionName_Scenario_ExpectedResult`
-- Run `make verify` once, when the change is done. It is the one gate, the
-  same suite CI runs: it runs its cheapest checks first, so most failures are
-  reported in the first minute, and prints what each step cost
-  (`scripts/verify-steps.tsv` holds the order, #2369). While you work, run the
-  narrow tests for what you changed instead.
+- Before a push run `make pre-push`: the checks CI does not have, lint, and the
+  tests of what you changed and of what imports it. Run the older acceptance
+  criteria your change can affect while you write it
+  ([from a change to a merge](docs/reference/development-rules.md#from-a-change-to-a-merge)).
+- `make verify` runs the suite CI runs on your machine. It runs its cheapest
+  checks first and prints what each step cost (`scripts/verify-steps.tsv` holds
+  the order, #2369). CI runs it all on the push, so it is not required.
 - A failing `make verify` reports every failing step before the lanes in one
   run, each with its output, and the next run skips each step whose inputs
   have not changed since it passed (#2548), so a re-run costs the steps that

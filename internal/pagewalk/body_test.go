@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // searchRequester answers a POST search of total rows, paged by the fields of
@@ -165,7 +167,7 @@ func TestBodyAddress_Forms(t *testing.T) {
 			if got := a.Target().Body; !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("body = %#v; want %#v", got, tc.want)
 			}
-			if got := a.Param(tc.field); got != ScalarString(tc.set) {
+			if got := a.Param(tc.field); got != pathtemplate.ScalarString(tc.set) {
 				t.Errorf("Param = %q; want what was set", got)
 			}
 		})

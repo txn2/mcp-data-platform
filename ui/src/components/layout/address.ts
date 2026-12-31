@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { currentBuildWatch } from "@/lib/buildWatch";
 import { goBack as goBackTo, placeName, recordVisit, visitKind } from "@/lib/goBack";
 import { askToLeave } from "@/lib/navigationGuard";
-import { redirectFor } from "@/lib/portalRoutes";
+import { isServedRoute, redirectFor } from "@/lib/portalRoutes";
 import { pageTitleFor } from "./pageTitles";
 
 /** Vite base path — must match vite.config.ts `base`. */
@@ -35,7 +35,8 @@ export type Navigate = (path: string, opts?: { replace?: boolean }) => void;
  * A replace (a redirect to where the reader already is) always goes. A form
  * with unsaved changes is asked about first (#2093). When the platform was
  * upgraded while the page was open, the destination is loaded in full, which
- * fetches the new index.html and runs the new build, once per build (#2727).
+ * fetches the new index.html and runs the new build, once per build (#2727). So
+ * is a page the server draws, such as a shared one.
  */
 export function useAddress() {
   const [currentPath, setCurrentPath] = useState(readPath);
@@ -57,7 +58,7 @@ export function useAddress() {
     // Read now: whether a tab was pressed is told by the event being handled.
     const how = visitKind(opts?.replace);
     const go = () => {
-      if (!opts?.replace && currentBuildWatch().reloadOnNavigate()) {
+      if (isServedRoute(routeOf(path)) || (!opts?.replace && currentBuildWatch().reloadOnNavigate())) {
         window.location.assign(target);
         return;
       }

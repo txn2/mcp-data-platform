@@ -67,7 +67,7 @@ func TestValidateChannel_RefusesTheWrongShapes(t *testing.T) {
 		}, "lowercase letters"},
 		{"a name over the length bound", func() Channel {
 			ch := validChannel(ChannelKindEmail)
-			ch.Name = strings.Repeat("a", MaxChannelNameLen+1)
+			ch.Name = strings.Repeat("a", maxChannelNameLen+1)
 			return ch
 		}, "lowercase letters"},
 		// The HTTP kinds carry no credential of their own: the connection is

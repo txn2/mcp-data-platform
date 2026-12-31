@@ -85,6 +85,7 @@ func List(r *http.Request, db *sql.DB, rows []Row, kinds []string, searched func
 	}
 	list := listquery.Memory[Row]{
 		Text:    searched,
+		Name:    func(r Row) []string { return []string{r.Name} },
 		Filters: map[string]func(Row) []string{"kind": func(r Row) []string { return []string{r.Kind} }},
 		Sorts: map[string]func(a, b Row) int{
 			"name": func(a, b Row) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) },

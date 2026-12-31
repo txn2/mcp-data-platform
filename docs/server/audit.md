@@ -103,8 +103,8 @@ who made it: the fields the table below defines.
 | `response_chars` | INTEGER | Character count of the tool response. |
 | `content_blocks` | INTEGER | Number of content blocks in the tool response. |
 | `request_chars` | INTEGER | Character count of the tool request parameters. |
-| `transport` | VARCHAR(50) | Transport type: `stdio` or `http`. |
-| `source` | VARCHAR(50) | Caller class. `mcp` = agent over a real MCP transport. `rest` = external automation through the gateway REST shim (NiFi, cronjobs, integrations). `admin` = portal-driven tool execution via the admin REST API. See [Caller class via source](#caller-class-via-source). |
+| `transport` | VARCHAR(30) | Transport type: `stdio` or `http`. |
+| `source` | VARCHAR(30) | Caller class. `mcp` = agent over a real MCP transport. `rest` = external automation through the gateway REST shim (NiFi, cronjobs, integrations). `admin` = portal-driven tool execution via the admin REST API. See [Caller class via source](#caller-class-via-source). |
 | `enrichment_applied` | BOOLEAN | Whether semantic enrichment was applied to this tool call's response. |
 | `authorized` | BOOLEAN | Whether the tool call was authorized by the persona system. |
 | `enrichment_tokens_full` | INTEGER | Estimated tokens for the full (non-dedup) enrichment content. Uses `chars / 4` approximation. |
@@ -113,6 +113,8 @@ who made it: the fields the table below defines.
 | `event_kind` | VARCHAR(64) | High-level event category: `mcp_tool_call` and `apigateway_invoke` for tool calls, plus `prompt_serve`, `resource_read`, `resource_move`, `resource_delete`, `script_run` and `admin` for the platform's other audited acts. Lets the Activity view split gateway traffic from MCP tool calls. See [Event kind](#event-kind). |
 | `feedback_prompt` | TEXT | The prompt to post platform feedback this call's result carried, if any: `refusal`, `missing`, `gate` or `pattern:<name>` (#2885). `NULL` for none. See [When a refusal says to report it](../reference/tools-api.md#when-a-refusal-says-to-report-it). |
 | `created_date` | DATE | Partition key derived from `timestamp`. Used for retention cleanup. |
+
+A value longer than its column is recorded cut: its beginning, then ` [truncated: N chars]`, N being its full length. A connection name of 5,000 characters, which a caller can send, leaves a row like any other call, and `parameters` still holds what was sent, up to its own limits. A NUL character or a byte that is not UTF-8 text is recorded as `�`, and a number over the column's range as the largest it holds. No such value refuses the row (#3721).
 
 ## Why a call happened
 
@@ -334,7 +336,9 @@ A built-in baseline replaces with `[REDACTED]`, before storage and at any depth 
 
 A platform report (`manage_feedback action=report`), and any call carrying `trying_to`, `blocked_by`, `observed`, `proposal` or `benefit`, which `create` refuses, has the values of `trying_to`, `blocked_by`, `suggestion`, `observed`, `proposal` and `benefit` replaced with `[REDACTED]` (#2820, #2885, #2891): an agent wrote that text for the platform's operator and it may hold what the agent read. A post is kept in its own table once it passes the content secret check, and a refused one leaves nothing in the audit row. See [Platform feedback](tools.md#platform-feedback).
 
-What a person records in a log of a project is not kept either (#3712): of `manage_project` `log_add`, `log_update` and `report`, and of the same calls through an API connection, the row keeps the log, the item and the names of the fields, and `[REDACTED]` in place of their values, the note, and the `row` and `column` of a report.
+The text of a comment is not kept (#3742): of the comment commands of `manage_project`, of `manage_feedback` `create`, `reply` and `edit`, and of the same calls through an API connection, the row keeps what the comment is on, its id and its attachments, and `[REDACTED]` in place of its text. The comment itself is in the discussion, with the text it had before each change.
+
+What a person records in a logbook of a project is not kept either (#3712): of `manage_project` `log_add`, `log_update` and `report`, and of the same calls through an API connection, the row keeps the logbook, the item and the names of the fields, and `[REDACTED]` in place of their values, the note, and the `row` and `column` of a report.
 
 For your own keys, set `audit.redact_keys`, a case-insensitive list of top-level argument keys whose values are masked in the middleware, before the event ever leaves the request path. These are matched at the top level only; the baseline above already covers nested secrets. For tools whose inputs cannot be made safe to retain even with redaction, set `audit.log_parameters: false` to drop the arguments entirely. A `result` key a tool reports about the call's outcome is not an argument value and is recorded either way; with arguments dropped it is all `parameters` holds.
 

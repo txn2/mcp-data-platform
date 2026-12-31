@@ -150,7 +150,7 @@ func (h *Handler) assetAddable(ctx context.Context, assetID string, user *User) 
 // @Tags         Collections
 // @Produce      json
 // @Param        id      path   string  true   "Asset ID"
-// @Param        search  query  string  false  "Narrow by collection name, description or owner address"
+// @Param        search  query  string  false  "Words of the name, the description or the owner's name or address before the @; a word with an @ is compared with the whole address"
 // @Success      200  {object}  collectionTargetsResponse
 // @Failure      401  {object}  problemDetail
 // @Failure      403  {object}  problemDetail

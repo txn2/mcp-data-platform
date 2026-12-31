@@ -88,8 +88,9 @@ type Script struct {
 	Version     int            `json:"version"`
 	// Handlers are what start the script: its endpoints, schedules and
 	// webhook sources (format version 2). A tool-call handler governs a
-	// deployment's people rather than an application, and a data event handler
-	// names a file of the deployment, so neither is exported.
+	// deployment's people rather than an application, a data event handler names
+	// a file of the deployment and a project handler one of its projects, so none
+	// of them is exported.
 	Handlers *Handlers `json:"handlers,omitempty"`
 	// EventSource, Endpoint and Schedule are a version 1 bundle's one of
 	// each, which import reads as handlers.

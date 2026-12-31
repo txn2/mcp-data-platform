@@ -15,12 +15,12 @@ export function ProjectFigures({ project }: { project: string }) {
 }
 
 const Figures = ({ budget, month, name }: { budget?: Budget; month: Logged[]; name: string }) => (
-  <Card role="region" aria-label="Logged" className="flex flex-row flex-wrap items-center gap-x-7 gap-y-3 px-4 py-3">
+  <Card role="region" aria-label="Recorded this month" className="flex flex-row flex-wrap items-center gap-x-7 gap-y-3 px-4 py-3">
     {budget && <div className="grid max-w-105 min-w-0 flex-[1_1_16rem] gap-1"><span className="text-muted-foreground">{budget.label} of the project</span><BudgetBar budget={budget} /></div>}
     {month.map((l) => (
       <div key={l.log} className="grid">
         <b className="text-lg leading-snug tabular-nums">{sayTotals(l)}</b>
-        <span className="text-xs text-muted-foreground">{month.length > 1 && `${l.label}. `}Logged in {name}{l.totals.length > 0 && `, ${sayEntries(l.count)}`}</span>
+        <span className="text-xs text-muted-foreground">{l.label} in {name}{l.totals.length > 0 && `, ${sayEntries(l.count)}`}</span>
       </div>
     ))}
   </Card>

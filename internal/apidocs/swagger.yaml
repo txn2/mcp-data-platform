@@ -2772,6 +2772,7 @@ definitions:
         - form
         - webhook
         - data
+        - project
         - policy
         - transform
         - watch
@@ -5703,8 +5704,9 @@ definitions:
         description: |-
           Handlers are what start the script: its endpoints, schedules and
           webhook sources (format version 2). A tool-call handler governs a
-          deployment's people rather than an application, and a data event handler
-          names a file of the deployment, so neither is exported.
+          deployment's people rather than an application, a data event handler names
+          a file of the deployment and a project handler one of its projects, so none
+          of them is exported.
       name:
         type: string
       params:
@@ -9551,9 +9553,19 @@ definitions:
         type: string
       until:
         type: string
+      url:
+        example: https://platform.example.com/portal/approvals/apr_0f3c9d2e
+        type: string
       version:
         example: 2
         type: integer
+      waits_on:
+        allOf:
+        - $ref: '#/definitions/waitson.On'
+        description: |-
+          WaitsOn is who the request waits on and URL where a person opens it, in
+          what an agent is answered (#3710). They are worked out when it is read,
+          and are not part of the record.
     type: object
   appschema.Named:
     properties:
@@ -12827,6 +12839,7 @@ definitions:
         - endpoint
         - webhook
         - data
+        - project
         - policy
         - transform
         - watch
@@ -13542,6 +13555,29 @@ definitions:
       version:
         type: integer
     type: object
+  callhttp.Decided:
+    properties:
+      decided_at:
+        type: string
+      decided_by:
+        example: dana@example.com
+        type: string
+      detail:
+        example: resource not found
+        type: string
+      review:
+        example: declined
+        type: string
+      status:
+        example: 404
+        type: integer
+      title:
+        example: Not Found
+        type: string
+      type:
+        example: about:blank
+        type: string
+    type: object
   calllist.Asked:
     properties:
       method:
@@ -14185,29 +14221,6 @@ definitions:
         example: apikey:crm-sync
         type: string
     type: object
-  callrecord.Decided:
-    properties:
-      decided_at:
-        type: string
-      decided_by:
-        example: dana@example.com
-        type: string
-      detail:
-        example: resource not found
-        type: string
-      review:
-        example: declined
-        type: string
-      status:
-        example: 404
-        type: integer
-      title:
-        example: Not Found
-        type: string
-      type:
-        example: about:blank
-        type: string
-    type: object
   callrecord.PersonaShare:
     properties:
       excluded_by_config:
@@ -14625,6 +14638,14 @@ definitions:
         description: |-
           Accessibility is what the accessibility rules found, with
           accessibility (#3076).
+      blocked:
+        items:
+          $ref: '#/definitions/policynotes.Blocked'
+        type: array
+      blocked_more:
+        description: BlockedMore is how many more were stopped than Blocked lists.
+        example: 150
+        type: integer
       cut_off:
         description: CutOff is true for a full page longer than is captured.
         type: boolean
@@ -19878,6 +19899,63 @@ definitions:
         example: open
         type: string
     type: object
+  conversations.Naming:
+    properties:
+      author_email:
+        example: lena@example.com
+        type: string
+      body:
+        example: '@omar@example.com does the form need a phone number?'
+        type: string
+      created_at:
+        type: string
+      id:
+        description: ID is the comment, and Thread the conversation it is in.
+        example: evt_01HK7R8Z
+        type: string
+      kind:
+        description: Kind is what the comment is on.
+        enum:
+        - work_item
+        - epic
+        - page
+        example: work_item
+        type: string
+      knowledge_page_id:
+        description: |-
+          Page is its page, and Number with ProjectKey its reference, for an epic
+          or a work item.
+        example: kp_51b2
+        type: string
+      number:
+        example: 42
+        type: integer
+      project:
+        example: prj_7c1f
+        type: string
+      project_key:
+        example: WEB
+        type: string
+      project_name:
+        example: Acme website
+        type: string
+      thread_id:
+        example: thr_5QYV0K3MZ1
+        type: string
+      title:
+        example: Booking form
+        type: string
+    type: object
+  conversations.NamingMe:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/conversations.Naming'
+        type: array
+      total:
+        example: 2
+        type: integer
+    type: object
   conversations.Page:
     properties:
       all:
@@ -20750,6 +20828,38 @@ definitions:
         type: array
       reason:
         example: no_answer
+        type: string
+    type: object
+  discussed.Comment:
+    properties:
+      by:
+        example: dana@example.com
+        type: string
+      files:
+        items:
+          $ref: '#/definitions/discussed.File'
+        type: array
+      id:
+        example: tev_41c0
+        type: string
+      reply:
+        description: Reply marks an answer to a comment.
+        type: boolean
+      text:
+        description: Text is how it begins, without the marks of Markdown.
+        example: The desk wants January first.
+        type: string
+    type: object
+  discussed.File:
+    properties:
+      name:
+        example: booking.png
+        type: string
+      path:
+        example: /portal/resources/res_91b2
+        type: string
+      resource_id:
+        example: res_91b2
         type: string
     type: object
   discussion.FollowRequest:
@@ -22540,6 +22650,12 @@ definitions:
       thread_status:
         example: answered
         type: string
+      version:
+        description: |-
+          Version is the text as it was read: a change that sends it in If-Match is
+          refused when the text changed since (#3731).
+        example: "1798636500123456"
+        type: string
     type: object
   feedbackapi.captureInsightRequest:
     properties:
@@ -22664,6 +22780,15 @@ definitions:
     type: object
   feedbackapi.editEventRequest:
     properties:
+      attachments:
+        description: |-
+          Attachments are files to add to the message on a page of a project, as in
+          a new one. The ones it has stay.
+        example:
+        - mcp:resource:3f0c9a52d1e84b7a
+        items:
+          type: string
+        type: array
       body:
         type: string
     required:
@@ -24003,6 +24128,15 @@ definitions:
       uri:
         type: string
     type: object
+  foldermove.Inside:
+    properties:
+      files:
+        example: 31016
+        type: integer
+      path:
+        example: documentation/drawings
+        type: string
+    type: object
   foldermove.Sites:
     properties:
       names:
@@ -24010,6 +24144,33 @@ definitions:
           type: string
         type: array
       others:
+        type: integer
+    type: object
+  foldermove.TooLarge:
+    properties:
+      at_once:
+        example: 500
+        type: integer
+      direct:
+        description: |-
+          Direct is how many files are in the folder itself. They are moved by
+          naming them, AtOnce in one call.
+        example: 1204
+        type: integer
+      files:
+        example: 61340
+        type: integer
+      folders:
+        description: |-
+          Folders are up to 20 of the folders directly in it, by name, those
+          without a file last, and MoreFolders is how many more there are.
+        items:
+          $ref: '#/definitions/foldermove.Inside'
+        type: array
+      limit:
+        example: 20000
+        type: integer
+      more_folders:
         type: integer
     type: object
   foldermove.folderMoveRequest:
@@ -24052,6 +24213,12 @@ definitions:
         type: string
       plan:
         $ref: '#/definitions/foldermove.Answer'
+      too_large:
+        allOf:
+        - $ref: '#/definitions/foldermove.TooLarge'
+        description: |-
+          TooLarge comes with the refusal of a folder with more files than one
+          move carries: what can be moved instead.
     type: object
   formtry.Questions:
     properties:
@@ -24167,11 +24334,18 @@ definitions:
           A REST caller reaching a paginated upstream would otherwise have
           to reimplement the follow loop that the gateway already owns.
       path:
+        description: |-
+          Path is joined to the connection's base URL. A query may follow it
+          after "?": it is sent as it is written, with query_params after it
+          (#3728).
         type: string
       pattern:
         type: string
       query_params:
         additionalProperties: {}
+        description: |-
+          QueryParams are encoded and sent as the query. A name the query in path
+          has too is refused.
         type: object
       select:
         description: |-
@@ -24937,8 +25111,8 @@ definitions:
       environments:
         description: |-
           Environments are the environments of the application holding the
-          script, in promotion order, that a schedule, webhook or data handler
-          may run in (#2696); empty for a script no application holds.
+          script, in promotion order, that a schedule, webhook, data or project
+          handler may run in (#2696); empty for a script no application holds.
         items:
           type: string
         type: array
@@ -25021,8 +25195,8 @@ definitions:
         type: string
       environment:
         description: |-
-          Environment is the application environment a schedule's, webhook or
-          data event handler's runs execute in (#2696); left out, a new one runs
+          Environment is the application environment a schedule's, webhook, data
+          event or project handler's runs execute in (#2696); left out, a new one runs
           in the last and a changed one keeps its own.
         example: dev
         type: string
@@ -25030,6 +25204,26 @@ definitions:
         description: EventSource is a webhook handler's source.
         example: form-contact
         type: string
+      events:
+        example:
+        - state
+        items:
+          enum:
+          - created
+          - state
+          - assigned
+          - due
+          - late
+          - moved
+          - archived
+          - attribute
+          - entry
+          - budget
+          - comment
+          - member
+          - linked
+          type: string
+        type: array
       everyone:
         description: |-
           Everyone applies a new handler to every caller, which an empty
@@ -25053,7 +25247,7 @@ definitions:
         type: string
       kind:
         description: |-
-          Kind is endpoint, schedule, webhook or data; a change reads it from the
+          Kind is endpoint, schedule, webhook, data or project; a change reads it from the
           handler and may leave it out.
         example: schedule
         type: string
@@ -25068,6 +25262,10 @@ definitions:
       on_failure:
         example: hold
         type: string
+      only_when:
+        items:
+          $ref: '#/definitions/scripthandler.ProjectCondition'
+        type: array
       operations:
         description: |-
           The tool-call kinds' settings (policy, transform, watch; #2436): each
@@ -25116,6 +25314,14 @@ definitions:
           PreviewVersion is the saved version form_preview renders, 0 for the
           latest (#2494).
         type: integer
+      project:
+        description: |-
+          Project is the project a project handler runs for, "" for every one,
+          SubProjects whether for the projects under it too, Events what it runs for
+          and OnlyWhen what a change has to meet, all of them (#3740): left out keeps
+          a changed handler's.
+        example: prj_7c1f
+        type: string
       protected:
         items:
           type: string
@@ -25125,6 +25331,8 @@ definitions:
       response_mode:
         description: ResponseMode and PageCDNs make the endpoint a browser page (#2517).
         type: string
+      sub_projects:
+        type: boolean
       timeout_ms:
         example: 2000
         type: integer
@@ -25175,6 +25383,15 @@ definitions:
       result: {}
       tool:
         example: api_invoke_endpoint
+        type: string
+    type: object
+  happened.Condition:
+    properties:
+      is:
+        example: Blocked
+        type: string
+      what:
+        example: State
         type: string
     type: object
   headless.Accessibility:
@@ -25311,6 +25528,92 @@ definitions:
         type: number
       "y":
         type: number
+    type: object
+  holder.Decider:
+    properties:
+      email:
+        example: dana@example.com
+        type: string
+      name:
+        description: Name is empty for a person without one.
+        example: Dana Reyes
+        type: string
+    type: object
+  holder.Hold:
+    properties:
+      held_by:
+        description: |-
+          HeldBy is who had taken it or been handed it when the caller looked, empty
+          for nobody. The change is refused when that is somebody else now.
+        example: sam@example.com
+        type: string
+      note:
+        description: Note is what they are told, up to 500 characters.
+        example: You know this site better.
+        type: string
+      person:
+        description: Person is whom it is handed to, empty to take it.
+        example: dana@example.com
+        type: string
+    type: object
+  holder.Holder:
+    properties:
+      changes:
+        description: Changes are who took it, handed it over or put it back, the oldest
+          first.
+        items:
+          $ref: '#/definitions/holding.Change'
+        type: array
+      notified:
+        description: Notified is whether the person it was handed to has a notice
+          of it.
+        type: boolean
+      waits_on:
+        allOf:
+        - $ref: '#/definitions/waitson.On'
+        description: WaitsOn is absent for a request that ended.
+    type: object
+  holder.People:
+    properties:
+      people:
+        items:
+          $ref: '#/definitions/holder.Decider'
+        type: array
+    type: object
+  holder.Reminded:
+    properties:
+      again_at:
+        description: |-
+          Again is when the same people can be reminded of the request again,
+          whoever asks: once in 24 hours.
+        type: string
+      people:
+        description: People are who was reminded.
+        example:
+        - dana@example.com
+        items:
+          type: string
+        type: array
+    type: object
+  holding.Change:
+    properties:
+      at:
+        type: string
+      by:
+        example: sam@example.com
+        type: string
+      holder:
+        description: Holder is who has it since, absent when it was put back.
+        example: dana@example.com
+        type: string
+      note:
+        description: Note is what was written to the person it was handed to.
+        example: You know this site better.
+        type: string
+      what:
+        description: What is taken, handed or put_back.
+        example: handed
+        type: string
     type: object
   homelayout.Arrangement:
     properties:
@@ -26478,6 +26781,14 @@ definitions:
       key:
         type: string
       message:
+        type: string
+      overdue:
+        type: boolean
+      pending_since:
+        description: |-
+          PendingSince is when the script first answered that the item is not
+          ready yet, absent when it has answered ready or failed since, or never
+          answered; Overdue is true when that is over an hour ago.
         type: string
       status:
         type: string
@@ -28177,6 +28488,17 @@ definitions:
       label:
         example: Estimate
         type: string
+      tell:
+        description: |-
+          Tell is the percentages at which the project's Leads and whoever the item
+          is of are told (#3738), lowest first: none of them for nobody. A save that
+          leaves it out keeps what there is, 80 and 100 at first.
+        example:
+        - 80
+        - 100
+        items:
+          type: integer
+        type: array
     type: object
   logdef.Connectable:
     properties:
@@ -28291,7 +28613,8 @@ definitions:
         example: Hours worked, by person and day
         type: string
       entries:
-        description: Entries is how many entries the log has, for administrators only.
+        description: Entries is how many entries the logbook has, for administrators
+          only.
         type: integer
       every_project:
         type: boolean
@@ -28318,7 +28641,7 @@ definitions:
         type: integer
       projects:
         description: |-
-          Projects is, for a log that is not on every project, the ones the reader
+          Projects is, for a logbook that is not on every project, the ones the reader
           opens where it is on.
         items:
           type: string
@@ -28363,6 +28686,15 @@ definitions:
           $ref: '#/definitions/worklog.ProjectLog'
         type: array
     type: object
+  loghttp.Recounted:
+    properties:
+      detail:
+        type: string
+      entries:
+        description: Entries is how many there are now.
+        example: 43
+        type: integer
+    type: object
   loghttp.Refusal:
     properties:
       currencies:
@@ -28379,11 +28711,23 @@ definitions:
       entry:
         description: |-
           Entry is which of the entries sent it is about, the first being 0, and
-          Field the field of the log, or currency where one has to be chosen.
+          Field the field of the logbook, or currency where one has to be chosen.
         example: 0
         type: integer
       field:
         example: hours
+        type: string
+      missing:
+        description: |-
+          Missing is which choice of a report names something that is not there, or
+          that the caller does not read: log, show, rows, columns or project.
+        enum:
+        - log
+        - show
+        - rows
+        - columns
+        - project
+        example: rows
         type: string
       status:
         example: 404
@@ -28395,10 +28739,17 @@ definitions:
         example: about:blank
         type: string
     type: object
+  loghttp.SavedReports:
+    properties:
+      reports:
+        items:
+          $ref: '#/definitions/savedreport.Report'
+        type: array
+    type: object
   loghttp.Settings:
     properties:
       connectable:
-        description: Connectable is the attributes a field of a log can be compared
+        description: Connectable is the attributes a field of a logbook can be compared
           with.
         items:
           $ref: '#/definitions/logdef.Connectable'
@@ -28462,6 +28813,22 @@ definitions:
           $ref: '#/definitions/logreport.Choice'
         type: array
     type: object
+  logreport.Closed:
+    properties:
+      period:
+        enum:
+        - whole
+        - part
+        - none
+        example: part
+        type: string
+      up_to:
+        description: |-
+          UpTo is the last day that is closed in every project of the report, ""
+          when there is none.
+        example: "2027-01-31"
+        type: string
+    type: object
   logreport.Line:
     properties:
       cells:
@@ -28483,6 +28850,10 @@ definitions:
         items:
           $ref: '#/definitions/worklog.Entry'
         type: array
+      items:
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
       total:
         example: 4
         type: integer
@@ -28493,6 +28864,12 @@ definitions:
         $ref: '#/definitions/logreport.Cells'
       choices:
         $ref: '#/definitions/logreport.Choices'
+      closed:
+        allOf:
+        - $ref: '#/definitions/logreport.Closed'
+        description: |-
+          Closed is how much of the days that are shown is closed, and none of a
+          report over work items.
       columns:
         $ref: '#/definitions/logreport.Choice'
       columns_found:
@@ -28505,6 +28882,7 @@ definitions:
         example: USD
         type: string
       entries:
+        description: Entries is how many entries, or work items, the report counts.
         example: 42
         type: integer
       lines:
@@ -28512,6 +28890,7 @@ definitions:
           $ref: '#/definitions/logreport.Line'
         type: array
       log:
+        description: Log is a log's key, or work_items.
         example: time
         type: string
       rows:
@@ -31558,7 +31937,8 @@ definitions:
           resolved from ("/v1/orders/{id}"), so a rule may name either form:
           the templated path an operation is listed under governs the calls
           that operation serves, and a glob written by hand still governs a
-          path no catalog declares. Empty = any path.
+          path no catalog declares. A query the call has after its path is not
+          part of the path. Empty = any path.
         items:
           type: string
         type: array
@@ -33945,6 +34325,37 @@ definitions:
         type: number
       min_lon:
         type: number
+    type: object
+  policynotes.Blocked:
+    properties:
+      address:
+        description: Address is the address that was stopped, without its query, or
+          inline, eval, wasm-eval or trusted-types.
+        example: inline
+        type: string
+      attribute:
+        description: |-
+          Attribute is true for inline code in an attribute, an event handler or a
+          style attribute, which a hash allows only beside 'unsafe-hashes'.
+        type: boolean
+      count:
+        description: Count is how often it was stopped.
+        example: 1
+        type: integer
+      directive:
+        description: |-
+          Directive is the policy's directive that stopped it, by the name the
+          policy writes it with where the browser says so: "default-src" for a
+          script stopped by a policy with no script-src.
+        example: script-src
+        type: string
+      hash:
+        description: |-
+          Hash is, for an inline script or style, the hash that allows it: added
+          to the directive in single quotes. The browser gives none for an event
+          handler.
+        example: sha256-GfV6DSHIwBscRt0+xsa90g7kijNGkZeCo6CplpvNfis=
+        type: string
     type: object
   portal.Asset:
     properties:
@@ -37106,6 +37517,106 @@ definitions:
         example: 9f86d081884c7d65
         type: string
     type: object
+  projecteventwire.Automation:
+    properties:
+      can_open:
+        description: CanOpen is whether the reader opens the pages of automations.
+        type: boolean
+      id:
+        type: string
+      name:
+        example: Tell the team about blocked work
+        type: string
+    type: object
+  projecteventwire.Handler:
+    properties:
+      automation:
+        $ref: '#/definitions/projecteventwire.Automation'
+      enabled:
+        type: boolean
+      events:
+        example:
+        - state
+        items:
+          enum:
+          - created
+          - state
+          - assigned
+          - due
+          - late
+          - moved
+          - archived
+          - attribute
+          - entry
+          - budget
+          - comment
+          - member
+          - linked
+          type: string
+        type: array
+      handler:
+        example: 0197a1f4-5b1e-7c3a-9d2e-3f4a5b6c7d8e
+        type: string
+      last:
+        $ref: '#/definitions/projecteventwire.Run'
+      not_run:
+        allOf:
+        - $ref: '#/definitions/projectrun.NotRun'
+        description: NotRun is what happened lately and started no run.
+      only_when:
+        items:
+          $ref: '#/definitions/happened.Condition'
+        type: array
+      owner:
+        $ref: '#/definitions/projecteventwire.Person'
+      runs:
+        description: Runs is how many of the runs that are kept it started.
+        example: 31
+        type: integer
+      stopped:
+        description: 'Stopped is why it starts nothing any more: whoever set it may
+          not have it.'
+        example: Marcus Johnson no longer leads this project. A Lead can add it again.
+        type: string
+      sub_projects:
+        type: boolean
+    type: object
+  projecteventwire.Handlers:
+    properties:
+      handlers:
+        items:
+          $ref: '#/definitions/projecteventwire.Handler'
+        type: array
+    type: object
+  projecteventwire.Person:
+    properties:
+      email:
+        example: dana@example.com
+        type: string
+      name:
+        example: Dana Lee
+        type: string
+    type: object
+  projecteventwire.Run:
+    properties:
+      at:
+        type: string
+      error:
+        description: |-
+          Error is why it failed: for who opens automations in the words of the
+          failure, and else what kind of failure it was.
+        example: The code stopped at line 12.
+        type: string
+      id:
+        example: sr_5d21a7
+        type: string
+      status:
+        enum:
+        - succeeded
+        - failed
+        - running
+        type: string
+    type: object
   projecthttp.Ambiguous:
     properties:
       error:
@@ -38264,6 +38775,25 @@ definitions:
         type: string
       title:
         example: Order the tills
+        type: string
+    type: object
+  projectrun.Brief:
+    properties:
+      changes:
+        example: 3
+        type: integer
+      project:
+        $ref: '#/definitions/project.Ref'
+    type: object
+  projectrun.NotRun:
+    properties:
+      at:
+        type: string
+      count:
+        example: 2
+        type: integer
+      reason:
+        example: the script is disabled
         type: string
     type: object
   projectsecret.In:
@@ -41088,6 +41618,17 @@ definitions:
         description: |-
           Recipients is who the alert is sent to (#2909). A list left out keeps
           the stored one; an empty list clears it.
+      remind_person_days:
+        description: |-
+          RemindPersonDays and ShowOthersDays are for approvals alone (#3710):
+          after how many days the person a request waits on is reminded once, and
+          after how many it is among the administrator requests too. 0 is never, and
+          one left out keeps the stored value.
+        example: 2
+        type: integer
+      show_others_days:
+        example: 5
+        type: integer
     type: object
   reviewalert.SettingsView:
     properties:
@@ -41105,6 +41646,15 @@ definitions:
         type: integer
       recipients:
         $ref: '#/definitions/notification.Routing'
+      remind_person_days:
+        description: |-
+          RemindPersonDays and ShowOthersDays are of approvals alone (#3710): when
+          the person a request waits on is reminded, and when the others see it too.
+        example: 2
+        type: integer
+      show_others_days:
+        example: 5
+        type: integer
       updated_at:
         type: string
       updated_by:
@@ -41140,6 +41690,7 @@ definitions:
         enum:
         - webhook
         - data
+        - project
         example: webhook
         type: string
       received_at:
@@ -41684,6 +42235,107 @@ definitions:
       version:
         example: 7
         type: integer
+    type: object
+  savedreport.Input:
+    properties:
+      look:
+        type: object
+      name:
+        example: Open work by department
+        type: string
+      project:
+        example: prj_7c1f...
+        type: string
+      shared:
+        description: |-
+          Shared is "" for nobody else, project or everyone, and Project the id of
+          the one.
+        enum:
+        - ""
+        - project
+        - everyone
+        example: project
+        type: string
+    type: object
+  savedreport.Look:
+    properties:
+      columns:
+        example: state
+        type: string
+      currency:
+        example: USD
+        type: string
+      dates:
+        description: |-
+          Dates is week, month, last (the last month) or all, counted from the day
+          it is read.
+        example: month
+        type: string
+      log:
+        description: Log is a log's key, or work_items.
+        example: work_items
+        type: string
+      project:
+        example: prj_7c1f...
+        type: string
+      rows:
+        example: attribute:planning.department
+        type: string
+      show:
+        example: count
+        type: string
+      states:
+        description: 'States is which work items: open, closed or any.'
+        example: open
+        type: string
+    type: object
+  savedreport.Person:
+    properties:
+      email:
+        example: dana@example.com
+        type: string
+      name:
+        example: Dana Lee
+        type: string
+    type: object
+  savedreport.Removed:
+    properties:
+      undo:
+        $ref: '#/definitions/undo.Ticket'
+    type: object
+  savedreport.Report:
+    properties:
+      can_change:
+        description: |-
+          CanChange is the owner, and CanDelete the owner or, of one that is shared,
+          an administrator.
+        type: boolean
+      can_delete:
+        type: boolean
+      id:
+        example: rep_5QYV0K3MZ1
+        type: string
+      look:
+        $ref: '#/definitions/savedreport.Look'
+      name:
+        example: Open work by department
+        type: string
+      owner:
+        $ref: '#/definitions/savedreport.Person'
+      shared:
+        description: |-
+          Shared is who else opens it: nobody when it is empty, the team of one
+          project, or everyone.
+        enum:
+        - ""
+        - project
+        - everyone
+        example: project
+        type: string
+      shared_with:
+        allOf:
+        - $ref: '#/definitions/project.Ref'
+        description: SharedWith is that project, for a reader who opens it.
     type: object
   savedtogether.Change:
     properties:
@@ -43376,8 +44028,8 @@ definitions:
         type: boolean
       environment:
         description: |-
-          Environment is the application environment a schedule, webhook or
-          data handler runs in, empty for the last or for a script no
+          Environment is the application environment a schedule, webhook, data
+          or project handler runs in, empty for the last or for a script no
           application holds (#3255).
         type: string
       events_not_run:
@@ -43385,7 +44037,8 @@ definitions:
         - $ref: '#/definitions/scriptevents.NotRun'
         description: |-
           EventsNotRun is the events a webhook handler could not start a run for
-          since the last run it did start (#3193), nil for none.
+          since the last run it did start (#3193), and a project handler lately
+          (#3740), nil for none.
       id:
         type: string
       kind:
@@ -43481,6 +44134,21 @@ definitions:
       kind:
         type: string
       reason:
+        type: string
+    type: object
+  scripthandler.ProjectCondition:
+    properties:
+      is:
+        example: Blocked
+        type: string
+      what:
+        enum:
+        - State
+        - Assignee
+        - Epic
+        - Logbook
+        - Priority
+        example: State
         type: string
     type: object
   scripthttp.adminRunListResponse:
@@ -43829,6 +44497,11 @@ definitions:
         description: |-
           Progress is the run's latest platform.progress report (#1847): how far a
           running run has got, or the last thing a finished one said.
+      project_event:
+        allOf:
+        - $ref: '#/definitions/projectrun.Brief'
+        description: ProjectEvent is what happened in a project that started it, for
+          them too.
       request_id:
         description: |-
           RequestID is the approval request a run that planned its writes filed
@@ -43994,6 +44667,11 @@ definitions:
         description: |-
           Progress is the run's latest platform.progress report (#1847): how far a
           running run has got, or the last thing a finished one said.
+      project_event:
+        allOf:
+        - $ref: '#/definitions/projectrun.Brief'
+        description: ProjectEvent is what happened in a project that started it, for
+          them too.
       reclaims:
         description: |-
           Reclaims, the holder and Attempts are the run's queue history (#1860):
@@ -44269,6 +44947,11 @@ definitions:
         description: |-
           Progress is the run's latest platform.progress report (#1847): how far a
           running run has got, or the last thing a finished one said.
+      project_event:
+        allOf:
+        - $ref: '#/definitions/projectrun.Brief'
+        description: ProjectEvent is what happened in a project that started it, for
+          them too.
       request_id:
         description: |-
           RequestID is the approval request a run that planned its writes filed
@@ -47583,6 +48266,10 @@ definitions:
         type: string
       message:
         type: string
+      overdue:
+        type: boolean
+      pending_since:
+        type: string
       run_error:
         type: string
       run_id:
@@ -48240,6 +48927,14 @@ definitions:
         description: |-
           Accessibility is what the accessibility rules found, with
           accessibility (#3076).
+      blocked:
+        items:
+          $ref: '#/definitions/policynotes.Blocked'
+        type: array
+      blocked_more:
+        description: BlockedMore is how many more were stopped than Blocked lists.
+        example: 150
+        type: integer
       cut_off:
         description: CutOff is true for a full page longer than is captured.
         type: boolean
@@ -48842,6 +49537,13 @@ definitions:
         - no_certificate
         - expiring
         - ok
+        type: string
+      waiting_since:
+        description: |-
+          WaitingSince is when the script that connects domains first said that
+          this one is not ready yet, absent once it says anything else. Kind is
+          then never ok: no_certificate where nothing else is missing, and
+          routing_failed once it has waited over an hour.
         type: string
       works:
         description: Works is whether people reach the website at the domain now.
@@ -50501,6 +51203,16 @@ definitions:
         type: string
       own:
         type: boolean
+      own_addresses:
+        description: |-
+          OwnAddresses are the domains of its own, of every environment the caller
+          may know of. A search finds the site by them, and by no part of the
+          domain all sites share.
+        example:
+        - www.example.org
+        items:
+          type: string
+        type: array
       owner_email:
         example: jane@example.com
         type: string
@@ -51897,9 +52609,19 @@ definitions:
         type: string
       until:
         type: string
+      url:
+        example: https://platform.example.com/portal/approvals/apr_0f3c9d2e
+        type: string
       version:
         example: 2
         type: integer
+      waits_on:
+        allOf:
+        - $ref: '#/definitions/waitson.On'
+        description: |-
+          WaitsOn is who the request waits on and URL where a person opens it, in
+          what an agent is answered (#3710). They are worked out when it is read,
+          and are not part of the record.
     type: object
   sitesvc.Comparison:
     properties:
@@ -52111,7 +52833,7 @@ definitions:
       download_link:
         description: |-
           DownloadLink is a single-download link to the zip, absent where the
-          deployment hands out none.
+          deployment hands out none and in a script run.
         type: string
       download_link_expires_at:
         type: string
@@ -55087,6 +55809,22 @@ definitions:
         type: array
       thread_id:
         type: string
+      version:
+        description: |-
+          Version is the text as it was read: a change that sends it in If-Match is
+          refused when the text changed since (#3731).
+        example: "1798636500123456"
+        type: string
+    type: object
+  timeline.By:
+    properties:
+      name:
+        example: Hourly stock report
+        type: string
+      path:
+        description: Path is where it opens, for a reader who may open it.
+        example: /portal/automations/scr_1
+        type: string
     type: object
   timeline.Cell:
     properties:
@@ -55160,10 +55898,21 @@ definitions:
         type: boolean
       at:
         type: string
+      automation:
+        allOf:
+        - $ref: '#/definitions/timeline.By'
+        description: Automation is the automation that made the change, in place of
+          an actor.
       before_link:
         description: BeforeLink marks work done before the item was linked to the
           project.
         type: boolean
+      comment:
+        allOf:
+        - $ref: '#/definitions/discussed.Comment'
+        description: |-
+          Comment is what somebody wrote in a discussion. It is their text, and none
+          of it is in Summary.
       id:
         example: p1042
         type: string
@@ -55220,13 +55969,17 @@ definitions:
   timeline.Line:
     properties:
       actor:
-        description: Actor is who did it, by address, and Agent whether with an assistant.
+        description: |-
+          Actor is who did it, by address, and Agent whether with an assistant.
+          Automation is the automation that did it, in place of a person.
         example: dana@example.com
         type: string
       agent:
         type: boolean
       at:
         type: string
+      automation:
+        $ref: '#/definitions/timeline.By'
       before_link:
         type: boolean
       id:
@@ -55236,8 +55989,15 @@ definitions:
         example: work
         type: string
       note:
+        description: |-
+          Note is what was written with it, or how a comment begins (#3735). It is
+          text, to be shown as it is.
         example: The map did not open on phones.
         type: string
+      pictures:
+        items:
+          $ref: '#/definitions/timeline.Picture'
+        type: array
       project:
         example: prj_7c1f
         type: string
@@ -55250,6 +56010,16 @@ definitions:
         description: Said is what the line says after their name.
         items:
           $ref: '#/definitions/timeline.Part'
+        type: array
+      version_count:
+        example: 1440
+        type: integer
+      versions:
+        description: |-
+          Versions is the versions the line stands for, the newest first, and
+          VersionCount how many there are when that is more than are listed.
+        items:
+          $ref: '#/definitions/timeline.Version'
         type: array
       what:
         example: due
@@ -55414,6 +56184,15 @@ definitions:
         example: 'released '
         type: string
     type: object
+  timeline.Picture:
+    properties:
+      name:
+        example: booking.png
+        type: string
+      resource_id:
+        example: res_91b2
+        type: string
+    type: object
   timeline.Ran:
     properties:
       automation:
@@ -55555,6 +56334,20 @@ definitions:
         type: array
       kind:
         example: automation
+        type: string
+    type: object
+  timeline.Version:
+    properties:
+      at:
+        type: string
+      name:
+        example: Version 212
+        type: string
+      path:
+        description: |-
+          Path is where that version opens, for the kinds of thing that show an
+          earlier one.
+        example: /portal/assets/ast_1?version=212
         type: string
     type: object
   toolhide.Hidden:
@@ -57752,6 +58545,19 @@ definitions:
     type: object
   waitson.On:
     properties:
+      at:
+        type: string
+      by:
+        description: By is who took it or handed it over, and At since when it is
+          theirs.
+        example: sam@example.com
+        type: string
+      days:
+        description: |-
+          Days is how many days it has waited on them, for the others and only when
+          that is longer than Settings allow.
+        example: 5
+        type: integer
       owned:
         description: |-
           Owned is what an owner owns: site, application, automation, file, asset,
@@ -57769,11 +58575,18 @@ definitions:
       queue:
         description: |-
           Queue is administrators, or the personas any one of whose people may
-          answer, with a comma between two.
+          answer, with a comma between two. What somebody took or was handed, and
+          what waited too long on a person, has both: it is in the queue for the
+          others who may answer it (#3710).
         example: administrators
         type: string
+      reminded_at:
+        description: |-
+          RemindedAt is when they were last reminded, for the others and only while
+          they cannot be reminded again.
+        type: string
       why:
-        description: Why is named, asked, owner or queue.
+        description: Why is named, asked, owner, queue, taken or handed.
         example: owner
         type: string
     type: object
@@ -60854,6 +61667,44 @@ definitions:
           $ref: '#/definitions/worklog.Said'
         type: array
     type: object
+  worklog.Close:
+    properties:
+      expected:
+        description: |-
+          Expected is how many entries the caller was told it covers. With another
+          number by now nothing is closed.
+        example: 42
+        type: integer
+      up_to:
+        description: UpTo is the last day that is closed.
+        example: "2027-01-31"
+        type: string
+    type: object
+  worklog.ClosedDays:
+    properties:
+      at:
+        type: string
+      by:
+        $ref: '#/definitions/worklog.Person'
+      up_to:
+        example: "2027-01-31"
+        type: string
+    type: object
+  worklog.Closing:
+    properties:
+      entries:
+        example: 42
+        type: integer
+      more:
+        description: |-
+          More is set when there are entries in sub-projects that they cannot open.
+          How many there are is not said.
+        type: boolean
+      totals:
+        items:
+          $ref: '#/definitions/logview.Amount'
+        type: array
+    type: object
   worklog.Entry:
     properties:
       archived:
@@ -60867,7 +61718,10 @@ definitions:
       can_change:
         description: |-
           CanChange is a reader who may change and delete it: the person it is of,
-          or a Lead, and nobody on an archived work item.
+          or a Lead, and nobody on an archived work item or on a closed day.
+        type: boolean
+      closed:
+        description: Closed is an entry of a day that is closed on its project.
         type: boolean
       created_at:
         type: string
@@ -60918,6 +61772,13 @@ definitions:
       archived:
         description: Archived is a work item in the archive, which takes no entries.
         type: boolean
+      closed:
+        additionalProperties:
+          $ref: '#/definitions/worklog.ClosedDays'
+        description: |-
+          Closed is up to which day a logbook is closed here, by the logbook's key, for the
+          ones that are.
+        type: object
       fields:
         additionalProperties:
           items:
@@ -60934,7 +61795,7 @@ definitions:
         type: array
       recordable:
         description: |-
-          Recordable is the logs the reader records in here, by key, ForOthers the
+          Recordable is the logbooks the reader records in here, by key, ForOthers the
           ones of those where they record for somebody else, and Fields the fields of
           each that they fill in.
         items:
@@ -60962,7 +61823,7 @@ definitions:
         type: string
       key:
         description: |-
-          Key names the entry in the system it comes from: a log has one entry with
+          Key names the entry in the system it comes from: a logbook has one entry with
           a key, however often it is sent.
         example: timesheet-1042
         type: string
@@ -61064,6 +61925,11 @@ definitions:
     type: object
   worklog.ProjectLog:
     properties:
+      closed:
+        allOf:
+        - $ref: '#/definitions/worklog.ClosedDays'
+        description: Closed is up to which day it is closed in the project, nil for
+          none.
       description:
         type: string
       every_project:
@@ -65930,7 +66796,7 @@ paths:
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/callrecord.Decided'
+            $ref: '#/definitions/callhttp.Decided'
         "500":
           description: Internal Server Error
           schema:
@@ -66017,7 +66883,7 @@ paths:
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/callrecord.Decided'
+            $ref: '#/definitions/callhttp.Decided'
         "500":
           description: Internal Server Error
           schema:
@@ -66966,7 +67832,8 @@ paths:
       description: Returns all asset collections without owner restriction, with active
         share summaries.
       parameters:
-      - description: Search term matching name, description, or owner email
+      - description: Words of the name, the description or the owner's name or address
+          before the @; a word with an @ is compared with the whole address
         in: query
         name: search
         type: string
@@ -70977,13 +71844,13 @@ paths:
   /admin/handlers:
     get:
       description: 'Returns one page of every script''s handlers (Admin > Handlers):
-        each one''s id, kind, type (endpoint, form, schedule, webhook or data), script,
-        owner, target (an endpoint''s name, a schedule''s cadence, a webhook handler''s
-        source, a data event handler''s file), whether it is on, who created it and
-        when. type narrows to handlers of any of the types named and may be repeated;
-        search narrows to handlers whose script name or target contains it; owner
-        to one person''s scripts; enabled to handlers that are on or off. total counts
-        every match.'
+        each one''s id, kind, type (endpoint, form, schedule, webhook, data or project),
+        script, owner, target (an endpoint''s name, a schedule''s cadence, a webhook
+        handler''s source, a data event handler''s file), whether it is on, who created
+        it and when. type narrows to handlers of any of the types named and may be
+        repeated; search narrows to handlers whose script name or target contains
+        it; owner to one person''s scripts; enabled to handlers that are on or off.
+        total counts every match.'
       parameters:
       - collectionFormat: multi
         description: Narrow to these handler types
@@ -71039,9 +71906,10 @@ paths:
         the automation, the automation, its owner and the reason of a problem. Filters,
         each repeatable: f.show (attention: on, but it cannot start its automation
         or some events started nothing; off), f.type, f.owner (an address), f.state
-        (on, off, cannot_start, missed), f.source (a webhook source, a file or a connection),
-        f.automation (an id). sort: automation (the order without one), state, owner,
-        added, with - for descending. Turn several off or on with POST /portal/handlers/bulk.'
+        (on, off, cannot_start, missed), f.source (a webhook source, a file, a project
+        or a connection), f.automation (an id). sort: automation (the order without
+        one), state, owner, added, with - for descending. Turn several off or on with
+        POST /portal/handlers/bulk.'
       parameters:
       - description: Search words
         in: query
@@ -71515,9 +72383,10 @@ paths:
       description: 'Returns every operation the platform hands to a script (Site routing
         first): its contract, the script chosen for it with the version approved for
         handlers, how its last run went (with the run''s error, which only administrators
-        read), each item''s status, an item it was not handed yet as pending, and
-        the counts by status. An operation with no script chosen has no binding and
-        no items.'
+        read), each item''s status, an item it was not handed yet as pending, one
+        the script said is not ready yet as pending with pending_since, and with overdue
+        once that is over an hour ago (#3746), and the counts by status. An operation
+        with no script chosen has no binding and no items.'
       produces:
       - application/json
       responses:
@@ -72059,8 +72928,8 @@ paths:
       - Knowledge
   /admin/logs:
     get:
-      description: Every log with its fields and options, retired ones included, and
-        how many entries hold each (#3712), and the attributes of projects, epics
+      description: Every logbook with its fields and options, retired ones included,
+        and how many entries hold each (#3712), and the attributes of projects, epics
         and work items that a field can be compared with (#3713).
       produces:
       - application/json
@@ -72072,13 +72941,13 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: List every log
+      summary: List every logbook
       tags:
-      - Logs
+      - Logbooks
     post:
       consumes:
       - application/json
-      description: 'Creates a log with its fields, in order, as one change (#3712):
+      description: 'Creates a logbook with its fields, in order, as one change (#3712):
         what it is recorded on (project, epic, work_item), whether every project has
         it, and who records for somebody else (leads or members). A field is an attribute
         with one value, of any type, and one can be compared with an attribute of
@@ -72086,7 +72955,7 @@ paths:
         Leads only. A name that looks like one in use is answered 409 with the names,
         and accepted with new set.'
       parameters:
-      - description: The log
+      - description: The logbook
         in: body
         name: body
         required: true
@@ -72110,15 +72979,15 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Create a log
+      summary: Create a logbook
       tags:
-      - Logs
+      - Logbooks
   /admin/logs/{log}:
     delete:
-      description: Deletes a log with its fields (#3712). One with entries is refused
-        with 409 saying how many it has, and nothing changes.
+      description: Deletes a logbook with its fields (#3712). One with entries is
+        refused with 409 saying how many it has, and nothing changes.
       parameters:
-      - description: The log's key
+      - description: The logbook's key
         in: path
         name: log
         required: true
@@ -72141,25 +73010,25 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Delete a log without entries
+      summary: Delete a logbook without entries
       tags:
-      - Logs
+      - Logbooks
     put:
       consumes:
       - application/json
-      description: Replaces a log's name, description, settings and fields, in the
-        order given, as one change (#3712). A field is known by its key; one without
+      description: Replaces a logbook's name, description, settings and fields, in
+        the order given, as one change (#3712). A field is known by its key; one without
         a key is new, and one left out is deleted when no entry holds it and retired
         otherwise. merge moves the entries of one option of a choice to another. A
         changed name that looks like one in use is answered 409 with the names, and
         accepted with new set.
       parameters:
-      - description: The log's key
+      - description: The logbook's key
         in: path
         name: log
         required: true
         type: string
-      - description: The whole log
+      - description: The whole logbook
         in: body
         name: body
         required: true
@@ -72187,9 +73056,9 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Change a log
+      summary: Change a logbook
       tags:
-      - Logs
+      - Logbooks
   /admin/memory/records:
     get:
       description: Returns paginated memory records written by any user, newest first,
@@ -77195,23 +78064,23 @@ paths:
       - application/json
       description: 'Creates the secret, or changes it. A value secret (kind value,
         the default) is referenced as {{secret:<name>}} in an api_invoke_endpoint
-        or api_export request''s body, query_params, path_params or headers, and in
-        an api, graphql or mcp connection''s credential fields; the platform fills
-        in the value as it sends the request and redacts it from the response. An
-        authenticator seed (kind totp) is given as value in the otpauth://totp URI
-        form a provider''s QR code encodes, or as the bare base32 seed, and a request
-        references its current one-time code as {{totp:<name>}}; the seed is never
-        sent. allow_connections is required and names the connections it may be used
-        by; allow_personas, when not empty, names the personas that may use it besides
-        the administrator persona. value is required to create, unless waiting is
-        true, and may be omitted to change the rest and keep the stored value; a value
-        must be at least 6 characters. It is encrypted at rest and never returned.
-        A secret created with waiting true has no value yet: connections may name
-        it and save, every use of it is refused before anything is sent, and an administrator
-        enters the value later in the portal or here, by sending value; the connections
-        that name it then work with no other change. value_ends_on, sent with a value,
-        is the last day it works. Send the version of a secret in If-Match, or 0 to
-        create one only when nobody saved the name since.'
+        or api_export request''s body, query_params, path_params, path or headers,
+        and in an api, graphql or mcp connection''s credential fields; the platform
+        fills in the value as it sends the request and redacts it from the response.
+        An authenticator seed (kind totp) is given as value in the otpauth://totp
+        URI form a provider''s QR code encodes, or as the bare base32 seed, and a
+        request references its current one-time code as {{totp:<name>}}; the seed
+        is never sent. allow_connections is required and names the connections it
+        may be used by; allow_personas, when not empty, names the personas that may
+        use it besides the administrator persona. value is required to create, unless
+        waiting is true, and may be omitted to change the rest and keep the stored
+        value; a value must be at least 6 characters. It is encrypted at rest and
+        never returned. A secret created with waiting true has no value yet: connections
+        may name it and save, every use of it is refused before anything is sent,
+        and an administrator enters the value later in the portal or here, by sending
+        value; the connections that name it then work with no other change. value_ends_on,
+        sent with a value, is the last day it works. Send the version of a secret
+        in If-Match, or 0 to create one only when nobody saved the name since.'
       parameters:
       - description: Secret name
         in: path
@@ -77908,9 +78777,11 @@ paths:
   /admin/settings/approval-queue-alert:
     get:
       description: 'Returns the approvals queue staleness alert configuration (#2437):
-        held calls and handler versions waiting for a decision. Before an operator
-        has written one, the platform defaults are returned with no recipients, and
-        warnings state that nothing will be delivered.'
+        held calls and handler versions waiting for a decision, and when the person
+        a request waits on is reminded (remind_person_days) and the others see it
+        too (show_others_days) (#3710): 2 and 5 days until an operator sets them,
+        0 for never. Before an operator has written one, the platform defaults are
+        returned with no recipients, and warnings state that nothing will be delivered.'
       produces:
       - application/json
       responses:
@@ -77928,8 +78799,12 @@ paths:
       consumes:
       - application/json
       description: 'Upserts the approvals queue staleness alert configuration: the
-        pending-count and age thresholds, the re-alert cooldown, and the recipients
-        and channels the alert is delivered to.'
+        pending-count and age thresholds, the re-alert cooldown, the recipients and
+        channels the alert is delivered to, and for requests that wait on a person
+        after how many days they are reminded once (remind_person_days) and the request
+        is among the administrator requests as well (show_others_days), each 0 to
+        365 with 0 for never (#3710). A period left out keeps its value. Nobody is
+        reminded while enabled is false.'
       parameters:
       - description: Approvals queue alert settings
         in: body
@@ -82659,7 +83534,8 @@ paths:
         that was asked for. A request for the portal or a section (#3434) takes no
         body and gives nothing by itself: an administrator gives the person access
         on their own page, and this tells them it was done. The answer can be taken
-        back with undo, which ends the share. 409 says who answered first, and when.'
+        back with undo, which ends the share. 409 says who answered first, and when.
+        An agent is refused with 409 APPROVAL_REQUIRED, and nothing changes.'
       parameters:
       - description: Request id
         in: path
@@ -82708,7 +83584,7 @@ paths:
         with the reason when one is given, up to 500 characters (#3306). Whoever may
         give access to the item now, or an administrator, and never the person who
         asked. The answer can be taken back with undo. 409 says who answered first,
-        and when.
+        and when. An agent is refused with 409 APPROVAL_REQUIRED, and nothing changes.
       parameters:
       - description: Request id
         in: path
@@ -87220,7 +88096,8 @@ paths:
         name: id
         required: true
         type: string
-      - description: Narrow by collection name, description or owner address
+      - description: Words of the name, the description or the owner's name or address
+          before the @; a word with an @ is compared with the whole address
         in: query
         name: search
         type: string
@@ -90431,7 +91308,7 @@ paths:
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/callrecord.Decided'
+            $ref: '#/definitions/callhttp.Decided'
         "500":
           description: Internal Server Error
           schema:
@@ -90522,7 +91399,7 @@ paths:
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/callrecord.Decided'
+            $ref: '#/definitions/callhttp.Decided'
         "500":
           description: Internal Server Error
           schema:
@@ -94088,8 +94965,8 @@ paths:
       consumes:
       - application/json
       description: 'Turns up to 500 handlers (schedules, forms, endpoints, webhooks,
-        data events, policies, transforms, watches) on or off by id: action enable
-        or disable. Each is allowed or refused as its own route does.'
+        data events, project events, policies, transforms, watches) on or off by id:
+        action enable or disable. Each is allowed or refused as its own route does.'
       parameters:
       - description: Which, and the action
         in: body
@@ -96500,7 +97377,7 @@ paths:
         in: query
         name: under
         type: boolean
-      - description: Only this log's, by key
+      - description: Only this logbook's, by key
         in: query
         name: log
         type: string
@@ -96544,17 +97421,17 @@ paths:
       - BearerAuth: []
       summary: List entries
       tags:
-      - Logs
+      - Logbooks
     post:
       consumes:
       - application/json
       description: 'Records up to 50 entries as one change (#3712): one that is refused
         refuses all of them, naming which it is and the field. A Member records their
-        own entries, and somebody else''s where the log lets Members; a Lead records
+        own entries, and somebody else''s where the logbook lets Members; a Lead records
         anybody''s who can open the project. person is the caller when left out and
         day is today. An entry equal to one there is (the same log, item, person,
         day and values) is not recorded: it is answered in existing, unless again
-        is set. An entry with a key is recorded once for each log and key, however
+        is set. An entry with a key is recorded once for each logbook and key, however
         often it is sent. A note that holds a credential is refused.'
       parameters:
       - description: The entries
@@ -96587,12 +97464,13 @@ paths:
       - BearerAuth: []
       summary: Record entries
       tags:
-      - Logs
+      - Logbooks
   /portal/log-entries/{id}:
     delete:
-      description: Deletes an entry with its history (#3712). Somebody deletes their
-        own and a Lead any. undo is what brings it back for a while, to the person
-        who deleted it.
+      description: 'Deletes an entry with its history (#3712). Somebody deletes their
+        own and a Lead any. One that somebody else changed meanwhile is not deleted:
+        the answer is 409 with who changed it and when. undo is what brings it back
+        for a while, to the person who deleted it.'
       parameters:
       - description: The entry's id
         in: path
@@ -96614,12 +97492,16 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/basedon.Conflict'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Delete an entry
       tags:
-      - Logs
+      - Logbooks
     patch:
       consumes:
       - application/json
@@ -96668,7 +97550,7 @@ paths:
       - BearerAuth: []
       summary: Change an entry
       tags:
-      - Logs
+      - Logbooks
   /portal/log-entries/{id}/history:
     get:
       description: Each change of an entry, the first one first, with what it held
@@ -96696,22 +97578,29 @@ paths:
       - BearerAuth: []
       summary: Read an entry's history
       tags:
-      - Logs
+      - Logbooks
   /portal/log-report:
     get:
-      description: 'What a field of a log adds up to, or the number of its entries,
+      description: 'What a field of a logbook adds up to, or the number of its entries,
         by one thing down and one across, over the projects the caller opens (#3714).
+        With log=work_items it is over work items (#3739): how many there are, or
+        what a number, a length of time or an amount of theirs adds up to, counted
+        as the Work list counts them with the same filters; states says which, and
+        the days are those they were created on, or closed on with states=closed.
         choices is what can be asked for: rows and columns are person, project, epic,
-        work_item, month, field:<key> for a choice or yes/no field of the log, or
-        attribute:<group>.<key> for an attribute of what the entries are on, taken
-        from the item, then its epic, then its project. Each figure has the number
-        of entries it counts, which .../entries lists with the same parameters. Amounts
-        in several currencies are not added together: the answer is 400 with currencies
-        until currency names one, and then counts no entry in another. A field for
-        Leads only is there for somebody who leads every project of the report with
-        entries, and is refused for anyone else as one that does not exist.'
+        work_item, month, field:<key> for a choice or yes/no field of the logbook,
+        or attribute:<group>.<key> for an attribute of what the entries are on, taken
+        from the item, then its epic, then its project. For work items they are person,
+        project, epic, state, created_week, created_month, closed_week, closed_month,
+        attribute:<group>.<key> of the item and project:<group>.<key> of its project.
+        Each figure has the number of entries it counts, which .../entries lists with
+        the same parameters. Amounts in several currencies are not added together:
+        the answer is 400 with currencies until currency names one, and then counts
+        no entry in another. A field for Leads only is there for somebody who leads
+        every project of the report with entries, and is refused for anyone else as
+        one that does not exist: 404, with missing naming the choice.'
       parameters:
-      - description: The log, by key
+      - description: The logbook, by key, or work_items
         in: query
         name: log
         required: true
@@ -96745,6 +97634,19 @@ paths:
         in: query
         name: currency
         type: string
+      - description: 'Of work items: open, closed or any; open when left out'
+        enum:
+        - open
+        - closed
+        - any
+        in: query
+        name: states
+        type: string
+      - description: 'Of work items: the time zone of the days, as in Europe/Berlin;
+          the deployment''s when left out'
+        in: query
+        name: tz
+        type: string
       produces:
       - application/json
       responses:
@@ -96759,22 +97661,22 @@ paths:
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/loghttp.Refusal'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: A report over a log
+      summary: A report over a logbook or over work items
       tags:
-      - Logs
+      - Logbooks
   /portal/log-report.csv:
     get:
       description: The entries a report counts as a CSV file, one a line, the first
-        day first (#3714). Without show it holds every entry, whatever their amounts
-        are in. A length of time has a second column in minutes, and an amount one
-        for its currency. A cell a spreadsheet would run as a formula is written as
-        text.
+        day first (#3714), or its work items with their attributes (#3739). Without
+        show it holds every entry, whatever their amounts are in. A length of time
+        has a second column in minutes, and an amount one for its currency. A cell
+        a spreadsheet would run as a formula is written as text.
       parameters:
-      - description: The log, by key
+      - description: As in the report
         in: query
         name: log
         required: true
@@ -96799,6 +97701,14 @@ paths:
         in: query
         name: currency
         type: string
+      - description: As in the report
+        in: query
+        name: states
+        type: string
+      - description: As in the report
+        in: query
+        name: tz
+        type: string
       produces:
       - text/csv
       responses:
@@ -96813,21 +97723,21 @@ paths:
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/loghttp.Refusal'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Download the entries of a report
+      summary: Download the entries or work items of a report
       tags:
-      - Logs
+      - Logbooks
   /portal/log-report/entries:
     get:
-      description: 'The entries of a report, the newest day first (#3714): those of
-        one row, one column or both by their keys, where an empty key is the entries
-        that have none, and all of them with neither. The other parameters are the
-        report''s.'
+      description: 'The entries of a report, the newest day first (#3714), or its
+        work items as the Work list has them (#3739): those of one row, one column
+        or both by their keys, where an empty key is the entries that have none, and
+        all of them with neither. The other parameters are the report''s.'
       parameters:
-      - description: The log, by key
+      - description: As in the report
         in: query
         name: log
         required: true
@@ -96860,6 +97770,14 @@ paths:
         in: query
         name: currency
         type: string
+      - description: As in the report
+        in: query
+        name: states
+        type: string
+      - description: As in the report
+        in: query
+        name: tz
+        type: string
       - description: The key of a row
         in: query
         name: row
@@ -96890,23 +97808,23 @@ paths:
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/loghttp.Refusal'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: The entries a figure of a report counts
+      summary: The entries or work items a figure of a report counts
       tags:
-      - Logs
+      - Logbooks
   /portal/logged:
     get:
-      description: What each log's entries add up to there and beneath it (#3712),
+      description: What each logbook's entries add up to there and beneath it (#3712),
         with the budget it is compared with, what is used and what is left or over
         (#3713); an epic counts its work items, and a project everything in it and
-        in its sub-projects that the caller opens. recordable is the logs the caller
-        records in there, for_others the ones where they record for somebody else,
-        and fields what they fill in. above is the budget of a work item's epic when
-        the item has none. A field or a budget for Leads only is left out for anyone
-        else.
+        in its sub-projects that the caller opens. recordable is the logbooks the
+        caller records in there, for_others the ones where they record for somebody
+        else, and fields what they fill in. above is the budget of a work item's epic
+        when the item has none. A field or a budget for Leads only is left out for
+        anyone else.
       parameters:
       - description: What it is on
         enum:
@@ -96938,14 +97856,14 @@ paths:
       - BearerAuth: []
       summary: What is recorded on a project, an epic or a work item
       tags:
-      - Logs
+      - Logbooks
   /portal/logs:
     get:
-      description: The logs that are on in a project the caller opens, or that have
-        an entry there, each with its fields (#3712). A log that is not on every project
-        names the ones it is on in. A field that no longer takes values is left out,
-        and so is one for Leads only for somebody who leads none of those projects.
-        The list is empty where there are no logs.
+      description: The logbooks that are on in a project the caller opens, or that
+        have an entry there, each with its fields (#3712). A logbook that is not on
+        every project names the ones it is on in. A field that no longer takes values
+        is left out, and so is one for Leads only for somebody who leads none of those
+        projects. The list is empty where there are no logbooks.
       produces:
       - application/json
       responses:
@@ -96956,9 +97874,9 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: List the logs
+      summary: List the logbooks
       tags:
-      - Logs
+      - Logbooks
   /portal/mailbox-passwords:
     get:
       description: 'The mailbox sources an administrator named the signed-in person
@@ -97820,7 +98738,7 @@ paths:
       - BearerAuth: []
       summary: The caller's own entries
       tags:
-      - Logs
+      - Logbooks
   /portal/my-work:
     get:
       description: The work assigned to the caller across every project they open
@@ -97929,13 +98847,14 @@ paths:
         or not a mail server is configured; delivery state is not shown. A caller
         whose persona has no Feedback area is shown no notification about a feedback
         thread. A notification about a page of a project the caller can no longer
-        open is left out. Server-side self-scoped -- the caller''s address is the
-        only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days
-        (90 by default).'
+        open is left out, and so is one about a budget of an item they cannot open
+        or of figures they may not read. Server-side self-scoped -- the caller''s
+        address is the only recipient queried, and there is no parameter to widen
+        it. Kept for notifications.inbox_retention_days (90 by default).'
       parameters:
-      - description: Filter by category (share, comment, mention, approval, alert,
-          script_run, connection_auth, review_queue, verification, channel, message,
-          account)
+      - description: Filter by category (share, comment, mention, budget, approval,
+          alert, script_run, connection_auth, review_queue, verification, channel,
+          message, account)
         in: query
         name: category
         type: string
@@ -97980,11 +98899,12 @@ paths:
     get:
       description: The caller's notifications, the newest first. q searches the sentence,
         the message, the person, the automation and the channel. f.unread=yes keeps
-        those not read, f.category a kind (share, comment, mention, approval, alert,
-        script_run, connection_auth, review_queue, verification, channel, message,
+        those not read, f.category a kind (share, comment, mention, budget, approval,
+        alert, script_run, connection_auth, review_queue, verification, channel, message,
         account), f.at a time. A caller without the Feedback area is shown, and counted,
         nothing about a conversation. A notification about a page of a project the
-        caller can no longer open is left out.
+        caller can no longer open is left out, and so is one about a budget of an
+        item they cannot open or of figures they may not read.
       parameters:
       - description: Words
         in: query
@@ -98154,8 +99074,9 @@ paths:
       description: 'Returns how many of the calling user''s own notifications they
         have not read in the portal, counted as the Inbox lists them: a caller whose
         persona has no Feedback area is not counted notifications about feedback threads.
-        One about a page of a project the caller can no longer open is not counted.
-        Self-scoped server-side. Works with no mail server configured.'
+        One about a page of a project the caller can no longer open is not counted,
+        nor one about a budget the caller may not read. Self-scoped server-side. Works
+        with no mail server configured.'
       produces:
       - application/json
       responses:
@@ -98569,6 +99490,48 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Add an epic
+      tags:
+      - Projects
+  /portal/projects/{id}/handlers:
+    get:
+      description: 'The automations that something in the project starts (#3740),
+        for everyone who opens it: the handlers of the project, those of the projects
+        above it that include sub-projects, and those of every project. Each has what
+        it runs for, whose automation it is, how many of the runs that are kept it
+        started, the last one, not_run (what happened and started no run in the last
+        day, and why) and stopped (why it starts nothing any more). A handler of a
+        project the reader does not open leaves out the assignee and the epic it is
+        narrowed to, and why a run failed is said in full only to who opens automations.
+        Added on the automation, with POST /portal/scripts/{id}/handlers.'
+      parameters:
+      - description: Project ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecteventwire.Handlers'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List what starts for what happens in a project
       tags:
       - Projects
   /portal/projects/{id}/header:
@@ -98996,9 +99959,9 @@ paths:
       - Projects
   /portal/projects/{id}/logs:
     get:
-      description: 'Every log, and whether it is on in the project (#3712): on every
-        project, or turned on for this one or for the nearest project above it that
-        says.'
+      description: 'Every logbook, and whether it is on in the project (#3712): on
+        every project, or turned on for this one or for the nearest project above
+        it that says.'
       parameters:
       - description: Project id
         in: path
@@ -99019,24 +99982,24 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Which logs a project has on
+      summary: Which logbooks a project has on
       tags:
-      - Logs
+      - Logbooks
   /portal/projects/{id}/logs/{log}:
     put:
       consumes:
       - application/json
-      description: A Lead turns a log on or off for the project and the projects below
-        it that do not say otherwise (#3712). Turned off, it takes no more entries
-        there; the ones it has stay, and count. A log on every project cannot be turned
-        off.
+      description: A Lead turns a logbook on or off for the project and the projects
+        below it that do not say otherwise (#3712). Turned off, it takes no more entries
+        there; the ones it has stay, and count. A logbook on every project cannot
+        be turned off.
       parameters:
       - description: Project id
         in: path
         name: id
         required: true
         type: string
-      - description: The log's key
+      - description: The logbook's key
         in: path
         name: log
         required: true
@@ -99069,9 +100032,150 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Turn a log on or off for a project
+      summary: Turn a logbook on or off for a project
       tags:
-      - Logs
+      - Logbooks
+  /portal/projects/{id}/logs/{log}/closed:
+    delete:
+      description: 'A Lead opens every day the project closed (#3737). The days that
+        a project above it closed stay closed: a Lead of that project opens them.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The logbook's key
+        in: path
+        name: log
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/loghttp.ProjectLogs'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Open the closed days of a logbook again
+      tags:
+      - Logbooks
+    get:
+      description: How many entries there are up to the day in the project, its epics,
+        its work items and its sub-projects, and what they add up to (#3737). more
+        says that there are others in sub-projects that the caller cannot open; how
+        many is not said. A Lead asks.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The logbook's key
+        in: path
+        name: log
+        required: true
+        type: string
+      - description: 'The last day to close, YYYY-MM-DD: today or one before it'
+        in: query
+        name: up_to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklog.Closing'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What closing a logbook up to a day covers
+      tags:
+      - Logbooks
+    put:
+      consumes:
+      - application/json
+      description: 'A Lead closes the days up to and with up_to, in the project and
+        everything below it (#3737). Nobody can add, change, delete or restore an
+        entry of a closed day until a Lead opens the days again. expected is the number
+        of entries the caller was told it covers: with another number by now nothing
+        is closed, and the answer is 409 with the new one. An earlier day than before
+        opens the days after it.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The logbook's key
+        in: path
+        name: log
+        required: true
+        type: string
+      - description: The last day, and the number of entries
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/worklog.Close'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/loghttp.ProjectLogs'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/loghttp.Recounted'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Close a logbook on a project up to a day
+      tags:
+      - Logbooks
   /portal/projects/{id}/members:
     delete:
       description: 'Removes a person or persona from the project''s own team (Lead;
@@ -99856,11 +100960,14 @@ paths:
   /portal/projects/{id}/timeline:
     get:
       description: 'What happened in the project and when, newest first (#3159): its
-        own changes, and the releases, versions and runs of the linked work the caller
-        may open, each as far as that item''s own history shows it to them. An automation''s
-        runs are one entry for each day. Nothing the caller may not open is named,
-        counted or hinted at. An attribute''s entry names the attribute and never
-        a value.'
+        own changes, the comments of the discussions the caller reads, and the releases,
+        versions and runs of the linked work they may open, each as far as that item''s
+        own history shows it to them. An automation''s runs are one entry for each
+        day. Nothing the caller may not open is named, counted or hinted at. An attribute''s
+        entry names the attribute and never a value. An entry of a logbook says what
+        it holds now, as the caller may read it. A comment''s text is in comment,
+        apart from the summary: it is what somebody wrote, how it begins, as it is
+        now (#3735).'
       parameters:
       - description: Project id
         in: path
@@ -99972,11 +101079,14 @@ paths:
       - Projects
   /portal/projects/{id}/timeline/lines:
     get:
-      description: The changes of a time, newest first, each as a sentence in parts,
-        with how many lines and what they stand for (#3322). An automation's runs
+      description: 'The changes of a time, newest first, each as a sentence in parts,
+        with how many lines and what they stand for (#3322). An automation''s runs
         of a day are one line; days on which every run did well are only counted in
-        quiet_runs unless all_runs is set. Only what the caller may open is listed
-        and counted.
+        quiet_runs unless all_runs is set. The versions of one thing that one automation,
+        or one person''s assistant, saved in one day are one line, where the newest
+        of them is, with the versions in it (#3735). A comment is a line for whoever
+        reads the discussion: note is how it begins, as text, and pictures those that
+        came with it. Only what the caller may open is listed and counted.'
       parameters:
       - description: Project id
         in: path
@@ -100030,7 +101140,8 @@ paths:
         in: query
         name: wrong
         type: boolean
-      - description: Words that a sentence, its note or the name of who did it holds
+      - description: Words that a sentence, its note, a whole comment or the name
+          of who did it holds
         in: query
         name: q
         type: string
@@ -100262,8 +101373,8 @@ paths:
     get:
       description: How many changes and runs of each kind there are in each piece
         of a time (#3322). The pieces are the shortest of 15 minutes to a year that
-        need no more than the columns asked for. Only what the caller may open is
-        counted.
+        need no more than the columns asked for. Versions that are one line are counted
+        as one. Only what the caller may open is counted.
       parameters:
       - description: Project id
         in: path
@@ -100317,7 +101428,8 @@ paths:
         in: query
         name: wrong
         type: boolean
-      - description: Words that a sentence, its note or the name of who did it holds
+      - description: Words that a sentence, its note, a whole comment or the name
+          of who did it holds
         in: query
         name: q
         type: string
@@ -102827,6 +103939,148 @@ paths:
       summary: Record that I opened an item
       tags:
       - Library
+  /portal/reports:
+    get:
+      description: 'The reports the caller saved and the ones shared with them, by
+        name (#3739). A report is its choices, which GET .../log-report is asked for:
+        it holds no figure, and each reader gets those of the projects they open now.
+        One shared with a project is listed for whoever opens the project now. For
+        a person of an external persona the list is empty.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/loghttp.SavedReports'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: The saved reports
+      tags:
+      - Logbooks
+    post:
+      consumes:
+      - application/json
+      description: 'Keeps the choices of a report under a name (#3739). look takes
+        log (a log''s key, or work_items), show, rows, columns, project, currency
+        and states as GET .../log-report does, and dates: week, month, last or all,
+        counted from the day it is read; anything else in it is refused. The name
+        is one line of at most 100 characters, its owner''s only one of that name,
+        and is refused when it holds a credential. shared is empty for nobody else,
+        project with the id of one the caller is a Member or a Lead of, or everyone;
+        a persona that withholds sharing shares none. 409 is a name the caller has
+        already, or the most reports one person keeps.'
+      parameters:
+      - description: The report
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/savedreport.Input'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/savedreport.Report'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Save a report
+      tags:
+      - Logbooks
+  /portal/reports/{id}:
+    delete:
+      description: Deletes the caller's own report, or as an administrator one that
+        is shared (#3739). The answer has a ticket that takes it back for a few minutes.
+      parameters:
+      - description: The report
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/savedreport.Removed'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete a saved report
+      tags:
+      - Logbooks
+    patch:
+      consumes:
+      - application/json
+      description: 'Renames a report, replaces its choices or changes who else opens
+        it (#3739). What is left out stays. Only its owner may: anyone else who opens
+        it gets 403, and somebody who does not gets 404.'
+      parameters:
+      - description: The report
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: What changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/savedreport.Input'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/savedreport.Report'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change a saved report
+      tags:
+      - Logbooks
   /portal/resources/{id}/access-request:
     get:
       description: 'What the page shown to a signed-in person who cannot open an item
@@ -104743,19 +105997,23 @@ paths:
   /portal/scripts/{id}/handlers:
     get:
       description: 'Returns what starts the script: each of its handlers (an endpoint,
-        a form, a schedule, a webhook source or a data event) as its kind describes
-        it, with its id, kind, type, settings and whether it is on; an endpoint''s
-        recent failed requests and, for a form, where its submissions are stored;
-        a schedule''s next fire and missed fires. add says, for each kind, whether
-        the caller may add one and why not; endpoint says where a page would answer
-        and, on a form, the connections its submissions could be stored on; sources
-        are the webhook sources the caller may run the script for. Each handler has
-        version (what a change of it is based on, sent as If-Match), created_at and
-        created_by; one that starts runs has runs {total, last {id, status, at}},
+        a form, a schedule, a webhook source, a data event or what happens in a project)
+        as its kind describes it, with its id, kind, type, settings and whether it
+        is on; an endpoint''s recent failed requests and, for a form, where its submissions
+        are stored; a schedule''s next fire and missed fires. add says, for each kind,
+        whether the caller may add one and why not; endpoint says where a page would
+        answer and, on a form, the connections its submissions could be stored on;
+        sources are the webhook sources the caller may run the script for. Each handler
+        has version (what a change of it is based on, sent as If-Match), created_at
+        and created_by; one that starts runs has runs {total, last {id, status, at}},
         an endpoint, policy or transform has calls {days, total, last}, and a webhook
         has source {kind, title, enabled, waiting, skipped}, a data event file_now
         {kind, id, name, owner, version, folder, saved_at} unless its file was deleted.
-        Restricted to the script''s owner and to administrators.'
+        A project event has project (empty for every one), project_name, sub_projects,
+        events, only_when, set_by, events_not_run {count, at, reason} for what started
+        no run lately, and stopped, why it starts nothing, when whoever set it no
+        longer leads this project or is no administrator any more. Restricted to the
+        script''s owner and to administrators.'
       parameters:
       - description: Script ID
         in: path
@@ -104798,17 +106056,20 @@ paths:
         manage_script''s handler_set takes: endpoint, methods, path, auth_mode, callers,
         bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas),
         schedule (cron, where L as the day of the month is its last day, timezone,
-        args, ends_on), webhook (event_source) or data (file, approvers): a data event
-        handler starts one run for each new version of the file. An endpoint named
-        like one the script already has changes that one; a name another script holds
-        is refused, naming its handler. A schedule with the cadence and args of one
-        the script already has is refused, naming it. A script holds at most max_per_kind
-        handlers of a kind. The script''s owner adds schedules, webhook handlers (only
-        for the source of a form they own), data event handlers (only for a file they
-        own; the refusal is 403 whether the file is another person''s or does not
-        exist) and the endpoint of their own form; an administrator adds any. With
-        approve on a tool-call handler, version is the one whose code was read: when
-        a newer one was saved since, nothing is approved or changed and the answer
+        args, ends_on), webhook (event_source), data (file, approvers): a data event
+        handler starts one run for each new version of the file, or project (project,
+        sub_projects, events, only_when): one run for each call that did something
+        in the project the events name. An endpoint named like one the script already
+        has changes that one; a name another script holds is refused, naming its handler.
+        A schedule with the cadence and args of one the script already has is refused,
+        naming it. A script holds at most max_per_kind handlers of a kind. The script''s
+        owner adds schedules, webhook handlers (only for the source of a form they
+        own), data event handlers (only for a file they own; the refusal is 403 whether
+        the file is another person''s or does not exist), project handlers (only for
+        a project they lead, 403 in the same way; an administrator for any or for
+        every one) and the endpoint of their own form; an administrator adds any.
+        With approve on a tool-call handler, version is the one whose code was read:
+        when a newer one was saved since, nothing is approved or changed and the answer
         is 409 newer-version (basedon.Newer) with both; without it the latest is approved.
         For a form, an administrator who sets any auth_mode but authenticated approves
         a version of it for callers with no session: the one in version, with the
@@ -107230,16 +108491,16 @@ paths:
       description: 'A page of the automations, for the list in the portal. q searches
         the name, category, tags, projects and owner. Filters, each repeatable: f.show
         (yours, attention: it cannot run, or its last run failed and nobody has looked
-        at it), f.started_by (schedule, form, endpoint, webhook, data, policy, transform,
-        watch, integration, none, library), f.owner (an address), f.state (working,
-        failed, cannot_run, running, waiting, not_responding, paused, off, outdated,
-        library), f.project (an id, only:<id>, none), f.category and f.tag (empty
-        for none), f.behind_on (a library''s name: automations that load an older
-        version of it), f.automation (an id), attr. sort: name, owner, category, updated,
-        created, next_run, last_run, with - for descending; next_run puts those with
-        no planned run last. first=attention puts those that need attention before
-        the others, in the same order (#3666). Each filter value comes with its number
-        of automations. Everyone signed in sees every automation.'
+        at it), f.started_by (schedule, form, endpoint, webhook, data, project, policy,
+        transform, watch, integration, none, library), f.owner (an address), f.state
+        (working, failed, cannot_run, running, waiting, not_responding, paused, off,
+        outdated, library), f.project (an id, only:<id>, none), f.category and f.tag
+        (empty for none), f.behind_on (a library''s name: automations that load an
+        older version of it), f.automation (an id), attr. sort: name, owner, category,
+        updated, created, next_run, last_run, with - for descending; next_run puts
+        those with no planned run last. first=attention puts those that need attention
+        before the others, in the same order (#3666). Each filter value comes with
+        its number of automations. Everyone signed in sees every automation.'
       parameters:
       - description: Search words
         in: query
@@ -107472,16 +108733,16 @@ paths:
         looked at it; running; to_approve), f.result (done, failed, refused, not_responding,
         running, queued, waiting, skipped, stopped, approved, declined, withdrawn,
         expired), f.automation (an id), f.hide (an id to leave out), f.started_by
-        (schedule, event for a webhook, data, watch, integration, portal for by hand,
-        tool for an AI assistant, approval), f.owner (an address), f.handler (the
-        schedule, webhook, data event or watch that started it, by its id), f.when
-        (1h, 24h, 7d, 30d, or days such as 2026-12-01..2026-12-05, in the time zone
-        tz). sort: started, took, result, files, version, owner, name, with - for
-        descending. Everyone signed in sees every run; who asked for it, its progress
-        and its approval request are left out for those who do not read all of it.
-        The error of a run that a watch or an integration started is for administrators
-        only: anyone else has failure.withheld, and a search does not find it. kept_days
-        is how many days a run is kept after it ends.'
+        (schedule, event for a webhook, data, project, watch, integration, portal
+        for by hand, tool for an AI assistant, approval), f.owner (an address), f.handler
+        (the schedule, webhook, data event, project event or watch that started it,
+        by its id), f.when (1h, 24h, 7d, 30d, or days such as 2026-12-01..2026-12-05,
+        in the time zone tz). sort: started, took, result, files, version, owner,
+        name, with - for descending. Everyone signed in sees every run; who asked
+        for it, its progress and its approval request are left out for those who do
+        not read all of it. The error of a run that a watch or an integration started
+        is for administrators only: anyone else has failure.withheld, and a search
+        does not find it. kept_days is how many days a run is kept after it ends.'
       parameters:
       - description: Search words
         in: query
@@ -108302,14 +109563,15 @@ paths:
   /portal/sites:
     get:
       description: The sites the caller manages or can open an environment of that
-        q names (a part of a name, description, owner or domain hostname, any case;
-        every site without it), limit at a time from offset, each with its environments,
-        its production address and its domains, what the caller may do to each, the
-        pages domain and the limits a release is held to. total counts every one of
-        them q names. Of a site they do not manage they see only the environments
-        they can open and the domains on those.
+        q names (every word is in the name, the description, a domain of the site's
+        own or the owner's address before the @, any case, and a word with an @ is
+        compared with the whole address; every site without it), limit at a time from
+        offset, each with its environments, its production address and its domains,
+        what the caller may do to each, the pages domain and the limits a release
+        is held to. total counts every one of them q names. Of a site they do not
+        manage they see only the environments they can open and the domains on those.
       parameters:
-      - description: A part of a site's name, description, owner or domain hostname
+      - description: Words of a site's name, description, owner or own domain
         in: query
         name: q
         type: string
@@ -110674,32 +111936,36 @@ paths:
       consumes:
       - application/json
       description: 'Draws a page as the caller sees it and returns its picture, with
-        the files that did not load and whether the page is wider than the screen.
-        size is phone (390 px), tablet (820 px), desktop (1280 px, the default) or
-        a width and height such as 1100x800; sizes, in its place, draws the page once
-        at each size listed; width (320 to 2560) and height (480 to 2000, default
-        800), in place of both, draw it at a screen of that many CSS pixels. full_page
-        captures the whole page: one longer than 5000 px comes as several pictures
-        in pictures, at most 20 in all, each with the y it starts at, and it is refused
-        with clip or clip_selector. An environment that signs people in through its
-        application is drawn as the account the caller confirmed there (capture-account),
-        while it is signed in, and is refused otherwise with the address to sign in
-        at. color_scheme draws it light or dark; clip_selector or clip crops the picture
-        to an element or a region; output_width, format (png, jpeg, webp) and quality
-        set the picture; steps (at most 10 of fill, click and wait_for) are taken
-        on the page before the picture, and a fill''s text is never stored or logged.
-        A step or clip_selector that matches nothing is refused naming it. keep_scroll
-        draws the screen where the steps leave the page, and scroll_y is always where
-        they left it. loaded lists every file the page loaded with its status and
-        the file each image chose, query values and reference tokens left out. accessibility
-        runs the accessibility rules on the page as drawn and lists what they find,
-        at most 100 problems with totals by impact. The page is loaded at the environment''s
-        own address, which drawn_at gives (empty for an environment with no address);
-        a page still busy after 45 seconds is drawn as it stood, with settled false.
-        The page''s application endpoints run with every write refused. A form''s
-        page or an endpoint read at the platform''s own address is loaded the same
-        way, as no one; every other platform route is listed in failed with the reason
-        it was not loaded. A caller may capture 10 pages a minute.'
+        the files that did not load, what the Content-Security-Policy of the page''s
+        own release stopped (blocked, each once with how often, and the hash of an
+        inline script or style that allows it, at most 50, blocked_more counting the
+        rest, #3743) and whether the page is wider than the screen. size is phone
+        (390 px), tablet (820 px), desktop (1280 px, the default) or a width and height
+        such as 1100x800; sizes, in its place, draws the page once at each size listed;
+        width (320 to 2560) and height (480 to 2000, default 800), in place of both,
+        draw it at a screen of that many CSS pixels. full_page captures the whole
+        page: one longer than 5000 px comes as several pictures in pictures, at most
+        20 in all, each with the y it starts at, and it is refused with clip or clip_selector.
+        An environment that signs people in through its application is drawn as the
+        account the caller confirmed there (capture-account), while it is signed in,
+        and is refused otherwise with the address to sign in at. color_scheme draws
+        it light or dark; clip_selector or clip crops the picture to an element or
+        a region; output_width, format (png, jpeg, webp) and quality set the picture;
+        steps (at most 10 of fill, click and wait_for) are taken on the page before
+        the picture, and a fill''s text is never stored or logged. A step or clip_selector
+        that matches nothing is refused naming it. keep_scroll draws the screen where
+        the steps leave the page, and scroll_y is always where they left it. loaded
+        lists every file the page loaded with its status and the file each image chose,
+        query values and reference tokens left out. accessibility runs the accessibility
+        rules on the page as drawn and lists what they find, at most 100 problems
+        with totals by impact. The page is loaded at the environment''s own address,
+        which drawn_at gives (empty for an environment with no address); a page still
+        busy after 45 seconds, or with a map that is not drawn by then (#3729), is
+        drawn as it stood, with settled false and a note. The page''s application
+        endpoints run with every write refused. A form''s page or an endpoint read
+        at the platform''s own address is loaded the same way, as no one; every other
+        platform route is listed in failed with the reason it was not loaded. A caller
+        may capture 10 pages a minute.'
       parameters:
       - description: Site name or id
         in: path
@@ -113311,10 +114577,11 @@ paths:
     post:
       description: Asks the Site routing script to run now with every hostname (#2659).
         An administrator may ask at any time. Anyone else who can see the site may
-        ask when one of its addresses or domains failed, as the Retry on a failed
-        row offers, and not within 15 seconds of the script's last run starting (429,
-        saying when). 409 when nothing of the site failed; 404 when no routing script
-        is chosen.
+        ask when one of its addresses or domains failed or has waited over an hour
+        to be ready (#3746), as the Retry on such a row offers, and not within 15
+        seconds of the script's last run starting (429, saying when). 409 when nothing
+        of the site failed or has waited that long; 404 when no routing script is
+        chosen.
       parameters:
       - description: Site name or id
         in: path
@@ -113922,10 +115189,15 @@ paths:
         listed nor counted. Filters: f.project (a project''s id, "only:" and the id
         for it without its sub-projects, or none), f.status (domain, offline, redirect,
         behind, not_live, branch, new, up_to_date), f.open_to (anyone, people), f.owner
-        (an email address), f.attention (yes, no), and attr for an attribute. group=project
+        (an email address), f.attention (yes, no), and attr for an attribute. With
+        q and no sort, the site with exactly that name is first, then the names that
+        start with it, then those that hold it. own_addresses are the domains of a
+        site''s own that q is compared with; the domain all sites share is not. group=project
         answers the first ten sites of each project as groups as well.'
       parameters:
-      - description: Words of the name, description, owner or a domain
+      - description: Words of the name, the description, a domain of the site's own,
+          or the owner's name or address before the @; a word with an @ is compared
+          with the whole address
         in: query
         name: q
         type: string
@@ -114059,6 +115331,11 @@ paths:
         in: query
         name: requires_resolution
         type: boolean
+      - description: 'Answer each thread with its events, as GET /portal/threads/{id}/events
+          does: at most 50 threads and 200 events a page'
+        in: query
+        name: messages
+        type: boolean
       - description: Page size
         in: query
         name: limit
@@ -114103,13 +115380,15 @@ paths:
         is internal (the default, the organization''s own people) or shared (everyone
         who can open the target, external people included), and a thread a person
         of an external persona opens is shared whatever it says. The text is at most
-        2,000 characters, and Markdown with format=markdown; without format it reads
+        20,000 characters, and Markdown with format=markdown; without format it reads
         as plain text on an epic or a work item. On a page of a project attachments
         takes at most 20 files, as resource ids or references the caller can open:
         one of the project''s own library stays where it is, one from elsewhere is
-        copied into the discussion''s folder and scanned. Anywhere else attachments
-        answers 400. An archived work item refuses it with 409. The MCP tool manage_feedback
-        opens a thread through this route with action=create.'
+        copied into the discussion''s folder and scanned. A picture that stands in
+        the text, ![name](mcp:resource:<id>), is attached the same way without being
+        listed. Anywhere else attachments answers 400. An archived work item refuses
+        it with 409. The MCP tool manage_feedback opens a thread through this route
+        with action=create.'
       parameters:
       - description: Thread to create
         in: body
@@ -114411,7 +115690,7 @@ paths:
       consumes:
       - application/json
       description: 'Appends a conversational event (comment, rating, approval, rejection)
-        to a thread, its text at most 2,000 characters. A comment by someone other
+        to a thread, its text at most 20,000 characters. A comment by someone other
         than the thread''s author makes an open thread answered, unless it must be
         closed (requires_resolution): that one stays open. With after, the id of the
         newest event the writer has read, a message somebody else wrote since refuses
@@ -114420,8 +115699,9 @@ paths:
         it reads as plain text on an epic or a work item. On a page of a project attachments
         takes at most 20 files, as resource ids or references the caller can open:
         one of the project''s own library stays where it is, one from elsewhere is
-        copied into the discussion''s folder and scanned. Anywhere else attachments
-        answers 400.'
+        copied into the discussion''s folder and scanned. A picture that stands in
+        the text, ![name](mcp:resource:<id>), is attached the same way without being
+        listed. Anywhere else attachments answers 400.'
       parameters:
       - description: Thread ID
         in: path
@@ -114528,8 +115808,12 @@ paths:
         (the opening message of a comment, question, correction or suggestion thread,
         and every reply) can be edited; an approval, rejection, rating, status change
         or validation result cannot. The previous text is kept, and read with GET
-        .../revisions. The message keeps its format and its files. A person the new
-        text mentions who was not mentioned before is notified; nobody else is.
+        .../revisions. The message keeps its format. attachments adds files on a page
+        of a project, and so does a picture put in the text; a picture taken out of
+        the text is no longer one of its files, and stays in Resources. With If-Match,
+        the version of the message that was read, a message changed since refuses
+        it with 409 and says when. A person the new text mentions who was not mentioned
+        before is notified; nobody else is.
       parameters:
       - description: Thread ID
         in: path
@@ -114547,6 +115831,10 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/feedbackapi.editEventRequest'
+      - description: Version of the message the change began from
+        in: header
+        name: If-Match
+        type: string
       produces:
       - application/json
       responses:
@@ -115018,7 +116306,7 @@ paths:
         more with text, or its only one, the most alike first: what is shown to somebody
         while they write a post. A text of common words finds nothing.'
       parameters:
-      - description: What is being written, at most 2,000 characters
+      - description: What is being written, its first 2,000 characters at most
         in: query
         name: text
         required: true
@@ -115108,19 +116396,52 @@ paths:
       summary: List the conversations about what I can open
       tags:
       - Feedback
+  /portal/threads/naming-me:
+    get:
+      description: The comments on work items, epics and pages of projects that mention
+        the caller, the newest first, at most 50 with their number in total (#3742).
+        A conversation is listed once, by the last comment that names the caller,
+        and no longer when they wrote in it after that, when it is resolved, or when
+        the work item is archived. Reading a notification changes nothing here.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/conversations.NamingMe'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the comments that name me and that I have not answered
+      tags:
+      - Feedback
   /portal/threads/of-page:
     get:
       description: The feedback threads about one knowledge page, a project's work
         item or epic among them, each with everything said in it (#3320), its files
         and reactions among it, so a page that shows its comments asks once. The one
         written in last comes first; in each the oldest message does. A deleted message
-        keeps its place without its words. A page the caller cannot open answers as
-        one that is not there. Reading marks nothing.
+        keeps its place without its words. f.open=yes keeps those that are not resolved,
+        and filters has their number. A page the caller cannot open answers as one
+        that is not there. Reading marks nothing.
       parameters:
       - description: The page, work item or epic, by id
         in: query
         name: knowledge_page_id
         required: true
+        type: string
+      - description: 'yes: not resolved'
+        in: query
+        name: f.open
         type: string
       - description: Page, from 1
         in: query
@@ -116409,18 +117730,23 @@ paths:
         that name them, that they asked for and may decide, or that are about something
         they own and may decide. What waits on nobody in particular is in queues,
         each with its name, its newest entries (at most limit) and a total that no
-        other number holds: a queue is shown to those who may answer it. An access
-        or approval entry says who it waits on and why (waits_on: named, asked, owner
-        or queue). Each entry carries its source''s own record for acting on it in
-        place, and a feedback, mention or validation entry its conversation: what
-        it is about, the message in full, the newest reply, who asked, who has not
-        approved yet, and newest, the event to send as after with an answer. total
-        is the one count the rail badge, the Inbox''s Waiting for you tab and Home
-        show, and kinds is that count for each kind; one kind keeps the entries of
-        that kind without changing either, and with several total, kinds and unavailable
-        are of those kinds alone (#3655). unavailable names the kinds that could not
-        be read this time. The kind insight is accepted and answers an empty list:
-        insights that await a review are in Knowledge. limit is at most 200.'
+        other number holds: a queue is shown to those who may answer it. A request
+        somebody took or was handed waits on them by name, and one that waits on a
+        person for longer than Settings > Approvals allows is late: both are in the
+        queue of the others as well, with who has it (#3710). An access or approval
+        entry says who it waits on and why (waits_on: named, asked, owner, queue,
+        taken or handed), with who handed it over and since when, for how many days
+        it waits once it is late, and when the person was last reminded. Each entry
+        carries its source''s own record for acting on it in place, and a feedback,
+        mention or validation entry its conversation: what it is about, the message
+        in full, the newest reply, who asked, who has not approved yet, and newest,
+        the event to send as after with an answer. total is the one count the rail
+        badge, the Inbox''s Waiting for you tab and Home show, and kinds is that count
+        for each kind; one kind keeps the entries of that kind without changing either,
+        and with several total, kinds and unavailable are of those kinds alone (#3655).
+        unavailable names the kinds that could not be read this time. The kind insight
+        is accepted and answers an empty list: insights that await a review are in
+        Knowledge. limit is at most 200.'
       parameters:
       - collectionFormat: multi
         description: approval, access_request, feedback, mention, validation or insight;
@@ -116453,6 +117779,275 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: What is waiting on you
+      tags:
+      - Inbox
+  /portal/waiting/{kind}/{id}/holder:
+    delete:
+      description: 'Gives a request the caller took or was handed back to everybody
+        who may decide it (#3710): it waits on nobody by name, and is in their queue.
+        Only the person who has it puts it back; 409 names who has it otherwise. 409
+        for a request that ended, and for an agent (APPROVAL_REQUIRED). 404 for a
+        request the caller may not read.'
+      parameters:
+      - description: approval or access_request
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: Request id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/holder.Holder'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Put a request back
+      tags:
+      - Inbox
+    get:
+      description: 'Who a request waits on now (waits_on), for whoever may read the
+        request, an agent included (#3710), and for whoever may decide it every change
+        of whose it is (changes): who took it, handed it over or put it back, when,
+        and what was written to the person it was handed to. waits_on.why is named,
+        asked, owner or queue by the rules, and taken or handed once somebody made
+        it theirs: then by and at say who and when. days is how many days it waits
+        on them, once that is the period of Settings > Approvals after which the others
+        see it too, and reminded_at when they were reminded in the last 24 hours.
+        A request that ended has no waits_on. 404 for a request the caller may not
+        read, as for one that does not exist.'
+      parameters:
+      - description: approval or access_request
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: Request id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/holder.Holder'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Who a request waits on
+      tags:
+      - Inbox
+    post:
+      consumes:
+      - application/json
+      description: 'Makes a request that waits the caller''s, or with person somebody
+        else''s (#3710). It decides nothing: whoever could decide the request still
+        can, and is asked the same when they do. The request then waits on that person
+        by name, and is in the queue of the others as well, with who has it. Only
+        somebody who may decide a request takes it or hands it over, and only to a
+        person who may decide it, who gets a notice with the note. held_by is who
+        had it when the caller looked, empty for nobody: 409 with who has it now when
+        that changed, so of two people who take it at once one gets it. Taking a request
+        that is already the caller''s changes nothing. 409 for a request that ended,
+        and for an agent (APPROVAL_REQUIRED). kind is approval or access_request;
+        the other kinds of the Inbox are written to one person (422). 404 for a request
+        the caller may not read.'
+      parameters:
+      - description: approval or access_request
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: Request id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Whom to hand it to
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/holder.Hold'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/holder.Holder'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Take a request or hand it over
+      tags:
+      - Inbox
+  /portal/waiting/{kind}/{id}/holder/people:
+    get:
+      description: 'Everybody who may decide the request now, by name, for whoever
+        may decide it themselves (#3710): the people it can be handed to. Nobody of
+        an external persona is among them, and a request that ended has none. 403
+        for somebody who reads the request and may not decide it, 404 for a request
+        the caller may not read.'
+      parameters:
+      - description: approval or access_request
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: Request id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/holder.People'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Who may decide a request
+      tags:
+      - Inbox
+  /portal/waiting/{kind}/{id}/holder/remind:
+    post:
+      description: 'Sends the people a request waits on by name a notice that it waits
+        (#3710), for whoever may decide it. A person is reminded of a request once
+        in 24 hours, whoever asks and the platform''s own reminder included: 429 with
+        when the next one can be sent. 409 for a request that waits on nobody by name,
+        on the caller or no more, when the person cannot be notified, and for an agent
+        (APPROVAL_REQUIRED). 404 for a request the caller may not read.'
+      parameters:
+      - description: approval or access_request
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: Request id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/holder.Reminded'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remind whom a request waits on
       tags:
       - Inbox
   /portal/work/{ref}:
@@ -118377,15 +119972,19 @@ paths:
     post:
       consumes:
       - application/json
-      description: Moves a folder and everything in it, empty folders included, to
+      description: 'Moves a folder and everything in it, empty folders included, to
         another path or another library, in a single transaction. Every file keeps
         its id, versions and references, and its previous URI keeps answering for
         people who may read the file where it now is. dry_run answers the number of
         files and their size, the names already taken, the sites that serve the folder
         and who can open the files before and after, and moves nothing. One name taken
         refuses the whole move. A folder a site serves is refused until the call passes
-        back the confirm value of the plan. The caller must be able to change every
-        file in the folder and to write where it goes.
+        back the confirm value of the plan. One move carries up to 20,000 files: a
+        folder with more is refused, for a dry run too, with too_large, which names
+        up to 20 of the folders directly in it with their number of files, counts
+        the files that are in none of them and says how many one call moves by naming
+        them (#3730). The caller must be able to change every file in the folder and
+        to write where it goes.'
       parameters:
       - description: The folder and where it goes
         in: body
@@ -119478,8 +121077,8 @@ tags:
     description: "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."
   - name: "Projects"
     description: "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."
-  - name: "Logs"
-    description: "What people record on a project, an epic or a work item in the logs an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, and the reports over them with their CSV."
+  - name: "Logbooks"
+    description: "What people record on a project, an epic or a work item in the logbooks an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, the days that are closed, and the reports over them with their CSV."
   - name: "Library"
     description: "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."
   - name: "Views"
@@ -119506,7 +121105,7 @@ x-tagGroups:
       - "Inbox"
       - "Knowledge"
       - "Library"
-      - "Logs"
+      - "Logbooks"
       - "Memory"
       - "Portal"
       - "Portal Assets"

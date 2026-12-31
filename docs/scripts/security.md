@@ -798,6 +798,19 @@ contents; and an approver reads the contents only with access of their own. A
 script's owner cannot approve for it by naming themselves, on the call or on a
 data event handler, unless they are an administrator.
 
+A run for what happens in a project (#3740) is told of it in
+`run.project_event`, read as the author of the version that runs
+(`internal/project/happened`): a change to an item, an entry or a project the
+author does not open starts nothing, and an attribute or a budget they may not
+read is named in `left_out` without its key and its values. The titles, notes and
+comments in it are text that others wrote. They are data in the run, stored with
+it in `script_runs.project_event`, which the script's owner, who started the run
+and administrators read, like its parameters and its output. The platform writes
+none of it to a log or to the audit log, and a run of the same event by hand
+(**Run again**) reads the same text. Only a Lead of the project or an
+administrator has such a handler, and that is asked again before each run by the
+roles the directory has for them then.
+
 `platform.scan(resource=ref)` finds the file by the same check, and then streams
 it from object storage to the scanner without the bytes entering the run
 (`internal/platform/scriptscan/stored.go`, #3197), so the 8 MiB of a read does

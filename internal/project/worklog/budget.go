@@ -14,7 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logview"
 )
 
-// held is what one item holds for the attribute a log is compared with.
+// held is what one item holds for the attribute a logbook is compared with.
 type held struct {
 	number, currency string
 }
@@ -61,15 +61,14 @@ func (s *Service) heldBy(ctx context.Context, b *logdef.Budget, kind string, ids
 	return out, nil
 }
 
-// budget is what a log has used of what a place holds, in the budget's own
+// budget is what a logbook has used of what a place holds, in the budget's own
 // currency: amounts in another are in the totals and not here.
 func (s *Service) budget(ctx context.Context, l *logdef.Log, kind string, has held, t *tally) *logview.Budget {
 	b, f := l.Compares(kind)
-	of, used := rat(has.number), new(big.Rat)
-	if t != nil && t.sums[f.ID][has.currency] != nil {
-		used = t.sums[f.ID][has.currency]
+	of, used := rat(has.number), t.of(f.ID, has.currency)
+	amount := func(n *big.Rat) logview.Amount {
+		return s.Amount(ctx, shownAs(f, b.Of), logview.Decimal(n), has.currency)
 	}
-	amount := func(n *big.Rat) logview.Amount { return s.Amount(ctx, shownAs(f, b.Of), Decimal(n), has.currency) }
 	out := &logview.Budget{
 		Attribute: b.Attribute, Label: b.Label, Of: kind,
 		Budget: amount(of), Used: amount(used), Percent: percent(used, of),
@@ -85,7 +84,7 @@ func (s *Service) budget(ctx context.Context, l *logdef.Log, kind string, has he
 	return out
 }
 
-// shownAs is the field of a budget's figures: the log's, in the attribute's own
+// shownAs is the field of a budget's figures: the logbook's, in the attribute's own
 // unit where the field has none.
 func shownAs(f, of *attribute.Attribute) *attribute.Attribute {
 	if f.Unit != "" || of.Unit == "" {
@@ -115,14 +114,18 @@ func percent(used, of *big.Rat) int {
 	return n
 }
 
-// compared reports whether r reads a log's budgets in a project: both the field
-// and the attribute, each of which may be for Leads only.
-func (r *Reader) compared(b *logdef.Budget, f *attribute.Attribute, in string) bool {
+// compared reports whether r reads a logbook's budgets in a project: both the field
+// and the attribute, each of which may be for Leads only. t is what is added up
+// there: with a part r does not lead, a field for Leads only has no figure.
+func (r *Reader) compared(b *logdef.Budget, f *attribute.Attribute, in string, t *tally) bool {
+	if logdef.ForLeads(f) && t != nil && t.partial {
+		return false
+	}
 	return r.Leads(in) || (!logdef.ForLeads(b.Of) && !logdef.ForLeads(f))
 }
 
 // addBudgets puts each place's budgets beside what is logged there, by the
-// place's id, for the logs that have one. by holds what was added up.
+// place's id, for the logbooks that have one. by holds what was added up.
 func (s *Service) addBudgets(ctx context.Context, r *Reader, places []*Place, by tallies, out map[string][]logview.Logged) error {
 	for i := range r.Logs {
 		l := &r.Logs[i]
@@ -140,10 +143,11 @@ func (s *Service) addBudgets(ctx context.Context, r *Reader, places []*Place, by
 		for _, p := range places {
 			b, f := l.Compares(p.Kind)
 			of, holds := has[p.ID]
-			if b == nil || !holds || !r.compared(b, f, p.Project) {
+			t := by[p.ID][l.ID]
+			if b == nil || !holds || !r.compared(b, f, p.Project, t) {
 				continue
 			}
-			shown := s.budget(ctx, l, p.Kind, of, by[p.ID][l.ID])
+			shown := s.budget(ctx, l, p.Kind, of, t)
 			shown.GivenOut = s.spentOf(ctx, shownAs(f, b.Of), given[p.ID][of.currency], of.currency)
 			out[p.ID] = withBudget(out[p.ID], r.Logs, l, shown)
 		}
@@ -156,11 +160,11 @@ func (s *Service) spentOf(ctx context.Context, f *attribute.Attribute, sum *big.
 	if sum == nil {
 		return nil
 	}
-	n := s.Amount(ctx, f, Decimal(sum), currency)
+	n := s.Amount(ctx, f, logview.Decimal(sum), currency)
 	return &n
 }
 
-// withBudget is what is logged with a log's budget, the log added in its place
+// withBudget is what is logged with a logbook's budget, the logbook added in its place
 // when it has no entries there.
 func withBudget(list []logview.Logged, logs []logdef.Log, l *logdef.Log, b *logview.Budget) []logview.Logged {
 	at := slices.IndexFunc(list, func(x logview.Logged) bool { return x.Log == l.Key })
@@ -232,6 +236,91 @@ func (s *Service) givenOut(ctx context.Context, l *logdef.Log, places []*Place) 
 			out[g.epic][g.currency] = new(big.Rat)
 		}
 		out[g.epic][g.currency].Add(out[g.epic][g.currency], rat(g.number))
+	}
+	return out, nil
+}
+
+// Standing is how much of its budget one item has used as one reader sees it,
+// in exact numbers beside the ones that are shown.
+type Standing struct {
+	Place  *Place
+	Budget *logview.Budget
+	// Of is the budget and Used what is recorded against it, as a number is
+	// stored, both in Currency when they are money.
+	Of, Used, Currency string
+}
+
+// Reached reports whether percent of the budget is used. Of a budget of nothing
+// every percentage is, once anything is recorded.
+func (st *Standing) Reached(percent int) bool {
+	used := rat(st.Used)
+	mark := new(big.Rat).Mul(rat(st.Of), big.NewRat(int64(percent), whole))
+	return used.Sign() > 0 && used.Cmp(mark) >= 0
+}
+
+// Standings is where the budgets of one logbook stand on the items of a kind, by
+// the item's id: nothing for one r does not open, for one without a budget and
+// for a budget r does not read.
+func (s *Service) Standings(ctx context.Context, r *Reader, l *logdef.Log, kind string, ids []string) (map[string]*Standing, error) {
+	out := map[string]*Standing{}
+	b, f := l.Compares(kind)
+	if b == nil {
+		return out, nil
+	}
+	places, err := s.placesOf(ctx, r, kind, ids)
+	if err != nil {
+		return nil, err
+	}
+	has, err := s.budgets(ctx, b, places)
+	if err != nil || len(has) == 0 {
+		return out, err
+	}
+	only := &Reader{Actor: r.Actor, Logs: []logdef.Log{*l}, ids: r.ids, opens: r.opens}
+	by, err := s.recordedOn(ctx, only, kind, places)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range places {
+		of, holds := has[p.ID]
+		t := by[p.ID][l.ID]
+		if !holds || !r.compared(b, f, p.Project, t) {
+			continue
+		}
+		out[p.ID] = &Standing{
+			Place: p, Budget: s.budget(ctx, l, kind, of, t),
+			Of: logview.Plain(of.number), Used: logview.Decimal(t.of(f.ID, of.currency)), Currency: of.currency,
+		}
+	}
+	return out, nil
+}
+
+// placesOf is the ones of ids that r opens and that are of a kind.
+func (s *Service) placesOf(ctx context.Context, r *Reader, kind string, ids []string) ([]*Place, error) {
+	found, err := r.places(ctx, s.DB, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*Place, 0, len(found))
+	for _, p := range found {
+		if p.Kind == kind {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// recordedOn adds up what is on each place and beneath it.
+func (s *Service) recordedOn(ctx context.Context, r *Reader, kind string, places []*Place) (tallies, error) {
+	if kind != attribute.KindProject {
+		return s.tallyEach(ctx, r, kind, places)
+	}
+	out := tallies{}
+	for _, p := range places {
+		by, err := s.tally(ctx, r, r.Keep(Filter{On: p, Under: true}), keyAll)
+		if err != nil {
+			return nil, err
+		}
+		out[p.ID] = by[""]
 	}
 	return out, nil
 }

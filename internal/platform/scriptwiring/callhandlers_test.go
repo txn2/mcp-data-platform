@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
+	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/sqlprotect"
 	"github.com/txn2/mcp-data-platform/internal/storedfile"
@@ -21,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
+	"github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
@@ -128,10 +130,13 @@ func TestShapesFrom(t *testing.T) {
 	assert.Nil(t, shapesFrom(toolkits(t, baseTk{kind: "api", name: "billing"}))("api"), "a toolkit that answers no operation")
 	assert.NotNil(t, shapesFrom(toolkits(t, apiTk{kind: "api", name: "billing"}))("api"))
 	assert.Nil(t, shapesFrom(nil)("api"))
+	assert.Implements(t, (*callrun.APIOperations)(nil), &apigateway.Toolkit{}, "without it no tool-call handler matches an api call")
 }
 
 // apiTk is an api toolkit answering operations.
 type apiTk struct{ baseTk }
+
+func (apiTk) CallPath(_ context.Context, _, written string) string { return written }
 
 func (apiTk) OperationKey(context.Context, string, string, string, string) string { return "op" }
 func (apiTk) ResolveOperationRequest(context.Context, string, string, string, map[string]string) (method, path string, ok bool) {

@@ -22,8 +22,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
@@ -118,9 +118,10 @@ type Handle struct {
 	// personas is whether a persona exists and who it reaches, for an alert
 	// routed to one (#2909).
 	personasMu sync.RWMutex
-	// told judges a row again before it is sent, once TellOnly set it.
-	told     atomic.Pointer[func(context.Context, notification.Notification) bool]
-	personas notifyalert.Personas
+	personas   notifyalert.Personas
+	// told judge a row again before it is sent, each that TellOnly was given.
+	toldMu sync.RWMutex
+	told   []judge
 }
 
 // New composes the substrate. Returns nil when cfg.DB is nil (no database:
@@ -169,6 +170,7 @@ func New(cfg Config) (*Handle, error) {
 		KeepAddress:    queue.KeepAddress,
 		Told:           h.mayTell,
 		Withhold:       queue.Withhold,
+		PutBack:        queue.PutBack,
 		PurgeEvery:     PurgeInterval(os.Getenv(EnvPurgeInterval)),
 	})
 	if cfg.DSN != "" {
@@ -177,17 +179,33 @@ func New(cfg Config) (*Handle, error) {
 	return h, nil
 }
 
+// judge reports whether the person a message is addressed to may be told of it.
+// An error is no answer.
+type judge = func(ctx context.Context, n notification.Notification) (bool, error)
+
 // TellOnly has each message judged again before it is sent: one still names a
-// person who may be told of it. Nil-safe.
-func (h *Handle) TellOnly(who func(ctx context.Context, n notification.Notification) bool) {
-	if h != nil {
-		h.told.Store(&who)
+// person who may be told of it. Each judge knows its own messages, and one that
+// any of them refuses is not sent. One that a judge could not judge waits, and
+// is judged again. Nil-safe.
+func (h *Handle) TellOnly(who judge) {
+	if h == nil {
+		return
 	}
+	h.toldMu.Lock()
+	defer h.toldMu.Unlock()
+	h.told = append(h.told, who)
 }
 
-func (h *Handle) mayTell(ctx context.Context, n notification.Notification) bool {
-	who := h.told.Load()
-	return who == nil || (*who)(ctx, n)
+func (h *Handle) mayTell(ctx context.Context, n notification.Notification) (bool, error) {
+	h.toldMu.RLock()
+	judges := slices.Clone(h.told)
+	h.toldMu.RUnlock()
+	for _, may := range judges {
+		if told, err := may(ctx, n); err != nil || !told {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // Start launches the send worker and, when configured, the LISTEN adapter.

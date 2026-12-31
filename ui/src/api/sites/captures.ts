@@ -86,10 +86,21 @@ export interface CaptureView {
   size?: string;
   wider_than_screen?: boolean;
 }
+/** One thing the page's own Content-Security-Policy stopped. The address is "inline" for code in the page. */
+export interface BlockedThing {
+  directive: string;
+  address: string;
+  count: number;
+  /** What allows an inline script or style, added to the directive. */
+  hash?: string;
+}
 export interface CaptureFound extends CaptureView {
   status: number;
   not_found: boolean;
   failed: { url: string; status?: number; reason?: string }[];
+  blocked?: BlockedThing[];
+  /** How many more were blocked than are listed. */
+  blocked_more?: number;
   notes: string[];
   settled: boolean;
   drawn_at: string;

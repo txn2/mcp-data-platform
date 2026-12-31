@@ -26,6 +26,10 @@ export interface IntegrationItem {
   entry: Record<string, unknown>;
   status: "pending" | "ready" | "failed";
   message?: string;
+  /** When the automation first said that the address is not ready yet. */
+  pending_since?: string;
+  /** That was over an hour ago. */
+  overdue?: boolean;
 }
 
 export interface Integration {

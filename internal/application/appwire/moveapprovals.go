@@ -28,19 +28,15 @@ func (m moveApprovals) MoveApproved(ctx context.Context, appID, stamp string) bo
 
 // FileMove files the request in Approvals, the question the person would
 // have been asked as what the approver reads.
-func (m moveApprovals) FileMove(ctx context.Context, actor application.Actor, mv appsvc.Move, reason string) (string, error) {
+func (m moveApprovals) FileMove(ctx context.Context, actor application.Actor, mv appsvc.Move, reason string) (*approval.Request, error) {
 	persona := ""
 	if m.personaOf != nil {
 		persona = m.personaOf(actor.Roles)
 	}
-	req, err := m.queue.SubmitApplicationIdentity(ctx,
+	return m.queue.SubmitApplicationIdentity(ctx,
 		approval.Actor{Email: actor.Email, Admin: actor.Admin, Persona: persona, Agent: actor.Agent, Roles: actor.Roles},
 		approval.SubmitApplicationIdentity{
 			Purpose: approval.PurposeApplicationRelease, ApplicationID: mv.AppID, Application: mv.App, Environment: mv.Environment,
 			Rendering: mv.Question(), Stamp: mv.Stamp, Reason: reason,
 		})
-	if err != nil {
-		return "", err
-	}
-	return req.ID, nil
 }

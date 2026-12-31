@@ -74,6 +74,10 @@ export function sayWaitsOn(on: WaitsOn, me: string, nameOf: (email: string) => s
 }
 
 const isMe = (email: string, me: string) => email.toLowerCase() === me.toLowerCase();
+export const isHeldBy = (on: WaitsOn, me: string): boolean => on.people.some((p) => isMe(p, me));
+/** Whether somebody made it theirs: they took it, or it was handed to them. */
+export const isByHand = (on: WaitsOn): boolean => on.why === "taken" || on.why === "handed";
+export const firstName = (name: string): string => (name.includes("@") ? name : name.split(" ")[0]!);
 
 /** Why it waits on them: "You own this site." A queue says it by its name. */
 export function sayWhyOn(on: WaitsOn, me: string): string {

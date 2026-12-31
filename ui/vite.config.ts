@@ -170,8 +170,8 @@ function maplibreClassic(): string {
         `const source = ${JSON.stringify(worker)};`,
         `maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([source], { type: "text/javascript" })) + "#.cjs");`,
         // A plain object, as the 5.x build's global was: a module namespace's
-        // members cannot be reassigned, and the PDF print step replaces
-        // maplibregl.Map to wait for each map to draw (pdfhttp.PrintStep).
+        // members cannot be reassigned, and the renderer replaces
+        // maplibregl.Map to wait for each map to draw (internal/headless/pagemaps/maptracker.js).
         `globalThis.maplibregl = Object.assign({}, maplibregl);`,
       ].join("\n"),
       resolveDir: dist,
@@ -429,7 +429,7 @@ export default defineConfig(({ mode }) => {
     // them at startup, where nothing is waiting on them.
     optimizeDeps: {
       exclude: ["mermaid"],
-      include: ["dayjs", "@braintree/sanitize-url", "hyparquet", "hyparquet-compressors"],
+      include: ["dayjs", "@braintree/sanitize-url", "mermaid > elkjs/lib/elk.bundled.js", "hyparquet", "hyparquet-compressors"],
     },
     server: {
       proxy: {

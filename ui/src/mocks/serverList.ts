@@ -1,5 +1,7 @@
 import { HttpResponse } from "msw";
 
+import { findRows, type Owner } from "@/lib/listSearch";
+
 // How the server answers a list of the portal (internal/listquery), for the
 // mock data: q, f.<filter>, sort, page and per_page, with a number beside each
 // value of a filter that counts what the value would show.
@@ -18,12 +20,16 @@ function startOf(value: string): number | undefined {
 export interface MockList<T> {
   /** What the search looks through. */
   text: (item: T) => (string | undefined)[];
+  /** The people a thing is found by. */
+  owners?: (item: T) => Owner[];
   filters?: Record<string, (item: T) => (string | undefined)[]>;
   /** Filters by time. */
   times?: Record<string, (item: T) => string | undefined>;
   sorts?: Record<string, (a: T, b: T) => number>;
   /** The order without one being chosen. Left out, the items keep theirs. */
   order?: (a: T, b: T) => number;
+  /** The name a search is ranked by: exactly it, then one that starts with what was typed, then one that holds it. */
+  named?: (item: T) => string;
   labels?: Record<string, (value: string) => string>;
   /** What the answer calls its rows, where that is not "items", and what the address calls one of them. */
   rows?: string;
@@ -49,17 +55,18 @@ function find<T>(asked: URLSearchParams, items: T[], list: MockList<T>) {
   const chosen = new Map(names.map((n) => [n, asked.getAll(`f.${n}`)]));
   const has = (item: T, name: string, value: string) =>
     list.times?.[name] ? holds(value, list.times[name](item)) : (list.filters?.[name]?.(item) ?? []).some((v) => (v ?? "") === value);
-  const words = (asked.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const typed = asked.get("q") ?? "";
+  const by = (item: T) => ({ names: list.named ? [list.named(item)] : [], text: list.text(item), owners: list.owners?.(item) });
+  const searched = findRows(items, typed, by, false);
   const matching = (without?: string) =>
-    items.filter((item) => {
-      const text = list.text(item).join("\n").toLowerCase();
-      return words.every((w) => text.includes(w)) && names.every((n) => n === without || !chosen.get(n)?.length || chosen.get(n)?.some((v) => has(item, n, v)));
+    searched.filter((item) => {
+      return names.every((n) => n === without || !chosen.get(n)?.length || chosen.get(n)?.some((v) => has(item, n, v)));
     });
   const found = matching();
   const sort = asked.get("sort") ?? "";
-  const by = list.sorts?.[sort.replace(/^-/, "")] ?? list.order;
-  if (by) found.sort(sort.startsWith("-") ? (a, b) => by(b, a) : by);
-  return { found, matching, chosen, has };
+  const order = list.sorts?.[sort.replace(/^-/, "")] ?? list.order;
+  if (order) found.sort(sort.startsWith("-") ? (a, b) => order(b, a) : order);
+  return { found: list.named && !sort ? findRows(found, typed, by) : found, matching, chosen, has };
 }
 
 /** What the list does not have is refused, as by the server. */

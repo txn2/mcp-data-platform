@@ -113,8 +113,7 @@ func versionsQuery(au *automation, req listquery.Request) listquery.SQL {
 			all := sq.And{}
 			for word := range strings.FieldsSeq(text) {
 				one := sq.Or{
-					listquery.Contains(word, "v.change_summary", "v.author", "by_s.name", "by_s.display_name",
-						"(SELECT u.first_name || ' ' || u.last_name FROM users u WHERE u.email = lower(v.author))"),
+					listquery.Owned(word, []listquery.Owner{{Address: "v.author"}}, "v.change_summary", "by_s.name", "by_s.display_name"),
 					sq.Expr("to_char(v.created_at AT TIME ZONE ?, 'FMMonth FMDD, YYYY YYYY-MM-DD') ILIKE ?", zone, "%"+plain.Replace(word)+"%"),
 				}
 				if n, err := strconv.Atoi(word); err == nil {

@@ -146,6 +146,7 @@ func RequirePortalAuth(auth *Authenticator) func(http.Handler) http.Handler {
 				ID:    user.UserID,
 				Label: user.Email,
 			})
+			ctx = producedby.InSomeCall(ctx)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

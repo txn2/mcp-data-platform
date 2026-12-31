@@ -57,6 +57,10 @@ type ExportRequest struct {
 	ScopeID     string
 	Path        string
 	Filename    string
+	// Unattended is true for an export a script run makes: nobody is there to
+	// follow a download link, which works for whoever holds it, so the answer
+	// has none (#3744).
+	Unattended bool
 }
 
 // Exported is what an export filed.
@@ -72,7 +76,7 @@ type Exported struct {
 	Reference string                   `json:"reference"`
 	Resource  *toolkit.ResourceLanding `json:"resource"`
 	// DownloadLink is a single-download link to the zip, absent where the
-	// deployment hands out none.
+	// deployment hands out none and in a script run.
 	DownloadLink          string     `json:"download_link,omitempty"`
 	DownloadLinkExpiresAt *time.Time `json:"download_link_expires_at,omitempty"`
 	// LeftOut is what the site serves that no release holds: the pages its
@@ -128,7 +132,7 @@ func (t *Tool) export(ctx context.Context, actor sitesvc.Actor, in Input) (any, 
 	}
 	return t.Exports.Export(ctx, actor, ExportRequest{
 		Site: in.Site, Environment: in.Environment, Release: in.Release, Rendered: in.Rendered == nil || *in.Rendered,
-		Scope: in.Scope, ScopeID: in.ScopeID, Path: in.Path, Filename: in.Filename,
+		Scope: in.Scope, ScopeID: in.ScopeID, Path: in.Path, Filename: in.Filename, Unattended: insideRun(ctx),
 	})
 }
 
@@ -170,7 +174,7 @@ func (e *Exports) Export(ctx context.Context, actor sitesvc.Actor, req ExportReq
 		out.Bytes += f.Size
 	}
 	out.LeftOut = e.leftOut(ctx, leftOutQuery{site: st, release: rel, env: env, files: files, rendered: req.Rendered})
-	e.finish(ctx, out)
+	e.finish(ctx, out, !req.Unattended)
 	return out, nil
 }
 
@@ -431,8 +435,8 @@ func contentFolders(st *site.Site, env string) []string {
 }
 
 // finish says where the zip is and who can open it, and adds the download
-// link when the deployment hands them out.
-func (e *Exports) finish(ctx context.Context, out *Exported) {
+// link when linked is true and the deployment hands them out.
+func (e *Exports) finish(ctx context.Context, out *Exported, linked bool) {
 	links, served := e.bound()
 	out.Message = fmt.Sprintf("Release %d is filed as %s in %s.", out.Release, out.Resource.Filename, cmp.Or(out.Resource.Path, "the top level of the library"))
 	out.Resource.Message = ExportedMessage(out.Resource)
@@ -449,7 +453,7 @@ func (e *Exports) finish(ctx context.Context, out *Exported) {
 	if !out.Served && out.Resource.Scope == string(resource.ScopeUser) {
 		out.Message += " Nobody else sees it until you share it."
 	}
-	if links == nil {
+	if links == nil || !linked {
 		return
 	}
 	link, err := links.Mint(ctx, &resource.Resource{ID: out.Resource.ResourceID, Filename: out.Resource.Filename}, resourcedownload.SingleDownload)
@@ -479,5 +483,5 @@ func exportSchema(props map[string]any) {
 	}
 	props["rendered"] = map[string]any{keyType: typBool, keyDesc: "outline, locate, get_content, stats, diff: true reads what the environment serves, such as a generated page, in place of the source; diff then compares one page. export: true (the default) zips the pages the release serves, " +
 		"false its source files (templates, layouts, _data), which publish with archive takes back as the same release. Only people who can edit the site export it."}
-	props["filename"] = map[string]any{keyType: typString, keyDesc: "export: the zip's name (default <site>-<release>.zip, -source for the source); a name already taken is refused."}
+	props["filename"] = map[string]any{keyType: typString, keyDesc: "export: the zip's name (default <site>-<release>.zip, -source for the source); a name already taken is refused. A script run may export too, with its author's access: it gets no download_link, and names each zip itself, with the date for example."}
 }

@@ -176,6 +176,9 @@ func TestAPersonListsWhatTheyCanOpen_RealDB(t *testing.T) {
 		"f.updated=90d":                        {"a1", "a2", "a3", "b1", "b2"},
 		"f.created=2020-01-01..2020-02-01":     {},
 		"q=ortiz":                              {"b1", "b2"},
+		"q=example":                            {},
+		"q=example.com":                        {},
+		"q=ben@example.com":                    {"b1", "b2"},
 		"q=report+a1":                          {"a1"},
 		"q=secret":                             {},
 	} {

@@ -226,6 +226,22 @@ func TestAPIOwnCallRecordsWhatItAskedFor(t *testing.T) {
 	assert.Equal(t, "POST /v1/reports?segment=enterprise\n{\"quarter\":\"Q3\"}", call.Request)
 }
 
+// The record keeps what the audit row of the same call keeps: a secret is
+// hidden in the query of the path, in query_params and in the body (#3728).
+func TestAPIOwnCallHidesSecrets(t *testing.T) {
+	call := apiOwnCall([]apigatewaykit.ExportProvenanceCall{
+		{ToolName: "api_export", Parameters: map[string]any{
+			"connection": "crm", "method": "POST", "path": "/v1/reports?f=(id)&api_key=k-998877",
+			"query_params": map[string]any{"token": "k-998877", "page": 2}, "body": map[string]any{"password": "k-998877"},
+			"upstream_status": 503,
+		}},
+	})
+	require.NotNil(t, call)
+	assert.Equal(t, "/v1/reports?f=(id)&api_key=[REDACTED]", call.Path)
+	assert.Equal(t, "POST /v1/reports?f=(id)&api_key=[REDACTED]&page=2&token=%5BREDACTED%5D\n{\"password\":\"[REDACTED]\"}", call.Request)
+	assert.Equal(t, "upstream returned 503", call.Error)
+}
+
 func TestAPIOwnCallUpstreamError(t *testing.T) {
 	call := apiOwnCall([]apigatewaykit.ExportProvenanceCall{
 		{ToolName: "api_export", Parameters: map[string]any{"upstream_status": 503}},

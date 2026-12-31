@@ -326,7 +326,7 @@ Tell them so; do not report the site as accessible on a rule set alone.
 |---|---|---|
 | One canonical host | `set_domain primary: true` on the domain people use, `mode: redirect` on the other | The other host answers a permanent redirect, path kept |
 | A not-found page | `404.html` in the release | A capture of a path that does not exist shows it |
-| Headers | `_headers`, from the list mcp:knowledge_page:platform-pages-and-sites gives (`Content-Security-Policy`, `Permissions-Policy`, `Referrer-Policy`, the cross-origin policies, `X-Frame-Options`); everything else is the platform's | Read a page's answer on `dev` |
+| Headers | `_headers`, from the list mcp:knowledge_page:platform-pages-and-sites gives (`Content-Security-Policy`, `Permissions-Policy`, `Referrer-Policy`, the cross-origin policies, `X-Frame-Options`); everything else is the platform's | Read a page's answer on `dev`; a capture of each kind of page has no `blocked`, which lists what the policy stopped |
 | Moved pages | `_redirects`, one line each | Each old address answers the redirect |
 | Images sized for the web | Every size made once (mcp:knowledge_page:platform-fast-sites) | `manage_site command=capture loaded=true` at phone and desktop lists the file each picture chose |
 | The page at every width | `size=1099x800` and `size=1100x800` on a capture, either side of each breakpoint the CSS uses | The layout changes where it should and nothing runs off the screen |

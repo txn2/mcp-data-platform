@@ -10,19 +10,22 @@
 # Each acceptance criterion in test/acceptance used to run during its own
 # ticket and never again, so a later change that broke an earlier ticket's
 # behavior shipped unseen (#2205, #2216). The acceptance jobs run every
-# criterion against the dev stack each night: one job per environment in
-# test/acceptance/environments.txt and one for the plain stack, the matrix
-# held to that file by TestEveryAcceptanceEnvironmentRunsNightly. The run's
-# conclusion is every job's, which is what the release tag rules read
-# (scripts/release-tag.py): a red night refuses a final tag.
+# criterion against the dev stack each night, in the groups the plan job makes
+# (scripts/acceptance-plan.py): one per environment in
+# test/acceptance/environments.txt, and the plain stack's in groups of about
+# the same length. The run's conclusion is every job's, which is what the
+# release tag rules read (scripts/release-tag.py): a red night refuses a final
+# tag.
 #
-# Every pull request runs it too, and the pre-merge job below is the one check
-# a merge waits on (#2824). The pull request job "Acceptance (changed
-# criteria)" runs a ticket's criteria alone on a fresh stack, so a defect that
-# shows only after the suite's other criteria have changed the stack reached
-# main unseen: #2823 merged green, and that night's run failed on a deleted
-# GraphQL connection a replica kept serving. A pull request's passing run also
-# answers the tag rule for the merged tree (#2487).
+# A pull request runs it too, every criterion once (#3726). Its first run runs
+# all of them. A push after that runs the ones that have not passed, the ones
+# it changed and those of the tickets its commits name (`Affects: #2705`), and
+# carries the rest; a push that changes a migration, sign-in, permissions or
+# encryption runs everything again. The pre-merge job passes when every
+# criterion has passed on the pull request. Nobody merges without it, but
+# main's branch protection does not ask for it: it requires Lint, Test and
+# Build. A pull request's passing run also answers the tag rule for the merged
+# tree (#2487).
 name: E2E Nightly
 
 on:
@@ -44,8 +47,48 @@ permissions:
   contents: read
 
 jobs:
+  # What this run has to prove: everything, or what a push after an earlier run
+  # left open. It fails when a push changes product code and no commit of it
+  # says which older tickets the change can affect.
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      upgrade: ${{ steps.plan.outputs.upgrade }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Choose the criteria
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/acceptance-plan.py plan --out plan.json
+
+      - name: Keep the plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-plan
+          path: plan.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
   e2e:
     name: Real-dependency E2E
+    needs: [plan]
+    if: needs.plan.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -112,6 +155,8 @@ jobs:
   # same before it builds a tag; here a pull request learns it first.
   upgrade:
     name: Upgrade from the last release
+    needs: [plan]
+    if: needs.plan.outputs.upgrade == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -151,78 +196,24 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # The plain stack's criteria run in twelve groups at once, split by ticket
-  # number, each job on a stack of its own (#2218): one after another they run
-  # for well over an hour, and the tag check waits on this workflow. Each other
-  # environment in test/acceptance/environments.txt is one job. The steps are
-  # acceptance-run.yml's, which CI's pull request check runs too (#2274).
-  # On a pull request, the tickets whose criteria the branch changed, which
-  # each group repeats beside its time-sensitive criteria (#2857).
-  repeat-set:
-    name: Criteria to repeat
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      tickets: ${{ steps.changed.outputs.tickets }}
-    steps:
-      - name: Checkout code
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Read the tickets the branch changed
-        id: changed
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          tickets=""
-          if [ -n "${PR_BASE_SHA:-}" ]; then
-            tickets=$(git diff --name-only "$PR_BASE_SHA...HEAD" -- 'test/acceptance/issue_*_test.go' \
-              | sed -nE 's#^test/acceptance/issue_([0-9]+)(_[a-z0-9_]+)?_test\.go$#\1#p' | sort -un | paste -sd, -)
-          fi
-          echo "tickets=$tickets" >> "$GITHUB_OUTPUT"
-          echo "The branch changed the criteria of tickets: ${tickets:-none}"
-
+  # One job per group of the plan, each on a stack of its own (#2218). The
+  # steps are acceptance-run.yml's.
   acceptance:
-    name: Acceptance (${{ matrix.environment }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
-    needs: [repeat-set]
+    name: Acceptance (${{ matrix.group }})
+    needs: [plan]
+    if: needs.plan.outputs.groups != '[]'
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {environment: dev, shard: 1/12, id: dev-1}
-          - {environment: dev, shard: 2/12, id: dev-2}
-          - {environment: dev, shard: 3/12, id: dev-3}
-          - {environment: dev, shard: 4/12, id: dev-4}
-          - {environment: dev, shard: 5/12, id: dev-5}
-          - {environment: dev, shard: 6/12, id: dev-6}
-          - {environment: dev, shard: 7/12, id: dev-7}
-          - {environment: dev, shard: 8/12, id: dev-8}
-          - {environment: dev, shard: 9/12, id: dev-9}
-          - {environment: dev, shard: 10/12, id: dev-10}
-          - {environment: dev, shard: 11/12, id: dev-11}
-          - {environment: dev, shard: 12/12, id: dev-12}
-          - {environment: worker-off, shard: "", id: worker-off}
-          - {environment: clickstack, shard: "", id: clickstack}
-          - {environment: embeddings, shard: "", id: embeddings}
-          - {environment: refscheme, shard: "", id: refscheme}
+        include: ${{ fromJSON(needs.plan.outputs.groups) }}
     uses: ./.github/workflows/acceptance-run.yml
     with:
       environment: ${{ matrix.environment }}
-      shard: ${{ matrix.shard }}
-      id: ${{ matrix.id }}
-      repeat: ${{ github.event_name == 'pull_request' }}
-      repeat-tickets: ${{ needs.repeat-set.outputs.tickets }}
-      # A pull request's run repeats its time-sensitive and changed criteria
-      # five more times after the suite, so its limit covers both: the
-      # embeddings job took 92 to 96 minutes of 100 on pull requests and was
-      # cut off at 100 once a branch changed one of its tickets.
-      timeout-minutes: ${{ github.event_name == 'pull_request' && 240 || 120 }}
+      group: ${{ matrix.group }}
+      count: ${{ matrix.count }}
+      viewer: ${{ matrix.viewer }}
 
   # A red night opens (or comments on) the one tracking issue, and a green one
   # closes it (#2036): a failure nobody reads is how the suite stayed red for
@@ -231,7 +222,7 @@ jobs:
   # cancelled run says nothing about the suite.
   report:
     name: Report to the tracking issue
-    needs: [e2e, upgrade, acceptance]
+    needs: [plan, e2e, upgrade, acceptance]
     if: (success() || failure()) && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -257,21 +248,41 @@ jobs:
           cat nightly-output/*.txt > nightly-output.txt 2>/dev/null || true
           python3 scripts/e2e_nightly.py report "$OUTCOME" nightly-output.txt
 
-  # The check a pull request's merge waits on: every job above passed on its
-  # head commit (#2824). Required in the branch protection of main.
+  # The check a pull request's merge waits on: every criterion and suite passed
+  # on the pull request, this run's and those an earlier run passed (#2824,
+  # #3726). What has passed is kept for the next push, also when this fails.
   pre-merge:
     name: E2E Nightly (pre-merge)
-    needs: [e2e, upgrade, acceptance]
+    needs: [plan, e2e, upgrade, acceptance]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: Every job passed
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Gather the plan and the results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: acceptance-{plan,results-*}
+          path: run
+
+      - name: Every criterion has passed
         env:
           E2E: ${{ needs.e2e.result }}
           UPGRADE: ${{ needs.upgrade.result }}
           ACCEPTANCE: ${{ needs.acceptance.result }}
-        run: |
-          echo "e2e: $E2E, upgrade: $UPGRADE, acceptance: $ACCEPTANCE"
-          test "$E2E" = success && test "$UPGRADE" = success && test "$ACCEPTANCE" = success
+        run: python3 scripts/acceptance-plan.py ledger --plan run/acceptance-plan/plan.json --results run --out ledger.json
+
+      - name: Keep what has passed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-ledger
+          path: ledger.json
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 30

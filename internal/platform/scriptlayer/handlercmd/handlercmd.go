@@ -14,6 +14,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/project/happened"
+	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/removedvalue"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 )
@@ -42,7 +44,7 @@ const (
 	// Test asks what every tool-call handler on a connection would make of
 	// a call, without sending it (#2436).
 	Test = "handler_test"
-	// Environment points a schedule, webhook or data handler at the application
+	// Environment points a schedule, webhook, data or project handler at the application
 	// environment its runs execute in (#2696).
 	Environment = "handler_environment"
 	// Call sends an endpoint one request (#3171), and FormPreview opens an
@@ -105,7 +107,49 @@ func dataProperties() map[string]any {
 	}
 }
 
-// Properties is the schema fragment for Target, DataSettings and CallSettings.
+// ProjectSettings is a project handler's settings beside project, which list
+// reads too (#3740). handler_set naming a handler keeps what it leaves out.
+type ProjectSettings struct {
+	SubProjects *bool                             `json:"sub_projects,omitempty"`
+	Events      []string                          `json:"events,omitempty"`
+	OnlyWhen    *[]scripthandler.ProjectCondition `json:"only_when,omitempty"`
+}
+
+// EveryProject is what project says for a handler that runs for all of them.
+const EveryProject = "all"
+
+// Project is the project a handler_set names, nil for none named.
+func Project(named string) *string {
+	switch named {
+	case "":
+		return nil
+	case EveryProject:
+		return new("")
+	}
+	return &named
+}
+
+// projectProperties is the schema fragment for ProjectSettings.
+func projectProperties() map[string]any {
+	return map[string]any{
+		"sub_projects": map[string]any{keyType: valBoolean, keyDescription: "For handler_set kind=project: also what happens in the projects under it."},
+		"events": map[string]any{
+			keyType: valArray, keyItems: map[string]any{keyType: valString, keyEnum: projectevent.On},
+			keyDescription: "For handler_set kind=project: what runs the script. due is another date, late is past its date and open, budget is a percentage reached.",
+		},
+		"only_when": map[string]any{
+			keyType: valArray,
+			keyItems: map[string]any{
+				keyType: valObject, "required": []string{"what", "is"},
+				"properties": map[string]any{"what": map[string]any{keyType: valString, keyEnum: happened.About}, "is": map[string]any{keyType: valString}},
+			},
+			keyDescription: "For handler_set kind=project: what has to be so after the change, all of them: a state (Blocked), an assignee's address, an epic's or a logbook's name or id, a priority. [] is none.",
+		},
+	}
+}
+
+// Properties is the schema fragment for Target and the settings of the kinds
+// kept here.
 func Properties() map[string]any {
 	props := map[string]any{
 		"kind": map[string]any{
@@ -113,7 +157,8 @@ func Properties() map[string]any {
 			keyDescription: "For handler_set: what starts the script. endpoint answers HTTP requests at /endpoints/<endpoint> " +
 				"with handle(req) (a form, defining form_spec and form_submit, is an endpoint); schedule runs main() on cron; " +
 				"webhook runs main() for each event event_source stores, reading run.event; data runs main() once for each new " +
-				"version of file, reading run.data. An administrator binds the three " +
+				"version of file, reading run.data; project runs main() for what happens in project, reading run.project_event. " +
+				"An administrator binds the three " +
 				"that act on other people's tool calls on a connection: policy (decide(call) allows, denies or holds a call " +
 				"before it runs), transform (transform(call, result) changes what it returns) and watch (main() runs after a " +
 				"matched call succeeds, reading run.call). A script may hold several of each, " +
@@ -123,11 +168,12 @@ func Properties() map[string]any {
 			keyType: valString,
 			keyDescription: "The id of a handler, as handler_set and handler_list report it: the one handler_get, handler_enable, " +
 				"handler_disable and handler_delete act on, and, with handler_set, the one it changes. handler_set with no handler " +
-				"adds a schedule, a webhook or a data handler, and changes the script's endpoint handler named by endpoint (or its only one) " +
+				"adds a schedule, a webhook, a data or a project handler, and changes the script's endpoint handler named by endpoint (or its only one) " +
 				"or adds it.",
 		},
 	}
 	maps.Copy(props, dataProperties())
+	maps.Copy(props, projectProperties())
 	maps.Copy(props, callProperties())
 	maps.Copy(props, epcall.Properties())
 	return props

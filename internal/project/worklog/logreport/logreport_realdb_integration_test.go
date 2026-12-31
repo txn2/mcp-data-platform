@@ -162,7 +162,9 @@ func TestEachReaderHasTheirOwnFiguresRealDB(t *testing.T) {
 		return no
 	}
 	for _, a := range [][2]logreport.Asked{
-		{{Show: "rate"}, {Show: "none"}}, {{Rows: "attribute:client.margin"}, {Rows: "attribute:client.none"}}, {{Columns: "attribute:client.margin"}, {Columns: "none"}},
+		{{Show: "rate"}, {Show: "none"}},
+		{{Rows: "attribute:client.margin"}, {Rows: "attribute:client.none"}},
+		{{Columns: "attribute:client.margin"}, {Columns: "none"}},
 		{{Project: logtest.Harbor}, {Project: "prj_none"}},
 	} {
 		no := refusal(logtest.Mia, a[0])

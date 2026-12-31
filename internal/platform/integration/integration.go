@@ -152,7 +152,8 @@ type Item struct {
 	Entry map[string]any
 }
 
-// The statuses an item reads.
+// The statuses an item reads. The script answers any of them: pending is an
+// item that is not ready yet, and one it has not been asked about.
 const (
 	StatusPending = "pending"
 	StatusReady   = "ready"
@@ -245,7 +246,7 @@ const maxMessage = 500
 
 // ReadResult reads the value the function returned against the keys of the
 // request it was handed: a dict keyed by an item the request named, each value a dict
-// of status ready or failed and an optional message. A key the request did
+// of status ready, pending or failed and an optional message. A key the request did
 // not name is ignored, so a script cannot set the status of an item it was
 // not asked about. The message is untrusted text: cleaned and bounded.
 func ReadResult(value any, keys []string) (map[string]ItemResult, error) {
@@ -276,16 +277,16 @@ func ReadResult(value any, keys []string) (map[string]ItemResult, error) {
 	return out, nil
 }
 
-// readItem reads one item's value: a dict of status ready or failed and an
-// optional string message.
+// readItem reads one item's value: a dict of status ready, pending or failed
+// and an optional string message.
 func readItem(k string, v any) (ItemResult, error) {
 	entry, ok := v.(map[string]any)
 	if !ok {
 		return ItemResult{}, fmt.Errorf("its value for %q is %s, and is a dict with status and message", k, describe(v))
 	}
 	status, _ := entry["status"].(string)
-	if status != StatusReady && status != StatusFailed {
-		return ItemResult{}, fmt.Errorf("its status for %q is %q, and is %q or %q", k, entry["status"], StatusReady, StatusFailed)
+	if status != StatusReady && status != StatusPending && status != StatusFailed {
+		return ItemResult{}, fmt.Errorf("its status for %q is %q, and is %q, %q or %q", k, entry["status"], StatusReady, StatusPending, StatusFailed)
 	}
 	raw, present := entry["message"]
 	if !present || raw == nil {

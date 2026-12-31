@@ -7,15 +7,16 @@ import { ME, store } from "@/mocks/data/projectStore";
 import { findItem } from "@/mocks/data/workStore";
 import { act, button, endProjects, menu, pick, press, said, serveProjects, showProjects, type, undo, wasChanged } from "@/test/projects";
 
-// Logs on a project, an epic and a work item (#3712), against the mock portal.
+// Logbooks on a project, an epic and a work item (#3712), against the mock portal.
 
 const ITEM = "/projects/prj_web/work/WEB-26";
 const EPIC = "/projects/prj_web/work/WEB-2";
 const API = "*/api/v1/portal";
-const card = () => screen.findByRole("region", { name: /^Logged/ });
+/** What is recorded in one logbook has a card under its name (#3736). */
+const card = (log = "Time") => screen.findByRole("region", { name: new RegExp(`^${log} \\d+ entr`) });
 const mine = () => entries.filter((e) => e.item === "kp_wi_26");
 const rowOf = async (text: string | RegExp) => within(await card()).getAllByText(text)[0]!.closest("tr")!;
-const dialog = (name = "Log") => screen.findByRole("dialog", { name });
+const dialog = (name = "Add entry") => screen.findByRole("dialog", { name });
 const refused = (body: object, status = 400) => () => HttpResponse.json(body, { status });
 
 beforeEach(seedLogs);
@@ -26,7 +27,7 @@ describe("the entries on a work item", () => {
     serveProjects();
     showProjects(ITEM);
     const c = await card();
-    expect(c).toHaveTextContent("Logged 10 entries");
+    expect(c).toHaveTextContent("Time 10 entries");
     expect(c).toHaveTextContent("18h");
     expect(within(c).getAllByRole("row")).toHaveLength(9);
     expect(within(await rowOf("Text goes out with the right link now")).getByText("assistant")).toHaveAttribute("title", "Recorded by an assistant for Sarah Chen");
@@ -60,7 +61,7 @@ describe("the entries on a work item", () => {
   it("are recorded with the reader, today and the last choices", async () => {
     const sent = serveProjects();
     showProjects(ITEM);
-    await press("Log");
+    await press("Add entry");
     const form = await dialog();
     fireEvent.change(await within(form).findByRole("textbox", { name: /^Hours/ }), { target: { value: "1:30" } });
     await pick(/^Activity/, "Design");
@@ -70,9 +71,9 @@ describe("the entries on a work item", () => {
     expect(mine()[10]).toMatchObject({ person: ME, values: { hours: 90, activity: "design" }, note: "Drew the page", by: ME });
     expect(sent.filter((r) => r.method === "POST" && r.path.endsWith("/log-entries"))).toHaveLength(1);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await card()).toHaveTextContent("Logged 11 entries");
+    expect(await card()).toHaveTextContent("Time 11 entries");
 
-    await press("Log");
+    await press("Add entry");
     // The choice is kept for the next one, the amount and the note are not.
     const next = await dialog();
     await waitFor(() => expect(within(next).getByRole("combobox", { name: /^Activity/ })).toHaveTextContent("Design"));
@@ -83,7 +84,7 @@ describe("the entries on a work item", () => {
   it("can be taken back once recorded", async () => {
     serveProjects();
     showProjects(ITEM);
-    await press("Log");
+    await press("Add entry");
     fireEvent.change(await within(await dialog()).findByRole("textbox", { name: /^Hours/ }), { target: { value: "2h" } });
     await pick(/^Activity/, "Build");
     await act("Save");
@@ -96,7 +97,7 @@ describe("the entries on a work item", () => {
   it("need the required fields, and show a refusal at its field", async () => {
     serveProjects(http.post(`${API}/log-entries`, refused({ detail: "Hours: write it as 1h 30m, 1.5h, 90m or 1:30", entry: 0, field: "hours" })));
     showProjects(ITEM);
-    await press("Log");
+    await press("Add entry");
     const form = await dialog();
     await within(form).findByRole("textbox", { name: /^Hours/ });
     await act("Save");
@@ -114,12 +115,12 @@ describe("the entries on a work item", () => {
   it("are not recorded twice without a question", async () => {
     serveProjects();
     showProjects(ITEM);
-    await press("Log");
+    await press("Add entry");
     fireEvent.change(await within(await dialog()).findByRole("textbox", { name: /^Hours/ }), { target: { value: "90m" } });
     await pick(/^Activity/, "Build");
     await act("Save");
     const asked = await dialog("Record it again?");
-    expect(asked).toHaveTextContent("Sarah Chen, today, 1h 30m · Build");
+    expect(asked).toHaveTextContent("Sarah Chen, today, Hours: 1h 30m, Activity: Build");
     expect(mine()).toHaveLength(10);
     fireEvent.click(within(asked).getByRole("button", { name: "Record again" }));
     await waitFor(() => expect(mine()).toHaveLength(11));
@@ -182,8 +183,8 @@ describe("the entries on a work item", () => {
   it("in two currencies are two figures, and a link opens outside", async () => {
     serveProjects();
     showProjects("/projects/prj_web/work/WEB-29");
-    const c = await card();
-    expect(c).toHaveTextContent("35.5 miles · 60.50 EUR · 185.00 USD");
+    const c = await card("Site visits");
+    expect(c).toHaveTextContent("Distance 35.5 milesTravel cost 60.50 EUR, 185.00 USD");
     expect(within(c).getByRole("link", { name: "https://photos.example.com/stores" })).toHaveAttribute("rel", "noopener noreferrer");
   });
 
@@ -194,7 +195,7 @@ describe("the entries on a work item", () => {
     const sent = serveProjects();
     showProjects(ITEM);
     const line = await rowOf("Text goes out with the right link now");
-    expect(line).toHaveTextContent("1h 30m · Build");
+    expect(line).toHaveTextContent("1h 30mBuild");
     fireEvent.click(within(line).getByRole("button", { name: "Change this entry" }));
     const form = await dialog("Change entry");
     expect(within(form).queryByRole("combobox", { name: /^Activity/ })).toBeNull();
@@ -215,18 +216,18 @@ describe("who records", () => {
     store.get("prj_web")!.summary.role = "member";
     serveProjects();
     showProjects(ITEM);
-    await press("Log");
+    await press("Add entry");
     const form = await dialog();
     expect(await within(form).findByText("Leads can record entries for others.")).toBeInTheDocument();
     await waitFor(() => expect(within(form).getByLabelText(/^Person/)).toBeDisabled());
   });
 
-  it("is no Viewer: there is no Log button, and the entries are read", async () => {
+  it("is no Viewer: there is no button to add one, and the entries are read", async () => {
     store.get("prj_web")!.summary.role = "viewer";
     serveProjects();
     showProjects(ITEM);
     await card();
-    expect(screen.queryByRole("button", { name: "Log" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add (entry|Time)$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Change this entry" })).toBeNull();
   });
 
@@ -235,7 +236,7 @@ describe("who records", () => {
     serveProjects();
     showProjects(ITEM);
     await card();
-    expect(screen.queryByRole("button", { name: "Log" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add (entry|Time)$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete this entry" })).toBeNull();
   });
 });
@@ -254,7 +255,7 @@ describe("elsewhere in a project", () => {
   it("the project's own page records on the project itself", async () => {
     serveProjects();
     showProjects("/projects/prj_web");
-    await press("Log");
+    await press("Add entry");
     const form = await dialog();
     fireEvent.change(await within(form).findByRole("textbox", { name: /^Hours/ }), { target: { value: "1h" } });
     await pick(/^Activity/, "Meeting");
@@ -262,26 +263,29 @@ describe("elsewhere in a project", () => {
     await waitFor(() => expect(entries[entries.length - 1]).toMatchObject({ kind: "project", item: "prj_web", values: { hours: 60 } }));
   });
 
-  it("a card of the board has Log in its menu", async () => {
+  it("a card of the board has Add entry in its menu", async () => {
     serveProjects();
     showProjects("/projects/prj_web/work?view=list");
-    await menu(/^More actions for WEB-26|^More actions for Confirmation text/, "Log…");
+    await menu(/^More actions for WEB-26|^More actions for Confirmation text/, "Add entry…");
     const form = await dialog();
     expect(await within(form).findByRole("textbox", { name: /^Hours/ })).toBeInTheDocument();
     expect(form).toHaveTextContent("WEB-26");
   });
 
-  it("the Timeline says what was recorded, and never a value or a note", async () => {
+  it("the Timeline says what an entry holds, and no field for Leads only", async () => {
+    entries.push({ ...entries.find((e) => e.log === "time")!, id: "ent_trip", log: "visits", values: { distance: 12, cost: { amount: 731, currency: "USD" } } });
     serveProjects();
-    showProjects("/projects/prj_web/timeline?view=log&range=7d");
-    const lines = await screen.findAllByText(/an entry in Time on/);
-    const line = lines[0]!.closest("li") ?? lines[0]!;
-    expect(line.textContent).not.toMatch(/1h 30m|right link/);
+    showProjects("/projects/prj_web/timeline?view=log&range=all");
+    const line = (await screen.findAllByText(/recorded Time on/))[0]!.closest("li")!;
+    expect(line).toHaveTextContent(/recorded Time on .+: Hours \d/);
+    const trip = (await screen.findByText(/Distance 12 miles/)).closest("li")!;
+    expect(trip).toHaveTextContent("recorded Site visits on");
+    expect(trip).not.toHaveTextContent(/731|Travel cost/);
   });
 });
 
-describe("without a log", () => {
-  it("no page of a project has anything of them", async () => {
+describe("without a logbook", () => {
+  it("no page of a project has anything of them, and Reports are of the work", async () => {
     const { resetLogs } = await import("@/mocks/data/logStore");
     resetLogs();
     for (const at of [ITEM, EPIC, "/projects/prj_web", "/projects/prj_web/work", "/projects/prj_web/work?view=list", "/projects/prj_web/details"]) {
@@ -289,9 +293,10 @@ describe("without a log", () => {
       showProjects(at);
       await button(/^More actions/).catch(() => screen.findAllByRole("button", { name: /^More actions/ }));
       await waitFor(() => expect(sent.some((r) => r.path.endsWith("/logs"))).toBe(true));
-      expect(screen.queryByRole("button", { name: "Log" })).toBeNull();
-      expect(screen.queryByRole("tab", { name: "Reports" })).toBeNull();
-      expect(screen.queryByText(/^Logged|^Logs$|budget/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Add (entry|Time)$/ })).toBeNull();
+      // A report can be of the work items (#3739).
+      expect(screen.getByRole("tab", { name: "Reports" })).toBeInTheDocument();
+      expect(screen.queryByText(/^Logged|^Logbooks$|budget/i)).toBeNull();
       expect(sent.filter((r) => /\/logged|\/log-entries|\/log-report/.test(r.path))).toEqual([]);
       cleanup();
     }

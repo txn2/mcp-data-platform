@@ -38,8 +38,9 @@ describe("the list of projects", () => {
     await press("New project");
     await act("Create project");
     expect(changes(sent).filter((c) => c === "POST /projects")).toEqual([]);
-    await type("Name", "Winter menu");
+    // The project's own name is first. An attribute of several values asks for a name of each.
     await type("Billing code", "ACME-2050");
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Name" })[0]!, { target: { value: "Winter menu" } });
     fireEvent.change(screen.getByLabelText(/^Initial engagement date/), { target: { value: "2026-12-01" } });
     await act("Create project");
     expect(await screen.findByRole("heading", { level: 1, name: "Winter menu" })).toBeInTheDocument();

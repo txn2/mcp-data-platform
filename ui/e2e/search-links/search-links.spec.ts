@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { given, signIn } from "../signIn";
 
-// test/acceptance/issue_3715_test.go runs these. SEARCH_WORD names one item of
-// each kind that has a page.
+// test/acceptance/issue_3715_test.go and issue_3747_test.go run these.
+// SEARCH_WORD names one item of each kind that has a page.
 
 const word = given("SEARCH_WORD");
 const NOWHERE = "Page not found";
@@ -87,4 +87,23 @@ test("the copied link of a project opens it", async ({ page, context }) => {
   await other.goto(link);
   await opened(other, link);
   await expect(other).toHaveURL(/\/portal\/projects\//);
+});
+
+// The peer was given a report, a pack of reports and, through their persona, a
+// summary. A notification's link names the address the browser is at, which on
+// a real platform is every notification's (#3747).
+test("the notification of a share opens what was shared", async ({ page }) => {
+  await signIn(page);
+  for (const what of ["report", "pack", "summary"]) {
+    const name = `${word} ${what}`;
+    await page.goto("/portal/feedback#notifications");
+    await page.getByRole("searchbox", { name: "Search notifications" }).fill(name);
+    const notice = page.locator("main").getByRole("link", { name: new RegExp(name) });
+    await expect(notice, what).toHaveCount(1);
+    await expect(notice, "it opens here, not in a new tab").not.toHaveAttribute("target", "_blank");
+    await notice.click();
+    await expect(page, what).toHaveURL(what === "pack" ? /\/portal\/collections\/[^/]+$/ : /\/portal\/assets\/[^/]+$/);
+    await expect(page.getByRole("heading", { name }).first(), what).toBeVisible();
+    await expect(page.getByText(NOWHERE), what).toHaveCount(0);
+  }
 });

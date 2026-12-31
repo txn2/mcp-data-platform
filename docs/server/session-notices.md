@@ -1,6 +1,6 @@
 ---
 title: Session-Start Notices
-description: How platform_info tells a user that feedback is waiting on their work, what has newly been shared with them, and which of their automations are failing.
+description: How platform_info tells a user that feedback is waiting on their work, what has newly been shared with them, which of their automations are failing, and which requests wait for their decision.
 ---
 
 # Session-Start Notices
@@ -72,7 +72,19 @@ present, every authenticated caller gets it.
       "superseded_by_running": true
     }
   ],
-  "failing_automations_total": 1
+  "failing_automations_total": 1,
+  "waiting_on_you": [
+    {
+      "kind": "approval",
+      "id": "apr_0f3c9d2e",
+      "title": "Put release 12 of “docs” on production",
+      "asked_by": "sam@example.com",
+      "why": "handed",
+      "since": "2026-08-14T09:12:00Z",
+      "link": "https://platform.example.com/portal/approvals/apr_0f3c9d2e"
+    }
+  ],
+  "waiting_on_you_total": 1
 }
 ```
 
@@ -121,7 +133,17 @@ failure the run may be recovering from. Ownership is the
 automation's owner email, so an administrator is briefed on their own
 automations only.
 
-Unlike the other two lists, this one is not bounded by the watermark: an
+**`waiting_on_you`** holds the requests that wait on the caller by name (#3710):
+approvals and access requests they asked for themselves, that are about something of
+theirs, that name them, or that they took or were handed (`why` is `asked`, `owner`,
+`named`, `taken` or `handed`). It is capped at ten, with `waiting_on_you_total` the
+whole count, and sits at the top level for the reason `failing_automations` does.
+Each entry has the link the person decides it at: an agent gives them the link and
+cannot decide for them. What waits on a group, such as every administrator, is not
+in it. It is not bounded by the watermark either: a request is listed at each
+session start until it is decided.
+
+Unlike the feedback and share lists, `failing_automations` is not bounded by the watermark: an
 automation that is still failing is listed at every session start, because
 being told does not fix it. `new` marks the entries whose failure arrived since
 the caller was last briefed, so a failure already relayed is not announced as
@@ -134,8 +156,9 @@ portal's [activity feed](../portal/activity.md) and
 the agent instructions say so.
 
 The `notices` block is absent when it has no feedback or shares to report,
-`failing_automations` is absent when nothing is failing, and both are absent for
-an anonymous caller.
+`failing_automations` is absent when nothing is failing, `waiting_on_you` is absent
+when no request waits on the caller, and all of them are absent for an anonymous
+caller.
 
 ## Delivered once
 

@@ -48,8 +48,8 @@ func newWorld(t *testing.T) (w *world, scriptID, versionID string) {
 			return run, true
 		},
 		Current: func(context.Context, string) (*script.Version, string, error) { return w.version, w.refusal, nil },
-		Start: func(rw http.ResponseWriter, _ *http.Request, params, event, data map[string]any) {
-			w.started = []any{params, event, data}
+		Start: func(rw http.ResponseWriter, _ *http.Request, params map[string]any, of For) {
+			w.started = []any{params, of.Event, of.Data}
 			rw.WriteHeader(http.StatusAccepted)
 		},
 	})

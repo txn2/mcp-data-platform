@@ -82,6 +82,7 @@ func definitionList(groups map[string]string) listquery.Memory[*Item] {
 	groupName := func(ref string) string { return groups[ref] }
 	return listquery.Memory[*Item]{
 		Text: func(i *Item) []string { return []string{i.Name, i.Slug, i.Description} },
+		Name: func(i *Item) []string { return []string{i.Name, i.Slug} },
 		Filters: map[string]func(*Item) []string{
 			fieldKind:    func(i *Item) []string { return []string{string(i.Kind)} },
 			"parent":     func(i *Item) []string { return []string{i.Parent} },

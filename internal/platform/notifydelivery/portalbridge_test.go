@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -787,6 +788,34 @@ func TestNotifyApprovalRequest_OfTheirOwnAssistant(t *testing.T) {
 	}
 }
 
+// #3710: a person is told of a request they were handed, by name and with the
+// message, and reminded of one. Nobody is told of what they did themselves, and
+// the answer says so.
+func TestNotifyRequestHandedAndReminded(t *testing.T) {
+	n, queue := bridgeUnderTest(t, PortalStores{}, "https://x.io")
+	ctx := context.Background()
+	if !n.NotifyRequestHanded(ctx, AccessNotice{To: "a@b.io", Actor: "jane@b.io", ItemTitle: "release 1", ItemID: "apr_1", Message: "You know this site.", Link: "/approvals/apr_1"}) {
+		t.Error("a hand-over that is in the Inbox was reported as not sent")
+	}
+	if !n.NotifyRequestReminder(ctx, AccessNotice{To: "a@b.io", ItemTitle: "release 1", ItemID: "apr_1", Link: "/approvals/apr_1"}) {
+		t.Error("a reminder that is in the Inbox was reported as not sent")
+	}
+	if n.NotifyRequestReminder(ctx, AccessNotice{To: "jane@b.io", Actor: "jane@b.io", ItemTitle: "release 1", ItemID: "apr_1"}) {
+		t.Error("a reminder to oneself was reported as sent")
+	}
+	rows := queue.snapshot()
+	if len(rows) != 2 {
+		t.Fatalf("rows: %+v", rows)
+	}
+	handed, reminder := rows[0].Payload, rows[1].Payload
+	if handed.Kind != notification.KindRequestHanded || handed.Actor != "jane@b.io" || handed.Message != "You know this site." || handed.Link != "https://x.io/portal/approvals/apr_1" {
+		t.Errorf("handed: %+v", handed)
+	}
+	if reminder.Kind != notification.KindRequestReminder || reminder.Actor != "" || reminder.Link != handed.Link || reminder.ItemID != "apr_1" {
+		t.Errorf("reminder: %+v", reminder)
+	}
+}
+
 // #2725: a decided request's approver notices not sent yet are dropped by
 // kind and request id, and a failure to drop them is the notifier's own.
 func TestWithdrawApprovalRequest(t *testing.T) {
@@ -795,12 +824,26 @@ func TestWithdrawApprovalRequest(t *testing.T) {
 	d := &fakeDropper{}
 	n.drop = d
 	n.WithdrawApprovalRequest(context.Background(), "apr_1")
-	if len(d.calls) != 1 || d.calls[0] != notification.KindApprovalRequest+"/apr_1" {
+	want := []string{notification.KindApprovalRequest + "/apr_1", notification.KindRequestHanded + "/apr_1", notification.KindRequestReminder + "/apr_1"}
+	if !slices.Equal(d.calls, want) { // whoever was handed it or reminded of it as well (#3710)
 		t.Fatalf("drop calls = %v", d.calls)
 	}
 	d.err = errors.New("db down")
 	n.WithdrawApprovalRequest(context.Background(), "apr_2")
-	if len(d.calls) != 2 {
+	if len(d.calls) != 6 {
+		t.Fatalf("drop calls = %v", d.calls)
+	}
+}
+
+// #3710: a request that was put back or handed on drops the notice that said
+// whose it was, and none that is still true.
+func TestWithdrawRequestHanded(t *testing.T) {
+	n := NewPortalNotifier(nil, PortalStores{}, "https://x.io")
+	n.WithdrawRequestHanded(context.Background(), "apr_1") // no dropper: nothing to do
+	d := &fakeDropper{}
+	n.drop = d
+	n.WithdrawRequestHanded(context.Background(), "apr_1")
+	if want := []string{notification.KindRequestHanded + "/apr_1"}; !slices.Equal(d.calls, want) {
 		t.Fatalf("drop calls = %v", d.calls)
 	}
 }

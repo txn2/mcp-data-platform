@@ -96,6 +96,8 @@ func (e *Environment) FoldersOpen() Opens {
 // Reach is what the store knows about one person and one whole site, for a
 // list of them (#3378).
 type Reach struct {
+	// Name and OwnerEmail are the site's.
+	Name, OwnerEmail string
 	// Level is the level they hold, "" for none.
 	Level string
 	// Access is each environment's, by its name.

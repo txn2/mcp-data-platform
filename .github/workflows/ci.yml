@@ -12,15 +12,14 @@ jobs:
   # What a follow-up push to a pull request needs to check (#2535). A push
   # after a green run is checked against the merge that run tested: Go tests
   # for the packages the change affects and their importers, lint and gosec on
-  # the change, the frontend only when ui/ changed, and the criteria of the
-  # tickets it touches. A pull request's first run, a run with no green
+  # the change, and the frontend only when ui/ changed. The acceptance criteria
+  # are the E2E Nightly's. A pull request's first run, a run with no green
   # ancestor, every push to main, and a change to a file that decides how the
   # gates run (scripts/ci-delta.py FULL_RUN_FILES) run everything.
   # A push after a failed run carries the jobs that passed on it when the
   # change since reaches none of their inputs (#2642, ci-delta.py
   # CARRY_GROUPS): Lint, Test, Build, the frontend jobs and Security Scan
-  # skip, and the acceptance jobs run the criteria of the tickets the change
-  # reaches. A delta run carries Lint, Test and Build from its green base the
+  # skip. A delta run carries Lint, Test and Build from its green base the
   # same way (#2690). A required check skipped by its job's condition reports
   # success, so a carried Lint, Test or Build does not hold the merge.
   delta:
@@ -40,8 +39,6 @@ jobs:
       skip_frontend: ${{ steps.base.outputs.skip_frontend }}
       skip_frontend_e2e: ${{ steps.base.outputs.skip_frontend_e2e }}
       skip_security: ${{ steps.base.outputs.skip_security }}
-      carry_head: ${{ steps.base.outputs.carry_head }}
-      carry_main: ${{ steps.base.outputs.carry_main }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -259,11 +256,6 @@ jobs:
       - name: Nothing is removed unlisted
         run: make surface-check
 
-      # Real-DB round-trip gate for tool write paths. Self-provisions pgvector
-      # via testcontainers (Docker is available on ubuntu-latest runners) and
-      # runs every *RealDB* test against the real schema. This is the gate the
-      # prompt-create defect bypassed: sqlmock rubber-stamped an INSERT that real
-      # Postgres rejects (NULL into NOT NULL tags). Blocks merge on failure.
       # The same migration gate against the next PostgreSQL major. PostgreSQL 17
       # restricts search_path to pg_catalog and pg_temp during maintenance
       # operations, so an index expression whose function body calls a function
@@ -276,12 +268,100 @@ jobs:
           MIGRATE_TEST_DSN: postgres://migrate:migrate@localhost:5433/migrate_check?sslmode=disable
         run: go test -count=1 -run TestMigrationsAgainstRealPostgres ./pkg/database/migrate/
 
+      - name: Keep the profile of the unit tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-unit
+          path: coverage.out
+          if-no-files-found: error
+          retention-days: 7
+
+  # The RealDB tests, beside the unit tests and not after them (#3726): one job
+  # took 28 minutes for the first and more than 20 for the second.
+  test-database:
+    name: Test database
+    needs: delta
+    if: ${{ !cancelled() && needs.delta.outputs.skip_test != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Rebuild the delta base
+        if: needs.delta.outputs.mode == 'delta'
+        env:
+          OLD_HEAD: ${{ needs.delta.outputs.old_head }}
+          OLD_MAIN: ${{ needs.delta.outputs.old_main }}
+        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$OLD_HEAD" "$OLD_MAIN")" >> "$GITHUB_ENV"
+
+      # Real-DB round-trip gate for tool write paths. Self-provisions pgvector
+      # via testcontainers (Docker is available on ubuntu-latest runners) and
+      # runs every *RealDB* test against the real schema. This is the gate the
+      # prompt-create defect bypassed: sqlmock rubber-stamped an INSERT that real
+      # Postgres rejects (NULL into NOT NULL tags). Blocks merge on failure.
       - name: Run real-DB round-trip gate
         run: make test-realdb
 
+      - name: Keep the profile of the database tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-realdb
+          path: coverage-realdb.out
+          if-no-files-found: error
+          retention-days: 7
+
+  # Coverage is of both suites, so it is read once both have passed.
+  test-coverage:
+    name: Test coverage
+    needs: [delta, test-suite, test-database]
+    if: ${{ needs.delta.outputs.skip_test != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Rebuild the delta base
+        if: needs.delta.outputs.mode == 'delta'
+        env:
+          OLD_HEAD: ${{ needs.delta.outputs.old_head }}
+          OLD_MAIN: ${{ needs.delta.outputs.old_main }}
+        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$OLD_HEAD" "$OLD_MAIN")" >> "$GITHUB_ENV"
+
+      - name: Read both profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+
+      # scripts/patch-coverage.sh leaves out a profile older than the source it
+      # covers, and this checkout is newer than both.
+      - name: The profiles are of this commit
+        run: touch coverage.out coverage-realdb.out
+
       # Threshold must equal COVERAGE_MIN in the Makefile and the Codecov
       # project target; TestGateFiguresAgree (test/structure/pins_test.go) enforces that.
-      # The total is of both suites: the unit tests and the RealDB tests above.
+      # The total is of both suites: the unit tests and the RealDB tests.
       - name: Check coverage threshold
         if: needs.delta.outputs.mode != 'delta'
         run: |
@@ -351,25 +431,28 @@ jobs:
           SCHEDULE_LANE_PART: ${{ matrix.part }}/4
         run: make schedule-lane
 
-  # The one result of the suite and the schedule lane, under the name the merge
-  # requires. It runs after a failed or cancelled job too. The lane is skipped
-  # on a push to main and nowhere else that this job runs.
+  # The one result of the suite, the database tests, their coverage and the
+  # schedule lane, under the name the merge requires. It runs after a failed or
+  # cancelled job too. The lane is skipped on a push to main and nowhere else
+  # that this job runs.
   test:
     name: Test
-    needs: [delta, test-suite, schedule-lane]
+    needs: [delta, test-suite, test-database, test-coverage, schedule-lane]
     if: ${{ always() && needs.delta.outputs.skip_test != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: The suite and every part of the schedule lane passed
+      - name: The suite, the database tests, the coverage and every part of the schedule lane passed
         env:
           SUITE: ${{ needs.test-suite.result }}
+          DATABASE: ${{ needs.test-database.result }}
+          COVERAGE: ${{ needs.test-coverage.result }}
           LANE: ${{ needs.schedule-lane.result }}
           LANE_WANTED: ${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}
         run: |
-          echo "suite: $SUITE, schedule lane: $LANE"
-          [ "$SUITE" = success ] && [ "$LANE" = "$LANE_WANTED" ]
+          echo "suite: $SUITE, database: $DATABASE, coverage: $COVERAGE, schedule lane: $LANE"
+          [ "$SUITE" = success ] && [ "$DATABASE" = success ] && [ "$COVERAGE" = success ] && [ "$LANE" = "$LANE_WANTED" ]
 
   build:
     name: Build
@@ -454,9 +537,13 @@ jobs:
         part: [1, 2, 3, 4]
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -476,6 +563,30 @@ jobs:
       # database services are required.
       - name: Run interactive E2E suite
         run: cd ui && npm run test:e2e -- --shard=${{ matrix.part }}/4
+
+      # The pages against the pictures approved as their mockups, in the
+      # browser image those were made in (#3741). A failure keeps the approved
+      # picture, the page and the difference.
+      - name: Compare the pages with the approved pictures
+        run: scripts/approved-pictures.sh --shard=${{ matrix.part }}/4
+
+      - name: Keep the pictures of what differs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: approved-pictures-${{ matrix.part }}
+          path: ui/test-results/approved/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # A picture is changed by a new approval, never to make a test pass: the
+      # epic the pull request names holds the commit that was approved.
+      - name: Every changed picture is the approved one
+        if: github.event_name == 'pull_request' && matrix.part == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 scripts/approved-commit.py "$PR_NUMBER" HEAD^1
 
   # Every route of the screenshot route manifest at a phone's width and a
   # tablet's, signed in as an administrator and as a non-admin; a page that
@@ -721,101 +832,3 @@ jobs:
         run: |
           echo "plan: $PLAN, parts: $PARTS"
           [ "$PLAN" = success ] && [ "$PARTS" = success ]
-
-  # A pull request that changes how the dev stack starts or how the acceptance
-  # suite is launched runs one acceptance group on the runner's OS before it
-  # merges (#2274): the suite otherwise runs on Linux only in the E2E Nightly,
-  # and #2264 and #2266 each passed every local run and failed every nightly
-  # group. scripts/acceptance-pr-paths.py names the paths.
-  stack-changes:
-    name: Stack changes
-    needs: delta
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      changed: ${{ steps.paths.outputs.changed }}
-      tickets: ${{ steps.paths.outputs.tickets }}
-      ticket_groups: ${{ steps.paths.outputs.ticket_groups }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      # The base a follow-up push is checked against (#2535): the merge the
-      # last green run tested, rebuilt from its two parents. Every Makefile
-      # target and script that reads a diff reads DELTA_BASE in place of the
-      # merge base with main.
-      - name: Rebuild the delta base
-        if: needs.delta.outputs.mode == 'delta'
-        env:
-          OLD_HEAD: ${{ needs.delta.outputs.old_head }}
-          OLD_MAIN: ${{ needs.delta.outputs.old_main }}
-        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$OLD_HEAD" "$OLD_MAIN")" >> "$GITHUB_ENV"
-
-      # After a failed run whose acceptance jobs passed (#2642), the tickets
-      # come from the change since the merge that run tested.
-      - name: Rebuild the carried run's base
-        if: needs.delta.outputs.mode != 'delta' && needs.delta.outputs.carry_head != ''
-        env:
-          CARRY_HEAD: ${{ needs.delta.outputs.carry_head }}
-          CARRY_MAIN: ${{ needs.delta.outputs.carry_main }}
-        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$CARRY_HEAD" "$CARRY_MAIN")" >> "$GITHUB_ENV"
-
-      # The paths since the PR base, or on a delta run since the last green
-      # tree, so a follow-up push runs the criteria of the tickets it touches.
-      - name: Read the changed paths
-        id: paths
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ -n "${DELTA_BASE:-}" ]; then range="$DELTA_BASE"; else range="$PR_BASE_SHA...HEAD"; fi
-          changed=$(git diff --name-only "$range" | python3 scripts/acceptance-pr-paths.py)
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "The diff changes the dev stack or the suite's harness: $changed"
-          tickets=$(git diff --name-only "$range" | python3 scripts/acceptance-pr-paths.py --tickets)
-          echo "tickets=$tickets" >> "$GITHUB_OUTPUT"
-          echo "The diff changes the criteria of tickets: ${tickets:-none}"
-          groups=$(git diff --name-only "$range" | python3 scripts/acceptance-pr-paths.py --ticket-groups)
-          echo "ticket_groups=$groups" >> "$GITHUB_OUTPUT"
-
-  # The smallest group the nightly runs, one criterion on a stack started as
-  # the nightly starts it, with make dev-smoke first: the stack's start and the
-  # suite's launch are what this proves, not the criteria.
-  acceptance:
-    name: Acceptance (worker-off)
-    needs: stack-changes
-    if: needs.stack-changes.outputs.changed == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/acceptance-run.yml
-    with:
-      environment: worker-off
-      id: pr-worker-off
-      smoke: true
-      timeout-minutes: 60
-
-  # The criteria a pull request changes, on a stack started as the nightly
-  # starts it: a fresh Linux runner with no .env (#2341). They were otherwise
-  # run only on the author's machine before merge, and #2179's passed there
-  # with a field-encryption key the runners never had, then failed the first
-  # nightly after the merge. The files the diff leaves alone are the E2E
-  # Nightly's, which runs every criterion on this same commit before the merge
-  # (#2824); run here too, 762 of them took #3719 from 70 minutes to 110.
-  acceptance-changed:
-    name: Acceptance (changed criteria)
-    needs: stack-changes
-    if: needs.stack-changes.outputs.tickets != ''
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        tickets: ${{ fromJSON(needs.stack-changes.outputs.ticket_groups) }}
-    uses: ./.github/workflows/acceptance-run.yml
-    with:
-      environment: dev
-      tickets: ${{ matrix.tickets }}
-      id: pr-changed-${{ strategy.job-index }}

@@ -125,7 +125,7 @@ func AddressListing(sites []site.Site, pagesDomain string) []Listed {
 }
 
 // needsAttention reports whether a domain is anything but well.
-func needsAttention(l *Listed) bool { return l.State != nil && l.State.Kind != StateOK }
+func needsAttention(l *Listed) bool { return l.State != nil && l.State.NeedsAttention() }
 
 // adminMemory is how the administrators' list is searched, filtered and
 // ordered: problems first, the most serious before the others. names are the
@@ -134,8 +134,12 @@ func adminMemory(names map[string]string) listquery.Memory[Listed] {
 	shown := func(l Listed) string { return cmp.Or(names[strings.ToLower(l.AddedBy)], l.AddedBy) }
 	return listquery.Memory[Listed]{
 		Text: func(l Listed) []string {
-			return []string{l.Hostname, l.Site, l.Application, l.Environment, l.AddedBy, names[strings.ToLower(l.AddedBy)], stateText(l)}
+			return []string{l.Hostname, l.Site, l.Application, l.Environment, stateText(l)}
 		},
+		Owners: func(l Listed) []listquery.Owner {
+			return []listquery.Owner{{Address: l.AddedBy, Name: names[strings.ToLower(l.AddedBy)]}}
+		},
+		Name: func(l Listed) []string { return []string{l.Hostname} },
 		Filters: map[string]func(Listed) []string{
 			"status":      stateOf,
 			"opens":       func(l Listed) []string { return []string{l.Opens} },
@@ -188,14 +192,21 @@ func stateText(l Listed) string {
 	if l.State == nil {
 		return ""
 	}
+	if l.State.WaitingSince != nil {
+		return cmp.Or(waitingWords[l.State.Kind], stateWords[l.State.Kind])
+	}
 	return stateWords[l.State.Kind]
 }
 
 var stateWords = map[string]string{
-	StateExpired: "The certificate has expired", StateRouting: "Connection failed", StatePrivate: "Points to a private address",
-	StateElsewhere: "Points to another server", StateNoRecord: "No DNS record was found", StateUnchecked: "Not checked yet",
-	StateNoCert: "The certificate is missing", StateExpiring: "The certificate expires soon", StateOK: "Works",
+	StateExpired: "Certificate has expired", StateRouting: "Setup failed", StatePrivate: "Points to a private address",
+	StateElsewhere: "Points to another server", StateNoRecord: "DNS record is missing", StateUnchecked: "Not checked yet",
+	StateNoCert: "Certificate is missing", StateExpiring: "Certificate expires soon", StateOK: "Works",
 }
+
+// waitingWords name the states of a domain that the script that connects
+// domains says is not ready yet.
+var waitingWords = map[string]string{StateNoCert: "Not ready yet", StateRouting: "Not ready for over an hour"}
 
 func rankOf(l Listed) int {
 	if l.State == nil {

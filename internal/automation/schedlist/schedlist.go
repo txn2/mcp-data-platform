@@ -207,12 +207,16 @@ func columns(projects *linkfilter.Projects, c *Caller) listquery.Memory[Schedule
 	}
 	return listquery.Memory[Schedule]{
 		Text: func(s Schedule) []string {
-			out := append([]string{s.Automation.DisplayName, s.Automation.Name, s.Automation.Category, s.Automation.Owner, s.Automation.ownerName}, s.Automation.Tags...)
+			out := append([]string{s.Automation.DisplayName, s.Automation.Name, s.Automation.Category}, s.Automation.Tags...)
 			for _, p := range s.Automation.Projects {
 				out = append(out, p.Name)
 			}
 			return out
 		},
+		Owners: func(s Schedule) []listquery.Owner {
+			return []listquery.Owner{{Address: s.Automation.Owner, Name: s.Automation.ownerName}}
+		},
+		Name: func(s Schedule) []string { return []string{s.Automation.DisplayName, s.Automation.Name} },
 		Filters: map[string]func(Schedule) []string{
 			"show": func(s Schedule) []string {
 				var out []string

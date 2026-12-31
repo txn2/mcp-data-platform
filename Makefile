@@ -141,7 +141,7 @@ test-realdb:
 	@#
 	@# Isolation is unchanged. Every test still gets a private database that
 	@# nothing else writes to; what is shared is one postgres process. The
-	@# harness falls back to a container per test when TESTDB_DSN is unset,
+	@# harness falls back to a container per package when TESTDB_DSN is unset,
 	@# so a bare `go test -tags=integration ./...` still works.
 	@#
 	@# -p 4 still bounds package concurrency: it is what keeps 34 packages
@@ -383,8 +383,10 @@ lint:
 	@python3 scripts/verify-step.py --key lint $(MAKE) lint-run
 
 ## lint-run: The patch-scoped lint itself, every time (lint skips inputs that already passed)
+## Only a changed line can fail, so only the packages that hold one are linted
+## (#3726); a change of the linters or the dependencies lints every package.
 lint-run:
-	@echo "Running patch-scoped lint (matches CI only-new-issues, includes uncommitted changes)..."
+	@echo "Running patch-scoped lint (matches CI only-new-issues, includes uncommitted changes and new files)..."
 	@# The cache is cleaned before the run: golangci-lint can serve a
 	@# previously FILTERED result for an unchanged package, so a warm cache
 	@# reports 0 issues on lines CI (which always runs cold) rejects. That
@@ -417,15 +419,24 @@ lint-run:
 	if [ -n "$(DELTA_BASE)" ]; then MERGE_BASE=$(DELTA_BASE); BASE="the last green tree"; fi; \
 	PATCH=$$(mktemp -t mcpdp-lint-patch.XXXXXX); \
 	trap "rm -f $$PATCH" EXIT; \
-	git diff $$MERGE_BASE > $$PATCH; \
+	mkdir -p build/gates; INDEX="$$PWD/build/gates/lint-index"; \
+	cp "$$(git rev-parse --git-path index)" "$$INDEX"; \
+	GIT_INDEX_FILE="$$INDEX" git add -A; \
+	GIT_INDEX_FILE="$$INDEX" git diff --cached $$MERGE_BASE > $$PATCH; \
 	if [ ! -s $$PATCH ]; then \
 		echo "No changes vs merge-base ($$BASE); nothing to lint."; \
 		echo "       (If you expected changes, confirm \`git log $$BASE..HEAD\` is non-empty.)"; \
 		exit 0; \
 	fi; \
-	echo "Linting against merge-base $$MERGE_BASE (from $$BASE) — includes uncommitted changes"; \
+	echo "Linting against merge-base $$MERGE_BASE (from $$BASE) — includes uncommitted changes and new files"; \
 	$(GOLINT) cache clean; \
-	$(GOLINT) run --new-from-patch=$$PATCH ./...
+	CHANGED=$$(sed -n 's|^+++ b/||p' $$PATCH); \
+	case "$$CHANGED" in *.golangci.yml*|*go.mod*) PACKAGES=./...;; \
+	*) PACKAGES=$$(echo "$$CHANGED" | grep '\.go$$' | grep -v '/testdata/' | xargs -n1 dirname | sort -u | sed 's|^|./|' \
+		| xargs $(GO) list -e -f '{{if or .GoFiles .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' | sed "s|^$$PWD|.|");; esac; \
+	if [ -z "$$PACKAGES" ]; then echo "No Go file of the default build changed; nothing to lint."; exit 0; fi; \
+	echo "$$(echo "$$PACKAGES" | wc -l | tr -d ' ') package(s)"; \
+	$(GOLINT) run --new-from-patch=$$PATCH $$PACKAGES
 
 ## lint-full: Run linter against the ENTIRE codebase (not chained into verify)
 ##
@@ -911,10 +922,11 @@ endif
 ## test/acceptance/environments.txt (#2219): the whole suite and ISSUE=<n>
 ## leave them out and say which, and ACCEPTANCE_ENV=<name> runs one environment's criteria
 ## instead (scripts/release-acceptance.sh starts the stack it needs).
-## ACCEPTANCE_SHARD=i/N runs group i of N of the plain stack's criteria, split
-## by ticket number, which is how the E2E Nightly runs the suite in N jobs at
-## once (#2218). ACCEPTANCE_TICKETS=<n>,<n> runs those tickets' criteria,
-## which is how CI runs the criteria a pull request changes (#2341).
+## ACCEPTANCE_TICKETS=<n>,<n> runs those tickets' criteria: the older ones a
+## change can affect, before the push (#3726). ACCEPTANCE_PLAN and
+## ACCEPTANCE_GROUP run one group of a plan (scripts/acceptance-plan.py), each
+## criterion ACCEPTANCE_COUNT times, which is how the E2E Nightly runs the suite.
+ACCEPTANCE_COUNT ?= 1
 # The recipe sets pipefail so a failed `go test` is not hidden by the evidence
 # splitter it pipes into. Make runs recipes with /bin/sh, which is bash on
 # macOS and dash on the Ubuntu runners, and dash has no pipefail, so every
@@ -928,31 +940,23 @@ acceptance:
 	if [ -n "$(ISSUE)" ] && [ -n "$(ACCEPTANCE_ENV)" ]; then run_flag="-run TestIssue$(ISSUE)_"; echo "  limited to #$(ISSUE)"; \
 	elif [ -n "$(ISSUE)" ]; then run_flag=$$(python3 scripts/acceptance-env.py flags "" --tickets "$(ISSUE)") || exit 1; echo "  limited to #$(ISSUE)"; \
 	elif [ -n "$(ACCEPTANCE_TICKETS)" ]; then run_flag=$$(python3 scripts/acceptance-env.py flags "$(ACCEPTANCE_ENV)" --tickets "$(ACCEPTANCE_TICKETS)") || exit 1; echo "  limited to tickets $(ACCEPTANCE_TICKETS)"; \
-	elif [ -n "$(ACCEPTANCE_SHARD)" ]; then run_flag=$$(python3 scripts/acceptance-env.py flags "$(ACCEPTANCE_ENV)" --shard "$(ACCEPTANCE_SHARD)") || exit 1; echo "  group $(ACCEPTANCE_SHARD)"; \
+	elif [ -n "$(ACCEPTANCE_PLAN)" ]; then run_flag=$$(python3 scripts/acceptance-plan.py flags --plan "$(ACCEPTANCE_PLAN)" --group "$(ACCEPTANCE_GROUP)") || exit 1; \
+		if [ -z "$$run_flag" ]; then echo "  group $(ACCEPTANCE_GROUP) has no criteria"; exit 0; fi; \
+		echo "  group $(ACCEPTANCE_GROUP): $$(printf '%s' "$$run_flag" | awk -F'|' '{print NF}') criteria, $(ACCEPTANCE_COUNT) time(s) each"; \
 	else run_flag=$$(python3 scripts/acceptance-env.py flags "$(ACCEPTANCE_ENV)") || exit 1; fi; \
 	set -o pipefail; \
 	rc=0; \
-	eval "$(GOTEST) -count=1 -timeout $(ACCEPTANCE_TIMEOUT) -tags=integration ./test/acceptance/ -v -json $$run_flag" \
+	eval "$(GOTEST) -count=$(ACCEPTANCE_COUNT) -timeout $(ACCEPTANCE_TIMEOUT) -tags=integration ./test/acceptance/ -v -json $$run_flag" \
 		| python3 scripts/acceptance-evidence.py split || rc=$$?; \
 	if [ -n "$(ISSUE)" ]; then python3 scripts/acceptance-evidence.py transcript $(ISSUE) || rc=1; fi; \
 	exit $$rc
 
-## acceptance-repeat: Run one acceptance run's time-sensitive and changed criteria ACCEPTANCE_REPEAT more times (#2857)
-## Of the criteria the run selects (ACCEPTANCE_ENV's, or ACCEPTANCE_SHARD's
-## group of the plain stack), those test/acceptance/time-sensitive.txt lists
-## and every criterion of the tickets ACCEPTANCE_REPEAT_TICKETS names, except
-## the ones marked once. The E2E Nightly runs it on a pull request after each
-## group, so a criterion that fails one run in several fails on the branch.
-## ACCEPTANCE_REPEAT_TIMEOUT bounds the repeat (default: ACCEPTANCE_TIMEOUT).
-ACCEPTANCE_REPEAT ?= 5
-ACCEPTANCE_REPEAT_TIMEOUT ?= $(ACCEPTANCE_TIMEOUT)
-acceptance-repeat: SHELL := /bin/bash
-acceptance-repeat:
-	@set -a; [ -f dev/.dev-ports.env ] && . ./dev/.dev-ports.env; set +a; \
-	run_flag=$$(python3 scripts/acceptance-env.py repeat "$(ACCEPTANCE_ENV)" --shard "$(ACCEPTANCE_SHARD)" --changed "$(ACCEPTANCE_REPEAT_TICKETS)") || exit 1; \
-	if [ -z "$$run_flag" ]; then echo "acceptance-repeat: this run selects no time-sensitive or changed criterion"; exit 0; fi; \
-	echo "acceptance-repeat: $$(printf '%s' "$$run_flag" | awk -F'|' '{print NF}') criteria, each $(ACCEPTANCE_REPEAT) more times (ACCEPTANCE_REPEAT=$(ACCEPTANCE_REPEAT))"; \
-	eval "$(GOTEST) -count=$(ACCEPTANCE_REPEAT) -timeout $(ACCEPTANCE_REPEAT_TIMEOUT) -tags=integration ./test/acceptance/ -v $$run_flag"
+## acceptance-durations: Rewrite test/acceptance/durations.tsv from one E2E Nightly run that ran everything (RUN=<run id>, #3726)
+acceptance-durations:
+	@test -n "$(RUN)" || { echo "acceptance-durations: RUN=<the id of an E2E Nightly run>" >&2; exit 2; }
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	gh run download "$(RUN)" -p 'acceptance-logs-*' -D "$$tmp" && \
+	python3 scripts/acceptance-plan.py durations --runs "$$tmp"
 
 ## dev-smoke: One call through the platform per service the dev stack runs, in under a minute (#2248)
 ## A managed resource read back by digest (the TLS store), a portal asset read
@@ -979,7 +983,7 @@ dev-smoke-diff:
 	$(MAKE) --no-print-directory dev-smoke
 
 ## acceptance-release: The whole acceptance suite against the dev stack, whether or not one is up (#1969)
-## The E2E Nightly runs it (in groups, ACCEPTANCE_SHARD) and a tag requires
+## The E2E Nightly runs it (in groups, scripts/acceptance-plan.py) and a tag requires
 ## that nightly green; verify-release does not run it, because the suite runs
 ## for well over an hour and a release waits on nothing that long (#2218). A
 ## stack already answering is used as it is and left running; with none, one
@@ -1283,6 +1287,27 @@ verify:
 	@# since (#2535).
 	@python3 scripts/ci-delta.py record-local
 
+## pre-push: What is run before a push (#3726): the checks CI does not have, and the tests of the changed packages and those importing them
+## The acceptance criteria of the tickets the change can affect run beside it
+## (make acceptance ACCEPTANCE_TICKETS=<n>,<n>), and `make codeql` once, on its
+## own. CI runs the whole of everything on the push, so it is not run here too.
+PRE_PUSH_CHECKS := acceptance-copy-check acceptance-check state-readers-check builtin-pages-check \
+	portal-surface-check apidocs-openapi3-check surface-check e2e-copy-check security-diff \
+	route-manifest-check posture-check semgrep-diff dead-code docs-build doc-check semgrep-changed \
+	frontend-lint route-template-diff migrate-check-diff vet-tags
+.PHONY: pre-push pre-push-tests
+pre-push:
+	@$(MAKE) --no-print-directory fmt swagger-check
+	@$(MAKE) --no-print-directory -j4 -k $(PRE_PUSH_CHECKS)
+	@$(MAKE) --no-print-directory lint
+	@$(MAKE) --no-print-directory pre-push-tests
+
+pre-push-tests:
+	@base="$${DELTA_BASE:-$$(git merge-base HEAD origin/main)}"; \
+	pkgs="$$(DELTA_BASE="$$base" python3 scripts/ci-delta.py packages)"; \
+	$(GOTEST) -p 6 $$pkgs ./test/structure/... ./test/gates/...
+	@cd $(UI_DIR) && npx tsc --noEmit && npx vitest run --changed "$$(git merge-base HEAD origin/main)"
+
 ## verify-checks: the read-only half of `verify`, run concurrently by it.
 ##
 ## Each lane prints a "[lane start/done]" marker. The wall clock of `verify` is
@@ -1311,7 +1336,7 @@ verify:
 ##     `go test -tags=integration ./...` walks the module; that directory is
 ##     named _dist (.goreleaser.yml) because the go tool skips a "_"-prefixed
 ##     directory when it expands ./..., so the walk never opens it (#2042).
-##   - test-realdb starts a Postgres container per test and runs them in
+##   - test-realdb started a Postgres container per test and ran them in
 ##     parallel; 20 were live at once here. Beside goreleaser's five-platform
 ##     build and CodeQL it starved the Docker daemon into `context deadline
 ##     exceeded` while inspecting a starting container. Docker work gets one
@@ -1568,6 +1593,10 @@ frontend-e2e:
 	cd $(UI_DIR) && npx playwright install chromium && E2E_PORT=$$port npm run test:e2e && \
 		echo "frontend-e2e: the phone-width pass (#2463): every manifest route at 375px, administrator and non-admin" && \
 		E2E_PORT=$$port npm run test:phone
+
+## approved-pictures: Compare the portal with the pictures approved as its mockups (#3741; ARGS="-g 3724" for one ticket's)
+approved-pictures:
+	@scripts/approved-pictures.sh $(ARGS)
 
 ## frontend-e2e-public-viewer: Run the public share viewer suite against a live stack (needs `make dev`; the E2E Nightly runs it, verify does not)
 frontend-e2e-public-viewer:

@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/attribute/usecount"
 	"github.com/txn2/mcp-data-platform/internal/configlog"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 // Store is the PostgreSQL store.
@@ -67,6 +68,9 @@ func (s *Store) within(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // committed below
+	if err := producedby.InTx(ctx, tx); err != nil {
+		return err
+	}
 	if err := fn(tx); err != nil {
 		return err
 	}

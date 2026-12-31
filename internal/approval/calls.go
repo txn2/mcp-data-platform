@@ -102,7 +102,7 @@ func (s *Service) SubmitCall(ctx context.Context, actor Actor, in CallRequest) (
 		return nil, fmt.Errorf("filing the request: %w", err)
 	}
 	s.notifyRequested(ctx, actor, r)
-	return r, nil
+	return s.filed(ctx, actor, r), nil
 }
 
 // mayDecideCall refuses an actor who may not decide a call request: one who is

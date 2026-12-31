@@ -27,7 +27,7 @@ and any run whose base cannot be read.
 A push whose pull request has no green run on an ancestor still carries the
 jobs that passed on the previous push (#2642): when the previous run failed,
 `ci-base` reads that run's jobs, and a job that passed there (Frontend Build,
-Frontend E2E, Security Scan, the acceptance jobs, and Lint, Test and Build) is
+Frontend E2E, Security Scan, and Lint, Test and Build) is
 skipped when the change since the merge that run tested reaches none of its
 inputs (CARRY_GROUPS). A delta run carries Lint, Test and Build the same way
 from the green run it is based on (#2690): a push changing only osv-scanner.toml
@@ -274,9 +274,8 @@ def find_green_base(repo: str, branch: str, head: str) -> dict:
 # The jobs a push may carry from the previous run of its pull request: each
 # group names the job-name prefixes it covers (a matrix job is named after its
 # job, then its matrix values) and the paths its jobs read. The acceptance
-# group reads no fixed paths: when it is carried, the Stack changes job reads
-# the tickets from the change since the carried run, so a change reaching no
-# criterion runs none and a change reaching one runs that one.
+# criteria are the E2E Nightly's, which carries its own
+# (scripts/acceptance-plan.py).
 CARRY_GROUPS = {
     "lint": (("Lint",), reads_lint),
     "test": (("Test", "Schedule lane", "Benchmark allocations"), reads_test),
@@ -284,7 +283,6 @@ CARRY_GROUPS = {
     "frontend": (("Frontend Build",), reads_frontend),
     "frontend_e2e": (("Frontend E2E",), reads_frontend),
     "security": (("Security Scan",), reads_security),
-    "acceptance": (("Stack changes", "Acceptance (worker-off)", "Acceptance (changed criteria)"), None),
 }
 
 # The job every other job needs: when it did not pass, the others were skipped
@@ -305,7 +303,7 @@ def carry(run: str, jobs: list[dict], files: list[str]) -> dict[str, str]:
         mine = [j for j in jobs if str(j.get("name", "")).startswith(prefixes)]
         if not mine or any(j.get("conclusion") not in PASSED for j in mine):
             continue
-        if reads is not None and any(reads(f) for f in files):
+        if any(reads(f) for f in files):
             continue
         carried[group] = f"passed on {run}, and the change since reaches none of its inputs"
     return carried
@@ -342,21 +340,15 @@ def find_previous_run(repo: str, branch: str, head: str) -> dict | None:
 
 
 def carry_outputs(found: dict | None) -> dict[str, str]:
-    """The outputs that tell each carried job to skip, and the commits the
-    acceptance jobs read the change from."""
+    """The outputs that tell each carried job to skip."""
     out = {f"skip_{g}": "false" for g in CARRY_GROUPS}
-    out.update({"carry_head": "", "carry_main": "", "carried": "{}"})
+    out["carried"] = "{}"
     if found is None:
         return out
     carried = carry(found["why"], found["jobs"], changed_files(found["base"]))
     if not carried:
         return out
     out.update({f"skip_{g}": "true" for g in carried})
-    if "acceptance" in carried:
-        # The acceptance jobs are not skipped outright: they run the criteria
-        # the change since the carried run reaches.
-        out["skip_acceptance"] = "false"
-        out["carry_head"], out["carry_main"] = found["head"], found["main"]
     out["carried"] = json.dumps(carried, separators=(",", ":"))
     return out
 
@@ -394,7 +386,7 @@ def ci_base() -> int:
 
 # The groups a delta run carries from its green base. The others are already
 # narrowed on a delta run: the frontend jobs by the ui output, Security Scan
-# to the packages the change touches, acceptance to the tickets it reaches.
+# to the packages the change touches.
 DELTA_CARRY = ("lint", "test", "build")
 
 
@@ -445,7 +437,6 @@ SUMMARY_JOBS = [
     ("Build", "every package"),
     ("Frontend Build / Frontend E2E", "on a delta run, only when the change touches ui/ or internal/apidocs/"),
     ("Security Scan", "always; on a delta run, gosec over the packages the change touches"),
-    ("Acceptance", "the criteria of the tickets the change touches"),
 ]
 
 
@@ -457,7 +448,6 @@ CARRY_JOBS = {
     "frontend": "Frontend Build",
     "frontend_e2e": "Frontend E2E",
     "security": "Security Scan",
-    "acceptance": "Acceptance",
 }
 
 
@@ -475,8 +465,6 @@ def summary(mode: str, reason: str) -> int:
         for group, job in CARRY_JOBS.items():
             if group not in carried:
                 what = "runs in full"
-            elif group == "acceptance":
-                what = f"the criteria of the tickets the change reaches; {carried[group]}"
             else:
                 what = f"skipped: {carried[group]}"
             print(f"| {job} | {what} |")

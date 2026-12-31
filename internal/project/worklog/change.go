@@ -24,12 +24,15 @@ import (
 // Patch is a change of an entry: what is left out stays as it is, and a field
 // sent as null or "" is cleared.
 type Patch struct {
-	Kind   *string                    `json:"kind,omitempty"`
-	ID     *string                    `json:"id,omitempty"`
-	Person *string                    `json:"person,omitempty"`
-	Day    *string                    `json:"day,omitempty"`
-	Note   *string                    `json:"note,omitempty"`
-	Values map[string]json.RawMessage `json:"values,omitempty" swaggertype:"object"`
+	Kind *string `json:"kind,omitempty"`
+	ID   *string `json:"id,omitempty"`
+	// Project is a project named without an item: an entry of another project
+	// goes to it, and one of this project stays on what it is on.
+	Project string                     `json:"-"`
+	Person  *string                    `json:"person,omitempty"`
+	Day     *string                    `json:"day,omitempty"`
+	Note    *string                    `json:"note,omitempty"`
+	Values  map[string]json.RawMessage `json:"values,omitempty" swaggertype:"object"`
 	// Version is the one the change began from; another one by then is
 	// refused. Left out, nothing is compared.
 	Version int `json:"base_version" example:"1"`
@@ -49,6 +52,8 @@ func (s *Service) changeable(ctx context.Context, db querier, r *Reader, id stri
 	switch {
 	case e.Archived:
 		return nil, refused(changeArchive, e.place.name())
+	case e.Closed:
+		return nil, s.closedDay(ctx, e.def, e.closing)
 	case !e.CanChange:
 		return nil, notAllowed(notYours)
 	}
@@ -77,6 +82,9 @@ func (s *Service) Update(ctx context.Context, actor project.Actor, id string, in
 	}
 	err = s.within(ctx, func(tx *sql.Tx) error {
 		if err := r.steady(ctx, tx, []*draft{was.draft(), d}); err != nil {
+			return err
+		}
+		if err := s.stillOpen(ctx, tx, was.draft(), d); err != nil {
 			return err
 		}
 		return s.save(ctx, tx, actor.Email, was, d)
@@ -131,14 +139,18 @@ func (s *Service) changed(ctx context.Context, r *Reader, was *Entry, in Patch) 
 
 // place puts an entry on another item where a patch says so.
 func (c *checking) place(ctx context.Context, d *draft, in Patch) error {
-	if in.ID == nil || *in.ID == d.place.ID {
+	id := in.ID
+	if id == nil && in.Project != "" && in.Project != d.place.Project {
+		id = &in.Project
+	}
+	if id == nil || *id == d.place.ID {
 		return nil
 	}
-	to, err := c.r.places(ctx, c.service.DB, []string{*in.ID})
+	to, err := c.r.places(ctx, c.service.DB, []string{*id})
 	if err != nil {
 		return err
 	}
-	p := to[*in.ID]
+	p := to[*id]
 	if p == nil || (in.Kind != nil && *in.Kind != p.Kind) {
 		return refused(errNoPlace)
 	}
@@ -195,22 +207,23 @@ func (c *checking) personAndDay(ctx context.Context, d *draft, was *Entry, in Pa
 	return nil
 }
 
-// detailLog is the key of a log in an audit row.
+// detailLog is the key of a logbook in an audit row.
 const detailLog = "log"
 
-// version is what an entry held at one of its versions, kept as a change is
+// Held is what an entry held at one of its versions, kept as a change is
 // made. A value is kept as it was shown, with its field, so that it reads the
 // same after the field was renamed or an option merged.
-type version struct {
+type Held struct {
 	Day    string `json:"day"`
 	Person string `json:"person"`
 	Note   string `json:"note,omitempty"`
 	// On is the id of what the entry was on.
 	On     string      `json:"on"`
-	Values []heldValue `json:"values"`
+	Values []HeldValue `json:"values"`
 }
 
-type heldValue struct {
+// HeldValue is what an entry holds for one field, in words.
+type HeldValue struct {
 	Field string `json:"field"`
 	Label string `json:"label"`
 	Text  string `json:"text"`
@@ -218,12 +231,12 @@ type heldValue struct {
 	Leads bool `json:"leads,omitempty"`
 }
 
-// version is what an entry holds now, whoever reads it.
-func (s *Service) version(ctx context.Context, e *Entry) version {
-	out := version{Day: e.Day, Person: e.Person.Email, Note: e.Note, On: e.place.ID, Values: []heldValue{}}
-	for i := range e.def.Fields {
-		f := &e.def.Fields[i]
-		for _, v := range e.held {
+// held is what an entry holds, whoever reads it.
+func (s *Service) held(ctx context.Context, d *draft) Held {
+	out := Held{Day: d.day, Person: d.person, Note: d.note, On: d.place.ID, Values: []HeldValue{}}
+	for i := range d.log.Fields {
+		f := &d.log.Fields[i]
+		for _, v := range d.values {
 			if v.AttributeID != f.ID {
 				continue
 			}
@@ -231,7 +244,7 @@ func (s *Service) version(ctx context.Context, e *Entry) version {
 			if f.Type != attribute.TypeConnection {
 				text = s.Fields.Show(ctx, attribute.Who{}, f, v).Text
 			}
-			out.Values = append(out.Values, heldValue{Field: f.ID, Label: f.Label, Text: text, Leads: logdef.ForLeads(f)})
+			out.Values = append(out.Values, HeldValue{Field: f.ID, Label: f.Label, Text: text, Leads: logdef.ForLeads(f)})
 		}
 	}
 	return out
@@ -252,7 +265,7 @@ func (s *Service) save(ctx context.Context, tx *sql.Tx, by string, was *Entry, d
 		}
 		return s.stale(ctx, was, was.Version)
 	}
-	held, err := json.Marshal(s.version(ctx, was))
+	held, err := json.Marshal(s.held(ctx, was.draft()))
 	if err != nil {
 		return fmt.Errorf("keep what the entry held: %w", err)
 	}
@@ -267,13 +280,17 @@ func (s *Service) save(ctx context.Context, tx *sql.Tx, by string, was *Entry, d
 	if err := writeValues(ctx, tx, was.ID, by, d.values); err != nil {
 		return err
 	}
+	now, err := json.Marshal(s.held(ctx, d))
+	if err != nil {
+		return fmt.Errorf("say what the entry holds: %w", err)
+	}
 	if was.place.ID == d.place.ID {
-		return projectevent.Write(ctx, tx, event(projectevent.LogEntryChanged, by, was.ID, was.def.ID, was.place))
+		return projectevent.Write(ctx, tx, event(projectevent.LogEntryChanged, by, &told{entry: was.ID, log: was.def.ID, on: was.place, was: held, now: now}))
 	}
 	// An entry that goes elsewhere leaves one item and arrives on another.
 	return projectevent.Write(ctx, tx,
-		event(projectevent.LogEntryRemoved, by, was.ID, was.def.ID, was.place),
-		event(projectevent.LogEntryAdded, by, was.ID, was.def.ID, d.place))
+		event(projectevent.LogEntryRemoved, by, &told{entry: was.ID, log: was.def.ID, on: was.place, was: held}),
+		event(projectevent.LogEntryAdded, by, &told{entry: was.ID, log: was.def.ID, on: d.place, now: now}))
 }
 
 // stale refuses a change made against what stood before, with who changed it.
@@ -317,7 +334,7 @@ const (
 )
 
 type step struct {
-	held    version
+	held    Held
 	by      string
 	byAgent bool
 	at      time.Time
@@ -358,7 +375,7 @@ func (s *Service) History(ctx context.Context, actor project.Actor, id string) (
 func (s *Service) changes(ctx context.Context, r *Reader, e *Entry, steps []step) ([]Change, error) {
 	say := &saying{r: r, entry: e}
 	ids, people := make([]string, 0, len(steps)), make([]string, 0, len(steps))
-	now := s.version(ctx, e)
+	now := s.held(ctx, e.draft())
 	for _, v := range append(slices.Clone(steps), step{held: now}) {
 		ids, people = append(ids, v.held.On), append(people, v.held.Person, v.by)
 	}
@@ -401,7 +418,7 @@ type saying struct {
 // all is what a version held that the reader reads: not a value for Leads only
 // unless they lead the entry's project, then as now, and no item elsewhere that
 // they cannot open.
-func (y *saying) all(v version) []Said {
+func (y *saying) all(v Held) []Said {
 	out := []Said{}
 	leads := y.r.Leads(y.entry.place.Project)
 	for _, h := range v.Values {
@@ -437,6 +454,7 @@ type removed struct {
 	Row      json.RawMessage `json:"row"`
 	Values   json.RawMessage `json:"values"`
 	Versions json.RawMessage `json:"versions"`
+	Held     json.RawMessage `json:"held,omitempty"`
 	Project  string          `json:"project"`
 	Person   string          `json:"person"`
 }
@@ -462,14 +480,20 @@ func (s *Service) Remove(ctx context.Context, actor project.Actor, id string) (*
 		if err := r.steady(ctx, tx, []*draft{e.draft()}); err != nil {
 			return err
 		}
+		if err := s.stillOpen(ctx, tx, e.draft()); err != nil {
+			return err
+		}
 		was := removed{Project: e.place.Project, Person: e.Person.Email}
-		if err := tx.QueryRowContext(ctx, removeSQL, id).Scan(&was.Row, &was.Values, &was.Versions); err != nil {
+		if err := tx.QueryRowContext(ctx, removeSQL, id, e.Version).Scan(&was.Row, &was.Values, &was.Versions); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return ErrNotFound
+				return s.stale(ctx, e, e.Version)
 			}
 			return fmt.Errorf("delete the entry: %w", err)
 		}
-		if err := projectevent.Write(ctx, tx, event(projectevent.LogEntryRemoved, actor.Email, id, e.def.ID, e.place)); err != nil {
+		if was.Held, err = json.Marshal(s.held(ctx, e.draft())); err != nil {
+			return fmt.Errorf("say what the entry held: %w", err)
+		}
+		if err := projectevent.Write(ctx, tx, event(projectevent.LogEntryRemoved, actor.Email, &told{entry: id, log: e.def.ID, on: e.place, was: was.Held})); err != nil {
 			return err
 		}
 		if s.Steps == nil {
@@ -485,9 +509,10 @@ func (s *Service) Remove(ctx context.Context, actor project.Actor, id string) (*
 	return out, nil
 }
 
-// removeSQL deletes an entry and answers everything there was of it.
+// removeSQL deletes an entry as it was read, since its day and its item were checked
+// for that, and answers everything there was of it.
 const removeSQL = `
-	WITH gone AS (DELETE FROM project_log_entries WHERE id = $1 RETURNING *)
+	WITH gone AS (DELETE FROM project_log_entries WHERE id = $1 AND version = $2 RETURNING *)
 	SELECT to_jsonb(gone),
 	       COALESCE((SELECT jsonb_agg(to_jsonb(v) - 'search_tsv') FROM item_attribute_values v WHERE v.item_kind = 'log_entry' AND v.item_id = gone.id), '[]'),
 	       COALESCE((SELECT jsonb_agg(to_jsonb(h)) FROM project_log_entry_versions h WHERE h.entry_id = gone.id), '[]')
@@ -502,6 +527,24 @@ func (s *Service) RegisterUndo(steps *undo.Steps, caller func(ctx context.Contex
 	}, s.putBack)
 }
 
+// PutsBack is the step that puts back an entry by deleted in the last minutes.
+// Whether they still may is asked when it is taken.
+func (s *Service) PutsBack(ctx context.Context, entry, by string) (string, error) {
+	if s.Steps == nil {
+		return "", &RefusedError{Msg: notPutBack, Entry: -1}
+	}
+	id, err := s.Steps.Of(ctx, kindRemoved, entry, by)
+	if errors.Is(err, undo.ErrNotThere) {
+		return "", &RefusedError{Msg: notPutBack, Entry: -1}
+	}
+	if err != nil {
+		return "", fmt.Errorf("find the deleted entry: %w", err)
+	}
+	return id, nil
+}
+
+const notPutBack = "you have not deleted this entry in the last ten minutes, so it cannot be put back"
+
 func (s *Service) mayPutBack(ctx context.Context, caller func(ctx context.Context) (project.Actor, bool), before json.RawMessage) error {
 	var was removed
 	if err := json.Unmarshal(before, &was); err != nil {
@@ -515,7 +558,7 @@ func (s *Service) mayPutBack(ctx context.Context, caller func(ctx context.Contex
 	if err != nil {
 		return err
 	}
-	if !r.Leads(was.Project) && (!r.writes(was.Project) || was.Person != actor.Email) {
+	if !r.Leads(was.Project) && (!r.Writes(was.Project) || was.Person != actor.Email) {
 		return undo.ErrNotAllowed
 	}
 	return nil
@@ -523,7 +566,8 @@ func (s *Service) mayPutBack(ctx context.Context, caller func(ctx context.Contex
 
 // putBack records a deleted entry again as it was, on the item it was on, unless
 // that is gone, was archived or went to another project since, or the entry's
-// key has another one now.
+// key has another one now. One of a day that was closed since is refused, and
+// can be put back once the day is open.
 func (s *Service) putBack(ctx context.Context, by, id string, before json.RawMessage) error {
 	var was removed
 	if err := json.Unmarshal(before, &was); err != nil {
@@ -533,9 +577,18 @@ func (s *Service) putBack(ctx context.Context, by, id string, before json.RawMes
 		Log  string `json:"log_id"`
 		Kind string `json:"item_kind"`
 		Item string `json:"item_id"`
+		Day  string `json:"day"`
 	}
 	if err := json.Unmarshal(was.Row, &row); err != nil {
 		return fmt.Errorf("read the deleted entry: %w", err)
+	}
+	logs, err := s.Logs.All(ctx)
+	if err != nil {
+		return err
+	}
+	l := (&Reader{Logs: logs}).logByID(row.Log)
+	if l == nil {
+		return undo.ErrChanged
 	}
 	return s.within(ctx, func(tx *sql.Tx) error {
 		if err := hold(ctx, tx, []string{row.Item}); err != nil {
@@ -548,11 +601,14 @@ func (s *Service) putBack(ctx context.Context, by, id string, before json.RawMes
 		if !there {
 			return undo.ErrChanged
 		}
+		p := &Place{Kind: row.Kind, ID: row.Item, Project: was.Project}
+		if err := s.stillOpen(ctx, tx, &draft{log: l, place: p, day: row.Day}); err != nil {
+			return err
+		}
 		if err := was.write(ctx, tx); err != nil {
 			return err
 		}
-		p := &Place{Kind: row.Kind, ID: row.Item, Project: was.Project}
-		return projectevent.Write(ctx, tx, event(projectevent.LogEntryAdded, by, id, row.Log, p))
+		return projectevent.Write(ctx, tx, event(projectevent.LogEntryAdded, by, &told{entry: id, log: row.Log, on: p, now: was.Held}))
 	})
 }
 
@@ -586,7 +642,7 @@ const (
 	putVersionsSQL = `INSERT INTO project_log_entry_versions SELECT * FROM jsonb_populate_recordset(NULL::project_log_entry_versions, $1)`
 )
 
-// changedSince is a restore that the log no longer takes: it was deleted, or a
+// changedSince is a restore that the logbook no longer takes: it was deleted, or a
 // field the entry held.
 func changedSince(err error) error {
 	var no *RefusedError

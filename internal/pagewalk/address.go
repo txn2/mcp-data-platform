@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // pathSep is the URL path separator.
@@ -15,12 +18,18 @@ const pathSep = "/"
 
 // Target is where one page is requested from: the path and query joined
 // to the connection's base URL, and the request body. An address writes
-// all three on every page, holding the ones it does not move, so the
+// all of it on every page, holding the parts it does not move, so the
 // gateway applies a Target without knowing which kind produced it.
 type Target struct {
-	Path  string
-	Query map[string]any
-	Body  any
+	Path string
+	// Ruled is Path as a persona's route rules read it, empty when that is
+	// Path itself.
+	Ruled string
+	// RawQuery is sent as it is written: the query the caller wrote after
+	// the path, or a next link's. Query is encoded and sent after it.
+	RawQuery string
+	Query    map[string]any
+	Body     any
 }
 
 // Address is where a walk requests its next page from. A proxied
@@ -52,6 +61,8 @@ type Address interface {
 type AddressSpec struct {
 	BaseURL      string
 	Path         string
+	Ruled        string
+	RawQuery     string
 	Query        map[string]any
 	Body         any
 	WalkBodyURL  bool
@@ -80,7 +91,8 @@ func NewAddress(spec AddressSpec) (Address, error) {
 // connection's base URL, the same join the gateway's buildURL performs.
 type pathAddress struct {
 	base         *url.URL
-	path         string
+	path, ruled  string
+	rawQuery     string
 	query        map[string]any
 	body         any
 	validatePath func(string) error
@@ -95,58 +107,78 @@ func newPathAddress(spec AddressSpec) (*pathAddress, error) {
 	if validate == nil {
 		validate = func(string) error { return nil }
 	}
-	return &pathAddress{base: base, path: spec.Path, query: cloneQuery(spec.Query), body: spec.Body, validatePath: validate}, nil
+	return &pathAddress{
+		base: base, path: spec.Path, ruled: spec.Ruled, rawQuery: spec.RawQuery,
+		query: cloneQuery(spec.Query), body: spec.Body, validatePath: validate,
+	}, nil
 }
 
 // FollowURL pins the next link to the connection's host and re-derives
 // the path relative to base_url, so the request the walk builds goes
 // through the same buildURL join and validatePath checks as the first
 // page, and the route policy sees the path it would see on a direct
-// call. The link's scheme is not compared: the page is requested through
-// the connection's base_url whatever the link says, and an API behind a
-// TLS-terminating proxy writes its links with the scheme it sees inside
-// (#1543).
+// call. The path and the query are sent as the link has them. An "@" the
+// link leaves readable is escaped: it is the same path, and validatePath
+// refuses the readable one. The link's scheme is not compared: the page is
+// requested through the connection's base_url whatever the link says, and an
+// API behind a TLS-terminating proxy writes its links with the scheme it sees
+// inside (#1543).
 func (a *pathAddress) FollowURL(next string) error {
 	u, err := pinnedNextURL(a.base, next, false)
 	if err != nil {
 		return err
 	}
-	rel, err := pathUnderBase(a.base.Path, u.Path)
+	link := pathtemplate.AddressOf(u)
+	rel, err := pathUnderBase(pathtemplate.AddressOf(a.base).Path, link.Path)
 	if err != nil {
 		return err
 	}
+	rel = strings.ReplaceAll(rel, "@", "%40")
 	if err := a.validatePath(rel); err != nil {
 		return err
 	}
-	a.path = rel
-	a.query = queryToMap(u.Query())
+	a.path, a.ruled = rel, pathtemplate.RuleForm(rel)
+	a.rawQuery, a.query = link.Query, nil
 	return nil
 }
 
-// Param implements Address.
+// Param implements Address: a parameter in either query.
 func (a *pathAddress) Param(name string) string {
 	v, ok := a.query[name]
 	if !ok {
+		v, ok = pathtemplate.QueryValues(a.rawQuery)[name]
+	}
+	if !ok {
 		return ""
 	}
-	return ScalarString(firstScalar(v))
+	return pathtemplate.ScalarString(firstScalar(v))
 }
 
-// SetParam implements Address.
+// SetParam implements Address: a parameter is moved where it stands, and one
+// that stands nowhere is added to the encoded query.
 func (a *pathAddress) SetParam(name string, value any) error {
+	if _, ok := pathtemplate.QueryValues(a.rawQuery)[name]; ok {
+		a.rawQuery = pathtemplate.SetQuery(a.rawQuery, name, pathtemplate.ScalarString(value))
+		return nil
+	}
 	if a.query == nil {
 		a.query = map[string]any{}
 	}
-	a.query[name] = ScalarString(value)
+	a.query[name] = pathtemplate.ScalarString(value)
 	return nil
 }
 
 // Place implements Address.
-func (*pathAddress) Place() string { return "query_params" }
+func (a *pathAddress) Place() string {
+	if a.rawQuery != "" {
+		return "the query"
+	}
+	return "query_params"
+}
 
 // Target implements Address; the body is the first page's, unchanged.
 func (a *pathAddress) Target() Target {
-	return Target{Path: a.path, Query: a.query, Body: a.body}
+	return Target{Path: a.path, Ruled: a.ruled, RawQuery: a.rawQuery, Query: a.query, Body: a.body}
 }
 
 // fetchAddress addresses a page by the url in a fetch_url body. The walk
@@ -154,9 +186,8 @@ func (a *pathAddress) Target() Target {
 // own destination guard still runs on every page.
 type fetchAddress struct {
 	u     *url.URL
+	first Target
 	body  map[string]any
-	path  string
-	query map[string]any
 }
 
 func newFetchAddress(spec AddressSpec, body map[string]any, raw string) (*fetchAddress, error) {
@@ -164,7 +195,8 @@ func newFetchAddress(spec AddressSpec, body map[string]any, raw string) (*fetchA
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return nil, errors.New("apigateway: body.url must be an absolute URL to walk")
 	}
-	return &fetchAddress{u: u, body: maps.Clone(body), path: spec.Path, query: spec.Query}, nil
+	first := Target{Path: spec.Path, Ruled: spec.Ruled, RawQuery: spec.RawQuery, Query: spec.Query}
+	return &fetchAddress{u: u, first: first, body: maps.Clone(body)}, nil
 }
 
 // FollowURL implements Address, pinned to the scheme and host of the
@@ -184,11 +216,10 @@ func (a *fetchAddress) Param(name string) string {
 	return a.u.Query().Get(name)
 }
 
-// SetParam implements Address over the url's query.
+// SetParam implements Address over the url's query, the rest of which is left
+// as it is written.
 func (a *fetchAddress) SetParam(name string, value any) error {
-	q := a.u.Query()
-	q.Set(name, ScalarString(value))
-	a.u.RawQuery = q.Encode()
+	a.u.RawQuery = pathtemplate.SetQuery(a.u.RawQuery, name, pathtemplate.ScalarString(value))
 	return nil
 }
 
@@ -199,7 +230,9 @@ func (*fetchAddress) Place() string { return "the query of body.url" }
 // unchanged, and the body carries the moved url.
 func (a *fetchAddress) Target() Target {
 	a.body["url"] = a.u.String()
-	return Target{Path: a.path, Query: a.query, Body: a.body}
+	at := a.first
+	at.Body = a.body
+	return at
 }
 
 // pinnedNextURL parses a next link and refuses one that would move the
@@ -229,40 +262,25 @@ func pinnedNextURL(pin *url.URL, next string, matchScheme bool) (*url.URL, error
 // connection's base path, so joining it back onto base_url reproduces
 // the link. A link outside the base path is refused: the connection was
 // registered for what lives under its base_url, and a route policy
-// written against those paths must see them as written.
+// written against those paths must see them as written. The two are compared
+// segment by segment, since a link may escape a character the base path
+// writes readable.
 func pathUnderBase(basePath, linkPath string) (string, error) {
 	base := strings.TrimSuffix(basePath, pathSep)
 	if base == "" {
 		return linkPath, nil
 	}
-	if linkPath == base {
-		return pathSep, nil
-	}
-	if !strings.HasPrefix(linkPath, base+pathSep) {
+	want, have := strings.Split(base, pathSep), strings.Split(linkPath, pathSep)
+	if len(have) < len(want) || !slices.EqualFunc(want, have[:len(want)], sameSegment) {
 		return "", fmt.Errorf("apigateway: next link path %q is outside the connection's base path %q", linkPath, basePath)
 	}
-	return strings.TrimPrefix(linkPath, base), nil
+	return pathSep + strings.Join(have[len(want):], pathSep), nil
 }
 
-// queryToMap converts a parsed query into the map the gateway's buildURL
-// takes, keeping a repeated parameter as one entry per value.
-func queryToMap(values url.Values) map[string]any {
-	if len(values) == 0 {
-		return nil
-	}
-	out := make(map[string]any, len(values))
-	for k, vs := range values {
-		if len(vs) == 1 {
-			out[k] = vs[0]
-			continue
-		}
-		list := make([]any, len(vs))
-		for i, v := range vs {
-			list[i] = v
-		}
-		out[k] = list
-	}
-	return out
+// sameSegment reports whether two path segments are the same one, however
+// each is escaped.
+func sameSegment(a, b string) bool {
+	return a == b || pathtemplate.RuleForm(a) == pathtemplate.RuleForm(b)
 }
 
 func cloneQuery(q map[string]any) map[string]any {

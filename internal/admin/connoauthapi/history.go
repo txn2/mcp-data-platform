@@ -65,7 +65,8 @@ type History struct {
 }
 
 var historyList = listquery.Memory[HistoryLine]{
-	Text:    func(l HistoryLine) []string { return []string{l.By, l.Service, l.Reason} },
+	Text:    func(l HistoryLine) []string { return []string{l.Service, l.Reason} },
+	Owners:  func(l HistoryLine) []listquery.Owner { return []listquery.Owner{{Address: l.By}} },
 	Filters: map[string]func(HistoryLine) []string{"kind": func(l HistoryLine) []string { return []string{l.Kind} }},
 	Times:   map[string]func(HistoryLine) time.Time{"at": func(l HistoryLine) time.Time { return l.At }},
 	Default: func(a, b HistoryLine) int { return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID)) },

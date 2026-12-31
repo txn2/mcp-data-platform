@@ -385,6 +385,9 @@ func (e *Evaluator) fileAnswer(ctx context.Context, pc *middleware.PlatformConte
 	}
 	msg := fmt.Sprintf("Not run. Approval request %s is filed; %s decides it and you are told. Make the same call again once it is approved.",
 		filed.ID, approverText(v.Approvers))
+	if more := filed.SayWaits(pc.UserEmail); more != "" {
+		msg += " " + more
+	}
 	return middleware.BuildErrorResult(middleware.NewToolError(CodeApprovalFiled, CategoryApproval, msg, ""))
 }
 

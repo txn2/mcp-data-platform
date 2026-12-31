@@ -171,6 +171,9 @@ func TestClassify_AnOverriddenMethodWrites(t *testing.T) {
 			{"query_params": map[string]any{"_method": "delete"}},
 			{"query_params": map[string]any{"X-HTTP-Method-Override": "DELETE"}},
 			{"path": "/search?a=1&_method=DELETE"},
+			{"path": "/search?X-HTTP-Method-Override=DELETE"},
+			{"path": "/search?_%6Dethod=DELETE"},
+			{"path": "/search?a=1;_method=DELETE"},
 		} {
 			args := base()
 			maps.Copy(args, extra)

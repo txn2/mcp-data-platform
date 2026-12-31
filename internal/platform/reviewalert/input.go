@@ -1,6 +1,7 @@
 package reviewalert
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -16,6 +17,9 @@ const (
 	maxOldestPendingDays = 3650
 	// maxCooldownHours is a sanity bound on the re-alert gap (30 days).
 	maxCooldownHours = 720
+	// maxPersonDays is a sanity bound on the periods of requests that wait on
+	// a person (1 year).
+	maxPersonDays = 365
 )
 
 // Warnings reported by SettingsView for a configuration that saves cleanly but
@@ -39,6 +43,12 @@ type SettingsInput struct {
 	// Recipients is who the alert is sent to (#2909). A list left out keeps
 	// the stored one; an empty list clears it.
 	Recipients *notification.RoutingInput `json:"recipients,omitempty"`
+	// RemindPersonDays and ShowOthersDays are for approvals alone (#3710):
+	// after how many days the person a request waits on is reminded once, and
+	// after how many it is among the administrator requests too. 0 is never, and
+	// one left out keeps the stored value.
+	RemindPersonDays *int `json:"remind_person_days,omitempty" example:"2"`
+	ShowOthersDays   *int `json:"show_others_days,omitempty" example:"5"`
 }
 
 // Validate fills the default cooldown and returns a non-empty message when a
@@ -61,24 +71,34 @@ func (in *SettingsInput) validateBounds() string {
 	if in.CooldownHours < 1 || in.CooldownHours > maxCooldownHours {
 		return fmt.Sprintf("cooldown_hours must be between 1 and %d", maxCooldownHours)
 	}
+	if outOfPersonDays(in.RemindPersonDays) {
+		return fmt.Sprintf("remind_person_days must be between 0 and %d", maxPersonDays)
+	}
+	if outOfPersonDays(in.ShowOthersDays) {
+		return fmt.Sprintf("show_others_days must be between 0 and %d", maxPersonDays)
+	}
 	return ""
 }
 
-// Settings maps the validated input over the stored recipients to the
-// settings to store, or the reason its recipients are invalid. Whether each
-// persona and channel exists is checked by the admin route, which holds them.
-func (in *SettingsInput) Settings(stored notification.Routing) (Settings, error) {
-	recipients, err := in.Recipients.Apply(stored)
+func outOfPersonDays(days *int) bool { return days != nil && (*days < 0 || *days > maxPersonDays) }
+
+// Settings maps the validated input over the stored settings to the ones to
+// store for the queue t, or the reason its recipients are invalid. Whether each persona and
+// channel exists is checked by the admin route, which holds them.
+func (in *SettingsInput) Settings(t Target, stored Settings) (Settings, error) {
+	recipients, err := in.Recipients.Apply(stored.Recipients)
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{
+	return t.complete(Settings{
 		Enabled:           in.Enabled,
 		PendingThreshold:  in.PendingThreshold,
 		OldestPendingDays: in.OldestPendingDays,
 		CooldownHours:     in.CooldownHours,
 		Recipients:        recipients,
-	}, nil
+		RemindPersonDays:  cmp.Or(in.RemindPersonDays, stored.RemindPersonDays),
+		ShowOthersDays:    cmp.Or(in.ShowOthersDays, stored.ShowOthersDays),
+	}), nil
 }
 
 // SettingsView is the read shape for the admin alert configuration.
@@ -88,8 +108,12 @@ type SettingsView struct {
 	OldestPendingDays int                  `json:"oldest_pending_days" example:"30"`
 	CooldownHours     int                  `json:"cooldown_hours" example:"24"`
 	Recipients        notification.Routing `json:"recipients"`
-	UpdatedBy         string               `json:"updated_by,omitempty" example:"admin@example.com"`
-	UpdatedAt         time.Time            `json:"updated_at"`
+	// RemindPersonDays and ShowOthersDays are of approvals alone (#3710): when
+	// the person a request waits on is reminded, and when the others see it too.
+	RemindPersonDays *int      `json:"remind_person_days,omitempty" example:"2"`
+	ShowOthersDays   *int      `json:"show_others_days,omitempty" example:"5"`
+	UpdatedBy        string    `json:"updated_by,omitempty" example:"admin@example.com"`
+	UpdatedAt        time.Time `json:"updated_at"`
 	// Warnings describes a configuration that saves cleanly but delivers
 	// nothing. They never block a save; they exist so the operator sees the
 	// gap at the surface where the setting was chosen.
@@ -104,6 +128,8 @@ func (s Settings) View() SettingsView {
 		OldestPendingDays: s.OldestPendingDays,
 		CooldownHours:     s.CooldownHours,
 		Recipients:        s.Recipients.Normalized(),
+		RemindPersonDays:  s.RemindPersonDays,
+		ShowOthersDays:    s.ShowOthersDays,
 		UpdatedBy:         s.UpdatedBy,
 		UpdatedAt:         s.UpdatedAt,
 		Warnings:          s.warnings(),

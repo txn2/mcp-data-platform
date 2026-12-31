@@ -12,6 +12,7 @@ import { ACCESS } from "../endpoints/endpointWords";
 import { HANDLER } from "../words";
 import type { Ctx } from "./facts";
 import { addressOf, isOnCalls, kindName, nameOfHandler, pageOf, sayWhenOf, startsRuns, type May } from "./handlerWords";
+import { sayOnlyWhen } from "./projectEvents";
 import { activityName, activityOf, Opened } from "./Opened";
 import { Troubles } from "./Troubles";
 
@@ -37,7 +38,7 @@ interface Props extends RowDoing {
 }
 
 /** Below the name: where it works, who can call it, and why it cannot be changed. */
-const aboutOf = (h: OfHandler, { why }: May) => [h.environment && `In ${h.environment}`, h.auth_mode && ACCESS[h.auth_mode as keyof typeof ACCESS]?.name, why].filter(Boolean);
+const aboutOf = (h: OfHandler, { why }: May) => [h.only_when?.length && `Only when ${sayOnlyWhen(h)}`, h.environment && `In ${h.environment}`, h.auth_mode && ACCESS[h.auth_mode as keyof typeof ACCESS]?.name, why].filter(Boolean);
 
 function Head({ handler: h, may, open, off, onOpen }: Pick<Props, "handler" | "may" | "open" | "off" | "onOpen">) {
   const here = useHere();

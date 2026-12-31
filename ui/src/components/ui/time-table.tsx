@@ -24,6 +24,8 @@ export interface TimeColumn {
   /** The time it stands for: "Dec 18". */
   says: string;
   now?: boolean;
+  /** The day it is a part of, where a column is shorter than a day. */
+  day?: string;
 }
 
 export interface TimeRow {
@@ -107,6 +109,17 @@ function stopOf(rows: TimeRow[], cursor: Chosen): Chosen {
 }
 type Chosen = { row: string; column: number } | null;
 
+/** The days over columns of hours: each once, as wide as its columns. */
+function daysOf(columns: TimeColumn[]): { day: string; wide: number }[] {
+  const days: { day: string; wide: number }[] = [];
+  for (const { day = "" } of columns) {
+    const last = days[days.length - 1];
+    if (last?.day === day) last.wide += 1;
+    else days.push({ day, wide: 1 });
+  }
+  return days;
+}
+
 /** One stop for the Tab key, and arrow keys from one place to the next. */
 export function TimeTable({ caption, columns, rows, every, chosen, onChoose, onCloser }: TimeTableProps) {
   const box = React.useRef<HTMLDivElement>(null);
@@ -141,6 +154,12 @@ export function TimeTable({ caption, columns, rows, every, chosen, onChoose, onC
       <table className="w-full table-fixed border-collapse">
         <caption className="sr-only">{caption}</caption>
         <thead>
+          {columns.some((c) => c.day) && (
+            <tr>
+              <td className="w-22 md:w-32" />
+              {daysOf(columns).map((d) => <th key={d.day} scope="colgroup" colSpan={d.wide} className="border-l px-1 pt-0.5 text-left text-xs font-semibold"><span className="block truncate">{d.day}</span></th>)}
+            </tr>
+          )}
           <tr>
             <td className="w-22 md:w-32" />
             {columns.map((c, i) => (

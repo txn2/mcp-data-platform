@@ -6,27 +6,33 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/namesort"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
-// Matching is the scripts that hold every word of search, by name, and the
-// projects of all.
+// Matching is the scripts that hold every word of search, those whose name
+// matches best first and then by name, and the projects of all.
 func Matching(ctx context.Context, all []script.Script, search string) ([]script.Script, map[string][]string, error) {
 	projects, err := projectsOf(ctx, all)
 	if err != nil {
 		return nil, nil, err
 	}
-	all = slices.DeleteFunc(all, func(sc script.Script) bool { return !found(&sc, projects[sc.ID], search) })
-	slices.SortFunc(all, func(a, b script.Script) int {
-		return cmp.Or(namesort.Compare(cmp.Or(a.DisplayName, a.Name), cmp.Or(b.DisplayName, b.Name)), cmp.Compare(a.ID, b.ID))
-	})
-	return all, projects, nil
+	shown := listquery.Memory[script.Script]{
+		Text: func(sc script.Script) []string {
+			return append([]string{sc.Name, sc.DisplayName, FirstLine(sc.Description)}, projects[sc.ID]...)
+		},
+		Owners: func(sc script.Script) []listquery.Owner { return []listquery.Owner{{Address: sc.OwnerEmail}} },
+		Name:   func(sc script.Script) []string { return []string{sc.DisplayName, sc.Name} },
+		Default: func(a, b script.Script) int {
+			return cmp.Or(namesort.Compare(cmp.Or(a.DisplayName, a.Name), cmp.Or(b.DisplayName, b.Name)), cmp.Compare(a.ID, b.ID))
+		},
+	}
+	return shown.Every(all, listquery.Request{Query: search}), projects, nil
 }
 
 // projectsOf is the names of the caller's projects that hold each script.
@@ -46,12 +52,6 @@ func projectsOf(ctx context.Context, all []script.Script) (map[string][]string, 
 		}
 	}
 	return out, nil
-}
-
-// found reports whether every word of search is in what a choice shows.
-func found(sc *script.Script, projects []string, search string) bool {
-	text := strings.ToLower(strings.Join(append([]string{sc.Name, sc.DisplayName, FirstLine(sc.Description), sc.OwnerEmail}, projects...), "\n"))
-	return !slices.ContainsFunc(strings.Fields(strings.ToLower(search)), func(w string) bool { return !strings.Contains(text, w) })
 }
 
 // FirstLine is the first line of a description.

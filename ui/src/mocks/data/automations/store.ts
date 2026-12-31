@@ -78,7 +78,7 @@ export const automations: MockAutomation[] = SEEDS.map((s) => ({ ...made(s), han
 export const findAutomation = (id: string) => automations.find((a) => a.id === id);
 export const handlerOf = (id: string) => automations.flatMap((a) => a.handlers).find((h) => h.id === id);
 
-const BY: Partial<Record<HandlerType, StartedBy>> = { schedule: "schedule", webhook: "event", data: "data", watch: "watch", integration: "integration" };
+const BY: Partial<Record<HandlerType, StartedBy>> = { schedule: "schedule", webhook: "event", data: "data", project: "project", watch: "watch", integration: "integration" };
 const NOT_OVER: RunResult[] = ["running", "queued", "waiting"];
 
 export const failureOf = (message: string): Failure => {

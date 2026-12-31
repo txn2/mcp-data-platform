@@ -127,7 +127,7 @@ type Lists struct {
 	Disconnected func(ctx context.Context, of []*approval.Request) map[string]bool
 	// WaitsOn is who each request that waits is waiting on, by its id, for a
 	// reader (approval.Service).
-	WaitsOn func(ctx context.Context, reader approval.Actor, of []*approval.Request) map[string]waitson.On
+	WaitsOn func(ctx context.Context, reader approval.Actor, of []*approval.Request) (map[string]waitson.On, error)
 }
 
 // The filters and orders named more than once.
@@ -142,6 +142,7 @@ const (
 const (
 	requestID   = "r.id"
 	requestedAt = "r.created_at"
+	requester   = "r.requester_email"
 )
 
 // status is a request's status as it is now: one whose time is up waits no
@@ -171,8 +172,7 @@ func listOf(part string, actor approval.Actor) listquery.SQL {
 		From:        approval.ListFrom,
 		Reach:       inPart(part, actor),
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, asks, "r.reason", "r.requester_email", listquery.NameOf("r.requester_email"),
-				"r.decided_by", listquery.NameOf("r.decided_by"), requestID)
+			return listquery.Owned(text, []listquery.Owner{{Address: requester}, {Address: "r.decided_by"}}, asks, "r.reason", requestID)
 		},
 		Filters: map[string]listquery.Filter{
 			filterType:      {Column: kind},
@@ -186,7 +186,7 @@ func listOf(part string, actor approval.Actor) listquery.SQL {
 		Sorts: map[string]string{
 			"name": "lower(" + asks + ")",
 			"ends": "r.expires_at", "at": requestedAt, filterClosed: "r.decided_at", filterType: typeOrder,
-			"by":            listquery.ByName("r.requester_email"),
+			"by":            listquery.ByName(requester),
 			filterDecidedBy: "CASE WHEN " + status + " IN ('approved', 'denied') THEN " + listquery.ByName("r.decided_by") + " END",
 			filterStatus:    "array_position(ARRAY['pending', 'approved', 'denied', 'withdrawn', 'expired'], " + status + ")",
 		},
@@ -272,7 +272,7 @@ func (s Lists) part(ctx context.Context, actor approval.Actor, part string, req 
 
 // askedColumns are what says who a request waits on (approval.Service.WaitsOn).
 var askedColumns = []string{
-	requestID, status, "r.subject_kind", "r.requester_email", "r.approvers", approval.OwnerColumn,
+	requestID, status, "r.subject_kind", requester, "r.approvers", approval.OwnerColumn, requestedAt,
 	`ARRAY(SELECT DISTINCT n.owner_email FROM script_runs w JOIN scripts n ON n.id = w.script_id WHERE r.subject_kind = 'file_version' AND w.request_id = r.id)`,
 }
 
@@ -283,7 +283,7 @@ type asking struct {
 }
 
 func (a *asking) into() []any {
-	return []any{&a.ID, &a.Status, &a.SubjectKind, &a.RequesterEmail, pq.Array(&a.Approvers), &a.Owner, pq.Array(&a.needed)}
+	return []any{&a.ID, &a.Status, &a.SubjectKind, &a.RequesterEmail, pq.Array(&a.Approvers), &a.Owner, &a.CreatedAt, pq.Array(&a.needed)}
 }
 
 func (a *asking) request() *approval.Request {
@@ -299,7 +299,7 @@ func (a *asking) request() *approval.Request {
 
 // itemColumns are what an item reads, beside what its reader may do.
 var itemColumns = []string{
-	requestID, kind, asks, "r.reason", status, "r.requester_email", "r.by_agent", requestedAt, "r.expires_at",
+	requestID, kind, asks, "r.reason", status, requester, "r.by_agent", requestedAt, "r.expires_at",
 	"CASE WHEN " + status + " IN ('approved', 'denied') THEN r.decided_by ELSE '' END",
 	"CASE WHEN " + status + " = 'expired' THEN COALESCE(r.decided_at, r.expires_at) ELSE r.decided_at END",
 }
@@ -335,7 +335,10 @@ func (s Lists) items(ctx context.Context, actor approval.Actor, l listquery.SQL,
 	if err != nil {
 		return nil, err
 	}
-	waits := s.waitsOn(ctx, actor, of)
+	waits, err := s.waitsOn(ctx, actor, of)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
 		if on, ok := waits[out[i].ID]; ok {
 			out[i].WaitsOn = &on
@@ -345,9 +348,9 @@ func (s Lists) items(ctx context.Context, actor approval.Actor, l listquery.SQL,
 }
 
 // waitsOn is who each request waits on, nobody's without a rule.
-func (s Lists) waitsOn(ctx context.Context, actor approval.Actor, of []*approval.Request) map[string]waitson.On {
+func (s Lists) waitsOn(ctx context.Context, actor approval.Actor, of []*approval.Request) (map[string]waitson.On, error) {
 	if s.WaitsOn == nil {
-		return nil
+		return map[string]waitson.On{}, nil
 	}
 	return s.WaitsOn(ctx, actor, of)
 }

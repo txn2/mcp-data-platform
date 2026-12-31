@@ -29,7 +29,7 @@ export function TimelinePage(props: PartProps) {
 
 function Loaded(props: PartProps & { look: TimeLook; offered: TimelineOffered }) {
   const { project, look, offered } = props;
-  return offered.all <= 1 && !look.sub ? <OnlyMade project={project.id} /> : <Drawn {...props} />;
+  return offered.all <= 1 && (look.sub || project.sub_projects.length === 0) ? <OnlyMade project={project.id} /> : <Drawn {...props} />;
 }
 
 /** The address of what is shown, and the way back after looking closer. */
@@ -127,7 +127,7 @@ function OnlyMade({ project }: { project: string }) {
   const who = line?.actor?.toLowerCase() === me ? "You" : name;
   return (
     <Card className="px-3.5 py-3">
-      <Say icon={History} title="No changes yet">{who && `${who} created this project on ${sayDay(new Date(line!.at))} at ${sayHour(new Date(line!.at))}. `}Releases, runs, page edits and work item changes appear here.</Say>
+      <Say icon={History} title="No changes yet">{who && `${who} created this project on ${sayDay(new Date(line!.at))} at ${sayHour(new Date(line!.at))}. `}Releases, runs, page edits, comments and work item changes appear here.</Say>
     </Card>
   );
 }

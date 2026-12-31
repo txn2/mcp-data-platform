@@ -25,7 +25,8 @@ type pageRequester struct {
 }
 
 func withTarget(in InvokeInput, t pagewalk.Target) InvokeInput {
-	in.Path, in.Query, in.Body = t.Path, t.Query, t.Body
+	in.Path, in.ruled, in.rawQuery = t.Path, t.Ruled, t.RawQuery
+	in.Query, in.Body = t.Query, t.Body
 	return in
 }
 
@@ -105,7 +106,7 @@ func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) err
 	return pagewalk.New(pagewalk.Options{
 		Paginate: *in.Paginate,
 		Address: pagewalk.AddressSpec{
-			BaseURL: base, Path: in.Path, Query: in.Query, Body: in.Body,
+			BaseURL: base, Path: in.Path, Ruled: in.ruled, RawQuery: in.rawQuery, Query: in.Query, Body: in.Body,
 			WalkBodyURL: inv.cfg.Handler == HandlerInternal, ValidatePath: validatePath,
 		},
 		Requester: &pageRequester{inv: inv, base: in},

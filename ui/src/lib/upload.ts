@@ -39,6 +39,8 @@ export interface Picked {
   size: number;
   /** Its path in the folder it was picked with. */
   path?: string;
+  /** What stands for it in a text until it is there. */
+  held?: string;
   file?: File;
 }
 

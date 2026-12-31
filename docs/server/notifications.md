@@ -291,6 +291,16 @@ claim is a single conditional write against a one-row table, so it also makes
 the alert a cluster-wide singleton: on a multi-replica deployment exactly one
 replica's check wins a given window.
 
+**Requests that wait on a person (#3710).** `approval-queue-alert` has two more
+fields: `remind_person_days` (2) and `show_others_days` (5), each 0 for never and
+at most 365. The first reminds the people a request has been assigned to for that
+long, once for each request and person, on the interval of the check above; the
+reminder is claimed in the database, so several replicas send one. The second
+shows the request to the others who may decide it. Both are kept when a write
+leaves them out. Being handed a request, and being reminded of one, are the
+Approvals kind of notification. See [Taking and handing over a
+request](../portal/feedback.md#taking-and-handing-over-a-request).
+
 **What the email says.** The pending count, the age of the oldest pending
 insight, how many are past the staleness threshold, and a deep link to the
 review queue itself (`<portal>/knowledge#review`, which opens **Knowledge >
@@ -1014,6 +1024,7 @@ Each kind has its own choice: **At once** (one email per event, the default),
 | Shares | `share` | An asset, collection, prompt, file or site shared with you. |
 | Feedback | `comment` | Comments, status changes, validation requests and their answers on threads about what you own or is shared with you, and on threads you took part in; and comments on a project's page, epic or work item that you follow. |
 | Mentions | `mention` | Someone names you with an @-mention. |
+| Budgets and goals | `budget` | What is recorded on a project you lead, an epic you own or a work item assigned to you reached a percentage of its budget or goal (#3738). See [Budgets](projects.md#budgets). |
 | Approvals | `approval` | A request for you to decide (access to an item you own, an administrator's approval), the answer to yours (#2876), what a reviewer decided about an insight your assistant noted, and the approvals queue waiting past its threshold. |
 | Alerts | `alert` | The platform's alerts you are named on, directly or through a persona, that are none of the kinds here: storage, webhooks, application databases, API changes and platform feedback among them. |
 | Automations | `script_run` | A run of your automation failed, and when it recovered; a vendor library your automation loads lost its trusted connection. |

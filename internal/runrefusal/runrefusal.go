@@ -47,6 +47,7 @@ const (
 	noAppRelease = "an automation never releases. A script changes data: rows in the application's tables, or a file in a resource folder a site " +
 		"mounts (manage_resource replace_content), which shows at once. Release from your own session."
 	noApproval = "a run never asks for or decides an approval. Do it from your own session."
+	onlyThese  = "a run may use only these commands of "
 )
 
 // rule is what a run may do with one tool. Exactly one of allowed and refused
@@ -55,6 +56,9 @@ type rule struct {
 	// allowed is the commands a run may issue; every other is refused, one
 	// added to the tool later included.
 	allowed []string
+	// moves is the refused commands that reason is about: they change what
+	// people are served. The refusal of any other names allowed (#3744).
+	moves []string
 	// refused is the commands a run may not issue, each with the reason.
 	refused map[string]string
 	// values refuses a command only for some values of a second argument.
@@ -89,18 +93,30 @@ var rules = map[string]rule{
 		// compare-and-set.
 		values: map[string]valueRule{"state": {arg: "state_action", values: []string{"set", "clear"}, reason: noAuthoring}},
 	},
-	// Reading, and publish and patch, which write dev: a build publishes to an environment that needs no
-	// approval. Anything that changes what a public address serves is a
-	// person's.
+	// Reading, publish and patch, which write dev: a build publishes to an
+	// environment that needs no approval, and export, which files a release's
+	// zip in the library of the script's author (#3744). Anything that changes
+	// what a public address serves is a person's.
 	ManageSite: {
 		allowed: []string{
 			cmdGet, cmdList, "releases", "deployments", "domains", "imports", "build_report", "symbolicate", "branch_check", "check_paths", "compare", "publish",
-			"outline", "locate", "get_content", "stats", "diff", "patch",
+			"outline", "locate", "get_content", "stats", "diff", "patch", "export",
+		},
+		moves: []string{
+			"promote", "rollback", "release_branch", "crawl", "update", "delete",
+			"set_environment", "remove_environment", "add_domain", "set_domain", "remove_domain",
 		},
 		reason: noSiteMove,
 	},
-	ManageApplication: {allowed: []string{cmdGet, cmdList, "releases", "identity_providers", "sessions"}, reason: noAppRelease},
-	ManageApproval:    {allowed: []string{cmdList, cmdGet}, reason: noApproval},
+	ManageApplication: {
+		allowed: []string{cmdGet, cmdList, "releases", "identity_providers", "sessions"},
+		moves: []string{
+			"create", "update", "delete", "add_part", "remove_part", "set_part", "release", "rollback", "import", "prepare",
+			"promote", "add_environment", "remove_environment", "set_environment",
+		},
+		reason: noAppRelease,
+	},
+	ManageApproval: {allowed: []string{cmdList, cmdGet}, moves: []string{"submit", "decide"}, reason: noApproval},
 }
 
 // Reason is why a run may not call tool with args, "" when it may. A command
@@ -119,10 +135,7 @@ func Reason(tool string, args map[string]any) string {
 		return ""
 	}
 	if r.allowed != nil {
-		if slices.Contains(r.allowed, command) {
-			return ""
-		}
-		return tool + " " + command + why + r.reason
+		return r.unlisted(tool, command)
 	}
 	if reason, refused := r.refused[command]; refused {
 		return tool + " " + command + why + reason
@@ -132,6 +145,17 @@ func Reason(tool string, args map[string]any) string {
 		return fmt.Sprintf("%s %s %s%s%s", tool, command, value, why, v.reason)
 	}
 	return ""
+}
+
+// unlisted is Reason for a tool a run may use only the allowed commands of.
+func (r rule) unlisted(tool, command string) string {
+	switch {
+	case slices.Contains(r.allowed, command):
+		return ""
+	case slices.Contains(r.moves, command):
+		return tool + " " + command + why + r.reason
+	}
+	return tool + " " + command + why + onlyThese + tool + ": " + strings.Join(r.allowed, ", ") + "."
 }
 
 // Command is Reason for a call known by its tool and command.

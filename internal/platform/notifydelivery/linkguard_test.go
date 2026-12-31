@@ -44,10 +44,13 @@ var kindLinks = map[string]string{
 	notification.KindChannel:                notification.PortalLink(guardBase, "/admin/storage"),
 	notification.KindMessage:                notification.PortalLink(guardBase, "/assets/a1"),
 	notification.KindAlert:                  notification.PortalLink(guardBase, "/admin/webhooks"),
+	notification.KindBudget:                 notification.PortalLink(guardBase, "/projects/p1/work/WEB-12"),
 	notification.KindAccessRequest:          notification.PortalLink(guardBase, InboxWaitingRoute),
 	notification.KindAccessDecision:         notification.PortalLink(guardBase, "/collections/c1"),
 	notification.KindApprovalRequest:        approval.PortalLink(guardBase, "apr_1"),
 	notification.KindApprovalDecision:       approval.PortalLink(guardBase, "apr_1"),
+	notification.KindRequestHanded:          notification.PortalLink(guardBase, "/feedback?open=access_request-ar1#waiting"),
+	notification.KindRequestReminder:        approval.PortalLink(guardBase, "apr_1"),
 	notification.KindInsightDecision:        notification.PortalLink(guardBase, "/knowledge/insights/i1"),
 	notification.KindFeedbackReceived:       notification.PortalLink(guardBase, "/feedback#thread-th1"),
 	notification.KindVerificationExpiring:   guardBase + "/portal/assets/a1",
@@ -120,13 +123,14 @@ func declaredKinds(t *testing.T) []string {
 // recipient who reads no feedback thread is told about none.
 func TestEveryKindsLinkOpensForItsRecipient(t *testing.T) {
 	queue := &recordQueue{}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
-	t.Cleanup(enq.Close)
 	InstallRecipientGuard(guardBase, guardLookup, guardChecker())
 	t.Cleanup(func() { notification.SetGuard(nil) })
 	checker := guardChecker()
 
 	for _, kind := range declaredKinds(t) {
+		// One for each kind: a person is told of at most 30 things at once.
+		enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
+		t.Cleanup(enq.Close)
 		link, ok := kindLinks[kind]
 		require.True(t, ok, "notification kind %q has no link in kindLinks: add the link the platform writes for it", kind)
 		for email, roles := range guardPeople {
@@ -158,7 +162,7 @@ func TestEveryKindsLinkOpensForItsRecipient(t *testing.T) {
 // recipient with no area at all.
 func TestEveryKindsLinkOpens_TheRequestsAPersonIsNamedOn(t *testing.T) {
 	g := RecipientGuard(guardBase, guardLookup, guardChecker())
-	for _, kind := range []string{notification.KindApprovalRequest, notification.KindAccessRequest} {
+	for _, kind := range []string{notification.KindApprovalRequest, notification.KindAccessRequest, notification.KindRequestHanded, notification.KindRequestReminder} {
 		link, tell := g(context.Background(), "nobody@example.com", notification.Payload{Kind: kind, Link: kindLinks[kind]})
 		assert.True(t, tell, kind)
 		assert.Equal(t, kindLinks[kind], link, kind)

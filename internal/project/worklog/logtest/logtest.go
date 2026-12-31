@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,11 +88,14 @@ func New(t *testing.T) *World {
 	w.Attributes = &attribute.Service{Repo: attrstore.New(db), Access: access{w}, History: workHistory}
 	w.Projects.Attributes = w.Attributes
 	w.Work = &workitem.Service{DB: db, Projects: w, Team: w.team, Attributes: &workattr.Service{Attributes: w.Attributes}}
+	var one sync.Mutex // a test may change two entries at once
 	record := func(action string, detail map[string]any) {
 		kept := map[string]any{"did": action}
 		for k, v := range detail {
 			kept[k] = v
 		}
+		one.Lock()
+		defer one.Unlock()
 		w.Records = append(w.Records, kept)
 	}
 	w.Defs = &logdef.Service{DB: logs, Record: func(_ context.Context, _ attribute.Who, action string, d map[string]any) { record(action, d) }}

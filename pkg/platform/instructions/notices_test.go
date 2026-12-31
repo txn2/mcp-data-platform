@@ -126,6 +126,16 @@ func TestNoticesNoteNamesFailingAutomations(t *testing.T) {
 	assert.Contains(t, noticesOnly, "This response carries a `notices` block.")
 }
 
+// #3710: what waits on the person is told with its link, and never as something
+// the agent can decide.
+func TestWaitingNote(t *testing.T) {
+	assert.Empty(t, WaitingNote(0))
+	note := WaitingNote(1)
+	assert.Contains(t, note, "`waiting_on_you` names what waits on them (1 request in all")
+	assert.Contains(t, note, "`link`")
+	assert.Contains(t, note, "You cannot decide a request, take it, hand it to somebody or put it back.")
+}
+
 func TestConnectionKindsNote(t *testing.T) {
 	note := ConnectionKindsNote([]ConnectionKind{
 		{Name: "Trino", Tools: []string{"trino_query", "trino_execute"}},

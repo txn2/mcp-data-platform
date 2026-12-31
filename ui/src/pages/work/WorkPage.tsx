@@ -15,7 +15,7 @@ import { sayCount } from "@/lib/values";
 import { LogAnything } from "../projects/logs/LogButton";
 import { Report } from "../projects/reports/Report";
 import type { Navigate } from "../projects/words";
-import { isOfLogs, openPart, readLook, toLook, WORK_PARTS, type WorkLook, type WorkPart } from "./address";
+import { isOwn, openPart, readLook, toLook, WORK_PARTS, type WorkLook, type WorkPart } from "./address";
 import { MyEntries } from "./MyEntries";
 import { NewWork } from "./NewWork";
 import { Summary } from "./Summary";
@@ -40,16 +40,16 @@ function Page({ currentPath, onNavigate }: { currentPath: string; onNavigate: Na
   const onLook = (next: Partial<WorkLook>) => onNavigate(toLook({ ...look, ...next }), { replace: true });
   const any = useLogs().length > 0;
   const parts = WORK_PARTS.filter((p) => any || !p.logs || p.id === look.part);
-  const ofLogs = isOfLogs(look.part);
+  const own = isOwn(look.part);
   const only = look.list.filters.project ?? [];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <PageHeader
         title="Work"
         actions={<>
-          {!ofLogs && <Button type="button" variant="outline" className="max-md:hidden" onClick={() => copyLink(inBase(toLook(look)))}><Link2 aria-hidden />Copy link</Button>}
-          <LogAnything main={ofLogs} />
-          {!ofLogs && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New work item</Button>}
+          {!own && <Button type="button" variant="outline" className="max-md:hidden" onClick={() => copyLink(inBase(toLook(look)))}><Link2 aria-hidden />Copy link</Button>}
+          <LogAnything main={own} />
+          {!own && <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden />New work item</Button>}
         </>}
       />
       <Tabs value={look.part} onValueChange={(part) => onNavigate(toLook(openPart(look, part as WorkPart)))} className="gap-3">

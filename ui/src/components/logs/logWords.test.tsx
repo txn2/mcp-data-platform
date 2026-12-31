@@ -12,8 +12,8 @@ const logged = (part: Partial<Logged> = {}): Logged => ({ log: "time", label: "T
 describe("what is logged, in words", () => {
   it("is the budget where there is one, else the totals, else how many entries", () => {
     expect(sayLogged([logged({ budget: budget({ used: amount("5h", 300), over: amount("3h", 180), percent: 250 }) })])).toBe("5h of 2h, 3h over");
-    expect(sayLogged([logged()])).toBe("5h");
-    expect(sayLogged([logged({ totals: [] })])).toBe("3 entries");
+    expect(sayLogged([logged()])).toBe("Time: 5h");
+    expect(sayLogged([logged({ totals: [] })])).toBe("Time: 3 entries");
     expect(sayLogged([logged(), logged({ log: "calls", label: "Calls", count: 1, totals: [] })])).toBe("Time: 5h, Calls: 1 entry");
     expect(sayLogged([])).toBe("");
     expect(sayLogged()).toBe("");

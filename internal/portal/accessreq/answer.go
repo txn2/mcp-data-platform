@@ -11,6 +11,8 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/holder"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
@@ -40,6 +42,25 @@ type answering struct {
 }
 
 var errGone = errors.New("this item was deleted, so access cannot be given; you can only decline the request")
+
+// agentError refuses an agent what the person it acts for may do: who gets
+// access is a person's decision, and so is taking that back.
+type agentError struct{}
+
+func (agentError) Error() string { return holder.AgentRefusal("answers a request for access") }
+
+// Refusal is the error in words for a person, as an undo says it.
+func (e agentError) Refusal() string { return e.Error() }
+
+// mayDecide is mayAnswer for a change of the answer, which no agent makes. One
+// that may not read the request is told that it is not there.
+func (h *handler) mayDecide(ctx context.Context, user *access.User, id string) (*answering, error) {
+	a, err := h.mayAnswer(ctx, user, id)
+	if err == nil && selfcall.ByTool(ctx) {
+		return nil, agentError{}
+	}
+	return a, err
+}
 
 // mayAnswer reads a request user may answer now. This is the one rule for
 // everything that can be asked for, and for taking an answer back: whoever may
@@ -92,7 +113,7 @@ func (h *handler) answer(w http.ResponseWriter, r *http.Request, how giving) {
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuth)
 		return
 	}
-	a, err := h.mayAnswer(r.Context(), user, r.PathValue("id"))
+	a, err := h.mayDecide(r.Context(), user, r.PathValue("id"))
 	if err != nil {
 		writeRefused(w, r, err)
 		return
@@ -118,6 +139,7 @@ func (h *handler) answer(w http.ResponseWriter, r *http.Request, how giving) {
 	if a.after != nil {
 		a.after()
 	}
+	h.d.ended(r.Context(), req.ID)
 	if h.d.NotifyRequester != nil {
 		h.d.NotifyRequester(r.Context(), req, a.item.Name)
 	}
@@ -140,7 +162,7 @@ func (h *handler) keep(ctx context.Context, on undo.Execer, kind string, req *Re
 // approve handles POST /api/v1/portal/access-requests/{id}/approve.
 //
 // @Summary      Approve an access request
-// @Description  Creates a person share of the item for the requester with the permission given, viewer or editor, recorded with origin access_request (#2090), and tells the requester. Whoever may give access to the item now, where it is now: the owner of an asset, collection or prompt, who manages a site, who can open and change a file without a share of it, or an administrator. Nobody answers their own request: 404, as for everybody else. 403 when their persona withholds sharing, 409 for a prompt that is not personal any more, which has nothing to share. The share and the answer are written together. A site asked for from its own address (#3535) is approved as viewer, for the environment that was asked for. A request for the portal or a section (#3434) takes no body and gives nothing by itself: an administrator gives the person access on their own page, and this tells them it was done. The answer can be taken back with undo, which ends the share. 409 says who answered first, and when.
+// @Description  Creates a person share of the item for the requester with the permission given, viewer or editor, recorded with origin access_request (#2090), and tells the requester. Whoever may give access to the item now, where it is now: the owner of an asset, collection or prompt, who manages a site, who can open and change a file without a share of it, or an administrator. Nobody answers their own request: 404, as for everybody else. 403 when their persona withholds sharing, 409 for a prompt that is not personal any more, which has nothing to share. The share and the answer are written together. A site asked for from its own address (#3535) is approved as viewer, for the environment that was asked for. A request for the portal or a section (#3434) takes no body and gives nothing by itself: an administrator gives the person access on their own page, and this tells them it was done. The answer can be taken back with undo, which ends the share. 409 says who answered first, and when. An agent is refused with 409 APPROVAL_REQUIRED, and nothing changes.
 // @Tags         Access requests
 // @Accept       json
 // @Produce      json
@@ -216,7 +238,7 @@ func (h *handler) shareSite(ctx context.Context, on undo.Execer, a *answering, r
 // decline handles POST /api/v1/portal/access-requests/{id}/decline.
 //
 // @Summary      Decline an access request
-// @Description  Closes the request without a share and tells the requester (#2090), with the reason when one is given, up to 500 characters (#3306). Whoever may give access to the item now, or an administrator, and never the person who asked. The answer can be taken back with undo. 409 says who answered first, and when.
+// @Description  Closes the request without a share and tells the requester (#2090), with the reason when one is given, up to 500 characters (#3306). Whoever may give access to the item now, or an administrator, and never the person who asked. The answer can be taken back with undo. 409 says who answered first, and when. An agent is refused with 409 APPROVAL_REQUIRED, and nothing changes.
 // @Tags         Access requests
 // @Accept       json
 // @Produce      json
@@ -286,6 +308,7 @@ func (h *handler) withdraw(w http.ResponseWriter, r *http.Request) {
 		writeRefused(w, r, err)
 		return
 	}
+	h.d.ended(r.Context(), out.ID)
 	out.Request = h.told(user, out.Request)
 	httpjson.WriteJSON(w, http.StatusOK, out)
 }
@@ -295,13 +318,14 @@ func waitAgain(r *Request) {
 	r.Status, r.Permission, r.Reason, r.DecidedBy, r.DecidedAt, r.ShareID = StatusPending, "", "", "", nil, ""
 }
 
-// mayUnanswer lets an answer be taken back by whoever could give it now.
+// mayUnanswer lets an answer be taken back by whoever could give it now, never
+// by an agent.
 func (h *handler) mayUnanswer(ctx context.Context, _, id string, _ json.RawMessage) error {
 	user := access.GetUser(ctx)
 	if user == nil {
 		return undo.ErrNotAllowed
 	}
-	_, err := h.mayAnswer(ctx, user, id)
+	_, err := h.mayDecide(ctx, user, id)
 	if errors.Is(err, ErrNotFound) {
 		return undo.ErrNotAllowed
 	}
@@ -316,7 +340,7 @@ func (h *handler) unanswer(ctx context.Context, by, id string, before json.RawMe
 	if err := json.Unmarshal(before, &was); err != nil || user == nil {
 		return undo.ErrChanged
 	}
-	a, err := h.mayAnswer(ctx, user, id)
+	a, err := h.mayDecide(ctx, user, id)
 	if err != nil {
 		return err
 	}
@@ -389,6 +413,8 @@ func writeRefused(w http.ResponseWriter, r *http.Request, err error) {
 		httpjson.WriteError(w, http.StatusConflict, errGone.Error())
 	case errors.Is(err, ErrNoEnvironment):
 		httpjson.WriteError(w, http.StatusConflict, ErrNoEnvironment.Error())
+	case errors.Is(err, agentError{}):
+		httpjson.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, errPublic):
 		httpjson.WriteError(w, http.StatusConflict, errPublic.Error())
 	default:

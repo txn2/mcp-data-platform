@@ -207,8 +207,7 @@ func stringifyCursor(v any) string {
 	return ""
 }
 
-// base10 / float64Bits are the strconv knobs in formatFloatCursor and
-// ScalarString. Named so revive's add-constant rule does not flag the
+// base10 / float64Bits are the strconv knobs in formatFloatCursor. Named so revive's add-constant rule does not flag the
 // literals.
 const (
 	base10      = 10

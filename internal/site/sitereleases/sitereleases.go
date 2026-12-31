@@ -110,7 +110,10 @@ type List struct {
 func releaseQuery(names map[string]string) listquery.Memory[Release] {
 	return listquery.Memory[Release]{
 		Text: func(r Release) []string {
-			return []string{r.Note, r.CreatedBy, names[strings.ToLower(r.CreatedBy)], "release " + strconv.Itoa(r.Number), r.Match}
+			return []string{r.Note, "release " + strconv.Itoa(r.Number), r.Match}
+		},
+		Owners: func(r Release) []listquery.Owner {
+			return []listquery.Owner{{Address: r.CreatedBy, Name: names[strings.ToLower(r.CreatedBy)]}}
 		},
 		Filters: map[string]func(Release) []string{
 			"environment": func(r Release) []string { return r.servedOnce },
@@ -567,6 +570,7 @@ func differences(from, to map[string]site.File) []Change {
 func changeQuery() listquery.Memory[Change] {
 	return listquery.Memory[Change]{
 		Text:    func(c Change) []string { return []string{c.Path} },
+		Name:    func(c Change) []string { return []string{c.Path} },
 		Filters: map[string]func(Change) []string{"change": func(c Change) []string { return []string{c.Change} }},
 		Sorts:   map[string]func(a, b Change) int{"path": func(a, b Change) int { return cmp.Compare(a.Path, b.Path) }},
 		Default: func(a, b Change) int { return cmp.Compare(a.Path, b.Path) },
@@ -617,6 +621,7 @@ func (s *Service) Changes(ctx context.Context, st *site.Site, from, to int, req 
 func fileQuery() listquery.Memory[site.File] {
 	return listquery.Memory[site.File]{
 		Text: func(f site.File) []string { return []string{f.Path} },
+		Name: func(f site.File) []string { return []string{f.Path} },
 		Sorts: map[string]func(a, b site.File) int{
 			"path": func(a, b site.File) int { return cmp.Compare(a.Path, b.Path) },
 			"size": func(a, b site.File) int { return cmp.Compare(a.Size, b.Size) },

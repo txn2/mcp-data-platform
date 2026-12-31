@@ -45,9 +45,9 @@ func TestMoveApprovals(t *testing.T) {
 	assert.False(t, m.MoveApproved(ctx, "app_1", "no"))
 
 	mv := appsvc.Move{AppID: "app_1", App: "shop", Action: appsvc.MovePromote, From: "dev", Environment: "prod", Release: 3, Running: 2, Stamp: "s"}
-	id, err := m.FileMove(ctx, application.Actor{Email: "ann@example.com", Agent: true, Roles: []string{"eng"}}, mv, "asked")
+	filed, err := m.FileMove(ctx, application.Actor{Email: "ann@example.com", Agent: true, Roles: []string{"eng"}}, mv, "asked")
 	require.NoError(t, err)
-	assert.Equal(t, "apr_1", id)
+	assert.Equal(t, "apr_1", filed.ID)
 	assert.Equal(t, approval.PurposeApplicationRelease, q.in.Purpose)
 	assert.Equal(t, "prod", q.in.Environment)
 	assert.Equal(t, "s", q.in.Stamp)

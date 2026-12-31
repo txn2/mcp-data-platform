@@ -244,10 +244,10 @@ type Options struct {
 	Variables   map[string]string
 	EnvSet      *scriptenv.Override
 
-	// Event is the webhook event an event run was enqueued for (#2332),
-	// handed to the script as run.event; nil, run.event is None. Data is the
-	// file version a data event run was started for (#2439), as run.data.
-	Event, Data map[string]any
+	// What started the run, nil reading as None: a webhook event as run.event
+	// (#2332), a file's version as run.data (#2439), or what happened in a project
+	// as run.project_event (#3740).
+	Event, Data, ProjectEvent map[string]any
 
 	// Caller issues the script's platform tool calls. With none every call
 	// fails, which is what a syntax-only execution wants.

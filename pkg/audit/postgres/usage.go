@@ -2,11 +2,13 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -39,24 +41,20 @@ func (s *Store) PromptUsage(ctx context.Context, promptIDs []string) (map[string
 	if len(promptIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.QueryContext(ctx, promptUsageQuery, pq.Array(promptIDs))
-	if err != nil {
-		return nil, fmt.Errorf("query prompt usage: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var id string
 		var count int64
 		var last time.Time
 		if err := rows.Scan(&id, &count, &last); err != nil {
-			return nil, fmt.Errorf("scan prompt usage: %w", err)
+			return fmt.Errorf("scan prompt usage: %w", err)
 		}
 		lastAt := last
 		out[id] = prompt.Usage{RunCount: count, LastRunAt: &lastAt}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate prompt usage: %w", err)
+		return nil
+	}, promptUsageQuery, pq.Array(promptIDs))
+	if err != nil {
+		return nil, fmt.Errorf("query prompt usage: %w", err)
 	}
 	return out, nil
 }
@@ -106,25 +104,20 @@ func (s *Store) ResourceUsage(ctx context.Context, resourceIDs []string) (map[st
 	shortFrom := now.AddDate(0, 0, -resourceUsageShortDays)
 	longFrom := now.AddDate(0, 0, -resourceUsageLongDays)
 
-	rows, err := s.db.QueryContext(ctx, resourceUsageQuery, pq.Array(resourceIDs), shortFrom, longFrom)
-	if err != nil {
-		return nil, fmt.Errorf("query resource usage: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var (
 			id, surface           string
 			readsShort, readsLong int64
 			last                  time.Time
 		)
 		if err := rows.Scan(&id, &surface, &readsShort, &readsLong, &last); err != nil {
-			return nil, fmt.Errorf("scan resource usage: %w", err)
+			return fmt.Errorf("scan resource usage: %w", err)
 		}
 		out[id] = mergeResourceUsage(out[id], surface, readsShort, readsLong, last)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate resource usage: %w", err)
+		return nil
+	}, resourceUsageQuery, pq.Array(resourceIDs), shortFrom, longFrom)
+	if err != nil {
+		return nil, fmt.Errorf("query resource usage: %w", err)
 	}
 	return out, nil
 }

@@ -21,12 +21,13 @@ const (
 	maxName        = 80
 	maxDescription = 500
 	maxFields      = 40
+	maxTold        = 100
 )
 
-// errAdmin refuses a change of a log by anyone but an administrator.
-var errAdmin = fmt.Errorf("logs are defined by administrators: %w", attribute.ErrNotAllowed)
+// errAdmin refuses a change of a logbook by anyone but an administrator.
+var errAdmin = fmt.Errorf("logbooks are defined by administrators: %w", attribute.ErrNotAllowed)
 
-// Input is a log as it is saved, with its fields in order.
+// Input is a logbook as it is saved, with its fields in order.
 type Input struct {
 	Label        string   `json:"label" example:"Time"`
 	Description  string   `json:"description"`
@@ -44,10 +45,10 @@ type Field struct {
 	Merge []attribute.Merging `json:"merge,omitempty"`
 }
 
-// Save adds a log, or changes the one key names. accepted says the
+// Save adds a logbook, or changes the one key names. accepted says the
 // administrator has seen the names that look like ones in use.
 //
-// The log, its fields and their options are one change: either all of it is
+// The logbook, its fields and their options are one change: either all of it is
 // saved or none. A field left out is deleted when no entry holds it, and
 // retired otherwise.
 func (s *Service) Save(ctx context.Context, who attribute.Who, key string, in Input, accepted bool) (*Log, error) {
@@ -62,7 +63,7 @@ func (s *Service) Save(ctx context.Context, who attribute.Who, key string, in In
 		// Two administrators saving at once follow each other, so the second
 		// reads the names the first one took.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('project_logs', 0))`); err != nil {
-			return fmt.Errorf("hold the logs: %w", err)
+			return fmt.Errorf("hold the logbooks: %w", err)
 		}
 		store := attrstore.Logs(s.DB).In(tx)
 		c := &saving{tx: tx, who: who, in: in, store: store, groups: &attribute.Service{Repo: store, Logs: true}, plain: attrstore.New(s.DB).In(tx)}
@@ -83,7 +84,7 @@ func (s *Service) Save(ctx context.Context, who attribute.Who, key string, in In
 	return out, nil
 }
 
-// detail is a log as the audit log keeps it: names and settings, never a value.
+// detail is a logbook as the audit log keeps it: names and settings, never a value.
 func detail(l *Log) map[string]any {
 	fields := make([]string, 0, len(l.Fields))
 	for _, f := range l.Fields {
@@ -91,7 +92,7 @@ func detail(l *Log) map[string]any {
 	}
 	out := map[string]any{"log": l.Key, "label": l.Label, "on": l.On, "every_project": l.EveryProject, "others": l.Others, "fields": fields}
 	if l.Budget != nil {
-		out["budget"] = l.Budget.Attribute
+		out["budget"], out["tell"] = l.Budget.Attribute, l.Budget.Tell
 	}
 	return out
 }
@@ -118,14 +119,14 @@ func (s *Service) within(ctx context.Context, fn func(tx *sql.Tx) error) error {
 }
 
 // normalize checks what is sent before anything is written, in the words of a
-// log: the checks after it are an attribute's.
+// logbook: the checks after it are an attribute's.
 func normalize(in *Input) error {
 	in.Label, in.Description = strings.TrimSpace(in.Label), strings.TrimSpace(in.Description)
-	if err := named("a log's name", in.Label); err != nil {
+	if err := named("a logbook's name", in.Label); err != nil {
 		return err
 	}
 	if len([]rune(in.Description)) > maxDescription {
-		return refused("a log's description is at most %d characters", maxDescription)
+		return refused("a logbook's description is at most %d characters", maxDescription)
 	}
 	in.On = slices.DeleteFunc(slices.Clone(On), func(k string) bool { return !slices.Contains(in.On, k) })
 	if len(in.On) == 0 {
@@ -137,7 +138,24 @@ func normalize(in *Input) error {
 	if in.Others != Leads && in.Others != Members {
 		return refused("who records for others is leads or members")
 	}
+	if err := told(in.Budget); err != nil {
+		return err
+	}
 	return fields(in)
+}
+
+// told puts the percentages a budget is told at in order, each once.
+func told(b *Budget) error {
+	if b == nil || b.Tell == nil {
+		return nil
+	}
+	tell := slices.Clone(b.Tell)
+	slices.Sort(tell)
+	if len(tell) > 0 && (tell[0] < 1 || tell[len(tell)-1] > maxTold) {
+		return refused("people are told of a budget at percentages from 1 to %d", maxTold)
+	}
+	b.Tell = slices.Compact(tell)
+	return nil
 }
 
 func fields(in *Input) error {
@@ -155,7 +173,7 @@ func fields(in *Input) error {
 			return refused("%s: a field's type is one of %s", f.Label, strings.Join(attribute.Types, ", "))
 		}
 		if f.Multiple {
-			return refused("%s: a field of a log holds one value", f.Label)
+			return refused("%s: a field of a logbook holds one value", f.Label)
 		}
 		if f.Retired {
 			continue
@@ -167,10 +185,10 @@ func fields(in *Input) error {
 		used[strings.ToLower(f.Label)] = true
 	}
 	if inUse == 0 {
-		return refused("a log needs at least one field")
+		return refused("a logbook needs at least one field")
 	}
 	if inUse > maxFields {
-		return refused("a log has at most %d fields", maxFields)
+		return refused("a logbook has at most %d fields", maxFields)
 	}
 	return nil
 }
@@ -185,17 +203,17 @@ func named(what, label string) error {
 	return nil
 }
 
-// saving is one log being saved in tx.
+// saving is one logbook being saved in tx.
 type saving struct {
 	tx     *sql.Tx
 	who    attribute.Who
 	in     Input
 	store  *attrstore.Store
 	groups *attribute.Service
-	// plain is the store of the attributes a log can be compared with.
+	// plain is the store of the attributes a logbook can be compared with.
 	plain *attrstore.Store
 	alike []attribute.Alike
-	// was is the log before the change, without an id for a new one, and now
+	// was is the logbook before the change, without an id for a new one, and now
 	// the same after its own fields were written.
 	was, now attribute.Group
 }
@@ -204,7 +222,7 @@ func (c *saving) run(ctx context.Context, key string) error {
 	if err := c.head(ctx, key); err != nil {
 		return err
 	}
-	// The version a page began from was compared with the log above; what
+	// The version a page began from was compared with the logbook above; what
 	// follows is part of the same change.
 	ctx = basedon.Without(ctx)
 	for i := range c.in.Fields {
@@ -221,7 +239,7 @@ func (c *saving) run(ctx context.Context, key string) error {
 	return c.settings(ctx)
 }
 
-// head writes the log's own name and description. A log that is there is held
+// head writes the logbook's own name and description. A logbook that is there is held
 // first, so no entry is written to it until the change is made.
 func (c *saving) head(ctx context.Context, key string) error {
 	if key != "" {
@@ -259,8 +277,8 @@ func groupNamed(ctx context.Context, store *attrstore.Store, key string) (*attri
 }
 
 // sawAlike keeps the names an error says are alike, to be asked about once for
-// the whole log, and reports whether it was one. A field is alike only another
-// of its own log, in: two logs with a field called Hours are nothing to ask
+// the whole logbook, and reports whether it was one. A field is alike only another
+// of its own logbook, in: two logbooks with a field called Hours are nothing to ask
 // about.
 func (c *saving) sawAlike(err error, in string) bool {
 	var alike *attribute.AlikeError
@@ -346,7 +364,7 @@ func (c *saving) order(ctx context.Context) error {
 	return c.groups.OrderAttributes(ctx, c.who, c.now.Key, keys)
 }
 
-// settings writes what a log has beside its fields.
+// settings writes what a logbook has beside its fields.
 func (c *saving) settings(ctx context.Context) error {
 	fields, err := c.group(ctx)
 	if err != nil {
@@ -357,9 +375,13 @@ func (c *saving) settings(ctx context.Context) error {
 		return err
 	}
 	var changed pq.StringArray
-	err = c.tx.QueryRowContext(ctx, saveSQL, c.now.ID, pq.Array(c.in.On), c.in.EveryProject, c.in.Others, field, of).Scan(&changed)
+	var tell any
+	if b := c.in.Budget; b != nil && b.Tell != nil {
+		tell = pq.Array(b.Tell)
+	}
+	err = c.tx.QueryRowContext(ctx, saveSQL, c.now.ID, pq.Array(c.in.On), c.in.EveryProject, c.in.Others, field, of, tell).Scan(&changed)
 	if err != nil {
-		return fmt.Errorf("save the log: %w", err)
+		return fmt.Errorf("save the logbook: %w", err)
 	}
 	if len(changed) == 0 || c.was.ID == "" {
 		return nil
@@ -367,23 +389,24 @@ func (c *saving) settings(ctx context.Context) error {
 	return attrstore.ChangedLog(ctx, c.tx, c.now.ID, c.who.Email, changed)
 }
 
-// saveSQL writes the settings of a log and answers the names of the ones that
+// saveSQL writes the settings of a logbook and answers the names of the ones that
 // changed.
 const saveSQL = `
 	WITH prior AS (SELECT * FROM project_logs WHERE group_id = $1), written AS (
-	    INSERT INTO project_logs (group_id, on_kinds, every_project, others, budget_field, budget_attribute)
-	    VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''))
+	    INSERT INTO project_logs (group_id, on_kinds, every_project, others, budget_field, budget_attribute, tell)
+	    VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), COALESCE($7::integer[], (SELECT tell FROM prior), '{80,100}'))
 	    ON CONFLICT (group_id) DO UPDATE SET on_kinds = EXCLUDED.on_kinds, every_project = EXCLUDED.every_project, others = EXCLUDED.others,
-	           budget_field = EXCLUDED.budget_field, budget_attribute = EXCLUDED.budget_attribute
+	           budget_field = EXCLUDED.budget_field, budget_attribute = EXCLUDED.budget_attribute, tell = EXCLUDED.tell
 	    RETURNING *)
 	SELECT array_remove(ARRAY[
 	    CASE WHEN p.on_kinds IS DISTINCT FROM w.on_kinds THEN 'on' END,
 	    CASE WHEN p.every_project IS DISTINCT FROM w.every_project THEN 'every_project' END,
 	    CASE WHEN p.others IS DISTINCT FROM w.others THEN 'others' END,
-	    CASE WHEN (p.budget_field, p.budget_attribute) IS DISTINCT FROM (w.budget_field, w.budget_attribute) THEN 'budget' END], NULL)
+	    CASE WHEN (p.budget_field, p.budget_attribute) IS DISTINCT FROM (w.budget_field, w.budget_attribute) THEN 'budget' END,
+	    CASE WHEN p.tell IS DISTINCT FROM w.tell THEN 'tell' END], NULL)
 	  FROM written w LEFT JOIN prior p ON TRUE`
 
-// group is the log with its fields as they stand in the transaction.
+// group is the logbook with its fields as they stand in the transaction.
 func (c *saving) group(ctx context.Context) (*attribute.Group, error) {
 	return groupNamed(ctx, c.store, c.now.Key)
 }
@@ -414,7 +437,7 @@ func (c *saving) budget(ctx context.Context, g *attribute.Group) (field, of stri
 }
 
 // budgetAttribute is the attribute named group.attribute, nil where there is
-// none that a log can be compared with.
+// none that a logbook can be compared with.
 func budgetAttribute(groups []attribute.Group, named string) *attribute.Attribute {
 	group, key, _ := strings.Cut(named, ".")
 	at := slices.IndexFunc(groups, func(g attribute.Group) bool { return g.Key == group })
@@ -460,7 +483,7 @@ func (c *saving) saved(ctx context.Context) (*Log, error) {
 	return &logs[at], nil
 }
 
-// Delete deletes a log without entries.
+// Delete deletes a logbook without entries.
 func (s *Service) Delete(ctx context.Context, who attribute.Who, key string) error {
 	if !who.Admin {
 		return errAdmin
@@ -477,10 +500,10 @@ func (s *Service) Delete(ctx context.Context, who attribute.Who, key string) err
 		}
 		var held int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_log_entries WHERE log_id = $1`, g.ID).Scan(&held); err != nil {
-			return fmt.Errorf("count the entries of the log: %w", err)
+			return fmt.Errorf("count the entries of the logbook: %w", err)
 		}
 		if held > 0 {
-			return &RefusedError{Conflict: true, Msg: g.Label + " has " + Entries(held) + ". A log is deleted once it has none."}
+			return &RefusedError{Conflict: true, Msg: g.Label + " has " + Entries(held) + ". A logbook is deleted once it has none."}
 		}
 		return (&attribute.Service{Repo: store, Logs: true}).DeleteGroup(ctx, who, key)
 	})
@@ -499,7 +522,7 @@ func Entries(n int) string {
 	return fmt.Sprintf("%d entries", n)
 }
 
-// Turn turns a log on or off for a project and the ones below it that do not
+// Turn turns a logbook on or off for a project and the ones below it that do not
 // say otherwise. Whether by may is the caller's to check.
 func (s *Service) Turn(ctx context.Context, by, project string, l *Log, on bool) error {
 	if l.EveryProject {

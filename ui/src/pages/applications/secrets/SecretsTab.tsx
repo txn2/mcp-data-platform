@@ -86,7 +86,6 @@ export function SecretsTab({ currentPath, ...page }: AppPage & { currentPath: st
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
-        ranked={false}
         columns={columnsOf(list.nameOf)}
         rowOf={(s) => ({
           id: s.id, name: s.secret, mark: <KeyRound aria-hidden className="size-4 text-muted-foreground" />,

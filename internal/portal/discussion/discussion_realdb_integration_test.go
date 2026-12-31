@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcetrash"
@@ -333,6 +334,24 @@ func TestFilesOfADiscussionRealDB(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, status)
 }
 
+// TestOneNameAtTheSameMomentRealDB: files of one name that arrive together are
+// all kept, each under a name of its own.
+func TestOneNameAtTheSameMomentRealDB(t *testing.T) {
+	w := newWorld(t)
+	const people = 6
+	answered := make(chan int, people)
+	for i := range people {
+		go func() {
+			status, _ := w.upload([]string{lead, member, viewer}[i%3], "kp_item", "desk.png", fmt.Sprintf("picture %d", i))
+			answered <- status
+		}()
+	}
+	for range people {
+		assert.Equal(t, http.StatusCreated, <-answered)
+	}
+	assert.Equal(t, people, w.count(`SELECT count(DISTINCT filename) FROM resources WHERE path = 'discussions/ops-42' AND filename ~ '^desk(-[2-6])?\.png$'`))
+}
+
 // TestAViewerWritesNowhereElseRealDB: a Viewer's file goes where the discussion
 // says, and they change and delete their own and nobody else's.
 func TestAViewerWritesNowhereElseRealDB(t *testing.T) {
@@ -440,6 +459,93 @@ func TestAttachAReferenceRealDB(t *testing.T) {
 	assert.NotContains(t, file(event, 0), "size_bytes")
 	_, got := w.ask(viewer, http.MethodGet, ofPage("files", "kp_item"), nil)
 	assert.Equal(t, []any{}, got["files"])
+}
+
+// said is a picture as the comment box writes it.
+func said(name, id string) string { return "![" + name + "](mcp:resource:" + id + ")" }
+
+// TestPicturesInTheTextRealDB: a picture that stands in a comment's text is one
+// of its files without being listed (#3731), and an edit adds and takes out.
+func TestPicturesInTheTextRealDB(t *testing.T) {
+	w := newWorld(t)
+	desk, door := w.attached(member, "kp_item", "desk.png", "one"), w.attached(member, "kp_item", "door.png", "two")
+	plan := w.attached(member, "kp_item", "plan.txt", "three")
+	thread, event := w.comment(member, "kp_item", "Before\n\n"+said("desk", desk)+"\n\nAfter", plan)
+	require.Len(t, event["files"], 2)
+	assert.Equal(t, "plan.txt", file(event, 0)["name"])
+	assert.Equal(t, "desk.png", file(event, 1)["name"])
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM portal_thread_uploads`), "only the door still waits to be posted")
+
+	edit := func(who, body, version string, files ...string) (int, map[string]any) {
+		raw, err := json.Marshal(map[string]any{"body": body, "attachments": files})
+		require.NoError(t, err)
+		r := httptest.NewRequest(http.MethodPatch, "/api/v1/portal/threads/"+thread+"/events/"+event["id"].(string), bytes.NewReader(raw))
+		if version != "" {
+			r = r.WithContext(basedon.With(r.Context(), version))
+		}
+		return w.send(who, r)
+	}
+	first := event["version"].(string)
+	status, got := edit(member, "Now "+said("door", door), first)
+	require.Equal(t, http.StatusOK, status, "%v", got)
+	require.Len(t, got["files"], 2, "the desk left the text and the message, the plan stayed")
+	assert.Equal(t, "plan.txt", file(got, 0)["name"])
+	assert.Equal(t, "door.png", file(got, 1)["name"])
+	assert.NotEqual(t, first, got["version"])
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM resources WHERE id = $1`, desk), "a picture taken out stays in Resources")
+	assert.Zero(t, w.count(`SELECT count(*) FROM portal_thread_uploads`))
+
+	status, refused := edit(member, "Over it", first)
+	assert.Equal(t, http.StatusConflict, status)
+	assert.Equal(t, member, refused["changed_by"])
+	assert.Equal(t, got["version"], refused["latest_version"])
+	assert.Equal(t, "Now "+said("door", door), w.events(member, thread)[0]["body"], "a refused edit changes nothing")
+
+	status, got = edit(member, "Both "+said("door", door), "", desk)
+	require.Equal(t, http.StatusOK, status, "%v", got)
+	assert.Len(t, got["files"], 3)
+
+	// A picture nobody can open stays as written, and keeps nobody from saving.
+	status, got = edit(member, "Lost "+said("x", "no-such-file"), "")
+	require.Equal(t, http.StatusOK, status, "%v", got)
+	assert.Contains(t, got["body"], "no-such-file")
+	assert.Len(t, got["files"], 2)
+
+	// A page of no project shows what its text says and holds no files.
+	status, got = w.ask(member, http.MethodPost, "/api/v1/portal/threads", map[string]any{
+		"kind": "comment", "target_type": "knowledge_page", "knowledge_page_id": "kp_free", "body": said("door", door), "format": "markdown"})
+	assert.Equal(t, http.StatusCreated, status, "%v", got)
+}
+
+// TestAPictureFromElsewhereRealDB: a picture of another library is copied into
+// the discussion, and the text names the copy. One the writer cannot open is
+// not, whoever else could (#3731).
+func TestAPictureFromElsewhereRealDB(t *testing.T) {
+	w := newWorld(t)
+	put := func(id, owner string) {
+		w.run(`INSERT INTO resources (id, scope, scope_id, path, filename, display_name, description, mime_type, size_bytes, s3_key, uri, uploader_sub, uploader_email)
+			VALUES ($1, 'user', $2, '', $1 || '.png', $1, '', 'image/png', 3, $1, 'mcp://user/' || $1, $2, $3)`, id, "sub-"+owner, owner)
+		require.NoError(t, w.files.PutObject(t.Context(), "b", id, []byte("png"), ""))
+	}
+	put("mine", member)
+	put("theirs", outside)
+	thread, event := w.comment(member, "kp_item", said("a", "mine")+" and "+said("b", "theirs")+" and "+said("a", "mine"))
+	require.Len(t, event["files"], 1)
+	copied := file(event, 0)["resource_id"].(string)
+	assert.NotEqual(t, "mine", copied)
+	assert.Equal(t, said("a", copied)+" and "+said("b", "theirs")+" and "+said("a", copied), event["body"])
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM resources WHERE path = 'discussions/ops-42'`), "theirs was not copied")
+	assert.Equal(t, copied, file(w.events(viewer, thread)[0], 0)["resource_id"], "everybody in the project opens it")
+
+	over := make([]string, 0, maxFiles)
+	for i := range maxFiles {
+		over = append(over, w.attached(member, "kp_item", fmt.Sprintf("n%d.txt", i), "x"))
+	}
+	status, refused := w.ask(member, http.MethodPost, "/api/v1/portal/threads", map[string]any{
+		"kind": "comment", "target_type": "knowledge_page", "knowledge_page_id": "kp_item", "body": said("a", "mine"), "attachments": over})
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Contains(t, fmt.Sprint(refused), "at most 20 files")
+	assert.Equal(t, 1+maxFiles, w.count(`SELECT count(*) FROM resources WHERE path = 'discussions/ops-42'`), "a refused message copies nothing")
 }
 
 // TestADeletedCommentKeepsItsFilesRealDB: and says how many.

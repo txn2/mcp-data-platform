@@ -134,7 +134,6 @@ function Write({ page, talk, closed, shared, onSent }: DiscussionProps & { share
   if (closed) return <Note>{closed}</Note>;
   return (
     <Composer
-      small
       target={shared.target}
       draft={newDraft(page)}
       near={shared.near}

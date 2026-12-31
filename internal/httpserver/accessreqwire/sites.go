@@ -62,18 +62,20 @@ func (s *siteAccess) actor(u *access.User) sitesvc.Actor {
 	return sitesvc.Actor{Email: u.Email, Admin: s.isAdmin(u.Roles), EmailUnverified: u.UnverifiedEmail != ""}
 }
 
-// manages reports whether a person manages the site now, and so says who
-// opens it.
-func (s *siteAccess) manages(ctx context.Context, u *access.User, id string) bool {
+// managedBy says of each person whether they manage the site now, and so say
+// who opens it.
+func (s *siteAccess) managedBy(ctx context.Context, id string) func(u *access.User) bool {
 	if s == nil {
-		return false
+		return nobody
 	}
 	st, err := s.sites.Find(ctx, id)
 	if err != nil {
-		return false
+		return nobody
 	}
-	p, err := s.sites.PermissionsOf(ctx, s.actor(u), st)
-	return err == nil && p.Manage
+	return func(u *access.User) bool {
+		p, err := s.sites.PermissionsOf(ctx, s.actor(u), st)
+		return err == nil && p.Manage
+	}
 }
 
 // link is where the environment that was asked for opens.

@@ -331,6 +331,8 @@ type manageFeedbackInput struct {
 	Status             string `json:"status,omitempty"`
 	ValidationState    string `json:"validation_state,omitempty"`
 	RequiresResolution *bool  `json:"requires_resolution,omitempty"`
+	// Messages answers a targeted list with each thread's events (#3745).
+	Messages bool `json:"messages,omitempty"`
 
 	// respond_validation outcome.
 	ValidationResult string `json:"validation_result,omitempty"`

@@ -9,6 +9,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
@@ -172,22 +173,17 @@ func (s *PostgresStore) List(ctx context.Context, filter Filter) ([]Summary, err
 		return nil, fmt.Errorf("building session list query: %w", err)
 	}
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying sessions: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	summaries := make([]Summary, 0, listCapacity(filter.Limit))
-	for rows.Next() {
+	err = nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		summary, err := scanSummary(rows)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		summaries = append(summaries, summary)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating sessions: %w", err)
+		return nil
+	}, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading sessions: %w", err)
 	}
 	return summaries, nil
 }
@@ -257,7 +253,8 @@ func (s *PostgresStore) Count(ctx context.Context, filter Filter) (int, error) {
 	}
 
 	var count int
-	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
+	err = nojit.Row(ctx, s.db, []any{&count}, query, args...)
+	if err != nil {
 		return 0, fmt.Errorf("counting sessions: %w", err)
 	}
 	return count, nil
@@ -329,14 +326,8 @@ func (s *PostgresStore) Timeline(ctx context.Context, scope Scope) ([]TimelineEn
 
 // queryTimeline runs the timeline statement and scans its rows.
 func (s *PostgresStore) queryTimeline(ctx context.Context, query string, args []any, limit int) ([]TimelineEntry, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying session timeline: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	entries := make([]TimelineEntry, 0, listCapacity(limit))
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		var (
 			e       TimelineEntry
 			purpose sql.NullString
@@ -345,13 +336,14 @@ func (s *PostgresStore) queryTimeline(ctx context.Context, query string, args []
 			&e.EventID, &e.Timestamp, &e.ToolName, &purpose, &e.ToolkitKind,
 			&e.Connection, &e.Success, &e.Held, &e.ErrorMessage, &e.DurationMS,
 		); err != nil {
-			return nil, fmt.Errorf("scanning session timeline row: %w", err)
+			return fmt.Errorf("scanning session timeline row: %w", err)
 		}
 		e.Purpose = purpose.String
 		entries = append(entries, e)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating session timeline: %w", err)
+		return nil
+	}, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading session timeline: %w", err)
 	}
 	return entries, nil
 }
@@ -364,7 +356,8 @@ func (s *PostgresStore) countEvents(ctx context.Context, scope Scope) (int, erro
 		return 0, fmt.Errorf("building session event count query: %w", err)
 	}
 	var total int
-	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
+	err = nojit.Row(ctx, s.db, []any{&total}, query, args...)
+	if err != nil {
 		return 0, fmt.Errorf("counting session events: %w", err)
 	}
 	return total, nil

@@ -200,11 +200,18 @@ type platform3698 struct {
 
 func newPlatform3698(t *testing.T) *platform3698 {
 	t.Helper()
+	return newPlatformOf3698(t, config3698)
+}
+
+// newPlatformOf3698 is one with another configuration, which has the places for
+// the database and the embedder that config3698 has.
+func newPlatformOf3698(t *testing.T, config string) *platform3698 {
+	t.Helper()
 	p := &platform3698{embedder3698: newEmbedder3698(t), name: fmt.Sprintf("acceptance_3698_%d", time.Now().UnixNano())}
 	devPSQL(t, "mcp_platform", "CREATE DATABASE "+p.name)
 	t.Cleanup(func() { devPSQL(t, "mcp_platform", "DROP DATABASE IF EXISTS "+p.name+" WITH (FORCE)") })
 	dsn := "postgres://platform:platform_secret@localhost:" + devPostgresPort() + "/" + p.name + "?sslmode=disable"
-	proc := startPlatform(t, fmt.Sprintf(config3698, dsn, p.URL))
+	proc := startPlatform(t, fmt.Sprintf(config, dsn, p.URL))
 	proc.serving(t, 3*time.Minute)
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {

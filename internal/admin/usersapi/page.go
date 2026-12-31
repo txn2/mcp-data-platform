@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/listanswer"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
@@ -226,11 +227,11 @@ func (p *Page) addresses(e people.Entry, others []people.Address) {
 func (h *handler) owns(ctx context.Context, email string) (Owns, error) {
 	addresses := append([]string{email}, h.cfg.People.Resolver.AliasesOf(email)...)
 	out := Owns{}
-	err := h.cfg.DB.QueryRowContext(ctx, `SELECT
+	err := nojit.Row(ctx, h.cfg.DB, []any{&out.Assets, &out.Automations, &out.CallsThisWeek}, `SELECT
 		(SELECT count(*) FROM portal_assets WHERE owner_email = ANY($1) AND deleted_at IS NULL),
 		(SELECT count(*) FROM scripts WHERE owner_email = ANY($1)),
 		(SELECT count(*) FROM call_records r WHERE COALESCE(NULLIF(r.user_email, ''), r.user_id) = ANY($1) AND r.created_at >= NOW() - INTERVAL '7 days')`,
-		pq.Array(addresses)).Scan(&out.Assets, &out.Automations, &out.CallsThisWeek)
+		pq.Array(addresses))
 	if err != nil {
 		return Owns{}, fmt.Errorf("counting what a user owns: %w", err)
 	}

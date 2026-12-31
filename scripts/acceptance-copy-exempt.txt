@@ -14,3 +14,4 @@ Description of 	internal/configlog/changewords composes the name of a changed de
 action	the argument name in the manage_resource calls of issue 3085's own setup; the launch checklist it opens names manage_site calls, which take command
 not found or no access	internal/bulkroute.ReasonHidden, which the skipped items of issue 3187 answer; the schema of manage_asset quoted it for the collections it no longer shares
 applies to projects	internal/attribute composes the refusal as "it applies to " + the words of the group's kinds (write.go), the group of another kind issue 3157 asserts
+a contact	the answer of the handler issue 2438 writes for what its approval holds

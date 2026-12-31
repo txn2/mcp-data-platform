@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"path"
@@ -15,10 +14,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/handlertransport"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcedownload"
 	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
-	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -173,27 +171,17 @@ type exportFile struct {
 // readExport reads the asset's PDF or standalone file through the portal's
 // own route as the caller.
 func (t *Toolkit) readExport(ctx context.Context, caller mcpcontext.Caller, assetID, format string, version int) (*exportFile, error) {
-	route := exportRoute(assetID, format, version)
-	req, err := http.NewRequestWithContext(selfcall.With(ctx, caller), http.MethodGet, selfOrigin+route, http.NoBody)
-	if err != nil {
-		return nil, fmt.Errorf("building the request: %w", err)
-	}
-	resp, err := handlertransport.New(&t.self).RoundTrip(req)
+	got, err := portalcall.Read(ctx, &t.self, caller, exportRoute(assetID, format, version), maxExportBytes)
 	if err != nil {
 		return nil, fmt.Errorf("exporting the asset: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxExportBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("reading the export: %w", err)
+	if got.Status != http.StatusOK {
+		return nil, exportRefused(format, version, got.Status, got.Body)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, exportRefused(format, version, resp.StatusCode, body)
-	}
-	if len(body) > maxExportBytes {
+	if len(got.Body) > maxExportBytes {
 		return nil, fmt.Errorf("the export is larger than %d MiB", maxExportBytes>>20)
 	}
-	return &exportFile{body: body, contentType: exportContentType(format), notices: noticesOf(resp.Header.Get(standaloneNotices))}, nil
+	return &exportFile{body: got.Body, contentType: exportContentType(format), notices: noticesOf(got.Header.Get(standaloneNotices))}, nil
 }
 
 // exportRoute is the portal route that serves the asset as format.
@@ -232,7 +220,7 @@ func exportRefused(format string, version, status int, body []byte) error {
 			return errors.New("the asset cannot be written as one file: " + strings.Join(r.Reasons, " "))
 		}
 	}
-	return errors.New(portalRefusal("exporting the asset", status, body))
+	return errors.New(portalcall.Refusal("exporting the asset", status, body))
 }
 
 // noticesOf is the standalone route's notices header: URL-escaped JSON.

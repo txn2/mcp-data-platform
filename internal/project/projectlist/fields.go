@@ -328,6 +328,8 @@ func memory(cols []*Column, rows []Row) table {
 	}
 	m := listquery.Memory[Row]{
 		Text:    words,
+		Owners:  leads,
+		Name:    func(r Row) []string { return []string{r.Name, r.Key} },
 		Default: func(a, b Row) int { return strings.Compare(a.place, b.place) },
 		Filters: map[string]func(Row) []string{
 			"status": func(r Row) []string { return []string{r.Status} },
@@ -433,10 +435,19 @@ func firstLead(r Row) string {
 }
 
 // words are what a search looks through: only what the row's reader sees.
+// leads are the people a project is found by.
+func leads(r Row) []listquery.Owner {
+	out := make([]listquery.Owner, len(r.Leads))
+	for i, l := range r.Leads {
+		out[i] = listquery.Owner{Address: l.Email, Name: l.Name}
+	}
+	return out
+}
+
 func words(r Row) []string {
 	out := []string{r.Name, r.Key, r.Description}
 	for _, l := range r.Leads {
-		out = append(out, l.Name, l.Email, l.Persona)
+		out = append(out, l.Persona)
 	}
 	for _, g := range r.groups {
 		for _, a := range g.Attributes {

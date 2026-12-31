@@ -145,6 +145,7 @@ type ConnectionList struct {
 
 var connectionList = listquery.Memory[Connection]{
 	Text:    func(c Connection) []string { return []string{c.Name, c.Description, c.URL} },
+	Name:    func(c Connection) []string { return []string{c.Name} },
 	Sorts:   map[string]func(a, b Connection) int{"operations": func(a, b Connection) int { return cmp.Compare(a.Operations, b.Operations) }},
 	Default: func(a, b Connection) int { return cmp.Compare(a.Name, b.Name) },
 }

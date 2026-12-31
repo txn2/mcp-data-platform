@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/internal/requestbody"
 )
 
@@ -78,16 +79,9 @@ func nullable(s string) any {
 	return s
 }
 
-// expectJITOff queues the read-only transaction a list or a count runs in,
-// with JIT off (#2231).
-func expectJITOff(mock sqlmock.Sqlmock) {
-	mock.ExpectBegin()
-	mock.ExpectExec("SET LOCAL jit = off").WillReturnResult(sqlmock.NewResult(0, 0))
-}
-
 func TestListProjectsARecord(t *testing.T) {
 	store, mock := newMock(t)
-	expectJITOff(mock)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").
 		WillReturnRows(recordRow(OutcomeSatisfied, SatisfiedByCapture, 2))
 	mock.ExpectCommit()
@@ -118,7 +112,7 @@ func TestListCarriesADecidedRecordsTimestamps(t *testing.T) {
 		"asset", false, 0, OutcomeSatisfied,
 	)
 
-	expectJITOff(mock)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").WillReturnRows(row)
 	mock.ExpectCommit()
 	got, err := store.List(context.Background(), Filter{})
@@ -139,7 +133,7 @@ func TestListScopesToTheCallerInSQL(t *testing.T) {
 	store, mock := newMock(t)
 	// The caller is a predicate inside the query, not a check after the read:
 	// another caller's record must never be selected in the first place.
-	expectJITOff(mock)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").
 		WithArgs(sqlmock.AnyArg(), "u1").
 		WillReturnRows(sqlmock.NewRows(recordColumns))
@@ -151,7 +145,7 @@ func TestListScopesToTheCallerInSQL(t *testing.T) {
 
 func TestListAppliesEveryFacet(t *testing.T) {
 	store, mock := newMock(t)
-	expectJITOff(mock)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").
 		WillReturnRows(sqlmock.NewRows(recordColumns))
 	mock.ExpectCommit()
@@ -168,7 +162,7 @@ func TestListReviewQueueOrdersByReuse(t *testing.T) {
 	store, mock := newMock(t)
 	// A query a stranger re-ran is better evidence than one its own author
 	// vouched for, so the queue leads with reuse.
-	expectJITOff(mock)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("ORDER BY o.reuse_count DESC").
 		WillReturnRows(recordRow(OutcomeSatisfied, SatisfiedByAsset, 3))
 	mock.ExpectCommit()
@@ -180,7 +174,7 @@ func TestListReviewQueueOrdersByReuse(t *testing.T) {
 
 func TestListReportsAQueryFailure(t *testing.T) {
 	store, mock := newMock(t)
-	expectJITOff(mock)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").WillReturnError(errors.New("db down"))
 	mock.ExpectRollback()
 
@@ -190,7 +184,7 @@ func TestListReportsAQueryFailure(t *testing.T) {
 
 func TestCountIgnoresPaging(t *testing.T) {
 	store, mock := newMock(t)
-	expectJITOff(mock)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(7))
 	mock.ExpectCommit()
 
@@ -301,7 +295,7 @@ func TestCreditReuseComparesResolvedTargets(t *testing.T) {
 
 	mock.ExpectExec("INSERT INTO call_record_reuse").
 		WithArgs("dps_x", "u1", "evt-9", testTime(), KindAPI, "platform-admin", "",
-			[]byte(`["api:platform-admin:POST /admin/scripts/script-a/approve"]`)).
+			[]byte(`["api:platform-admin:POST /admin/scripts/script-a/approve"]`), "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	n, err := store.CreditReuse(context.Background(), Record{
@@ -316,8 +310,10 @@ func TestCreditReuseComparesResolvedTargets(t *testing.T) {
 
 func TestForTargetsKeepsOnlySatisfiedRecords(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM call_records").
 		WillReturnRows(recordRow(OutcomeSatisfied, SatisfiedByAsset, 1))
+	mock.ExpectCommit()
 
 	got, err := store.ForTargets(context.Background(),
 		[]string{"urn:li:dataset:(urn:li:dataPlatform:trino,sales.orders,PROD)"}, "u1", 0)
@@ -360,7 +356,9 @@ func TestSearchNeedsACaller(t *testing.T) {
 
 func TestSearchRanksLexically(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("ts_rank_cd").WillReturnRows(recordRow(OutcomeSatisfied, SatisfiedByCapture, 4, 0.42))
+	mock.ExpectCommit()
 
 	got, err := store.Search(context.Background(), SearchQuery{Text: "revenue", UserID: "u1"})
 	require.NoError(t, err)
@@ -375,8 +373,12 @@ func TestSearchFusesBothArms(t *testing.T) {
 	// The vector arm and the lexical arm run against the index each can use;
 	// each hit carries its cosine, and a record whose words match gains the
 	// lexical term.
+	nojittest.Opens(mock)
 	mock.ExpectQuery("embedding").WillReturnRows(recordRow(OutcomeRan, "", 0, 0.8))
+	mock.ExpectCommit()
+	nojittest.Opens(mock)
 	mock.ExpectQuery("ts_rank_cd").WillReturnRows(recordRow(OutcomeRan, "", 0, 0.8))
+	mock.ExpectCommit()
 
 	got, err := store.Search(context.Background(), SearchQuery{
 		Text: "revenue", UserID: "u1", Embedding: []float32{0.1, 0.2},
@@ -495,12 +497,12 @@ func TestCatalogReadFailures(t *testing.T) {
 			m.ExpectRollback()
 		},
 		"count": func(m sqlmock.Sqlmock) {
-			expectJITOff(m)
+			nojittest.Opens(m)
 			m.ExpectQuery("COUNT").WillReturnError(boom)
 			m.ExpectRollback()
 		},
 		"commit": func(m sqlmock.Sqlmock) {
-			expectJITOff(m)
+			nojittest.Opens(m)
 			m.ExpectQuery("COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 			m.ExpectCommit().WillReturnError(boom)
 		},
@@ -515,7 +517,7 @@ func TestCatalogReadFailures(t *testing.T) {
 	}
 	t.Run("scan", func(t *testing.T) {
 		store, mock := newMock(t)
-		expectJITOff(mock)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("FROM call_records").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("x"))
 		mock.ExpectRollback()
 		_, err := store.List(context.Background(), Filter{})

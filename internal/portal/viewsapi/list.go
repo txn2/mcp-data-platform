@@ -40,7 +40,9 @@ const yes = "yes"
 
 // listed is the list of a person's views (#3358).
 var listed = listquery.Memory[Row]{
-	Text: func(r Row) []string { return []string{r.Name, r.Description, r.OwnerEmail, r.owner} },
+	Text:   func(r Row) []string { return []string{r.Name, r.Description} },
+	Owners: func(r Row) []listquery.Owner { return []listquery.Owner{{Address: r.OwnerEmail, Name: r.owner}} },
+	Name:   func(r Row) []string { return []string{r.Name} },
 	Filters: map[string]func(Row) []string{
 		"scope": func(r Row) []string {
 			if r.Mine {

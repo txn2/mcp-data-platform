@@ -13,28 +13,41 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
 )
 
-// File is the entries a report counts, one a line, the first day first.
+// File is what a report counts, one a line: entries with the first day first, and
+// work items in the order of their list.
 type File struct {
 	// Name is the file's, without its ending.
 	Name    string
 	Columns []string
-	p       *plan
-	fields  []*attribute.Attribute
+	lines   func(ctx context.Context, line csvcell.Line) error
+}
+
+// Lines writes the file. It holds what there was when it was started.
+func (f *File) Lines(ctx context.Context, line csvcell.Line) error { return f.lines(ctx, line) }
+
+// entryFile is the file of a report over a log.
+type entryFile struct {
+	p      *plan
+	fields []*attribute.Attribute
 }
 
 // File starts the file of a report. Asked for nothing to show, it holds every
-// entry, whatever their amounts are in.
+// entry or work item, whatever their amounts are in.
 func (s *Service) File(ctx context.Context, actor project.Actor, a Asked) (*File, error) {
 	a.Show = cmp.Or(a.Show, Count)
+	if a.Log == WorkItems {
+		return s.itemFile(ctx, actor, a)
+	}
 	p, err := s.plan(ctx, actor, a)
 	if err != nil {
 		return nil, err
 	}
-	f := &File{Name: p.log.Key, Columns: []string{"Day", "Person", "Project", "Number", "Title"}, p: p}
+	of := &entryFile{p: p}
+	f := &File{Name: p.log.Key, Columns: []string{"Day", "Person", labelProject, "Number", "Title"}, lines: of.lines}
 	for i := range p.log.Fields {
 		// One that no longer takes values is in the file: entries hold it.
 		if field := &p.log.Fields[i]; p.whole || !logdef.ForLeads(field) {
-			f.fields = append(f.fields, field)
+			of.fields = append(of.fields, field)
 			f.Columns = append(f.Columns, headings(field)...)
 		}
 	}
@@ -63,9 +76,7 @@ func idsSQL(k *reading) string {
 	return `SELECT e.id` + k.Rows() + ` ORDER BY e.day, e.created_at, e.id`
 }
 
-// Lines writes the entries. The ones a file holds are those there were when it
-// was started.
-func (f *File) Lines(ctx context.Context, line csvcell.Line) error {
+func (f *entryFile) lines(ctx context.Context, line csvcell.Line) error {
 	k := f.p.kept()
 	ids := []string{}
 	if err := f.p.s.each(ctx, idsSQL(k), func(scan scanner) error {
@@ -92,9 +103,8 @@ func (f *File) Lines(ctx context.Context, line csvcell.Line) error {
 	return nil
 }
 
-func (f *File) cells(e *worklog.Entry) []string {
-	out := make([]string, 0, len(f.Columns))
-	out = append(out, e.Day, cmp.Or(e.Person.Name, e.Person.Email), e.On.Project.Name, e.On.Reference, e.On.Title)
+func (f *entryFile) cells(e *worklog.Entry) []string {
+	out := append(make([]string, 0, len(f.fields)), e.Day, cmp.Or(e.Person.Name, e.Person.Email), e.On.Project.Name, e.On.Reference, e.On.Title)
 	for _, field := range f.fields {
 		at := slices.IndexFunc(e.Values, func(v worklog.Value) bool { return v.Field == field.Key })
 		if at < 0 {

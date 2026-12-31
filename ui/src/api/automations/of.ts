@@ -9,7 +9,7 @@ import type { HandlerType } from "./types";
 // What starts one automation, with all that is set (#3409 to #3414). Only its
 // owner and administrators read it.
 
-export type HandlerKind = "schedule" | "endpoint" | "webhook" | "data" | "policy" | "transform" | "watch";
+export type HandlerKind = "schedule" | "endpoint" | "webhook" | "data" | "project" | "policy" | "transform" | "watch";
 
 export type SourceKind = "system" | "mailbox" | "database" | "form";
 
@@ -22,6 +22,12 @@ export interface FileNow {
   version?: number;
   folder?: string;
   saved_at?: string;
+}
+
+/** "State is Blocked" */
+export interface ProjectCondition {
+  what: string;
+  is: string;
 }
 
 /** What came in and started nothing since the last run. */
@@ -112,6 +118,15 @@ export interface OfHandler {
   approvers?: string[];
   last_version?: { version: number; run_id: string; at: string };
   versions_not_run?: NotRun;
+  // A project event (#3740).
+  /** Left out: every project, which only an administrator sets. */
+  project?: string;
+  project_name?: string;
+  sub_projects?: boolean;
+  events?: string[];
+  only_when?: ProjectCondition[];
+  /** Why it was turned off: who set it may not have it any more. */
+  stopped?: string;
   // A policy, a transform or a watch.
   connection?: string;
   operations?: string[];

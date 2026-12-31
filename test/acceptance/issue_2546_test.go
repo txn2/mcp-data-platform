@@ -27,21 +27,11 @@ const (
 )
 
 // world2546 is a correction thread with one message on a new asset. A message
-// has at most 2,000 characters since #3584 (Limits, #3307), and one stored
-// before stays as it is, so the long text is put in as an earlier release
-// stored it.
+// has at most 20,000 characters (#3731), more than an insight takes.
 func world2546(t *testing.T, admin *client, body string) (id string) {
 	t.Helper()
 	asset := issue2290Asset(t, admin, "2546 capture")
-	open := func(text string) string {
-		return openThread2580(t, admin, map[string]any{"kind": "correction", "target_type": "asset", "asset_id": asset, "body": text})
-	}
-	if len(body) <= 2000 {
-		return open(body)
-	}
-	id = open(body[:2000])
-	platformQuery2532(t, fmt.Sprintf("UPDATE portal_thread_events SET body = '%s' WHERE thread_id = '%s'", body, id))
-	return id
+	return openThread2580(t, admin, map[string]any{"kind": "correction", "target_type": "asset", "asset_id": asset, "body": body})
 }
 
 // exactly2546 is text of exactly n bytes starting with marker.

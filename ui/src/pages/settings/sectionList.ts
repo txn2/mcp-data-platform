@@ -18,7 +18,7 @@ export const SECTION_GROUPS = [
       webhooks: "Webhooks",
     },
   },
-  { title: "Content", sections: { maps: "Maps", sites: "Sites", "embed-hosts": "Embedded content", attributes: "Attributes", logs: "Logs", resources: "Resources" } },
+  { title: "Content", sections: { maps: "Maps", sites: "Sites", "embed-hosts": "Embedded content", attributes: "Attributes", logs: "Logbooks", resources: "Resources" } },
   { title: "Platform", sections: { "bot-checks": "Bot protection", integrations: "Integrations", references: "Link format", "file-scanner": "Virus scanner", "refused-addresses": "Blocked addresses" } },
   { title: "Access", sections: { personas: "Personas", "access-requests": "Access requests", "draft-limits": "Draft limits" } },
 ] as const;

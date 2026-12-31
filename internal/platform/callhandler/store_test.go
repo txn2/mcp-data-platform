@@ -13,6 +13,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 )
 
 var at = time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
@@ -146,8 +148,10 @@ func TestStoreFailuresStatsOrderAndSweep(t *testing.T) {
 	require.Len(t, list, 1)
 	assert.Equal(t, map[string]any{"tool": "t"}, list[0].Call)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery(regexp.QuoteMeta("FROM audit_logs a, jsonb_array_elements(a.handlers) h")).WithArgs("billing-api").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "m", "d", "h", "e", "q", "p50", "p99"}).AddRow("h1", 10, 1, 2, 3, 0, 4.0, 9.0))
+	mock.ExpectCommit()
 	stats, err := s.Stats(ctx, "billing-api")
 	require.NoError(t, err)
 	assert.Equal(t, Stat{Matched: 10, Denied: 1, Held: 2, Errors: 3, P50MS: 4, P99MS: 9}, stats["h1"])
@@ -337,10 +341,14 @@ func TestStoreFailuresAreReported(t *testing.T) {
 	mock.ExpectExec("DELETE FROM call_handler_failures WHERE at").WillReturnError(down)
 	require.ErrorContains(t, s.Sweep(ctx, time.Now()), "sweeping handler failures")
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("jsonb_array_elements").WillReturnError(down)
+	mock.ExpectRollback()
 	_, err = s.Stats(ctx, "c")
 	require.ErrorContains(t, err, "reading handler counts")
+	nojittest.Opens(mock)
 	mock.ExpectQuery("jsonb_array_elements").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("x"))
+	mock.ExpectRollback()
 	_, err = s.Stats(ctx, "c")
 	require.ErrorContains(t, err, "reading handler counts")
 

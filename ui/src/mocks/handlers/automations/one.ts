@@ -111,7 +111,7 @@ export const oneHandlers = [
   http.get(`${PORTAL}/scripts/:id/connections`, forOne(() => HttpResponse.json(isAnalyst() ? { data: [], note: "No connection to choose. An administrator can give you access to one." } : { data: CONNECTIONS }))),
   http.get(`${PORTAL}/scripts/:id/handlers`, forOwner((a) => HttpResponse.json({
     handlers: a.handlers.map((h) => fullHandler(a, h)),
-    add: ["schedule", "endpoint", "webhook", "data", "policy", "transform", "watch"].map((kind) => {
+    add: ["schedule", "endpoint", "webhook", "data", "project", "policy", "transform", "watch"].map((kind) => {
       const full = a.handlers.filter((h) => h.type === kind).length >= 20;
       const reason = a.library ? "A library is loaded by automations and never starts." : full ? `this script already holds 20 ${kind} handlers, the most a script may` : isAnalyst() ? FOR_ADMINISTRATORS[kind]?.(a) : undefined;
       return { kind, allowed: !reason, reason };

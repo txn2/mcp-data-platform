@@ -33,7 +33,11 @@
 # service did not come up in under a minute (#2274).
 #
 # ACCEPTANCE_TICKETS=<n>,<n> runs those tickets' criteria alone and not the
-# browser suite: CI's run of the criteria a pull request changed (#2341).
+# browser suite.
+#
+# ACCEPTANCE_PLAN=<file> and ACCEPTANCE_GROUP=<name> run one group of a plan
+# (scripts/acceptance-plan.py, #3726), each criterion ACCEPTANCE_COUNT times,
+# and the browser suite only with ACCEPTANCE_VIEWER=1.
 #
 # ACCEPTANCE_STRESS=<-run pattern> runs those criteria alone,
 # ACCEPTANCE_STRESS_COUNT times each, with stress-ng loading every CPU beside
@@ -41,12 +45,8 @@
 # ACCEPTANCE_START_ONLY=1 starts the stack and runs nothing, which is how the
 # start order is measured (DEV_JVM_LAST).
 #
-# ACCEPTANCE_REPEAT_RUN=1 runs `make acceptance-repeat` after the criteria:
-# the run's time-sensitive criteria and those of the tickets
-# ACCEPTANCE_REPEAT_TICKETS names, ACCEPTANCE_REPEAT more times each (#2857).
-#
 # Environment: MCP_BASE_URL (as `make acceptance` reads it), ISSUE,
-# ACCEPTANCE_ENV, ACCEPTANCE_SHARD and ACCEPTANCE_TICKETS (passed through), ACCEPTANCE_SMOKE, RELEASE_DEV_TIMEOUT seconds to wait for the
+# ACCEPTANCE_ENV, ACCEPTANCE_PLAN, ACCEPTANCE_GROUP and ACCEPTANCE_TICKETS (passed through), ACCEPTANCE_SMOKE, RELEASE_DEV_TIMEOUT seconds to wait for the
 # stack (default 900), RELEASE_INDEX_DRAIN_TIMEOUT seconds to wait for a fresh
 # stack's first index pass (default 1800).
 set -euo pipefail
@@ -71,8 +71,10 @@ for assignment in $env_vars; do
 done
 
 # run_suite runs the environment's criteria (one group of them under
-# ACCEPTANCE_SHARD), and with the plain stack the live-stack browser suite
-# after them, in the first group only.
+# ACCEPTANCE_PLAN), and with the plain stack the live-stack browser suite
+# after them, in the group the plan gives it to. That suite runs when a
+# criterion failed too, so one run says everything that is wrong, and what it
+# answered is kept for the ledger.
 run_suite() {
   if [ "${ACCEPTANCE_START_ONLY:-}" = 1 ]; then
     echo "release-acceptance: ACCEPTANCE_START_ONLY: the stack started; no criteria run."
@@ -85,17 +87,20 @@ run_suite() {
   if [ "${ACCEPTANCE_SMOKE:-}" = 1 ]; then
     make --no-print-directory dev-smoke
   fi
-  make --no-print-directory acceptance
-  [ -z "${ACCEPTANCE_TICKETS:-}" ] || return 0
-  # A pull request's nightly repeats the run's time-sensitive criteria and the
-  # criteria the branch changed (#2857).
-  if [ "${ACCEPTANCE_REPEAT_RUN:-}" = 1 ]; then
-    make --no-print-directory acceptance-repeat
+  local rc=0
+  make --no-print-directory acceptance || rc=$?
+  if [ -n "${ACCEPTANCE_TICKETS:-}" ] || { [ -n "$ACCEPTANCE_ENV" ] && [ "$ACCEPTANCE_ENV" != dev ]; }; then
+    return "$rc"
   fi
-  case "${ACCEPTANCE_SHARD:-1/}" in 1/*) ;; *) return 0 ;; esac
-  if [ -z "$ACCEPTANCE_ENV" ] || [ "$ACCEPTANCE_ENV" = dev ]; then
-    make --no-print-directory frontend-e2e-public-viewer
+  if [ -n "${ACCEPTANCE_PLAN:-}" ] && [ "${ACCEPTANCE_VIEWER:-}" != 1 ]; then
+    return "$rc"
   fi
+  if make --no-print-directory frontend-e2e-public-viewer; then
+    mkdir -p build && echo passed > build/viewer-suite.txt
+  else
+    rc=1
+  fi
+  return "$rc"
 }
 
 # run_under_load runs the criteria ACCEPTANCE_STRESS names (a -run pattern)

@@ -344,11 +344,11 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"fetch mcp:knowledge_page:platform-building-a-website first; the reference is mcp:knowledge_page:platform-pages-and-sites. " +
 	"Before asking a person to promote to a public domain, go through mcp:knowledge_page:platform-site-launch-checklist. " +
 	"TYPE CHECKS: a site whose _build.json sets \"typecheck\": {\"tsconfig\": \"tsconfig.json\"} has each release type-checked " +
-	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
-	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
-	"or sizes, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
-	"screen; check phone and desktop before giving the person the dev address. check_paths: what each path gets (page, redirect, not found), unfetched. " +
-	"compare: which pages two releases or environments (from, to) serve differently, with the first differing lines, and which differ in whitespace alone; " +
+	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's place, " +
+	"code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
+	"or sizes, full_page) as you see it: the picture, the files that did not load, what its _headers policy stopped (blocked) and whether it is wider than the " +
+	"screen; check phone and desktop before giving the dev address. check_paths: what each path gets (page, redirect, not found), unfetched. " +
+	"compare: which pages two releases or environments (from, to) serve differently, with the first differing lines, and which differ only in whitespace; " +
 	"run it after changing a layout. An environment that signs people " +
 	"in through its application is drawn as the account the person confirmed there; a refusal gives the address to send them to. clip, " +
 	"output_width and steps draw it cropped, sized, or after a click; the page writes nothing while it is drawn."
@@ -400,7 +400,7 @@ func schema() map[string]any {
 			"copy_of":     str("create: start the new site as a separate copy of this site, by name or id. You must manage it and be able to read every folder it serves."),
 			keyDesc:       str("create, update: what the site is."),
 			"owner_email": str("update: move the site to another owner."),
-			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; without it, every one you can open."),
+			"query":       str("list: the sites that have every one of these words in their name, description or own domain, or in the owner's address before the @ (the whole address when the word has an @), in any letters; without it, every one you can open."),
 			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it. compare: how many paths, 1 to 200, 25 without it. outline: how many of a folder's files, at most 1,000. locate: how many matches (20 without it)."),
 			"offset":      num("list, releases: how many to skip, newest release first. compare, locate, get_content: the next_offset of the answer before. outline: a folder's files to skip."),
 			"paths": map[string]any{
@@ -555,8 +555,9 @@ func actorOf(ctx context.Context) sitesvc.Actor {
 		return sitesvc.Actor{}
 	}
 	verified, stated := pc.UserClaims[browsersession.ClaimEmailVerified].(bool)
+	email, _ := pc.ActingPerson()
 	// Every manage_site call is an agent acting for the person (#2643).
-	return sitesvc.Actor{Email: pc.UserEmail, Admin: pc.IsAdmin, Persona: pc.PersonaName, EmailUnverified: stated && !verified, Agent: true}
+	return sitesvc.Actor{Email: email, Admin: pc.IsAdmin, Persona: pc.PersonaName, EmailUnverified: stated && !verified, Agent: true}
 }
 
 func insideRun(ctx context.Context) bool {

@@ -198,6 +198,45 @@ func TestOf_TheFirstThatHolds(t *testing.T) {
 	assert.Empty(t, Worst("", ""))
 }
 
+// TestOf_ADomainThatWaits holds #3746: while the script that connects domains
+// says a domain is not ready yet, nothing says that it works; what else is
+// missing stays named; after an hour it is a problem with the script's last
+// message; and one the script was not asked about yet reads as before.
+func TestOf_ADomainThatWaits(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-5 * time.Minute)
+	issued := &site.Certificate{State: site.CertIssued}
+	waits := &site.Routing{Status: "pending", Message: "Waiting for the certificate", PendingSince: &since}
+	over := &site.Routing{Status: "pending", Message: "Waiting for the certificate", PendingSince: &since, Overdue: true}
+	for name, c := range map[string]struct {
+		certificate *site.Certificate
+		routing     *site.Routing
+		kind        string
+		since       *time.Time
+		detail      string
+	}{
+		"its certificate is there":   {issued, waits, StateNoCert, &since, ""},
+		"it expires soon":            {&site.Certificate{State: site.CertExpiring}, waits, StateNoCert, &since, ""},
+		"no certificate yet":         {&site.Certificate{Addresses: []string{"192.0.2.1"}, LastError: "refused"}, waits, StateNoCert, &since, "refused"},
+		"no DNS record":              {&site.Certificate{}, waits, StateNoRecord, &since, ""},
+		"not checked":                {nil, waits, StateUnchecked, &since, ""},
+		"it has expired":             {&site.Certificate{State: site.CertExpired}, over, StateExpired, nil, ""},
+		"over an hour":               {issued, over, StateRouting, &since, "Waiting for the certificate"},
+		"never asked about":          {issued, &site.Routing{Status: "pending"}, StateOK, nil, ""},
+		"ready":                      {issued, &site.Routing{Status: "ready"}, StateOK, nil, ""},
+		"failed after it had waited": {issued, &site.Routing{Status: "failed", Message: "no route"}, StateRouting, nil, "no route"},
+	} {
+		s := Of(&site.Domain{Certificate: c.certificate, Routing: c.routing}, now)
+		assert.Equal(t, c.kind, s.Kind, name)
+		assert.Equal(t, c.kind == StateOK, s.Works, name)
+		assert.Equal(t, c.since, s.WaitingSince, name)
+		assert.Equal(t, c.detail, s.Detail, name)
+	}
+	listed := []Listed{{State: new(Of(&site.Domain{Certificate: issued, Routing: waits}, now))}, {State: new(Of(&site.Domain{Certificate: issued, Routing: over}, now))}, {State: new(Of(&site.Domain{Certificate: issued}, now))}}
+	assert.Equal(t, 1, Attention(listed), "only the one that has waited over an hour")
+	assert.Equal(t, []string{"Not ready yet", "Not ready for over an hour", "Works"}, []string{stateText(listed[0]), stateText(listed[1]), stateText(listed[2])}, "found by the words of the page")
+}
+
 func TestAdminList(t *testing.T) {
 	w := newWorld()
 	now := time.Now()

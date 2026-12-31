@@ -9,6 +9,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -170,22 +171,17 @@ func (s *PostgresStore) Search(ctx context.Context, q SearchQuery) ([]Match, err
 	}
 	limit := q.effectiveLimit()
 
-	rows, err := s.db.QueryContext(ctx, searchQuery, q.UserID, q.Text, limit)
-	if err != nil {
-		return nil, fmt.Errorf("searching sessions: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	matches := make([]Match, 0, listCapacity(limit))
-	for rows.Next() {
+	err := nojit.Rows(ctx, s.db, func(rows *sql.Rows) error {
 		m, err := scanMatch(rows)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		matches = append(matches, m)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating session search: %w", err)
+		return nil
+	}, searchQuery, q.UserID, q.Text, limit)
+	if err != nil {
+		return nil, fmt.Errorf("searching sessions: %w", err)
 	}
 	return matches, nil
 }

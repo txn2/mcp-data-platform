@@ -190,7 +190,7 @@ func having(condition string) listquery.Filter {
 }
 
 func (s scope) sessions(titles toollist.Titles) listquery.SQL {
-	words := []string{"g.purpose", "s.name", "g.session_id", toolWords}
+	words, who := []string{"g.purpose", "s.name", "g.session_id", toolWords}, []listquery.Owner(nil)
 	l := listquery.SQL{
 		From: from, Interpreted: true, Reach: s.reach("g.user_id"),
 		Filters: map[string]listquery.Filter{
@@ -206,25 +206,26 @@ func (s scope) sessions(titles toollist.Titles) listquery.SQL {
 		Default: "g.last_active_at DESC", Tie: "g.session_id, g.user_id",
 	}
 	if s.all {
-		words = append(words, "g.user_email", "g.user_id", "u.first_name", "u.last_name")
+		words = append(words, "u.first_name", "u.last_name")
+		who = []listquery.Owner{{Address: "g.user_email", Name: "g.user_id"}}
 		l.Filters["person"] = listquery.Filter{Column: personExpr}
 		// By the name that is shown, or the address of somebody without one.
 		l.Sorts["person"] = "LOWER(COALESCE(NULLIF(TRIM(concat_ws(' ', u.first_name, u.last_name)), ''), " + personExpr + "))"
 	}
 	l.Search = func(text string) sq.Sqlizer {
-		return inTitles(text, titles, "CASE WHEN "+toolShown+" THEN g.first_tool END", words...)
+		return inTitles(text, titles, "CASE WHEN "+toolShown+" THEN g.first_tool END", who, words...)
 	}
 	return l
 }
 
-// inTitles is that every word is in one of the columns, or in the title of the
-// tool.
-func inTitles(text string, titles toollist.Titles, tool string, columns ...string) sq.Sqlizer {
+// inTitles is that every word is in one of the columns, finds who they are of,
+// or is in the title of the tool.
+func inTitles(text string, titles toollist.Titles, tool string, who []listquery.Owner, columns ...string) sq.Sqlizer {
 	all := strings.Fields(text)
 	and := make(sq.And, 0, len(all))
 	for _, word := range all {
 		and = append(and, sq.Or{
-			listquery.Contains(word, append([]string{tool}, columns...)...),
+			listquery.Owned(word, who, append([]string{tool}, columns...)...),
 			sq.Expr(tool+" = ANY(?::text[])", pq.Array(titles.Holding(word))),
 		})
 	}

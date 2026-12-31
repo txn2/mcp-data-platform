@@ -126,8 +126,9 @@ describe("MarkdownRenderer entity chips", () => {
     const { container } = render(
       <MarkdownRenderer content="See [Sales](mcp:collection:coll-001) here." />,
     );
-    // The fallback label (the id) appears, and it is NOT a raw mcp: anchor.
-    expect(container.textContent).toContain("coll-001");
+    // Nothing resolves it, so the author's words stand for it and not its id,
+    // and it is NOT a raw mcp: anchor.
+    expect(container.textContent).toBe("See Sales here.");
     expect(container.querySelector('a[href^="mcp:"]')).toBeNull();
   });
 

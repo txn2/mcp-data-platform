@@ -139,8 +139,13 @@ type handler struct {
 // supplied via the URL path and overrides any value placed in the
 // body.
 type invokeRequest struct {
-	Method      string            `json:"method" validate:"required"`
-	Path        string            `json:"path" validate:"required"`
+	Method string `json:"method" validate:"required"`
+	// Path is joined to the connection's base URL. A query may follow it
+	// after "?": it is sent as it is written, with query_params after it
+	// (#3728).
+	Path string `json:"path" validate:"required"`
+	// QueryParams are encoded and sent as the query. A name the query in path
+	// has too is refused.
 	QueryParams map[string]any    `json:"query_params,omitempty"`
 	Headers     map[string]string `json:"headers,omitempty"`
 	Body        any               `json:"body,omitempty"`

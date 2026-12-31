@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -54,17 +55,21 @@ func TestDistinctConnections_WaitForTheIndex(t *testing.T) {
 		return got
 	}
 	valid := func(v bool) *sqlmock.Rows { return sqlmock.NewRows([]string{"valid"}).AddRow(v) }
-	rows := func() *sqlmock.Rows { return sqlmock.NewRows([]string{"connection"}).AddRow("warehouse") }
+	read := func(query string) {
+		nojittest.Opens(mock)
+		mock.ExpectQuery(query).WillReturnRows(sqlmock.NewRows([]string{"connection"}).AddRow("warehouse"))
+		mock.ExpectCommit()
+	}
 
 	mock.ExpectQuery("SELECT COALESCE").WillReturnRows(valid(false))
-	mock.ExpectQuery(`SELECT DISTINCT connection FROM audit_logs WHERE connection IS NOT NULL AND timestamp >= \$1`).WillReturnRows(rows())
+	read(`SELECT DISTINCT connection FROM audit_logs WHERE connection IS NOT NULL AND timestamp >= \$1`)
 	assert.Equal(t, []string{"warehouse"}, list())
 
 	mock.ExpectQuery("SELECT COALESCE").WillReturnRows(valid(true))
-	mock.ExpectQuery("WITH RECURSIVE").WillReturnRows(rows())
+	read("WITH RECURSIVE")
 	assert.Equal(t, []string{"warehouse"}, list())
 
-	mock.ExpectQuery("WITH RECURSIVE").WillReturnRows(rows())
+	read("WITH RECURSIVE")
 	assert.Equal(t, []string{"warehouse"}, list())
 	require.NoError(t, mock.ExpectationsWereMet())
 }

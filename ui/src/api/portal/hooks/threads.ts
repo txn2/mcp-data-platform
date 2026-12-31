@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { toastWithUndo, undoChange, type UndoTicket } from "@/api/changes";
+import { basedOn, toastWithUndo, undoChange, type UndoTicket } from "@/api/changes";
 import { apiFetch } from "../client";
 import { refreshWaiting } from "./waiting";
 import {
@@ -312,12 +312,10 @@ export const STATUS_UNDO_MS = 10 * 60 * 1000;
 export function useEditThreadEvent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ threadId, eventId, body }: { threadId: string; eventId: string; body: string }) =>
-      apiFetch<ThreadEvent>(`/threads/${threadId}/events/${eventId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ body }),
-      }),
-    onSuccess: () => refreshThreads(qc),
+    mutationFn: ({ threadId, eventId, version, ...change }: { threadId: string; eventId: string; version?: string; body: string; attachments?: string[] }) =>
+      apiFetch<ThreadEvent>(`/threads/${threadId}/events/${eventId}`, { method: "PATCH", headers: basedOn(version), body: JSON.stringify(change) }),
+    // A refused change is because the text is another one now.
+    onSettled: () => refreshThreads(qc),
   });
 }
 

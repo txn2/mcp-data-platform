@@ -272,6 +272,9 @@ type exportInput struct {
 	// the export stores, and every sentence it answers with, name the
 	// operation in place of the path.
 	withheld *callargs.Call
+	// rawQuery and ruled are InvokeInput's, set with Path once the call is
+	// addressed.
+	rawQuery, ruled string
 }
 
 // exportOutput is the response returned to the model. Mirrors
@@ -422,6 +425,7 @@ func (t *Toolkit) exportOn(ctx context.Context, c *conn, in exportInput, args ru
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	in.Method, in.Path, in.Host, in.withheld = at.Method, at.Path, at.Host, callargs.From(ctx)
+	in.rawQuery, in.ruled = at.rawQuery, at.ruled
 	ctx = withOperation(ctx, c, at, in.OperationID)
 
 	// Honor the same route policy that api_invoke_endpoint does so
@@ -460,9 +464,8 @@ func exportDenial(ctx context.Context, policy RoutePolicy, c *conn, in exportInp
 	if _, err := validateMethod(in.Method); err != nil {
 		return toolkit.ErrorResult(err.Error())
 	}
-	return checkRoutePolicy(ctx, policy, InvokeInput{
-		Connection: in.Connection, Method: in.Method, Path: in.Path,
-	}, routeTemplateFor(policy, c, in.Method, in.Path))
+	asked := exportInvokeInput(in)
+	return checkRoutePolicy(ctx, policy, asked, routeTemplateFor(policy, c, asked))
 }
 
 // exportNow runs one export to its end and answers with it. The stored files
@@ -1068,6 +1071,8 @@ func exportInvokeInput(in exportInput) InvokeInput {
 		TimeoutSeconds: in.TimeoutSeconds,
 		Paginate:       in.Paginate,
 		Select:         in.Select,
+		rawQuery:       in.rawQuery,
+		ruled:          in.ruled,
 	}
 }
 
@@ -1172,7 +1177,7 @@ func exportedParameters(in exportInput, status int) map[string]any {
 	params := map[string]any{
 		logKeyConnection:  in.Connection,
 		"method":          in.Method,
-		keyPath:           in.Path,
+		keyPath:           exportInvokeInput(in).writtenPath(),
 		"query_params":    in.Query,
 		"body":            in.Body,
 		"upstream_status": status,

@@ -217,68 +217,44 @@ describe("the capture frame's reference watch, run", () => {
 });
 
 // A map draws its tiles after the document has loaded, so the frame waits for
-// every map the document created to report itself drawn before it says it is
-// ready, as the PDF print step does (#2087), and gives up on one whose tiles
-// never arrive.
+// every map the document created to be drawn before it says it is ready, as
+// the PDF print step does (#2087), and gives up on one whose tiles never
+// arrive. The renderer keeps the maps and answers the wait
+// (internal/headless/pagemaps/maptracker.js, tested there in a real browser).
 describe("the capture frame's map wait, run", () => {
-  type FakeMap = { idle: () => void };
   const win = window as unknown as {
-    maplibregl?: { Map: new (o: unknown) => FakeMap };
-    __mapsDrawn?: unknown;
-    __mapCount?: unknown;
+    __mapsDrawn?: (bound: number) => Promise<unknown>;
     __thumbnailRefs?: unknown;
   };
 
-  /** A runtime whose maps are drawn only when the test says so. */
-  function fakeRuntime() {
-    class Map {
-      private drawn = false;
-      private waiting: (() => void)[] = [];
-      loaded() {
-        return this.drawn;
-      }
-      areTilesLoaded() {
-        return this.drawn;
-      }
-      once(event: string, fn: () => void) {
-        if (event === "idle") this.waiting.push(fn);
-      }
-      idle() {
-        this.drawn = true;
-        this.waiting.splice(0).forEach((fn) => fn());
-      }
-    }
-    return { Map };
-  }
-
-  /** Runs the scripts injectCaptureScript puts in a map document. */
-  function capture(): { map: FakeMap; posted: () => number } {
+  /** Runs the scripts injectCaptureScript puts in a document whose map draws when the test says so. */
+  function capture(): { draw: () => void; posted: () => number } {
     const html = injectCaptureScript("<div id='map'></div>", "ast-map");
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? "");
+    let draw = () => {};
+    const drawn = new Promise<void>((resolve) => {
+      draw = resolve;
+    });
+    win.__mapsDrawn = (bound) => Promise.race([drawn, new Promise((resolve) => setTimeout(resolve, bound))]);
     new Function(scripts[0] ?? "")();
-    win.maplibregl = fakeRuntime() as unknown as typeof win.maplibregl;
-    const map = new win.maplibregl!.Map({ container: "map" });
     const post = vi.spyOn(window, "postMessage").mockImplementation(() => undefined);
     new Function(scripts[scripts.length - 1] ?? "")();
-    return { map, posted: () => post.mock.calls.filter((c) => (c[0] as { type?: string }).type === "thumbnail-ready").length };
+    return { draw, posted: () => post.mock.calls.filter((c) => (c[0] as { type?: string }).type === "thumbnail-ready").length };
   }
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    // The tracker defines maplibregl as a configurable accessor.
-    delete win.maplibregl;
     delete win.__mapsDrawn;
-    delete win.__mapCount;
     delete win.__thumbnailRefs;
   });
 
   it("is not ready until the map has drawn", async () => {
     vi.useFakeTimers();
-    const { map, posted } = capture();
+    const { draw, posted } = capture();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(posted()).toBe(0);
-    map.idle();
+    draw();
     await vi.advanceTimersByTimeAsync(0);
     expect(posted()).toBe(1);
   });
@@ -302,9 +278,6 @@ describe("the capture frame's style wait, run", () => {
     __thumbnailRefs?: unknown;
     __thumbnailModuleRan?: unknown;
     __thumbnailScriptFailed?: unknown;
-    __mapsDrawn?: unknown;
-    __mapCount?: unknown;
-    maplibregl?: unknown;
   };
 
   function scriptsOf(html: string): string[] {
@@ -329,9 +302,6 @@ describe("the capture frame's style wait, run", () => {
     delete win.__thumbnailRefs;
     delete win.__thumbnailModuleRan;
     delete win.__thumbnailScriptFailed;
-    delete win.__mapsDrawn;
-    delete win.__mapCount;
-    delete win.maplibregl;
   });
 
   it("is not ready while a stylesheet a script added after load is still loading", async () => {

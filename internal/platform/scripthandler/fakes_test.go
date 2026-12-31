@@ -49,6 +49,7 @@ type world struct {
 	sources   *sourceList
 	calls     *calls
 	versions  *versions
+	projects  *fakeProjects
 	seq       int
 	// viewErr fails every read of the view; scriptErr every script read.
 	viewErr, scriptErr error
@@ -64,6 +65,7 @@ func newWorld() *world {
 	w.sources = &sourceList{}
 	w.calls = &calls{w: w, byID: map[string]callhandler.Handler{}}
 	w.versions = &versions{}
+	w.projects = &fakeProjects{w: w, byID: map[string]*fakeProjectHandler{}}
 	return w
 }
 
@@ -150,6 +152,9 @@ func (v view) rows() []Handler {
 	}
 	for _, h := range v.w.data.byID {
 		row(h.ID, KindData, KindData, h.ScriptID, h.File, h.Enabled, h.CreatedBy, h.CreatedAt)
+	}
+	for id, h := range v.w.projects.byID {
+		row(id, KindProject, KindProject, h.scriptID, "Website", h.Enabled, "", fakeEpoch)
 	}
 	for _, h := range v.w.calls.byID {
 		row(h.ID, h.Kind, h.Kind, h.ScriptID, h.Connection, h.Enabled, h.CreatedBy, h.CreatedAt)

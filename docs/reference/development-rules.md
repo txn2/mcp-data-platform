@@ -21,6 +21,72 @@ A gate in the last two columns is one of:
 - `Test...`: a Go test, run by `make verify` (or by the CI job its package runs in);
 - a path: the script or configuration file that holds the rule.
 
+## From a change to a merge
+
+Everything is tested once per change (#3726).
+
+**While it is written.** For each piece, say which areas it can break, and run
+the older acceptance criteria of those areas with the new ones, on a running
+stack: `make acceptance ACCEPTANCE_TICKETS=2705,2908`. Which they are is a
+judgment about the change, and it is written in the pull request. What they
+find is fixed before anything is pushed.
+
+**Before the push.** `make pre-push`: the checks CI does not have, lint, and the
+tests of the changed packages and of those importing them. `make codeql` runs
+once beside it, in a checkout of its own. `make upgrade-test` when the change
+has a migration, and `make release-check` when the release configuration or the
+image changed. `make verify` runs all that CI runs on one machine; it is not
+required.
+
+**On the pull request.** The first run of the E2E Nightly runs every acceptance
+criterion once, in groups of about the same length
+(`scripts/acceptance-plan.py`, `test/acceptance/durations.tsv`). A push after it
+runs the criteria that have not passed, those whose files it changed, and those
+of the tickets a commit of it names:
+
+```
+fix(comments): the reply keeps its draft (#3724)
+
+Affects: #2705, #2908
+```
+
+`Affects: none, <why>` says that no older ticket is reached. A push that changes
+product code and says neither is refused. One that changes a migration, sign-in,
+permissions, encryption, a dependency, the stack or the suite itself runs
+everything again, and so does one after main has moved. The job
+`E2E Nightly (pre-merge)` passes when every criterion has passed on the pull
+request, an earlier run's counted. Nobody merges without it; the branch
+protection of main requires Lint, Test and Build.
+
+**What fails by chance** is run again alone, and then fixed or deleted in the
+same pull request. Nothing is repeated on a pull request. The Acceptance Repeat
+(`acceptance-repeat.yml`) runs the time-sensitive criteria, and those main
+changed in the last two days, five times each once a day, and lists the ones
+that both failed and passed in the issue "Flaky criteria".
+
+## A mockup is the page
+
+A page is approved before its server is built, and the mockup is the page itself
+(#3741).
+
+1. Make the page in `ui/`, from the portal's components, on made-up data
+   (`VITE_MSW=true`). What only the mockup needs is behind `isMockups()`
+   (`VITE_MOCKUPS=true`).
+2. Name each state in `ui/e2e/approved/states.ts`: the ticket, the address, what
+   is pressed or typed, and a text that is on the page once it has loaded. For
+   each page that is the empty state, one and many, the longest text, an error,
+   and a reader who may not change anything.
+3. `make approved-pictures ARGS=--update-snapshots=missing` draws the pictures at
+   1440 and 390 pixels, in the browser image CI uses. They are what is approved.
+4. Commit the pictures, and name that commit in the epic, on a line that says
+   ``Approved pictures: `<commit>` ``. The pull request names the epic
+   (`Epic: #<n>`).
+5. Build the server behind the page.
+
+CI compares every state with its picture (`make approved-pictures`) and every
+changed picture with the commit the epic names (`scripts/approved-commit.py`). A
+picture is never made again to pass: a change of the page is a new approval.
+
 ## The rules
 
 | Rule | Section | Status | Gate | What the gate checks |
@@ -39,7 +105,7 @@ A gate in the last two columns is one of:
 | Nothing for later | Principles | enforced | `TestMigrationTablesHaveConsumers` `TestNoDeadPackages` `TestNoopOnlyInterfaces` | Every migration table has DML, every package an importer, and no interface only a noop. |
 | Idiomatic and simple Go | Principles | enforced | `make fmt` `make lint` `TestSuppressionCounts` | gofmt, the linters `.golangci.yml` enables, and a suppression count that only falls. |
 | Sanitize what is logged | Principles | human | | GitHub code scanning reports an unsanitized value on the pull request. |
-| Test what changed, then verify once | Principles | enforced | `make verify` `TestVerifyRunsTheCheapestStepFirst` | `make verify` is the gate, its steps in measured order; which older tests a change reaches is a human step. |
+| Test what changed and what it reaches | Principles | human | `make pre-push` `TestVerifyRunsTheCheapestStepFirst` `TestAPushOfProductCodeSaysWhatItAffects` | `make pre-push` runs the checks CI does not have and the affected packages' tests; a push after a failed run is refused when it changes product code and names no affected ticket. Which older criteria a change reaches is a person's judgment. |
 | A warning is a question | Principles | human | `make doc-check` `make acceptance-check` `make portal-surface-check` | Each prints its warning; answering it is a person's step. |
 | Cover the change | Principles | enforced | `make coverage` `make patch-coverage` `TestCoverageExclusionsAgree` | Total coverage at least `COVERAGE_MIN`, changed lines at least 80%, by the unit tests and the RealDB tests together. |
 | Keep the docs true | Principles | enforced | `make doc-check` `TestDocsDrawDiagramsInMermaid` | A change that needs docs and has none is reported; a box drawn in characters fails. |

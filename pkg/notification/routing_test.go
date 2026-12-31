@@ -40,7 +40,7 @@ func TestRoutingInputApply(t *testing.T) {
 		}
 		return &out
 	}
-	_, err = (&RoutingInput{People: many(MaxRoutingPeople+1, "p%d@example.com")}).Apply(Routing{})
+	_, err = (&RoutingInput{People: many(maxRoutingPeople+1, "p%d@example.com")}).Apply(Routing{})
 	require.ErrorContains(t, err, "at most 50 people")
 	_, err = (&RoutingInput{Personas: many(maxRoutingPersonas+1, "p%d")}).Apply(Routing{})
 	require.ErrorContains(t, err, "at most 20 personas")

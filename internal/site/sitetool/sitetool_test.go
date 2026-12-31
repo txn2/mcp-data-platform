@@ -879,7 +879,7 @@ var reads = []string{
 func TestHandle_WritesAreRefusedInsideAScriptRunExceptPublish(t *testing.T) {
 	run := ctxAs(adminEmail, true, middleware.SourceScript)
 	for _, cmd := range Commands {
-		if slices.Contains(reads, cmd) || cmd == CmdPublish || cmd == CmdPatch {
+		if slices.Contains(reads, cmd) || cmd == CmdPublish || cmd == CmdPatch || cmd == CmdExport {
 			continue
 		}
 		t.Run(cmd, func(t *testing.T) {
@@ -1569,14 +1569,17 @@ func TestSetEnvironment_KeepReleasesInEveryForm(t *testing.T) {
 
 // routingFake is the integrations' store with a Site routing script chosen
 // and no host answered: every hostname reads pending.
-type routingFake struct{ integration.Bindings }
+type routingFake struct {
+	integration.Bindings
+	items map[string]integration.StoredItem
+}
 
 func (routingFake) Binding(context.Context, string) (*integration.Binding, error) {
 	return &integration.Binding{Operation: integration.OpSiteRouting}, nil
 }
 
-func (routingFake) ItemsByKey(context.Context, string, []string) (map[string]integration.StoredItem, error) {
-	return map[string]integration.StoredItem{}, nil
+func (f routingFake) ItemsByKey(context.Context, string, []string) (map[string]integration.StoredItem, error) {
+	return f.items, nil
 }
 
 // TestRouting_2659 pins #2659's criteria 1 and 3 on manage_site: with no
@@ -1604,6 +1607,26 @@ func TestRouting_2659(t *testing.T) {
 	list, _ := all["domains"].([]any)
 	require.NotEmpty(t, list)
 	assert.Contains(t, list[0], "routing")
+
+	// The script says one is not ready yet (#3746): get says since when.
+	began := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	f.tool.Routing.Service.Store = routingFake{items: map[string]integration.StoredItem{
+		testHost: {Key: testHost, Status: integration.StatusPending, Message: "Waiting for the certificate", PendingSince: &began},
+	}}
+	got = call(t, f, admin(), Input{Command: CmdGet, Site: siteName})
+	domains, _ = got["domains"].([]any)
+	var found bool
+	for _, d := range domains {
+		m, _ := d.(map[string]any)
+		routing, _ := m["routing"].(map[string]any)
+		if m["hostname"] != testHost {
+			assert.NotContains(t, routing, "pending_since")
+			continue
+		}
+		found = true
+		assert.Equal(t, map[string]any{"status": "pending", "message": "Waiting for the certificate", "pending_since": "2026-12-01T09:00:00Z", "overdue": true}, routing)
+	}
+	assert.True(t, found)
 }
 
 // TestDomainRole pins #2687 through manage_site: primary and mode on

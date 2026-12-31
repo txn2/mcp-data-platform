@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { undoChange, type UndoTicket } from "@/api/changes";
@@ -31,6 +31,8 @@ export interface RowProps {
   first: string;
   nameOf: (email: string) => string;
   title: RefObject<HTMLElement | null>;
+  /** What makes it somebody's (#3710), after the buttons that answer it. */
+  holder?: ReactNode;
   onDone: (done: Done) => void;
   /** Something is open or typed in it, so the row stays even when somebody else answers. */
   onHold: (holds: boolean) => void;

@@ -179,7 +179,7 @@ func TestAnOngoingEpicCanBeAdded(t *testing.T) {
 	mock.ExpectExec(qValue).WillReturnResult(ok())
 	mock.ExpectExec(qClear).WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1"), arr("epic_created", "epic_owner"), sqlmock.AnyArg(), false, arr("epic", "epic"), sqlmock.AnyArg(),
-		arr("", ""), arr("active", "dana@example.com"), "{f,f}", sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnResult(ok())
+		arr("", ""), arr("active", "dana@example.com"), "{f,f}", sqlmock.AnyArg(), sqlmock.AnyArg(), arr("created", "assigned"), "", "").WillReturnResult(ok())
 	mock.ExpectCommit()
 	support := epicRow{id: "kp_sup", project: "prj_1", title: "Support", status: EpicActive, number: 4, perpetual: true}
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(support))

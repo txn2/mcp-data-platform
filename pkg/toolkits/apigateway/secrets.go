@@ -97,9 +97,9 @@ func (t *Toolkit) withSecrets(ctx context.Context, connection string) context.Co
 // errSecretsUnavailable refuses a placeholder where nothing can fill it.
 var errSecretsUnavailable = errors.New("apigateway: this request references a stored secret ({{secret:<name>}}), and " + secretref.Unavailable + "; a placeholder is never sent as written")
 
-// fillSecrets returns a copy of in with every placeholder in its path,
-// query, headers and body filled in, each value recorded with the call's
-// Redactor. in itself keeps its placeholders, so whatever is built from it
+// fillSecrets returns a copy of in with every placeholder in its path, the
+// query written after it, query_params, headers and body filled in, each value
+// recorded with the call's Redactor. in itself keeps its placeholders, so whatever is built from it
 // afterwards (the export arguments, the next page's arguments) never holds
 // a value.
 func fillSecrets(ctx context.Context, in InvokeInput) (InvokeInput, error) {
@@ -115,12 +115,13 @@ func fillSecrets(ctx context.Context, in InvokeInput) (InvokeInput, error) {
 		return v, nil
 	})
 	ct, _ := requestbody.CallerContentType(in.Headers)
-	req, err := secretref.FillRequest(secretref.Request{Path: in.Path, Headers: in.Headers, Query: in.Query, Body: in.Body, ContentType: ct}, record)
+	req, err := secretref.FillRequest(secretref.Request{Path: in.Path, RawQuery: in.rawQuery, Headers: in.Headers, Query: in.Query, Body: in.Body, ContentType: ct}, record)
 	if err != nil {
 		return in, err
 	}
 	out := in
-	out.Path, out.Headers, out.Query, out.Body = req.Path, req.Headers, req.Query, req.Body
+	out.Path, out.rawQuery = req.Path, req.RawQuery
+	out.Headers, out.Query, out.Body = req.Headers, req.Query, req.Body
 	return out, nil
 }
 

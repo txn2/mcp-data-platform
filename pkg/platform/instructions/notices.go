@@ -65,6 +65,18 @@ func NoticesNote(accessibleTools []string, feedback, shares, automations int) st
 	return strings.Join(lines, "\n")
 }
 
+// WaitingNote returns the runtime note for the requests that wait on the person
+// the agent works for (#3710), "" for none. An agent decides none of them.
+func WaitingNote(count int) string {
+	if count == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Waiting for a decision of the person you are working for:\n"+
+		"`waiting_on_you` names what waits on them (%s in all, `waiting_on_you_total`), the newest first. "+
+		"Tell them once, before you start on their request: what each one asks, who asked, and its `link`. They decide it in the portal, signed in. "+
+		"You cannot decide a request, take it, hand it to somebody or put it back.", pluralize(count, "request", "requests"))
+}
+
 // blocksCarried names the response keys the briefing is in: notices holds
 // feedback and shares, and failing_automations sits beside it.
 func blocksCarried(noticed, automations int) string {

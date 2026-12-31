@@ -33,6 +33,7 @@ var (
 type world struct {
 	t     *testing.T
 	db    *sql.DB
+	dsn   string
 	work  *workitem.Service
 	lists *Service
 }
@@ -41,11 +42,12 @@ type world struct {
 // is Priya's alone.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	db, ctx := testdb.New(t), context.Background()
+	db, dsn := testdb.NewWithDSN(t)
+	ctx := context.Background()
 	store := projectstore.New(db)
 	svc := &project.Service{Repo: store}
 	clock := func() time.Time { return now }
-	w := &world{t: t, db: db, work: &workitem.Service{DB: db, Projects: svc, Now: clock, Team: func(context.Context, string, string) bool { return true }}}
+	w := &world{t: t, db: db, dsn: dsn, work: &workitem.Service{DB: db, Projects: svc, Now: clock, Team: func(context.Context, string, string) bool { return true }}}
 	w.lists = &Service{DB: db, Work: w.work, Now: clock}
 	for id, name := range map[string]string{"prj_h": "Harbor Street", "prj_p": "Payroll"} {
 		require.NoError(t, store.Insert(ctx, &project.Project{ID: id, Name: name, Status: project.StatusActive}, project.Member{Email: priya.Email, Role: project.RoleLead, AddedBy: priya.Email}))

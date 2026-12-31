@@ -1,6 +1,7 @@
-// Package logtool is the actions of manage_project for logs: what is recorded
+// Package logtool is the actions of manage_project for logbooks: what is recorded
 // on projects, epics and work items (#3712), beside its budget (#3713), and the
-// reports over it (#3714). It answers from the services the portal's routes use.
+// reports over it and over work items (#3714), which can be saved (#3739). It
+// answers from the services the portal's routes use.
 package logtool
 
 import (
@@ -17,7 +18,11 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logreport"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logview"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/savedreport"
 )
+
+// MaxAtOnce is the most entries one call records.
+const MaxAtOnce = worklog.MaxAtOnce
 
 // The commands.
 const (
@@ -27,15 +32,22 @@ const (
 	CmdRemove = "log_remove"
 	CmdList   = "log_list"
 	CmdReport = "report"
+	CmdSaved  = "reports"
+	CmdSave   = "report_save"
+	CmdDrop   = "report_remove"
+	CmdClose  = "log_close"
+	CmdOpen   = "log_open"
 )
 
 // Commands is every command, in the order the schema lists them.
-var Commands = []string{CmdLogs, CmdAdd, CmdUpdate, CmdRemove, CmdList, CmdReport}
+var Commands = []string{CmdLogs, CmdAdd, CmdUpdate, CmdRemove, CmdList, CmdReport, CmdSaved, CmdSave, CmdDrop, CmdClose, CmdOpen}
 
 // Tool answers the commands.
 type Tool struct {
 	Entries *worklog.Service
 	Reports *logreport.Service
+	// Saved is the reports kept under a name.
+	Saved *savedreport.Service
 	// Named is the epic or work item a reference names, among those the actor
 	// opens and, with one, in a project.
 	Named func(ctx context.Context, actor project.Actor, ref, in string) (kind, id string, err error)
@@ -62,10 +74,23 @@ type Args struct {
 	Currency string  `json:"currency,omitempty"`
 	Row      *string `json:"row,omitempty"`
 	Column   *string `json:"column,omitempty"`
+	// ReportStates is which work items a report counts. states is of work_list,
+	// and names the states of the board.
+	ReportStates string `json:"report_states,omitempty"`
+	Dates        string `json:"dates,omitempty"`
+	// Saved is a saved report, by its name or its id, and Shared who else opens
+	// it: Nobody, project with SharedWith, or everyone.
+	Saved      string  `json:"saved,omitempty"`
+	Shared     *string `json:"shared,omitempty"`
+	SharedWith string  `json:"shared_with,omitempty"`
+	// Expected is the number of entries log_close was told it covers.
+	Expected *int `json:"expected,omitempty"`
 }
 
 // Shared is the arguments the commands have in common with others.
 type Shared struct {
+	// Name is the name report_save gives, nil for none.
+	Name                        *string
 	Project, Ref, Key, From, To string
 	Limit, Offset, BaseVersion  int
 }
@@ -132,14 +157,24 @@ func (t *Tool) Run(ctx context.Context, actor project.Actor, command string, in 
 		return map[string]any{"ok": true}, nil
 	case CmdList:
 		return t.list(ctx, actor, in, with)
+	case CmdSaved:
+		return t.saved(ctx, actor)
+	case CmdSave:
+		return t.save(ctx, actor, in, with)
+	case CmdDrop:
+		return t.drop(ctx, actor, in)
+	case CmdClose:
+		return t.close(ctx, actor, in, with)
+	case CmdOpen:
+		return t.shown(t.Entries.Open(ctx, actor, with.Project, in.Log))
 	}
 	return t.report(ctx, actor, in, with)
 }
 
 // on is what a call names: an epic or a work item by its reference, or else a
-// project.
+// project, which ref may name too.
 func (t *Tool) on(ctx context.Context, actor project.Actor, ref, in string) (kind, id string, err error) {
-	if ref == "" {
+	if ref == "" || ref == in {
 		return attribute.KindProject, in, nil
 	}
 	return t.Named(ctx, actor, ref, in)
@@ -188,8 +223,8 @@ func (t *Tool) add(ctx context.Context, actor project.Actor, in Args, with Share
 	if len(list) == 0 {
 		list = Batch{{Values: in.Values, Key: with.Key}}
 	}
-	if len(list) > worklog.MaxAtOnce {
-		return nil, &worklog.RefusedError{Msg: fmt.Sprintf("send 1 to %d entries at once", worklog.MaxAtOnce), Entry: -1}
+	if len(list) > MaxAtOnce {
+		return nil, &worklog.RefusedError{Msg: fmt.Sprintf("send 1 to %d entries at once", MaxAtOnce), Entry: -1}
 	}
 	sent := make([]worklog.NewEntry, 0, len(list))
 	for i, e := range list {
@@ -243,8 +278,8 @@ func (t *Tool) totals(ctx context.Context, actor project.Actor, list []worklog.E
 }
 
 func (t *Tool) update(ctx context.Context, actor project.Actor, in Args, with Shared) (any, error) {
-	p := worklog.Patch{Person: in.Who, Day: in.Day, Note: in.Note, Values: in.Values, Version: with.BaseVersion}
-	if with.Ref != "" || with.Project != "" {
+	p := worklog.Patch{Project: with.Project, Person: in.Who, Day: in.Day, Note: in.Note, Values: in.Values, Version: with.BaseVersion}
+	if with.Ref != "" {
 		kind, id, err := t.on(ctx, actor, with.Ref, with.Project)
 		if err != nil {
 			return nil, err
@@ -273,20 +308,72 @@ func (t *Tool) list(ctx context.Context, actor project.Actor, in Args, with Shar
 	return page, err
 }
 
-// report is a report, or the entries one of its figures counts when a row or a
-// column is named.
+// report is a report, or what one of its figures counts when a row or a column is
+// named. Of a saved one, what the call names takes the place of what it holds.
 func (t *Tool) report(ctx context.Context, actor project.Actor, in Args, with Shared) (any, error) {
-	a := logreport.Asked{
-		Log: in.Log, Show: in.Show, Rows: in.Rows, Columns: in.Columns, From: with.From, To: with.To, Project: with.Project, Currency: in.Currency,
+	var look savedreport.Look
+	var of *savedreport.Report
+	if in.Saved != "" {
+		var err error
+		if of, err = t.Saved.Find(ctx, actor, in.Saved); err != nil {
+			return nil, err
+		}
+		look = of.Look
 	}
-	if in.Row == nil && in.Column == nil {
-		return t.Reports.Read(ctx, actor, a)
+	look = chosen(look, in, with)
+	a, err := look.Asked(t.Saved.Today())
+	if err != nil {
+		return nil, err
 	}
+	if with.From != "" || with.To != "" {
+		a.From, a.To = with.From, with.To
+	}
+	if in.Row != nil || in.Column != nil {
+		return t.behind(ctx, actor, a, in, with)
+	}
+	r, err := t.Reports.Read(ctx, actor, a)
+	if err != nil || of == nil {
+		return r, err
+	}
+	return Opened{Saved: t.at(*of), Report: r}, nil
+}
+
+func (t *Tool) behind(ctx context.Context, actor project.Actor, a logreport.Asked, in Args, with Shared) (any, error) {
 	page, err := t.Reports.Behind(ctx, actor, a, logreport.Behind{Row: in.Row, Column: in.Column}, worklog.Part{Offset: with.Offset, Limit: with.Limit})
 	if err == nil {
 		t.linked(page.Entries)
 	}
 	return page, err
+}
+
+// Closing is log_close's answer to a call that does not say yet how many
+// entries it covers.
+type Closing struct {
+	*worklog.Closing
+	Day    string `json:"day"`
+	Notice string `json:"notice"`
+}
+
+// close closes the days of a logbook. Without expected it changes nothing and
+// answers what the close would cover, as the portal's dialog says it.
+func (t *Tool) close(ctx context.Context, actor project.Actor, in Args, with Shared) (any, error) {
+	if in.Expected != nil {
+		return t.shown(t.Entries.Close(ctx, actor, with.Project, in.Log, worklog.Close{UpTo: text(in.Day), Expected: in.Expected}))
+	}
+	held, err := t.Entries.Closing(ctx, actor, with.Project, in.Log, text(in.Day))
+	if err != nil {
+		return nil, err
+	}
+	return Closing{Closing: held, Day: text(in.Day), Notice: fmt.Sprintf(
+		"Nothing is closed yet. Send the same with expected=%d to close these entries: nobody can then add, change, delete or restore one up to that day until a Lead opens the days again.", held.Entries)}, nil
+}
+
+// shown is every logbook of a project after its days were closed or opened.
+func (*Tool) shown(list []worklog.ProjectLog, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"logs": list}, nil
 }
 
 // linked gives each entry the address a person opens what it is on at.
@@ -311,21 +398,31 @@ func or(a, b string) string {
 	return b
 }
 
-// Message is the sentence a caller is shown for an error of a log, "" for one
+// Message is the sentence a caller is shown for an error of a logbook, "" for one
 // that is not.
 func Message(err error) string {
 	var no *worklog.RefusedError
+	var counted *worklog.RecountedError
 	var unread *logreport.RefusedError
 	var stale *basedon.StaleError
+	var unsaved *savedreport.RefusedError
 	switch {
 	case errors.As(err, &no) && no.Entry >= 0:
 		return fmt.Sprintf("entry %d: %s; nothing was recorded", no.Entry+1, no.Msg)
 	case errors.As(err, &no):
 		return no.Msg
+	case errors.As(err, &counted):
+		return counted.Error()
 	case errors.As(err, &unread) && len(unread.Currencies) > 0:
 		return unread.Msg + " currency is one of " + strings.Join(unread.Currencies, ", ")
+	case errors.As(err, &unread) && unread.Missing:
+		return unread.Msg + " (" + unread.Part + ")"
 	case errors.As(err, &unread):
 		return unread.Msg
+	case errors.As(err, &unsaved):
+		return unsaved.Msg
+	case errors.Is(err, savedreport.ErrNotFound):
+		return "no such report that you can open; reports lists them"
 	case errors.As(err, &stale):
 		return stale.Error() + "; read it again with log_list"
 	case errors.Is(err, worklog.ErrNotFound):

@@ -85,8 +85,12 @@ func lister(names map[string]string) listquery.Memory[secretstore.AppSecret] {
 	}
 	return listquery.Memory[secretstore.AppSecret]{
 		Text: func(s secretstore.AppSecret) []string {
-			return []string{s.Secret, s.Person, names[strings.ToLower(s.Person)]}
+			return []string{s.Secret}
 		},
+		Owners: func(s secretstore.AppSecret) []listquery.Owner {
+			return []listquery.Owner{{Address: s.Person, Name: names[strings.ToLower(s.Person)]}}
+		},
+		Name: func(s secretstore.AppSecret) []string { return []string{s.Secret} },
 		Filters: map[string]func(secretstore.AppSecret) []string{
 			"for": func(s secretstore.AppSecret) []string {
 				if s.Person == "" {

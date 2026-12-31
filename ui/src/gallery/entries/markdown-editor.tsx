@@ -26,6 +26,11 @@ Use this for the **Monday call**. It covers the last full week, Monday to Sunday
 | South | 388,150 | 11,480 |
 
 > Ask the sales team before changing the totals.`;
+const TASKS = `Before we open:
+
+- [x] Print the menus
+- [ ] Call the printer again
+- [ ] Put up the sign`;
 const LONGEST = `# ${LONG_NAME}
 
 | Store | District | Manager | Sales this week | Sales last week | Sales last year | Returns | Exchanges |
@@ -100,7 +105,7 @@ const COLLECTION = { title: "Collection description", about: "Shown at the top o
 export const markdownEditor: GalleryEntry = {
   id: "markdown-editor",
   title: "Markdown editor",
-  covers: ["document-link"],
+  covers: ["document-link", "markdown-tools", "task-box"],
   use: "Where people write a few paragraphs for colleagues or assistants. Plain typing is enough, and the buttons write the marks. It opens on Write; Side by side and Preview are choices.",
   avoid: "Not for a line or two, which have a text box, or for code, which has the code editor.",
   specimens: [
@@ -108,6 +113,7 @@ export const markdownEditor: GalleryEntry = {
     { name: "Empty", show: () => <Place title="Section description" about="Shown above the items in this section." start="" high="120px" /> },
     { name: "Near the limit", show: () => <Place {...COLLECTION} start="" written={near(880)} high="160px" /> },
     { name: "Over the limit", show: () => <Place {...COLLECTION} start="" written={near(1144)} high="160px" /> },
+    { name: "A task list", show: () => <Place title="Comment" about="Colleagues check the boxes once it is posted." start={TASKS} high="120px" /> },
     { name: "Could not save", show: () => <Place {...PAGE} start={TEXT} written={`${TEXT}\n\nAdded today.`} fails high="160px" /> },
     { name: "The longest", show: () => <Place {...PAGE} start={LONGEST} /> },
     { name: "Many", show: () => <Place {...PAGE} start={MANY} /> },

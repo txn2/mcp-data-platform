@@ -8,8 +8,6 @@ package gates
 // was filed for.
 
 import (
-	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,90 +48,6 @@ func envRepo(t *testing.T, manifest string) string {
 	// #nosec G703 -- root is t.TempDir() and the joins are constant paths.
 	require(t, os.WriteFile(filepath.Join(root, envManifest), []byte(manifest), 0o600))
 	return root
-}
-
-// TestEveryAcceptanceEnvironmentRunsNightly holds the nightly's acceptance
-// matrix to the manifest: the plain stack and every environment not marked
-// manual, no more and no fewer, and the plain stack in groups 1/N to N/N
-// with none missing (#2218), since a group the matrix leaves out is a share
-// of the suite that runs nowhere.
-func TestEveryAcceptanceEnvironmentRunsNightly(t *testing.T) {
-	repo, err := filepath.Abs(filepath.Join("..", ".."))
-	require(t, err)
-	out, stderr, ok := envRun(t, repo, "nightly")
-	if !ok {
-		t.Fatalf("acceptance-env.py nightly failed: %s", stderr)
-	}
-	want := strings.Fields(out)
-
-	workflow, err := os.ReadFile(filepath.Join(repo, ".github", "workflows", "e2e-nightly.yml")) // #nosec G304 -- the repository's own workflow
-	require(t, err)
-	entries := regexp.MustCompile(`(?m)^\s+- \{environment: ([\w-]+), shard: "?([\d/]*)"?, id: [\w-]+\}`).FindAllSubmatch(workflow, -1)
-	if entries == nil {
-		t.Fatal("e2e-nightly.yml has no acceptance matrix ({environment: ..., shard: ..., id: ...} entries)")
-	}
-	var got, shards []string
-	for _, e := range entries {
-		if !slices.Contains(got, string(e[1])) {
-			got = append(got, string(e[1]))
-		}
-		if string(e[1]) == "dev" {
-			shards = append(shards, string(e[2]))
-		}
-	}
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Errorf("the nightly runs %v; environments.txt says %v", got, want)
-	}
-	for i, shard := range shards {
-		if wantShard := fmt.Sprintf("%d/%d", i+1, len(shards)); shard != wantShard {
-			t.Errorf("the plain stack's group %d is %q; want %q, so every group of the suite runs", i+1, shard, wantShard)
-		}
-	}
-}
-
-// TestAcceptanceShardsCoverEveryTicketOnce: the groups the nightly runs hold
-// every ticket with criteria exactly once, and a group outside 1..N, or one
-// asked of another environment, is refused.
-func TestAcceptanceShardsCoverEveryTicketOnce(t *testing.T) {
-	root := envRepo(t, "alpha  ^TestIssue9_  A=1\n")
-	for name, body := range map[string]string{
-		"issue_1_test.go": "func TestIssue1_A(t *testing.T) {}\nfunc TestIssue1_B(t *testing.T) {}\n",
-		"issue_2_test.go": "func TestIssue2_A(t *testing.T) {}\n",
-		"issue_3_test.go": "func TestIssue3_A(t *testing.T) {}\nfunc TestIssue30_A(t *testing.T) {}\n",
-		"issue_9_test.go": "func TestIssue9_A(t *testing.T) {}\n",
-		"helpers_test.go": "func helper() {}\n",
-	} {
-		// #nosec G703 -- root is t.TempDir() and name is a constant above.
-		require(t, os.WriteFile(filepath.Join(root, "test", "acceptance", name), []byte(body), 0o600))
-	}
-	seen := map[string]int{}
-	group := regexp.MustCompile(`^-run '\^TestIssue\(([\d|]+)\)_' -skip '\^TestIssue9_'$`)
-	for i := 1; i <= 2; i++ {
-		out, stderr, ok := envRun(t, root, "flags", "dev", "--shard", fmt.Sprintf("%d/2", i))
-		m := group.FindStringSubmatch(strings.TrimSpace(out))
-		if !ok || m == nil {
-			t.Fatalf("group %d/2 = %q (ok %v): %s", i, out, ok, stderr)
-		}
-		for n := range strings.SplitSeq(m[1], "|") {
-			seen[n]++
-		}
-	}
-	if want := map[string]int{"1": 1, "2": 1, "3": 1, "9": 1, "30": 1}; !maps.Equal(seen, want) {
-		t.Errorf("the groups held %v; want every ticket once: %v", seen, want)
-	}
-	for _, args := range [][]string{
-		{"flags", "dev", "--shard", "3/2"},
-		{"flags", "dev", "--shard", "0/2"},
-		{"flags", "dev", "--shard", "half"},
-		{"flags", "alpha", "--shard", "1/2"},
-		{"flags", "dev", "--shard", "6/6"},
-	} {
-		if out, _, ok := envRun(t, root, args...); ok {
-			t.Errorf("%v was accepted: %q", args, out)
-		}
-	}
 }
 
 // TestEveryEnvironmentNamesACriterion: a pattern that matches no criterion

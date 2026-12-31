@@ -65,9 +65,10 @@ func (e *protocolError) Error() string {
 }
 
 // conn is one DevTools protocol connection to a browser. Commands go out and
-// their responses come back over one WebSocket; events are handed to onEvent,
-// each on its own goroutine, so a handler that issues commands of its own
-// cannot stall the reader it depends on.
+// their responses come back over one WebSocket; events are handed to onEvent
+// one after another, in the order they came, on the reader itself: a handler
+// that issues a command does so on another goroutine, since the reader is what
+// brings its answer.
 type conn struct {
 	ws      *websocket.Conn
 	nextID  atomic.Int64
@@ -177,7 +178,7 @@ func (c *conn) read() {
 			continue
 		}
 		if c.onEvent != nil && m.Method != "" {
-			go c.onEvent(m)
+			c.onEvent(m)
 		}
 	}
 }

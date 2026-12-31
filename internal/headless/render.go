@@ -40,6 +40,9 @@ import (
 
 	"golang.org/x/sync/semaphore"
 
+	"github.com/txn2/mcp-data-platform/internal/headless/axe"
+	"github.com/txn2/mcp-data-platform/internal/headless/pagemaps"
+	"github.com/txn2/mcp-data-platform/internal/headless/policynotes"
 	"github.com/txn2/mcp-data-platform/internal/headless/scaledown"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 )
@@ -194,6 +197,10 @@ type Page struct {
 	// is not failed for it.
 	Quiet    time.Duration
 	QuietMax time.Duration
+	// Maps has the page waited on until every map on it is drawn (#3729), after
+	// the page reports itself ready and again after its Steps, within
+	// SettleWithin.
+	Maps bool
 
 	// Steps are done on the page, in order, once it is drawn and before its
 	// picture is taken (#3029). Only a Shot takes them.
@@ -216,6 +223,9 @@ type Page struct {
 	// ListLoaded has a Shot list every file the page loaded and the file each
 	// image on the screen chose (#3075).
 	ListLoaded bool
+	// ListBlocked has a Shot list what the page's own Content-Security-Policy
+	// stopped (#3743).
+	ListBlocked bool
 	// Accessibility has a Shot run the accessibility rule set on the page,
 	// once its picture is taken (#3076).
 	Accessibility bool
@@ -329,8 +339,11 @@ type render struct {
 	// missing is each needed public file that did not arrive, for a page
 	// that requires them.
 	missing []string
-	// drawn is what a Shot reports of the page's requests, nil for a Render.
-	drawn *drawn
+	// drawn is what a Shot reports of the page's requests, nil for a Render,
+	// and policy what it reports of the page's own policy, nil for a page that
+	// does not ask.
+	drawn  *drawn
+	policy *policynotes.Notes
 	// outstanding counts the paused requests not yet answered, and lastSeen
 	// is when one was last paused or answered: what Quiet is read from.
 	outstanding int
@@ -341,8 +354,11 @@ type render struct {
 	// left is where the page's steps left it scrolled, nil before any ran.
 	left *[2]float64
 	// unsettled is true for a page taken as it stood when SettleWithin
-	// passed (#3112).
-	unsettled bool
+	// passed (#3112), at settleBy, and mapsUnfinished for one with a map that
+	// was not drawn by then (#3729).
+	unsettled      bool
+	settleBy       time.Time
+	mapsUnfinished bool
 	// mainFrame is the frame the page itself loads in, which makes the first
 	// request, and gone is true once it went where Page.Stays does not accept.
 	mainFrame string
@@ -379,7 +395,10 @@ func (r *Renderer) draw(ctx context.Context, p Page, capture func(*render, conte
 // noted when it is set.
 func (r *Renderer) drawNoting(ctx context.Context, p Page, noted *drawn, capture func(*render, context.Context, string) ([]byte, error)) (out []byte, err error) {
 	rs := &render{r: r, page: p, host: pageHost(p), sessions: map[string]bool{}, changed: make(chan struct{}, 1), drawn: noted}
-	c, err := dial(ctx, r.local, r.endpoint, rs.onEvent)
+	if p.ListBlocked {
+		rs.policy = policynotes.New(func(raw string) string { return axe.Plain(ListedURL(raw, rs.host), maxFailedURL) })
+	}
+	c, err := dial(ctx, r.local, r.endpoint, rs.receive)
 	if err != nil {
 		return nil, err
 	}
@@ -462,6 +481,7 @@ func (rs *render) openPage(ctx context.Context, browserContext string) (string, 
 		fetchAll,
 		{"Page.enable", nil},
 		rs.scrubStep(scrubOnNewDocument),
+		trackMaps,
 		freezeAnimations[0],
 		freezeAnimations[1],
 		{"Emulation.setDeviceMetricsOverride", map[string]any{
@@ -490,6 +510,7 @@ func (rs *render) openPage(ctx context.Context, browserContext string) (string, 
 			return "", err
 		}
 	}
+	rs.watchPolicy(ctx, att.SessionID)
 	return att.SessionID, nil
 }
 
@@ -547,17 +568,74 @@ func (rs *render) arrive(ctx context.Context, session string) error {
 
 // settle waits for the page to be drawn: its readiness promise, and for a
 // page that sets Quiet, a quiet network before it and after it, since the
-// data a page fetched can bring images the promise must wait on in turn.
+// data a page fetched can bring images the promise must wait on in turn. The
+// page's maps are waited for last.
 func (rs *render) settle(ctx context.Context, session string) error {
-	if rs.page.Quiet <= 0 {
-		return rs.awaitReady(ctx, session)
+	if rs.page.Quiet > 0 {
+		rs.awaitQuiet(ctx, rs.page.Quiet, rs.page.QuietMax)
 	}
-	rs.awaitQuiet(ctx)
 	if err := rs.awaitReady(ctx, session); err != nil {
 		return err
 	}
-	rs.awaitQuiet(ctx)
-	return rs.awaitReady(ctx, session)
+	if rs.page.Quiet > 0 {
+		rs.awaitQuiet(ctx, rs.page.Quiet, rs.page.QuietMax)
+		if err := rs.awaitReady(ctx, session); err != nil {
+			return err
+		}
+	}
+	return rs.awaitMaps(ctx)
+}
+
+// trackMaps runs the map tracker in every document a frame loads.
+var trackMaps = step{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": pagemaps.Tracker}}
+
+// awaitMaps waits until every map on the page is drawn, for a page that asks
+// (Page.Maps).
+func (rs *render) awaitMaps(ctx context.Context) error {
+	if !rs.page.Maps {
+		return nil
+	}
+	return pagemaps.Await(ctx, pagemaps.Page{Count: rs.countInFrames, Rest: rs.awaitQuiet})
+}
+
+// countInFrames evaluates expr in every document the page holds in a process
+// of its own, and adds up what each answers. A frame that has gone holds
+// nothing.
+func (rs *render) countInFrames(ctx context.Context, expr string) (int, error) {
+	total := 0
+	for _, session := range rs.frameSessions() {
+		var res struct {
+			Result struct {
+				Value any `json:"value"`
+			} `json:"result"`
+		}
+		err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: expr, keyAwaitPromise: true, keyReturnByValue: true}, &res)
+		if _, gone := errors.AsType[*protocolError](err); err != nil && !gone {
+			return 0, err
+		}
+		if n, ok := res.Result.Value.(float64); ok {
+			total += int(n)
+		}
+	}
+	return total, nil
+}
+
+// mapsLeftTimeout bounds asking a page that is still busy how many of its maps
+// are not drawn.
+const mapsLeftTimeout = 2 * time.Second
+
+// noteUnsettled records that the page is taken as it stands, and whether a map
+// on it was not drawn. It reports whether the page said that none was left.
+func (rs *render) noteUnsettled(ctx context.Context) (mapsDrawn bool) {
+	rs.unsettled = true
+	if !rs.page.Maps {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, mapsLeftTimeout)
+	defer cancel()
+	n, err := rs.countInFrames(ctx, pagemaps.CountLeft)
+	rs.mapsUnfinished = err == nil && n > 0
+	return err == nil && n == 0
 }
 
 // settleWithin settles the page within SettleWithin when it is set: a page
@@ -568,11 +646,12 @@ func (rs *render) settleWithin(ctx context.Context, session string) error {
 	if rs.page.SettleWithin <= 0 {
 		return rs.settle(ctx, session)
 	}
-	sctx, cancel := context.WithTimeout(ctx, rs.page.SettleWithin)
+	rs.settleBy = time.Now().Add(rs.page.SettleWithin)
+	sctx, cancel := context.WithDeadline(ctx, rs.settleBy)
 	defer cancel()
 	err := rs.settle(sctx, session)
 	if err != nil && sctx.Err() != nil && ctx.Err() == nil {
-		rs.unsettled = true
+		rs.noteUnsettled(ctx)
 		return nil
 	}
 	return err
@@ -590,13 +669,13 @@ func (rs *render) stopFrames(ctx context.Context, session string) {
 	_ = rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: stopFrames}, nil) // a page whose frames keep running is still drawn
 }
 
-// awaitQuiet returns once no request has been outstanding for Quiet, after
-// QuietMax, or when ctx ends, whichever is first. It wakes when a request
-// starts or is answered, and when the quiet it is waiting out would end.
-func (rs *render) awaitQuiet(ctx context.Context) {
-	limit := time.NewTimer(rs.page.QuietMax)
+// awaitQuiet returns once no request has been outstanding for quiet, after
+// most, or when ctx ends, whichever is first. It wakes when a request starts
+// or is answered, and when the quiet it is waiting out would end.
+func (rs *render) awaitQuiet(ctx context.Context, quiet, most time.Duration) {
+	limit := time.NewTimer(most)
 	defer limit.Stop()
-	for wait, done := rs.quietIn(); !done; wait, done = rs.quietIn() {
+	for wait, done := rs.quietIn(quiet); !done; wait, done = rs.quietIn(quiet) {
 		if !rs.waitChange(ctx, limit.C, wait) {
 			return
 		}
@@ -619,16 +698,16 @@ func (rs *render) waitChange(ctx context.Context, limit <-chan time.Time, wait t
 	return true
 }
 
-// quietIn reports whether the network has been quiet for Quiet and, when it
-// has not, how long until it could be: the rest of Quiet with nothing
+// quietIn reports whether the network has been quiet for quiet and, when it
+// has not, how long until it could be: the rest of quiet with nothing
 // outstanding, all of it while a request is (its answer wakes the wait).
-func (rs *render) quietIn() (time.Duration, bool) {
+func (rs *render) quietIn(quiet time.Duration) (time.Duration, bool) {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	if rs.outstanding > 0 {
-		return rs.page.Quiet, false
+		return quiet, false
 	}
-	left := rs.page.Quiet - time.Since(rs.lastSeen)
+	left := quiet - time.Since(rs.lastSeen)
 	return left, left <= 0
 }
 
@@ -860,6 +939,34 @@ func (rs *render) failedArming() error {
 	return rs.armErr
 }
 
+// policyEvents turns on what the browser says of a page's policy. It is asked
+// of the page and not of a frame from another site, whose policy is not the
+// page's.
+var policyEvents = []step{{"Log.enable", nil}, {"Audits.enable", nil}}
+
+// watchPolicy has the browser report what the page's policy stops, for a page
+// that asks. A browser that cannot draws the page all the same.
+func (rs *render) watchPolicy(ctx context.Context, session string) {
+	if rs.policy == nil {
+		return
+	}
+	for _, s := range policyEvents {
+		_ = rs.c.call(ctx, session, s.method, s.params, nil) // a picture without the list, not a failure
+	}
+}
+
+// receive hands an event on: what the browser says of the page's policy in the
+// order it says it, which is how the two halves of it are matched, and what is
+// answered with commands on a goroutine of its own.
+func (rs *render) receive(m message) {
+	switch m.Method {
+	case "Audits.issueAdded", "Log.entryAdded":
+		rs.onEvent(m)
+	default:
+		go rs.onEvent(m)
+	}
+}
+
 // onEvent answers the events of this render's own sessions and ignores every
 // other.
 func (rs *render) onEvent(m message) {
@@ -871,6 +978,10 @@ func (rs *render) onEvent(m message) {
 		rs.answer(m)
 	case "Target.attachedToTarget":
 		rs.arm(m)
+	case "Audits.issueAdded":
+		rs.policy.Issue(m.Params)
+	case "Log.entryAdded":
+		rs.policy.Line(m.Params)
 	}
 }
 
@@ -899,7 +1010,7 @@ func (rs *render) arm(m message) {
 	}
 	document := p.TargetInfo.Type == "iframe" || p.TargetInfo.Type == "page"
 	if document {
-		required = []step{fetchAll, rs.scrubStep(scrubOnNewDocument), pauseChildren}
+		required = []step{fetchAll, rs.scrubStep(scrubOnNewDocument), trackMaps, pauseChildren}
 	}
 	for _, s := range required {
 		if err := rs.c.call(ctx, p.SessionID, s.method, s.params, nil); err != nil {

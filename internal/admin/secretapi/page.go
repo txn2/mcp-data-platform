@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/connserved"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
@@ -137,8 +138,8 @@ func (h *handler) detailsOf(ctx context.Context, all []Row, name string) (Detail
 // calls counts the calls of a week that sent the secret, or went to a
 // connection that holds it.
 func (p *Pages) calls(ctx context.Context, name string, holding []string) (n int, err error) {
-	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs
-		WHERE timestamp > NOW() - INTERVAL '7 days' AND ($1 = ANY(secrets) OR connection = ANY($2))`, name, pq.Array(holding)).Scan(&n); err != nil {
+	if err := nojit.Row(ctx, p.DB, []any{&n}, `SELECT count(*) FROM audit_logs
+		WHERE timestamp > NOW() - INTERVAL '7 days' AND ($1 = ANY(secrets) OR connection = ANY($2))`, name, pq.Array(holding)); err != nil {
 		return 0, fmt.Errorf("counting the calls that used a secret: %w", err)
 	}
 	return n, nil

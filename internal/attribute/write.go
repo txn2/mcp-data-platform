@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -34,10 +34,10 @@ type Named struct {
 	Label string `json:"label"`
 	// ManagersOnly is an attribute only the people who manage the item read.
 	ManagersOnly bool `json:"managers_only,omitempty"`
-	// Before and After are what an attribute held, in words, for the history of
-	// one a log is compared with (#3713). Nothing else keeps them.
-	Before string `json:"-"`
-	After  string `json:"-"`
+	// Before and After are what an attribute held, in words, "" for a connection,
+	// which not everyone who reads the attribute sees. The history keeps those of
+	// one a log is compared with (#3713); automations are told any (#3740).
+	Before, After string `json:"-"`
 }
 
 // Edit is what a caller changes on one item.
@@ -382,12 +382,17 @@ func (w *writing) value(ctx context.Context, groupKey, key string, v any) ([]sec
 	return scan, nil
 }
 
-// saidOf is what an attribute that adds up holds in words, "" for any other.
+// saidOf is what an attribute holds in words, a comma between values, and "" for
+// a connection's.
 func saidOf(a *Attribute, held []Entry) string {
-	if len(held) != 1 || held[0].Number == "" {
+	if a.Type == TypeConnection {
 		return ""
 	}
-	return held[0].shown(a)
+	words := make([]string, len(held))
+	for i := range held {
+		words[i] = held[i].shown(a)
+	}
+	return strings.Join(words, ", ")
 }
 
 // sameEntry reports whether an entry sent is the one held: setting it again
@@ -466,12 +471,7 @@ func (w *writing) noSecrets(ctx context.Context, fields []secretscan.Field) erro
 }
 
 func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(m))
 }
 
 // KindWord is a kind as a sentence names several of it: sites, applications.

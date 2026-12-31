@@ -20,7 +20,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/closeddays"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/logview"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
@@ -43,7 +45,7 @@ type NewEntry struct {
 	Note   string `json:"note,omitempty"`
 	// Values is what the entry holds, by the field's key.
 	Values map[string]json.RawMessage `json:"values" swaggertype:"object"`
-	// Key names the entry in the system it comes from: a log has one entry with
+	// Key names the entry in the system it comes from: a logbook has one entry with
 	// a key, however often it is sent.
 	Key string `json:"key,omitempty" example:"timesheet-1042"`
 }
@@ -75,7 +77,7 @@ func (d *draft) same() string {
 // Add records entries, all of them or, when one is refused, none. An entry equal
 // to one there is, on the same item, by the same person and day and with the
 // same values, is answered with that one unless again is set; so is one whose
-// key the log has.
+// key the logbook has.
 func (s *Service) Add(ctx context.Context, actor project.Actor, sent []NewEntry, again bool) (*Added, error) {
 	if len(sent) == 0 || len(sent) > MaxAtOnce {
 		return nil, refused("send 1 to %d entries at once", MaxAtOnce)
@@ -90,7 +92,7 @@ func (s *Service) Add(ctx context.Context, actor project.Actor, sent []NewEntry,
 	}
 	made, there := []string{}, []string{}
 	err = s.within(ctx, func(tx *sql.Tx) error {
-		w := &adding{tx: tx, by: actor.Email, r: r, again: again}
+		w := &adding{s: s, tx: tx, by: actor.Email, r: r, again: again}
 		if err := w.all(ctx, drafts); err != nil {
 			return err
 		}
@@ -216,9 +218,9 @@ func (c *checking) draft(ctx context.Context, p *Place, n NewEntry) (*draft, err
 	return d, err
 }
 
-// mayRecord refuses an entry where the log takes none.
+// mayRecord refuses an entry where the logbook takes none.
 func (c *checking) mayRecord(ctx context.Context, l *logdef.Log, p *Place) error {
-	if !c.r.writes(p.Project) {
+	if !c.r.Writes(p.Project) {
 		return notAllowed("you read " + c.r.Name(p.Project) + " as a Viewer, and a Member records in it")
 	}
 	if p.Archived {
@@ -273,7 +275,7 @@ const earliest = "1970-01-01"
 const ahead = 24 * time.Hour
 
 func (c *checking) day(sent string) (string, error) {
-	today := c.service.today()
+	today := c.service.thisDay()
 	day, err := Day("the day", strings.TrimSpace(sent))
 	if err != nil {
 		return "", err
@@ -281,12 +283,15 @@ func (c *checking) day(sent string) (string, error) {
 	if day == "" {
 		return today, nil
 	}
-	// It may be tomorrow already where the person is.
-	if day < earliest || date(day).Sub(date(today)) > ahead {
+	if day < earliest || !c.service.past(day) {
 		return "", refused("the day is today or one before it")
 	}
 	return day, nil
 }
+
+// past reports whether a day is not after today. It may be tomorrow already
+// where the person is.
+func (s *Service) past(day string) bool { return date(day).Sub(date(s.thisDay())) <= ahead }
 
 // text checks the note and the key.
 func (c *checking) text(ctx context.Context, d *draft) error {
@@ -359,6 +364,9 @@ func (s *Service) within(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // committed below
+	if err := producedby.InTx(ctx, tx); err != nil {
+		return err
+	}
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -395,15 +403,21 @@ func (r *Reader) steady(ctx context.Context, tx *sql.Tx, drafts []*draft) error 
 
 // adding writes the entries of one request in tx.
 type adding struct {
+	s           *Service
 	tx          *sql.Tx
 	by          string
 	r           *Reader
 	again       bool
+	days        closeddays.Closes
 	made, there []string
 }
 
 func (w *adding) all(ctx context.Context, drafts []*draft) error {
-	if err := w.r.steady(ctx, w.tx, drafts); err != nil {
+	err := w.r.steady(ctx, w.tx, drafts)
+	if err != nil {
+		return err
+	}
+	if w.days, err = heldDays(ctx, w.tx, drafts); err != nil {
 		return err
 	}
 	if err := w.alone(ctx, drafts); err != nil {
@@ -464,6 +478,9 @@ func (w *adding) one(ctx context.Context, d *draft) (there string, err error) {
 			return there, err
 		}
 	}
+	if c := w.days.Covers(d.place.Project, d.log.ID, d.day); c != nil {
+		return w.late(ctx, d, c)
+	}
 	d.id = newID()
 	res, err := w.tx.ExecContext(ctx, insertSQL, d.id, d.log.ID, d.place.Kind, d.place.ID, d.person, d.day, d.note,
 		sql.NullString{String: d.key, Valid: d.key != ""}, w.by, producedby.ByAgent(ctx))
@@ -479,7 +496,26 @@ func (w *adding) one(ctx context.Context, d *draft) (there string, err error) {
 	if err := writeValues(ctx, w.tx, d.id, w.by, d.values); err != nil {
 		return "", err
 	}
-	return "", projectevent.Write(ctx, w.tx, event(projectevent.LogEntryAdded, w.by, d.id, d.log.ID, d.place))
+	now, err := json.Marshal(w.s.held(ctx, d))
+	if err != nil {
+		return "", fmt.Errorf("say what the entry holds: %w", err)
+	}
+	return "", projectevent.Write(ctx, w.tx, event(projectevent.LogEntryAdded, w.by, &told{entry: d.id, log: d.log.ID, on: d.place, now: now}))
+}
+
+// late is the entry that a draft of a closed day is already, or a refusal: an
+// import that is sent again is answered as before.
+func (w *adding) late(ctx context.Context, d *draft, c *closeddays.Close) (there string, err error) {
+	if d.key != "" {
+		err = w.tx.QueryRowContext(ctx, `SELECT id FROM project_log_entries WHERE log_id = $1 AND import_key = $2`, d.log.ID, d.key).Scan(&there)
+	}
+	switch {
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return "", fmt.Errorf("read the entry with the key: %w", err)
+	case there != "":
+		return w.keyed(ctx, d)
+	}
+	return "", w.s.closedDay(ctx, d.log, c)
 }
 
 func newID() string { return "ent_" + strings.ToLower(rand.Text()) }
@@ -505,7 +541,7 @@ func (w *adding) keyed(ctx context.Context, d *draft) (string, error) {
 	return id, nil
 }
 
-// equalSQL is the entries of one log, item, person and day, with what each
+// equalSQL is the entries of one logbook, item, person and day, with what each
 // holds.
 const equalSQL = `
 	SELECT e.id, COALESCE(v.attribute_id, ''), COALESCE(v.text_value, ''), COALESCE(v.number_value::text, ''), COALESCE(v.currency, '')
@@ -547,7 +583,7 @@ func equal(ctx context.Context, tx *sql.Tx, d *draft) (string, error) {
 
 func valueKey(field, text, number, currency string) string {
 	if number != "" {
-		number = Decimal(rat(number))
+		number = logview.Decimal(rat(number))
 	}
 	return strings.Join([]string{field, text, number, currency}, "\x00")
 }
@@ -566,19 +602,29 @@ func writeValues(ctx context.Context, tx *sql.Tx, id, by string, values []attrib
 	return nil
 }
 
-// writing is what failed about an entry: a log or a field that was deleted
+// writing is what failed about an entry: a logbook or a field that was deleted
 // meanwhile is said as such.
 func writing(err error) error {
 	if attrstore.Gone(err) {
-		return refused("the log was changed while this was being saved; try again")
+		return refused("the logbook was changed while this was being saved; try again")
 	}
 	return fmt.Errorf("record the entry: %w", err)
 }
 
+// told is a change of an entry: which one, of which logbook, on what, and what it
+// held and holds, a Held each.
+type told struct {
+	entry, log string
+	on         *Place
+	was, now   []byte
+}
+
 // event is a change of an entry in the history of its project. It names the
-// entry, the item and the log, and nothing of what the entry holds.
-func event(action, by, entry, log string, p *Place) projectevent.Event {
+// entry, the item and the logbook; what it held and holds reach the automations
+// that run for it and not the history.
+func event(action, by string, t *told) projectevent.Event {
 	return projectevent.Event{
-		Project: p.Project, Action: action, Actor: by, SubjectKind: projectevent.SubjectLogEntry, SubjectID: entry, From: p.page(), To: log,
+		Project: t.on.Project, Action: action, Actor: by, SubjectKind: projectevent.SubjectLogEntry, SubjectID: t.entry, From: t.on.page(), To: t.log,
+		Before: string(t.was), After: string(t.now),
 	}
 }

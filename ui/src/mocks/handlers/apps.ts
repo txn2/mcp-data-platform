@@ -63,7 +63,9 @@ const SERIOUS = ["problems", "blocked", "failed_migration", "migrations", "unrel
 const attributeNames = () => [...new Set(mockApps().flatMap((a) => a.attributes.map((x) => x.filter)))];
 
 const LIST = (): MockList<AppRow> => ({
-  text: (r) => [r.name, r.description, r.owner_email, nameOf(r.owner_email)],
+  named: (r) => r.name,
+  text: (r) => [r.description],
+  owners: (r) => [{ address: r.owner_email, name: nameOf(r.owner_email) }],
   filters: {
     project: (r) => (r.projects?.length ? r.projects.map((p) => p.id) : ["none"]),
     owner: (r) => [r.owner_email],

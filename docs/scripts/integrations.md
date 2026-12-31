@@ -47,17 +47,27 @@ thing back, a status for each item it handed the script.
 - **And on a timer.** With nothing changed, the script is called every interval
   (15 minutes by default, 1 minute to 24 hours) with every item, so it can bring
   the environment back in line.
+- **Sooner while an item waits** (#3746). A script answers `pending` for an item
+  that is not ready yet, with a message that says what it waits for, such as
+  "Waiting for the certificate". The platform then asks again by itself, a minute
+  later at first and then after as long as the item has waited so far: about 1, 2,
+  4, 8 and 16 minutes after the first answer, and never later than the timer. It
+  is an ordinary call, reason `timer` with every item, made by one replica. An
+  item that has waited for more than an hour is shown as a problem, with the
+  script's last message, and the timer goes on asking. When no item waits any
+  more, only the timer asks.
 - **One run at a time per operation.** A change that arrives while a run is in
   flight is in the next run's difference. Two runs of one operation never overlap.
 - **Asynchronous.** The operation that caused the change (adding a domain)
   returns at once. Its items read `pending` until the script answers.
-- **A status per item.** The script returns `ready` or `failed` and a message for
-  each item. The platform keeps the latest status of each and shows it wherever
-  the item is shown. An item the result does not name keeps its status.
+- **A status per item.** The script returns `ready`, `pending` or `failed` and a
+  message for each item. The platform keeps the latest status of each and shows it
+  wherever the item is shown. An item the result does not name keeps its status.
 - **Failure.** If the script raises, times out or returns a malformed result,
   every item in that call is marked `failed`. The operation that caused the
   change is never undone. The next timer pass calls the script again, and
-  **Retry** runs it at once.
+  **Retry** runs it at once. An item that waited when the run failed has waited
+  since the same moment if the next answer is `pending` again.
 - **Clearing the script** stops the calls and drops every status: the deployment
   is back to behaving as it does with no script.
 
@@ -96,9 +106,13 @@ script routes a redirect domain like any other hostname, to the platform with th
 same ingress shape and certificate: the platform's gateway answers the redirect.
 
 `route(req)` returns a dict keyed by hostname, each value
-`{"status": "ready" | "failed", "message": "..."}`. A hostname the request did
-not name is ignored. A removed hostname's status is dropped once the run that
-carried the removal ends.
+`{"status": "ready" | "pending" | "failed", "message": "..."}`; any other status
+fails the run. A hostname the request did not name is ignored. A removed hostname's
+status is dropped once the run that carried the removal ends.
+
+Answer `ready` only when a browser can open the address. Where the ingress issues a
+certificate for each hostname, a route takes effect before its certificate is there:
+answer `{"status": "pending", "message": "Waiting for the certificate"}` until it is.
 
 ```python
 INTEGRATION = "site_routing"
@@ -139,8 +153,17 @@ never enter `req` or the result.
 - the portal API: `GET /api/v1/portal/sites/{site}` (`routing`, `pages_routing`)
   and `GET /api/v1/portal/application-addresses/{name}` (`page_origin_routing`).
 
-`routing` is `{status, message, checked_at}`. With no script chosen the field is
-absent and the pages show nothing new.
+`routing` is `{status, message, checked_at}`. While the script answers `pending` it
+also has `pending_since`, when it first did, and `overdue: true` once that is over an
+hour ago. A `pending` without `pending_since` is a hostname the script has not
+answered for yet. With no script chosen the field is absent and the pages show nothing
+new.
+
+A domain that waits is never shown as working, whatever certificate it serves. Its row
+names the DNS record while that is missing or wrong, and then says that the domain is not
+ready yet, with the script's message and since when. The site needs attention meanwhile,
+as with any domain that does not work. A domain's certificate is checked as soon as the
+script answers `ready`.
 
 ## What each person sees
 
@@ -151,10 +174,11 @@ absent and the pages show nothing new.
   failed" and when. The run's error, which can repeat what an upstream answered,
   is shown only to administrators: on the settings card, beside the failed row
   (`run_error`, `run_id`, `run_script_id` in the API), and on the run.
-- **Retry** is offered on a failed row to anyone who can see the site
+- **Retry** is offered on a failed row, and on one that has waited for more than an
+  hour, to anyone who can see the site
   (`POST /api/v1/portal/sites/{site}/routing/retry`), and on the settings card to
   administrators. Someone who is not an administrator is refused when nothing
-  of the site failed (409) and within 15 seconds of the script's last run
+  of the site failed or has waited that long (409) and within 15 seconds of the script's last run
   starting (429, saying when to ask again), so a reader can ask again for what
   failed but cannot keep the script running. Retrying while a run is in flight
   runs the script once more when that run ends.

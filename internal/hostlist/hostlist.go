@@ -19,6 +19,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // Max is the most hosts a connection may list besides its base URL's.
@@ -167,10 +168,11 @@ func (e prefixedError) Error() string { return e.prefix + e.err.Error() }
 func (e prefixedError) Unwrap() error { return e.err }
 
 // Resolve reads the host a call names, by host or by a path written as a
-// whole URL, and the path on it. The host is empty for the base URL's; the
-// path of a whole URL is returned relative to the base URL's path, as a call
-// that writes only the path gives it, so route rules read the same path on
-// every host. A URL with a user name, another scheme or port, or a path
+// whole URL, and the path on it. path is the call's path alone, the query
+// written after it already split off (pathtemplate.ReadAddress). The host is
+// empty for the base URL's; the path of a whole URL is returned relative to
+// the base URL's path, as a call that writes only the path gives it, so route
+// rules read the same path on every host. A URL with a user name, another scheme or port, or a path
 // outside the base URL's, and a host not on the list, are refused.
 func (l List) Resolve(host, path string) (resolvedHost, resolvedPath string, err error) {
 	if strings.Contains(path, "://") {
@@ -215,12 +217,9 @@ func (l List) splitAbsolute(raw string) (host, path string, err error) {
 	case effectivePort(u) != effectivePort(base):
 		return "", "", fmt.Errorf("a URL in path must use port %s, the base URL's port", effectivePort(base))
 	}
-	path, ok := underBasePath(u.EscapedPath(), strings.TrimSuffix(base.EscapedPath(), slash))
+	path, ok := underBasePath(pathtemplate.AddressOf(u).Path, strings.TrimSuffix(base.EscapedPath(), slash))
 	if !ok {
 		return "", "", fmt.Errorf("a URL in path must start with the base URL's path, %s", base.EscapedPath())
-	}
-	if u.RawQuery != "" {
-		path += "?" + u.RawQuery
 	}
 	return host, path, nil
 }

@@ -85,6 +85,8 @@ export interface MockDomain extends SiteDomain {
   /** When a check was asked for last, and whether a script connects it now. */
   askedAt?: number;
   connecting?: boolean;
+  /** Since when that script says that the domain is not ready yet. */
+  waitingSince?: string;
 }
 
 export interface MockGrant {

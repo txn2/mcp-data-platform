@@ -7,7 +7,7 @@ import { store } from "@/mocks/data/projectStore";
 import { findItem } from "@/mocks/data/workStore";
 import { act, button, changes, endProjects, press, said, serveProjects, showProjects } from "@/test/projects";
 
-// Budgets beside what is logged (#3713), the switches of a project's logs, and
+// Budgets beside what is logged (#3713), the switches of a project's logbooks, and
 // what goes with a project that is deleted (#3712).
 
 const WORK = "/projects/prj_web/work";
@@ -44,18 +44,18 @@ describe("a budget", () => {
   it("is over the work of the project, with what was logged this month", async () => {
     serveProjects();
     showProjects(WORK);
-    const card = await screen.findByRole("region", { name: "Logged" });
+    const card = await screen.findByRole("region", { name: "Recorded this month" });
     expect(card).toHaveTextContent("Hours budget of the project");
     expect(await within(card).findByRole("img", { name: /^Hours budget: \d+ percent used$/ })).toBeInTheDocument();
     const month = new Date().toLocaleDateString("en-US", { month: "long" });
-    await waitFor(() => expect(card).toHaveTextContent(`Logged in ${month}`));
+    await waitFor(() => expect(card).toHaveTextContent(`Time in ${month}`));
   });
 
   it("is on the cards of the board, and an item without one says what is logged", async () => {
     serveProjects();
     showProjects(WORK);
     expect(await screen.findByText("3h over")).toBeInTheDocument();
-    expect(screen.getByText("Logged: 18h")).toBeInTheDocument();
+    expect(screen.getByText("Logged: Time: 18h")).toBeInTheDocument();
   });
 
   it("is in the list, where an epic without one says so", async () => {
@@ -69,17 +69,17 @@ describe("a budget", () => {
   it("is not named to a reader the server keeps it from: what is logged stays", async () => {
     serveProjects(http.get(`${API}/logged`, () => HttpResponse.json({ logs: [{ log: "time", label: "Time", count: 10, totals: [] }], recordable: ["time"], for_others: [], fields: { time: ["activity"] }, archived: false })));
     showProjects(`${WORK}/WEB-26`);
-    expect(await screen.findByRole("region", { name: "Logged 10 entries" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Time 10 entries" })).toBeInTheDocument();
     expect(within(await facts()).queryByText(/budget of/)).toBeNull();
-    await press("Log");
-    const form = await screen.findByRole("dialog", { name: "Log" });
+    await press("Add Time");
+    const form = await screen.findByRole("dialog", { name: "Add entry" });
     await within(form).findByRole("combobox", { name: /^Activity/ });
     expect(within(form).queryByRole("textbox", { name: /^Hours/ })).toBeNull();
   });
 });
 
-describe("a log on a project", () => {
-  const card = () => screen.findByRole("region", { name: "Logs" });
+describe("a logbook on a project", () => {
+  const card = () => screen.findByRole("region", { name: "Logbooks" });
 
   it("is turned on and off by a Lead, but not one that every project has", async () => {
     const sent = serveProjects();
@@ -99,15 +99,15 @@ describe("a log on a project", () => {
     turnLog("prj_web", "visits", false);
     serveProjects();
     showProjects("/projects/prj_web/details");
-    expect(await screen.findByText(/Turning a log off stops new entries\. What was recorded stays and is counted\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Turning a logbook off stops new entries\. What was recorded stays and is counted\./)).toBeInTheDocument();
     expect(await screen.findByRole("switch", { name: "Site visits" })).not.toBeChecked();
     cleanup();
     showProjects(`${WORK}/WEB-29`);
-    expect(await screen.findByRole("region", { name: /^Logged/ })).toHaveTextContent("35.5 miles");
-    await press("Log");
-    const form = await screen.findByRole("dialog", { name: "Log" });
+    expect(await screen.findByRole("region", { name: /^Site visits/ })).toHaveTextContent("35.5 miles");
+    await press("Add Time");
+    const form = await screen.findByRole("dialog", { name: "Add entry" });
     await within(form).findByRole("textbox", { name: /^Hours/ });
-    fireEvent.click(within(form).getByRole("combobox", { name: /^Log/ }));
+    fireEvent.click(within(form).getByRole("combobox", { name: /^Logbook/ }));
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Time"]);
   });
 
@@ -141,7 +141,7 @@ describe("deleting a project", () => {
   // It has no sub-project, and entries once an item of it has some.
   const at = "/projects/prj_signs/details";
 
-  it("says what is recorded in it, and offers the CSV of each log first", async () => {
+  it("says what is recorded in it, and offers the CSV of each logbook first", async () => {
     store.get("prj_signs")!.summary.role = "lead";
     const sent = serveProjects();
     showProjects(at);
@@ -199,8 +199,8 @@ describe("the figures", () => {
     serveProjects();
     showProjects(`${WORK}/WEB-28`);
     await screen.findByText("3h over");
-    await press("Log");
-    const form = await screen.findByRole("dialog", { name: "Log" });
+    await press("Add entry");
+    const form = await screen.findByRole("dialog", { name: "Add entry" });
     fireEvent.change(await within(form).findByRole("textbox", { name: /^Hours/ }), { target: { value: "1h" } });
     fireEvent.click(within(form).getByRole("combobox", { name: /^Activity/ }));
     fireEvent.click(await screen.findByRole("option", { name: "Build" }));
@@ -213,7 +213,7 @@ describe("the figures", () => {
     expect(item).toBeTruthy();
     serveProjects();
     showProjects(`${WORK}/WEB-31`);
-    await button("Log");
-    expect(screen.queryByRole("region", { name: /^Logged/ })).toBeNull();
+    await button("Add entry");
+    expect(screen.queryByRole("region", { name: /entr(y|ies)$/ })).toBeNull();
   });
 });

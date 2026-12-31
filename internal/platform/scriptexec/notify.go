@@ -41,5 +41,6 @@ func (w *worker) notifyOutcome(ctx context.Context, run *script.Run, sc *script.
 // unattended reports whether nobody waits on a run: one that continues
 // another was started by an approval.
 func unattended(run *script.Run) bool {
-	return run.Trigger == script.TriggerSchedule || run.Trigger == runstate.TriggerEvent || run.Trigger == runstate.TriggerData || run.ContinuesRunID != ""
+	return run.Trigger == script.TriggerSchedule || run.Trigger == runstate.TriggerEvent || run.Trigger == runstate.TriggerData ||
+		run.Trigger == runstate.TriggerProject || run.ContinuesRunID != ""
 }

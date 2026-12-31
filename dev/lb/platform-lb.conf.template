@@ -14,8 +14,12 @@ upstream platform_replicas {
   # worker keeps its own, and consecutive requests accepted by different
   # workers can land on the same replica.
   zone platform_replicas 64k;
-  server ${DEV_PLATFORM_HOST}:${DEV_API_PORT};
-  server ${DEV_PLATFORM_HOST}:${DEV_API_PORT_B};
+  # A refused connection sends the request to the other replica and nothing
+  # more. By default one refusal takes a replica out for ten seconds, and a
+  # browser that opens a page's hundred files at once overflows a Mac's queue of
+  # 128 on both: every request of the next ten seconds was answered 502.
+  server ${DEV_PLATFORM_HOST}:${DEV_API_PORT} max_fails=0;
+  server ${DEV_PLATFORM_HOST}:${DEV_API_PORT_B} max_fails=0;
 }
 
 server {

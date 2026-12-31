@@ -128,7 +128,7 @@ func (d Deps) read(ctx context.Context, s *sitereq.Scope) (*List, error) {
 		} else {
 			v.State.Addresses, v.State.Detail = []string{}, ""
 		}
-		if v.State.Kind != sitedomain.StateOK {
+		if v.State.NeedsAttention() {
 			out.NeedAttention++
 		}
 		out.Items = append(out.Items, v)

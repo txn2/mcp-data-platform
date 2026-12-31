@@ -251,6 +251,7 @@ func (r *Renderer) closing(ns []notification.Notification) closing {
 // settingNames are what the notification settings call each category.
 var settingNames = map[string]string{
 	notification.CategoryShare: "Shares", notification.CategoryComment: "Feedback", notification.CategoryMention: "Mentions",
+	notification.CategoryBudget:   "Budgets and goals",
 	notification.CategoryApproval: "Approvals", notification.CategoryAlert: "Alerts", notification.CategoryScriptRun: "Automations",
 	notification.CategoryConnectionAuth: "Connections", notification.CategoryReviewQueue: "Knowledge review",
 	notification.CategoryVerification: "Verification", notification.CategoryChannel: "Channels", notification.CategoryMessage: "Messages",
@@ -420,10 +421,11 @@ var writers = map[string]func(notification.Notification, facts) letter{
 	notification.KindFeedbackReceived: receivedLetter, notification.KindThreadStatus: statusLetter,
 	notification.KindValidationRequest: checkLetter, notification.KindValidationAnswer: checkedLetter,
 	notification.KindApprovalRequest: approvalLetter, notification.KindApprovalDecision: approvedLetter,
+	notification.KindRequestHanded: handedLetter, notification.KindRequestReminder: reminderLetter,
 	notification.KindApprovalQueue: approvalsLetter, notification.KindReviewQueue: insightsLetter,
 	notification.KindAccessRequest: accessLetter, notification.KindAccessDecision: admittedLetter,
 	notification.KindInsightDecision: insightLetter, notification.KindVerificationExpiring: verifyLetter,
-	notification.KindAssetGone: goneLetter, notification.KindAddressAdded: addressLetter,
+	notification.KindAssetGone: goneLetter, notification.KindAddressAdded: addressLetter, notification.KindBudget: budgetLetter,
 	notification.KindVendorLibraryUntrusted: libraryLetter, notification.KindScriptRun: runLetter,
 	notification.KindConnectionAuth: connectionLetter, notification.KindMessage: messageLetter,
 	notification.KindChannel: documentLetter, notification.KindAlert: documentLetter,

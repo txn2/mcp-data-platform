@@ -14,6 +14,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -168,7 +169,9 @@ func TestList_RankAndKind(t *testing.T) {
 	mock.ExpectQuery("ORDER BY f.report_count DESC").WithArgs("", "", "", 50, 0, KindImprovement, false).WillReturnRows(
 		sqlmock.NewRows(append(itemCols, "total")).
 			AddRow("pfb_i", KindImprovement, "", "", "manage_asset", "", "o", "p", "b", BenefitPossible, StatusDone, "v1.2.0", "", 4, 3, 4, now, now, "admin@example.com", now, 1))
+	nojittest.Opens(mock)
 	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "bf", "if", "p"}).AddRow(0, 1, 0, 0, 0, 0, 0, 0))
+	mock.ExpectCommit()
 	mock.ExpectQuery(qFacets).WillReturnRows(sqlmock.NewRows([]string{"o", "p", "d", "x", "t"}).AddRow(1, 2, 3, 4, "{}"))
 	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"?kind=improvement&rank=true", "")
 	var page ListResponse
@@ -186,6 +189,7 @@ func TestList_RankAndKind(t *testing.T) {
 // statement; a period other than 7, 30 or 90 days is refused.
 func TestPrompts(t *testing.T) {
 	svc, mock, _ := wired(t, nil)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WithArgs(sqlmock.AnyArg(), feedbackprompt.LabelQueryCorrected).WillReturnRows(
 		sqlmock.NewRows([]string{"persona", "label", "n"}).
 			AddRow("analyst", feedbackprompt.LabelRefusal, 3).
@@ -194,6 +198,7 @@ func TestPrompts(t *testing.T) {
 			AddRow("analyst", "pattern:truncated_results", 1).
 			AddRow("engineer", feedbackprompt.LabelGate, 1).
 			AddRow("engineer", "unknown", 9))
+	mock.ExpectCommit()
 	mock.ExpectQuery("FROM platform_feedback_reports WHERE reported_at").WillReturnRows(
 		sqlmock.NewRows([]string{"persona", "n"}).AddRow("analyst", 2).AddRow("admin", 1))
 	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"/prompts?days=30", "")
@@ -218,16 +223,22 @@ func TestPrompts(t *testing.T) {
 	if rec := serveAdmin(t, svc, http.MethodGet, postsPath+"/prompts?days=14", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("14 days = %d", rec.Code)
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnError(errDown)
+	mock.ExpectRollback()
 	if rec := serveAdmin(t, svc, http.MethodGet, postsPath+"/prompts", ""); rec.Code != http.StatusInternalServerError {
 		t.Errorf("a failed count = %d", rec.Code)
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnRows(sqlmock.NewRows([]string{"persona", "label", "n"}))
+	mock.ExpectCommit()
 	mock.ExpectQuery("FROM platform_feedback_reports").WillReturnError(errDown)
 	if rec := serveAdmin(t, svc, http.MethodGet, postsPath+"/prompts", ""); rec.Code != http.StatusInternalServerError {
 		t.Errorf("a failed post count = %d", rec.Code)
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnRows(sqlmock.NewRows([]string{"persona"}).AddRow("a"))
+	mock.ExpectRollback()
 	if _, err := svc.store.promptCounts(context.Background(), time.Now()); err == nil {
 		t.Error("a short prompt row was read")
 	}

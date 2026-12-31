@@ -8,6 +8,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/listcut"
 	"github.com/txn2/mcp-data-platform/internal/pagenext"
 	"github.com/txn2/mcp-data-platform/internal/pagewalk"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // fitToBudget holds a result to a model client's context budget and
@@ -57,13 +58,20 @@ func fitList(out *InvokeOutput, in InvokeInput, budget int, hasExport bool, plan
 // is as written: the value is filled in on a copy, when the request is sent.
 func pagedBy(in InvokeInput, plan *pagenext.Plan) (map[string]any, *pagenext.Plan) {
 	if plan == nil || !plan.InBody {
-		return in.Query, plan
+		return pathtemplate.AllParams(in.rawQuery, in.Query), plan
 	}
 	body, ok := pagewalk.BodyObject(in.Body)
 	if !ok && in.Body != nil {
-		return in.Query, nil
+		return pathtemplate.AllParams(in.rawQuery, in.Query), nil
 	}
 	return body, plan
+}
+
+// written is the call with its path as the caller wrote it, the query back
+// after it.
+func (in InvokeInput) written() InvokeInput {
+	in.Path, in.rawQuery = in.writtenPath(), ""
+	return in
 }
 
 // fitInner cuts the list a list body's first item holds, when not even that
@@ -100,11 +108,13 @@ func applyCut(out *InvokeOutput, in InvokeInput, c listcut.Cut, budget int, hasE
 	out.BodyItems = &listcut.Count{Shown: c.Shown, Total: c.Total}
 	out.NextArguments = nil
 	if c.Next != nil {
-		next := in
+		next := in.written()
 		if c.InBody {
 			next.Body = c.Next
 		} else {
-			next.Query = c.Next
+			next = in
+			next.rawQuery, next.Query = pathtemplate.SplitParams(in.rawQuery, c.Next)
+			next = next.written()
 		}
 		out.NextArguments = &next
 	}
@@ -156,6 +166,7 @@ func contextBudgetHint(budget int, bodyBytes int64) string {
 // not applied to out is dropped too: the body was past what select reads, or
 // the answer was not a success, and an export would meet the same.
 func exportArguments(in InvokeInput, out *InvokeOutput) *InvokeInput {
+	in = in.written()
 	if in.OperationID != "" {
 		in.Method, in.Path = "", ""
 	}

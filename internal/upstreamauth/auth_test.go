@@ -17,6 +17,25 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 )
 
+// TestAPIKeyInTheQuery_LeavesTheRestAsWritten: a call's query is sent as the
+// caller wrote it (#3728) when the connection's key is a query parameter too,
+// and a call cannot pass its own value under the key's name.
+func TestAPIKeyInTheQuery_LeavesTheRestAsWritten(t *testing.T) {
+	auth, err := NewAuthenticator(Config{AuthMode: AuthModeAPIKey, Credential: "k/1 2", CredentialPlacement: CredentialPlacementQuery, APIKeyParam: "key"})
+	require.NoError(t, err)
+	for query, want := range map[string]string{
+		"":                           "key=k%2F1%202",
+		"fields=(id,l:(sku))&page=2": "fields=(id,l:(sku))&page=2&key=k%2F1%202",
+		"key=mine&a=1&k%65y=again":   "a=1&key=k%2F1%202",
+		"a=1;key=mine":               "a=1&key=k%2F1%202",
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.example.com/v1/orders?"+query, http.NoBody)
+		require.NoError(t, err)
+		require.NoError(t, auth.Apply(req))
+		assert.Equal(t, want, req.URL.RawQuery, "the query sent for %q", query)
+	}
+}
+
 // TestNewAuthenticator_DispatchesByAuthMode locks the small dispatch
 // table in NewAuthenticator. Each branch returns the concrete type
 // the caller expects so that downstream type assertions (e.g.

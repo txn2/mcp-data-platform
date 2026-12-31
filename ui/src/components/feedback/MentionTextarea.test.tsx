@@ -181,6 +181,21 @@ describe("MentionTextarea as the composer", () => {
     expect(box.className).toContain("w-full");
   });
 
+  // Whoever types on at once would otherwise write at the end of the text.
+  it("has the cursor where a key or a button leaves it before the next letter is typed", () => {
+    render(<Harness initial={"- Turn the key\n- Count the float"} />);
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Reply");
+    const at = () => [box.selectionStart, box.selectionEnd];
+    box.setSelectionRange(14, 14);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("- Turn the key\n- \n- Count the float");
+    expect(at()).toEqual([17, 17]);
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    expect(box).toHaveValue("- Turn the key\n- **bold words**\n- Count the float");
+    expect(at()).toEqual([19, 29]);
+    expect(box).toHaveFocus();
+  });
+
   it("submits its form on Cmd+Enter and on Ctrl+Enter, and Enter alone does not", () => {
     const onSubmit = vi.fn();
     render(<FormHarness onSubmit={onSubmit} />);

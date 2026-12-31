@@ -157,3 +157,15 @@ describe("an import", () => {
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Import application" })).toHaveAttribute("aria-disabled", "true");
   });
 });
+
+describe("the web addresses", () => {
+  it("say what an address waits for, and since when", async () => {
+    const since = new Date(Date.now() - 5 * 60_000).toISOString();
+    open("/applications/app-loyalty/overview", http.get("*/api/v1/portal/application-addresses/loyalty-cards", () => HttpResponse.json({
+      page_origin: "https://loyalty-cards.pages.example.net", domains: [], page_origin_routing: { status: "pending", message: "Waiting for the certificate", pending_since: since, checked_at: since },
+    })));
+    const link = await screen.findByRole("link", { name: "loyalty-cards.pages.example.net" });
+    const said = link.closest("dd") ?? link.parentElement!.parentElement!;
+    expect(said).toHaveTextContent(/WaitingWaiting for the certificateWaiting since 5 min ago.*Checked 5 min ago/);
+  });
+});

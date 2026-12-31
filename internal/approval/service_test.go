@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/waitson"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -913,4 +914,35 @@ func TestSubmitApplicationRelease(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, svc.RenameApproved(ctx, PurposeApplicationRelease, "app_1", "m2"))
 	assert.False(t, svc.RenameApproved(ctx, PurposeApplicationRelease, "app_1", "m1"))
+}
+
+// TestFiledForAnAgent is #3710: the agent that files a request is told who it
+// waits on, also of the one that waits already. The portal is not told what its
+// own pages show, and an agent answered with a request somebody else filed,
+// which it may not read, learns nothing of it.
+func TestFiledForAnAgent(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := service()
+	svc.Tell = func(_ context.Context, _ Actor, of ...*Request) {
+		for _, r := range of {
+			r.WaitsOn, r.URL = new(waitson.InQueue()), "https://platform.example.com/portal/approvals/"+r.ID
+		}
+	}
+	in := SubmitRelease{ReleaseID: "rel_1", Site: "news", Number: 3, Target: "prod", Digest: "d"}
+	agent := jane
+	agent.Agent = true
+	r, err := svc.SubmitRelease(ctx, agent, in)
+	require.NoError(t, err)
+	assert.Equal(t, new(waitson.InQueue()), r.WaitsOn)
+	assert.Contains(t, r.URL, r.ID)
+	again, err := svc.SubmitRelease(ctx, agent, in)
+	require.NoError(t, err)
+	assert.Equal(t, r.ID, again.ID)
+	assert.NotNil(t, again.WaitsOn)
+	for name, who := range map[string]Actor{"another's agent": {Email: "bob@example.com", Agent: true}, "the person": jane} {
+		got, err := svc.SubmitRelease(ctx, who, in)
+		require.NoError(t, err)
+		assert.Nil(t, got.WaitsOn, name)
+		assert.Empty(t, got.URL, name)
+	}
 }

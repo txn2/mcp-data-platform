@@ -75,8 +75,10 @@ func clientList(now time.Time) listquery.Memory[Row] {
 	word := func(v string) string { return words[v] }
 	return listquery.Memory[Row]{
 		Text: func(c Row) []string {
-			return append([]string{c.Name, c.ClientID, c.AddedBy, c.addedBy}, c.RedirectURIs...)
+			return append([]string{c.Name, c.ClientID}, c.RedirectURIs...)
 		},
+		Owners: func(c Row) []listquery.Owner { return []listquery.Owner{{Address: c.AddedBy, Name: c.addedBy}} },
+		Name:   func(c Row) []string { return []string{c.Name, c.ClientID} },
 		Filters: map[string]func(Row) []string{
 			"state":     func(c Row) []string { return []string{c.State} },
 			"source":    func(c Row) []string { return []string{c.Source} },

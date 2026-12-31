@@ -1,9 +1,9 @@
 # Every acceptance criterion that asserts a duration, a percentile, a rate, or
-# an order on concurrent or background work (#2857). On a pull request the E2E
-# Nightly runs each of these ACCEPTANCE_REPEAT more times after its group
-# (scripts/acceptance-env.py repeat), beside every criterion the branch
-# changed, so a criterion that fails one run in several fails on the branch
-# and not on main. TestTimeSensitiveCriteriaExist (test/gates) fails on a name
+# an order on concurrent or background work (#2857): the ones that can pass or
+# fail by chance. The Acceptance Repeat runs each of these five times once a
+# day on main, beside the criteria main changed lately, and lists what both
+# failed and passed in the issue "Flaky criteria" (#3726). A pull request
+# repeats nothing. TestTimeSensitiveCriteriaExist (test/gates) fails on a name
 # no acceptance file declares.
 #
 # <criterion> <class> [once] <what holds it>
@@ -111,7 +111,6 @@ TestIssue2272_TheTotalStopsAtTheCap feature-latency unchanged: the claim (timing
 TestIssue2292_AWordInHalfTheLibraryIsRankedWithinTheBound feature-latency unchanged: the claim (timing-exempt.txt)
 TestIssue2292_TheSameSearchWithEverySourceKeepsTheResourcesGroup feature-latency unchanged: the claim (timing-exempt.txt)
 TestIssue2112_ATestOfThePollingScriptRunsInstantly feature-latency unchanged: the claim (timing-exempt.txt)
-TestIssue2463_EveryPortalRouteFitsAPhone long once the phone-width pass over every portal route, both roles: minutes by itself and not timed
 TestIssue3253_ARecordIsNowhereUntilItsTimeAndGoneAfterIt deadline each list, page and raw file is polled to a minute after the record's time by the database's clock, and never shows it before; the times are set 30s apart
 TestIssue3253_HidingDoesNotWaitForAGoodRender deadline polls to a minute after the time, with every render of the site failing
 TestIssue3253_ACachedPageDoesNotOutliveTheNextTime deadline compares s-maxage with the time left, and polls the page's end to a minute

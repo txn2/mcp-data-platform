@@ -25,6 +25,8 @@ export interface DomainState {
   checked_at?: string;
   /** Until then another check answers the last one. */
   check_again_at?: string;
+  /** When the script that connects domains first said that this one is not ready yet. Left out once it says anything else. */
+  waiting_since?: string;
 }
 
 /** One line to create at the provider. */
@@ -40,6 +42,10 @@ export interface DomainRouting {
   status: "pending" | "ready" | "failed";
   message?: string;
   checked_at?: string;
+  /** When the script first said that the domain is not ready yet. */
+  pending_since?: string;
+  /** That was over an hour ago. */
+  overdue?: boolean;
   /** For administrators: the run of the script that connects domains. */
   run_id?: string;
   run_script_id?: string;

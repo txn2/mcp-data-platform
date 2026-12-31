@@ -11,12 +11,14 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprhttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -138,6 +140,24 @@ func TestMountWithoutEndpoints(t *testing.T) {
 
 // TestApprovers_EveryPage reads past the first page of people: an
 // administrator who comes after it is asked, and is one (#3600).
+type directory struct {
+	user.Store
+	*users
+}
+
+func (d directory) List(ctx context.Context, f user.Filter) ([]user.User, int, error) {
+	return d.users.List(ctx, f)
+}
+
+// TestApprovers_GivenInThePlatform: an administrator by a role given to them in
+// the platform is one, and one set to No access is not.
+func TestApprovers_GivenInThePlatform(t *testing.T) {
+	now := people.NewResolver(nil)
+	now.Set(people.Snapshot{Roles: map[string][]string{"new@b.io": {"admin"}}, NoAccess: map[string]bool{"left@b.io": true}})
+	u := &users{people: []user.User{{Email: "left@b.io", Roles: []string{"admin"}}, {Email: "new@b.io"}, {Email: "j@b.io", Roles: []string{"analyst"}}}}
+	assert.Equal(t, []string{"new@b.io"}, Approvers(people.SignedIn(directory{users: u}, now), isAdmin)(context.Background()))
+}
+
 func TestApprovers_EveryPage(t *testing.T) {
 	u := &users{}
 	for i := range user.MaxListLimit + 5 {
@@ -191,4 +211,22 @@ func TestRecentCalls(t *testing.T) {
 	mock.ExpectQuery("FROM audit_logs").WillReturnError(errors.New("down"))
 	_, err = read(context.Background(), &approval.Request{SubjectKind: approval.SubjectCall, CallTool: "t", CallConnection: "c"})
 	assert.Error(t, err)
+}
+
+// TestExternal: a person of an external persona, and a caller nobody knows, is
+// outside, and reads nothing of who had a request (#3710).
+func TestExternal(t *testing.T) {
+	reg := persona.NewRegistry()
+	require.NoError(t, reg.Register(&persona.Persona{Name: "guest", Roles: []string{"guest"}, External: true}))
+	require.NoError(t, reg.Register(&persona.Persona{Name: "staff", Roles: []string{"staff"}}))
+	as := func(roles ...string) context.Context {
+		return middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{Roles: roles})
+	}
+	assert.False(t, external(reg)(as("staff")))
+	for name, ctx := range map[string]context.Context{"a guest": as("guest"), "nobody": context.Background()} {
+		assert.True(t, external(reg)(ctx), name)
+		list, err := changes(external(reg), nil)(ctx, "apr_1")
+		require.NoError(t, err)
+		assert.Empty(t, list, name)
+	}
 }

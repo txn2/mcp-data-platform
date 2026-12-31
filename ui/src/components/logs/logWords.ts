@@ -28,7 +28,7 @@ export const sayBudget = (b: Budget): string => `${b.used.text} of ${b.budget.te
 export function sayLogged(logged: Logged[] = []): string {
   const budget = budgetIn(logged);
   if (budget) return sayBudget(budget);
-  return logged.filter((l) => l.count > 0).map((l) => (logged.length > 1 ? `${l.label}: ${sayTotals(l)}` : sayTotals(l))).join(", ");
+  return logged.filter((l) => l.count > 0).map((l) => `${l.label}: ${sayTotals(l)}`).join(", ");
 }
 
 /** Somebody who left the portal has no name there: the address says who it was. */
@@ -36,8 +36,8 @@ export const nameOf = (p: EntryPerson) => p.name || p.email || "Unknown";
 
 export const isMine = (p: EntryPerson, me: string) => p.email.toLowerCase() === me.toLowerCase();
 
-/** "1h 30m · Build", as one text. */
-export const sayValues = (values: EntryValue[]) => values.map((v) => v.text).join(" · ");
+/** "Hours: 1h 30m, Activity: Build", as one text. */
+export const sayValues = (values: EntryValue[]) => values.map((v) => `${v.label}: ${v.text}`).join(", ");
 
 /** What an entry is called in a message: its first figure, else its log. */
 export const sayEntry = (e: LogEntry) => e.values.find((v) => ["duration", "number", "whole_number", "money"].includes(v.type))?.text ?? e.log_label;

@@ -136,7 +136,7 @@ func (s *Store) SiteAccess(ctx context.Context, siteID, env, email, persona stri
 // it, by the site's id, each project's team asked about once.
 func (s *Store) Reaches(ctx context.Context, email, persona string) (map[string]*site.Reach, error) {
 	email = site.NormalizeEmail(email)
-	rows, err := s.db.QueryContext(ctx, accessOf("e.name")+`, s.id, e.name,
+	rows, err := s.db.QueryContext(ctx, accessOf("e.name")+`, s.id, s.name, e.name,
 		       COALESCE((SELECT level FROM site_grants g WHERE g.site_id = s.id AND g.email = $3 AND $3 <> ''), ''),
 		       ARRAY(SELECT t.project_id FROM site_project_grants t WHERE t.site_id = s.id AND t.level = 'manage' ORDER BY t.project_id)
 		  FROM sites s
@@ -148,13 +148,13 @@ func (s *Store) Reaches(ctx context.Context, email, persona string) (map[string]
 	defer func() { _ = rows.Close() }()
 	type row struct {
 		site.Access
-		id, env, level  string
-		teams, managing pq.StringArray
+		id, name, env, level string
+		teams, managing      pq.StringArray
 	}
 	var read []*row
 	for rows.Next() {
 		r := &row{}
-		if err := rows.Scan(&r.OwnerEmail, &r.InternalView, &r.ByEmail, &r.ByPersona, &r.teams, &r.id, &r.env, &r.level, &r.managing); err != nil {
+		if err := rows.Scan(&r.OwnerEmail, &r.InternalView, &r.ByEmail, &r.ByPersona, &r.teams, &r.id, &r.name, &r.env, &r.level, &r.managing); err != nil {
 			return nil, fmt.Errorf(errReadAccess, err)
 		}
 		read = append(read, r)
@@ -169,7 +169,7 @@ func (s *Store) Reaches(ctx context.Context, email, persona string) (map[string]
 	for _, r := range read {
 		teamsOpen(&r.Access, r.teams, stands)
 		if out[r.id] == nil {
-			out[r.id] = &site.Reach{Level: heldLevel(r.level, email, r.managing, stands), Access: map[string]*site.Access{}}
+			out[r.id] = &site.Reach{Name: r.name, OwnerEmail: r.OwnerEmail, Level: heldLevel(r.level, email, r.managing, stands), Access: map[string]*site.Access{}}
 		}
 		out[r.id].Access[r.env] = &r.Access
 	}

@@ -60,6 +60,7 @@ func list(importID string) listquery.SQL {
 		Search: func(text string) sq.Sqlizer {
 			return listquery.Contains(text, "s.name", kindColumn, "s.urn")
 		},
+		Named:   []string{"s.name"},
 		Filters: map[string]listquery.Filter{"code": {Column: "s.code"}, "kind": {Column: kindColumn}},
 		Sorts:   map[string]string{"name": "lower(s.name)", "kind": kindColumn, "reason": "s.code"},
 		Default: "s.position", Tie: "s.position",

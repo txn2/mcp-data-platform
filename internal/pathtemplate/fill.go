@@ -2,15 +2,23 @@ package pathtemplate
 
 import (
 	"fmt"
-	"net/url"
 	"sort"
 	"strings"
 )
 
+// Filled is a path template with its parameters filled in. Sent is the path
+// the request goes to, each value written by Escape. Ruled is the same path as
+// a persona's route rules read it (EscapeSegment).
+type Filled struct {
+	Sent  string
+	Ruled string
+}
+
 // Fill replaces each {name} placeholder in an OpenAPI
-// path template with the matching value from params, URL-path-escaping
+// path template with the matching value from params, percent-encoding
 // each value so a substituted id cannot smuggle path structure into the
-// request. Placeholders are matched per occurrence rather than per
+// request; the template's own text is left as the template has it.
+// Placeholders are matched per occurrence rather than per
 // segment, so a segment carrying two of them ("/points/{lat},{lon}") or
 // mixing one with literal text ("/files/{name}.json") resolves to the
 // parameter names the spec actually declares — the same rule
@@ -22,12 +30,22 @@ import (
 // (which would collapse to an empty path segment), or a stray parameter
 // that matches no placeholder (a typo guard — the caller almost always
 // meant a different name or a query_params entry).
-func Fill(template string, params map[string]string) (string, error) {
+func Fill(template string, params map[string]string) (Filled, error) {
+	sent, err := fillWith(template, params, Escape)
+	if err != nil {
+		return Filled{}, err
+	}
+	ruled, err := fillWith(template, params, EscapeSegment)
+	return Filled{Sent: sent, Ruled: ruled}, err
+}
+
+// fillWith is Fill with each value written by escape.
+func fillWith(template string, params map[string]string, escape func(string) string) (string, error) {
 	segs := strings.Split(template, "/")
 	used := make(map[string]bool, len(params))
 	var missing []string
 	for i, seg := range segs {
-		substituted, absent, err := substituteSegment(seg, params, used)
+		substituted, absent, err := substituteSegment(seg, params, used, escape)
 		if err != nil {
 			return "", err
 		}
@@ -52,7 +70,7 @@ func Fill(template string, params map[string]string) (string, error) {
 // making the caller discover them one retry at a time. A segment with no
 // placeholder is returned verbatim; an unsubstituted placeholder is left
 // in place, which only ever reaches the caller on the error path.
-func substituteSegment(seg string, params map[string]string, used map[string]bool) (
+func substituteSegment(seg string, params map[string]string, used map[string]bool, escape func(string) string) (
 	substituted string, missing []string, err error,
 ) {
 	matches := Placeholder.FindAllStringSubmatchIndex(seg, -1)
@@ -74,19 +92,12 @@ func substituteSegment(seg string, params map[string]string, used map[string]boo
 			return "", nil, fmt.Errorf("apigateway: path parameter %q is empty; provide a non-empty value", name)
 		}
 		_, _ = out.WriteString(seg[copied:m[holeStart]])
-		_, _ = out.WriteString(escapePathParam(val))
+		_, _ = out.WriteString(escape(val))
 		copied = m[holeEnd]
 		used[name] = true
 	}
 	_, _ = out.WriteString(seg[copied:])
 	return out.String(), missing, nil
-}
-
-// escapePathParam escapes one path_params value as one segment, its "@" as
-// "%40" too: the gateway refuses a raw "@" in a path, and "%40" cannot move
-// the host (#3123).
-func escapePathParam(val string) string {
-	return strings.ReplaceAll(url.PathEscape(val), "@", "%40")
 }
 
 // Offsets into one FindAllStringSubmatchIndex match for

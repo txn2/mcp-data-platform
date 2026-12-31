@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/internal/pglex"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
@@ -69,7 +70,7 @@ func SanitizeParameters(params map[string]any) map[string]any {
 	}
 	s := sanitizer{secretValue: callSetsSecret(params), platformFeedback: isPlatformReport(params)}
 	out, _ := s.value(params).(map[string]any)
-	return withoutLogValues(withoutAttributeValues(withoutEndpointRequest(withoutCopiedURLSecrets(out))))
+	return withoutCommentText(withoutLogValues(withoutAttributeValues(withoutEndpointRequest(withoutCopiedURLSecrets(out)))))
 }
 
 // endpointRequestKeys are what manage_script's handler_call sends an endpoint
@@ -139,7 +140,14 @@ type sanitizer struct {
 	// platformFeedback is set for a platform feedback post, whose free-text
 	// fields are never kept (#2820).
 	platformFeedback bool
+	// inQuery is how many queries the text being read is a value of.
+	inQuery int
 }
+
+// queriesDeep is how many queries inside one another are read: the address in a
+// query of an address, and one more. Text such as "a=a=a=..." is a query in a
+// query for as long as it goes on, and each is read over all that is left.
+const queriesDeep = 3
 
 // value returns v with every sensitive value replaced.
 func (s sanitizer) value(v any) any {
@@ -154,6 +162,8 @@ func (s sanitizer) value(v any) any {
 				out[k] = redactAll(inner)
 			case strings.EqualFold(k, captureStepsKey):
 				out[k] = withoutTypedText(s.value(inner))
+			case strings.EqualFold(k, pathKey):
+				out[k] = s.path(inner)
 			default:
 				out[k] = s.value(inner)
 			}
@@ -166,12 +176,45 @@ func (s sanitizer) value(v any) any {
 		}
 		return out
 	case string:
-		// A credential written where no key says so (a project field's value,
-		// a note) is found by its shape (#2892).
-		text, _ := secretscan.Redact(pglex.RedactPasswords(s.jsonText(t)), redactedSentinel)
-		return text
+		return byShape(s.jsonText(t))
 	}
 	return v
+}
+
+// byShape redacts a credential written where no key says so (a project field's
+// value, a note), found by its shape (#2892).
+func byShape(text string) string {
+	text, _ = secretscan.Redact(pglex.RedactPasswords(text), redactedSentinel)
+	return text
+}
+
+// path returns a call's path with the query written after it redacted as
+// query_params is (#3728): each value is read decoded, and by the same rules.
+// It is read so whatever it holds, whitespace included, since a call that is
+// refused for what is in it is recorded too.
+func (s sanitizer) path(v any) any {
+	text, isText := v.(string)
+	at := pathtemplate.ReadAddress(text)
+	if !isText || at.Query == "" {
+		return s.value(v)
+	}
+	at.Query = s.query(at.Query)
+	return byShape(at.String())
+}
+
+// query redacts the values of a query string: that of a sensitive name, and
+// what a value itself holds.
+func (s sanitizer) query(query string) string {
+	within := s
+	within.inQuery++
+	return pathtemplate.EditQuery(query, func(name, value string) (string, bool) {
+		if s.sensitive(name) {
+			return redactedSentinel, true
+		}
+		kept, _ := within.value(value).(string)
+		// The sentinel stays readable among the escaped rest.
+		return strings.ReplaceAll(pathtemplate.Escape(kept), pathtemplate.Escape(redactedSentinel), redactedSentinel), kept != value
+	})
 }
 
 // captureStepsKey holds what a capture does on a page before its picture
@@ -237,30 +280,14 @@ func (s sanitizer) jsonText(text string) string {
 // ("/v1/items?api_key=..."). A string holding whitespace is prose or a query
 // language, never one of these, and is returned as it is.
 func (s sanitizer) queryText(text string) string {
-	if !strings.Contains(text, "=") || strings.ContainsAny(text, " \t\n\r") {
+	if s.inQuery >= queriesDeep || !strings.Contains(text, "=") || strings.ContainsAny(text, " \t\n\r") {
 		return text
 	}
 	prefix, query := "", text
 	if i := strings.IndexByte(text, '?'); i >= 0 {
 		prefix, query = text[:i+1], text[i+1:]
 	}
-	parts := strings.Split(query, "&")
-	changed := false
-	for i, part := range parts {
-		k, _, found := strings.Cut(part, "=")
-		if !found {
-			continue
-		}
-		name, err := url.QueryUnescape(k)
-		if err != nil || !s.sensitive(name) {
-			continue
-		}
-		parts[i], changed = k+"="+redactedSentinel, true
-	}
-	if !changed {
-		return text
-	}
-	return prefix + strings.Join(parts, "&")
+	return prefix + s.query(query)
 }
 
 // sensitive reports whether a key's value is a secret.
@@ -290,14 +317,4 @@ func (s sanitizer) sensitive(key string) bool {
 
 // callSetsSecret reports whether the call names an admin route that takes a
 // stored secret's value, by its "path" or its "operation_id".
-func callSetsSecret(params map[string]any) bool {
-	for _, key := range []string{pathKey, operationKey} {
-		route, _ := params[key].(string)
-		for _, p := range secretValuePaths {
-			if strings.Contains(route, p) {
-				return true
-			}
-		}
-	}
-	return false
-}
+func callSetsSecret(params map[string]any) bool { return namesRoute(params, secretValuePaths) }

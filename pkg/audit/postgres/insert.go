@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lib/pq"
-
 	"github.com/txn2/mcp-data-platform/internal/dbunavailable"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
@@ -17,12 +15,12 @@ import (
 // insertedColumns are the columns an event is written to, in the order
 // insertedValues gives them.
 var insertedColumns = []string{
-	"id", colTimestamp, colDurationMS, "request_id", colSessionID,
+	"id", colTimestamp, colDurationMS, colRequestID, colSessionID,
 	colUserID, colUserEmail, colPersona, colToolName, colToolkitKind,
-	"toolkit_name", colConnection, colPurpose, "parameters", colSuccess, colErrorMessage, colErrorCategory,
+	colToolkitName, colConnection, colPurpose, "parameters", colSuccess, colErrorMessage, colErrorCategory,
 	"created_date", "response_chars", "request_chars", "content_blocks",
-	"transport", colSource, "enrichment_applied", "enrichment_tokens_full", "enrichment_tokens_dedup",
-	"enrichment_mode", "enrichment_match_kind", "authorized",
+	colTransport, colSource, "enrichment_applied", "enrichment_tokens_full", "enrichment_tokens_dedup",
+	colEnrichmentMode, colEnrichmentMatch, "authorized",
 	colEventKind, "call_site", "handlers", "personas",
 	colAllowedBy, colSignedInEmail, colSignedInSub, colFeedback,
 	"arguments_not_kept", colAPIKey, colSecrets,
@@ -133,7 +131,7 @@ func insertedValues(event audit.Event) []any {
 	if err != nil {
 		params = []byte("{}")
 	}
-	return storable([]any{
+	return recordable([]any{
 		event.ID,
 		event.Timestamp,
 		event.DurationMS,
@@ -147,7 +145,7 @@ func insertedValues(event audit.Event) []any {
 		event.ToolkitName,
 		event.Connection,
 		event.Purpose,
-		storableJSON(params),
+		json.RawMessage(params),
 		event.Success,
 		event.ErrorMessage,
 		event.ErrorCategory,
@@ -164,16 +162,16 @@ func insertedValues(event audit.Event) []any {
 		event.EnrichmentMatchKind,
 		event.Authorized,
 		string(event.EventKind),
-		pq.Array(event.CallSite),
+		event.CallSite,
 		handlersJSON(event.Handlers),
-		nullableArray(event.Personas),
+		nullableList(event.Personas),
 		event.AllowedBy,
 		event.SignedInEmail,
 		event.SignedInSubject,
 		event.FeedbackPrompt,
 		event.ArgumentsNotKept,
 		event.KeyName,
-		pq.Array(append([]string{}, event.Secrets...)),
+		append([]string{}, event.Secrets...),
 	})
 }
 

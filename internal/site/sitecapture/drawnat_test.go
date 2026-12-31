@@ -42,3 +42,17 @@ func TestCapture_APageStillBusyIsTakenAsItStood(t *testing.T) {
 	assert.Contains(t, got.Notes, SizePhone+": "+UnsettledNote)
 	assert.Contains(t, got.Notes, SizeDesktop+": "+UnsettledNote)
 }
+
+// TestCapture_AMapNotDrawnInTimeIsSaid holds #3729: a map not drawn by the
+// deadline is a picture with settled false and a note about the map, in place
+// of the one about a page that never stops.
+func TestCapture_AMapNotDrawnInTimeIsSaid(t *testing.T) {
+	f, s := newFakes()
+	f.shot.Unsettled, f.shot.MapsUnfinished = true, true
+	got, err := s.Capture(as("x"), pat, Request{Site: "news"})
+	require.NoError(t, err)
+	assert.False(t, got.Settled)
+	assert.Contains(t, got.Notes, UnfinishedMapNote)
+	assert.NotContains(t, got.Notes, UnsettledNote)
+	assert.Contains(t, UnfinishedMapNote, "A map on the page was not finished after 45 seconds")
+}

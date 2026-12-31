@@ -19,7 +19,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/txn2/mcp-data-platform/internal/pagewalk"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/internal/storedfile"
 )
 
@@ -187,7 +187,7 @@ func (w *writer) field(name string, value any) error {
 	case map[string]any:
 		return w.object(name, v)
 	default:
-		return w.text(name, pagewalk.ScalarString(v))
+		return w.text(name, pathtemplate.ScalarString(v))
 	}
 }
 

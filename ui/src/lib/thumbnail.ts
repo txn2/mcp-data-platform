@@ -36,48 +36,6 @@ const REF_SETTLE_TIMEOUT_MS = 8_000;
 const MAP_SETTLE_TIMEOUT_MS = 15_000;
 
 /**
- * The map tracker the PDF print step uses too (internal/httpserver/pdfhttp,
- * PrintStep). It takes the map runtime's assignment to window.maplibregl
- * through a property setter, keeps every map the document creates, and gives
- * the notifier window.__mapsDrawn, which resolves once each has drawn
- * (MapLibre's idle: style, tiles and any transition done) or the bound passes.
- * The Go side holds the text between the markers to be the same as this.
- */
-const MAP_TRACKER = `/*map-tracker:start*/
-(function(){
-var maps=[];
-var maplibre;
-Object.defineProperty(window,"maplibregl",{
-  configurable:true,
-  enumerable:true,
-  get:function(){return maplibre;},
-  set:function(value){
-    maplibre=value;
-    if(value&&typeof value.Map==="function"&&!value.Map.__tracked){
-      var Base=value.Map;
-      var Tracked=function(options){var m=new Base(options);maps.push(m);return m;};
-      Tracked.prototype=Base.prototype;
-      Tracked.__tracked=true;
-      value.Map=Tracked;
-    }
-  }
-});
-function drawn(m){
-  return new Promise(function(resolve){
-    if(m.loaded()&&m.areTilesLoaded()){resolve();return;}
-    m.once("idle",function(){resolve();});
-  });
-}
-window.__mapCount=function(){return maps.length;};
-window.__mapsDrawn=function(bound){
-  if(!maps.length)return Promise.resolve();
-  var timeout=new Promise(function(resolve){setTimeout(resolve,bound);});
-  return Promise.race([Promise.all(maps.map(drawn)),timeout]);
-};
-})();
-/*map-tracker:end*/`;
-
-/**
  * How long the frame waits for its styles to be in (#2122): every stylesheet
  * it names loaded or failed, its fonts settled, and nothing about its styles or
  * its layout changing for STYLE_QUIET_MS. The quiet period is what catches CSS
@@ -138,7 +96,6 @@ const REF_FIRST_REQUEST_GRACE_MS = 1_500;
  */
 function refWatchScript(): string {
   return `<script>
-${MAP_TRACKER}
 (function() {
   var PREFIX = ${JSON.stringify(REF_PATH_PREFIX)};
   var state = { failed: 0, inflight: 0, started: 0 };
@@ -261,7 +218,9 @@ ${MAP_TRACKER}
  * waited on until its requests settle.
  *
  * Once they have, it waits for every map the document created to finish
- * drawing (MAP_TRACKER), bounded by MAP_SETTLE_TIMEOUT_MS.
+ * drawing, bounded by MAP_SETTLE_TIMEOUT_MS: window.__mapsDrawn is the
+ * renderer's, which keeps every map a document it draws creates
+ * (internal/headless/pagemaps/maptracker.js).
  *
  * It reports how many reference loads failed so the parent can throw the
  * capture away, and names the asset so a frame's report cannot be read as

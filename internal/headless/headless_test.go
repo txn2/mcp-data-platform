@@ -239,8 +239,10 @@ func TestRender_LayerSwitchesTurnOffOnlyTheirLayer(t *testing.T) {
 	if _, ok := find(t, calls, "Target.createBrowserContext", "").Params["proxyServer"]; ok {
 		t.Error("withoutProxy still set a proxy")
 	}
-	if has(calls, "Page.addScriptToEvaluateOnNewDocument") {
-		t.Error("withoutScrub still installed the scrub")
+	for _, c := range calls {
+		if c.Params["source"] == scrub {
+			t.Error("withoutScrub still installed the scrub")
+		}
 	}
 	if indexOf(calls, "Fetch.enable", "page1") < 0 {
 		t.Error("switching layers off must never switch interception off")

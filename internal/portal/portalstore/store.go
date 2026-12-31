@@ -18,6 +18,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetsources"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
@@ -1597,13 +1598,7 @@ func applyAssetFilter(qb sq.SelectBuilder, filter portaldomain.AssetFilter) sq.S
 		qb = qb.Where(cond)
 	}
 	if filter.Search != "" {
-		like := "%" + filter.Search + "%"
-		qb = qb.Where(sq.Or{
-			sq.ILike{colName: like},
-			sq.ILike{colDescription: like},
-			sq.ILike{colOwnerEmail: like},
-			sq.Expr("tags::text ILIKE ?", like),
-		})
+		qb = qb.Where(listquery.Owned(filter.Search, []listquery.Owner{{Address: colOwnerEmail}}, colName, colDescription, "tags::text"))
 	}
 	return qb
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
+	"github.com/txn2/mcp-data-platform/internal/platform/callrecord/callhttp"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 )
 
@@ -61,7 +62,7 @@ func (h *handler) listCalls(w http.ResponseWriter, r *http.Request) {
 
 	// The caller is assigned after the query string is read, so a
 	// hand-written user_id parameter cannot widen the listing.
-	filter := callrecord.FilterFromQuery(r.URL.Query())
+	filter := callhttp.FilterFromQuery(r.URL.Query())
 	filter.UserID = user.UserID
 
 	records, err := h.cfg.Calls.List(r.Context(), filter)
@@ -127,7 +128,7 @@ func (h *handler) getCall(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  callrecord.Decided
+// @Failure      409  {object}  callhttp.Decided
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -147,7 +148,7 @@ func (h *handler) promoteCall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rec, err := h.cfg.Promoter.Promote(r.Context(), scope, user.Email, how)
-	if callrecord.WriteActionError(w, err) {
+	if callhttp.WriteActionError(w, err) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, rec)
@@ -165,7 +166,7 @@ func (h *handler) promoteCall(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  callrecord.Record
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  callrecord.Decided
+// @Failure      409  {object}  callhttp.Decided
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -184,7 +185,7 @@ func (h *handler) rejectCall(w http.ResponseWriter, r *http.Request) {
 
 	scope := callrecord.Scope{ID: r.PathValue("id"), UserID: user.UserID}
 	rec, err := h.cfg.Promoter.Reject(r.Context(), scope, user.Email, body.Note)
-	if callrecord.WriteActionError(w, err) {
+	if callhttp.WriteActionError(w, err) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, rec)

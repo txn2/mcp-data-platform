@@ -292,10 +292,10 @@ func (w *Worker) drawSite(ctx context.Context, s sitetile.Work) error {
 }
 
 // whole reports whether the page got everything it asked for that may still
-// arrive another time: a server that failed, was busy or did not answer. A file
-// that does not exist is the page's own.
+// arrive another time: a server that failed, was busy or did not answer, or a
+// map not drawn in time (#3729). A file that does not exist is the page's own.
 func whole(shot *headless.Shot) bool {
-	return !slices.ContainsFunc(shot.Failed, func(f headless.FailedFile) bool {
+	return !shot.MapsUnfinished && !slices.ContainsFunc(shot.Failed, func(f headless.FailedFile) bool {
 		return f.Status >= http.StatusInternalServerError || f.Status == http.StatusTooManyRequests || f.Status == 0 && f.Reason == headless.NotFetched
 	})
 }

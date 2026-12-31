@@ -8,6 +8,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 )
 
 var (
@@ -20,11 +22,13 @@ func TestEach(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	since := noon.Add(-24 * time.Hour)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WithArgs("shop", since, Most+1, largest, largestValue).WillReturnRows(sqlmock.NewRows(columns).
 		AddRow("c1", noon, "dana@example.com", "analyst", "api_invoke_endpoint", "api", []byte(`{"path":"/orders","method":"GET"}`), false, false, true, false, nil).
 		AddRow("c2", noon.Add(-time.Hour), "", "", "api_invoke_endpoint", "api", []byte(`{"method":"POST"}`), true, false, false, false, nil).
 		AddRow("c3", noon.Add(-2*time.Hour), "", "", "api_invoke_endpoint", "api", []byte(`{"method":"POST"}`), false, true, false, true, nil).
 		AddRow("c4", noon.Add(-3*time.Hour), "", "", "api_invoke_endpoint", "api", nil, nil, false, true, false, []byte(`"no list"`)))
+	mock.ExpectCommit()
 	var got []Call
 	read, err := Each(t.Context(), db, "shop", since, func(c Call) { got = append(got, c) })
 	require.NoError(t, err)
@@ -46,7 +50,9 @@ func TestEachStopsAtTheMost(t *testing.T) {
 	for i := range 3 {
 		rows.AddRow("c", noon.Add(-time.Duration(i)*time.Hour), "", "", "t", "api", nil, false, false, true, false, nil)
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnRows(rows)
+	mock.ExpectCommit()
 	seen := 0
 	read, err := firstOf(t.Context(), db, asked{"shop", noon.Add(-24 * time.Hour), 2}, func(Call) { seen++ })
 	require.NoError(t, err)
@@ -67,9 +73,12 @@ func TestEachThatCannotBeRead(t *testing.T) {
 	} {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
+		nojittest.Opens(mock)
 		answer(mock.ExpectQuery("FROM audit_logs"))
+		mock.ExpectRollback()
 		_, err = Each(t.Context(), db, "shop", noon, func(Call) { t.Error(name) })
 		assert.Error(t, err, name)
+		assert.NoError(t, mock.ExpectationsWereMet(), name)
 		_ = db.Close()
 	}
 }

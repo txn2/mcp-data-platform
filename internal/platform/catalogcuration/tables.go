@@ -58,6 +58,9 @@ type FoundColumn struct {
 
 const maxFoundColumns = 5
 
+// entityName is the column of an entity's name.
+const entityName = "e.name"
+
 // noValue has a list without entries count as one empty value, so that "no
 // tag" is a value of the filter like the others.
 func noValue(values string) string {
@@ -86,9 +89,8 @@ func tablesQuery(reach Reach) listquery.SQL {
 			}
 			return and
 		},
-		Best: func(q string) sq.Sqlizer {
-			return sq.Expr("CASE WHEN lower(e.name) = lower(?) THEN 0 WHEN strpos(lower(e.name), lower(?)) > 0 THEN 1 WHEN ? THEN 2 ELSE 3 END", q, q, inTable(q))
-		},
+		Named: []string{entityName},
+		Best:  func(q string) sq.Sqlizer { return sq.Expr("CASE WHEN ? THEN 0 ELSE 1 END", inTable(q)) },
 		Filters: map[string]listquery.Filter{
 			"connection":  {Column: connectionKey},
 			"tag":         {Column: noValue("jsonb_array_elements_text(t.value)"), Array: true},
@@ -112,7 +114,7 @@ const columnTexts = `catalog_entities c LEFT JOIN catalog_aspects cd ON cd.entit
 
 // inTable is that every word is in what a table itself says.
 func inTable(words string) sq.Sqlizer {
-	return listquery.Contains(words, "e.name", "e.path", "e.connection_name", "d.value #>> '{}'", "t.value #>> '{}'")
+	return listquery.Contains(words, entityName, "e.path", "e.connection_name", "d.value #>> '{}'", "t.value #>> '{}'")
 }
 
 func inColumn(word string) sq.Sqlizer {
@@ -144,7 +146,7 @@ func (s *Store) Tables(ctx context.Context, reach Reach, req listquery.Request) 
 
 func (s *Store) tablePage(ctx context.Context, list listquery.SQL, reach Reach, req listquery.Request) ([]Table, error) {
 	items := []Table{}
-	q, err := list.Rows(req, referenceColumn, "e.connection_kind", "e.connection_name", "e.path", "e.name", "e.dataset_type",
+	q, err := list.Rows(req, referenceColumn, "e.connection_kind", "e.connection_name", "e.path", entityName, "e.dataset_type",
 		"COALESCE(d.value #>> '{}', '')", "COALESCE(t.value, '[]')", "COALESCE(o.value, '[]')", "COALESCE(m.value #>> '{}', '')", "COALESCE(g.name, '')",
 		"(SELECT count(*) FROM catalog_entities c WHERE c.parent_id = e.id AND c.kind = 'column')", undescribed, "e.removed_at",
 		"COALESCE((SELECT h.written_by FROM catalog_aspect_history h WHERE h.entity_id = e.id ORDER BY h.written_at DESC LIMIT 1), '')", lastChange)
@@ -274,8 +276,9 @@ func columnsQuery(dataset string) listquery.SQL {
 			LEFT JOIN catalog_aspects g ON g.entity_id = e.id AND g.aspect = 'glossary_terms'`,
 		Reach: sq.Expr("e.kind = 'column' AND e.parent_id = (SELECT id FROM catalog_entities WHERE reference = ?)", dataset),
 		Search: func(q string) sq.Sqlizer {
-			return listquery.Contains(q, "e.name", "e.data_type", "d.value #>> '{}'", "t.value #>> '{}'")
+			return listquery.Contains(q, entityName, "e.data_type", "d.value #>> '{}'", "t.value #>> '{}'")
 		},
+		Named: []string{entityName},
 		Filters: map[string]listquery.Filter{
 			"description": {Column: "CASE WHEN d.value IS NULL THEN '" + valueNothing + "' ELSE '" + valueWritten + "' END"},
 			"tag":         {Column: noValue("jsonb_array_elements_text(t.value)"), Array: true},
@@ -299,7 +302,7 @@ func (s *Store) Columns(ctx context.Context, dataset string, req listquery.Reque
 	g.Go(func() (err error) { counts, err = list.Count(gctx, s.pool, req); return err })
 	g.Go(func() (err error) { versions, err = s.Versions(gctx, dataset, true); return err })
 	g.Go(func() error {
-		q, err := list.Rows(req, referenceColumn, "e.name", "e.data_type", "e.nullable", "e.ordinal",
+		q, err := list.Rows(req, referenceColumn, entityName, "e.data_type", "e.nullable", "e.ordinal",
 			"COALESCE(d.value #>> '{}', '')", "COALESCE(t.value, '[]')", "COALESCE(g.value, '[]')")
 		if err != nil {
 			return err

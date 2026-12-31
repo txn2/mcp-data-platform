@@ -77,7 +77,6 @@ export function WorkArchive({ project, epics, boss, location, onView, onNavigate
       state={state}
       onState={onState}
       startSort={{ key: "archived", dir: "desc" }}
-      ranked={false}
       nameLabel="Title"
       columns={columns}
       rowOf={rowOf}

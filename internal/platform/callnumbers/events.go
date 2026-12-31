@@ -3,6 +3,7 @@ package callnumbers
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"fmt"
 	"slices"
 	"time"
@@ -40,23 +41,19 @@ func (l *Log) OtherEvents(ctx context.Context, p period.Period) ([]Part, error) 
 	for i, k := range ToolCalls {
 		calls[i] = string(k)
 	}
-	rows, err := psql.Select("event_kind", callsSQL+" AS n", failedSQL).From("audit_logs").
-		Where(sq.GtOrEq{atColumn: p.From}).Where(sq.Lt{atColumn: p.To}).Where(sq.NotEq{"event_kind": calls}).
-		GroupBy("event_kind").OrderBy("n DESC", "event_kind").RunWith(l.DB).QueryContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("counting the other events: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	out := []Part{}
-	for rows.Next() {
+	err := l.each(ctx, psql.Select("event_kind", callsSQL+" AS n", failedSQL).From("audit_logs").
+		Where(sq.GtOrEq{atColumn: p.From}).Where(sq.Lt{atColumn: p.To}).Where(sq.NotEq{"event_kind": calls}).
+		GroupBy("event_kind").OrderBy("n DESC", "event_kind"), func(rows *sql.Rows) error {
 		var one Part
 		if err := rows.Scan(&one.Value, &one.Calls, &one.Failed); err != nil {
-			return nil, fmt.Errorf("counting the other events: %w", err)
+			return fmt.Errorf("counting the other events: %w", err)
 		}
 		one.Name = EventName(one.Value)
 		out = append(out, one)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("counting the other events: %w", err)
 	}
 	return out, nil
@@ -125,23 +122,19 @@ func (l *Log) Failing(ctx context.Context, now time.Time) ([]Failing, error) {
 
 func (l *Log) failedBefore(ctx context.Context, tools []string, now time.Time) (map[string]int, error) {
 	end := now.Add(-time.Hour)
-	rows, err := psql.Select("tool_name", "COUNT(*)").From("audit_logs").
-		Where(sq.GtOrEq{atColumn: end.Add(-usualHours * time.Hour)}).Where(sq.Lt{atColumn: end}).Where(sq.Eq{"tool_name": tools}).
-		Where(Of{Kinds: ToolCalls}.where()).Where(audit.SQLFailed).GroupBy("tool_name").RunWith(l.DB).QueryContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("counting the failures of the days before: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
 	out := map[string]int{}
-	for rows.Next() {
+	err := l.each(ctx, psql.Select("tool_name", "COUNT(*)").From("audit_logs").
+		Where(sq.GtOrEq{atColumn: end.Add(-usualHours * time.Hour)}).Where(sq.Lt{atColumn: end}).Where(sq.Eq{"tool_name": tools}).
+		Where(Of{Kinds: ToolCalls}.where()).Where(audit.SQLFailed).GroupBy("tool_name"), func(rows *sql.Rows) error {
 		var tool string
 		var n int
 		if err := rows.Scan(&tool, &n); err != nil {
-			return nil, fmt.Errorf("counting the failures of the days before: %w", err)
+			return fmt.Errorf("counting the failures of the days before: %w", err)
 		}
 		out[tool] = n
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("counting the failures of the days before: %w", err)
 	}
 	return out, nil

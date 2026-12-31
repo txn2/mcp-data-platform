@@ -20,6 +20,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // NamePattern is the grammar of a secret's name: lower case, digits, and
@@ -75,8 +77,9 @@ var appNameRE = regexp.MustCompile(`^` + AppNamePattern + `$`)
 var placeholderRE = regexp.MustCompile(`\{\{(secret|totp):(` + PlaceholderNamePattern + `)\}\}`)
 
 // escapedPlaceholderRE matches a placeholder as path_params substitution
-// left it: braces percent-escaped.
-var escapedPlaceholderRE = regexp.MustCompile(`(?i)%7B%7B(secret|totp):((?:app(?:/|%2F)[a-z][a-z0-9-]{0,62}(?:/|%2F))?` + NamePattern + `)%7D%7D`)
+// left it: braces and colon percent-escaped, the colon as it is in one escaped
+// by hand.
+var escapedPlaceholderRE = regexp.MustCompile(`(?i)%7B%7B(secret|totp)(?::|%3A)((?:app(?:/|%2F)[a-z][a-z0-9-]{0,62}(?:/|%2F))?` + NamePattern + `)%7D%7D`)
 
 // escapedSlash is '/' as path_params substitution leaves it in an
 // application secret's name.
@@ -143,24 +146,46 @@ func Fill(s string, lookup Lookup, escape func(string) string) (string, error) {
 	return out, nil
 }
 
-// FillPath fills the placeholders of a request path, in either form a path
-// carries one: as the caller wrote it, or with its braces escaped by
-// path_params substitution. The value is path-escaped, so it cannot add a
-// segment.
+// FillPath fills the placeholders of a request path. One that path_params
+// substitution put there has its value encoded whole, as any parameter's is
+// (#3727). One the caller wrote into the path keeps a colon in its value
+// readable, as the rest of that path is sent. Neither can add a segment, a
+// query or a host.
 func FillPath(path string, lookup Lookup) (string, error) {
+	return fillEscaped(path, lookup, pathtemplate.Escape, pathtemplate.EscapeSegment)
+}
+
+// FillQuery fills the placeholders of a query written after a path (#3728).
+// The value is encoded whole, so it cannot start another parameter.
+func FillQuery(query string, lookup Lookup) (string, error) {
+	return fillEscaped(query, lookup, pathtemplate.Escape, pathtemplate.Escape)
+}
+
+// fillEscaped fills the placeholders of text that is part of a URL, in either
+// form it carries one: percent-escaped, whose value is written by escaped, or
+// as the caller wrote it, whose value is written by plain.
+func fillEscaped(text string, lookup Lookup, escaped, plain func(string) string) (string, error) {
 	var failed error
-	out := escapedPlaceholderRE.ReplaceAllStringFunc(path, func(m string) string {
+	out := escapedPlaceholderRE.ReplaceAllStringFunc(text, func(m string) string {
 		sub := escapedPlaceholderRE.FindStringSubmatch(m)
 		value, err := lookup(lookupName(sub[1], escapedSlash.ReplaceAllString(sub[2], "/")))
 		if err != nil && failed == nil {
 			failed = err
 		}
-		return url.PathEscape(value)
+		return escaped(value)
 	})
 	if failed != nil {
 		return "", failed
 	}
-	return Fill(out, lookup, url.PathEscape)
+	return Fill(out, lookup, plain)
+}
+
+// SetInQuery writes a credential into a URL's query under name, in place of
+// anything the caller gave under that name: at the end, where every server
+// reads it as a parameter of its own. The rest of the query is left as it was
+// written.
+func SetInQuery(u *url.URL, name, credential string) {
+	u.RawQuery = pathtemplate.SetQuery(pathtemplate.DropQuery(u.RawQuery, name), name, credential)
 }
 
 // Raw writes a value as it is: for a body object, query values and header

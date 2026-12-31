@@ -802,6 +802,78 @@
    ]
   },
   {
+   "kind": "report",
+   "name": "Report",
+   "icon": "chart-column",
+   "width": 3,
+   "group": "Sections",
+   "area": "projects",
+   "external": false,
+   "about": "One of your saved reports, or one that is shared with you.",
+   "settings": [
+    {
+     "key": "report",
+     "type": "report",
+     "label": "Report",
+     "default": ""
+    },
+    {
+     "key": "as",
+     "type": "pick",
+     "label": "Show as",
+     "choices": [
+      {
+       "value": "bars",
+       "label": "Bars"
+      },
+      {
+       "value": "table",
+       "label": "Table"
+      }
+     ],
+     "default": "bars"
+    },
+    {
+     "key": "n",
+     "type": "count",
+     "label": "Number of rows",
+     "choices": [
+      {
+       "value": 3,
+       "label": "3"
+      },
+      {
+       "value": 5,
+       "label": "5"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      },
+      {
+       "value": 10,
+       "label": "10"
+      },
+      {
+       "value": 15,
+       "label": "15"
+      },
+      {
+       "value": 20,
+       "label": "20"
+      }
+     ],
+     "default": 5
+    },
+    {
+     "key": "hide",
+     "type": "on",
+     "label": "Hide while empty",
+     "default": false
+    }
+   ]
+  },
+  {
    "kind": "assets",
    "name": "Assets",
    "icon": "layout-grid",

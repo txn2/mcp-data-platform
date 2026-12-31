@@ -43,7 +43,15 @@ const LONGER: Record<DomainKind, (s: DomainState) => [Tone, string]> = {
   ok: (s) => ["ok", `Works.${until(s)}`],
 };
 
+/** A domain that the script that connects domains says is not ready yet. */
+const WAITING: Partial<Record<DomainKind, Said>> = {
+  no_certificate: { tone: "warn", short: "Not ready yet", text: "Setup is not finished: the domain is not ready yet." },
+  routing_failed: { tone: "error", short: "Not ready for over an hour", text: "The domain has not been ready for over an hour." },
+};
+
 export function sayDomain(s: DomainState): Said {
+  const waiting = s.waiting_since && WAITING[s.kind];
+  if (waiting) return waiting;
   const [tone, text] = LONGER[s.kind](s);
   return { tone, text, short: s.kind === "expiring" ? `Certificate expires ${inDays(s)}` : KIND_WORDS[s.kind] };
 }

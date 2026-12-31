@@ -28,7 +28,7 @@ The routes are `GET /api/v1/admin/tags` (`q`, `limit`, `offset`), `POST /api/v1/
 
 ## Collections (Admin)
 
-**Admin > Collections** lists the collections of everyone, with the owner of each. Search matches name, description and owner.
+**Admin > Collections** lists the collections of everyone, with the owner of each. Search matches name, description and owner: the name, or the address before the @, and the whole address when an @ is typed.
 
 ![Admin Collections](../images/screenshots/light/admin-admin-collections-light.webp#only-light)![Admin Collections](../images/screenshots/dark/admin-admin-collections-dark.webp#only-dark)
 

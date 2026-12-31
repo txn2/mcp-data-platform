@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerList, type FilterValue } from "@/api/list";
 import { apiFetch } from "@/api/portal/client";
 import type { ListState } from "@/lib/list";
+import type { Findable } from "@/lib/listSearch";
 import { post, SITES } from "./base";
 import type { EnvironmentStatus, Site } from "./site";
 
@@ -27,6 +28,8 @@ export interface SiteRow {
   status: SiteNote[];
   address: string;
   more_addresses: number;
+  /** Its own domains, which a search finds it by. */
+  own_addresses?: string[];
   open_to: "anyone" | "people";
   /** Missing where requests are not counted. */
   requests_24h?: number;
@@ -59,7 +62,9 @@ interface More {
 }
 
 export const useSiteList = (state: ListState, attributes: string[], grouped: boolean) =>
-  useServerList<SiteRow, More>({ queryKey: [...SITES, "list"], path: listPath(attributes, grouped), state, people: ["owner"] });
+  useServerList<SiteRow, More>({ queryKey: [...SITES, "list"], path: listPath(attributes, grouped), state, people: ["owner"], found: grouped ? undefined : found });
+
+const found = (s: SiteRow): Findable => ({ names: [s.name], text: [s.description, ...(s.own_addresses ?? [])], owners: [{ address: s.owner_email }] });
 
 function listPath(attributes: string[], grouped: boolean) {
   const q = new URLSearchParams(attributes.map((a) => ["attr", a]));

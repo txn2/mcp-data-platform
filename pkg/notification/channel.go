@@ -108,8 +108,8 @@ const (
 	// MaxChannelRecipients caps an email channel's distribution list, as
 	// reviewalert.MaxRecipients caps the review alert's.
 	MaxChannelRecipients = 20
-	// MaxChannelNameLen bounds a channel name.
-	MaxChannelNameLen = 63
+	// maxChannelNameLen bounds a channel name.
+	maxChannelNameLen = 63
 	// DefaultChannelRepeatAfter is the window a repeated key is suppressed
 	// for when a channel names none.
 	DefaultChannelRepeatAfter = time.Hour
@@ -246,7 +246,7 @@ type ChannelStore interface {
 // nowhere.
 func ValidateChannel(c Channel) error {
 	if !channelNamePattern.MatchString(c.Name) {
-		return fmt.Errorf("channel name %q must be lowercase letters, digits and hyphens, start with a letter or digit, and be at most %d characters", c.Name, MaxChannelNameLen)
+		return fmt.Errorf("channel name %q must be lowercase letters, digits and hyphens, start with a letter or digit, and be at most %d characters", c.Name, maxChannelNameLen)
 	}
 	switch c.Mode {
 	case ChannelModeImmediate, ChannelModeDaily:

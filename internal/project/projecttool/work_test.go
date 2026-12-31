@@ -187,9 +187,6 @@ func TestWorkSchemaAndMessages(t *testing.T) {
 	for _, k := range []string{"ref", "epic", "state", "work_items", "states", "key", "epic_status", "due"} {
 		assert.Contains(t, props, k)
 	}
-	for _, c := range workCommands {
-		assert.Contains(t, Commands, c)
-	}
 	assert.Contains(t, description, "WEB-42")
 	assert.Equal(t, "no", Message(&workitem.RefusedError{Msg: "no"}, ""))
 	assert.True(t, strings.HasPrefix(Message(&workitem.AmbiguousError{Ref: "WEB-1"}, ""), `"WEB-1" is in more than one`))

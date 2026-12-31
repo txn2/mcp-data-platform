@@ -65,6 +65,14 @@ export interface TimelineLine {
   project: string;
   project_name: string;
   runs?: RunDay;
+  /** The automation that did it, in place of a person. */
+  automation?: { name: string; path?: string };
+  /** The pictures that came with a comment. */
+  pictures?: { resource_id: string; name: string }[];
+  /** The versions of one thing saved on one day, the newest first (#3735). */
+  versions?: { at: string; name: string; path?: string }[];
+  /** How many there are, when more than are listed. */
+  version_count?: number;
 }
 
 export interface TimelineLines {
@@ -133,11 +141,14 @@ function query(asked: Partial<TimelineAsked>, more: Record<string, string | numb
   return q.toString();
 }
 
+/** Read again whenever it is opened: what it shows changes on every other page (#3735). */
+const NOW = { staleTime: 0 };
+
 const keyOf = (id: string, part: string, ...rest: unknown[]) => [...PROJECTS, id, "timeline", part, ...rest];
 const at = (id: string, part: string) => `${projectPath(id)}/timeline/${part}`;
 
 export const useTimelineTable = (id: string, asked: TimelineAsked, columns: number, enabled: boolean) =>
-  useQuery({ queryKey: keyOf(id, "table", asked, columns), queryFn: () => apiFetch<TimelineTable>(`${at(id, "table")}?${query(asked, { columns })}`), placeholderData: keepPreviousData, enabled: enabled && columns > 0 });
+  useQuery({ queryKey: keyOf(id, "table", asked, columns), queryFn: () => apiFetch<TimelineTable>(`${at(id, "table")}?${query(asked, { columns })}`), placeholderData: keepPreviousData, enabled: enabled && columns > 0, ...NOW });
 
 export const readLines = (id: string, asked: TimelineAsked, more: { limit?: number; cursor?: string; all_runs?: boolean }) => apiFetch<TimelineLines>(`${at(id, "lines")}?${query(asked, more)}`);
 
@@ -148,16 +159,17 @@ export const useTimelineLines = (id: string, asked: TimelineAsked, allRuns: bool
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor || undefined,
     placeholderData: keepPreviousData,
+    ...NOW,
   });
 
 /** What there is to choose from in a time, whatever is chosen now. */
 export const useTimelineOffered = (id: string, { from, to, sub }: Pick<TimelineAsked, "from" | "to" | "sub">) =>
-  useQuery({ queryKey: keyOf(id, "offered", from, to, sub), queryFn: () => apiFetch<TimelineOffered>(`${at(id, "offered")}?${query({ from, to, sub })}`), placeholderData: keepPreviousData });
+  useQuery({ queryKey: keyOf(id, "offered", from, to, sub), queryFn: () => apiFetch<TimelineOffered>(`${at(id, "offered")}?${query({ from, to, sub })}`), placeholderData: keepPreviousData, ...NOW });
 
 /** How much a choice of filters leaves. */
 export const useTimelineCount = (id: string, asked: TimelineAsked, enabled: boolean) =>
-  useQuery({ queryKey: keyOf(id, "count", asked), queryFn: () => readLines(id, asked, { limit: 1 }).then((r) => r.sum), placeholderData: keepPreviousData, enabled });
+  useQuery({ queryKey: keyOf(id, "count", asked), queryFn: () => readLines(id, asked, { limit: 1 }).then((r) => r.sum), placeholderData: keepPreviousData, enabled, ...NOW });
 
 /** The runs of one automation on one day, those that failed first. */
 export const useTimelineRuns = (id: string, { automation, day }: RunDay, sub: boolean) =>
-  useQuery({ queryKey: keyOf(id, "runs", automation, day, sub), queryFn: () => apiFetch<{ runs: TimelineRun[]; total: number }>(`${at(id, "runs")}?${query({ from: day, to: day, sub }, { automation, failed_first: true })}`) });
+  useQuery({ queryKey: keyOf(id, "runs", automation, day, sub), queryFn: () => apiFetch<{ runs: TimelineRun[]; total: number }>(`${at(id, "runs")}?${query({ from: day, to: day, sub }, { automation, failed_first: true })}`), ...NOW });

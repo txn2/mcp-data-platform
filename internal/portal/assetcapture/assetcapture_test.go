@@ -50,6 +50,7 @@ func (f *fakeDrawer) Shot(ctx context.Context, p headless.Page) (*headless.Shot,
 		Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width + 10, PageHeight: max(f.height, 900),
 		Failed:  append([]headless.FailedFile{{URL: slidesPath + "3"}}, f.failed...),
 		ScrollY: f.report.ScrollY, Loaded: f.report.Loaded, Accessibility: f.report.Accessibility,
+		Unsettled: f.report.Unsettled, MapsUnfinished: f.report.MapsUnfinished,
 	}
 	for y := 0; p.PartHeight > 0 && y < min(shot.PageHeight, p.FullHeight); y += p.PartHeight {
 		h := min(p.PartHeight, shot.PageHeight-y)
@@ -98,6 +99,25 @@ func TestCapture_APage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"This asset is not a slide deck, so it was drawn as one page."}, got.Notes)
 	assert.Equal(t, 1280, d.pages[len(d.pages)-1].Width)
+}
+
+// TestCapture_AMapNotDrawnInTimeIsSaid holds #3729: every map on the asset is
+// waited for within the time it has to settle, and one not drawn by then is a
+// picture with settled false and a note.
+func TestCapture_AMapNotDrawnInTimeIsSaid(t *testing.T) {
+	d := &fakeDrawer{}
+	got, err := service(d).Capture(context.Background(), Request{Document: []byte(page)})
+	require.NoError(t, err)
+	assert.True(t, got.Settled)
+	assert.True(t, d.pages[0].Maps)
+	assert.Equal(t, sitecapture.DrawTimeout, d.pages[0].SettleWithin)
+
+	d = &fakeDrawer{report: headless.Shot{Unsettled: true, MapsUnfinished: true}}
+	got, err = service(d).Capture(context.Background(), Request{Document: []byte(page)})
+	require.NoError(t, err)
+	assert.False(t, got.Settled)
+	assert.NotEmpty(t, got.Pictures[0].Image)
+	assert.Contains(t, got.Pictures[0].Notes, sitecapture.UnfinishedMapNote)
 }
 
 // A height goes with a size and with none (#3228).

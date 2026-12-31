@@ -68,6 +68,9 @@ type NewResource struct {
 	// Admit judges the stored content before the resource exists (#3595): an
 	// error deletes the content and is the create's. Nil judges nothing.
 	Admit func(ctx context.Context, res *Resource) error
+	// NextName is another name for the file when a file stored at the same
+	// moment took its name. Nil refuses such a create as a conflict.
+	NextName func(ctx context.Context) (string, error)
 }
 
 // admitted is Admit asked of res.
@@ -83,11 +86,8 @@ func (in NewResource) admitted(ctx context.Context, res *Resource) error {
 // first revision. A metadata failure removes the blob, so a failed create
 // leaves nothing behind.
 //
-// It is exported for the same reason ReviseContent is: creating a managed
-// resource is not the browser's alone. An agent, and therefore a scheduled
-// script, creates one through here (#1487), so a resource written on the
-// platform's own initiative is the same record as one a person uploaded --
-// same URI, same version trail, same retention.
+// An agent, and so a scheduled script, creates one through here too (#1487):
+// it is the same record as one a person uploaded, with the same version trail.
 func CreateResource(ctx context.Context, deps Deps, claims *Claims, in NewResource) (*Resource, error) {
 	// Every new resource -- an upload, a write a tool or script made, an
 	// extracted member -- is one operation with a span under its call (#1898).
@@ -134,12 +134,9 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 		return nil, contentWriteError("resource upload", err)
 	}
 
-	// The subject is the principal that made the call and the address is the
-	// person whose authority it ran under. They are the same for a person, and
-	// for a managed-script run they are script:<name> and its version author --
-	// the pairing every other surface records for a run, and the one the
-	// version trail has to carry or a scheduled refresh reads as having been
-	// made by whoever happens to own the script.
+	// The subject is the principal that made the call and the address the person
+	// whose authority it ran under: for a script's run, script:<name> and its
+	// version's author, as every other surface records a run.
 	decision, err := decideIndex(deps, indexpolicy.File{
 		Path: in.Path, MIMEType: in.MIMEType, SizeBytes: stored.size,
 		Scope: string(in.Scope), Origin: originOf(claims, in.Origin),
@@ -163,9 +160,9 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 		deps.dropContent(ctx, s3Key)
 		return nil, err
 	}
-	if err := deps.Store.Insert(ctx, res); err != nil {
+	if err := insertNamed(ctx, deps, in, &res); err != nil {
 		deps.dropContent(ctx, s3Key)
-		if strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "unique") {
+		if isTaken(err) {
 			return nil, &conflictError{msg: "a resource with this library, folder, and filename already exists"}
 		}
 		slog.Error("resource upload: db insert failed", msgError, err)
@@ -176,6 +173,31 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 	recordInitialVersion(ctx, deps, saved, claims, initialVersion{sha: stored.sha256, metadata: in.Metadata})
 	noteProducer(ctx, deps, claims, producedby.Write{TargetID: saved.ID, Created: true, Version: 1})
 	return saved, nil
+}
+
+// isTaken reports whether an insert failed because its folder holds the name.
+func isTaken(err error) bool {
+	return strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "unique")
+}
+
+// maxNames bounds the names one create tries.
+const maxNames = 20
+
+// insertNamed inserts the row of res, under the next name in gives while the
+// one it has is taken.
+func insertNamed(ctx context.Context, deps Deps, in NewResource, res *Resource) error {
+	err := deps.Store.Insert(ctx, *res)
+	for tried := 1; err != nil && isTaken(err) && in.NextName != nil && tried < maxNames; tried++ {
+		if res.Filename, err = in.NextName(ctx); err != nil {
+			return fmt.Errorf("finding another name: %w", err)
+		}
+		res.URI = BuildURI(schemeOf(deps), res.Scope, res.ScopeID, res.Path, res.Filename)
+		err = deps.Store.Insert(ctx, *res)
+	}
+	if err != nil {
+		return fmt.Errorf("inserting the row: %w", err)
+	}
+	return nil
 }
 
 // dropContent removes the stored content of a resource that is not to be.

@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/lib/pq"
 
@@ -69,6 +70,11 @@ const (
 	// A log turned on or off for the project.
 	LogOn  = "log_on"
 	LogOff = "log_off"
+	// The days of a log closed on the project, or open again (#3737). The
+	// subject is the log, and From and To the last closed day before and after,
+	// "" for none.
+	LogClosed = "log_closed"
+	LogOpened = "log_opened"
 )
 
 // The subjects an event names besides a linked item, which is named by its own
@@ -96,13 +102,105 @@ type Event struct {
 	From, To string
 	// ManagersOnly is a change only the project's managers read.
 	ManagersOnly bool
-	// Before and After are what an attribute held, in words. They are kept only
-	// for one a log is compared with (#3713), and dropped for any other.
+	// Before and After are what an attribute held, in words, or a logbook's
+	// entry, as the logbook writes it. The history keeps them only for an
+	// attribute a log is compared with (#3713). For the rest they are what an
+	// automation that runs for the change is told of it (#3740).
 	Before, After string
 }
 
+// What an automation runs for (#3740), as script_project_handlers.events holds it.
+// The last three are no change of these: one is a day that passed, one a sum
+// that was reached, and a comment is written where discussions are kept.
+const (
+	OnCreated   = "created"
+	OnState     = "state"
+	OnAssigned  = "assigned"
+	OnDue       = "due"
+	OnMoved     = "moved"
+	OnArchived  = "archived"
+	OnAttribute = "attribute"
+	OnEntry     = "entry"
+	OnMember    = "member"
+	OnLinked    = "linked"
+	OnLate      = "late"
+	OnBudget    = "budget"
+	OnComment   = "comment"
+)
+
+// On is every one of them.
+var On = []string{
+	OnCreated, OnState, OnAssigned, OnDue, OnLate, OnMoved, OnArchived, OnAttribute, OnEntry, OnBudget, OnComment, OnMember, OnLinked,
+}
+
+// The actions of the three that are no change in a project's history.
+const (
+	BecameLate    = "became_late"
+	BudgetReached = "budget_reached"
+	Commented     = "commented"
+)
+
+// StatusArchived is the status of an epic that is archived, which is a status
+// and not a change of its own.
+const StatusArchived = "archived"
+
+// runsFor is what an automation runs for, by the change that is it.
+var runsFor = map[string][]string{
+	WorkCreated: {OnCreated}, EpicCreated: {OnCreated},
+	WorkState: {OnState}, EpicStatus: {OnState},
+	WorkAssigned: {OnAssigned}, EpicOwner: {OnAssigned},
+	WorkDue: {OnDue}, EpicDue: {OnDue},
+	WorkMoved:    {OnMoved},
+	WorkArchived: {OnArchived}, WorkRestored: {OnArchived},
+	AttributeSet:  {OnAttribute},
+	LogEntryAdded: {OnEntry}, LogEntryChanged: {OnEntry}, LogEntryRemoved: {OnEntry},
+	MemberAdded: {OnMember}, MemberGone: {OnMember},
+	Linked: {OnLinked},
+}
+
+// on is what an automation runs for that e is, the closest first: none for a
+// change no automation is run for.
+func (e *Event) on() []string {
+	switch e.Action {
+	case EpicStatus:
+		if e.From == StatusArchived || e.To == StatusArchived {
+			return []string{OnArchived, OnState}
+		}
+	case WorkAssigned, EpicOwner:
+		if e.To == "" {
+			return nil
+		}
+	}
+	return runsFor[e.Action]
+}
+
+// writeSQL adds the events to the history, and each once to every handler that
+// runs for it (project_handlers_for), in one statement: an event no handler runs
+// for costs a look at the handlers.
+const writeSQL = `
+	WITH given AS (
+		SELECT e.*, e.kind = 'attribute' AND EXISTS (SELECT 1 FROM project_logs WHERE budget_attribute = e.subject) AS budget
+		  FROM unnest($1::text[], $2::text[], $3::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::bool[], $10::text[], $11::text[], $12::text[])
+		       WITH ORDINALITY AS e(project, action, actor, kind, subject, was, now, managers, before, after, runs, n)
+	), written AS (
+		INSERT INTO project_events (project_id, action, actor, by_agent, subject_kind, subject_id, from_value, to_value, managers_only, value_before, value_after, created_at)
+		SELECT e.project, e.action, e.actor, $4, e.kind, e.subject, e.was, e.now, e.managers,
+		       CASE WHEN e.budget THEN e.before ELSE '' END, CASE WHEN e.budget THEN e.after ELSE '' END, clock_timestamp()
+		  FROM given e ORDER BY e.n
+		RETURNING id
+	), placed AS (
+		SELECT e.*, w.id AS change FROM given e JOIN (SELECT id, row_number() OVER (ORDER BY id) AS n FROM written) w ON w.n = e.n
+	)
+	INSERT INTO project_handler_events (handler_id, event, call_id, action, project_id, change_id, subject_kind, subject_id, item_id,
+	                                    from_value, to_value, value_before, value_after, actor, by_agent, run_id)
+	SELECT h.handler_id, h.event, COALESCE(NULLIF($13, ''), 'tx' || pg_current_xact_id()::text), e.action, e.project, e.change, e.kind, e.subject,
+	       CASE WHEN e.kind IN ('work_item', 'epic') THEN e.subject WHEN e.kind IN ('attribute', 'log_entry') THEN e.was ELSE '' END,
+	       e.was, e.now, e.before, e.after, e.actor, $4, $14
+	  FROM placed e CROSS JOIN LATERAL project_handlers_for(e.project, string_to_array(NULLIF(e.runs, ''), ',')) h
+	 ORDER BY e.n`
+
 // Write records events in tx, the transaction of the change they record, in the
-// order given.
+// order given, and hands each to the automations that run for it.
 func Write(ctx context.Context, tx *sql.Tx, events ...Event) error {
 	n := len(events)
 	if n == 0 {
@@ -110,22 +208,17 @@ func Write(ctx context.Context, tx *sql.Tx, events ...Event) error {
 	}
 	projects, actions, actors, kinds := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 	subjects, from, to, managers := make([]string, n), make([]string, n), make([]string, n), make([]bool, n)
-	before, after := make([]string, n), make([]string, n)
-	for i, e := range events {
+	before, after, runs := make([]string, n), make([]string, n), make([]string, n)
+	for i := range events {
+		e := &events[i]
 		projects[i], actions[i], actors[i], kinds[i] = e.Project, e.Action, e.Actor, e.SubjectKind
 		subjects[i], from[i], to[i], managers[i] = e.SubjectID, e.From, e.To, e.ManagersOnly
-		before[i], after[i] = e.Before, e.After
+		before[i], after[i], runs[i] = e.Before, e.After, strings.Join(e.on(), ",")
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO project_events (project_id, action, actor, by_agent, subject_kind, subject_id, from_value, to_value, managers_only, value_before, value_after, created_at)
-		SELECT e.project, e.action, e.actor, $4, e.kind, e.subject, e.was, e.now, e.managers,
-		       CASE WHEN l.budget THEN e.before ELSE '' END, CASE WHEN l.budget THEN e.after ELSE '' END, clock_timestamp()
-		  FROM unnest($1::text[], $2::text[], $3::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::bool[], $10::text[], $11::text[])
-		       WITH ORDINALITY AS e(project, action, actor, kind, subject, was, now, managers, before, after, n)
-		 CROSS JOIN LATERAL (SELECT e.kind = 'attribute' AND EXISTS (SELECT 1 FROM project_logs WHERE budget_attribute = e.subject) AS budget) l
-		 ORDER BY e.n`,
+	if _, err := tx.ExecContext(ctx, writeSQL,
 		pq.Array(projects), pq.Array(actions), pq.Array(actors), producedby.ByAgent(ctx), pq.Array(kinds), pq.Array(subjects),
-		pq.Array(from), pq.Array(to), pq.Array(managers), pq.Array(before), pq.Array(after)); err != nil {
+		pq.Array(from), pq.Array(to), pq.Array(managers), pq.Array(before), pq.Array(after), pq.Array(runs),
+		producedby.CallID(ctx), producedby.RunID(ctx)); err != nil {
 		return fmt.Errorf("record project history: %w", err)
 	}
 	return nil

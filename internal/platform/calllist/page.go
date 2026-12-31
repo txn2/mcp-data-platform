@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
+	"github.com/txn2/mcp-data-platform/internal/platform/callrecord/callhttp"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord/callsent"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord/calltarget"
 )
@@ -206,7 +207,7 @@ func (a *api) putBack(w http.ResponseWriter, r *http.Request, s scope) {
 
 func answer(w http.ResponseWriter) func(*callrecord.Record, error) {
 	return func(rec *callrecord.Record, err error) {
-		if !callrecord.WriteActionError(w, err) {
+		if !callhttp.WriteActionError(w, err) {
 			httpjson.WriteJSON(w, http.StatusOK, rec)
 		}
 	}

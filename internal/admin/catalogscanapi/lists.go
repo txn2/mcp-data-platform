@@ -103,6 +103,7 @@ var scanRows = listquery.Memory[ScanRow]{
 		}
 		return out
 	},
+	Name: func(r ScanRow) []string { return []string{r.Connection} },
 	Filters: map[string]func(ScanRow) []string{
 		fieldResult: func(r ScanRow) []string { return []string{r.Result} },
 		fieldKind:   func(r ScanRow) []string { return []string{r.ConnectionKind} },
@@ -407,6 +408,7 @@ var documentRows = listquery.Memory[DocumentRow]{
 	Text: func(d DocumentRow) []string {
 		return []string{d.Filename, d.Connection, formatLabels[d.Format], label(kindLabels)(d.ConnectionKind)}
 	},
+	Name: func(d DocumentRow) []string { return []string{d.Connection, d.Filename} },
 	Filters: map[string]func(DocumentRow) []string{
 		fieldConnection: func(d DocumentRow) []string { return []string{d.ConnectionKind + "/" + d.Connection} },
 		"format":        func(d DocumentRow) []string { return []string{d.Format} },

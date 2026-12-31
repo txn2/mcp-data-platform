@@ -25,6 +25,9 @@ interface Settings {
   oldest_pending_days?: number;
   cooldown_hours?: number;
   recipients?: Recipients;
+  /** Of requests that wait on one person (#3710). */
+  remind_person_days?: number;
+  show_others_days?: number;
 }
 
 interface Form extends Told {
@@ -34,6 +37,8 @@ interface Form extends Told {
   /** In seconds. Null is any time. */
   oldest_pending_days: number | null;
   cooldown_hours: number | null;
+  remind_person_days: number | null;
+  show_others_days: number | null;
 }
 
 export interface WaitingItem {
@@ -66,6 +71,8 @@ export interface QueueWords {
   /** What it means when nobody is told. */
   stop: string;
   toItem: (id: string) => string;
+  /** Some of them wait on one person, who is reminded apart. */
+  onPeople?: boolean;
 }
 
 const sayMany = (n: number | null) => (n === null ? "any number" : `${sayCount(n)} or more`);
@@ -77,6 +84,9 @@ function risksOf(stop: string, was: Form, now: Form): Risk[] {
   return [...nobodyRisk(was, now, stop), ...(noLimit && hadLimit ? [{ title: "Save without a limit?", text: "Both limits are empty, so no reminders are sent.", act: "Save anyway" }] : [])];
 }
 
+/** What the two periods of a person are before somebody changes them. A server of v1.201.0 does not answer with them. */
+const AT_FIRST = { remind: 2, others: 5 };
+
 export const queuePlan = (w: QueueWords): SectionPlan<Settings, Form, Queue> => ({
   id: w.id,
   path: w.path,
@@ -85,6 +95,7 @@ export const queuePlan = (w: QueueWords): SectionPlan<Settings, Form, Queue> => 
     { id: "pending_threshold", label: w.many, say: sayMany },
     { id: "oldest_pending_days", label: "Waiting longer than", say: (n: number | null) => sayTime(n, "any time") },
     { id: "cooldown_hours", label: "Remind again after", say: (n: number | null) => sayTime(n) },
+    ...(w.onPeople ? [{ id: "remind_person_days" as const, label: "Remind them after", say: (n: number | null) => sayTime(n, "never") }, { id: "show_others_days" as const, label: "Show to all administrators after", say: (n: number | null) => sayTime(n, "never") }] : []),
   ],
   read: (s) => ({
     ...toldOf(s),
@@ -92,8 +103,13 @@ export const queuePlan = (w: QueueWords): SectionPlan<Settings, Form, Queue> => 
     pending_threshold: some(s.pending_threshold),
     oldest_pending_days: some(s.oldest_pending_days, DAY),
     cooldown_hours: some(s.cooldown_hours, HOUR),
+    remind_person_days: some(s.remind_person_days ?? AT_FIRST.remind, DAY),
+    show_others_days: some(s.show_others_days ?? AT_FIRST.others, DAY),
   }),
-  write: (f) => ({ ...f, pending_threshold: none(f.pending_threshold), oldest_pending_days: none(f.oldest_pending_days, DAY), cooldown_hours: none(f.cooldown_hours, HOUR) }),
+  write: ({ remind_person_days, show_others_days, ...f }) => ({
+    ...f, pending_threshold: none(f.pending_threshold), oldest_pending_days: none(f.oldest_pending_days, DAY), cooldown_hours: none(f.cooldown_hours, HOUR),
+    ...(w.onPeople && { remind_person_days: none(remind_person_days, DAY), show_others_days: none(show_others_days, DAY) }),
+  }),
   risks: (was, now) => risksOf(w.stop, was, now),
 });
 
@@ -137,6 +153,16 @@ export function QueueAlert({ words: w, plan }: { words: QueueWords; plan: Sectio
             </Setting>
           </SettingsGroup>
           <WhoIsTold {...s.who()} kind={w.title} />
+          {w.onPeople && (
+            <SettingsGroup title="Requests that wait on one person">
+              <Setting {...s.setting("remind_person_days")}>
+                <DurationField {...s.on("remind_person_days")} min={DAY} max={365 * DAY} units={["d"]} empty="Never" example="2 days" help="The person is reminded once." />
+              </Setting>
+              <Setting {...s.setting("show_others_days")}>
+                <DurationField {...s.on("show_others_days")} min={DAY} max={365 * DAY} units={["d"]} empty="Never" example="5 days" help="The request then also appears under Administrator requests, with the name of the person." />
+              </Setting>
+            </SettingsGroup>
+          )}
         </>
       )}
     </Section>

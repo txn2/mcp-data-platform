@@ -71,3 +71,14 @@ func TestProperties(t *testing.T) {
 	assert.Contains(t, Commands, Test)
 	assert.Equal(t, "handler_set with kind=schedule", Removed["schedule_set"])
 }
+
+// TestProject (#3740): a handler for every project is asked for by a word, and
+// one that names none is told apart from it.
+func TestProject(t *testing.T) {
+	assert.Nil(t, Project(""))
+	assert.Empty(t, *Project(EveryProject))
+	assert.Equal(t, "prj_1", *Project("prj_1"))
+	for _, k := range []string{"sub_projects", "events", "only_when"} {
+		assert.Contains(t, Properties(), k)
+	}
+}

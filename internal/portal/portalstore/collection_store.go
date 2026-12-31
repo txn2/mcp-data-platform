@@ -11,6 +11,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
@@ -309,17 +310,12 @@ func (*postgresCollectionStore) buildListQueries(filter portaldomain.CollectionF
 		selectQB = selectQB.Where(byProducer)
 	}
 	if filter.Search != "" {
-		like := "%" + filter.Search + "%"
-		// Owner email is searchable for the same reason it is on assets: the
+		// The owner is searchable for the same reason as on assets: the
 		// admin list spans every owner, so "whose collections are these" is a
 		// question the search box has to be able to answer (#1292). On the
 		// owner-scoped portal list every row shares one owner, so the extra
 		// arm matches nothing the name and description arms did not.
-		cond := sq.Or{
-			sq.ILike{colName: like},
-			sq.ILike{colDescription: like},
-			sq.ILike{colOwnerEmail: like},
-		}
+		cond := listquery.Owned(filter.Search, []listquery.Owner{{Address: colOwnerEmail}}, colName, colDescription)
 		countQB = countQB.Where(cond)
 		selectQB = selectQB.Where(cond)
 	}

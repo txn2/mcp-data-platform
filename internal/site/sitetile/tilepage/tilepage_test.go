@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,6 +24,8 @@ type answer struct {
 	ctype  string
 	body   string
 	header map[string]string
+	// policies are the Content-Security-Policy headers of the path.
+	policies []string
 	// refused is a call the endpoint answering here was refused.
 	refused string
 }
@@ -32,6 +35,8 @@ type answer struct {
 type gateway struct {
 	paths map[string]answer
 	hosts map[string]string
+	// mu guards what follows: a page's requests come at once.
+	mu sync.Mutex
 	// asked is every path Tile was asked for, with the release it was asked
 	// of.
 	asked []string
@@ -41,8 +46,10 @@ type gateway struct {
 }
 
 func (g *gateway) Tile(w http.ResponseWriter, r *http.Request, route *site.Route, owner *epform.Viewer) {
+	g.mu.Lock()
 	g.asked = append(g.asked, route.SiteID+":"+r.URL.RequestURI())
 	g.routes, g.owners = append(g.routes, route), append(g.owners, owner)
+	g.mu.Unlock()
 	a, ok := g.paths[r.URL.Path]
 	if a.refused != "" {
 		scriptsession.NoteRefusal(r.Context(), a.refused)
@@ -52,6 +59,9 @@ func (g *gateway) Tile(w http.ResponseWriter, r *http.Request, route *site.Route
 	}
 	for k, v := range a.header {
 		w.Header().Set(k, v)
+	}
+	for _, p := range a.policies {
+		w.Header().Add("Content-Security-Policy", p)
 	}
 	w.Header().Set("Content-Type", a.ctype)
 	w.WriteHeader(a.status)
@@ -145,6 +155,7 @@ func TestPage_OwnOriginIsTheReleaseAsItsAddressServesIt(t *testing.T) {
 	assert.Equal(t, "<index.html>", string(first.Body))
 	assert.Positive(t, p.Quiet, "a page that draws from what it fetches is waited on")
 	assert.Greater(t, p.QuietMax, p.Quiet)
+	assert.True(t, p.Maps, "a capture and a tile wait for every map (#3729)")
 	assert.False(t, p.RequireSubresources, "a page is drawn without what did not arrive, and drawn again later")
 
 	f, ok := p.Files("/data.json", nil)
@@ -156,6 +167,12 @@ func TestPage_OwnOriginIsTheReleaseAsItsAddressServesIt(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, http.StatusMovedPermanently, f.Status)
 	assert.Equal(t, "/new/", f.Header["Location"], "a redirect reaches the page with where it goes")
+	assert.NotContains(t, f.Header, "Content-Security-Policy", "a path with no policy is given none")
+
+	g.paths["/"] = answer{status: http.StatusOK, ctype: "text/html", policies: []string{"script-src 'self'", "frame-ancestors 'self'"}}
+	f, ok = p.Files("/", nil)
+	require.True(t, ok)
+	assert.Equal(t, "script-src 'self', frame-ancestors 'self'", f.Header["Content-Security-Policy"], "the page is held to every policy its address serves it with (#3743)")
 
 	f, ok = p.Files("/missing.js", nil)
 	require.True(t, ok, "every path is the gateway's to answer")

@@ -82,9 +82,9 @@ Values are written with the item: in its page, in the forms for a new one, and w
 
 The state, assignee, owner and dates of epics and work items are kept in two built-in groups, **Work item** and **Epic**, that no administrator changes. Epics and work items are knowledge pages underneath, but a group for knowledge pages is on none of them.
 
-### Attributes connected with a log
+### Attributes connected with a logbook
 
-A log's fields are attributes too, of the item kind `log_entry`, and are defined with the log under **Admin > Settings > Logs**, not here (#3712). An administrator can connect a length of time, an amount or a number of projects, epics or work items with a field of a log, as its budget: see [Budgets](projects.md#budgets) (#3713). Connecting changes no value. From then on a change of it is recorded in the item's history with its value before and after, shown to those who see the attribute.
+A logbook's fields are attributes too, of the item kind `log_entry`, and are defined with the logbook under **Admin > Settings > Logbooks**, not here (#3712). An administrator can connect a length of time, an amount or a number of projects, epics or work items with a field of a logbook, as its budget: see [Budgets](projects.md#budgets) (#3713). Connecting changes no value. From then on a change of it is recorded in the item's history with its value before and after, shown to those who see the attribute.
 
 ## Finding work by a value
 

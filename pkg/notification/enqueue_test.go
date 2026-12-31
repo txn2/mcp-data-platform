@@ -380,6 +380,37 @@ func TestEnqueuer_Notify_NilEnqueuer(t *testing.T) {
 	e.Close() // nil-safe
 }
 
+// TestEnqueuer_Prepare: what Notify would write, for a caller that writes it
+// itself (#3738): by the person's choice, and nothing for somebody it drops.
+func TestEnqueuer_Prepare(t *testing.T) {
+	queue := &fakeQueueStore{}
+	prefs := &fakePrefsStore{prefs: map[string]Prefs{"ann@example.com": prefsOff(CategoryBudget)}}
+	e := NewEnqueuer(prefs, queue, DailyAt{})
+	defer e.Close()
+	n, tell, err := e.Prepare(context.Background(), "Ann <Ann@Example.com>", "", Payload{Kind: KindBudget})
+	if err != nil || !tell || n.Recipient != "ann@example.com" || n.Category != CategoryBudget || n.Status != StatusInbox {
+		t.Errorf("email off: %+v %v %v", n, tell, err)
+	}
+	prefs.prefs = nil
+	if n, _, _ = e.Prepare(context.Background(), "ann@example.com", CategoryBudget, Payload{Kind: KindBudget}); n.Status != StatusPending {
+		t.Errorf("email at once: %+v", n)
+	}
+	if _, tell, err = e.Prepare(context.Background(), "key@apikey.local", CategoryBudget, Payload{Kind: KindBudget}); tell || err != nil {
+		t.Errorf("an address that is no mailbox: %v %v", tell, err)
+	}
+	prefs.err = errors.New("the database stopped")
+	if _, tell, err = e.Prepare(context.Background(), "ann@example.com", CategoryBudget, Payload{Kind: KindBudget}); tell || err == nil {
+		t.Errorf("unread choices: %v %v", tell, err)
+	}
+	var none *Enqueuer
+	if _, tell, err = none.Prepare(context.Background(), "ann@example.com", CategoryBudget, Payload{Kind: KindBudget}); tell || err != nil {
+		t.Errorf("no notifications: %v %v", tell, err)
+	}
+	if got := queue.enqueuedCopy(); len(got) != 0 {
+		t.Errorf("it wrote %+v", got)
+	}
+}
+
 func TestEnqueuer_Notify_PrefsError(t *testing.T) {
 	e := NewEnqueuer(&fakePrefsStore{err: errors.New("db down")}, &fakeQueueStore{}, DailyAt{Hour: 13})
 	if _, err := e.Notify(context.Background(), "a@b.io", CategoryShare, Payload{}); err == nil {

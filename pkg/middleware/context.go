@@ -292,6 +292,18 @@ func (pc *PlatformContext) RateLimitKey() string {
 	}
 }
 
+// ActingPerson is the person a call is made for, whose access decides what it
+// may do: the caller, or the person an unattended caller acts for. A script run
+// carries its owner's address in UserEmail for accountability and the roles of
+// its version's author, so a rule asked about UserEmail with those roles would
+// be asked about nobody.
+func (pc *PlatformContext) ActingPerson() (email, subject string) {
+	if pc.OnBehalfOfEmail != "" {
+		return pc.OnBehalfOfEmail, pc.OnBehalfOfSub
+	}
+	return pc.UserEmail, pc.UserID
+}
+
 // WithPlatformContext adds platform context to the context.
 func WithPlatformContext(ctx context.Context, pc *PlatformContext) context.Context {
 	return context.WithValue(ctx, platformContextKey, pc)

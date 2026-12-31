@@ -42,7 +42,7 @@ func (s *site) reads(n int) {
 	for range n {
 		s.mock.ExpectBegin()
 		s.mock.ExpectExec("SET LOCAL jit").WillReturnResult(sqlmock.NewResult(0, 0))
-		s.mock.ExpectRollback()
+		s.mock.ExpectCommit()
 	}
 }
 

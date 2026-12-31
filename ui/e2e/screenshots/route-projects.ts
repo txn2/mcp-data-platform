@@ -70,8 +70,8 @@ export const projectRoutes: ScreenshotRoute[] = [
     path: "/portal/work#my-entries",
     category: "user",
     beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "Log", exact: true }).first().click();
-      await page.getByRole("dialog", { name: "Log" }).waitFor();
+      await page.getByRole("button", { name: "Add entry", exact: true }).first().click();
+      await page.getByRole("dialog", { name: "Add entry" }).waitFor();
     },
   },
   { slug: "work-reports", path: "/portal/work?dates=all#reports", category: "user" },

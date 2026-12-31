@@ -21,9 +21,9 @@ type Routing struct {
 
 // Bounds on one alert's routing.
 const (
-	// MaxRoutingPeople bounds the addresses one alert names: the largest
+	// maxRoutingPeople bounds the addresses one alert names: the largest
 	// list an alert took before #2909, General feedback's.
-	MaxRoutingPeople = 50
+	maxRoutingPeople = 50
 	// maxRoutingPersonas bounds the personas one alert names.
 	maxRoutingPersonas = 20
 	// MaxRoutingChannels bounds the channels one alert names.
@@ -62,8 +62,8 @@ func (in *RoutingInput) Apply(stored Routing) (Routing, error) {
 	}
 	out = out.Normalized()
 	switch {
-	case len(out.People) > MaxRoutingPeople:
-		return out, fmt.Errorf("an alert names at most %d people, not %d", MaxRoutingPeople, len(out.People))
+	case len(out.People) > maxRoutingPeople:
+		return out, fmt.Errorf("an alert names at most %d people, not %d", maxRoutingPeople, len(out.People))
 	case len(out.Personas) > maxRoutingPersonas:
 		return out, fmt.Errorf("an alert names at most %d personas, not %d", maxRoutingPersonas, len(out.Personas))
 	case len(out.Channels) > MaxRoutingChannels:

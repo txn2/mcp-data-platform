@@ -128,7 +128,7 @@ func (s *Store) wake(ctx context.Context) {
 
 // Items is every item the operation's script was last handed.
 func (s *Store) Items(ctx context.Context, op string) ([]StoredItem, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT item_key, attrs, status, message, removing, failed_run, checked_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT item_key, attrs, status, message, removing, failed_run, checked_at, pending_since
 		FROM integration_items WHERE operation = $1 ORDER BY item_key`, op)
 	if err != nil {
 		return nil, fmt.Errorf("reading the %s items: %w", op, err)
@@ -138,7 +138,7 @@ func (s *Store) Items(ctx context.Context, op string) ([]StoredItem, error) {
 	for rows.Next() {
 		var it StoredItem
 		var attrs []byte
-		if err := rows.Scan(&it.Key, &attrs, &it.Status, &it.Message, &it.Removing, &it.FailedRun, &it.CheckedAt); err != nil {
+		if err := rows.Scan(&it.Key, &attrs, &it.Status, &it.Message, &it.Removing, &it.FailedRun, &it.CheckedAt, &it.PendingSince); err != nil {
 			return nil, fmt.Errorf("reading the %s items: %w", op, err)
 		}
 		if err := json.Unmarshal(attrs, &it.Entry); err != nil {
@@ -158,7 +158,7 @@ func (s *Store) ItemsByKey(ctx context.Context, op string, keys []string) (map[s
 	if len(keys) == 0 {
 		return out, nil
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT item_key, status, message, failed_run, checked_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT item_key, status, message, failed_run, checked_at, pending_since
 		FROM integration_items WHERE operation = $1 AND item_key = ANY($2::text[]) AND NOT removing`, op, pq.Array(keys))
 	if err != nil {
 		return nil, fmt.Errorf("reading the %s statuses: %w", op, err)
@@ -166,7 +166,7 @@ func (s *Store) ItemsByKey(ctx context.Context, op string, keys []string) (map[s
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var it StoredItem
-		if err := rows.Scan(&it.Key, &it.Status, &it.Message, &it.FailedRun, &it.CheckedAt); err != nil {
+		if err := rows.Scan(&it.Key, &it.Status, &it.Message, &it.FailedRun, &it.CheckedAt, &it.PendingSince); err != nil {
 			return nil, fmt.Errorf("reading the %s statuses: %w", op, err)
 		}
 		out[it.Key] = it
@@ -249,7 +249,7 @@ func markItems(ctx context.Context, tx *sql.Tx, op string, r NewRun) error {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO integration_items (operation, item_key, attrs, status) VALUES ($1, $2, $3, 'pending')
 			ON CONFLICT (operation, item_key) DO UPDATE SET attrs = $3, status = 'pending', message = '',
-				removing = FALSE, failed_run = '', checked_at = NULL`, op, it.Key, attrs); err != nil {
+				removing = FALSE, failed_run = '', checked_at = NULL, pending_since = NULL`, op, it.Key, attrs); err != nil {
 			return fmt.Errorf("recording the %s item %s: %w", op, it.Key, err)
 		}
 	}
@@ -304,22 +304,59 @@ func (s *Store) RunOutcome(ctx context.Context, runID string) (RunOutcome, error
 // clears the run in flight, in one transaction. It locks the binding row
 // first, the order StartRun and Clear take their locks in (binding, then
 // items): writing the items first deadlocked with a Clear that held the
-// binding and waited on the items (#2691).
-func (s *Store) Apply(ctx context.Context, op string, a Applied) error {
+// binding and waited on the items (#2691). ready is the items the script
+// answered ready for that were not ready before.
+func (s *Store) Apply(ctx context.Context, op string, a Applied) (ready []string, err error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("applying the %s run: %w", op, err)
+		return nil, fmt.Errorf("applying the %s run: %w", op, err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM integration_bindings WHERE operation = $1 FOR UPDATE`, op); err != nil {
-		return fmt.Errorf("applying the %s run: %w", op, err)
+		return nil, fmt.Errorf("applying the %s run: %w", op, err)
 	}
-	for key, r := range a.Results {
-		if _, err := tx.ExecContext(ctx, `UPDATE integration_items SET status = $3, message = $4, failed_run = '', checked_at = NOW()
-			WHERE operation = $1 AND item_key = $2 AND NOT removing`, op, key, r.Status, r.Message); err != nil {
-			return fmt.Errorf("recording the %s status of %s: %w", op, key, err)
+	if ready, err = applyResults(ctx, tx, op, a.Results); err != nil {
+		return nil, err
+	}
+	if err := closeRun(ctx, tx, op, a); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("applying the %s run: %w", op, err)
+	}
+	return ready, nil
+}
+
+// applyResultSQL records one item's answer, and returns whether it was not
+// ready before; one marked failed with every other when the script itself
+// failed says nothing of that. pending_since outlives such a run, which is no
+// answer of the script's: what the item waits for did not begin again.
+const applyResultSQL = `
+	WITH was AS (SELECT status, failed_run, pending_since FROM integration_items WHERE operation = $1 AND item_key = $2)
+	UPDATE integration_items SET status = $3, message = $4, failed_run = '', checked_at = NOW(),
+		pending_since = CASE WHEN $3 = 'pending' THEN COALESCE(pending_since, NOW()) END
+	WHERE operation = $1 AND item_key = $2 AND NOT removing
+	RETURNING (SELECT pending_since IS NOT NULL OR (status <> 'ready' AND failed_run = '') FROM was)`
+
+// applyResults records what the script answered for each item; ready is the
+// ones that are ready now and were not before.
+func applyResults(ctx context.Context, tx *sql.Tx, op string, results map[string]ItemResult) (ready []string, err error) {
+	for key, r := range results {
+		var unready bool
+		err := tx.QueryRowContext(ctx, applyResultSQL, op, key, r.Status, r.Message).Scan(&unready)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("recording the %s status of %s: %w", op, key, err)
+		}
+		if unready && r.Status == StatusReady {
+			ready = append(ready, key)
 		}
 	}
+	return ready, nil
+}
+
+// closeRun marks what a run that failed was asked about, drops what it
+// removed, and clears the run in flight.
+func closeRun(ctx context.Context, tx *sql.Tx, op string, a Applied) error {
 	if len(a.Failed) > 0 {
 		if _, err := tx.ExecContext(ctx, `UPDATE integration_items SET status = 'failed', message = $3, failed_run = $4, checked_at = NOW()
 			WHERE operation = $1 AND item_key = ANY($2::text[]) AND NOT removing`, op, pq.Array(a.Failed), a.FailWith, a.RunID); err != nil {
@@ -335,9 +372,6 @@ func (s *Store) Apply(ctx context.Context, op string, a Applied) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE integration_bindings SET current_run_id = NULL, last_run_id = $2, last_status = $3,
 		last_error = $4, last_finished_at = NOW() WHERE operation = $1 AND current_run_id = $2`, op, a.RunID, a.Status, a.Error); err != nil {
 		return fmt.Errorf("closing the %s run: %w", op, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("applying the %s run: %w", op, err)
 	}
 	return nil
 }

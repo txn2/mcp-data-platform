@@ -709,7 +709,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	// precede the file part: the walk stopped at the file, so everything the
 	// route validates is already in hand, and a create that was never going to
 	// be allowed is refused without carrying the file anywhere.
-	input, admit, err := h.filing(r.Context(), claims, fields, file)
+	input, to, err := h.filing(r.Context(), claims, fields, file)
 	if err != nil {
 		writeUploadError(w, err, limit)
 		return
@@ -722,7 +722,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := CreateResource(r.Context(), h.deps, claims, NewResource{
-		Admit: admit,
+		Admit: to.Admit, NextName: to.NextName,
 		Scope: input.scope, ScopeID: input.scopeID,
 		Path: input.path, Filename: file.filename, OriginalFilename: file.given,
 		DisplayName: input.displayName, Description: input.description,
@@ -749,17 +749,17 @@ func (e *refusedError) Error() string { return e.msg }
 // Refused is the status and the words the uploader is answered with.
 func (e *refusedError) Refused() (status int, msg string) { return e.status, e.msg }
 
-// filing is where an upload is filed, and what admits it there: as its form
-// says when the caller may write there, or where the discussion it names does.
-func (h *Handler) filing(ctx context.Context, claims *Claims, fields url.Values, file *uploadStream) (*createInput, func(context.Context, *Resource) error, error) {
-	var admit func(context.Context, *Resource) error
+// filing is where an upload is filed: as its form says when the caller may
+// write there, or where the discussion it names does. What it returns beside
+// the input is what that discussion asks of the create, and empty without one.
+func (h *Handler) filing(ctx context.Context, claims *Claims, fields url.Values, file *uploadStream) (*createInput, *NewResource, error) {
+	to := &NewResource{}
 	page := fields.Get("discussion")
 	if page != "" {
-		to, err := h.place(ctx, claims, page, fields, file)
-		if err != nil {
+		var err error
+		if to, err = h.place(ctx, claims, page, fields, file); err != nil {
 			return nil, nil, err
 		}
-		admit = to.Admit
 	}
 	input, err := validateCreateInput(fields)
 	if err != nil {
@@ -768,7 +768,7 @@ func (h *Handler) filing(ctx context.Context, claims *Claims, fields url.Values,
 	if page == "" && !claims.CanWriteFolder(input.scope, input.scopeID, input.path) {
 		return nil, nil, &refusedError{http.StatusForbidden, "insufficient permissions for scope"}
 	}
-	return input, admit, nil
+	return input, to, nil
 }
 
 // place files an upload that names a discussion: where it goes is the

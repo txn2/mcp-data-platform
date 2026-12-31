@@ -210,6 +210,7 @@ func (h *handler) rows(v *view) listquery.Memory[User] {
 			}
 			return append(out, u.allRoles()...)
 		},
+		Name: func(u User) []string { return []string{u.FirstName + " " + u.LastName, u.Email} },
 		Filters: map[string]func(User) []string{
 			"access":        func(u User) []string { return []string{u.Access} },
 			fieldPersona:    func(u User) []string { return some(u.personaNames()) },

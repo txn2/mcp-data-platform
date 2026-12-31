@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
@@ -166,7 +167,7 @@ func (n planNode) ruleProbes() float64 {
 func explainRead(ctx context.Context, t *testing.T, store *PostgresStore, query string, args []any) readWork {
 	t.Helper()
 	var raw []byte
-	require.NoError(t, store.withoutJIT(ctx, func(tx *sql.Tx) error {
+	require.NoError(t, nojit.Read(ctx, store.db, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&raw)
 	}))
 	var plans []struct {

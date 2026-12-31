@@ -368,32 +368,28 @@ func (h *hostState) resolveDestination(name string) (script.Destination, error) 
 // pinned when the run was created, never a clock read: that is what lets a
 // daily report recompute "yesterday" identically when it is re-run months
 // later to explain what it said.
-func (h *hostState) runValue() starlark.Value {
-	return h.runRecord(h.opts.Params, h.opts.State, h.opts.Call, h.opts.Data)
-}
+func (h *hostState) runValue() starlark.Value { return runRecord(&h.opts) }
 
-// runRecord is the frozen run record over the given parameters and state, the
-// call a watch's run was handed and the file version a data event's was.
-func (h *hostState) runRecord(paramValues, stateValues, call, data map[string]any) *starlarkstruct.Struct {
-	// Params are bound and type-checked by script.BindParams before a run
-	// exists, and state was validated as JSON when it was saved.
-	params, state := starlarkconv.DictOrNone(paramValues), starlarkconv.DictOrNone(stateValues)
+// runRecord is the frozen run record of a run with o.
+func runRecord(o *Options) *starlarkstruct.Struct {
+	// Params are type-checked before a run exists, and state when it is saved.
 	rec := starlarkstruct.FromStringDict(starlark.String(runName), starlark.StringDict{
-		"run_id":    starlark.String(h.opts.RunID),
-		"fire_time": starlark.String(h.opts.FireTime.UTC().Format(scriptdate.TimeLayout)),
-		"params":    params,
-		"state":     state,
-		"event":     eventValue(h.opts.Event),
-		"call":      eventValue(call),
-		"data":      eventValue(data),
+		"run_id":        starlark.String(o.RunID),
+		"fire_time":     starlark.String(o.FireTime.UTC().Format(scriptdate.TimeLayout)),
+		"params":        starlarkconv.DictOrNone(o.Params),
+		"state":         starlarkconv.DictOrNone(o.State),
+		"event":         eventValue(o.Event),
+		"call":          eventValue(o.Call),
+		"data":          eventValue(o.Data),
+		"project_event": eventValue(o.ProjectEvent),
 	})
 	rec.Freeze()
 	return rec
 }
 
-// eventValue is what started a run, as run.event (#2332), run.call or
-// run.data, None for every other run. It was decoded from JSON, so a value it
-// cannot convert is a defect in the store and reads as None.
+// eventValue is what started a run, as run.event (#2332), run.call, run.data or
+// run.project_event, None for every other run. It was decoded from JSON, so a
+// value it cannot convert is a defect in the store and reads as None.
 func eventValue(event map[string]any) starlark.Value {
 	if event == nil {
 		return starlark.None

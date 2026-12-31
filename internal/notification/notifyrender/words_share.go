@@ -1,6 +1,7 @@
 package notifyrender
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/timewords"
@@ -30,10 +31,14 @@ const fullStop = "."
 // noAccountNeeded is what someone without an account is told of a share.
 const noAccountNeeded = "You do not need an account."
 
+// kindEpic is an epic as what a notice is about.
+const kindEpic = "epic"
+
 // nouns are what an item is called in a sentence.
 var nouns = map[string]string{
 	notification.KindAsset: "asset", notification.KindCollection: "collection", notification.KindPrompt: "prompt",
 	notification.KindResource: "resource", notification.KindSite: "site", "knowledge_page": "page",
+	"project": "project", kindEpic: "epic", "work_item": "work item",
 }
 
 // allows says what access lets the reader do, "" when that is not known.
@@ -154,4 +159,44 @@ func (r *Renderer) RenderGuestLink(l GuestLink) (*Email, error) {
 		Why: "You are receiving this email because a link was requested for the shared " + firstOf(l.Kind, "item") + ". " +
 			"If you did not request it, you can ignore this email.",
 	})
+}
+
+// budgetLetter says that a percentage of a budget or goal was reached (#3738).
+// The percentage is the one an administrator chose, and the figures say how much
+// it is by now.
+func budgetLetter(n notification.Notification, _ facts) letter {
+	p, b := n.Payload, n.Payload.Budget
+	if b == nil {
+		b = &notification.BudgetMark{}
+	}
+	subject := budgetOf(p, b) + " has " + reached(b)
+	figures := b.Used + " of " + b.Budget
+	if b.Left != "" {
+		figures += ", " + b.Left + " left"
+	}
+	if b.Reference != "" && p.ItemTitle != "" {
+		figures += ". " + oneLine(p.ItemTitle)
+	}
+	return letter{Subject: subject, Pre: figures, Heading: subject, Paras: []para{say(figures)}, Extra: figures, Button: openIt, Do: openIt}
+}
+
+// budgetOf is what the budget is of, beginning a sentence.
+func budgetOf(p notification.Payload, b *notification.BudgetMark) string {
+	if b.Reference != "" {
+		return b.Reference
+	}
+	name := cut(oneLine(p.ItemTitle), subjectName)
+	if p.About != nil && p.About.Kind == kindEpic {
+		return "The epic " + name
+	}
+	return name
+}
+
+// reached is how far it is, a budget being used and a goal reached.
+func reached(b *notification.BudgetMark) string {
+	percent := strconv.Itoa(b.Percent) + "%"
+	if b.Goal {
+		return "reached " + percent + " of its goal for " + b.Of
+	}
+	return "used " + percent + " of its " + b.Of + " budget"
 }

@@ -120,8 +120,15 @@ func TestScheduleLaneParts_AreAllInTheWorkflow(t *testing.T) {
 			"fail-fast: false", "needs.delta.outputs.skip_test != 'true'", "scripts/ci-delta.py rebuild",
 		},
 		"test": {
-			"name: Test\n", "needs: [delta, test-suite, schedule-lane]\n", "always()",
-			`[ "$SUITE" = success ] && [ "$LANE" = "$LANE_WANTED" ]`,
+			"name: Test\n", "needs: [delta, test-suite, test-database, test-coverage, schedule-lane]\n", "always()",
+			`[ "$SUITE" = success ] && [ "$DATABASE" = success ] && [ "$COVERAGE" = success ] && [ "$LANE" = "$LANE_WANTED" ]`,
+		},
+		// Each suite writes its profile, and one job reads both (#3726).
+		"test-suite":    {"-coverprofile=coverage.out", "name: coverage-unit\n", "if-no-files-found: error\n"},
+		"test-database": {"run: make test-realdb\n", "name: coverage-realdb\n", "if-no-files-found: error\n", "scripts/ci-delta.py rebuild"},
+		"test-coverage": {
+			"needs: [delta, test-suite, test-database]\n", "pattern: coverage-*\n", "merge-multiple: true\n", "run: touch coverage.out coverage-realdb.out\n",
+			"scripts/coverage-merge.py coverage.out coverage-realdb.out", "make patch-coverage-check", "files: ./coverage.out,./coverage-realdb.out\n",
 		},
 	} {
 		body := job(id)

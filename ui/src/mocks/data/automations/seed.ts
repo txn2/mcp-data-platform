@@ -1,3 +1,4 @@
+import { MOCKUPS } from "../../isMockups";
 import { ago, DANA as SAM, LEE as JORDAN, ME } from "../projectStore";
 import type { HandlerType, RunResult } from "@/api/automations/types";
 
@@ -87,6 +88,7 @@ export const SEEDS: Seed[] = [
   r("script-004", "My Margin Check", ME, [], 5200, { code: "my-margin-check", category: "finance" }),
   r("script-007", "Sync Query Templates", SAM, [], 36000, { code: "sync-templates", last: ["done", 9000], category: "shared" }),
   r("script-008", "Audience Export", SAM, ["form", "endpoint"], 2600, { code: "audience-export", last: ["done", 300], category: "stores", version: 5 }),
+  ...(MOCKUPS ? [r("au-blocked", "Tell the team about blocked work", ME, ["project"], 500, { last: ["done", 26], category: "stores", projects: ["prj_web"], description: "Sends a message to the channel of the project when a work item is blocked, with the reason and who can help." })] : []),
   r("au-longest", LONG, LENA, ["schedule", "schedule", "schedule", "form", "endpoint", "webhook", "data"], 700, { cron: ["0 6 * * 1-5", "30 23 L * *", "0 12 * * 0"], last: ["failed", 192, `${LONG}. `.repeat(4)], category: "supplier-and-customer-relations", tags: ["a-very-long-tag-that-somebody-typed", "weekly"] }),
   r("au-longword", "weekly_stock_replenishment_and_supplier_forecast_for_every_regional_distribution_center_with_returns_and_seasonal_price_changes", LENA, [], 1400),
 ];

@@ -29,7 +29,9 @@ import (
 //     401 a signed-out visitor, whom no pages address has, would get.
 //  5. #3706: drawn as `manage_site capture` draws a page, so redirects inside
 //     the site are followed and a call that fails does not stop the picture.
-const Renderer = 5
+//  6. #3729, #3743: every map on the page waited for, and the page held to
+//     the Content-Security-Policy its _headers gives it.
+const Renderer = 6
 
 // When a release that could not be drawn, or was drawn without a file or a call
 // it asks for, is tried again (#3706): after retryFirst, then retryTimes as long

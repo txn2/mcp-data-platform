@@ -114,12 +114,12 @@ type FailingAutomation struct {
 }
 
 // Failures counts the failed runs the alert is about: those a schedule, an
-// event or new data started, or that went on from one of them.
+// event, new data or a project started, or that went on from one of them.
 func (f Facts) Failures(ctx context.Context) (Failures, error) {
 	list, err := each(ctx, f.on("the failed runs"), `
 		SELECT r.script_id::text, COALESCE(NULLIF(s.display_name, ''), s.name, ''), COUNT(*), MAX(COALESCE(r.finished_at, r.created_at))
 		  FROM script_runs r LEFT JOIN scripts s ON s.id = r.script_id
-		 WHERE r.status = 'failed' AND (r.trigger_kind IN ('schedule', 'event', 'data') OR COALESCE(r.continues_run_id, '') <> '')
+		 WHERE r.status = 'failed' AND (r.trigger_kind IN ('schedule', 'event', 'data', 'project') OR COALESCE(r.continues_run_id, '') <> '')
 		   AND COALESCE(r.finished_at, r.created_at) >= $1
 		 GROUP BY 1, 2 ORDER BY 4 DESC, 1`, func(r *sql.Rows, a *FailingAutomation) error {
 		return r.Scan(&a.ID, &a.Name, &a.Runs, &a.LastAt)

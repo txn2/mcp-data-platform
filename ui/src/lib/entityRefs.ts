@@ -181,6 +181,10 @@ export function unopenedText(urn: string, written: string): string {
   return text === "" || text === id || text.includes(urn.trim()) ? UNOPENED_REF : written;
 }
 
+/** wordsOfRef is what the author of a link calls its item, or undefined where the link says only the reference itself. */
+export const wordsOfRef = (urn: string, written: string | null): string | undefined =>
+  written !== null && unopenedText(urn, written) === written ? written : undefined;
+
 /** The word an item is called by its kind until its name arrives. */
 const KIND_WORDS: Partial<Record<RefType, string>> = {
   asset: "Asset",

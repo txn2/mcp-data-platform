@@ -33,14 +33,16 @@ interface Props extends Pick<FormProps, "mine" | "scope" | "onDone"> {
   onNavigate: Navigate;
 }
 
-/** What each change is called where it would reach too many files. A folder that only moves goes as one. */
+/** What each change is called where it would reach too many files. */
 const AT_ONCE: Partial<Record<FileDoing["what"], string>> = { move: "move", tags: "tag", trash: "delete" };
 
 export function FileWindow(props: Props) {
   const { doing: { what, items }, mine, scope, onClose, onDone } = props;
   const form: FormProps = { items, mine, scope, onClose, onDone };
   const verb = AT_ONCE[what];
-  if (verb && reached(items) > MOST) return <TooMany items={items} does={verb} onClose={onClose} />;
+  // A folder moves in one piece, so only the files that were selected themselves count then.
+  const many = what === "move" ? filesOf(items).length : reached(items);
+  if (verb && many > MOST) return <TooMany items={items} does={verb} onClose={onClose} />;
   switch (what) {
     case "tags": return <AddTagsSheet {...form} />;
     case "untag": return <RemoveTagsSheet {...form} />;

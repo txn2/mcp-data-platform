@@ -3,22 +3,29 @@ package projectwire
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifybudget"
+	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectstore"
 	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/worklist"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/loghttp"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logreport"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logtool"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/savedreport"
 	"github.com/txn2/mcp-data-platform/internal/project/worksearch"
 	"github.com/txn2/mcp-data-platform/internal/project/workundo"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
@@ -68,22 +75,30 @@ type teamJudge struct {
 // known-users directory holds for them, or by their address alone when it
 // holds none. An external persona is refused, as on a team.
 func (j teamJudge) opensAs(ctx context.Context, projectID, email string) bool {
+	who, err := j.as(ctx, email)
+	return err == nil && slices.ContainsFunc(who, func(a project.Actor) bool { return j.opens(ctx, a, projectID) })
+}
+
+// as is the person with an address by each set of roles they hold, without the
+// ones that make them external.
+func (j teamJudge) as(ctx context.Context, email string) ([]project.Actor, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	sets, err := j.rolesOf(ctx, email)
 	if err != nil {
-		return false
+		return nil, err
 	}
 	if len(sets) == 0 {
 		sets = [][]string{nil}
 	}
+	out := make([]project.Actor, 0, len(sets))
 	for _, roles := range sets {
 		a := personOf(email, roles, j.reg)
 		a.Admin = j.isAdmin != nil && j.isAdmin(roles)
-		if (!a.External || a.Admin) && j.opens(ctx, a, projectID) {
-			return true
+		if !a.External || a.Admin {
+			out = append(out, a)
 		}
 	}
-	return false
+	return out, nil
 }
 
 // personOf is a person with an address and roles, as a project reads them.
@@ -137,17 +152,75 @@ func logsOf(
 	}
 }
 
-// logCommands is the logs as manage_project answers them.
-func logCommands(
-	logs *worklog.Service, base string, named func(ctx context.Context, a project.Actor, ref, in string) (kind, id string, err error),
-) *logtool.Tool {
-	return &logtool.Tool{Entries: logs, Reports: &logreport.Service{Entries: logs}, Named: named, PortalBase: base}
+// reporting is the logs with what reads them and the work items as reports.
+type reporting struct {
+	logs    *worklog.Service
+	reports *logreport.Service
+	saved   *savedreport.Service
 }
 
-// mountLogs serves the logs.
-func mountLogs(mux *http.ServeMux, logs *worklog.Service, d Deps, caller func(context.Context) (project.Actor, bool)) {
+// reportsOf assembles the reports over logs and work items (#3714, #3739), and
+// registers what takes back a deleted entry or a deleted report.
+func reportsOf(logs *worklog.Service, works *workitem.Service, reg *persona.Registry, steps *undo.Steps, caller func(context.Context) (project.Actor, bool)) *reporting {
+	r := &reporting{
+		logs: logs, reports: &logreport.Service{Entries: logs, Items: &worklist.Service{DB: works.DB, Work: works}},
+		saved: &savedreport.Service{Entries: logs, MayShare: mayShare(reg)},
+	}
+	logs.RegisterUndo(steps, caller)
+	r.saved.RegisterUndo(steps, caller)
+	return r
+}
+
+// mayShare decides whether a person shares what they have saved (#2241): the
+// persona their roles resolve to has to let them. nil with no registry, which
+// lets everyone.
+func mayShare(reg *persona.Registry) func(project.Actor) bool {
+	if reg == nil {
+		return nil
+	}
+	return func(a project.Actor) bool {
+		per, ok := reg.GetForRoles(a.Roles)
+		return ok && per.SharingAllowed()
+	}
+}
+
+// commands is the logs as manage_project answers them.
+func (r *reporting) commands(base string, named func(ctx context.Context, a project.Actor, ref, in string) (kind, id string, err error)) *logtool.Tool {
+	return &logtool.Tool{Entries: r.logs, Reports: r.reports, Saved: r.saved, Named: named, PortalBase: base}
+}
+
+// mount serves the logs.
+func (r *reporting) mount(mux *http.ServeMux, d Deps, caller func(context.Context) (project.Actor, bool)) {
 	(&loghttp.API{
-		Entries: logs, Reports: &logreport.Service{Entries: logs}, Author: d.Author,
+		Entries: r.logs, Reports: r.reports, Saved: r.saved, Author: d.Author,
 		Actor: func(r *http.Request) (project.Actor, bool) { return caller(r.Context()) },
 	}).Register(mux, d.Wrap, d.AdminWrap)
+}
+
+// byPlatform is who the platform's own act is audited as.
+const byPlatform = "platform"
+
+// BudgetNotices is what tells people that a budget of a project reached a
+// percentage (#3738), and the automations that run for it (#3740), who are told
+// where notifications are off too. It is nil for a server without a database. It
+// judges every email about a budget, so it is made before the first is sent.
+func BudgetNotices(p *platform.Platform, notify *notifydelivery.Handle) *notifybudget.Teller {
+	if p == nil || p.DB() == nil {
+		return nil
+	}
+	svc := &project.Service{Repo: projectstore.New(p.DB())}
+	logs := logsOf(p, svc, nil, func(context.Context, project.Actor, string) bool { return false })
+	logs.Attributes = &attribute.Service{Repo: attrstore.New(p.DB())}
+	reg := p.PersonaRegistry()
+	judge := teamJudge{rolesOf: externalfiles.NewStore(p.DB()).RolesOf, reg: reg, isAdmin: reg.AdminRule(p.Config().Admin.Persona)}
+	record := recorderOf(p.Audit().Logger(), logsTool)
+	teller := &notifybudget.Teller{
+		DB: p.DB(), Logs: logs, Leads: svc.LeadLines, People: projectpagewire.Directory(p), As: judge.as,
+		Notify: notify.Enqueuer(), BaseURL: p.Config().Portal.PublicBaseURL,
+		Record: func(ctx context.Context, detail map[string]any) {
+			record(ctx, project.Actor{Email: byPlatform}, "tell_budget", detail)
+		},
+	}
+	notify.TellOnly(teller.MayRead)
+	return teller
 }

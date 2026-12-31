@@ -140,6 +140,7 @@ func TestDrawSite_WhatThePageAnswers(t *testing.T) {
 		"a file is not there":    {shot: headless.Shot{Status: http.StatusOK, Failed: []headless.FailedFile{{Status: http.StatusNotFound}}}, drawn: true, whole: true},
 		"a write was refused":    {shot: headless.Shot{Status: http.StatusOK, Failed: []headless.FailedFile{{Reason: "refused"}}}, drawn: true, whole: true},
 		"never quiet":            {shot: headless.Shot{Status: http.StatusOK, Unsettled: true}, drawn: true, whole: true},
+		"a map was not drawn":    {shot: headless.Shot{Status: http.StatusOK, Unsettled: true, MapsUnfinished: true}, drawn: true},
 		"its own 404 page":       {shot: headless.Shot{Status: http.StatusNotFound}, drawn: true, whole: true},
 		"the site did not serve": {shot: headless.Shot{Status: http.StatusBadGateway}, holds: true},
 		"too large":              {shot: headless.Shot{Status: http.StatusRequestEntityTooLarge}, failure: "larger than the 16 MiB"},

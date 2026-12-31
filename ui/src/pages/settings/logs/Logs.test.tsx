@@ -9,10 +9,10 @@ import { menu, press, said } from "@/test/projects";
 import { renderAt, serve, type SentRequest } from "@/test/serve";
 import { SettingsPage } from "../SettingsPage";
 
-// Settings > Logs (#3712), against the mock portal.
+// Settings > Logbooks (#3712), against the mock portal.
 
 const WAIT = { timeout: 5000 };
-/** The name of the log, not of a field of it. */
+/** The name of the logbook, not of a field of it. */
 const NAME = /^Name( \*)?$/;
 let sent: SentRequest[];
 const saves = () => sent.filter((r) => r.method !== "GET" && r.path.includes("/admin/logs"));
@@ -27,14 +27,14 @@ const field = (name: string) => within(screen.getByRole("group", { name: "Fields
 async function open(log?: string, ...first: HttpHandler[]) {
   sent = serve(...first, ...handlers);
   renderAt("/admin/settings/logs", (at) => <SettingsPage route={at.currentPath} onNavigate={at.onNavigate} />);
-  await screen.findByRole("heading", { level: 1, name: "Logs" }, WAIT);
+  await screen.findByRole("heading", { level: 1, name: "Logbooks" }, WAIT);
   if (log) fireEvent.click(await screen.findByRole("button", { name: log }, WAIT));
 }
 
 beforeEach(seedLogs);
 afterEach(() => { cleanup(); hushToast(); resetLogs(); vi.unstubAllGlobals(); });
 
-describe("the list of logs", () => {
+describe("the list of logbooks", () => {
   it("says what each holds, where it is and how many entries it has", async () => {
     await open();
     const row = (await screen.findByRole("button", { name: "Site visits" }, WAIT)).closest("tr")!;
@@ -46,9 +46,9 @@ describe("the list of logs", () => {
   it("explains itself where there is none, and offers no template", async () => {
     resetLogs();
     await open();
-    expect(await screen.findByText("No logs yet", undefined, WAIT)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "New log" })).toHaveLength(1);
-    await press("New log");
+    expect(await screen.findByText("No logbooks yet", undefined, WAIT)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "New logbook" })).toHaveLength(1);
+    await press("New logbook");
     expect(await box("Name of field 1")).toHaveValue("");
     expect(await box(NAME)).toHaveValue("");
   });
@@ -64,10 +64,10 @@ describe("the list of logs", () => {
   });
 });
 
-describe("a log", () => {
+describe("a logbook", () => {
   it("is set up from nothing, and its entry form is drawn beside it", async () => {
     await open();
-    await press("New log");
+    await press("New logbook");
     await fill(NAME, "Inspections");
     await fill("Name of field 1", "Rooms");
     await choose("Type of Rooms", "Whole number");
@@ -94,7 +94,7 @@ describe("a log", () => {
 
   it("is not saved without a name, a field or something to be recorded on", async () => {
     await open();
-    await press("New log");
+    await press("New logbook");
     fireEvent.click(await screen.findByRole("checkbox", { name: "Work items" }));
     await press("Save");
     expect((await screen.findAllByText("Enter a name.")).length).toBeGreaterThan(1);
@@ -112,10 +112,10 @@ describe("a log", () => {
     await screen.findByRole("option", { name: "None" });
     expect(screen.queryByRole("option", { name: /Hours budget/ })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "None" }));
-    await press("Settings › Logs");
+    await press("Settings › Logbooks");
     fireEvent.click(await screen.findByRole("button", { name: "Client contact" }));
     expect(await screen.findByText("Needs a field that adds up.")).toBeInTheDocument();
-    await press("Settings › Logs");
+    await press("Settings › Logbooks");
     fireEvent.click(await screen.findByRole("button", { name: "Time" }));
     expect(await screen.findByRole("combobox", { name: /^Budget/ })).toHaveTextContent("Hours compared with “Hours budget”");
     await choose(/^Budget/, "None");
@@ -149,27 +149,44 @@ describe("a log", () => {
     await menu("More actions for Activity", "Move up");
     await press("Save");
     await waitFor(() => expect(logs.find((l) => l.key === "time")!.fields.map((f) => f.key)).toEqual(["activity", "hours"]));
+    // One made before v1.201.1 names no percentages: it is saved with those it has (#3738).
+    expect((saves()[0]!.body as { log: { budget: object } }).log.budget).toEqual({ field: "hours", attribute: "work-budget.hours-budget", label: "Hours budget", tell: [80, 100] });
+  });
+
+  it("shows and keeps a percentage that an assistant set, and lets it go", async () => {
+    logs.find((l) => l.key === "time")!.budget!.tell = [60, 100];
+    await open("Time");
+    const told = within(await screen.findByRole("group", { name: "Send a notification at" }));
+    expect(told.getAllByRole<HTMLInputElement>("checkbox").map((c) => [c.closest("label")!.textContent, c.checked])).toEqual([["50%", false], ["60%", true], ["75%", false], ["80%", false], ["90%", false], ["100%", true]]);
+    fireEvent.click(told.getByRole("checkbox", { name: "50%" }));
+    await press("Save");
+    await waitFor(() => expect(logs.find((l) => l.key === "time")!.budget!.tell).toEqual([50, 60, 100]));
+    fireEvent.click(await screen.findByRole("button", { name: "Time" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "60%" }));
+    expect(screen.getByRole("checkbox", { name: "60%" }), "it can be chosen again").not.toBeChecked();
+    await press("Save");
+    await waitFor(() => expect(logs.find((l) => l.key === "time")!.budget!.tell).toEqual([50, 100]));
   });
 
   it("asks before a name that looks like one in use is taken", async () => {
     await open();
-    await press("New log");
+    await press("New logbook");
     await fill(NAME, "Times");
     await fill("Name of field 1", "Text");
     await press("Save");
     const asked = await screen.findByRole("dialog", { name: "Use an existing name?" });
     expect(asked).toHaveTextContent("“Times” is similar to an existing name.");
-    expect(asked).toHaveTextContent("Log");
+    expect(asked).toHaveTextContent("Logbook");
     fireEvent.click(within(asked).getByRole("button", { name: "Add anyway" }));
     await waitFor(() => expect(said()).toBe("Times saved"));
     expect(saves().map((r) => (r.body as { new: boolean }).new)).toEqual([false, true]);
   });
 
   it("that the server refuses keeps what was typed, and says why", async () => {
-    await open("Time", http.put("/api/v1/admin/logs/:log", () => HttpResponse.json({ detail: "a log has at most 40 fields" }, { status: 400 })));
+    await open("Time", http.put("/api/v1/admin/logs/:log", () => HttpResponse.json({ detail: "a logbook has at most 40 fields" }, { status: 400 })));
     await fill(/^Description/, "Hours");
     await press("Save");
-    expect(await screen.findByText(/a log has at most 40 fields/i)).toBeInTheDocument();
+    expect(await screen.findByText(/a logbook has at most 40 fields/i)).toBeInTheDocument();
     expect(await box(/^Description/)).toHaveValue("Hours");
   });
 
@@ -177,14 +194,14 @@ describe("a log", () => {
     await open("Time");
     await press("Delete…");
     const no = await screen.findByRole("dialog", { name: /^Time has \d+ entries$/ });
-    expect(within(no).queryByRole("button", { name: "Delete log" })).toBeNull();
+    expect(within(no).queryByRole("button", { name: "Delete logbook" })).toBeNull();
     fireEvent.keyDown(no, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await press("Settings › Logs");
+    await press("Settings › Logbooks");
     expect(entries.some((e) => e.log === "contact")).toBe(false);
     fireEvent.click(await screen.findByRole("button", { name: "Client contact" }));
     await press("Delete…");
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete Client contact?" })).getByRole("button", { name: "Delete log" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete Client contact?" })).getByRole("button", { name: "Delete logbook" }));
     await waitFor(() => expect(said()).toBe("Client contact deleted"));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Client contact" })).toBeNull());
   });

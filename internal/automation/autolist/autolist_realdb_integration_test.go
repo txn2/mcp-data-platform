@@ -158,6 +158,8 @@ func TestList_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"weekly-sales"}, names(w.get("?f.behind_on=dates")))
 	assert.Equal(t, []string{"weekly-sales"}, names(w.get("?q=SALES+report")))
 	assert.Len(t, names(w.get("?q=okoro")), 5, "by the owner's name")
+	assert.Empty(t, names(w.get("?q=example.com")), "everybody's address has the domain")
+	assert.NotEmpty(t, names(w.get("?q=@example.com")), "with an @ the whole address is compared")
 	assert.Equal(t, []string{"weekly-sales"}, names(w.get("?f.tag=weekly&f.category=reports")))
 	assert.Equal(t, "weekly-sales", names(w.get("?sort=next_run"))[0])
 	assert.Equal(t, "looked", names(w.get("?sort=-last_run"))[1])

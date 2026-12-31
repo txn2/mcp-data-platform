@@ -28,9 +28,11 @@ lose that, and it failed again on a later night. So:
   - a failing run lists in that issue each of its criteria that also failed in
     another run of the same workflow within 14 days, recorded in this tracking
     issue or another, with both runs (#2857). A failure on a pull request's
-    branch is not counted: it may be the branch's own defect, and the
-    pre-merge repetition of the time-sensitive criteria catches a flaky one
-    there.
+    branch is not counted: it may be the branch's own defect.
+
+The Acceptance Repeat (#3726) runs a criterion several times in one run, and
+gives --flaky the ones that both failed and passed there. They are listed in
+that issue at once. A run in which nothing else failed opens no tracking issue.
 
 The "Flaky criteria" issue is opened when it is needed and never closed here:
 it stays open until each criterion it lists is fixed. A criterion it already
@@ -326,8 +328,16 @@ def file_flaky(found: list[Flaky]) -> None:
         gh("issue", "comment", str(issue), "--body", items)
 
 
+def flaky_in_run(path: Path, workflow: str, url: str) -> list[Flaky]:
+    """The criteria of a repeat's `<name> <failed>/<runs>` lines."""
+    rows = [line.split() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [Flaky(name, f"{workflow}: failed {share.replace('/', ' of ')} times in {url}") for name, share in rows]
+
+
 def report(workflow: str, conclusion: str, logs: list[Path], notes: list[str] | None = None,
-           now: dt.datetime | None = None) -> int:
+           now: dt.datetime | None = None, repeated: list[Flaky] | None = None) -> int:
+    repeated = repeated or []
+    file_flaky(repeated)
     notes = notes or []
     now = now or dt.datetime.now(dt.timezone.utc)
     title = tracking_title(workflow)
@@ -352,7 +362,11 @@ def report(workflow: str, conclusion: str, logs: list[Path], notes: list[str] | 
     jobs = failed_jobs(os.environ.get("GITHUB_RUN_ID", ""))
     text = "".join(p.read_text(errors="replace") for p in logs if p.is_file())
     text += "".join(j.log for j in jobs)
-    names = criteria(text)
+    chance = {f.name for f in repeated}
+    names = [n for n in criteria(text) if n.split("/")[0] not in chance]
+    if chance and not names and all(criteria(j.log) for j in jobs):
+        print(f"{workflow}: only {len(chance)} criteria failed, each on some of its runs; listed in \"{FLAKY_TITLE}\".")
+        return 0
     body = failure_body(workflow, url, sha, jobs, names, notes)
     if issue is not None:
         gh("issue", "comment", str(issue), "--body", body)
@@ -372,11 +386,13 @@ def main() -> int:
     p.add_argument("logs", nargs="*", type=Path, help="output files the run wrote, read for what failed")
     p.add_argument("--workflow", default=os.environ.get("GITHUB_WORKFLOW", ""),
                    help="the workflow's name (default: the running workflow's)")
+    p.add_argument("--flaky", type=Path, help="the criteria that failed and passed in this run, `<name> <failed>/<runs>` a line")
     p.add_argument("--note", action="append", default=[], help="a paragraph added to a failure's body")
     args = parser.parse_args()
     if not args.workflow:
         parser.error("--workflow is required outside a workflow run")
-    return report(args.workflow, args.conclusion, args.logs, args.note)
+    repeated = flaky_in_run(args.flaky, args.workflow, run_url()) if args.flaky else []
+    return report(args.workflow, args.conclusion, args.logs, args.note, repeated=repeated)
 
 
 if __name__ == "__main__":

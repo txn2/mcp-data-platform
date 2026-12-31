@@ -31,6 +31,6 @@ export function useSaidLook(look: TimeLook, offered: TimelineOffered | undefined
     look.what.length > 0 && { id: "what", label: orMore(look.what.map((w) => sayWhat(w, offered))), off: { what: [] } },
     look.who.length > 0 && { id: "who", label: `By ${orMore(look.who.map(nameOf))}`, off: { who: [] } },
     look.wrong && { id: "wrong", label: "Failed or rolled back", off: { wrong: false } },
-    look.sub && phone && { id: "sub", label: "Including sub-projects", off: { sub: false } },
+    !look.sub && phone && { id: "sub", label: "Without sub-projects", off: { sub: true } },
   ].filter((x) => x !== false);
 }

@@ -238,6 +238,11 @@ type Run struct {
 	// and who may approve it. The run that continues such a run carries it on.
 	Data map[string]any `json:"data,omitempty"`
 
+	// ProjectEvent is what happened in a project that a project event run was
+	// started for (#3740), handed to the script as run.project_event: the
+	// handler and the changes of one call, as the version's author may read them.
+	ProjectEvent map[string]any `json:"project_event,omitempty"`
+
 	// Call, RunAs and CallHandlerID are a watch run's (#2635): the tool call
 	// it was queued for, handed to the script as run.call; the administrator
 	// whose approval it runs on, and their roles; and the watch.

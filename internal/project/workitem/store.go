@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/worklock"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
@@ -21,6 +22,9 @@ func (s *Service) change(ctx context.Context, fn func(tx *sql.Tx) ([]projecteven
 		return fmt.Errorf("begin work change: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := producedby.InTx(ctx, tx); err != nil {
+		return err
+	}
 	events, err := fn(tx)
 	if err != nil {
 		return err

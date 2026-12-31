@@ -199,12 +199,10 @@ func (s Store) List(v Viewer) listquery.SQL {
 	return listquery.SQL{
 		From: s.from(), Reach: v.reach(),
 		Search: func(text string) sq.Sqlizer {
-			return listquery.Contains(text, "t.table_name", fileName, "COALESCE(res.filename, '')", ownerName, "t.registered_by")
+			return listquery.Owned(text, []listquery.Owner{{Address: "t.registered_by", Name: ownerName}}, "t.table_name", fileName, "COALESCE(res.filename, '')")
 		},
-		Best: func(text string) sq.Sqlizer {
-			return sq.Expr("(CASE WHEN lower(t.table_name) = lower(?) THEN 0 WHEN strpos(lower(t.table_name), lower(?)) > 0 THEN 1 "+
-				"WHEN strpos(lower("+fileName+"), lower(?)) > 0 THEN 2 ELSE 3 END)", text, text, text)
-		},
+		Named: []string{"t.table_name"},
+		Best:  func(text string) sq.Sqlizer { return listquery.BestNamed(text, fileName) },
 		Filters: map[string]listquery.Filter{
 			"state":      {Column: tableState, Fixed: states},
 			"from":       {Column: "t.source_kind"},

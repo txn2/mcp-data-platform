@@ -288,7 +288,8 @@ func actorOf(ctx context.Context) application.Actor {
 	if pc == nil {
 		return application.Actor{}
 	}
-	return application.Actor{Email: pc.UserEmail, Admin: pc.IsAdmin, Subject: pc.UserID, Roles: pc.Roles, Agent: true}
+	email, subject := pc.ActingPerson()
+	return application.Actor{Email: email, Admin: pc.IsAdmin, Subject: subject, Roles: pc.Roles, Agent: true}
 }
 
 // insideRun reports whether a managed-script run made the call.

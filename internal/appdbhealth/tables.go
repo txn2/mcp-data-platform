@@ -43,6 +43,7 @@ func Tables(ctx context.Context, q Querier, connection string) ([]TableStats, er
 // cleaned up or counted is the later of by hand and by itself.
 var TableList = listquery.Memory[TableStats]{
 	Text:    func(t TableStats) []string { return []string{t.Schema + "." + t.Name} },
+	Name:    func(t TableStats) []string { return []string{t.Name, t.Schema + "." + t.Name} },
 	Filters: map[string]func(TableStats) []string{"schema": func(t TableStats) []string { return []string{t.Schema} }},
 	Sorts: map[string]func(a, b TableStats) int{
 		"name": func(a, b TableStats) int { return strings.Compare(a.Name, b.Name) },

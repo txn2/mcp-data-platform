@@ -14,6 +14,7 @@ const LOST: Record<HandlerType, ReactNode> = {
   form: <>People can no longer open the form. Websites that show it show an error. <b>The submissions are kept.</b></>,
   webhook: "New events of the source no longer start the automation. The source and its events are kept.",
   data: "New versions of the file no longer start the automation. The file is kept.",
+  project: "What happens in the project no longer starts the automation.",
   policy: <><b>Calls that it would stop or hold for approval go through.</b> The list of its failures is deleted too.</>,
   transform: <><b>People get the answers unchanged, also data that it would hide.</b> The list of its failures is deleted too.</>,
   watch: "Calls on the connection no longer start the automation.",
@@ -21,7 +22,7 @@ const LOST: Record<HandlerType, ReactNode> = {
 };
 
 const SET: (keyof HandlerSettings)[] = [
-  "kind", "environment", "args", "cron", "timezone", "ends_on", "event_source", "file", "approvers",
+  "kind", "environment", "args", "cron", "timezone", "ends_on", "event_source", "file", "approvers", "project", "sub_projects", "events", "only_when",
   "endpoint", "methods", "path", "auth_mode", "callers", "bot_check", "checked_methods", "token_audiences", "allowed_origins", "response_mode", "page_cdns", "page_frame_origins", "page_connect_origins", "page_form_origins",
   "rate_limit", "caller_rate_limit", "ip_rate_limit", "timeout_seconds", "max_body_bytes", "max_memory_bytes", "decrypt_personas",
   "connection", "operations", "personas", "users", "everyone", "conditions", "timeout_ms", "on_failure", "items_path", "writes", "order", "plan", "plan_margin", "protected",

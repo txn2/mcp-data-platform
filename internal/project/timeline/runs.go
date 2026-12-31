@@ -9,6 +9,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
+
 	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
 
@@ -46,7 +49,7 @@ var startedByPeople = []string{"portal", "tool"}
 // Runs is what a run row opens to: one linked automation's runs of q's range,
 // the failed ones before the others when q asks for them first.
 func (s *Service) Runs(ctx context.Context, actor project.Actor, q Query, automation string) (*Runs, error) {
-	q.Kinds, q.Actions, q.Actor = []string{project.KindAutomation}, []string{ActionRan}, ""
+	q.Kinds, q.Actions, q.Actor = []string{project.KindAutomation}, []string{change.Ran}, ""
 	if err := q.check(); err != nil {
 		return nil, err
 	}
@@ -65,7 +68,7 @@ func (s *Service) Runs(ctx context.Context, actor project.Actor, q Query, automa
 	err = s.each(ctx, "runs", `
 		SELECT r.id, r.created_at, r.status, r.trigger_kind, r.requested_by, r.failure_cause, r.error, count(*) OVER ()::int FROM script_runs r
 		 WHERE r.script_id = $1 AND r.created_at >= $2 AND r.created_at < $3 AND `+ranSQL+`
-		 ORDER BY ($5 AND r.status = 'failed') DESC, r.created_at DESC, r.id DESC LIMIT $4`, []any{automation, q.From, q.To, maxRuns, q.FailedFirst}, func(scan scanner) error {
+		 ORDER BY ($5 AND r.status = 'failed') DESC, r.created_at DESC, r.id DESC LIMIT $4`, []any{automation, q.From, q.To, maxRuns, q.FailedFirst}, func(scan discussed.Scan) error {
 		var r Run
 		var by, cause, text string
 		if err := scan(&r.ID, &r.At, &r.Status, &r.Started, &by, &cause, &text, &out.Total); err != nil {
@@ -96,7 +99,7 @@ func (q *Query) choicesSQL(v *view) (stmt string, values []any) {
 	return with + `
 		SELECT DISTINCT kind, action, lower(actor) FROM (` + q.changes(a) + `) x
 		UNION SELECT 'automation', 'ran', '' FROM i WHERE i.kind = 'automation' AND EXISTS (SELECT 1 FROM script_runs r WHERE r.script_id = i.uid AND ` + ranSQL + `)`,
-		a.values
+		a.Values
 }
 
 // Choices reads the kinds, the actions and the people of every entry q's
@@ -112,7 +115,7 @@ func (s *Service) Choices(ctx context.Context, actor project.Actor, q Query) (*C
 	}
 	stmt, values := q.choicesSQL(v)
 	kinds, actions, people := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	err = s.each(ctx, "timeline filters", stmt, values, func(scan scanner) error {
+	err = s.each(ctx, "timeline filters", stmt, values, func(scan discussed.Scan) error {
 		var kind, action, who string
 		if err := scan(&kind, &action, &who); err != nil {
 			return err
@@ -145,8 +148,8 @@ func sorted(set map[string]bool) []string {
 // daysSQL is d: a row for each automation and day with runs in the scope's
 // time, at the time the line stands: when the last failed run started, where a
 // reader looks for what broke, or the end of the day.
-func (s *scope) daysSQL(a *args, with string) string {
-	zone := a.add("zone", s.Zone.String()) + "::text"
+func (s *scope) daysSQL(a *change.Args, with string) string {
+	zone := a.Add("zone", s.Zone.String()) + "::text"
 	return with + `, d AS (
 		SELECT i.uid::text AS uid, i.item, i.project, to_char(x.day, 'YYYY-MM-DD') AS day, x.n, x.failed, x.first_at, x.failed_from, x.failed_to,
 		       'rd' || i.uid || '/' || to_char(x.day, 'YYYY-MM-DD') AS key,
@@ -156,9 +159,9 @@ func (s *scope) daysSQL(a *args, with string) string {
 			       min(r.created_at) AS first_at, min(r.created_at) FILTER (WHERE r.status = 'failed') AS failed_from,
 			       max(r.created_at) FILTER (WHERE r.status = 'failed') AS failed_to
 			  FROM script_runs r
-			 WHERE r.script_id = i.uid AND ` + ranSQL + ` AND r.created_at >= ` + a.add("from", s.From) + `::timestamptz AND r.created_at < ` + a.add("to", s.To) + `::timestamptz
+			 WHERE r.script_id = i.uid AND ` + ranSQL + ` AND r.created_at >= ` + a.Add("from", s.From) + `::timestamptz AND r.created_at < ` + a.Add("to", s.To) + `::timestamptz
 			 GROUP BY 1) x ON TRUE
-		 WHERE i.kind = 'automation' AND i.item ` + among(a.add("scripts", pq.Array(s.scripts))+"::text[]") + `)`
+		 WHERE i.kind = 'automation' AND i.item ` + change.Among(a.Add("scripts", pq.Array(s.scripts))+"::text[]") + `)`
 }
 
 // ranDays is how many days and runs the scope has, and how many of both without
@@ -168,7 +171,7 @@ type ranDays struct{ days, runs, failed, quietDays, quiet int }
 func (s *scope) sumRunsSQL() (stmt string, values []any) {
 	a, with := statement(s.view)
 	return s.daysSQL(a, with) + ` SELECT count(*)::int, COALESCE(sum(n), 0)::int, COALESCE(sum(failed), 0)::int,
-		(count(*) FILTER (WHERE failed = 0))::int, COALESCE(sum(n) FILTER (WHERE failed = 0), 0)::int FROM d`, a.values
+		(count(*) FILTER (WHERE failed = 0))::int, COALESCE(sum(n) FILTER (WHERE failed = 0), 0)::int FROM d`, a.Values
 }
 
 func (s *Service) sumRuns(ctx context.Context, sc *scope) (out ranDays, err error) {
@@ -176,7 +179,7 @@ func (s *Service) sumRuns(ctx context.Context, sc *scope) (out ranDays, err erro
 		return out, nil
 	}
 	stmt, values := sc.sumRunsSQL()
-	return out, s.each(ctx, "runs", stmt, values, func(scan scanner) error {
+	return out, s.each(ctx, "runs", stmt, values, func(scan discussed.Scan) error {
 		return scan(&out.days, &out.runs, &out.failed, &out.quietDays, &out.quiet)
 	})
 }
@@ -188,7 +191,7 @@ func (s *scope) runLinesSQL(after place) (stmt string, values []any) {
 		cond += " AND failed > 0"
 	}
 	return s.daysSQL(a, with) + ` SELECT key, at, item, project, day, n, failed, first_at, failed_from, failed_to FROM d
-		 WHERE ` + cond + ` ORDER BY at DESC, key COLLATE "C" DESC LIMIT ` + a.add("limit", s.Limit+1) + `::int`, a.values
+		 WHERE ` + cond + ` ORDER BY at DESC, key COLLATE "C" DESC LIMIT ` + a.Add("limit", s.Limit+1) + `::int`, a.Values
 }
 
 func (s *Service) runLines(ctx context.Context, sc *scope, after place) ([]Line, error) {
@@ -197,8 +200,8 @@ func (s *Service) runLines(ctx context.Context, sc *scope, after place) ([]Line,
 		return out, nil
 	}
 	stmt, values := sc.runLinesSQL(after)
-	return out, s.each(ctx, "runs", stmt, values, func(scan scanner) error {
-		l, r := Line{Kind: project.KindAutomation, What: whatRan}, Ran{}
+	return out, s.each(ctx, "runs", stmt, values, func(scan discussed.Scan) error {
+		l, r := Line{Kind: project.KindAutomation, What: change.WhatRan}, Ran{}
 		if err := scan(&l.ID, &l.At, &r.Automation, &l.Project, &r.Day, &r.Runs, &r.Failed, &r.First, &r.FailedFrom, &r.FailedTo); err != nil {
 			return err
 		}
@@ -235,18 +238,19 @@ type Offered struct {
 }
 
 // offeredSQL is one row for each kind, what and person, and one for each
-// automation's runs, over all the time before the scope's end.
+// automation's runs, over all the time before the scope's end. A line that is
+// two things is counted once, and offered as both.
 func (s *scope) offeredSQL() (stmt string, values []any) {
 	a, with := statement(s.view)
-	from := a.add("since", s.From) + "::timestamptz"
+	from := a.Add("since", s.From) + "::timestamptz"
 	inTime := "(count(*) FILTER (WHERE at >= " + from + "))::int"
 	return with + `
-		SELECT line, what, lower(actor), count(*)::int, ` + inTime + `, (count(*) FILTER (WHERE at >= ` + from + ` AND action = 'rolled_back'))::int, min(at), max(at) FILTER (WHERE at < ` + from + `)
-		  FROM ` + s.lineSQL(a) + ` GROUP BY 1, 2, 3
+		SELECT line, what, also, lower(actor), count(*)::int, ` + inTime + `, (count(*) FILTER (WHERE at >= ` + from + ` AND action = 'rolled_back'))::int, min(at), max(at) FILTER (WHERE at < ` + from + `)
+		  FROM ` + s.lineSQL(a) + ` GROUP BY 1, 2, 3, 4
 		UNION ALL
-		SELECT 'automation', 'ran', '', count(*)::int, ` + inTime + `, (count(*) FILTER (WHERE at >= ` + from + ` AND failed))::int, min(at), max(at) FILTER (WHERE at < ` + from + `)
+		SELECT 'automation', 'ran', '', '', count(*)::int, ` + inTime + `, (count(*) FILTER (WHERE at >= ` + from + ` AND failed))::int, min(at), max(at) FILTER (WHERE at < ` + from + `)
 		  FROM (SELECT r.created_at AS at, r.status = 'failed' AS failed FROM i JOIN script_runs r ON r.script_id = i.uid
-			 WHERE i.kind = 'automation' AND r.created_at < ` + a.add("to", s.To) + `::timestamptz AND ` + ranSQL + `) x HAVING count(*) > 0`, a.values
+			 WHERE i.kind = 'automation' AND r.created_at < ` + a.Add("to", s.To) + `::timestamptz AND ` + ranSQL + `) x HAVING count(*) > 0`, a.Values
 }
 
 // Offer reads what the filters of the page offer.
@@ -260,11 +264,11 @@ func (s *Service) Offer(ctx context.Context, actor project.Actor, a Ask) (*Offer
 	out := &Offered{Period: s.period(sc), Kinds: []Count{}, What: []Count{}, People: []Count{}}
 	kinds, whats, people := map[string]int{}, map[string]int{}, map[string]int{}
 	stmt, values := sc.offeredSQL()
-	err = s.each(ctx, "timeline filters", stmt, values, func(scan scanner) error {
-		var kind, what, who string
+	err = s.each(ctx, "timeline filters", stmt, values, func(scan discussed.Scan) error {
+		var kind, what, also, who string
 		var all, n, wrong int
 		var first, before *time.Time
-		if err := scan(&kind, &what, &who, &all, &n, &wrong, &first, &before); err != nil {
+		if err := scan(&kind, &what, &also, &who, &all, &n, &wrong, &first, &before); err != nil {
 			return err
 		}
 		if who == "" {
@@ -272,6 +276,9 @@ func (s *Service) Offer(ctx context.Context, actor project.Actor, a Ask) (*Offer
 		}
 		kinds[kind] += n
 		whats[kind+":"+what] += n
+		if also != "" {
+			whats[kind+":"+also] += n
+		}
 		people[who] += n
 		out.All, out.Wrong = out.All+all, out.Wrong+wrong
 		out.First, out.Before = nearest(out.First, first, -1), nearest(out.Before, before, 1)
@@ -281,9 +288,9 @@ func (s *Service) Offer(ctx context.Context, actor project.Actor, a Ask) (*Offer
 		if n, ok := kinds[k]; ok {
 			out.Kinds = append(out.Kinds, Count{Value: k, Count: n})
 		}
-		for _, w := range whatWords {
+		for _, w := range change.WhatWords {
 			if n, ok := whats[k+":"+w[0]]; ok {
-				out.What = append(out.What, Count{Value: k + ":" + w[0], Label: cmp.Or(whatOfKind[k+":"+w[0]], w[1]), Count: n})
+				out.What = append(out.What, Count{Value: k + ":" + w[0], Label: cmp.Or(change.WhatOfKind[k+":"+w[0]], w[1]), Count: n})
 			}
 		}
 	}

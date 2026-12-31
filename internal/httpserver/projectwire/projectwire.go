@@ -27,6 +27,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/namewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projecteventwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectsecretwire"
 	"github.com/txn2/mcp-data-platform/internal/libscope"
@@ -35,17 +36,21 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/conversations"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
+	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projecthttp"
 	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
 	"github.com/txn2/mcp-data-platform/internal/project/projectstore"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttool/viaportal"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
 	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/site/sitehistory"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -183,7 +188,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	})
 	history := &timeline.Service{
 		Projects: svc, Histories: linkable, DB: p.DB(), RunsKeptDays: int(p.Config().Scripts.RunRetention().Hours() / hoursPerDay),
-		Names: userdir.NewPostgresStore(p.DB()).Names, Why: why,
+		Names: userdir.NewPostgresStore(p.DB()).Names, Why: why, Discussions: discusses(d.Portal),
 	}
 	caller := func(ctx context.Context) (project.Actor, bool) { return actorOf(ctx, reg, isAdmin) }
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
@@ -194,11 +199,12 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	})
 	undoNew, undoArchive := workUndo(works, svc, d.Steps, caller)
 	logs := logsOf(p, svc, works.Team, linkable.connectionVisible)
-	logs.RegisterUndo(d.Steps, caller)
+	history.Logs = logs
+	reports := reportsOf(logs, works, reg, d.Steps, caller)
 	(&projecttool.Tool{
 		Work:       works,
 		Archive:    &workarchive.Service{DB: p.DB(), Work: works},
-		Logs:       logCommands(logs, p.Config().Portal.PublicBaseURL, works.KindOf),
+		Logs:       reports.commands(p.Config().Portal.PublicBaseURL, works.KindOf),
 		Service:    svc,
 		Secrets:    finder,
 		Timeline:   history,
@@ -206,6 +212,14 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		External:   external,
 		CountFiles: countFiles(p.ResourceStore()),
 		PortalBase: p.Config().Portal.PublicBaseURL,
+		// What the portal does, by its own routes and rules (#3742).
+		Via: &viaportal.Commands{
+			Portal: portalcall.Client{Handler: mux},
+			ThreadOf: func(ctx context.Context, comment string) (string, error) {
+				return conversations.ThreadOf(ctx, p.DB(), comment)
+			},
+			RemovedEntry: logs.PutsBack, Work: works, Pages: svc, PortalBase: p.Config().Portal.PublicBaseURL,
+		},
 	}).Register(p.MCPServer())
 	api := &projecthttp.API{
 		Service:  svc,
@@ -230,13 +244,17 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	})
 	logs.Attributes = svc.Attributes
 	works.Attributes = &workattr.Service{Attributes: svc.Attributes, Logged: logs.LoggedEach}
-	mountLogs(mux, logs, d, caller)
+	reports.mount(mux, d, caller)
 	projectpagewire.Mount(mux, p, wrap, projectpagewire.Deps{
 		Service: svc, Store: store, External: external, Work: works, Links: takenOut(p.DB(), svc, d.Steps, caller, siteAccess),
 		Pages: ownPages(p, svc, d.Steps, caller),
 		Actor: caller,
 	})
 	calendarwire.Mount(mux, p, wrap, works, caller)
+	projecteventwire.Mount(mux, p, projecteventwire.Deps{ // what happens in a project starts an automation (#3740)
+		Wrap: wrap, Projects: svc, Items: linkable, Logs: logs, Discusses: discusses(d.Portal), Actor: caller, IsAdmin: isAdmin,
+		Person: func(email string, roles []string) project.Actor { return personOf(email, roles, reg) },
+	})
 	slog.Info("Projects enabled on /api/v1/portal/projects and manage_project")
 }
 
@@ -275,8 +293,8 @@ func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) fun
 		if a.External {
 			return knowledgepage.ProjectAccess{Projects: []string{}}
 		}
-		in := r.of(ctx, a.Email, a.Personas)
-		return knowledgepage.ProjectAccess{Projects: in.Read, Writes: in.Write}
+		in, err := r.of(ctx, a.Email, a.Personas)
+		return knowledgepage.ProjectAccess{Projects: in.Read, Writes: in.Write, Leads: in.Lead, Err: err}
 	}
 }
 
@@ -287,7 +305,7 @@ func folderRule(reg *persona.Registry, r *reach) func(address string, personas [
 		if externalPersonas(reg, personas) {
 			return nil, nil
 		}
-		in := r.of(context.Background(), address, personas)
+		in, _ := r.of(context.Background(), address, personas) // logged; no folder is theirs then
 		return in.Read, in.Write
 	}
 }
@@ -318,7 +336,8 @@ func countFiles(store resource.Store) func(ctx context.Context, projectID string
 }
 
 // actorOf is the caller on ctx: an MCP tool call's, else a portal request's.
-// A caller with no persona-resolved identity reads as no actor.
+// A caller with no persona-resolved identity reads as no actor. A portal request
+// a tool made for them is an agent's: that tool call is what the audit log has.
 func actorOf(ctx context.Context, reg *persona.Registry, isAdmin func([]string) bool) (project.Actor, bool) {
 	var email, subject string
 	var roles []string
@@ -326,10 +345,8 @@ func actorOf(ctx context.Context, reg *persona.Registry, isAdmin func([]string) 
 	switch {
 	case middleware.GetPlatformContext(ctx) != nil:
 		pc := middleware.GetPlatformContext(ctx)
-		email, subject, roles, admin = pc.UserEmail, pc.UserID, pc.Roles, pc.IsAdmin
-		if pc.OnBehalfOfEmail != "" {
-			email, subject = pc.OnBehalfOfEmail, pc.OnBehalfOfSub
-		}
+		email, subject = pc.ActingPerson()
+		roles, admin = pc.Roles, pc.IsAdmin
 	case access.GetUser(ctx) != nil:
 		u := access.GetUser(ctx)
 		email, subject, roles = u.Email, u.UserID, u.Roles
@@ -337,7 +354,7 @@ func actorOf(ctx context.Context, reg *persona.Registry, isAdmin func([]string) 
 	default:
 		return project.Actor{}, false
 	}
-	a := project.Actor{Email: strings.ToLower(email), Admin: admin, Personas: []string{}, Subject: subject, Roles: roles}
+	a := project.Actor{Email: strings.ToLower(email), Admin: admin, Agent: selfcall.ByTool(ctx), Personas: []string{}, Subject: subject, Roles: roles}
 	if reg != nil {
 		for _, per := range reg.HeldForRoles(roles) {
 			a.Personas = append(a.Personas, per.Name)
@@ -484,18 +501,20 @@ func (r *reach) forget() {
 	r.mu.Unlock()
 }
 
-func (r *reach) of(ctx context.Context, email string, personas []string) project.Folders {
+// of is the projects a person reaches, held for a few seconds. An error is
+// logged, and comes with none.
+func (r *reach) of(ctx context.Context, email string, personas []string) (project.Folders, error) {
 	key := strings.ToLower(email) + "\x00" + strings.Join(personas, "\x00")
 	r.mu.Lock()
 	if e, ok := r.held[key]; ok && time.Since(e.at) < reachTTL {
 		r.mu.Unlock()
-		return e.Folders
+		return e.Folders, nil
 	}
 	r.mu.Unlock()
 	in, err := r.svc.Reach(ctx, email, personas)
 	if err != nil {
 		slog.WarnContext(ctx, "project reach failed", "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
-		return project.Folders{Read: []string{}, Write: []string{}, Lead: []string{}}
+		return project.Folders{Read: []string{}, Write: []string{}, Lead: []string{}}, fmt.Errorf("reading a person's projects: %w", err)
 	}
 	r.mu.Lock()
 	if len(r.held) > maxHeld {
@@ -503,7 +522,7 @@ func (r *reach) of(ctx context.Context, email string, personas []string) project
 	}
 	r.held[key] = reachEntry{Folders: in, at: time.Now()}
 	r.mu.Unlock()
-	return in
+	return in, nil
 }
 
 // why says why a run failed, as far as the reader may know it.

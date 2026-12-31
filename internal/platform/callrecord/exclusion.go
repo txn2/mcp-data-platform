@@ -1,12 +1,9 @@
 package callrecord
 
 import (
-	"context"
 	"slices"
 	"strings"
 
-	"github.com/txn2/mcp-data-platform/internal/logsan"
-	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 )
 
@@ -163,30 +160,9 @@ func (e Exclusion) Personas() []string {
 }
 
 // normalizePersona is the one spelling of how a persona name is compared for
-// exclusion, used by the rule, by the startup check below, and mirrored in SQL
+// exclusion, used by the rule and mirrored in SQL
 // by the sweep (lower(r.persona)). A name written one way in the config and
 // another on the record therefore matches in every one of them or in none.
 func normalizePersona(name string) string {
 	return strings.ToLower(strings.TrimSpace(name))
-}
-
-// WarnUnknownExcluded logs each configured name that matches no persona in
-// known, which is a name that excludes nothing and says so nowhere: the catalog
-// goes on filling with an automated system's traffic while the operator
-// believes it is not. Both sides are compared through normalizePersona, so a
-// name the rule accepts is never reported as one it does not.
-func WarnUnknownExcluded(configured, known []string) {
-	if len(configured) == 0 {
-		return
-	}
-	defined := make(map[string]bool, len(known))
-	for _, name := range known {
-		defined[normalizePersona(name)] = true
-	}
-	for _, name := range configured {
-		if !defined[normalizePersona(name)] {
-			configwarn.Warn(context.Background(), configwarn.CodeExcludePersonaUnknown, "calls.exclude_personas names an unknown persona; its calls are still cataloged",
-				"persona", logsan.SanitizeForLog(name))
-		}
-	}
 }

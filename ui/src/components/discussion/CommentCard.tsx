@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Pencil, Quote, SmilePlus, SquareCheck, Trash2 } from "lucide-react";
 
+import { changedSince } from "@/api/changes";
 import { useDeleteThreadEvent, useEditThreadEvent } from "@/api/portal/hooks";
 import { useReact, useRevisions } from "@/api/portal/hooks/discussion";
 import type { FeedbackTarget, ThreadEvent } from "@/api/portal/types";
@@ -15,13 +16,15 @@ import { copyLink } from "@/lib/copyLink";
 import { whyNot } from "@/lib/discussion";
 import { readDraft } from "@/lib/drafts";
 import { sayAddress } from "@/lib/person";
+import { usePressedTasks } from "@/lib/tasks";
 import { toast } from "@/lib/toast";
 import { plural } from "@/lib/values";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
-import { Composer } from "./Composer";
+import { Changing, savedOf, told } from "./Changing";
 import { editDraft } from "./drafts";
 import { CommentFiles } from "./Files";
+import { placedIn } from "./placed";
 import { REACTIONS } from "./reactions";
 
 export interface CardProps {
@@ -48,12 +51,6 @@ export interface CardProps {
   children?: React.ReactNode;
 }
 
-/** The people the server told about a message. Any other name in it is text. */
-export function told(e: ThreadEvent): string[] {
-  const raw = e.metadata?.["mentions"];
-  return Array.isArray(raw) ? raw.filter((m): m is string => typeof m === "string") : [];
-}
-
 const useMyEmail = () => (useAuthStore((s) => s.user?.email) ?? "").toLowerCase();
 export const nameIn = (names: Record<string, string>, email: string) => names[email.toLowerCase()] || sayAddress(email) || "Unknown";
 
@@ -62,11 +59,16 @@ export const nameIn = (names: Record<string, string>, email: string) => names[em
  * and reactions, and what can be done with it (#3595, #3596). The server
  * decides all of it; this only decides what is offered.
  */
-export function CommentCard(props: CardProps) {
+export function CommentCard({ event, ...given }: CardProps) {
+  const tasks = useTasksOf(event, given.thread);
+  if (event.deleted_at) return <Deleted event={event} />;
+  return <Card {...given} event={{ ...event, body: event.body && tasks.text, version: tasks.version }} tasks={tasks} />;
+}
+
+function Card({ tasks, ...props }: CardProps & { tasks: ReturnType<typeof useTasksOf> }) {
   const { event: e, names, locked = false, children } = props;
   const mine = useMyEmail() === e.author_email.toLowerCase() && e.author_email !== "";
   const [editing, setEditing] = useState(() => mine && !locked && readDraft(editDraft(e.id)) !== null);
-  if (e.deleted_at) return <Deleted event={e} />;
   const name = nameIn(names, e.author_email);
   return (
     <div id={`comment-${e.id}`} tabIndex={-1} className="flex gap-2.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`timeline-card-${e.id}`}>
@@ -80,50 +82,34 @@ export function CommentCard(props: CardProps) {
           </span>
           {!editing && <More {...props} mine={mine} onEdit={() => setEditing(true)} />}
         </div>
-        {editing
-          ? <Changing {...props} onDone={() => setEditing(false)} />
-          : <Says {...props} />}
-        <CommentFiles files={e.files} />
+        {editing && !tasks.saving
+          ? <Changing {...props} onSaved={tasks.saved} onDone={() => setEditing(false)} />
+          : <Says {...props} mine={mine} onTask={tasks.press} />}
+        <CommentFiles files={e.files} placed={placedIn(e.body)} />
         {!editing && <div className="flex flex-wrap items-center gap-1 empty:hidden"><Reactions {...props} />{children}</div>}
       </div>
     </div>
   );
 }
 
-function Says({ event: e, refs }: CardProps) {
-  return (
-    <>
-      {e.rating != null && <Stars value={e.rating} />}
-      {e.body && <CommentBody body={e.body} mentions={told(e)} plain={e.format === "plain"} refs={refs} />}
-    </>
-  );
+/** The text of a comment, and pressing its tasks, which changes the text. */
+function useTasksOf(e: ThreadEvent, thread: string) {
+  const edit = useEditThreadEvent();
+  const save = (body: string, version?: string) => edit.mutateAsync({ threadId: thread, eventId: e.id, version, body }).then(savedOf);
+  return usePressedTasks(savedOf(e), save, (error) =>
+    toast({ text: changedSince(error) ? "The task was not changed: you changed this comment somewhere else. Try again." : `The task was not changed: ${whyNot(error)}` }));
 }
+
+const Says = ({ event: e, refs, locked, mine, onTask }: CardProps & { mine: boolean; onTask: (at: number, on: boolean) => void }) => (
+  <>
+    {e.rating != null && <Stars value={e.rating} />}
+    {e.body && <CommentBody body={e.body} mentions={told(e)} plain={e.format === "plain"} refs={refs} onTask={mine && !locked ? onTask : undefined} />}
+  </>
+);
 
 const Deleted = ({ event: e }: { event: ThreadEvent }) => (
   <p className="text-muted-foreground italic" data-testid={`timeline-card-${e.id}`}>This comment was deleted.{e.files_kept ? ` ${e.files_kept === 1 ? "Its file is" : "Its files are"} still in Resources.` : ""}</p>
 );
-
-/** The text of a comment being changed by whoever wrote it. */
-function Changing({ event: e, thread, target, onDone }: CardProps & { onDone: () => void }) {
-  const edit = useEditThreadEvent();
-  return (
-    <div className="mt-1">
-      <Composer
-        textOnly
-        plain={e.format === "plain"}
-        focus
-        target={target}
-        draft={editDraft(e.id)}
-        start={e.body ?? ""}
-        label="Change your comment"
-        placeholder="Write a comment"
-        send="Save"
-        onSend={({ body }) => edit.mutateAsync({ threadId: thread, eventId: e.id, body }).then(onDone)}
-        onCancel={onDone}
-      />
-    </div>
-  );
-}
 
 const present = (all: (Action | false | undefined)[]) => all.filter((a): a is Action => Boolean(a));
 

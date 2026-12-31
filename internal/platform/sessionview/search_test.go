@@ -9,6 +9,8 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 )
 
 // matchColumns lists the search SELECT columns in scan order.
@@ -28,9 +30,11 @@ func matchRow() *sqlmock.Rows {
 
 func TestSearch_ProjectsMatch(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM rolled r").
 		WithArgs("user-1", "q3 revenue", defaultSearchLimit).
 		WillReturnRows(matchRow())
+	mock.ExpectCommit()
 
 	got, err := store.Search(context.Background(), SearchQuery{Text: "q3 revenue", UserID: "user-1"})
 	require.NoError(t, err)
@@ -83,9 +87,11 @@ func TestSearch_LimitBounds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store, mock := newMock(t)
+			nojittest.Opens(mock)
 			mock.ExpectQuery("FROM rolled r").
 				WithArgs("user-1", "revenue", tt.want).
 				WillReturnRows(sqlmock.NewRows(matchColumns))
+			mock.ExpectCommit()
 
 			_, err := store.Search(context.Background(),
 				SearchQuery{Text: "revenue", UserID: "user-1", Limit: tt.limit})
@@ -96,7 +102,9 @@ func TestSearch_LimitBounds(t *testing.T) {
 
 func TestSearch_QueryError(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM rolled r").WillReturnError(errors.New("connection reset"))
+	mock.ExpectRollback()
 
 	_, err := store.Search(context.Background(), SearchQuery{Text: "revenue", UserID: "user-1"})
 	require.Error(t, err)
@@ -105,12 +113,14 @@ func TestSearch_QueryError(t *testing.T) {
 
 func TestSearch_ScanError(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM rolled r").WillReturnRows(
 		sqlmock.NewRows(matchColumns).AddRow(
 			testSessionID, testTime(), testTime(), testCallCount, 0,
 			"{}", "{}", "not-a-score",
 		),
 	)
+	mock.ExpectRollback()
 
 	_, err := store.Search(context.Background(), SearchQuery{Text: "revenue", UserID: "user-1"})
 	require.Error(t, err)
@@ -119,13 +129,15 @@ func TestSearch_ScanError(t *testing.T) {
 
 func TestSearch_RowsError(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM rolled r").WillReturnRows(
 		matchRow().RowError(0, errors.New("read failed")),
 	)
+	mock.ExpectRollback()
 
 	_, err := store.Search(context.Background(), SearchQuery{Text: "revenue", UserID: "user-1"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "iterating session search")
+	assert.Contains(t, err.Error(), "searching sessions")
 }
 
 // ReaderFor is the gate that keeps the session sources off a deployment with no

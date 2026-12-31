@@ -76,9 +76,12 @@ const (
 // next analyzed, which took seconds on 2,000 items just archived (#3575). The
 // attribute is an expression so only the item's index serves the read: the one
 // on an attribute's text reads every item's value of it.
-func Value(alias, of, attr string) string {
+func Value(alias, of, attr string) string { return ValueOf(alias, of, "'"+attr+"'") }
+
+// ValueOf is Value of an attribute that differs from row to row, as SQL.
+func ValueOf(alias, of, attr string) string {
 	return " LEFT JOIN LATERAL (SELECT v.text_value, v.set_at FROM item_attribute_values v WHERE v.item_kind = 'knowledge_page' AND v.item_id = " + of +
-		" AND v.attribute_id || '' = '" + attr + "' AND v.position = 0 LIMIT 1) " + alias + " ON TRUE"
+		" AND v.attribute_id || '' = " + attr + " AND v.position = 0 LIMIT 1) " + alias + " ON TRUE"
 }
 
 // Held is a built-in attribute to join and the alias its value has.

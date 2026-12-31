@@ -34,7 +34,7 @@ type MoveApprovals interface {
 	MoveApproved(ctx context.Context, appID, stamp string) bool
 	// FileMove files the request a person decides the move by in the
 	// portal's Approvals, with the agent's reason, and returns its id.
-	FileMove(ctx context.Context, actor application.Actor, m Move, reason string) (string, error)
+	FileMove(ctx context.Context, actor application.Actor, m Move, reason string) (*persondecide.Request, error)
 }
 
 // Move is an agent's move of one release into one environment, as the person
@@ -146,9 +146,9 @@ func (s *Service) gate(ctx context.Context, actor application.Actor, a *applicat
 
 // RequestMove files the request a person decides an agent's move by, when
 // the agent's client cannot ask them.
-func (s *Service) RequestMove(ctx context.Context, actor application.Actor, m Move, reason string) (string, error) {
+func (s *Service) RequestMove(ctx context.Context, actor application.Actor, m Move, reason string) (*persondecide.Request, error) {
 	if s.MoveApprovals == nil {
-		return "", errors.New("this deployment keeps no approvals, so a person makes this move in the portal")
+		return nil, errors.New("this deployment keeps no approvals, so a person makes this move in the portal")
 	}
 	return s.MoveApprovals.FileMove(ctx, actor, m, reason)
 }

@@ -83,6 +83,7 @@ var holds = map[string]string{
 	"undo_steps":                "Undo history",
 	"user":                      "Users",
 	"vendor_automations":        "Provider automations",
+	"waiting_":                  "Who a request waits on",
 	"webhook_":                  "Webhooks",
 	"embed_":                    forSearch,
 	"portal_knowledge_page_emb": forSearch,

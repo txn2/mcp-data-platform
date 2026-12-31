@@ -26,7 +26,7 @@ function sayAccess(r: AccessRequest, queued: boolean): string {
 
 /** Somebody asks to open something of the reader's, or for a part of the portal. */
 export function AccessRow(props: RowProps) {
-  const { entry, who, first: name, title, onDone, onHold, onNavigate } = props;
+  const { entry, who, first: name, title, holder, onDone, onHold, onNavigate } = props;
   const r = entry.record as AccessRequest;
   const qc = useQueryClient();
   const { busy, failure, first, run, clear } = useAnswer(props);
@@ -60,6 +60,7 @@ export function AccessRow(props: RowProps) {
           <Actions>
             {asksPortal(r) ? <Persona r={r} name={name} busy={busy} onAnswer={() => void answer("grant")} onNavigate={onNavigate} /> : <Let r={r} busy={busy} onAnswer={(d) => void answer(d)} />}
             <Button type="button" variant="outline" disabled={busy !== ""} onClick={() => open(true)}>Decline…</Button>
+            {holder}
           </Actions>
         </>
       )}
@@ -111,7 +112,7 @@ const sayUntil = (sentence: string) => sentence.replace("until the time you choo
 
 /** Somebody waits for a yes. What it does stands in the row, so that it can be decided there. */
 export function ApprovalRow(props: RowProps) {
-  const { entry, who, first: name, title, onDone, onHold } = props;
+  const { entry, who, first: name, title, holder, onDone, onHold } = props;
   const r = entry.record as Asked;
   const qc = useQueryClient();
   const me = useAuthStore((s) => s.user?.email ?? "").toLowerCase();
@@ -146,6 +147,7 @@ export function ApprovalRow(props: RowProps) {
       <Trouble failure={failure} first={null} />
       <Actions>
         {open === "" ? <Button type="button" onClick={() => show("see")}>Preview</Button> : <Decide blocked={Boolean(r.words.blocked)} busy={busy} onApprove={() => void answer("approve")} onDecline={() => show("decline")} />}
+        {open === "" && holder}
         {open === "see" && <Whole id={entry.id} onNavigate={props.onNavigate} />}
       </Actions>
     </>
@@ -155,7 +157,7 @@ export function ApprovalRow(props: RowProps) {
 /** Who asks, and why it waits on the reader. */
 function Asks({ entry: { waits_on: on, asked_by }, who, agent, me }: { entry: RowProps["entry"]; who: string; agent: boolean; me: string }) {
   if (asked_by?.toLowerCase() === me) return <OwnRequest on={on} agent={agent} me={me} />;
-  if (on?.why === "queue") return <Why who={who} agent={agent}>requests approval. {on.queue === "administrators" ? "Any administrator can decide." : `Anyone with the persona ${queueName(on.queue)} can decide.`}</Why>;
+  if (on?.queue) return <Why who={who} agent={agent}>requests approval. {on.queue === "administrators" ? "Any administrator can decide." : `Anyone with the persona ${queueName(on.queue)} can decide.`}</Why>;
   return <Why who={who} agent={agent}>requests your approval.{on?.why === "owner" && ` ${sayWhyOn(on, me)}`}</Why>;
 }
 

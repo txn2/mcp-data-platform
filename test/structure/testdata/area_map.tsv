@@ -71,6 +71,7 @@ internal/platform/scriptgate	scripts
 internal/platform/scriptgrant	scripts
 internal/platform/scriptguard	scripts
 internal/platform/scripthandler	scripts
+internal/platform/scripthandler/inproject	scripts
 internal/platform/scripthandler/scriptfind	scripts
 internal/platform/scriptincident	scripts
 internal/platform/scriptindex	scripts
@@ -366,6 +367,7 @@ internal/listquery	shared
 internal/homelayout	shared
 internal/listviews	shared
 internal/logsan	shared
+internal/mdwords	shared
 internal/mailtrust	shared
 internal/maps	shared
 internal/mcpobs	shared
@@ -373,6 +375,7 @@ internal/mcptask	shared
 internal/membudget	shared
 internal/namesearch	shared
 internal/namesort	shared
+internal/nojit/...	shared
 internal/oauthclient	shared
 internal/oauthconsent	shared
 internal/objectobs	shared
@@ -400,6 +403,7 @@ internal/pgproto	shared
 internal/pgtext	shared
 internal/platformfeedback	shared
 internal/pmtiles	shared
+internal/portalcall	shared
 internal/procload	shared
 internal/producedby	shared
 internal/producedview	shared
@@ -432,6 +436,7 @@ internal/sqlrank	shared
 internal/sqltables	shared
 internal/sqltag	shared
 internal/standalone	shared
+internal/storable	shared
 internal/storedfile	shared
 internal/swagger2	shared
 internal/tableavail	shared
@@ -469,6 +474,7 @@ internal/upstreamwarn	shared
 internal/useragent	shared
 internal/vendorlinks	shared
 internal/waitson	shared
+internal/waitson/holding	shared
 internal/wirejson	shared
 internal/xlsxread	shared
 internal/xmltree	shared

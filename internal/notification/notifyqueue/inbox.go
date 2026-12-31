@@ -3,6 +3,7 @@ package notifyqueue
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -105,6 +106,20 @@ func (s *PostgresStore) Withhold(ctx context.Context, ids []int64) error {
 	if _, err := s.db.ExecContext(ctx, `UPDATE notifications SET status = $2 WHERE id = ANY($1)`,
 		pq.Array(ids), notification.StatusInbox); err != nil {
 		return fmt.Errorf("withholding notifications: %w", err)
+	}
+	return nil
+}
+
+// PutBack returns claimed rows to the queue for wait, as if they had not been
+// claimed: nothing was tried, so the attempt is not counted (#3738).
+func (s *PostgresStore) PutBack(ctx context.Context, ids []int64, wait time.Duration) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE notifications
+		    SET status = $2, locked_until = NULL, attempts = GREATEST(attempts - 1, 0),
+		        scheduled_for = NOW() + ($3 || ' seconds')::INTERVAL
+		  WHERE id = ANY($1)`,
+		pq.Array(ids), notification.StatusPending, int(wait.Seconds())); err != nil {
+		return fmt.Errorf("putting back notifications: %w", err)
 	}
 	return nil
 }

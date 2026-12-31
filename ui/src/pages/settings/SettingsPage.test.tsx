@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
+import { sectionView } from "@/mocks/data/settingsStore";
 import { handlers } from "@/mocks/handlers";
 import { renderAt, serve, type SentRequest } from "@/test/serve";
 import { SECTION_GROUPS, type SectionId } from "./sectionList";
@@ -204,6 +205,22 @@ describe("saving a section", () => {
   });
 });
 
+describe("an alert of the version before (v1.201.0)", () => {
+  it("shows the two periods it does not answer with as they start, and saves them so", async () => {
+    const view = structuredClone(sectionView("approvals-queue")!) as { settings: Record<string, unknown>; usual: Record<string, unknown>; sources: Record<string, unknown> };
+    for (const part of [view.settings, view.usual, view.sources]) { delete part["remind_person_days"]; delete part["show_others_days"]; }
+    sent = serve(http.get("*/api/v1/admin/settings/sections/approvals-queue", () => HttpResponse.json(view)), ...handlers);
+    open("approvals-queue");
+    expect(await screen.findByRole("textbox", { name: /^Remind them after/ }, WAIT)).toHaveValue("2");
+    expect(screen.getByRole("textbox", { name: /^Show to all administrators after/ })).toHaveValue("5");
+    expect(screen.getByRole("button", { name: "Save" }), "nothing is changed by that").toHaveAttribute("aria-disabled", "true");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Number of requests waiting/ }), { target: { value: "9" } });
+    press("Save");
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]!.body).toMatchObject({ pending_threshold: 9, remind_person_days: 2, show_others_days: 5 });
+  });
+});
+
 describe("who an alert tells", () => {
   it("says that nobody is told, and sends no test then", async () => {
     open("api-changes?mock=nobody");
@@ -278,6 +295,12 @@ describe("the settings of sites", () => {
     press("Save");
     await waitFor(() => expect(saves()[0]?.body).toMatchObject({ dns_instructions: "" }), WAIT);
   });
+});
+
+it("shows an address that is not ready yet as waiting, with what the automation said and since when", async () => {
+  open("integrations");
+  const row = await screen.findByRole("listitem", { name: "example.com" }, WAIT);
+  expect(row).toHaveTextContent(/WaitingWaiting for the certificateWaiting since \d+ min ago/);
 });
 
 describe("approving the automation that does the site routing", () => {

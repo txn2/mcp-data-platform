@@ -18,7 +18,8 @@ func (t *fileTeams) Led(ctx context.Context, email string, personas []string) []
 	if email == "" {
 		return nil
 	}
-	return t.reach.of(ctx, email, personas).Lead
+	in, _ := t.reach.of(ctx, email, personas) // logged; they lead none then
+	return in.Lead
 }
 
 // Leads are the addresses of those who are asked about a project.

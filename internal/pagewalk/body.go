@@ -8,6 +8,8 @@ import (
 	"io"
 	"maps"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // Where a walk writes the parameter that reaches the next page (#3004).
@@ -81,7 +83,7 @@ func (a *bodyAddress) Param(name string) string {
 	if !ok || v == nil {
 		return ""
 	}
-	return ScalarString(v)
+	return pathtemplate.ScalarString(v)
 }
 
 // Place implements Address.
@@ -115,7 +117,7 @@ func (a *bodyAddress) SetParam(name string, value any) error {
 func inFormOf(was, value any) any {
 	switch was.(type) {
 	case string:
-		return ScalarString(value)
+		return pathtemplate.ScalarString(value)
 	case float64, int, json.Number:
 		if s, ok := value.(string); ok && isNumber(s) {
 			return json.Number(s)

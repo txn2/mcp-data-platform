@@ -2,15 +2,16 @@ import { http, HttpResponse } from "msw";
 
 import type { LogInput, LogsSettings } from "@/api/admin/hooks/logs";
 import type { AttributeDefinition } from "@/api/portal/hooks/attributes";
-import type { LogReport, ReportCell } from "@/api/portal/hooks/logReport";
+import type { LogReport, Missing, ReportCell, ReportClosed } from "@/api/portal/hooks/logReport";
 import { LOG_TARGETS, type EntryPatch, type EntryValue, type Log, type LogEntry, type LogTarget, type NewEntry } from "@/api/portal/hooks/logs";
 import { groups, groupViews } from "../data/attributeStore";
 import {
-  addEntry, budgetOf, changeEntry, entries, entriesUnder, entryView, forOthers, isRefused, isShelved, leads, loggedOf, loggedOn, logOf, logs, logsRead, nameOfPerson, newestFirst, opens, projectLogs, projectOf, readable, recordable, removeEntry, sayValue,
+  addEntry, budgetOf, changeEntry, closeDays, closedDay, closedDays, closedFor, entries, entriesUnder, entryView, forOthers, isRefused, isShelved, leads, loggedOf, loggedOn, logOf, logs, logsRead, nameOfPerson, newestFirst, opens, projectLogs, projectOf, readable, recordable, removeEntry, sayValue,
   SUMS, sumOf, titleOf, turnLog, twin, within, type StoredEntry,
 } from "../data/logStore";
 import { ME, store } from "../data/projectStore";
 import { findEpic, findItem } from "../data/workStore";
+import { reportItems, workReport } from "../data/workReport";
 import { noProject, problem } from "./projectLists";
 import { mockUndo } from "./shared";
 
@@ -20,6 +21,11 @@ import { mockUndo } from "./shared";
 const PORTAL = "/api/v1/portal";
 const ADMIN = "/api/v1/admin/logs";
 const ENTRIES = `${PORTAL}/log-entries`;
+const CLOSED = `${PORTAL}/projects/:id/logs/:log/closed`;
+
+const notLead = () => problem(403, "Only a Lead closes the days of a logbook and opens them again");
+/** What closing a logbook on a project up to a day covers. */
+const upToDay = (id: string, log: string, day: string) => entries.filter((e) => e.log === log && e.day <= day && within(id).includes(projectOf(e.kind, e.item)));
 
 const queryOf = (request: Request) => new URL(request.url).searchParams;
 const missing = () => problem(404, "no such entry");
@@ -80,17 +86,27 @@ interface Asked {
   held: StoredEntry[];
 }
 
-function asked(q: URLSearchParams): Asked | string {
+/** The words for a choice that names something there is not. */
+const NOT_THERE = (what: Missing, of: string) => {
+  if (what === "log") return "there is no log by that name";
+  return what === "project" ? "no project by that id that you are on the team of" : `${of} no field by that name to show or to group by`;
+};
+const lacks = (what: Missing, of = "Work items have") => problem(404, NOT_THERE(what, of), { missing: what });
+
+function asked(q: URLSearchParams): Asked | ReturnType<typeof problem> {
   const log = logsRead().find((l) => l.key === q.get("log"));
-  if (!log) return "no log by that name";
+  if (!log) return lacks("log");
   const project = q.get("project");
-  if (project && (!store.has(project) || !opens(project))) return "no project by that id that you are on the team of";
+  if (project && (!store.has(project) || !opens(project))) return lacks("project");
   const dims = dimensionsOf(log);
   const [rows, columns] = [dims.find((d) => d.key === (q.get("rows") ?? "person")), q.get("columns") ? dims.find((d) => d.key === q.get("columns")) : undefined];
   const sums = summed(log, project);
   const want = q.get("show") ?? sums[0]?.key ?? "count";
   const show = sums.find((f) => f.key === want);
-  if (!rows || (q.get("columns") && !columns) || (want !== "count" && !show)) return `${log.label} has no field by that name`;
+  const has = `${log.label} has`;
+  if (want !== "count" && !show) return lacks("show", has);
+  if (!rows) return lacks("rows", has);
+  if (q.get("columns") && !columns) return lacks("columns", has);
   const all = entries.filter((e) => e.log === log.key && opens(projectOf(e.kind, e.item)) && between(q)(e) && (!project || within(project).includes(projectOf(e.kind, e.item))));
   const currencies = show?.type === "money" ? sumOf(show, all).map((a) => a.currency!) : [];
   const currency = q.get("currency") ?? (currencies.length === 1 ? currencies[0]! : "");
@@ -125,6 +141,15 @@ function reportOf(a: Asked): LogReport {
   };
 }
 
+/** How much of the days asked for is closed, over the projects there are entries in (#3737). */
+function closedOf({ log, held }: Asked, from: string, to: string): ReportClosed {
+  const days = [...new Set(held.map((e) => projectOf(e.kind, e.item)))].map((p) => closedFor(p, log.key)?.up_to ?? "").sort();
+  if (!days.some((d) => d !== "" && d >= from)) return { period: "none" };
+  const least = days[0]!;
+  if (to !== "" && least >= to) return { period: "whole", up_to: least };
+  return { period: "part", ...(least !== "" && least >= from && { up_to: least }) };
+}
+
 const severalCurrencies = (a: Asked) => problem(400, "The amounts are in several currencies. Choose one.", { currencies: a.currencies, field: "currency" });
 
 /** What the second column of a type holds. */
@@ -155,7 +180,7 @@ async function saveLog(request: Request, now?: Log) {
   const { log: sent, new: accepted } = (await request.json()) as { log: LogInput; new?: boolean };
   const alike = logs.filter((l) => l !== now && ALIKE(l.label) === ALIKE(sent.label));
   if (alike.length > 0 && !accepted) return problem(409, "The name looks like one in use", { names: alike.map((l) => ({ group: l.label, uses: 0 })) });
-  if (sent.fields.length === 0) return problem(400, "A log needs at least one field");
+  if (sent.fields.length === 0) return problem(400, "A logbook needs at least one field");
   const next: Log = { ...sent, key: now?.key ?? slugOf(sent.label), position: now?.position ?? logs.length, fields: fieldsOf(sent.fields, now) };
   if (now) Object.assign(now, next);
   else logs.push(next);
@@ -165,10 +190,10 @@ async function saveLog(request: Request, now?: Log) {
 export const logHandlers = [
   http.get(ADMIN, () => HttpResponse.json({ logs: logs.map(adminLog), connectable: connectable() })),
   http.post(ADMIN, ({ request }) => saveLog(request)),
-  http.put(`${ADMIN}/:log`, ({ params, request }) => { const now = logOf(String(params.log)); return now ? saveLog(request, now) : problem(404, "no such log"); }),
+  http.put(`${ADMIN}/:log`, ({ params, request }) => { const now = logOf(String(params.log)); return now ? saveLog(request, now) : problem(404, "no such logbook"); }),
   http.delete(`${ADMIN}/:log`, ({ params }) => {
     const now = logOf(String(params.log));
-    if (!now) return problem(404, "no such log");
+    if (!now) return problem(404, "no such logbook");
     const held = entries.filter((e) => e.log === now.key).length;
     if (held > 0) return problem(409, `${now.label} has ${held} ${held === 1 ? "entry" : "entries"}. Delete them first.`);
     logs.splice(logs.indexOf(now), 1);
@@ -185,13 +210,35 @@ export const logHandlers = [
     return HttpResponse.json({ logs: projectLogs(id) });
   }),
 
+  http.get(CLOSED, ({ params, request }) => {
+    const [id, log] = [String(params.id), String(params.log)];
+    if (!store.has(id)) return noProject();
+    if (!leads(id)) return notLead();
+    const held = upToDay(id, log, queryOf(request).get("up_to") ?? "");
+    return HttpResponse.json({ entries: held.length, totals: loggedOf(held).flatMap((l) => l.totals), more: false });
+  }),
+  http.put(CLOSED, async ({ params, request }) => {
+    const [id, log] = [String(params.id), String(params.log)];
+    if (!leads(id)) return notLead();
+    const { up_to, expected } = (await request.json()) as { up_to: string; expected: number };
+    const held = upToDay(id, log, up_to).length;
+    if (held !== expected) return problem(409, `there are ${held} entries up to that day now, so nothing was closed. Look at the total again, then close the days`, { entries: held });
+    closeDays(id, log, up_to);
+    return HttpResponse.json({ logs: projectLogs(id) });
+  }),
+  http.delete(CLOSED, ({ params }) => {
+    if (!leads(String(params.id))) return notLead();
+    closedDays.delete(`${String(params.id)}:${String(params.log)}`);
+    return HttpResponse.json({ logs: projectLogs(String(params.id)) });
+  }),
+
   http.get(`${PORTAL}/logged`, ({ request }) => {
     const q = queryOf(request);
     const [kind, id] = [q.get("kind"), q.get("id") ?? ""];
     if (!isTarget(kind) || !there(kind, id)) return problem(404, "no such item");
     const own = budgetOf(kind, id);
     const above = kind === "work_item" && !own ? budgetOf("epic", findItem(undefined, id)?.epic ?? "") : undefined;
-    return HttpResponse.json({ logs: loggedOn(kind, id), recordable: recordable(kind, id).map((l) => l.key), for_others: forOthers(kind, id).map((l) => l.key), fields: Object.fromEntries(recordable(kind, id).map((l) => [l.key, readable(l, projectOf(kind, id)).filter((f) => !f.retired).map((f) => f.key)])), ...(above && { above }), archived: isShelved(kind, id) });
+    return HttpResponse.json({ logs: loggedOn(kind, id), recordable: recordable(kind, id).map((l) => l.key), for_others: forOthers(kind, id).map((l) => l.key), fields: Object.fromEntries(recordable(kind, id).map((l) => [l.key, readable(l, projectOf(kind, id)).filter((f) => !f.retired).map((f) => f.key)])), ...(above && { above }), closed: Object.fromEntries(logs.flatMap((l) => { const c = closedFor(projectOf(kind, id), l.key); return c ? [[l.key, c]] : []; })), archived: isShelved(kind, id) });
   }),
   http.get(ENTRIES, ({ request }) => {
     const q = queryOf(request);
@@ -220,6 +267,8 @@ export const logHandlers = [
   http.patch(`${ENTRIES}/:id`, async ({ params, request }) => {
     const e = entries.find((x) => x.id === params.id);
     if (!e || !opens(projectOf(e.kind, e.item))) return missing();
+    const shut = closedDay(e);
+    if (shut) return problem(400, shut.detail);
     if (!entryView(e).can_change) return problem(403, "You can change only your own entries");
     const patch = (await request.json()) as EntryPatch;
     if (patch.base_version !== e.version) return problem(409, "The entry was changed since you opened it", { type: "urn:mcp-data-platform:problem:changed-since", changed_by: e.by, changed_at: e.updated_at });
@@ -229,6 +278,8 @@ export const logHandlers = [
   http.delete(`${ENTRIES}/:id`, ({ params }) => {
     const e = entries.find((x) => x.id === params.id);
     if (!e || !opens(projectOf(e.kind, e.item))) return missing();
+    const shut = closedDay(e);
+    if (shut) return problem(400, shut.detail);
     if (!entryView(e).can_change) return problem(403, "You can delete only your own entries");
     return HttpResponse.json({ undo: mockUndo(removeEntry(e)) });
   }),
@@ -241,15 +292,20 @@ export const logHandlers = [
   }),
 
   http.get(`${PORTAL}/log-report`, ({ request }) => {
+    if (queryOf(request).get("log") === "work_items") {
+      const report = workReport(queryOf(request));
+      return typeof report === "string" ? lacks(report) : HttpResponse.json(report);
+    }
     const a = asked(queryOf(request));
-    if (typeof a === "string") return problem(404, a);
+    if (a instanceof Response) return a;
     if (a.currencies.length > 1 && !a.currency) return severalCurrencies(a);
-    return HttpResponse.json(reportOf(a));
+    return HttpResponse.json({ ...reportOf(a), closed: closedOf(a, queryOf(request).get("from") ?? "", queryOf(request).get("to") ?? "") });
   }),
   http.get(`${PORTAL}/log-report/entries`, ({ request }) => {
     const q = queryOf(request);
+    if (q.get("log") === "work_items") { const all = reportItems(q); return typeof all === "string" ? lacks(all) : HttpResponse.json({ items: all.slice(0, Number(q.get("limit") ?? 50)), total: all.length }); }
     const a = asked(q);
-    if (typeof a === "string") return problem(404, a);
+    if (a instanceof Response) return a;
     const [row, column] = [q.get("row"), q.get("column")];
     const rows = a.held.filter((e) => (row === null || a.rows.of(e) === row) && (column === null || a.columns?.of(e) === column)).sort(newestFirst);
     return HttpResponse.json({ entries: paged(rows, q), total: rows.length });
@@ -259,7 +315,7 @@ export const logHandlers = [
     // Without a figure to show it holds every entry, whatever the currency.
     if (!q.get("show")) q.set("show", "count");
     const a = asked(q);
-    if (typeof a === "string") return problem(404, a);
+    if (a instanceof Response) return a;
     if (a.currencies.length > 1 && !a.currency) return severalCurrencies(a);
     const { fields } = a.log;
     const heads = (f: AttributeDefinition) => (TWO[f.type] ? [f.label, `${f.label} (${TWO[f.type]})`] : [f.unit ? `${f.label} (${f.unit})` : f.label]);

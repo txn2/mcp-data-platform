@@ -108,6 +108,7 @@ export function rowOf(s: MockSite): SiteRow {
   const drawn = shown?.status === "online" ? shown.name : "";
   return {
     id: s.id, name: s.name, description: s.description, owner_email: s.owner, created_at: s.createdAt, status: notesOf(s), address: main?.release ? addressOf(s, main.name) : "",
+    own_addresses: s.domains.map((d) => d.hostname),
     more_addresses: Math.max(0, s.domains.filter((d) => d.environment === s.main).length - 1), open_to: s.domains.some((d) => d.public) ? "anyone" : "people", requests_24h: s.requests24h,
     environments: envs.map(({ name, release, status }) => ({ name, release, status })), picture_of: drawn, projects: s.projects, attributes: s.attributes, manage: manages(s), own: owns(s), delete: isAdmin(),
   };

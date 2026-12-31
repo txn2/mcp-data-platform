@@ -21,8 +21,11 @@ const PAGE = 50;
 /** The most the server gives at once. What is left shows as the first are answered. */
 const MOST = 200;
 
+const holdersOf = ({ waits_on: on }: WaitingEntry) => [...(on?.people ?? []), on?.by];
+const approversOf = (e: WaitingEntry) => (e.kind === "approval" ? (e.record as RequestPage["request"]).approvers : undefined) ?? [];
+
 /** Everybody a row names. */
-const peopleOf = (e: WaitingEntry) => [waitingFrom(e), e.conversation?.reply?.by, ...(e.conversation?.sign_off?.missing ?? []), ...(e.kind === "approval" ? ((e.record as RequestPage["request"]).approvers ?? []) : [])];
+const peopleOf = (e: WaitingEntry) => [waitingFrom(e), e.conversation?.reply?.by, ...(e.conversation?.sign_off?.missing ?? []), ...holdersOf(e), ...approversOf(e)];
 
 /** Brings the row an address names into view, with the cursor on it. */
 function useOpened(open: string, ready: boolean) {

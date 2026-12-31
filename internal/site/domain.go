@@ -74,14 +74,18 @@ func (d *Domain) RedirectRoute() *Route {
 }
 
 // Routing is the Site routing integration's status for one hostname (#2659):
-// pending until the script answers, then ready or failed with the script's
-// message. When the script itself failed, Message is one sentence and
+// pending until the script answers, then ready, pending or failed with the
+// script's message. PendingSince is when the script first said the hostname is
+// not ready yet, absent when it has not said so, and Overdue is true once that
+// is over an hour ago (#3746). When the script itself failed, Message is one sentence and
 // ScriptFailed is set; RunID, RunScriptID (where the run's page is) and
 // RunError, the run's own error, are filled for an administrator only.
 type Routing struct {
 	Status       string     `json:"status" enums:"pending,ready,failed"`
 	Message      string     `json:"message"`
 	CheckedAt    *time.Time `json:"checked_at,omitempty"`
+	PendingSince *time.Time `json:"pending_since,omitempty"`
+	Overdue      bool       `json:"overdue,omitempty"`
 	ScriptFailed bool       `json:"script_failed,omitempty"`
 	RunID        string     `json:"run_id,omitempty"`
 	RunScriptID  string     `json:"run_script_id,omitempty"`

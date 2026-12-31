@@ -40,6 +40,27 @@ func Directory(users user.Store, principals any) user.Store {
 	return SignedIn(users, src.People())
 }
 
+// Lister reads the user directory a page at a time.
+type Lister interface {
+	List(ctx context.Context, filter user.Filter) ([]user.User, int, error)
+}
+
+// Everybody is all the people who have signed in, whatever a page holds. Those
+// read before a failure come with it.
+func Everybody(ctx context.Context, users Lister) ([]user.User, error) {
+	all := []user.User{}
+	for {
+		page, _, err := users.List(ctx, user.Filter{ConfirmedOnly: true, Limit: user.MaxListLimit, Offset: len(all)})
+		if err != nil {
+			return all, fmt.Errorf("listing people: %w", err)
+		}
+		all = append(all, page...)
+		if len(page) < user.MaxListLimit {
+			return all, nil
+		}
+	}
+}
+
 // Left reports whether an address is a person set to No access, who is told
 // nothing any more (#3503); nil when principals holds no resolver.
 func Left(principals any) func(email string) bool {

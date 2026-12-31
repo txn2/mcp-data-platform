@@ -2,8 +2,9 @@
 // path template: the one rule the api gateway's router, its WebDAV route
 // matcher and its specificity ranking share, so a placeholder means the same
 // thing to each (issues #876, #1297). With it are the operations
-// of an OpenAPI document and the ID each is known by. It knows nothing about
-// connections.
+// of an OpenAPI document and the ID each is known by, and the address of a
+// call: its path, the query written after it, and the URL they are sent as
+// (#3727, #3728). It knows nothing about connections.
 package pathtemplate
 
 import (
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -139,6 +141,16 @@ func CountPlaceholders(template string) int {
 	return len(Placeholder.FindAllStringIndex(template, -1))
 }
 
+// Narrower reports whether a template says more of a path than another does: it
+// has fewer placeholders, or as many and more text beside them.
+func Narrower(template, than string) bool {
+	a, b := CountPlaceholders(template), CountPlaceholders(than)
+	if a != b {
+		return a < b
+	}
+	return len(Placeholder.ReplaceAllString(template, "")) > len(Placeholder.ReplaceAllString(than, ""))
+}
+
 // ValidateCallerPath refuses a path a caller supplies for the api gateway to
 // append to a connection's base URL, when its shape would let it reach another
 // host or match a route rule the upstream would not see it match. The messages
@@ -217,11 +229,18 @@ func checkPathSegments(p string) error {
 		if err != nil {
 			return errors.New("apigateway: path contains a malformed percent-escape")
 		}
-		if decoded == "." || decoded == ".." {
+		if decoded == "." || climbs(decoded) {
 			return errors.New("apigateway: path must not contain \".\" or \"..\" segments (literal or percent-encoded)")
 		}
 	}
 	return nil
+}
+
+// climbs reports a decoded segment that is ".." or has one between the slashes
+// it held percent-encoded: a server that decodes "%2F" before it routes reads
+// "/v1/x%2F..%2Fadmin" as "/v1/admin".
+func climbs(segment string) bool {
+	return slices.Contains(strings.FieldsFunc(segment, func(r rune) bool { return r == '/' || r == '\\' }), "..")
 }
 
 // StripQuery is a path without its "?query" or "#fragment": the component a

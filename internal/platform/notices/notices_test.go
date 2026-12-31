@@ -96,6 +96,10 @@ func (*fakeThreads) AppendEvent(context.Context, threads.ThreadEvent) (*threads.
 func (*fakeThreads) UpdateThread(context.Context, string, threads.ThreadUpdate, string, string) error {
 	return nil
 }
+func (*fakeThreads) NewestEvents(context.Context, map[string]int) (map[string][]threads.ThreadEvent, error) {
+	return nil, nil //nolint:nilnil // test stub
+}
+
 func (*fakeThreads) SoftDeleteThread(context.Context, string) error { return nil }
 func (*fakeThreads) LinkInsight(context.Context, []string, string, string, string) ([]string, error) {
 	return nil, nil

@@ -566,6 +566,10 @@ Step 4 is why `api_routes` is a narrowing and not a second grant: adding a rule 
 
 A path glob is matched against the path the call reaches (`/v1/orders/42`) **and** the catalog path the operation declares (`/v1/orders/{id}`). Naming the declared path is the precise way to govern one operation: `paths: ["/v1/orders/{id}"]` covers every call that operation serves and touches no other operation. A glob such as `/v1/orders/*` is a different rule, and it also matches sibling operations at that depth, `/v1/orders/summary` among them.
 
+A query a call has after its path is not part of the path: a rule on `/v1/orders` governs `/v1/orders?limit=5`, and nothing in a query satisfies an `allow` entry. A value filled in from `path_params` is read with `:`, `=`, `&`, `+` and `$` as they are and every other reserved character percent-encoded, so `/v1/jobs/job:7` names the call with `{"id": "job:7"}`, whatever spelling is sent to the API.
+
+A `deny` entry also refuses the other spellings an API may read as the denied path: with `/v1/admin/*` denied, `/v1/%61dmin/keys`, `/v1/admin%2Fkeys`, `/v1/admin;x=1/keys` and `/v1/admin/keys/` are refused too. An `allow` entry is matched on the path as it is sent, so an encoded slash never satisfies one that names a slash. An id that holds a slash can read as a denied path (`/projects/team%2Fissues` with `/projects/{id}/issues` denied); name such an item by its number.
+
 Globs use the same wildcard syntax as tool and connection patterns, where `*` does not cross a `/`. A path glob therefore governs one segment: `/v1/orders/*` matches `/v1/orders/42` but not `/v1/orders/42/items`. There is no recursive form — `**` is two stars and stops at a separator exactly as one does — so covering a subtree means one rule per depth, or a rule on the connection with no `paths` at all.
 
 ### The rules are the same in the portal

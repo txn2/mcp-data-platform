@@ -7,7 +7,7 @@ import { listed } from "@/lib/peopleWords";
 import { cn } from "@/lib/utils";
 import { Quiet } from "../parts";
 import type { Navigate } from "../words";
-import { CheckAgain, ConnectAgain } from "./CheckAgain";
+import { CheckAgain, ConnectAgain, Waiting } from "./CheckAgain";
 import { DnsRecords, OwnInstructions } from "./DnsRecords";
 import { inSetup, wantsRecord } from "./domainWords";
 
@@ -61,6 +61,7 @@ function Certificate({ domain: d, admin, addressesKnown }: Pick<DomainHelpProps,
       <p>
         {sayFound(d, addressesKnown)} {routing ? "The domain and its certificate are being set up. This can take a few minutes." : admin ? "Set up the domain and its certificate in your network. If this is automated, wait a few minutes." : "An administrator has to set up the domain and its certificate. If this is automated, wait a few minutes."}
       </p>
+      <Waiting domain={d} />
       {admin && state.detail && <p className="wrap-anywhere"><b className="font-semibold">Last check:</b> {state.detail}</p>}
     </>
   );

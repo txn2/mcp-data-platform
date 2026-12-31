@@ -58,6 +58,7 @@ type mockThreadStore struct {
 	lastFirstEvent    *threads.ThreadEvent
 	lastAppended      *threads.ThreadEvent
 	reader            threads.Reader
+	lastTake          map[string]int
 }
 
 func (m *mockThreadStore) ReadUpTo(r threads.Reader) threads.ThreadStore {
@@ -88,6 +89,17 @@ func (m *mockThreadStore) GetThread(_ context.Context, _ string) (*threads.Threa
 
 func (m *mockThreadStore) ListEvents(_ context.Context, _ string) ([]threads.ThreadEvent, error) {
 	return m.events, m.eventsErr
+}
+
+func (m *mockThreadStore) NewestEvents(_ context.Context, take map[string]int) (map[string][]threads.ThreadEvent, error) {
+	m.lastTake = take
+	out := map[string][]threads.ThreadEvent{}
+	for id, n := range take {
+		for i := range n {
+			out[id] = append(out[id], threads.ThreadEvent{ID: fmt.Sprintf("%s-%d", id, i), ThreadID: id, EventType: threads.EventTypeComment})
+		}
+	}
+	return out, m.eventsErr
 }
 
 func (m *mockThreadStore) AppendEvent(_ context.Context, e threads.ThreadEvent) (*threads.ThreadEvent, error) {
@@ -735,4 +747,65 @@ func TestFailWriteSaysWhyAnArchivedItemRefuses(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Contains(t, rec.Body.String(), "failed to append event")
 	assert.NotContains(t, rec.Body.String(), "db down")
+}
+
+// TestAListWithItsMessages (#3745): one read answers the threads with their
+// events, at most 200 of them, and says of a cut thread how many are left.
+func TestAListWithItsMessages(t *testing.T) {
+	row := func(id string, n int) threads.ThreadWithMeta {
+		return threads.ThreadWithMeta{ID: id, EventCount: n}
+	}
+	for name, tc := range map[string]struct {
+		found []threads.ThreadWithMeta
+		take  map[string]int
+	}{
+		"all of them":          {[]threads.ThreadWithMeta{row("a", 3), row("b", 2)}, map[string]int{"a": 3, "b": 2}},
+		"one long":             {[]threads.ThreadWithMeta{row("a", 300)}, map[string]int{"a": 200}},
+		"long beside short":    {[]threads.ThreadWithMeta{row("a", 300), row("b", 10), row("c", 300)}, map[string]int{"a": 95, "b": 10, "c": 95}},
+		"none":                 {nil, map[string]int{}},
+		"one with no messages": {[]threads.ThreadWithMeta{row("a", 0)}, map[string]int{"a": 0}},
+	} {
+		assert.Equal(t, tc.take, shareOut(tc.found, maxEventsRead), name)
+	}
+	many := make([]threads.ThreadWithMeta, maxThreadsRead)
+	for i := range many {
+		many[i] = row(fmt.Sprint(i), 7)
+	}
+	sum := 0
+	for _, n := range shareOut(many, maxEventsRead) {
+		sum += n
+		assert.GreaterOrEqual(t, n, 4)
+	}
+	assert.Equal(t, maxEventsRead, sum)
+}
+
+// TestTheRouteAnswersMessagesOnlyWhenAsked (#3745): with messages each thread
+// has its events and what is left out; without, the answer is what it was.
+func TestTheRouteAnswersMessagesOnlyWhenAsked(t *testing.T) {
+	store := &mockThreadStore{listTotal: 2, listResult: []threads.ThreadWithMeta{
+		{ID: "a", EventCount: 300}, {ID: "b", EventCount: 0},
+	}}
+	h := newThreadTestHandler(store, ownedAsset("u1"), &mockShareStore{}, &access.User{UserID: "u1"})
+	w := doThreadReq(t, h, http.MethodGet, "/api/v1/portal/threads?asset_id=asset_1&limit=200", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.NotContains(t, w.Body.String(), `"events"`)
+	assert.Equal(t, 200, store.lastListFilter.Limit)
+	assert.Nil(t, store.lastTake)
+
+	w = doThreadReq(t, h, http.MethodGet, "/api/v1/portal/threads?asset_id=asset_1&limit=200&messages=true", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	var got struct {
+		Data  []threadRead `json:"data"`
+		Total int          `json:"total"`
+		Limit int          `json:"limit"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	assert.Equal(t, []int{2, maxThreadsRead, maxThreadsRead}, []int{got.Total, got.Limit, store.lastListFilter.Limit})
+	assert.Len(t, got.Data[0].Events, maxEventsRead)
+	assert.Equal(t, 100, got.Data[0].LeftOut)
+	assert.Contains(t, w.Body.String(), `"events":[]`, "a thread with none has a list of none")
+
+	store.eventsErr = assert.AnError
+	w = doThreadReq(t, h, http.MethodGet, "/api/v1/portal/threads?asset_id=asset_1&messages=true", nil)
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }

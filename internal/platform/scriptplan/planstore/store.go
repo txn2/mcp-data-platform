@@ -176,9 +176,9 @@ const (
 	RETURNING r.id, r.status`
 	continueSQL = `INSERT INTO script_runs (id, script_id, script_version_id, version, trigger_kind, status, params, requested_by,
 	       fire_time, scheduled_for, schedule_id, state_revision, state_read, exclusive, queued, environment, event,
-	       data, data_handlers, continues_run_id)
+	       data, project_event, data_handlers, continues_run_id)
 	SELECT $2, script_id, script_version_id, version, '` + runwait.TriggerApproval + `', '` + script.RunStatusPending + `', params, requested_by,
-	       fire_time, NOW(), schedule_id, state_revision, state_read, exclusive, queued, environment, event, data, data_handlers, id
+	       fire_time, NOW(), schedule_id, state_revision, state_read, exclusive, queued, environment, event, data, project_event, data_handlers, id
 	  FROM script_runs WHERE id = $1`
 	// The run that goes on reads the versions the one it continues was held to.
 	keepFilesSQL = `INSERT INTO script_run_files (run_id, file_kind, file_id, version, gated)

@@ -35,7 +35,8 @@ const (
 // BuildCall is what a handler is matched against and given for a tool call:
 // its tool, connection and operation, its arguments as the caller sent them
 // (a stored secret still a placeholder), its body read as the value it holds
-// whether sent as an object or a string of JSON, and who calls.
+// whether sent as an object or a string of JSON, a query in its path with
+// query_params, and who calls.
 func (e *Evaluator) BuildCall(ctx context.Context, pc *middleware.PlatformContext, tool string, args map[string]any) *callhandler.Call {
 	c := &callhandler.Call{
 		Tool: tool, Connection: pc.Connection, Operation: tool, Arguments: args,
@@ -46,11 +47,26 @@ func (e *Evaluator) BuildCall(ctx context.Context, pc *middleware.PlatformContex
 	if q, ok := args["query_params"].(map[string]any); ok {
 		c.Query = q
 	}
+	if pc.ToolkitKind == apiKind {
+		c.Query = withQueryInPath(c.Query, args)
+	}
 	if sql, ok := args["sql"].(string); ok {
 		c.SQL = sql
 	}
 	e.applyShape(ctx, c, pc, args)
 	return c
+}
+
+// withQueryInPath adds the query a call wrote after its path (#3728) to its
+// query_params, so a handler that decides on a parameter reads it wherever the
+// caller put it. A value from the path is text, or a list of text.
+func withQueryInPath(query, args map[string]any) map[string]any {
+	inPath := pathtemplate.QueryValues(pathtemplate.ReadAddress(cfgmap.String(args, "path")).Query)
+	if len(inPath) == 0 {
+		return query
+	}
+	maps.Copy(inPath, query)
+	return inPath
 }
 
 // applyShape reads an api call's operation, method, path and path
@@ -199,6 +215,7 @@ type APIOperations interface {
 	OperationKey(ctx context.Context, connection, method, path, operationID string) string
 	ResolveOperationRequest(ctx context.Context, connection, operationID, spec string, pathParams map[string]string) (method, path string, ok bool)
 	OperationTemplate(ctx context.Context, connection, method, path string) string
+	CallPath(ctx context.Context, connection, written string) string
 }
 
 // APIShapes reads an api call's shape through the gateway (#2436): the
@@ -220,7 +237,9 @@ type Shape struct {
 	Params                  map[string]string
 }
 
-// CallShape is the call's operation, method, path and path parameters.
+// CallShape is the call's operation, method, path and path parameters. The path
+// is the one the call is sent to, read as the persona's route rules read it
+// (CallPath), so a handler is not passed by another spelling of it.
 func (s APIShapes) CallShape(ctx context.Context, connection string, args map[string]any) Shape {
 	method := strings.ToUpper(strings.TrimSpace(cfgmap.String(args, "method")))
 	path := cfgmap.String(args, "path")
@@ -229,14 +248,20 @@ func (s APIShapes) CallShape(ctx context.Context, connection string, args map[st
 		if m, p, ok := s.API.ResolveOperationRequest(ctx, connection, opID, cfgmap.String(args, "spec"), given); ok {
 			method, path = m, p
 		}
-		return Shape{Operation: s.API.OperationKey(ctx, connection, "", "", opID), Method: method, Path: path, Params: given}
+		return Shape{Operation: s.API.OperationKey(ctx, connection, "", "", opID), Method: method, Path: s.API.CallPath(ctx, connection, path), Params: given}
 	}
-	path = pathtemplate.StripQuery(path)
-	params := map[string]string{}
-	if tpl := s.API.OperationTemplate(ctx, connection, method, path); tpl != "" {
-		params = pathtemplate.Params(tpl, path)
+	path = s.API.CallPath(ctx, connection, path)
+	out := Shape{Method: method, Path: path, Params: map[string]string{}}
+	for _, at := range append([]string{path}, pathtemplate.Readings(path)...) {
+		if out.Operation = s.API.OperationKey(ctx, connection, method, at, ""); out.Operation == "" {
+			continue
+		}
+		if tpl := s.API.OperationTemplate(ctx, connection, method, at); tpl != "" {
+			out.Params = pathtemplate.Params(tpl, at)
+		}
+		break
 	}
-	return Shape{Operation: s.API.OperationKey(ctx, connection, method, path, ""), Method: method, Path: path, Params: params}
+	return out
 }
 
 // Persons says who would make a tested call (#3464).

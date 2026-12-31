@@ -117,7 +117,6 @@ export function ToolsPage({ currentPath, onNavigate }: { currentPath: string; on
         state={state}
         onState={onState}
         startSort={START}
-        ranked={false}
         nameLabel="Tool"
         columns={columnsOf({ counted, personas_total })}
         rowOf={(t) => rowOf(t, { counted, readOnly, go: onNavigate, hide: (tool) => setHiding([tool]), show: (tool) => show([tool]) })}

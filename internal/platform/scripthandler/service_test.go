@@ -789,7 +789,7 @@ func TestOffers(t *testing.T) {
 	adminOnly := func(kind string) string {
 		return "An administrator adds a " + kind + ": it runs with an administrator's authority on other people's calls."
 	}
-	callsRefused := map[string]string{KindPolicy: adminOnly(KindPolicy), KindTransform: adminOnly(KindTransform), KindWatch: adminOnly(KindWatch)}
+	callsRefused := map[string]string{KindPolicy: adminOnly(KindPolicy), KindTransform: adminOnly(KindTransform), KindWatch: adminOnly(KindWatch), KindProject: "This deployment has no projects."}
 	with := func(m map[string]string) map[string]string {
 		maps.Copy(m, callsRefused)
 		return m
@@ -799,7 +799,8 @@ func TestOffers(t *testing.T) {
 	}), reasons(svc.Offers(lookup, jane)))
 	assert.Equal(t, with(map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: ""}), reasons(svc.Offers(contact, jane)),
 		"a form's owner adds its endpoint")
-	assert.Equal(t, map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: "", KindPolicy: "", KindTransform: "", KindWatch: ""},
+	withProjects(t, &fakeProjects{})
+	assert.Equal(t, map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: "", KindPolicy: "", KindTransform: "", KindWatch: "", KindProject: ""},
 		reasons(svc.Offers(lookup, admin)))
 	for _, r := range reasons(svc.Offers(lookup, bob)) {
 		assert.Equal(t, "Only the script's owner or an administrator adds its handlers.", r)
@@ -813,7 +814,7 @@ func TestOffers(t *testing.T) {
 	assert.Equal(t, map[string]string{
 		KindEndpoint: "This deployment cannot bind scripts to endpoints.", KindSchedule: "", KindWebhook: "This deployment has no webhook sources.",
 		KindData:   "This deployment keeps no files.",
-		KindPolicy: noCalls, KindTransform: noCalls, KindWatch: noCalls,
+		KindPolicy: noCalls, KindTransform: noCalls, KindWatch: noCalls, KindProject: "",
 	}, reasons(svc.Offers(lookup, admin)))
 }
 

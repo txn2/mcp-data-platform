@@ -20,7 +20,7 @@ import (
 )
 
 func TestOverview_IsOnesOwnAndCompared_RealDB(t *testing.T) {
-	db := testdb.New(t)
+	db, compiled := testdb.Compiling(t)
 	store := auditpg.New(db, auditpg.Config{})
 	now := time.Now().UTC()
 	n := 0
@@ -80,4 +80,5 @@ func TestOverview_IsOnesOwnAndCompared_RealDB(t *testing.T) {
 	assert.Nil(t, o.Total.Median)
 	assert.Len(t, o.Parts, 7)
 	assert.True(t, o.Parts[6].To.Equal(o.To), "today ends now")
+	assert.Empty(t, compiled.Reading(mine), "adding up a person's calls is not compiled")
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/nojit/nojittest"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -52,7 +53,9 @@ func summaryRow() *sqlmock.Rows {
 
 func TestList_ProjectsSummary(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnRows(summaryRow())
+	mock.ExpectCommit()
 
 	got, err := store.List(context.Background(), Filter{Limit: 10})
 	require.NoError(t, err)
@@ -75,12 +78,14 @@ func TestList_ProjectsSummary(t *testing.T) {
 // failure and never as a null array in the response.
 func TestList_NullAggregates(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnRows(
 		sqlmock.NewRows(summaryColumns).AddRow(
 			"abc123", testTime(), testTime(), 1, 0,
 			nil, nil, nil, nil, nil, 0, 0,
 		),
 	)
+	mock.ExpectCommit()
 
 	got, err := store.List(context.Background(), Filter{})
 	require.NoError(t, err)
@@ -95,7 +100,9 @@ func TestList_NullAggregates(t *testing.T) {
 
 func TestList_QueryError(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnError(errors.New("boom"))
+	mock.ExpectRollback()
 
 	_, err := store.List(context.Background(), Filter{})
 	require.Error(t, err)
@@ -184,7 +191,9 @@ func TestList_PagesWithLimitAndOffset(t *testing.T) {
 	assert.NotContains(t, sql, "LIMIT")
 
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("LIMIT 5 OFFSET 10").WillReturnRows(summaryRow())
+	mock.ExpectCommit()
 	_, err := store.List(context.Background(), Filter{Limit: 5, Offset: 10})
 	require.NoError(t, err)
 }
@@ -193,8 +202,10 @@ func TestCount_CountsSessionsNotEvents(t *testing.T) {
 	store, mock := newMock(t)
 	// The count wraps the grouped rollup, so it counts one row per session
 	// rather than one per audit event.
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM \\(SELECT g.session_id").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+	mock.ExpectCommit()
 
 	got, err := store.Count(context.Background(), Filter{Limit: 10, Offset: 20})
 	require.NoError(t, err)
@@ -203,8 +214,10 @@ func TestCount_CountsSessionsNotEvents(t *testing.T) {
 
 func TestCount_HasAssetsNarrows(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("EXISTS \\(SELECT 1 FROM portal_assets").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	mock.ExpectCommit()
 
 	got, err := store.Count(context.Background(), Filter{HasAssets: true})
 	require.NoError(t, err)
@@ -213,7 +226,9 @@ func TestCount_HasAssetsNarrows(t *testing.T) {
 
 func TestCount_QueryError(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT").WillReturnError(errors.New("boom"))
+	mock.ExpectRollback()
 
 	_, err := store.Count(context.Background(), Filter{})
 	require.Error(t, err)
@@ -221,7 +236,9 @@ func TestCount_QueryError(t *testing.T) {
 
 func TestGet_NotFoundWhenNoCalls(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WillReturnRows(sqlmock.NewRows(summaryColumns))
+	mock.ExpectCommit()
 
 	got, err := store.Get(context.Background(), Scope{SessionID: testSessionID})
 	assert.ErrorIs(t, err, ErrNotFound, "an id with no calls is not a session")
@@ -232,7 +249,9 @@ func TestGet_ReturnsSummary(t *testing.T) {
 	store, mock := newMock(t)
 	// The empty string is the "session_id <> ''" bound argument the rollup
 	// always carries; the id follows it.
+	nojittest.Opens(mock)
 	mock.ExpectQuery("FROM audit_logs").WithArgs("", testSessionID).WillReturnRows(summaryRow())
+	mock.ExpectCommit()
 
 	got, err := store.Get(context.Background(), Scope{SessionID: testSessionID})
 	require.NoError(t, err)
@@ -250,9 +269,13 @@ func TestTimeline_OrdersOldestFirstWithTotal(t *testing.T) {
 		AddRow("evt-2", testTime().Add(time.Second), "trino_query", nil, "trino", "acme-warehouse", false, false, "syntax error", 40).
 		AddRow("evt-3", testTime().Add(2*time.Second), "api_invoke_endpoint", nil, "api", "acme-mailing", false, true, "", 1)
 
+	nojittest.Opens(mock)
 	mock.ExpectQuery("ORDER BY timestamp ASC, id ASC").WithArgs(testSessionID).WillReturnRows(rows)
+	mock.ExpectCommit()
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM audit_logs").WithArgs(testSessionID).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(testCallCount))
+	mock.ExpectCommit()
 
 	entries, total, err := store.Timeline(context.Background(), Scope{SessionID: testSessionID})
 	require.NoError(t, err)
@@ -269,18 +292,24 @@ func TestTimeline_OrdersOldestFirstWithTotal(t *testing.T) {
 func TestTimeline_Errors(t *testing.T) {
 	t.Run("page query fails", func(t *testing.T) {
 		store, mock := newMock(t)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("FROM audit_logs").WillReturnError(errors.New("boom"))
+		mock.ExpectRollback()
 		_, _, err := store.Timeline(context.Background(), Scope{SessionID: testSessionID, Limit: 10})
 		require.Error(t, err)
 	})
 
 	t.Run("count query fails", func(t *testing.T) {
 		store, mock := newMock(t)
+		nojittest.Opens(mock)
 		mock.ExpectQuery("ORDER BY timestamp ASC").WillReturnRows(sqlmock.NewRows([]string{
 			"id", "timestamp", "tool_name", "purpose", "toolkit_kind",
 			"connection", "success", "held", "error_message", "duration_ms",
 		}))
+		mock.ExpectCommit()
+		nojittest.Opens(mock)
 		mock.ExpectQuery("SELECT COUNT").WillReturnError(errors.New("boom"))
+		mock.ExpectRollback()
 		_, _, err := store.Timeline(context.Background(), Scope{SessionID: testSessionID, Limit: 10})
 		require.Error(t, err)
 	})
@@ -295,11 +324,15 @@ func TestTimeline_ScopedToTheCallerNarrowsPageAndTotal(t *testing.T) {
 		"id", "timestamp", "tool_name", "purpose", "toolkit_kind",
 		"connection", "success", "held", "error_message", "duration_ms",
 	}
+	nojittest.Opens(mock)
 	mock.ExpectQuery("ORDER BY timestamp ASC").WithArgs(testSessionID, "user-1").
 		WillReturnRows(sqlmock.NewRows(timelineCols).
 			AddRow("evt-1", testTime(), "search", nil, "", "", true, false, "", 12))
+	mock.ExpectCommit()
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM audit_logs").WithArgs(testSessionID, "user-1").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	mock.ExpectCommit()
 
 	entries, total, err := store.Timeline(context.Background(), Scope{
 		SessionID: testSessionID,
@@ -312,11 +345,15 @@ func TestTimeline_ScopedToTheCallerNarrowsPageAndTotal(t *testing.T) {
 
 func TestTimeline_OffsetPages(t *testing.T) {
 	store, mock := newMock(t)
+	nojittest.Opens(mock)
 	mock.ExpectQuery("LIMIT 2 OFFSET 2").WillReturnRows(sqlmock.NewRows([]string{
 		"id", "timestamp", "tool_name", "purpose", "toolkit_kind",
 		"connection", "success", "held", "error_message", "duration_ms",
 	}))
+	mock.ExpectCommit()
+	nojittest.Opens(mock)
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(testCallCount))
+	mock.ExpectCommit()
 
 	_, total, err := store.Timeline(context.Background(), Scope{SessionID: testSessionID, Limit: 2, Offset: 2})
 	require.NoError(t, err)

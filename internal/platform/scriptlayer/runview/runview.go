@@ -152,6 +152,9 @@ func Summary(sc *script.Script, run *script.Run) map[string]any {
 	if run.Data != nil { // the file version a data event run was started for (#2439)
 		out["data"] = run.Data
 	}
+	if run.ProjectEvent != nil { // what happened in a project (#3740)
+		out["project_event"] = run.ProjectEvent
+	}
 	approvals(out, run)
 	if run.StartedAt != nil {
 		out["started_at"] = run.StartedAt.UTC()

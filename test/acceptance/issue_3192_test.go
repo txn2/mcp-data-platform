@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 )
 
 // Acceptance for #3192: a copy of a file is indexed as the file is, when the
@@ -186,27 +188,27 @@ func TestIssue3192_TheToolSaysWhatLeavingIndexOutDoes(t *testing.T) {
 	t.Fatal("manage_resource is not listed")
 }
 
-// scores3192 is each hit of a search's answer, by its id, with its score.
-func scores3192(t *testing.T, answer string) map[string]float64 {
+// matches3192 is how each hit of a search's answer matched, by its id.
+func matches3192(t *testing.T, answer string) map[string]string {
 	t.Helper()
 	var out struct {
 		Groups []struct {
 			Hits []struct {
-				Ref   string  `json:"ref"`
-				Score float64 `json:"score"`
+				Ref   string `json:"ref"`
+				Match string `json:"match"`
 			} `json:"hits"`
 		} `json:"groups"`
 	}
 	if err := json.Unmarshal([]byte(answer), &out); err != nil {
 		t.Fatalf("reading the search's answer: %v: %s", err, answer)
 	}
-	scores := map[string]float64{}
+	matches := map[string]string{}
 	for _, g := range out.Groups {
 		for _, h := range g.Hits {
-			scores[h.Ref] = h.Score
+			matches[h.Ref] = h.Match
 		}
 	}
-	return scores
+	return matches
 }
 
 // TestIssue3192_ASearchForTheContentsFindsNoCopy: a phrase only the contents
@@ -221,14 +223,15 @@ func TestIssue3192_ASearchForTheContentsFindsNoCopy(t *testing.T) {
 		src := create3192(t, c, from, index, "The "+phrase+" ledger closed in balance.")
 		ids[index] = asString(copy3192(t, c, map[string]any{"reference": "mcp:resource:" + src.id, "path": to})["resource_id"])
 	}
-	// The copy is listed as soon as its text is stored and ranks level with its
-	// source, which holds the same phrase, once its embedding is too.
-	got := issue2111AwaitSearch(t, c, phrase, func(s string) bool { return scores3192(t, s)[ids["full"]] >= 0.9 })
-	// Ranked by meaning a search also lists the nearest files that do not match,
-	// so a copy known by its title may be there, far below the one that does.
-	scores := scores3192(t, got)
-	if _, there := scores[ids["none"]]; there || scores[ids["metadata"]] > 0.5 {
-		t.Errorf("a copy whose contents are not searched was found by them: %v, of %v", scores, ids)
+	// How it matched is asked, not its score: a source's scores are spread from
+	// 1 for its best hit to 0 for its last, so of two files with the phrase the
+	// second has 0 when nothing else is found (#3723).
+	got := issue2111AwaitSearch(t, c, phrase, func(s string) bool { return matches3192(t, s)[ids["full"]] == knowledge.MatchText })
+	// Ranked by meaning a search also lists near files without the phrase, so a
+	// copy known by its title may be there.
+	matches := matches3192(t, got)
+	if _, there := matches[ids["none"]]; there || matches[ids["metadata"]] == knowledge.MatchText {
+		t.Errorf("a copy whose contents are not searched was found by them: %v, of %v", matches, ids)
 	}
 	var withText []string
 	rows, err := issue2111DB(t).Query(`SELECT id FROM resources WHERE path = $1 AND content_text <> ''`, to)

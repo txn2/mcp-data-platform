@@ -50,6 +50,9 @@ type Handle struct {
 	// exports is where ended background exports are read from; nil briefs
 	// none.
 	exports ExportSource
+	// waiting is where the requests that wait on the caller are read from;
+	// nil briefs none.
+	waiting WaitingSource
 }
 
 // New builds the digest assembler over db and the portal stores. It returns nil
@@ -128,6 +131,9 @@ func (h *Handle) Build(ctx context.Context, pc *middleware.PlatformContext) *Dig
 		return nil
 	}
 	digest, complete := h.collect(ctx, c, since)
+	if digest.WaitingOn, digest.WaitingOnTotal, err = h.waitingOn(ctx, pc); err != nil {
+		slog.WarnContext(ctx, "platform_info: waiting requests unavailable", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
 	if digest.empty() {
 		return nil
 	}

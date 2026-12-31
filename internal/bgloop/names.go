@@ -58,7 +58,11 @@ const (
 	NameScriptPlans = "script_plans"
 	// NameScriptDataEvents starts a run for each new version of a file a data
 	// event handler watches (#2439).
-	NameScriptDataEvents    = "script_data_events"
+	NameScriptDataEvents = "script_data_events"
+	// NameScriptProjectEvents starts a run for what happened in a project, and
+	// NameLateWork finds the epics and work items that became late (#3740).
+	NameScriptProjectEvents = "script_project_events"
+	NameLateWork            = "late_work"
 	NameThumbnailWorker     = "thumbnail_worker"
 	NameThumbnailRender     = "thumbnail_render"
 	NameWebhookCompactor    = "webhook_compactor"
@@ -138,6 +142,12 @@ const (
 	// NameAssetsGone tells the owners of assets that use an asset which was
 	// moved to Trash (#3364).
 	NameAssetsGone = "assets_gone"
+	// NameRequestReminders reminds people of the requests that wait on them,
+	// once each (#3710, internal/portal/holder).
+	NameRequestReminders = "request_reminders"
+	// NameBudgetNotices tells people that a budget or goal of a project reached
+	// a percentage (#3738).
+	NameBudgetNotices = "budget_notices"
 	// NameStartupHeap writes a heap profile each time the live heap doubles
 	// in a starting process's first minutes, when an operator asks (#2721).
 	NameStartupHeap = "startup_heap"

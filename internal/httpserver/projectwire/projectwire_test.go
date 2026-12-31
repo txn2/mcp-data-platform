@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -52,6 +53,9 @@ func TestActorOf(t *testing.T) {
 	assert.True(t, a.External)
 	assert.True(t, externalPersonas(reg, a.Personas))
 	assert.False(t, externalPersonas(nil, a.Personas))
+	assert.False(t, a.Agent, "a person at the portal")
+	a, _ = actorOf(selfcall.MarkTool(ctx), reg, nil)
+	assert.True(t, a.Agent, "a tool asked the route for them")
 }
 
 type logged struct{ events []middleware.AuditEvent }
@@ -262,6 +266,11 @@ func TestPageScope(t *testing.T) {
 
 	portal := access.ContextWithUser(context.Background(), &access.User{Email: "ana@example.com", Roles: []string{"analyst"}})
 	assert.Equal(t, []string{"prj_1"}, scope(portal).Projects)
+	require.NoError(t, scope(portal).Err)
+
+	down := pageScope(reg, func([]string) bool { return false }, newReach(&countingReacher{err: errors.New("down")}))(portal)
+	assert.Equal(t, []string{}, down.Projects)
+	require.Error(t, down.Err, "none because they could not be read is told from none")
 }
 
 // TestFolderRule: an external persona reaches no project folder; a failed
@@ -288,7 +297,8 @@ func TestFolderRule(t *testing.T) {
 func TestReachStartsOverPastItsBound(t *testing.T) {
 	r := newReach(&countingReacher{read: []string{}})
 	for i := range maxHeld + 2 {
-		r.of(context.Background(), strconv.Itoa(i)+"@example.com", nil)
+		_, err := r.of(context.Background(), strconv.Itoa(i)+"@example.com", nil)
+		require.NoError(t, err)
 	}
 	assert.LessOrEqual(t, len(r.held), maxHeld+1)
 }

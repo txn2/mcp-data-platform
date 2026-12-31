@@ -13,9 +13,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
+	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
-// What every log's entries are grouped by. A field of the log and an attribute
+// What every logbook's entries are grouped by. A field of the logbook and an attribute
 // of what an entry is on follow their name's kind.
 const (
 	byPerson    = "person"
@@ -33,7 +34,13 @@ const none = "None"
 // dimension is one thing a report is by.
 type dimension struct {
 	Choice
-	// field is a field of the log.
+	// none is what those without one are called, and order the order its keys
+	// have of their own: nil for the most first, and by name across.
+	none  string
+	order func(a, b string) int
+	// kind is what an attribute is of, in a report over work items.
+	kind string
+	// field is a field of the logbook.
 	field *attribute.Attribute
 	// group and of are an attribute of an item, its epic or its project, and
 	// values what each item with entries has of it.
@@ -50,11 +57,18 @@ var (
 	attributeTypes = []string{attribute.TypeChoice, attribute.TypeYesNo, attribute.TypeText, attribute.TypePerson}
 )
 
-// dimensions finds what the reader groups the log by.
+// What a project and an epic are called, over a report's rows and in its file.
+const (
+	labelProject = "Project"
+	labelEpic    = "Epic"
+)
+
+// dimensions finds what the reader groups the logbook by.
 func (p *plan) dimensions(ctx context.Context) error {
-	for _, c := range []Choice{{byPerson, "Person"}, {byProject, "Project"}, {byEpic, "Epic"}, {byWorkItem, "Work item"}, {byMonth, "Month"}} {
+	for _, c := range []Choice{{byPerson, "Person"}, {byProject, labelProject}, {byEpic, labelEpic}, {byWorkItem, "Work item"}, {byMonth, "Month"}} {
 		p.add(c.Key, c.Label)
 	}
+	p.dimension(byMonth).order = inTime
 	for i := range p.log.Fields {
 		if f := &p.log.Fields[i]; slices.Contains(fieldTypes, f.Type) && p.reads(f) {
 			p.add(ofField+f.Key, f.Label).field = f
@@ -69,10 +83,18 @@ func (p *plan) dimensions(ctx context.Context) error {
 	return nil
 }
 
-func (p *plan) add(key, label string) *dimension {
-	d := &dimension{Key: key, Label: label, stored: map[string]string{}}
-	p.dims = append(p.dims, d)
+func (t *table) add(key, label string) *dimension {
+	d := &dimension{Key: key, Label: label, none: none, stored: map[string]string{}}
+	t.dims = append(t.dims, d)
 	return d
+}
+
+// inTime orders weeks and months from the first to the last, with none last.
+func inTime(a, b string) int {
+	if a == "" || b == "" {
+		return cmp.Compare(b, a)
+	}
+	return cmp.Compare(a, b)
 }
 
 // attributes adds the attributes of what entries are on.
@@ -91,16 +113,24 @@ func (p *plan) attributes(groups []attribute.Group) {
 	}
 }
 
-// tellApart puts the group beside the name of an attribute that another
-// dimension has too.
-func (p *plan) tellApart() {
+// tellApart puts the group beside the name of an attribute that another choice of
+// the same list has too.
+func (t *table) tellApart() {
 	n := map[string]int{}
-	for _, d := range p.dims {
+	for _, d := range t.dims {
 		n[d.Label]++
 	}
-	for _, d := range p.dims {
+	for _, s := range t.shows {
+		n[s.Label]++
+	}
+	for _, d := range t.dims {
 		if d.group != nil && n[d.Label] > 1 {
 			d.Label += " (" + d.group.Label + ")"
+		}
+	}
+	for _, s := range t.shows {
+		if s.group != nil && n[s.Label] > 1 {
+			s.Label += " (" + s.group.Label + ")"
 		}
 	}
 }
@@ -223,12 +253,12 @@ const heldSQL = `
 
 // held adds what the items of a kind hold of an attribute, by item, to out. An
 // item that no longer has the attribute's group holds nothing.
-func (p *plan) held(ctx context.Context, d *dimension, kind string, ids []string, out map[string]string) error {
-	on, err := p.s.Entries.Attributes.Repo.Carried(ctx, kind, ids)
+func (t *table) held(ctx context.Context, d *dimension, kind string, ids []string, out map[string]string) error {
+	on, err := t.s.Entries.Attributes.Repo.Carried(ctx, kind, ids)
 	if err != nil {
 		return err
 	}
-	return p.s.each(ctx, heldSQL, func(scan scanner) error {
+	return t.s.each(ctx, heldSQL, func(scan scanner) error {
 		var id, v string
 		err := scan(&id, &v)
 		if d.group.On(kind, on[id]) {
@@ -238,10 +268,10 @@ func (p *plan) held(ctx context.Context, d *dimension, kind string, ids []string
 	}, d.of.ID, kind, pq.Array(ids))
 }
 
-// named is the keys and labels of a dimension's values, in their order: months
-// from the first to the last, and anything else by name with none last.
-func (p *plan) named(ctx context.Context, d *dimension, of map[string]*sum) ([]Choice, error) {
-	labels, err := p.labels(ctx, d, slices.Sorted(maps.Keys(of)))
+// named is the keys and labels of a dimension's values, in their order: its own,
+// or else by name with none last.
+func (t *table) named(ctx context.Context, d *dimension, of map[string]*sum) ([]Choice, error) {
+	labels, err := t.labels(ctx, d, slices.Sorted(maps.Keys(of)))
 	if err != nil {
 		return nil, err
 	}
@@ -253,8 +283,8 @@ func (p *plan) named(ctx context.Context, d *dimension, of map[string]*sum) ([]C
 	}
 	slices.SortFunc(out, func(a, b Choice) int {
 		switch {
-		case d.Key == byMonth:
-			return cmp.Compare(a.Key, b.Key)
+		case d.order != nil:
+			return d.order(a.Key, b.Key)
 		case a.Key == "" || b.Key == "":
 			return cmp.Compare(b.Key, a.Key)
 		}
@@ -264,11 +294,11 @@ func (p *plan) named(ctx context.Context, d *dimension, of map[string]*sum) ([]C
 }
 
 // labels is what stored values are called, by value.
-func (p *plan) labels(ctx context.Context, d *dimension, stored []string) (map[string]string, error) {
+func (t *table) labels(ctx context.Context, d *dimension, stored []string) (map[string]string, error) {
 	out := make(map[string]string, len(stored))
 	switch {
 	case d.Key == byPerson, d.of != nil && d.of.Type == attribute.TypePerson:
-		names, err := p.s.Entries.PeopleNames(ctx, stored)
+		names, err := t.s.Entries.PeopleNames(ctx, stored)
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +306,7 @@ func (p *plan) labels(ctx context.Context, d *dimension, stored []string) (map[s
 			out[v] = cmp.Or(names[v], v)
 		}
 	case d.Key == byEpic, d.Key == byWorkItem:
-		titles, err := p.s.Entries.Titles(ctx, p.r, stored)
+		titles, err := t.s.Entries.Titles(ctx, t.r, stored)
 		if err != nil {
 			return nil, err
 		}
@@ -285,10 +315,10 @@ func (p *plan) labels(ctx context.Context, d *dimension, stored []string) (map[s
 		}
 	default:
 		for _, v := range stored {
-			out[v] = p.label(ctx, d, v)
+			out[v] = t.label(ctx, d, v)
 		}
 	}
-	out[""] = none
+	out[""] = d.none
 	return out, nil
 }
 
@@ -300,13 +330,28 @@ func titled(by string, on worklog.On) string {
 	return on.Reference + " " + on.Title
 }
 
-func (p *plan) label(ctx context.Context, d *dimension, v string) string {
+func (t *table) label(ctx context.Context, d *dimension, v string) string {
 	switch d.Key {
 	case byProject:
-		return p.r.Name(v)
-	case byMonth:
-		month, _ := time.Parse("2006-01", v)
-		return month.Format("January 2006")
+		return t.r.Name(v)
+	case byState:
+		return workversion.State(v)
+	case byMonth, byCreatedMonth, byClosedMonth:
+		return dated(monthForm, v, "January 2006")
+	case byCreatedWeek, byClosedWeek:
+		return dated(time.DateOnly, v, "Week of January 2, 2006")
 	}
-	return p.s.Entries.Fields.Show(ctx, attribute.Who{}, d.definition(), attribute.Entry{Text: v}).Text
+	return t.s.Entries.Fields.Show(ctx, attribute.Who{}, d.definition(), attribute.Entry{Text: v}).Text
+}
+
+// monthForm is the key of a month.
+const monthForm = "2006-01"
+
+// dated is a time that is kept in one form as people read it.
+func dated(form, v, words string) string {
+	at, err := time.Parse(form, v)
+	if err != nil {
+		return v
+	}
+	return at.Format(words)
 }

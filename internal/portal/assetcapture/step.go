@@ -18,7 +18,8 @@ import (
 // is ready it reports how many slides it has (a request to slidesPath the
 // capture answers) and moves to slide SLIDE at its last build step. A
 // document that never assigns the runtime is a page, drawn once it has
-// loaded and its fonts are in.
+// loaded and its fonts are in. The maps on either are the renderer's to wait
+// for (headless.Page.Maps, #3729).
 //
 // Either way the step resolves window.__captureReady, which Ready waits on.
 const captureStep = `<script>(function(){

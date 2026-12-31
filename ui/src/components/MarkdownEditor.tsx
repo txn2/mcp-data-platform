@@ -1,18 +1,19 @@
-import { useDeferredValue, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useDeferredValue, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder as shownWhenEmpty } from "@codemirror/view";
-import { ArrowRight, Bold, Code, Heading, Image, Italic, Link, List, ListOrdered, Minus, Quote, Shapes, Table, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { Button, IconButton } from "@/components/ui/button";
 import { FindRow } from "@/components/ui/code-bar";
 import { LinkWindow, type NewLink } from "@/components/ui/document-link";
 import { ShowAs } from "@/components/ui/document-parts";
+import { MarkdownTools } from "@/components/ui/markdown-tools";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { editorLook } from "@/lib/documentLook";
-import { addLink, addPicture, countCharacters, countWords, markdownTools, pressEnter, wordsToLink, type MarkdownTool, type Writing } from "@/lib/documentMarkdown";
+import { addLink, addPicture, countCharacters, countWords, markdownTools, pressEnter, pressTab, wordsToLink, type Writing } from "@/lib/documentMarkdown";
 import { searching } from "@/lib/documentSearch";
 import type { ResolvedRef } from "@/lib/entityRefs";
 import { useFindRow } from "@/lib/useFindRow";
@@ -106,7 +107,10 @@ function Writer({ value, onChange, minHeight = "400px", placeholder = "Enter tex
     <div ref={find.boxRef} className={cn("@container flex w-full min-w-0 flex-col overflow-hidden rounded-md border border-input bg-card focus-within:border-ring", minHeight === "100%" && "h-full")}>
       <div className="flex flex-none items-center gap-0.5 p-1 max-md:order-2 max-md:overflow-x-auto max-md:border-t md:flex-wrap md:border-b">
         <ShowAs label="View" value={view} onChange={setView} options={views} />
-        {writes && <Tools onTool={(tool) => edit(markdownTools[tool])} onLink={askForLink} onPicture={picture} help={help} />}
+        {writes && <MarkdownTools
+            onTool={(tool) => edit(markdownTools[tool])} onLink={askForLink} onPicture={picture}
+            last={(stop) => <Button type="button" variant="ghost" className="flex-none aria-expanded:bg-selected aria-expanded:text-link" aria-expanded={help.open} onClick={() => help.set(!help.open)} {...stop}>Help</Button>}
+          />}
       </div>
       {writes && <Above help={help} find={find} onBack={() => viewRef.current?.focus()} />}
       <Panes view={view} minHeight={minHeight} preview={<Preview value={value} refs={refs} values={values} beside={view === "both"} />}>
@@ -259,70 +263,10 @@ function useExtensions(hooks: Hooks): Extension[] {
         { key: "Mod-f", run: run((h) => h.onFind) },
         { key: "Mod-s", run: run((h) => h.onSave) },
         { key: "Enter", run: (v) => applyEdit(v, pressEnter) },
+        { key: "Tab", run: (v) => applyEdit(v, (w) => pressTab(w, false)), shift: (v) => applyEdit(v, (w) => pressTab(w, true)) },
       ])),
     ];
   }, [label, placeholder, latest]);
-}
-
-interface Tool {
-  id: MarkdownTool | "link" | "picture";
-  icon: LucideIcon;
-  label: string;
-  /** Shown beside the icon where there is room. */
-  named?: boolean;
-  keys?: string;
-}
-const TOOLS: Tool[][] = [
-  [{ id: "bold", icon: Bold, label: "Bold", keys: "Meta+B" }, { id: "italic", icon: Italic, label: "Italic", keys: "Meta+I" }, { id: "heading", icon: Heading, label: "Heading" }],
-  [{ id: "bullets", icon: List, label: "Bullet list" }, { id: "numbers", icon: ListOrdered, label: "Numbered list" }, { id: "quote", icon: Quote, label: "Quote" }],
-  [
-    { id: "link", icon: Link, label: "Link", named: true, keys: "Meta+K" }, { id: "table", icon: Table, label: "Table", named: true }, { id: "picture", icon: Image, label: "Image", named: true },
-    { id: "diagram", icon: Shapes, label: "Diagram", named: true }, { id: "code", icon: Code, label: "Code" }, { id: "line", icon: Minus, label: "Divider" },
-  ],
-];
-
-interface ToolsProps {
-  onTool: (tool: MarkdownTool) => void;
-  onLink: () => void;
-  onPicture?: () => void;
-  help: ReturnType<typeof useHelp>;
-}
-
-/** One stop for Tab, so that the text is near; the arrows go from button to button. */
-function Tools({ onTool, onLink, onPicture, help }: ToolsProps) {
-  const row = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState("bold");
-  const stop = (id: string) => ({ "data-tool": id, tabIndex: at === id ? 0 : -1, onFocus: () => setAt(id) });
-  const press = (id: Tool["id"]) => {
-    if (id === "link") onLink();
-    else if (id === "picture") onPicture?.();
-    else onTool(id);
-  };
-  const shown = TOOLS.map((group) => group.filter((t) => t.id !== "picture" || onPicture));
-  return (
-    <div ref={row} role="toolbar" aria-label="Formatting" className="flex flex-none items-center gap-px md:flex-wrap" onKeyDown={(e) => moveAlong(e, row)}>
-      {shown.map((group, i) => (
-        <div key={i} className="flex items-center gap-px">
-          <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-          {group.map((tool) => (
-            <IconButton key={tool.id} label={tool.label} aria-keyshortcuts={tool.keys} className={cn("flex-none", tool.named && "@4xl:w-auto @4xl:gap-1.5 @4xl:px-2")} onClick={() => press(tool.id)} {...stop(tool.id)}>
-              <tool.icon aria-hidden />{tool.named && <span aria-hidden className="hidden @4xl:inline">{tool.label}</span>}
-            </IconButton>
-          ))}
-        </div>
-      ))}
-      <Button type="button" variant="ghost" className="flex-none aria-expanded:bg-selected aria-expanded:text-link" aria-expanded={help.open} onClick={() => help.set(!help.open)} {...stop("help")}>Help</Button>
-    </div>
-  );
-}
-
-function moveAlong(e: KeyboardEvent, row: RefObject<HTMLDivElement | null>) {
-  const buttons = [...(row.current?.querySelectorAll<HTMLElement>("[data-tool]") ?? [])];
-  const now = buttons.findIndex((b) => b === document.activeElement);
-  const next = { ArrowRight: now + 1, ArrowLeft: now - 1, Home: 0, End: buttons.length - 1 }[e.key];
-  if (next === undefined || now < 0) return;
-  e.preventDefault();
-  buttons[(next + buttons.length) % buttons.length]?.focus();
 }
 
 const EXAMPLES = [

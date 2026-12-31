@@ -93,19 +93,38 @@ func cutStrings(v any, limit int) any {
 	return v
 }
 
-// cutString keeps the first limit characters of s, on a character boundary.
+// cutString keeps the first limit characters of s and the marker after them.
 func cutString(s string, limit int) string {
 	n := utf8.RuneCountInString(s)
 	if n <= limit {
 		return s
 	}
-	i, count := 0, 0
-	for i < len(s) && count < limit {
+	return firstChars(s, limit) + truncatedMarker(n)
+}
+
+// LimitText returns s in maxChars characters at most, for a column of that
+// length: a longer one keeps its beginning and, where that leaves room for it,
+// the marker naming how long it was.
+func LimitText(s string, maxChars int) string {
+	n := utf8.RuneCountInString(s)
+	if n <= maxChars {
+		return s
+	}
+	marker := truncatedMarker(n)
+	if len(marker) >= maxChars {
+		marker = ""
+	}
+	return firstChars(s, maxChars-len(marker)) + marker
+}
+
+// firstChars is the first n characters of s, on a character boundary.
+func firstChars(s string, n int) string {
+	i := 0
+	for ; i < len(s) && n > 0; n-- {
 		_, size := utf8.DecodeRuneInString(s[i:])
 		i += size
-		count++
 	}
-	return s[:i] + truncatedMarker(n)
+	return s[:i]
 }
 
 // shrinkLargest replaces top-level arguments, largest first, by a marker

@@ -106,7 +106,9 @@ func newList(v Viewer, admin, runs bool, projects *linkfilter.Projects) *list {
 
 func (l *list) memory(searching bool) listquery.Memory[Row] {
 	m := listquery.Memory[Row]{
-		Text: l.text,
+		Text:   l.text,
+		Owners: l.owners,
+		Name:   func(r Row) []string { return []string{r.DisplayName, r.Name} },
 		Filters: map[string]func(Row) []string{
 			fieldCollection: func(r Row) []string { return []string{r.CollectionID} },
 			"status":        l.status,
@@ -149,10 +151,18 @@ func (l *list) memory(searching bool) listquery.Memory[Row] {
 func (l *list) text(r Row) []string {
 	out := append([]string{r.Name, r.DisplayName, r.Description}, r.Tags...)
 	if l.admin {
-		out = append(out, r.Owner, r.ownerName, r.Collection, r.Status)
+		out = append(out, r.Collection, r.Status)
 		out = append(out, l.labels(l.holders(r))...)
 	}
 	return out
+}
+
+// owners is who a prompt is found by, for administrators alone.
+func (l *list) owners(r Row) []listquery.Owner {
+	if !l.admin {
+		return nil
+	}
+	return []listquery.Owner{{Address: r.Owner, Name: r.ownerName}}
 }
 
 func (l *list) status(r Row) []string {
@@ -403,7 +413,7 @@ func (l *list) page(rows []Row, in Asked) *Page {
 		return l.text(r)
 	}
 	if in.Grouped {
-		m = grouped(m, &in.Request)
+		m.Group = byCollection
 	}
 	out.Items, out.Counts = m.Of(kept, in.Request)
 	for i, v := range out.Filters[fieldCollection] {
@@ -437,25 +447,6 @@ func (l *list) within(rows []Row, in Asked) []Row {
 		out = append(out, r)
 	}
 	return out
-}
-
-// grouped is m with the prompts of one collection together, in the order that
-// was chosen within each.
-func grouped(m listquery.Memory[Row], req *listquery.Request) listquery.Memory[Row] {
-	inside := m.Default
-	if chosen, ok := m.Sorts[req.Sort]; ok {
-		desc, last := req.Desc, m.Default
-		inside = func(a, b Row) int {
-			n := chosen(a, b)
-			if desc {
-				n = -n
-			}
-			return cmp.Or(n, last(a, b))
-		}
-	}
-	m.Default = func(a, b Row) int { return cmp.Or(byCollection(a, b), inside(a, b)) }
-	req.Sort, req.Desc = "", false
-	return m
 }
 
 func collectionName(rows []Row, id string) string {

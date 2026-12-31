@@ -167,3 +167,22 @@ it("warns that programs need the new address of an endpoint", async () => {
   await type(/^Address/, "returns");
   expect(await screen.findByText("The old address stops working.")).toBeInTheDocument();
 });
+
+describe("a project event", () => {
+  const of = (more: object) => http.get("*/portal/scripts/:id/handlers", () => HttpResponse.json({
+    handlers: [{ handler: "ph-1", type: "project", kind: "project", enabled: true, created_at: "2026-12-01T12:00:00Z", version: "1", project: "prj_web", project_name: "Northwind website", events: ["state"], only_when: [{ what: "State", is: "Blocked" }], sub_projects: false, ...more }],
+    add: [], environments: [],
+  }));
+
+  it("says why it stopped, though it is off", async () => {
+    open("/automations/au-region/handlers?open=ph-1", of({ enabled: false, stopped: "Marcus Johnson no longer leads this project. A Lead can add it again." }));
+    expect(await screen.findByText("It does not start the automation any more.")).toBeInTheDocument();
+    expect(screen.getByText("Marcus Johnson no longer leads this project. A Lead can add it again.")).toBeInTheDocument();
+  });
+
+  it("says what happened and started no run", async () => {
+    open("/automations/au-region/handlers?open=ph-1", of({ events_not_run: { count: 3, at: "2026-12-20T09:00:00Z", reason: "the project started 300 runs in the last hour, the most it may" } }));
+    expect(await screen.findByText("3 events did not start it.")).toBeInTheDocument();
+    expect(screen.getByText("The project started 300 runs in the last hour, the most it may.")).toBeInTheDocument();
+  });
+});

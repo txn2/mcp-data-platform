@@ -21,6 +21,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/waitson"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -49,6 +50,9 @@ type Move interface {
 	Question() string
 }
 
+// Request is a request a flow filed for a person to decide.
+type Request = approval.Request
+
 // Waiting is the error a change returns while it waits on the person.
 type Waiting interface {
 	error
@@ -60,9 +64,9 @@ type Flow struct {
 	// Prefix is what every key of this tool's moves starts with, so an
 	// answer meant for another tool's question is not read as this one's.
 	Prefix string
-	// File files the request a person decides in the portal and returns its
-	// id.
-	File func(ctx context.Context, m Move) (string, error)
+	// File files the request a person decides in the portal, or answers the one
+	// that waits already.
+	File func(ctx context.Context, m Move) (*Request, error)
 	// Message is the text an error is answered with.
 	Message func(error) string
 	// Result is the result a value is answered with.
@@ -138,11 +142,11 @@ func (f Flow) ask(ctx context.Context, req *mcp.CallToolRequest, m Move, run fun
 		}
 		notAsked = why
 	}
-	id, err := f.File(ctx, m)
+	r, err := f.File(ctx, m)
 	if err != nil {
 		return errorResult(f.Message(err))
 	}
-	return f.filed(m, id, notAsked)
+	return f.filed(ctx, m, r, notAsked)
 }
 
 // unaskable is why a client that did not say it supports questions is not
@@ -171,30 +175,40 @@ func elicit(ctx context.Context, req *mcp.CallToolRequest, m Move) (answer *mcp.
 }
 
 // Filed is what the answer of a filed request carries beside its text: where
-// the person opens it, and why it was filed instead of asked.
+// the person opens it, why it was filed instead of asked, and who it waits on
+// (#3710).
 type Filed struct {
-	RequestID string `json:"request_id"`
-	URL       string `json:"url,omitempty"`
-	NotAsked  string `json:"not_asked"`
+	RequestID string      `json:"request_id"`
+	URL       string      `json:"url,omitempty"`
+	NotAsked  string      `json:"not_asked"`
+	WaitsOn   *waitson.On `json:"waits_on,omitempty"`
 }
 
 // filedKey is the structured answer's key for Filed, beside the error.
 const filedKey = "approval"
 
 // filed is the answer of a change whose request was filed.
-func (f Flow) filed(m Move, id, notAsked string) *mcp.CallToolResult {
-	link := approval.PortalLink(f.PortalURL, id)
+func (f Flow) filed(ctx context.Context, m Move, r *Request, notAsked string) *mcp.CallToolResult {
+	id, link := r.ID, approval.PortalLink(f.PortalURL, r.ID)
 	msg := fmt.Sprintf("APPROVAL_REQUIRED: not done. %s Approval request %s is filed, because %s. A person decides it, signed in, in the portal (Approvals); "+
 		"this session cannot. Give the person %s, and call again once it is approved.", m.Question(), id, notAsked, f.give())
-	if link != "" {
-		msg += " The request opens at " + link
+	if more := waitson.Say(r.WaitsOn, callerOf(ctx), link); more != "" {
+		msg += " " + more
 	}
 	res := middleware.BuildErrorResult(middleware.NewToolError(CodeApprovalFiled, CategoryApproval, msg,
 		"Stop here and tell the person: the change waits on their decision."))
 	if sc, ok := res.StructuredContent.(map[string]any); ok {
-		sc[filedKey] = Filed{RequestID: id, URL: link, NotAsked: notAsked}
+		sc[filedKey] = Filed{RequestID: id, URL: link, NotAsked: notAsked, WaitsOn: r.WaitsOn}
 	}
 	return res
+}
+
+// callerOf is the address of the person whose agent calls, "" for none.
+func callerOf(ctx context.Context) string {
+	if pc := middleware.GetPlatformContext(ctx); pc != nil {
+		return pc.UserEmail
+	}
+	return ""
 }
 
 func (f Flow) changed() string {

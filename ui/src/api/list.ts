@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { FilterChoice } from "@/components/ui/list-filters";
 import type { Neighbors } from "@/components/ui/list-sheet";
 import { toAddress, type ListState } from "@/lib/list";
+import { findRows, type Findable } from "@/lib/listSearch";
 import { useDebounced } from "@/lib/useDebounced";
 import type { OpenRow } from "@/lib/useListAddress";
 import { apiFetch as adminFetch, apiFetchAt } from "./admin/client";
@@ -61,6 +62,12 @@ interface Options<R, X = object> {
   people?: string[];
   /** Rows arrive while the page is open. They are counted, and wait until the reader asks for them. */
   grows?: boolean;
+  /**
+   * What a row is found by, in the words of the server's own list. While all rows
+   * fit in one answer, the page shows what a search finds as it is typed, and the
+   * server's answer takes its place (#3734).
+   */
+  found?: (row: R) => Findable;
   /**
    * The list is long enough that counting it takes a while. The rows are asked
    * for by themselves and shown at once; the counts follow, and stay as they
@@ -158,7 +165,7 @@ function useCounts<A extends ServerList<unknown>>(answer: A | undefined, { apart
  * The rows of a list page and what `ListPage` needs to know about them: give
  * it the whole answer, `<ListPage {...list} />`.
  */
-export function useServerList<R, X = object>({ queryKey, path, rows, state, admin, base, perPage, enabled = true, refetchInterval, people = [], grows = false, countsApart }: Options<R, X>) {
+export function useServerList<R, X = object>({ queryKey, path, rows, state, admin, base, perPage, enabled = true, refetchInterval, people = [], grows = false, countsApart, found }: Options<R, X>) {
   const typed = useDebounced(state.q, 250);
   const asked = { ...state, q: typed };
   const query = listQuery(asked, perPage);
@@ -166,9 +173,10 @@ export function useServerList<R, X = object>({ queryKey, path, rows, state, admi
     const answer = await (base ? apiFetchAt<ServerList<R> & X>(base, joined(path, text)) : (admin ? adminFetch : portalFetch)<ServerList<R> & X>(joined(path, text)));
     return rows ? asItems<R, typeof answer>(answer, rows) : answer;
   };
+  const whole = useWhole<R>({ queryKey, path, state: asked, found });
   const read = useQuery({
     queryKey: [...queryKey, path, query],
-    queryFn: () => ask(countsApart ? `${query}&only=rows` : query),
+    queryFn: () => ask(countsApart ? `${query}&only=rows` : query).then(whole.keep),
     placeholderData: keepPreviousData,
     enabled,
     refetchInterval: typeof refetchInterval === "function" ? (q) => refetchInterval(q.state.data) : refetchInterval,
@@ -179,10 +187,14 @@ export function useServerList<R, X = object>({ queryKey, path, rows, state, admi
   const counted = listQuery({ ...asked, page: 1, sort: null }, perPage);
   const { data } = read;
   const counts = useCounts(data, { apart: countsApart, queryKey: [...queryKey, path], query: counted, ask, enabled, grows });
-  const waiting = read.isPlaceholderData || typed !== state.q;
+  const behind = read.isPlaceholderData || typed !== state.q;
+  // The first rows go before all of them.
+  const here = useHere<R>({ ...whole, ask: () => ask(whole.query), ready: data !== undefined, behind, found, state, perPage });
+  const waiting = behind && !here;
   const arrived = useArrived<R>(grows && !waiting && data !== undefined, { queryKey, path, state: asked, ask, data });
   return {
     ...rowsOf(data, counts.said),
+    ...here,
     load: howItLoads(data !== undefined, read.error, waiting),
     tooMuch: tooMuchOf(read.error),
     pageFailed: read.isError && data !== undefined,
@@ -194,6 +206,50 @@ export function useServerList<R, X = object>({ queryKey, path, rows, state, admi
     ...useChoices(counts.filters, people, state.filters),
     query: read,
   };
+}
+
+const WHOLE = 200;
+/** How long all rows are good for a search. The server's answer follows each. */
+const WHOLE_FOR = 60_000;
+
+/** The question for all rows of a list, whatever is searched for. */
+function useWhole<R>({ queryKey: list, path, state, found }: Pick<Options<R>, "queryKey" | "path" | "state" | "found">) {
+  const qc = useQueryClient();
+  const query = listQuery({ ...state, q: "", page: 1 }, WHOLE);
+  const queryKey = [...list, path, "whole", query];
+  return {
+    query,
+    queryKey,
+    /** An answer without a search that holds every row saves asking for them. */
+    keep: <A extends ServerList<R>>(answer: A): A => {
+      if (found && !state.q.trim() && holdsAll(answer)) qc.setQueryData(queryKey, answer);
+      return answer;
+    },
+  };
+}
+
+const holdsAll = (answer?: ServerList<unknown>) => answer !== undefined && answer.total <= answer.items.length;
+
+interface Whole<R> extends Pick<Options<R>, "queryKey" | "state" | "found" | "perPage"> {
+  ask: () => Promise<ServerList<R>>;
+  /** The first rows are on the page. */
+  ready: boolean;
+  /** The server has not answered what is typed. */
+  behind: boolean;
+}
+
+/** What the server is about to answer, found among all rows of the list. Nothing where they do not fit in one answer. */
+function useHere<R>({ queryKey, ask, ready, behind, found, state, perPage = 50 }: Whole<R>) {
+  const { data } = useQuery({ queryKey, queryFn: ask, enabled: ready && found !== undefined, staleTime: WHOLE_FOR });
+  const rows = holdsAll(data) ? data?.items : undefined;
+  const names = useNames(rows && found ? rows.flatMap((row) => found(row).owners ?? []).map((o) => o.address) : []);
+  if (!found || !rows || !behind) return undefined;
+  const by = (row: R): Findable => {
+    const { owners, ...rest } = found(row);
+    return { ...rest, owners: owners?.map((o) => ({ ...o, name: o.name ?? names[o.address?.toLowerCase() ?? ""] })) };
+  };
+  const held = findRows(rows, state.q, by, state.sort === null);
+  return { rows: held.slice((state.page - 1) * perPage, state.page * perPage), total: held.length };
 }
 
 /** Until there are counts, a list has as many as its rows say, and how many there are in all is not known. */

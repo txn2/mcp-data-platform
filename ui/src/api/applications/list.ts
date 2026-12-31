@@ -52,6 +52,7 @@ export function useApplicationList(state: ListState, perPage?: number) {
     state,
     perPage,
     people: ["owner"],
+    found: (a) => ({ names: [a.name], text: [a.description], owners: [{ address: a.owner_email }] }),
     refetchInterval: (answer) => (answer && answer.reading > 0 ? COUNTS_AGAIN : false),
   });
 }

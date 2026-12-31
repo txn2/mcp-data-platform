@@ -19,7 +19,7 @@ func TestAwaitQuiet_WaitsForTheLastAnswer(t *testing.T) {
 	done := rs.track()
 	returned := make(chan struct{})
 	go func() {
-		rs.awaitQuiet(context.Background())
+		rs.awaitQuiet(context.Background(), rs.page.Quiet, rs.page.QuietMax)
 		close(returned)
 	}()
 	select {
@@ -29,7 +29,7 @@ func TestAwaitQuiet_WaitsForTheLastAnswer(t *testing.T) {
 	}
 	done()
 	<-returned
-	_, quiet := rs.quietIn()
+	_, quiet := rs.quietIn(rs.page.Quiet)
 	assert.True(t, quiet)
 }
 
@@ -38,8 +38,8 @@ func TestAwaitQuiet_WaitsForTheLastAnswer(t *testing.T) {
 func TestAwaitQuiet_StopsAtTheLimitAndTheContext(t *testing.T) {
 	rs := quietRender(time.Millisecond, 10*time.Millisecond)
 	_ = rs.track()
-	rs.awaitQuiet(context.Background())
-	wait, quiet := rs.quietIn()
+	rs.awaitQuiet(context.Background(), rs.page.Quiet, rs.page.QuietMax)
+	wait, quiet := rs.quietIn(rs.page.Quiet)
 	assert.False(t, quiet)
 	assert.Equal(t, time.Millisecond, wait, "an outstanding request waits the whole quiet period")
 
@@ -47,7 +47,7 @@ func TestAwaitQuiet_StopsAtTheLimitAndTheContext(t *testing.T) {
 	_ = rs.track()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	rs.awaitQuiet(ctx)
+	rs.awaitQuiet(ctx, rs.page.Quiet, rs.page.QuietMax)
 }
 
 // TestQuietIn_CountsTheRestOfTheQuiet: with nothing outstanding the wait is
@@ -55,10 +55,10 @@ func TestAwaitQuiet_StopsAtTheLimitAndTheContext(t *testing.T) {
 func TestQuietIn_CountsTheRestOfTheQuiet(t *testing.T) {
 	rs := quietRender(time.Hour, time.Hour)
 	rs.lastSeen = time.Now()
-	wait, quiet := rs.quietIn()
+	wait, quiet := rs.quietIn(rs.page.Quiet)
 	assert.False(t, quiet)
 	assert.Greater(t, wait, 59*time.Minute)
 	rs.lastSeen = time.Now().Add(-2 * time.Hour)
-	_, quiet = rs.quietIn()
+	_, quiet = rs.quietIn(rs.page.Quiet)
 	assert.True(t, quiet)
 }

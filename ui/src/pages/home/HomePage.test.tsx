@@ -334,7 +334,7 @@ describe("Add widget", () => {
   it("offers every widget, reads only the one in the preview, and adds the same one twice", async () => {
     store([{ kind: "projects", column: 0, width: 2 }]);
     const window = await add();
-    expect(within(window).getAllByRole("button", { name: /^Add / })).toHaveLength(16);
+    expect(within(window).getAllByRole("button", { name: /^Add / })).toHaveLength(17);
     expect(new Set(reads)).toEqual(new Set(["projects", "waiting"]));
     fireEvent.click(within(window).getByRole("button", { name: "Add Projects" }));
     fireEvent.click(within(window).getByRole("button", { name: "Add Projects" }));

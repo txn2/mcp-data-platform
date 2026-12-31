@@ -148,7 +148,10 @@ type ListFilter struct {
 	All            bool
 	// Files are the files Owner is asked about: who uploaded one does not say
 	// who may give access to it.
-	Files                []string
+	Files []string
+	// IDs are requests listed beside those, whoever owns what they are for:
+	// the ones somebody handed Owner (#3710).
+	IDs                  []string
 	TargetType, TargetID string
 	// Limit is the most requests listed, 0 for all of them.
 	Limit int
@@ -173,13 +176,13 @@ func (s *Store) ListForOwner(ctx context.Context, f ListFilter) ([]Request, int,
 		   COALESCE(a.owner_email, c.owner_email, p.owner_email, s.owner_email, r.owner_email), count(*) OVER ()
 		 FROM access_requests r`+items+`
 		 WHERE r.status = 'pending' AND r.expires_at > $1
-		   AND ($2 OR $3 <> '' AND r.target_type NOT IN ('portal', 'section') AND (
+		   AND ($2 OR r.id = ANY($9) OR $3 <> '' AND r.target_type NOT IN ('portal', 'section') AND (
 		     f.id IS NULL AND lower(COALESCE(a.owner_email, c.owner_email, p.owner_email, s.owner_email, r.owner_email)) = lower($3)
 		     OR f.id = ANY($7)))
 		   AND ($8 = '' OR r.requester_id <> $8) AND ($3 = '' OR lower(r.requester_email) <> lower($3))
 		   AND ($4 = '' OR (r.target_type = $4 AND r.target_id = $5))
 		 ORDER BY r.created_at DESC, r.id LIMIT NULLIF($6, 0)`,
-		s.now(), f.All, f.Owner, f.TargetType, f.TargetID, f.Limit, pq.StringArray(f.Files), f.OwnerID)
+		s.now(), f.All, f.Owner, f.TargetType, f.TargetID, f.Limit, pq.StringArray(f.Files), f.OwnerID, pq.StringArray(f.IDs))
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing access requests: %w", err)
 	}

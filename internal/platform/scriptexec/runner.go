@@ -208,10 +208,9 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 		return *terminal(err.Error(), runstate.CausePlatform)
 	}
 	opts.ClampStatementTimeout = v.PredatesStatementCap
-	// The event an event run was enqueued for (#2332), the call a watch run was
-	// queued for (#2635) and the file version a data event run was started for
-	// (#2439), from the run's own row.
-	opts.Event, opts.Call, opts.Data = run.Event, run.Call, run.Data
+	// What started the run, from its own row: an event (#2332), a call a watch saw
+	// (#2635), a file's version (#2439), or what happened in a project (#3740).
+	opts.Event, opts.Call, opts.Data, opts.ProjectEvent = run.Event, run.Call, run.Data, run.ProjectEvent
 	finish, err := integration.Prepare(run.Trigger, &opts) // an integration's run calls its operation's function (#2659)
 	if err != nil {
 		return *terminal(err.Error(), runstate.CausePlatform)

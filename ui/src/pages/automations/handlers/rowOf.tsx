@@ -24,6 +24,7 @@ export const sayWhat = (h: ListedHandler): string =>
     form: () => `/forms/${h.endpoint}`,
     webhook: () => `Each event of ${quoted(h.source ?? "")}`,
     data: () => (h.file_gone ? "Each new version of a deleted file" : `Each new version of ${quoted(h.source ?? "")}`),
+    project: () => `Something happens in ${h.source ? quoted(h.source) : "any project"}`,
     policy: () => calls(h),
     transform: () => calls(h),
     watch: () => calls(h),

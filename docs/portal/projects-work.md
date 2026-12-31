@@ -61,18 +61,22 @@ If someone else saves the title or description while you are writing, your text 
 
 **The discussion** is the same on an epic and a work item, and its parts are the ones every feedback thread has (#3596). **Comments** shows what people wrote, **History** every change of the state, the person, the day, the epic, the attributes and the text, with who made it and whether an assistant made it for them, and **All** both together, with several changes in a row on one line that opens. The newest is first; **Oldest first** turns it around and is remembered in your browser. An older title or description can be put back from the history.
 
-- **Write** in the box beside the newest comment. The text is Markdown, with formatting tools and a preview. `@` names people on the team, `#` a work item of the project, and a pasted address of the portal becomes a link with the name of what it opens. What you did not post stays in your browser, for you and that item, when you close the page.
+- **Write** in the box beside the newest comment. It is open with its formatting tools, Preview, **Attach** and **Comment** before anything is typed (#3724). The text is Markdown, up to 20,000 characters, with the tools of the description: heading, bold, italic, quote, code, link, lists, task list, table, picture, diagram and divider (#3731). `@` names people on the team, `#` a work item of the project, and a pasted address of the portal becomes a link with the name of what it opens. What you did not post stays in your browser, for you and that item, when you close the page.
 - **Reply** under a comment. Of more than three replies the last two are shown, with the others one press away. **Resolve** folds a comment to one line for everyone; a reply, or **Open again**, opens it. Everyone who can open the project resolves and opens comments again.
 - **The menu of a comment** copies its link, quotes it, makes a work item from it, and lets its author change or delete it. A changed comment says **edited**, which shows what it said before. A Lead can delete anyone's. People react with one of six signs.
 - **New comments by others** wait behind a button such as "2 new comments", so the page does not move while you read.
 - **Following.** Whoever made the item, is assigned to it, owns it or wrote in it follows it and is told of new comments. **Follow** and **Stop following** are on the page, with who follows. A person who stopped is still told when a comment names them. Someone taken off the team is told nothing more, and what they were told before leaves their Inbox.
 - **Older comments** are shown as they were typed: a comment from before this release is plain text with its line breaks, and a `*` or `<` in it is that character.
 
-**Files in the discussion** (#3595). A comment takes up to 20 files: **Attach**, dropping them on the box, or pasting a picture. Uploading starts at once, and the comment can be posted when its files are there. A file that is not taken says why and the text stays. **From Resources** attaches a file the project already has, without a copy. A picture shows in the comment; any other file shows its name, type and size and opens in the viewer. **Files** beside the item lists everything attached to it.
+- **A picture** that is pasted, dropped or chosen goes where the cursor is, and stands there in Preview and in the comment. It opens large on a click. A picture on another site is not loaded until you press **Load the picture**, since loading it tells that site who read the comment.
+- **Task lists.** Whoever may change a comment presses the boxes in it, and the same holds for the description of a work item and an epic. Only that box changes. When someone else changed the text since, you are told and nothing is overwritten.
+- **Assistants** read and write the same comments with `manage_project` (#3742), as the person they work for: what they write stands there as that person's.
+
+**Files in the discussion** (#3595). A comment takes up to 20 files: **Attach**, dropping them on the box, or pasting one. Uploading starts at once, and the comment can be posted when its files are there. A file that is not taken says why and the text stays. **From Resources** attaches a file the project already has, without a copy. A picture shows in the comment; any other file shows its name, type and size and opens in the viewer. **Files** beside the item lists everything attached to it.
 
 The files are kept in the project's Resources, in **discussions** under the item's number (`discussions/web-42`), as ordinary files with versions, a place in search and the upload limit of Resources, and each is checked by the [file scanner](../server/file-scanning.md) when one is set. They stay there when the item moves to another epic, is archived, or the comment is deleted. A deleted file leaves "This file was deleted" in the comment. A file that was uploaded and never posted is deleted after a day. A Viewer attaches files here and nowhere else in the library, and changes or deletes only their own.
 
-**Logged** lists what was recorded on the item, such as hours or expenses, with what is left of its budget. See [Logs and reports](logs.md) (#3712).
+A card for each logbook, under its own name, lists what was recorded on the item, such as hours or expenses, and what is left of its budget is beside its attributes. See [Logbooks and reports](logs.md) (#3712).
 
 **Back to Work** returns to the view you came from.
 
@@ -126,7 +130,7 @@ A row shows the number and title, the project and epic, who does it, the status,
 
 ### My entries and Reports
 
-When a log is in use in a project you can open, **My entries** has what you recorded and **Reports** adds up the entries of all your projects. See [Logs and reports](logs.md).
+When a logbook is in use in a project you can open, **My entries** has what you recorded and **Reports** adds up the entries of all your projects. See [Logbooks and reports](logs.md).
 
 ### Changing work items
 

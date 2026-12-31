@@ -1,9 +1,13 @@
 import { http, passthrough } from "msw";
 import { setupWorker } from "msw/browser";
-import { seedLogs } from "./data/logStore";
+import { resetLogs, seedLogs } from "./data/logStore";
+import { seedMockups } from "./data/mockups";
 import { handlers } from "./handlers";
+import { MOCKUPS } from "./isMockups";
 
 seedLogs();
+if (MOCKUPS) seedMockups();
+if (globalThis.localStorage?.getItem("mock-logbooks") === "none") resetLogs();
 
 /**
  * The portal's own files, as Vite serves them one by one. They come first, so

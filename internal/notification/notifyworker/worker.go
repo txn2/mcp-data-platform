@@ -93,9 +93,11 @@ type Config struct {
 	// Told reports whether the recipient of a row may still be told of it: a
 	// person who left a project since is not told what was said there (#3596).
 	// A row they may not is not sent, and Withhold leaves it out of the queue.
-	// Nil tells everybody.
-	Told     func(ctx context.Context, n notification.Notification) bool
+	// An error is no answer: PutBack has the row judged again after a wait, and
+	// the delivery attempt is not counted. Nil tells everybody.
+	Told     func(ctx context.Context, n notification.Notification) (bool, error)
 	Withhold func(ctx context.Context, ids []int64) error
+	PutBack  func(ctx context.Context, ids []int64, wait time.Duration) error
 	// InboxRetention keeps a row addressed to a person, whatever its
 	// status. Zero is DefaultInboxRetention.
 	InboxRetention time.Duration
@@ -319,28 +321,53 @@ const (
 // delivery is labeled by its channel's kind.
 const kindEmail = "email"
 
+// judgeAgainAfter is how long a row waits whose recipient could not be judged.
+const judgeAgainAfter = time.Minute
+
 // told is the rows of batch whose recipient may still be told of them. The
-// others are not sent, whether or not they could be taken out of the queue: one
-// left in it is judged again.
+// others are not sent, whether or not the queue could be told: one left claimed
+// is judged again once its lease ends.
 func (w *Worker) told(ctx context.Context, batch []notification.Notification) []notification.Notification {
 	if w.cfg.Told == nil {
 		return batch
 	}
-	keep, withheld := make([]notification.Notification, 0, len(batch)), []int64{}
+	keep := make([]notification.Notification, 0, len(batch))
+	var withheld, unjudged []int64
 	for _, n := range batch {
-		if w.cfg.Told(ctx, n) {
+		switch may, err := w.cfg.Told(ctx, n); {
+		case err != nil:
+			slog.WarnContext(ctx, "notification: whether a person may be told could not be read; judged again later",
+				"id", n.ID, logKeyError, logsan.SanitizeForLog(err.Error()))
+			unjudged = append(unjudged, n.ID)
+		case may:
 			keep = append(keep, n)
-			continue
+		default:
+			withheld = append(withheld, n.ID)
 		}
-		withheld = append(withheld, n.ID)
 	}
-	if len(withheld) == 0 || w.cfg.Withhold == nil {
-		return keep
+	w.withhold(ctx, withheld)
+	w.putBack(ctx, unjudged)
+	return keep
+}
+
+// withhold keeps rows from being sent for good.
+func (w *Worker) withhold(ctx context.Context, rows []int64) {
+	if len(rows) == 0 || w.cfg.Withhold == nil {
+		return
 	}
-	if err := w.cfg.Withhold(ctx, withheld); err != nil {
+	if err := w.cfg.Withhold(ctx, rows); err != nil {
 		slog.ErrorContext(ctx, "notification: withholding failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
-	return keep
+}
+
+// putBack has rows judged again later.
+func (w *Worker) putBack(ctx context.Context, rows []int64) {
+	if len(rows) == 0 || w.cfg.PutBack == nil {
+		return
+	}
+	if err := w.cfg.PutBack(ctx, rows, judgeAgainAfter); err != nil {
+		slog.ErrorContext(ctx, "notification: putting back failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
 }
 
 // deliver sends one claimed batch over the transport its destination names,

@@ -5,6 +5,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -31,6 +32,8 @@ func (t *Toolkit) FitResult(tool string, args json.RawMessage, res *mcp.CallTool
 	if len(args) > 0 && json.Unmarshal(args, &in) != nil {
 		return false
 	}
+	at := pathtemplate.ReadAddress(in.Path)
+	in.Path, in.rawQuery = at.Path, at.Query
 	out.selectedPerItem, _ = res.Meta[metaSelectedPerItem].(bool)
 	t.mu.RLock()
 	hasExport := t.exportDeps != nil

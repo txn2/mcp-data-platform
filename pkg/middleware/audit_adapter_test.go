@@ -368,3 +368,19 @@ func TestAuditStoreAdapter_KeepsAStatementWithinTheBound(t *testing.T) {
 	require.NoError(t, NewAuditStoreAdapter(store).Log(context.Background(), AuditEvent{Parameters: map[string]any{"sql": sql}}))
 	assert.Equal(t, sql, store.events[0].Parameters["sql"])
 }
+
+// TestAuditStoreAdapter_KeepsNoComment: the row of a call that writes a comment
+// says which command and item, and not what the comment says (#3742). A tool of
+// another server keeps an argument of the same name.
+func TestAuditStoreAdapter_KeepsNoComment(t *testing.T) {
+	store := &mockAuditStore{}
+	adapter := NewAuditStoreAdapter(store)
+	for _, tool := range []string{"manage_project", "tickets__write"} {
+		require.NoError(t, adapter.Log(context.Background(), AuditEvent{
+			ToolName: tool, Parameters: map[string]any{"command": "add_comment", "ref": "WEB-42", "body": "the client is unhappy"},
+		}))
+	}
+	require.Len(t, store.events, 2)
+	assert.Equal(t, map[string]any{"command": "add_comment", "ref": "WEB-42", "body": "[REDACTED]"}, store.events[0].Parameters)
+	assert.Equal(t, "the client is unhappy", store.events[1].Parameters["body"])
+}

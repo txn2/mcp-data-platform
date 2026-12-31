@@ -54,12 +54,13 @@ export function sayFor({ entry: e }: Pick<IntegrationItem, "entry">): string {
 }
 
 const ORDER = { failed: 0, pending: 1, ready: 2 };
+const rank = (i: IntegrationItem) => (i.overdue ? 0 : ORDER[i.status]);
 
 /** Those that fit what is typed, the ones with a problem first. */
 export const addressesFound = (items: IntegrationItem[], typed: string, onlyFailed: boolean): IntegrationItem[] =>
   items
     .filter((i) => (!onlyFailed || i.status === "failed") && (!typed.trim() || finds({ id: i.key, name: i.key, words: sayFor(i) }, typed)))
-    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || compareNames(a.key, b.key));
+    .sort((a, b) => rank(a) - rank(b) || compareNames(a.key, b.key));
 
 /** "4 ready, 1 waiting, 1 failed" */
 export function sayStates(items: IntegrationItem[]): string {

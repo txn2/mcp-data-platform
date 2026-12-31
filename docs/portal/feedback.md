@@ -58,6 +58,49 @@ says "Assigned to you", with the reason, or who else it is assigned to, above th
 buttons. A new request is announced to the people it is assigned to, and one for a
 group to everyone in the group.
 
+### Taking and handing over a request
+
+A request does not have to stay with the person it is assigned to, or with nobody
+(#3710). Anyone who may decide it can change that on its page and in the Inbox:
+
+| Button | What it does |
+|--------|--------------|
+| **Take it** | The request is yours. The others see "Taken by" and your name. |
+| **Hand to…** | It is assigned to another person who may decide it, who is notified. A message is optional, and only people who may decide the request can read it. |
+| **Put back** | It is back with everyone who may decide it. Only the person who has it can put it back. |
+| **Remind** and a name | The person it is assigned to is sent a reminder. A person is reminded of a request once in 24 hours, whoever asks. |
+
+A request that you took or were handed is in your number, and in nobody else's.
+None of this decides anything: everyone who may decide the request still can. When
+two people take one at the same moment, one gets it and the other is told who has
+it. When the person who has it can no longer decide it, because they lost the role
+or can no longer sign in, it is with the group again at once.
+
+An unanswered request reminds the people it is assigned to after 2 days, once, and
+after 5 days it is also in the group, with whom it waits on and for how long. Both
+are set in **Settings > Approvals**, as **Remind them after** and **Show to all
+administrators after**; an empty field turns that one off. The requests that are
+older than that when a release with this feature starts are reminded of then.
+Nobody is reminded while the alerts of that page or notifications are off.
+
+Each change is kept on the request, with who made it and when, and is in the audit
+log as `waiting.take`, `waiting.hand`, `waiting.put_back` and `waiting.remind`,
+without the message. An agent reads who has a request with `manage_approval get`
+(`waits_on`, `holder_changes`) and cannot take it, hand it over or put it back.
+
+```
+GET    /api/v1/portal/waiting/{kind}/{id}/holder          who has it, and the changes
+POST   /api/v1/portal/waiting/{kind}/{id}/holder          take it, or hand it to `person` with a `note`
+DELETE /api/v1/portal/waiting/{kind}/{id}/holder          put it back
+GET    /api/v1/portal/waiting/{kind}/{id}/holder/people   who may decide it
+POST   /api/v1/portal/waiting/{kind}/{id}/holder/remind   remind the people it is assigned to
+```
+
+`kind` is `approval` or `access_request`. The other kinds are always one person's
+own and answer 422. `held_by` is who had the request when the page was read: the
+change answers 409, with who has it now, when that is somebody else. A caller who
+cannot open the request is answered as for one that does not exist.
+
 Insights to review are listed and counted in [Knowledge](knowledge.md), under
 **Insights**, and nowhere else.
 
@@ -82,8 +125,10 @@ It answers `data` (each entry's `kind`, `id`, `title`, `asked_by`, `about`,
 `since`, `link`, `waits_on`, and `record`, the source's own record), `total`,
 which is the one count the bar, the tab and Home show, `queues`, and
 `unavailable`, the kinds that could not be read. `waits_on` says who an approval
-or an access request waits on: `people` and `why` (`named`, `asked`, `owner` or
-`queue`), with `owned` for what an owner owns and `queue` for the group. `queues`
+or an access request waits on: `people` and `why` (`named`, `asked`, `owner`,
+`taken`, `handed` or `queue`), with `owned` for what an owner owns, `by` and `at`
+for who handed it over and when, `queue` for the group, `reminded_at`, and `days`
+for how long it has waited on somebody else. `queues`
 is what waits on a group, each with its `name` (`administrators` or the personas),
 its own `total` and its newest entries in `data`; `total` leaves them out. A person of an external persona reaches it too, and every
 source applies their areas.
@@ -119,7 +164,7 @@ you own.
 
 Open the **Feedback** button in an asset, collection, prompt, or knowledge-page viewer to open the feedback panel beside the item, or under it on a screen narrower than 1024px. Nothing lies over the item while it is open, so you can keep scrolling a document or paging a deck as you write, and what you have typed stays. The arrow keys page a deck unless your cursor is in a text box. It lists the threads on that item with their kind, status, author, and activity under **Open**, **Closed** and **All**, and says how many the owner still has to close. In markdown or plain-text content (an asset, a prompt, or a knowledge page), select a passage before pressing **Add**, or press **Select a passage** in the form, to attach your feedback to it. In the Knowledge hub, each knowledge-page card shows an open-thread badge so you can see where feedback is waiting.
 
-On a phone the panel is a sheet under the item (#2705). It opens at 60% of the screen; tap or drag its handle, or the arrow in its header, to make it fill the screen below the top bar and back again, and the size you chose stays as you move between threads. An open thread's own row replaces the panel's header, with what can be done with the thread under its **…** menu. The comments and the thread's subject scroll as one surface, and the reply box waits as a single row until you write, so the conversation gets most of the sheet. While you type with the on-screen keyboard open, the reply, its buttons and the last lines of the comment you are answering stay on screen.
+On a phone the panel is a sheet under the item (#2705). It opens at 60% of the screen; tap or drag its handle, or the arrow in its header, to make it fill the screen below the top bar and back again, and the size you chose stays as you move between threads. An open thread's own row replaces the panel's header, with what can be done with the thread under its **…** menu. The comments and the thread's subject scroll as one surface, and the reply box waits as a single row until you tap it, so the conversation gets most of the sheet. While you type with the on-screen keyboard open, the reply, its buttons and the last lines of the comment you are answering stay on screen.
 
 ![Asset feedback panel](../images/screenshots/light/user-asset-feedback-light.webp#only-light)![Asset feedback panel](../images/screenshots/dark/user-asset-feedback-dark.webp#only-dark)
 
@@ -127,7 +172,7 @@ Opening a thread shows its full timeline: each message is a card with its author
 
 Picking a status shows a notice with **Undo**, and the line the change wrote carries the same Undo. Undo restores the previous status and removes the line, so the thread reads as if the change never happened; nobody is notified of either, and the audit log records both (`POST /api/v1/portal/threads/{id}/events/{eventID}/undo`). It is offered to the person who made the change, for 10 minutes, and only until someone else adds to the thread; after that a change is reverted by picking the earlier status, which writes a line of its own.
 
-The reply box is one line until you write in it. Then it has formatting tools for the Markdown a reply is written in and a preview, and offers **Reply and resolve** to whoever may change the thread's status. What you started to write is kept while you look at something else.
+The reply box is one line until you click into it or reach it with the keyboard, and then stays open (#3724). It has formatting tools for the Markdown a reply is written in and a preview, and offers **Reply and resolve** to whoever may change the thread's status. What you started to write is kept while you look at something else.
 
 ![Feedback thread detail](../images/screenshots/light/user-asset-feedback-detail-light.webp#only-light)![Feedback thread detail](../images/screenshots/dark/user-asset-feedback-detail-dark.webp#only-dark)
 
@@ -152,6 +197,8 @@ The message box starts four lines high and the reply box one, and both grow with
 ## Writing a message
 
 A thread's messages are Markdown (#2214): emphasis, `code`, lists, headings, tables and links render as such, and a single line break is kept as written. Raw HTML is not rendered and a link with a script address is not followed. **Preview** above the composer shows the message as it will read, with the mentions that will be delivered as chips; **Write** goes back to editing. A notification email renders the message the same way. A picture kept on another site is not loaded until you press **Load the picture**, since loading it tells that site who read the message; an email never loads one.
+
+The formatting tools are those of the document editor (#3731): heading, bold, italic, quote, code, link, bullet list, numbered list, task list, table, picture, diagram and divider. **Enter** in a list starts the next item and **Tab** indents it. On a page of a project a picture that is pasted, dropped or chosen goes where the cursor is and shows there in the preview and in the message; a line holds its place while it uploads. Elsewhere there is no picture button, since the discussion keeps no files. Whoever may change a message can press the boxes of a task list in it, which saves that one box and shows the message as edited; for everyone else the boxes are read only.
 
 In a project `#` offers its work items, and the number of one, such as WEB-42, is a link to it. A pasted address of the portal becomes a link with the name of what it opens. What you did not post is kept in your browser, for you and that item, also when the page is closed (#3596).
 
@@ -197,7 +244,7 @@ The author of a message can edit it or delete it from the thread (#2514). An edi
 
 The item's owner or editor and an administrator can delete any message on it; only the author can edit one. On a page of a project, its epics and work items among them, a Lead and an administrator can delete any message (#3596). Only messages can be changed: an approval, rejection, rating, status change or validation result records a decision and is never edited or deleted. Adding a mention by editing notifies the person newly named, once.
 
-A message has at most 2,000 characters, from the portal, the API and `manage_feedback` alike; a longer one is refused and nothing is changed (#3584). A longer message from before the limit stays as it is and can be read.
+A message has at most 20,000 characters, from the portal, the API, `manage_project` and `manage_feedback` alike (#3731; 2,000 before v1.201.1). A longer one is refused with both numbers and nothing is changed. The box counts down once fewer than 1,000 are left. Lists, notices and emails show the beginning.
 
 Agents work on threads through the same routes: every `manage_feedback` action on a thread (list, get, create, reply, resolve, validation, edit and delete) is served by the portal's route as the calling person (#2371, #2908), so a thread an agent can read, write or resolve is one the person could in the portal, knowledge-page threads included, and a reply carries mentions and fires the same notifications. It needs the HTTP server; a stdio-only deployment answers that the HTTP API is not served. See [manage_feedback](../server/tools.md#manage_feedback).
 

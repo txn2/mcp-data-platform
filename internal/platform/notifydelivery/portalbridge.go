@@ -270,16 +270,50 @@ func (n *PortalNotifier) NotifyApprovalRequest(ctx context.Context, approvers []
 	}
 }
 
-// WithdrawApprovalRequest drops the approvers' notices of a request that were
-// not sent yet: a request decided before they went out asks nobody (#2725).
+// requestKinds are the notices that ask for the answer to one request, by its
+// id.
+var requestKinds = []string{notification.KindApprovalRequest, notification.KindRequestHanded, notification.KindRequestReminder}
+
+// WithdrawApprovalRequest drops the notices that ask for the answer to a
+// request and were not sent yet: a request decided before they went out asks
+// nobody (#2725).
 func (n *PortalNotifier) WithdrawApprovalRequest(ctx context.Context, requestID string) {
+	n.dropUnsent(ctx, requestID, requestKinds...)
+}
+
+// WithdrawRequestHanded drops the notices of a hand-over that were not sent
+// yet, once the request was put back or is somebody else's (#3710).
+func (n *PortalNotifier) WithdrawRequestHanded(ctx context.Context, requestID string) {
+	n.dropUnsent(ctx, requestID, notification.KindRequestHanded)
+}
+
+// dropUnsent drops the notices of the kinds about one request that were not
+// sent yet.
+func (n *PortalNotifier) dropUnsent(ctx context.Context, requestID string, kinds ...string) {
 	if n.drop == nil {
 		return
 	}
-	if _, err := n.drop.DropPending(ctx, notification.KindApprovalRequest, requestID); err != nil {
-		slog.WarnContext(ctx, "notification: withdrawing an approval request's notices failed", // #nosec G706 -- error sanitized
-			logKeyError, logsan.SanitizeForLog(err.Error()))
+	for _, kind := range kinds {
+		if _, err := n.drop.DropPending(ctx, kind, requestID); err != nil {
+			slog.WarnContext(ctx, "notification: withdrawing a request's notices failed",
+				logKeyError, logsan.SanitizeForLog(err.Error()))
+		}
 	}
+}
+
+// NotifyRequestHanded tells a person that somebody handed them a waiting
+// request, and NotifyRequestReminder reminds them of one (#3710). a.Link is the
+// portal path the request is answered at. Both report whether the notice is in
+// their Inbox.
+func (n *PortalNotifier) NotifyRequestHanded(ctx context.Context, a AccessNotice) bool {
+	a.Link = notification.PortalLink(n.baseURL, a.Link)
+	return n.enqueueKind(ctx, notification.KindRequestHanded, a, "a request handed over")
+}
+
+// NotifyRequestReminder reminds a person of a request that waits on them.
+func (n *PortalNotifier) NotifyRequestReminder(ctx context.Context, a AccessNotice) bool {
+	a.Link = notification.PortalLink(n.baseURL, a.Link)
+	return n.enqueueKind(ctx, notification.KindRequestReminder, a, "a reminder")
 }
 
 // NotifyApprovalDecision tells a requester how their request was decided.
@@ -292,7 +326,7 @@ func (n *PortalNotifier) enqueue(ctx context.Context, kind string, a AccessNotic
 	n.enqueueKind(ctx, kind, a, "access request")
 }
 
-func (n *PortalNotifier) enqueueKind(ctx context.Context, kind string, a AccessNotice, what string) {
+func (n *PortalNotifier) enqueueKind(ctx context.Context, kind string, a AccessNotice, what string) bool {
 	p := notification.Payload{
 		Kind: kind, ItemID: a.ItemID, ItemTitle: a.ItemTitle, Actor: a.Actor, OwnAgent: a.OwnAgent, Message: a.Message, Link: a.Link,
 		Access: a.Access, Status: a.Status, Until: a.Until,
@@ -300,10 +334,12 @@ func (n *PortalNotifier) enqueueKind(ctx context.Context, kind string, a AccessN
 	if a.Kind != "" {
 		p.About = &notification.About{Kind: a.Kind, ID: a.ItemID, Owner: a.Owner}
 	}
-	if _, err := n.enq.Notify(ctx, a.To, notification.CategoryApproval, p); err != nil {
+	queued, err := n.enq.Notify(ctx, a.To, notification.CategoryApproval, p)
+	if err != nil {
 		slog.WarnContext(ctx, "notification: enqueue failed", "what", what, // #nosec G706 -- structured slog call; error sanitized
 			logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
+	return queued
 }
 
 // shareMessage picks the quoted note the share email renders.
@@ -359,7 +395,7 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 		ItemID:    thread.ID,
 		ItemTitle: target.title,
 		Actor:     msg.ActorEmail,
-		Message:   withFiles(notification.Snippet(msg.Body), msg.Files),
+		Message:   withFiles(notification.Snippet(threads.WithoutFiles(msg.Body)), msg.Files),
 		Link:      threadLink(target, thread.ID),
 		EventID:   msg.EventID,
 		About:     target.about(),

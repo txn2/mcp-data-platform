@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import { againFiles, changeFiles, takeBackFiles, type FileBulk, type FileRow } from "@/api/portal/hooks/resourceList";
-import { filesUnder, moveFolder, planOf, scopeOf, trashFolder, type LibraryScope } from "@/api/portal/hooks/fileActions";
+import { filesUnder, moveFolder, planOf, scopeOf, tooLargeOf, trashFolder, type LibraryScope } from "@/api/portal/hooks/fileActions";
 import type { FolderMoveRequest } from "@/api/resources/types";
 import { useChangeMany, type Answer, type Partly } from "@/pages/assets/list/partly";
 import { fileItem, filesOf, nounOf, type FileItem, type FolderItem, type Kept } from "./items";
@@ -30,6 +30,7 @@ const wayBack = ({ scope, scope_id, from, to, to_scope, to_scope_id }: FolderMov
   (to_scope ? { scope: to_scope, scope_id: to_scope_id, from: to, to: from, to_scope: scope, to_scope_id: scope_id } : { scope, scope_id, from: to, to: from });
 
 function whyNot(e: Error): string {
+  if (tooLargeOf(e)) return "it has more files than one move takes. Move it individually to see details";
   const plan = planOf(e);
   if (!plan) return e.message;
   if (plan.conflict_count > 0) return "some of its file names already exist there";

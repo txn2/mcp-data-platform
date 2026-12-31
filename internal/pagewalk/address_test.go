@@ -3,9 +3,10 @@ package pagewalk
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // refuseDots stands in for the gateway's validatePath.
@@ -17,24 +18,21 @@ func refuseDots(p string) error {
 }
 
 func TestPathAddress_FollowURL(t *testing.T) {
-	cases := []struct {
-		name, base, next, wantPath, wantErr string
-		wantQuery                           map[string]any
-	}{
+	cases := []struct{ name, base, next, wantPath, wantErr, wantQuery string }{
 		{
 			name: "same host", base: "https://api.example.com", next: "https://api.example.com/v1/items?cursor=abc&x=1&x=2",
-			wantPath: "/v1/items", wantQuery: map[string]any{"cursor": "abc", "x": []any{"1", "2"}},
+			wantPath: "/v1/items", wantQuery: "cursor=abc&x=1&x=2",
 		},
 		{
 			name: "under base path", base: "https://api.example.com/api/v2/", next: "https://api.example.com/api/v2/items?page=2",
-			wantPath: "/items", wantQuery: map[string]any{"page": "2"},
+			wantPath: "/items", wantQuery: "page=2",
 		},
 		{name: "base path itself", base: "https://api.example.com/api", next: "https://api.example.com/api?page=2", wantPath: "/"},
 		{name: "outside base path", base: "https://api.example.com/api/v2", next: "https://api.example.com/other/items", wantErr: "outside the connection's base path"},
 		{name: "other host", base: "https://api.example.com", next: "https://evil.example.com/v1/items", wantErr: "pinned to api.example.com"},
 		// An API behind a TLS-terminating proxy writes http:// links; the page
 		// is requested through base_url regardless (#1543).
-		{name: "other scheme same host", base: "https://api.example.com", next: "http://api.example.com/v1/items?page=2", wantPath: "/v1/items", wantQuery: map[string]any{"page": "2"}},
+		{name: "other scheme same host", base: "https://api.example.com", next: "http://api.example.com/v1/items?page=2", wantPath: "/v1/items", wantQuery: "page=2"},
 		{name: "relative", base: "https://api.example.com", next: "/v1/items?cursor=x", wantErr: "not an absolute URL"},
 		{name: "userinfo", base: "https://api.example.com", next: "https://u:p@api.example.com/v1/items", wantErr: "userinfo"},
 		{name: "dot segment", base: "https://api.example.com", next: "https://api.example.com/v1/../admin", wantErr: "must not contain"},
@@ -59,13 +57,72 @@ func TestPathAddress_FollowURL(t *testing.T) {
 			if got.Path != tc.wantPath {
 				t.Errorf("path = %q; want %q", got.Path, tc.wantPath)
 			}
-			if tc.wantQuery != nil && fmt.Sprint(got.Query) != fmt.Sprint(tc.wantQuery) {
-				t.Errorf("query = %v; want %v", got.Query, tc.wantQuery)
+			if tc.wantQuery != "" && got.RawQuery != tc.wantQuery {
+				t.Errorf("query = %q; want %q", got.RawQuery, tc.wantQuery)
 			}
 			if got.Body != "kept" {
 				t.Errorf("a path address must carry the body unchanged; got %v", got.Body)
 			}
 		})
+	}
+}
+
+// TestPathAddress_FollowsALinkAsItIsWritten: the next page is asked for at the
+// address the link has, its escapes and its query unchanged, and a route rule
+// reads the path of it as it reads the first page's (#3727, #3728).
+func TestPathAddress_FollowsALinkAsItIsWritten(t *testing.T) {
+	for _, tc := range []struct{ name, base, next, path, ruled, query string }{
+		{"an encoded colon", "https://api.example.com", "https://api.example.com/v2/shipments/wh%3A7/events?page=2", "/v2/shipments/wh%3A7/events", "/v2/shipments/wh:7/events", "page=2"},
+		{"an encoded slash", "https://api.example.com", "https://api.example.com/files/a%2Fb/parts?page=2", "/files/a%2Fb/parts", "/files/a%2Fb/parts", "page=2"},
+		{"an email address", "https://api.example.com", "https://api.example.com/members/ana%40example.com/orders?page=2", "/members/ana%40example.com/orders", "/members/ana%40example.com/orders", "page=2"},
+		{"an email address the upstream leaves readable", "https://api.example.com", "https://api.example.com/members/ana@example.com/orders?page=2", "/members/ana%40example.com/orders", "/members/ana%40example.com/orders", "page=2"},
+		{"a structured query", "https://api.example.com", "https://api.example.com/orders?fields=(id,lines:(sku,qty))&cursor=ab==", "/orders", "/orders", "fields=(id,lines:(sku,qty))&cursor=ab=="},
+		{"a query with what a query cannot hold", "https://api.example.com", "https://api.example.com/orders?q=a b|c", "/orders", "/orders", "q=a%20b%7Cc"},
+		{"a base path the link escapes otherwise", "https://api.example.com/~acme/v1/", "https://api.example.com/%7Eacme/v1/orders/a%2Fb?page=2", "/orders/a%2Fb", "/orders/a%2Fb", "page=2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, err := newPathAddress(AddressSpec{BaseURL: tc.base, Path: "/first", Ruled: "/first", RawQuery: "page=1", Query: map[string]any{"limit": 5}, ValidatePath: pathtemplate.ValidateCallerPath})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := a.FollowURL(tc.next); err != nil {
+				t.Fatal(err)
+			}
+			got := a.Target()
+			if got.Path != tc.path || got.Ruled != tc.ruled || got.RawQuery != tc.query || len(got.Query) != 0 {
+				t.Errorf("target = %+v; want path %q read by rules as %q, query %q", got, tc.path, tc.ruled, tc.query)
+			}
+		})
+	}
+	for _, link := range []string{"https://api.example.com/v1/%2e%2e/admin", "https://api.example.com/v1//admin"} {
+		a, _ := newPathAddress(AddressSpec{BaseURL: "https://api.example.com", ValidatePath: pathtemplate.ValidateCallerPath})
+		if err := a.FollowURL(link); err == nil {
+			t.Errorf("the link %s was followed to %q", link, a.Target().Path)
+		}
+	}
+	a, _ := newPathAddress(AddressSpec{BaseURL: "https://api.example.com/a%2Fb"})
+	if err := a.FollowURL("https://api.example.com/a/b/orders"); err == nil {
+		t.Errorf("a link outside the base path was followed to %q", a.Target().Path)
+	}
+}
+
+// TestPathAddress_AParameterThatStandsInThePath is #3728: a walk reads and
+// moves the page parameter where the caller wrote it, and leaves the rest of
+// that query as it was written.
+func TestPathAddress_AParameterThatStandsInThePath(t *testing.T) {
+	a, _ := newPathAddress(AddressSpec{
+		BaseURL: "https://api.example.com", Path: "/orders", RawQuery: "fields=(id,l:(sku))&page=3", Query: map[string]any{"limit": 5},
+	})
+	if got := a.Param("page"); got != "3" {
+		t.Fatalf("Param(page) = %q; want 3", got)
+	}
+	if _, err := advancePageParam(a, PaginateInput{PageParam: "page", PageStep: 1}); err != nil {
+		t.Fatal(err)
+	}
+	setParam(t, a, "cursor", "c1")
+	got := a.Target()
+	if got.RawQuery != "fields=(id,l:(sku))&page=4" || fmt.Sprint(got.Query) != "map[cursor:c1 limit:5]" {
+		t.Errorf("the next page is asked for with %q and %v", got.RawQuery, got.Query)
 	}
 }
 
@@ -93,8 +150,25 @@ func TestPathAddress_ParamsRoundTrip(t *testing.T) {
 	}
 }
 
+// A page parameter a walk cannot use is said to be wrong where the call has a
+// query: in path, or in query_params.
+func TestNew_APageParameterInPathThatIsNoNumber(t *testing.T) {
+	for query, want := range map[string]string{
+		"page=x":  `the value in the query is not an integer: "x"`,
+		"limit=5": "the query does not carry it",
+	} {
+		_, err := New(Options{
+			Paginate: PaginateInput{Items: "data", PageParam: "page"},
+			Address:  AddressSpec{BaseURL: "https://api.example.com", Path: "/orders", RawQuery: query},
+		})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("a walk of ?%s: %v; want %q", query, err, want)
+		}
+	}
+}
+
 func TestFetchAddress(t *testing.T) {
-	const start = "https://files.example.com/report?sig=1"
+	const start = "https://files.example.com/report?f=(id,l:(sku))&sig=1"
 	body := map[string]any{"url": start, "method": "GET"}
 	a, err := NewAddress(AddressSpec{Path: "/util/fetch", Body: body, WalkBodyURL: true})
 	if err != nil {
@@ -109,7 +183,7 @@ func TestFetchAddress(t *testing.T) {
 	}
 	target := a.Target()
 	got, _ := target.Body.(map[string]any)
-	if u := got["url"]; u != "https://files.example.com/report?cursor=c2&sig=1" {
+	if u := got["url"]; u != "https://files.example.com/report?f=(id,l:(sku))&sig=1&cursor=c2" {
 		t.Errorf("body url = %v", u)
 	}
 	if target.Path != "/util/fetch" {
@@ -273,24 +347,6 @@ func TestPaginateInput_Normalize(t *testing.T) {
 		Address:  AddressSpec{BaseURL: "https://api.example.com", Query: map[string]any{"offset": float64(0)}},
 	}); err != nil {
 		t.Errorf("a numeric starting value refused: %v", err)
-	}
-}
-
-func TestScalarString(t *testing.T) {
-	cases := map[any]string{"s": "s", true: "true", 7: "7", int64(8): "8", 1e21: "1000000000000000000000", 2.5: "2.5"}
-	for in, want := range cases {
-		if got := ScalarString(in); got != want {
-			t.Errorf("ScalarString(%v) = %q; want %q", in, got, want)
-		}
-	}
-	if got := ScalarString([]int{1}); got != "[1]" {
-		t.Errorf("default case = %q", got)
-	}
-}
-
-func TestQueryToMap(t *testing.T) {
-	if got := queryToMap(url.Values{}); got != nil {
-		t.Errorf("empty = %v", got)
 	}
 }
 

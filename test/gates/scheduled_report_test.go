@@ -118,6 +118,35 @@ func TestScheduledReport_TheWorkflowNameDefaultsToTheRunningWorkflow(t *testing.
 	}
 }
 
+// TestScheduledReport_ACriterionThatFailedAndPassedInOneRunIsFlaky: the
+// Acceptance Repeat runs a criterion several times (#3726). One that failed on
+// some of its runs is listed as flaky and opens no tracking issue; one that
+// failed every time, or a job that failed before any criterion, still does.
+func TestScheduledReport_ACriterionThatFailedAndPassedInOneRunIsFlaky(t *testing.T) {
+	const jobs = `{"jobs": [{"databaseId": 5, "name": "Repeat (dev-1)", "conclusion": "failure", "steps": []}]}`
+	for _, tc := range []struct {
+		name, log string
+		tracked   bool
+	}{
+		{"by chance", "--- FAIL: TestIssue1_A (0.20s)\n    --- FAIL: TestIssue1_A/a_part (0.1s)\n", false},
+		{"and another every time", "--- FAIL: TestIssue1_A (0.20s)\n--- FAIL: TestIssue2_B (0.20s)\n", true},
+		{"and a stack that did not start", "FAIL release-acceptance: the dev stack was not ready\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := scheduledReportRepo(t)
+			env := reportGH(t, root, map[string]string{"jobs.json": jobs, "joblog-5.txt": tc.log})
+			writeFile(t, root, "flaky.txt", "TestIssue1_A 2/5\n")
+			calls := runReport(t, root, env, "failure", "--workflow", "Acceptance Repeat", "--flaky", "flaky.txt")
+			if !strings.Contains(calls, "issue create --title Flaky criteria") || !strings.Contains(calls, "`TestIssue1_A`: Acceptance Repeat: failed 2 of 5 times") {
+				t.Errorf("the criterion is not listed as flaky:\n%s", calls)
+			}
+			if got := strings.Contains(calls, "issue create --title Acceptance Repeat is failing"); got != tc.tracked {
+				t.Errorf("a tracking issue was opened: %v, want %v\n%s", got, tc.tracked, calls)
+			}
+		})
+	}
+}
+
 func TestScheduledReport_APassOnAFailedTreeNamesItsCriteriaFlaky(t *testing.T) {
 	root := scheduledReportRepo(t)
 	const failedSHA, otherSHA, passSHA = "aaaa111", "cccc333", "bbbb222"

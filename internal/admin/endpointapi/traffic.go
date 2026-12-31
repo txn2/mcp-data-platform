@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/nojit"
 )
 
 // Traffic is an endpoint's answered requests over a range, read from the
@@ -72,7 +74,21 @@ const endpointRows = `event_kind = 'endpoint_request' AND timestamp >= $1 AND cr
 // byEndpoint reads every endpoint's traffic from since on, keyed by the
 // endpoint's name.
 func (t trafficReader) byEndpoint(ctx context.Context, since time.Time) (map[string]*Traffic, error) {
-	rows, err := t.db.QueryContext(ctx, `
+	out := map[string]*Traffic{}
+	err := nojit.Rows(ctx, t.db, func(rows *sql.Rows) error {
+		var (
+			name string
+			tr   Traffic
+			last time.Time
+		)
+		if err := rows.Scan(&name, &tr.Requests, &tr.ByStatusClass.S2xx, &tr.ByStatusClass.S3xx, &tr.ByStatusClass.S4xx,
+			&tr.ByStatusClass.S5xx, &tr.Failures, &tr.P50MS, &tr.P95MS, &tr.Callers, &last); err != nil {
+			return fmt.Errorf("reading endpoint traffic: %w", err)
+		}
+		tr.LastRequestAt = &last
+		out[name] = &tr
+		return nil
+	}, `
 		SELECT substr(tool_name, 10) AS endpoint,
 		       COUNT(*),
 		       COUNT(*) FILTER (WHERE left(parameters->>'status', 1) = '2'),
@@ -90,31 +106,28 @@ func (t trafficReader) byEndpoint(ctx context.Context, since time.Time) (map[str
 	if err != nil {
 		return nil, fmt.Errorf("reading endpoint traffic: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // read-only cursor; rows.Err below reports a failed read
-	out := map[string]*Traffic{}
-	for rows.Next() {
-		var (
-			name string
-			tr   Traffic
-			last time.Time
-		)
-		if err := rows.Scan(&name, &tr.Requests, &tr.ByStatusClass.S2xx, &tr.ByStatusClass.S3xx, &tr.ByStatusClass.S4xx,
-			&tr.ByStatusClass.S5xx, &tr.Failures, &tr.P50MS, &tr.P95MS, &tr.Callers, &last); err != nil {
-			return nil, fmt.Errorf("reading endpoint traffic: %w", err)
-		}
-		tr.LastRequestAt = &last
-		out[name] = &tr
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading endpoint traffic: %w", err)
-	}
 	return out, nil
 }
 
 // series reads one endpoint's requests from since on in buckets of step,
 // counted by status class.
 func (t trafficReader) series(ctx context.Context, name string, since time.Time, step time.Duration) (map[int64]*StatusClasses, error) {
-	rows, err := t.db.QueryContext(ctx, `
+	out := map[int64]*StatusClasses{}
+	err := nojit.Rows(ctx, t.db, func(rows *sql.Rows) error {
+		var (
+			bucket int64
+			class  sql.NullString
+			n      int64
+		)
+		if err := rows.Scan(&bucket, &class, &n); err != nil {
+			return fmt.Errorf("reading endpoint requests: %w", err)
+		}
+		if out[bucket] == nil {
+			out[bucket] = &StatusClasses{}
+		}
+		out[bucket].add(class.String, n)
+		return nil
+	}, `
 		SELECT floor(extract(epoch FROM timestamp) / $3)::bigint, left(parameters->>'status', 1), COUNT(*)
 		  FROM audit_logs
 		 WHERE `+endpointRows+` AND tool_name = $2
@@ -122,31 +135,20 @@ func (t trafficReader) series(ctx context.Context, name string, since time.Time,
 	if err != nil {
 		return nil, fmt.Errorf("reading endpoint requests: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // read-only cursor; rows.Err below reports a failed read
-	out := map[int64]*StatusClasses{}
-	for rows.Next() {
-		var (
-			bucket int64
-			class  sql.NullString
-			n      int64
-		)
-		if err := rows.Scan(&bucket, &class, &n); err != nil {
-			return nil, fmt.Errorf("reading endpoint requests: %w", err)
-		}
-		if out[bucket] == nil {
-			out[bucket] = &StatusClasses{}
-		}
-		out[bucket].add(class.String, n)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading endpoint requests: %w", err)
-	}
 	return out, nil
 }
 
 // topCallers reads one endpoint's busiest signed-in callers from since on.
 func (t trafficReader) topCallers(ctx context.Context, name string, since time.Time, limit int) ([]Caller, error) {
-	rows, err := t.db.QueryContext(ctx, `
+	out := make([]Caller, 0)
+	err := nojit.Rows(ctx, t.db, func(rows *sql.Rows) error {
+		var c Caller
+		if err := rows.Scan(&c.Caller, &c.Requests); err != nil {
+			return fmt.Errorf("reading endpoint callers: %w", err)
+		}
+		out = append(out, c)
+		return nil
+	}, `
 		SELECT parameters->>'caller', COUNT(*)
 		  FROM audit_logs
 		 WHERE `+endpointRows+` AND tool_name = $2 AND COALESCE(parameters->>'caller', '') <> ''
@@ -154,18 +156,6 @@ func (t trafficReader) topCallers(ctx context.Context, name string, since time.T
 		 ORDER BY 2 DESC, 1
 		 LIMIT $3`, since, toolName(name), limit)
 	if err != nil {
-		return nil, fmt.Errorf("reading endpoint callers: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // read-only cursor; rows.Err below reports a failed read
-	out := make([]Caller, 0)
-	for rows.Next() {
-		var c Caller
-		if err := rows.Scan(&c.Caller, &c.Requests); err != nil {
-			return nil, fmt.Errorf("reading endpoint callers: %w", err)
-		}
-		out = append(out, c)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading endpoint callers: %w", err)
 	}
 	return out, nil

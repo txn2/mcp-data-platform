@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, CircleCheck, CircleX } from "lucide-react";
 
-import type { Accessibility, AccessibilityProblem, Capture, CaptureView, Impact } from "@/api/sites/captures";
+import type { Accessibility, AccessibilityProblem, BlockedThing, Capture, CaptureView, Impact } from "@/api/sites/captures";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/say";
 import { cn } from "@/lib/utils";
@@ -48,17 +48,36 @@ export function Files({ capture, view }: { capture: Capture; view: CaptureView }
   return (
     <>
       {failed.length > 0 && <NotLoadedFiles files={failed} />}
+      <BlockedThings {...blockedOn(capture)} />
       {(loaded?.files ?? []).length > 0 && <LoadedFiles files={loaded!.files} total={loaded!.total} />}
     </>
   );
 }
 
+/** One thing the page did not get, with why. */
+const Missed = ({ what, children }: { what: string; children: ReactNode }) => <li className="flex items-start gap-2 border-b py-1.5 last:border-b-0"><CircleX aria-hidden className="mt-0.5 size-3.75 shrink-0 text-destructive" /><span className="min-w-0 wrap-anywhere"><span className="font-mono text-code">{what}</span><span className="block text-muted-foreground">{children}</span></span></li>;
+
 function NotLoadedFiles({ files }: { files: NonNullable<Capture["found"]>["failed"] }) {
   const { shown, more } = useFew(files);
   return (
     <Part title={`${plural(files.length, "file")} did not load`}>
-      <ul>{shown.map((x) => <li key={x.url} className="flex items-start gap-2 border-b py-1.5 last:border-b-0"><CircleX aria-hidden className="mt-0.5 size-3.75 shrink-0 text-destructive" /><span className="min-w-0 wrap-anywhere"><span className="font-mono text-code">{x.url}</span><span className="block text-muted-foreground">{why(x)}</span></span></li>)}</ul>
+      <ul>{shown.map((x) => <Missed key={x.url} what={x.url}>{why(x)}</Missed>)}</ul>
       {more}
+    </Part>
+  );
+}
+
+/** What the page's own policy blocked, and how much of it is not listed. */
+export const blockedOn = ({ found }: Capture) => ({ things: found?.blocked ?? [], unlisted: found?.blocked_more ?? 0 });
+
+function BlockedThings({ things, unlisted }: { things: BlockedThing[]; unlisted: number }) {
+  const { shown, more } = useFew(things);
+  if (things.length === 0) return null;
+  return (
+    <Part title={`${plural(things.length + unlisted, "item")} blocked by the page's security policy`}>
+      <ul>{shown.map((x) => <Missed key={JSON.stringify(x)} what={x.address}>{[x.directive, x.count > 1 && `${sayCount(x.count)} times`, x.hash].filter(Boolean).join(", ")}</Missed>)}</ul>
+      {more}
+      {unlisted > 0 && <p className="text-muted-foreground">{plural(unlisted, "more item")} not listed.</p>}
     </Part>
   );
 }

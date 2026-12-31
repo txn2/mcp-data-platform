@@ -3,18 +3,14 @@
 package acceptance
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 )
 
 // Issue #2463: the portal at a phone's width, agents saving to the platform
@@ -22,10 +18,6 @@ import (
 // fit a phone. What is held here, through the surface an agent and a reader
 // meet:
 //
-//   - every portal route of the screenshot route manifest, opened 375 pixels
-//     wide by a signed-in administrator and a signed-in non-admin, has no
-//     sideways page scroll and a way to open the navigation (the phone-width
-//     pass, ui/e2e/screenshots/phone.spec.ts);
 //   - save_asset's description and its server instruction line, as tools/list
 //     and platform_info return them, say output is saved to the platform rather
 //     than a client's own artifact or canvas feature, and why;
@@ -43,6 +35,10 @@ import (
 // their schemas, so each admits exactly one JSON form and is sent as a JSON
 // string; save_asset's `content` also admits an object or array for a JSON
 // content type, which no asset here is.
+//
+// That every portal route fits a screen 375 pixels wide needs no platform: the
+// pass (ui/e2e/screenshots/phone.spec.ts) runs over the mocks, in CI's Portal
+// phone width job and in `make frontend-e2e` (#3726).
 
 const (
 	issue2463WhyRef  = "mcp:knowledge_page:platform-why-assets-live-in-the-platform"
@@ -91,91 +87,6 @@ func issue2463SaveAsset(t *testing.T, c *client) string {
 	}
 	t.Fatal("save_asset is not listed")
 	return ""
-}
-
-// issue2463Parts is how many parts the phone-width pass is read in, each a
-// subtest of its own with a third of the pages.
-const issue2463Parts = 3
-
-// issue2463Portal answers the port of the portal over mocks that the pass
-// opens: the one that already runs there, or one started here for all parts. A
-// part that started it would stop it while the others still read from it.
-func issue2463Portal(t *testing.T, ui string) string {
-	t.Helper()
-	port := os.Getenv("E2E_PORT")
-	if port == "" {
-		port = "5273"
-	}
-	answers := func() bool {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost:"+port+"/portal/", http.NoBody)
-		if err != nil {
-			return false
-		}
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return false
-		}
-		_ = res.Body.Close()
-		return res.StatusCode == http.StatusOK
-	}
-	if answers() {
-		return port
-	}
-	// As the pass's own configuration starts it: nothing listens behind the mocks.
-	cmd := exec.Command("npm", "run", "dev:e2e", "--", "--port", port, "--strictPort")
-	cmd.Dir = ui
-	cmd.Env = append(os.Environ(), "VITE_API_TARGET=http://127.0.0.1:9", "VITE_MSW=true")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // npm's own child is stopped with it
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("starting the portal over mocks: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-		_ = cmd.Wait()
-	})
-	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
-		if answers() {
-			return port
-		}
-	}
-	t.Fatalf("the portal over mocks did not answer on port %s within a minute", port)
-	return ""
-}
-
-// TestIssue2463_EveryPortalRouteFitsAPhone: the phone-width pass opens every
-// route of the screenshot route manifest 375 pixels wide, signed in as an
-// administrator and as a non-admin, and fails on a page that scrolls sideways,
-// a dialog wider than the screen, or no way to open the navigation. The parts
-// run beside each other and together open every page once.
-func TestIssue2463_EveryPortalRouteFitsAPhone(t *testing.T) {
-	root, _ := filepath.Abs("../..")
-	ui := filepath.Join(root, "ui")
-	port := issue2463Portal(t, ui)
-	// One worker a part, beside the stack it shares the runner with.
-	workers := os.Getenv("PHONE_WORKERS")
-	if workers == "" {
-		workers = "1"
-	}
-	for part := 1; part <= issue2463Parts; part++ {
-		t.Run(fmt.Sprintf("part %d of %d", part, issue2463Parts), func(t *testing.T) {
-			t.Parallel()
-			cmd := exec.Command("npx", "playwright", "test", "--config", "e2e/screenshots/phone.config.ts",
-				fmt.Sprintf("--shard=%d/%d", part, issue2463Parts), "--output", fmt.Sprintf("test-results/phone-width-%d", part))
-			cmd.Dir = ui
-			cmd.Env = append(os.Environ(), "PHONE_WIDTHS=375", "PHONE_ROLES=admin,analyst", "PHONE_WORKERS="+workers, "E2E_PORT="+port)
-			out, err := cmd.CombinedOutput()
-			tail := string(out)
-			if len(tail) > 40000 {
-				tail = tail[len(tail)-40000:]
-			}
-			t.Logf("playwright:\n%s", tail)
-			if err != nil {
-				t.Fatalf("a portal route does not fit a 375-pixel screen: %v", err)
-			}
-		})
-	}
 }
 
 // TestIssue2463_SaveAssetSaysOutputGoesToThePlatformNotTheClientsArtifact: the

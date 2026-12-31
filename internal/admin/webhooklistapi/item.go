@@ -292,7 +292,7 @@ func what(src whsource.Source, forms map[string]form) string {
 // text is what the search looks through.
 func (i Item) text() []string {
 	return slices.Concat(
-		[]string{i.Name, i.What, i.Connection, i.Table, i.CreatedBy, kindWords[i.Kind], stateWords[i.State]},
+		[]string{i.Name, i.What, i.Connection, i.Table, kindWords[i.Kind], stateWords[i.State]},
 		namesOf(i.Automations, func(a Automation) string { return a.Name }),
 		namesOf(i.Projects, func(p project.Ref) string { return p.Name }),
 	)

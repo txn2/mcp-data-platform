@@ -1,9 +1,11 @@
 import { http, HttpResponse } from "msw";
 
 import type { RunDay, TimelineLine, TimelinePart, TimelineSum } from "@/api/portal/hooks/projectTimeline";
-import { entries, entryView } from "../data/logStore";
+import { entries, entryView, logOf } from "../data/logStore";
 import { store } from "../data/projectStore";
 import { mockDirectoryUsers } from "../data/users";
+import { MOCKUPS } from "../isMockups";
+import { bookingPages } from "../data/mockupFiles";
 import { projectsWithin } from "./projects";
 
 // A project's timeline (#3322), as internal/project/timeline answers it. The
@@ -39,7 +41,7 @@ function runDay(days: number, runs: number, failed: number): TimelineLine {
 }
 
 const LABELS: Record<string, string> = {
-  "work:close": "closed", "work:create": "created", "work:due": "changed the due date", "work:log_add": "recorded an entry", "work:log_change": "changed an entry", "site:release": "released", "site:roll_back": "rolled back",
+  "work:close": "closed", "work:create": "created", "work:due": "changed the due date", "work:comment": "commented", "knowledge_page:comment": "commented", "work:state": "moved to another state", "work:log_add": "recorded an entry", "work:log_change": "changed an entry", "site:release": "released", "site:roll_back": "rolled back",
   "application:release": "released", "automation:save": "saved", "automation:ran": "ran", "asset:save": "saved a new version", "knowledge_page:save": "saved", "project:create": "created", "project:link": "added", "project:member": "changed the team", "resource:add": "added", "prompt:save": "saved",
 };
 
@@ -62,11 +64,27 @@ const WEB: TimelineLine[] = [
   line(ago(15, 10), "site", "release", SARAH, [{ text: "released " }, site(12), { text: " to live" }], { before_link: true }),
 ];
 
-/** What was recorded in a project (#3712): the log and what it is on, never a value. */
+const comment = (ref: string, title: string, event: string) => ({ name: `${ref} ${title}`, path: `/portal/projects/prj_web/work/${ref}#comment-${event}` });
+const pictures = bookingPages.map((f) => ({ resource_id: f.id, name: f.display_name }));
+const REPORT = { name: "Stock report", path: "/portal/assets/ast-001" };
+const saves = (days: number, from: number, count: number) => Array.from({ length: count }, (_, i) => ({ at: ago(days, 23 - i), name: `Version ${from - i}`, path: `${REPORT.path}?version=${from - i}` }));
+
+/** Comments, a move, and what an automation and an assistant saved over and over (#3735). */
+const TALK: TimelineLine[] = [
+  line(ago(0, 0, 50), "work", "comment", SARAH, [{ text: "commented on " }, comment("WEB-23", "Pick which locations take bookings", "thr-work-3-e1")], { note: "I went through it at Harbor Street this morning. Open the booking page and pick a location. The Pier is still offered.", pictures }),
+  line(ago(0, 0, 35), "work", "comment", MARCUS, [{ text: "replied to a comment on " }, comment("WEB-23", "Pick which locations take bookings", "thr-work-1-e1")], { note: "January works for the desk." }),
+  line(ago(0, 0, 30), "work", "state", SARAH, [{ text: "moved " }, item("WEB-26", "Confirmation text opens the booking"), { text: " from To Do to Blocked" }], { note: "The provider has to raise our limit first" }),
+  line(ago(1, 23), "asset", "save", "", [{ text: "saved 24 versions of " }, REPORT], { automation: { name: "Hourly stock report", path: "/portal/automations/scr_sync" }, versions: saves(1, 212, 24) }),
+  line(ago(1, 17, 40), "asset", "save", LISA, [{ text: "saved 6 versions of " }, { name: "Opening plan", path: "/portal/assets/ast-002" }], { agent: true, versions: saves(1, 9, 6) }),
+  line(ago(1, 14, 20), "knowledge_page", "comment", LISA, [{ text: "commented on " }, { ...page, path: `${page.path}#thread-thr-opening` }], { note: "The first hour should be for the people on the list only." }),
+];
+
+/** What was recorded in a project (#3712), each value after the name of its field (#3736). A field for managers is left out. */
 function loggedIn(project: string): TimelineLine[] {
   return entries.map((e) => ({ e, v: entryView(e) })).filter(({ v }) => v.on.project.id === project).flatMap(({ e, v }) => {
-    const said = (what: string): TimelinePart[] => [{ text: `${what} an entry in ${v.log_label} on ` }, v.on.kind === "project" ? { text: "the project" } : { name: `${v.on.reference} ${v.on.title}`, path: v.on.url }];
-    return [line(e.created_at, "work", "log_add", e.by, said("recorded"), { agent: e.by_agent }), ...e.changes.map((c) => line(c.at, "work", "log_change", c.by.email, said("changed")))];
+    const values = v.values.filter((x) => !logOf(e.log)?.fields.some((f) => f.key === x.field && f.visibility === "managers")).map((x) => `${x.label} ${x.text}`).join(", ");
+    const said = (what: string): TimelinePart[] => [{ text: `${what} ${v.log_label} on ` }, v.on.kind === "project" ? { text: "the project" } : { name: `${v.on.reference} ${v.on.title}`, path: v.on.url }, { text: `: ${values}` }];
+    return [line(e.created_at, "work", "log_add", e.by, said("recorded"), { agent: e.by_agent, note: v.note }), ...e.changes.map((c) => line(c.at, "work", "log_change", c.by.email, said("changed")))];
   });
 }
 
@@ -76,7 +94,7 @@ function linesOf(id: string, sub: boolean): TimelineLine[] {
     .flatMap(({ id: at }) => {
       const s = store.get(at)!.summary;
       const made = line(at === "prj_web" ? ago(29, 9) : s.created_at, "project", "create", SARAH, [{ text: `created ${at === id ? "the project" : "the sub-project"}` }]);
-      return [...(at === "prj_web" ? WEB : []), ...loggedIn(at), { ...made, id: `made:${at}` }].map((l) => ({ ...l, project: at, project_name: s.name }));
+      return [...(at === "prj_web" ? [...(MOCKUPS ? TALK : []), ...WEB] : []), ...loggedIn(at), { ...made, id: `made:${at}` }].map((l) => ({ ...l, project: at, project_name: s.name }));
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
@@ -108,14 +126,15 @@ const sumOf = (lines: TimelineLine[]): TimelineSum => ({
   rolled_back: lines.filter((l) => l.wrong && !l.runs).length,
 });
 
-const STEPS: [string, number][] = [["15m", HOUR / 4], ["1h", HOUR], ["6h", 6 * HOUR], ["1d", DAY], ["3d", 3 * DAY], ["7d", 7 * DAY], ["1mo", 30 * DAY], ["1y", 365 * DAY]];
+/** As the server's: pieces shorter than a day only for a week or less. */
+const STEPS: [string, number][] = [["15m", HOUR / 4], ["1h", HOUR], ["3h", 3 * HOUR], ["6h", 6 * HOUR], ["1d", DAY], ["3d", 3 * DAY], ["7d", 7 * DAY], ["14d", 14 * DAY], ["1mo", 30 * DAY], ["3mo", 91 * DAY], ["6mo", 182 * DAY], ["1y", 365 * DAY]];
 
 function table(id: string, q: URLSearchParams) {
   const lines = asked(id, q);
   const [asks, to] = period(q);
   const from = asks || Math.min(to - DAY, Date.parse(lines[lines.length - 1]?.at ?? ago(0, 0)));
   const start = new Date(from).setHours(asks ? new Date(from).getHours() : 0, asks ? new Date(from).getMinutes() : 0, 0, 0);
-  const [step, long] = STEPS.find(([, l]) => (to - start) / l <= Number(q.get("columns") ?? 30)) ?? STEPS[STEPS.length - 1]!;
+  const [step, long] = STEPS.find(([, l]) => (l >= DAY || to - start <= 7 * DAY + HOUR) && (to - start) / l <= Number(q.get("columns") ?? 30)) ?? STEPS[STEPS.length - 1]!;
   const cuts: number[] = [];
   for (let t = start; t < to; t += long) cuts.push(t);
   const kinds = [...new Set(lines.map((l) => l.kind))];
@@ -148,7 +167,7 @@ export const projectTimelineHandlers = [
     const lines = every ? all : all.filter((l) => !l.runs || l.runs.failed > 0);
     const [from, to] = period(q);
     const [at, limit] = [Number(q.get("cursor") || 0), Number(q.get("limit") || 50)];
-    return { lines: lines.slice(at, at + limit), ...(at + limit < lines.length && { next_cursor: String(at + limit) }), total: lines.length, sum: sumOf(all), quiet_runs: every ? 0 : all.reduce((x, l) => x + (l.runs && !l.runs.failed ? l.runs.runs : 0), 0), from: new Date(from).toISOString(), to: new Date(to).toISOString(), runs_kept_days: KEPT };
+    return { lines: lines.slice(at, at + limit).map((l) => ({ ...l, what: l.what.split(":")[1]! })), ...(at + limit < lines.length && { next_cursor: String(at + limit) }), total: lines.length, sum: sumOf(all), quiet_runs: every ? 0 : all.reduce((x, l) => x + (l.runs && !l.runs.failed ? l.runs.runs : 0), 0), from: new Date(from).toISOString(), to: new Date(to).toISOString(), runs_kept_days: KEPT };
   }),
   serving("offered", (id, q) => {
     const lines = within(id, q);

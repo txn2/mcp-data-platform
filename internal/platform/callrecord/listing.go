@@ -2,7 +2,6 @@ package callrecord
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -111,29 +110,7 @@ func (s *PostgresStore) ByIDs(ctx context.Context, ids []string) ([]Record, erro
 	if err != nil {
 		return nil, fmt.Errorf("building call record query: %w", err)
 	}
-	out := make([]Record, 0, len(ids))
-	err = s.withoutJIT(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, query, args...)
-		if err != nil {
-			return fmt.Errorf("querying call records: %w", err)
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			rec, err := scanRecord(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, rec)
-		}
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("reading call records: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return s.records(ctx, make([]Record, 0, len(ids)), query, args)
 }
 
 // DecidedError refuses a decision on a call somebody else decided first.

@@ -30,15 +30,17 @@ interface ComposerProps {
   /** The button that sends it. */
   send: string;
   rows?: number;
-  /** Takes no files: the text of a comment that is there is changed. */
-  textOnly?: boolean;
+  /** A comment that is there is changed: it is sent once it is another one, and always has a text. */
+  changing?: boolean;
+  /** The version of the comment that is changed, as it was begun from. */
+  over?: string;
   /** The text is not Markdown, so nothing offers to format it. */
   plain?: boolean;
   /** The people in the conversation, offered first after an @. */
   near?: string[];
   /** The cursor goes here at once. */
   focus?: boolean;
-  /** One line until something is written. */
+  /** One line until somebody goes to write in it. */
   small?: boolean;
   /** What else can be done with the message, such as posting it and resolving. */
   also?: { label: string; onSend: (message: Written) => Promise<unknown> };
@@ -56,11 +58,11 @@ const quoted = (text: string) => `${text.split("\n").map((l) => `> ${l}`).join("
 const sayNotSent = (error: unknown): ReactNode => `It was not sent: ${whyNot(error)} Your text is still here.`;
 
 /** Sends what is written, and says what became of it. */
-function useSending({ target, onSend, textOnly, sayWhy = sayNotSent }: ComposerProps, writing: ReturnType<typeof useWriting>) {
+function useSending({ target, onSend, changing, sayWhy = sayNotSent }: ComposerProps, writing: ReturnType<typeof useWriting>) {
   const folder = useDiscussionPlace(target)?.folder;
   const [state, setState] = useState<{ busy?: boolean; why?: ReactNode }>({});
   const { text, files, changed, empty, sendable, attachments } = writing;
-  const ready = sendable && !state.busy && !empty && (!textOnly || (changed && text.trim() !== ""));
+  const ready = sendable && !state.busy && !empty && (!changing || (changed && text.trim() !== ""));
   const send = (how = onSend) => {
     if (!ready) return;
     const uploaded = files.ready.filter((f) => !f.library).length;
@@ -79,12 +81,13 @@ function useSending({ target, onSend, textOnly, sayWhy = sayNotSent }: ComposerP
 
 /** A message being written, with what sends it. Nothing typed is lost without asking. */
 export function Composer(props: ComposerProps) {
-  const { target, textOnly = false, focus = false, small = false, onCancel, onStart } = props;
+  const { target, focus = false, small = false, onCancel, onStart } = props;
   const area = useRef<HTMLTextAreaElement>(null);
   const writing = useWriting(props);
   const { text, setText, files, changed } = writing;
   const sending = useSending(props, writing);
   const [asking, setAsking] = useState(false);
+  const [opened, setOpened] = useState(false);
   useImperativeHandle(props.ref, () => ({
     quote: (said) => {
       setText((was) => `${was && !was.endsWith("\n") ? `${was}\n\n` : was}${quoted(said)}`);
@@ -107,7 +110,7 @@ export function Composer(props: ComposerProps) {
   };
   const cancel = () => (changed ? setAsking(true) : onCancel?.());
   return (
-    <>
+    <div className="contents" onFocus={() => small && setOpened(true)}>
       <MessageField
         target={target}
         label={props.label}
@@ -115,8 +118,10 @@ export function Composer(props: ComposerProps) {
         rows={props.rows}
         near={props.near}
         plain={props.plain}
-        folded={small && !changed}
-        files={textOnly ? undefined : files}
+        folded={small && !changed && !opened}
+        low={small}
+        files={files}
+        notes={writing.notes}
         areaRef={area}
         value={text}
         onChange={(t) => { setText(t); sending.hush(); }}
@@ -127,7 +132,7 @@ export function Composer(props: ComposerProps) {
         <Buttons {...props} sending={sending} onCancel={onCancel && cancel} />
       </MessageField>
       {asking && <AskToDrop onKeep={() => { setAsking(false); requestAnimationFrame(() => area.current?.focus()); }} onDrop={giveUp} />}
-    </>
+    </div>
   );
 }
 

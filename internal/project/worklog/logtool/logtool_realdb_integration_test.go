@@ -14,10 +14,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
+	"github.com/txn2/mcp-data-platform/internal/project/worklist"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logdef"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logreport"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logtest"
 	"github.com/txn2/mcp-data-platform/internal/project/worklog/logtool"
+	"github.com/txn2/mcp-data-platform/internal/project/worklog/savedreport"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 )
 
@@ -34,7 +36,7 @@ func work(t *testing.T) *agent {
 	a := &agent{t: t, w: w, who: logtest.Mia}
 	a.tool = &projecttool.Tool{
 		Service: w.Projects, Work: w.Work, Actor: func(context.Context) project.Actor { return a.who },
-		Logs: &logtool.Tool{Entries: w.Logs, Reports: &logreport.Service{Entries: w.Logs}, Named: w.Work.KindOf, PortalBase: "https://platform.example.com/"},
+		Logs: &logtool.Tool{Entries: w.Logs, Reports: &logreport.Service{Entries: w.Logs, Items: &worklist.Service{DB: w.DB, Work: w.Work}}, Saved: &savedreport.Service{Entries: w.Logs}, Named: w.Work.KindOf, PortalBase: "https://platform.example.com/"},
 	}
 	return a
 }
@@ -134,6 +136,14 @@ func TestAnAssistantReadsAndChangesRealDB(t *testing.T) {
 	assert.Equal(t, 2, changed.Entry.Version)
 	assert.Contains(t, a.call(true, `{"command":"log_update","entry":"`+id+`","note":"Late","base_version":1}`), "log_list")
 	a.call(true, `{"command":"log_update","entry":"`+id+`","ref":"ZZZ-9","base_version":2}`)
+	// The project an entry is in already says where, and moves nothing: with its
+	// id as ref too it is the project itself.
+	stays := a.said(`{"command":"log_update","entry":"` + id + `","project":"` + logtest.Website + `","note":"Text"}`)
+	assert.Contains(t, stays.Entry.On.URL, "/work/"+other.Reference)
+	moved := a.said(`{"command":"log_update","entry":"` + id + `","project":"` + logtest.Website + `","ref":"` + logtest.Website + `"}`)
+	assert.NotContains(t, moved.Entry.On.URL, "/work/")
+	a.said(`{"command":"log_update","entry":"` + id + `","ref":"` + other.Reference + `"}`)
+	a.call(true, `{"command":"log_update","entry":"`+id+`","project":"`+logtest.Harbor+`"}`)
 	assert.Equal(t, 0, a.said(`{"command":"log_list","ref":"`+it.Reference+`"}`).Total)
 	assert.Equal(t, 1, a.said(`{"command":"log_list","project":"`+logtest.Website+`","person":"me","from":"2027-01-01","to":"2027-01-31"}`).Total)
 	a.call(true, `{"command":"log_list","ref":"ZZZ-9"}`)
@@ -163,4 +173,46 @@ func TestWhatIsNotReadIsRefusedWithoutRepeatingItRealDB(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"values":"","entries":" "}`), &in))
 	assert.Empty(t, in.Values)
 	assert.Empty(t, in.Entries)
+}
+
+// #3737: an assistant closes what a Lead closes in the portal, after it was
+// told what the close covers, and nobody's assistant records in a closed day.
+func TestAnAssistantClosesAndOpensDaysRealDB(t *testing.T) {
+	a := work(t)
+	a.w.Time()
+	add := func(day string) string {
+		return `{"command":"log_add","project":"` + logtest.Website + `","log":"time","day":"` + day + `","again":true,"values":{"hours":"1h"}}`
+	}
+	a.call(false, add("2027-01-15"))
+	shut := `{"command":"log_close","project":"` + logtest.Website + `","log":"time","day":"2027-01-15"`
+	assert.Contains(t, a.call(true, shut+`}`), "a Lead of this project")
+	assert.Contains(t, a.call(true, shut+`,"expected":1}`), "a Lead of this project")
+	assert.Contains(t, a.call(true, `{"command":"log_open","project":"`+logtest.Website+`","log":"time"}`), "a Lead of this project")
+
+	a.who = logtest.Dana
+	var asked struct {
+		Entries int
+		Totals  []struct{ Text string }
+		More    *bool
+		Day     string
+		Notice  string
+	}
+	require.NoError(t, json.Unmarshal([]byte(a.call(false, shut+`}`)), &asked))
+	assert.Equal(t, 1, asked.Entries)
+	assert.Equal(t, "1h", asked.Totals[0].Text)
+	require.NotNil(t, asked.More)
+	assert.Contains(t, asked.Notice, "Nothing is closed yet. Send the same with expected=1")
+	assert.NotContains(t, a.call(false, `{"command":"logs","project":"`+logtest.Website+`"}`), "up_to")
+	assert.Contains(t, a.call(true, shut+`,"expected":2}`), "there is 1 entry up to that day now, so nothing was closed")
+	assert.Contains(t, a.call(false, shut+`,"expected":1}`), `"up_to":"2027-01-15"`)
+
+	for _, who := range []project.Actor{logtest.Mia, logtest.Dana, logtest.Admin} {
+		a.who = who
+		assert.Contains(t, a.call(true, add("2027-01-15")), "Time is closed up to January 15, 2027 by dana@example.com")
+		assert.Contains(t, a.call(false, `{"command":"logs","project":"`+logtest.Website+`"}`), `"up_to":"2027-01-15"`)
+	}
+	a.call(false, add("2027-01-16"))
+	assert.Contains(t, a.call(false, `{"command":"log_list","project":"`+logtest.Website+`","to":"2027-01-15"}`), `"closed":true`)
+	assert.NotContains(t, a.call(false, `{"command":"log_open","project":"`+logtest.Website+`","log":"time"}`), "up_to")
+	a.call(false, add("2027-01-15"))
 }

@@ -137,6 +137,8 @@ func TestListFiltersAndOrders(t *testing.T) {
 	for query, want := range map[string][]string{
 		"q=invoices":                {"billing"},
 		"q=ann":                     {"alpha"},
+		"q=example":                 {},
+		"q=sam@example.com":         {"cargo"},
 		"f.project=prj_1":           {"billing"},
 		"f.project=none":            {"alpha", "cargo"},
 		"f.owner=zoe@example.com":   {"alpha"},

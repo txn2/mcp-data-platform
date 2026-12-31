@@ -24,7 +24,7 @@ func asked(a persona.PortalAccess) *http.Request {
 }
 
 func waitingStore() *memRequests {
-	at := time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)
+	at := time.Now().Add(-time.Hour)
 	return &memRequests{rows: []*Request{
 		{ID: "ar1", TargetType: TargetCollection, TargetID: "col_1", TargetName: "Q3 forecast", RequesterEmail: "lee@example.com", OwnerEmail: "sam@example.com", Status: StatusPending, CreatedAt: at},
 		{ID: "ar2", TargetType: TargetAsset, TargetID: "gone", Gone: true, RequesterEmail: "kim@example.com", OwnerEmail: "sam@example.com", Status: StatusPending, CreatedAt: at},

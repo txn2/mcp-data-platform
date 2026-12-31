@@ -95,6 +95,7 @@ func tools(personas []*persona.Persona) listquery.Memory[Tool] {
 		Text: func(t Tool) []string {
 			return []string{t.Title, t.Name, t.Description, connectionName(connectionOf(t)), t.KindName}
 		},
+		Name: func(t Tool) []string { return []string{t.Title, t.Name} },
 		Filters: map[string]func(Tool) []string{
 			"st":         func(t Tool) []string { return t.status() },
 			filterEffect: func(t Tool) []string { return []string{t.Effect} },
