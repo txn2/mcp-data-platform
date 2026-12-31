@@ -451,10 +451,9 @@ func authenticateAndAuthorize(
 	}
 
 	// After the session resolver, whose validated handle is the session a write
-	// made by this call is recorded against.
-	ctx = stampProducer(ctx, params.pc)
-	// Each tool call is a call of its own, one made inside a run too.
-	ctx = producedby.InCall(ctx, params.pc.RequestID)
+	// made by this call is recorded against. Each tool call is a call of its own,
+	// one made inside a run too.
+	ctx = producedby.InCallBy(ctx, params.pc.RequestID, producerOf(params.pc))
 	// Mirror the resolved persona where a toolkit can read it without importing
 	// this package (which would form a cycle). It is stamped here rather than in
 	// buildToolCallContext because the authorizer resolves the name a few lines
@@ -475,36 +474,26 @@ func authenticateAndAuthorize(
 	return next(ctx, method, req)
 }
 
-// stampProducer names, for every write this call goes on to make, what produced
-// it (#1569). The portal asset and managed-resource write funnels read the
+// producerOf names, for every write a call goes on to make, what produced it
+// (#1569). The portal asset and managed-resource write funnels read the
 // producer off the context, so it is resolved once here rather than at each of
 // them.
 //
-// A producer already on the context is left alone. A managed-script run stamps
-// its own script id where it opens its session, which is the identity that
-// survives a rename; this middleware runs inside that and knows only the
-// script:<name> principal, which does not.
+// A producer already on the context is left alone (producedby.InCallBy). A
+// managed-script run stamps its own script id where it opens its session, which
+// is the identity that survives a rename; this middleware runs inside that and
+// knows only the script:<name> principal, which does not.
 //
 // Otherwise the producer is the session the call was made in. A session is what
 // a reader can open and follow, and it names the person on its own page, so an
 // agent's save is filed under the session rather than under both. A call with
 // no session at all -- which resolveSessionID makes rare -- is filed under the
 // caller.
-func stampProducer(ctx context.Context, pc *PlatformContext) context.Context {
-	if producedby.Has(ctx) || pc == nil {
-		return ctx
-	}
+func producerOf(pc *PlatformContext) producedby.Producer {
 	if pc.SessionID != "" {
-		return producedby.With(ctx, producedby.Producer{
-			Kind: producedby.KindSession,
-			ID:   pc.SessionID,
-		})
+		return producedby.Producer{Kind: producedby.KindSession, ID: pc.SessionID}
 	}
-	return producedby.With(ctx, producedby.Producer{
-		Kind:  producedby.KindPerson,
-		ID:    pc.UserID,
-		Label: pc.UserEmail,
-	})
+	return producedby.Producer{Kind: producedby.KindPerson, ID: pc.UserID, Label: pc.UserEmail}
 }
 
 // extractSessionID extracts the session ID from a request.

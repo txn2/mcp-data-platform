@@ -188,6 +188,18 @@ func InCall(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, contextKey{}, w)
 }
 
+// InCallBy is InCall for a call p makes, unless ctx names a producer already:
+// the more specific one, a script's run around the call, stays. Every tool call
+// passes here, so both are set at once rather than each in a context of its own.
+func InCallBy(ctx context.Context, id string, p Producer) context.Context {
+	w := writerOf(ctx)
+	w.call = id
+	if !w.producer.Valid() && p.Valid() {
+		w.producer = p
+	}
+	return context.WithValue(ctx, contextKey{}, w)
+}
+
 // InSomeCall returns ctx as part of the call it is in already, or of one of its
 // own: a request that a tool call makes to the platform itself is no other call.
 func InSomeCall(ctx context.Context) context.Context {

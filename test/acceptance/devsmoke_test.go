@@ -139,7 +139,7 @@ func TestDevSmoke_SearchFindsAJustSavedAsset(t *testing.T) {
 		t.Fatalf("save_asset returned no asset_id: %v", saved)
 	}
 	t.Cleanup(func() { _, _, _ = c.callRaw("manage_asset", map[string]any{"action": "delete", "asset_id": id}) })
-	reference := "mcp:asset:" + id
+	reference := smokeScheme(t, c) + ":asset:" + id
 	var last map[string]any
 	smokeUntil(t, "search finds "+reference, func() bool {
 		last = c.call("search", map[string]any{
@@ -152,6 +152,20 @@ func TestDevSmoke_SearchFindsAJustSavedAsset(t *testing.T) {
 		t.Logf("search for %q does not hold %s yet: %v", words, reference, last)
 		return false
 	})
+}
+
+// smokeScheme is the scheme the stack writes a reference in: acme on the
+// refscheme environment's, mcp on every other.
+func smokeScheme(t *testing.T, c *client) string {
+	t.Helper()
+	status, branding := c.rest(http.MethodGet, "/api/v1/admin/public/branding", nil)
+	if status != http.StatusOK {
+		t.Fatalf("the branding route answered %d: %v", status, branding)
+	}
+	if scheme, _ := branding["reference_scheme"].(string); scheme != "" {
+		return scheme
+	}
+	return "mcp"
 }
 
 // The renderer draws a tile for an asset just saved.

@@ -16,7 +16,7 @@ import (
 
 // The producer relation is written by store funnels that sit two layers below
 // the MCP chain and read the producer off the request context. A unit test of
-// stampProducer proves the rule; it cannot prove that what the middleware
+// producerOf proves the rule; it cannot prove that what the middleware
 // stamps is what a tool handler -- and therefore the store it calls -- actually
 // receives. That is what this exercises: the real assembled chain, a real
 // in-memory session, a real tool call, and the store's own recording helper
