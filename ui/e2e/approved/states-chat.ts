@@ -20,9 +20,11 @@ async function write(page: Page, text: string) {
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
 
+const messages = (page: Page) => page.locator('[role="log"][aria-label="Messages"]');
+
 /** Nothing in the chat moves for a third of a second. */
 const holdsStill = (page: Page) =>
-  page.getByRole("log").evaluate((log) => new Promise<void>((done) => {
+  messages(page).evaluate((log) => new Promise<void>((done) => {
     let was = "";
     let since = 0;
     const look = (now: number) => {
@@ -39,11 +41,38 @@ const holdsStill = (page: Page) =>
  * messages still move, and a press that misses scrolls them somewhere else.
  */
 async function drawn(page: Page) {
-  const log = page.getByRole("log");
+  const log = messages(page);
   await expect.poll(() => log.locator("img").evaluateAll((all) => all.length > 0 && all.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await expect(log.getByText(/@\S+@/)).toHaveCount(0);
   await holdsStill(page);
 }
+
+/** The end of the chat is on the screen, so what is new in it will be read. */
+const showsEnd = (page: Page) =>
+  messages(page).evaluate((log) => log.checkVisibility() && log.querySelector("[data-message]") !== null && log.scrollHeight - log.scrollTop - log.clientHeight < 24);
+
+/** What is new was read, and the page knows of it: until then its counts are those of before. */
+async function isRead(page: Page) {
+  if (!(await showsEnd(page))) return true;
+  const sent = await page.requests();
+  const read = sent.findLastIndex((r) => r.method() === "PUT" && r.url().endsWith("/read"));
+  const asked = sent.slice(read + 1).filter((r) => r.method() === "GET" && r.url().includes("/portal/chats"));
+  const answers = await Promise.all(asked.map((r) => r.response()));
+  if (read >= 0) return answers.length > 0;
+  const chat = answers.filter((a) => a && /\/chats\/[^/?]+$/.test(a.url())).pop();
+  return ((await chat?.json()) as { unread?: number } | undefined)?.unread === 0;
+}
+
+/** A chat that is open, once what comes by itself has come. */
+const opened = ({ then, ...state }: ApprovedState): ApprovedState => ({
+  ...state,
+  then: async (page) => {
+    await holdsStill(page);
+    await expect.poll(() => isRead(page), { timeout: 15_000 }).toBe(true);
+    await holdsStill(page);
+    await then?.(page);
+  },
+});
 
 async function menuOf(page: Page, text: string) {
   await drawn(page);
@@ -109,4 +138,4 @@ const people: ApprovedState[] = [
   { ticket: 3603, name: "chat-person-longest", path: `${CHAT}/cht-long`, shows: "I went through the whole list", kept: { "mock-chats": "longest" } },
 ];
 
-export const chats: ApprovedState[] = [...list, ...ofProject, ...inProject, ...people];
+export const chats: ApprovedState[] = [...list, ...[...ofProject, ...inProject, ...people].map(opened)];
