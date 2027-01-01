@@ -212,6 +212,17 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 		{connection(func(c *notification.ConnectionAuth) { c.Escalated = true }), "still unauthorized"},
 		{connection(func(c *notification.ConnectionAuth) { c.SignedAssertion = true }), "cannot get an access token"},
 		{with(about("message", ""), func(p *notification.Payload) { p.People = &notification.PeopleMessage{SenderName: "Samuel Ortiz"} }), "sent you"},
+		{about("chat", ""), ""},
+		{with(about("chat", ""), func(p *notification.Payload) { p.Chat = &notification.ChatNews{Messages: 1, Named: true} }), ""},
+		{with(about("chat", ""), func(p *notification.Payload) {
+			p.ItemTitle, p.Chat = "", &notification.ChatNews{Messages: 2, People: 2}
+		}), ""},
+		{with(about("chat", ""), func(p *notification.Payload) {
+			p.ItemTitle, p.Chat = "", &notification.ChatNews{Messages: 2, People: 3}
+		}), ""},
+		{with(about("chat", ""), func(p *notification.Payload) {
+			p.ItemTitle, p.Chat = "", &notification.ChatNews{Messages: 2, People: 3, Named: true}
+		}), ""},
 		{with(about("budget", ""), func(p *notification.Payload) {
 			p.Budget = &notification.BudgetMark{Percent: 80, Of: "hours", Used: "32h", Budget: "40h", Reference: "WEB-12"}
 		}), "hours budget"},

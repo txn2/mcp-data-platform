@@ -9,6 +9,7 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
@@ -252,18 +253,29 @@ type Page struct {
 	listquery.Counts
 }
 
+// read is the page of l that req asks for. Its counts and its rows are asked for at
+// once: a search goes over every message for each of them.
 func (c caller) read(ctx context.Context, db *sql.DB, l listquery.SQL, req listquery.Request) (Page, error) {
 	out := Page{Items: []Item{}}
-	var err error
-	if out.Counts, err = l.Count(ctx, db, req); err != nil {
-		return out, fmt.Errorf("counting conversations: %w", err)
-	}
 	q, err := l.Rows(req)
 	if err != nil {
 		return out, fmt.Errorf("asking for conversations: %w", err)
 	}
-	out.Items, err = c.each(ctx, db, l, q, req.Query)
-	return out, err
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() (err error) {
+		if out.Counts, err = l.Count(ctx, db, req); err != nil {
+			return fmt.Errorf("counting conversations: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() (err error) {
+		out.Items, err = c.each(ctx, db, l, q, req.Query)
+		return err
+	})
+	if err := g.Wait(); err != nil {
+		return out, fmt.Errorf("reading a page of conversations: %w", err)
+	}
+	return out, nil
 }
 
 func (c caller) each(ctx context.Context, db *sql.DB, l listquery.SQL, q sq.SelectBuilder, text string) ([]Item, error) {
