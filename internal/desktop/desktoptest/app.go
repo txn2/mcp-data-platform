@@ -45,7 +45,7 @@ func NewClient(t *testing.T) *Client {
 	t.Helper()
 	jar, err := cookiejar.New(nil)
 	require.NoError(t, err)
-	// nosemgrep: http-client-outside-the-outbound-chain -- it is the app or a browser, which call the platform from outside
+	// nosemgrep: semgrep.http-client-outside-the-outbound-chain -- it is the app or a browser, which call the platform from outside
 	return &Client{t: t, Header: http.Header{}, http: &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 

@@ -44,8 +44,9 @@ test("the Inbox shows who sent it, and opens the report", async ({ page }) => {
 
 test("Settings offers the choice for messages", async ({ page }) => {
   await page.goto("/portal/settings");
-  await expect(page.getByText("Messages", { exact: true })).toBeVisible();
-  await expect(page.getByText("A person or an automation sends you a message or report.")).toBeVisible();
+  const emails = page.locator("#emails");
+  await expect(emails.getByText("Messages", { exact: true })).toBeVisible();
+  await expect(emails.getByText("A person or an automation sends you a message or report.")).toBeVisible();
 });
 
 test("an administrator lets a persona message people", async ({ page }) => {

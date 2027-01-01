@@ -206,11 +206,11 @@ func (o *open) run(ends time.Time) error {
 	if err := o.out.send(Event{Kind: KindReady}); err != nil {
 		return err
 	}
-	// nosemgrep: background-loop-outside-bgloop -- one open page's stream, which ends with its request
+	// nosemgrep: semgrep.background-loop-outside-bgloop -- one open page's stream, which ends with its request
 	alive, judge := time.NewTicker(beat), time.NewTicker(judgeEvery)
 	defer alive.Stop()
 	defer judge.Stop()
-	// nosemgrep: background-loop-outside-bgloop -- one open page's stream, which ends with its request
+	// nosemgrep: semgrep.background-loop-outside-bgloop -- one open page's stream, which ends with its request
 	for {
 		var err error
 		select {

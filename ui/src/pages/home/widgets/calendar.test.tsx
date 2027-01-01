@@ -59,14 +59,21 @@ afterEach(() => {
 describe("the calendar of Home (#3657)", () => {
   it("begins with today, reads the whole weeks of its month once, and says what each day holds", async () => {
     show();
-    expect(await day("Today, Sunday, December 27, 1 item")).toHaveAttribute("aria-pressed", "true");
-    expect(await day("Thursday, December 31, 2 items")).toHaveAttribute("tabindex", "-1");
+    expect(await day("Today, Sunday, December 27, Send the form")).toHaveAttribute("aria-pressed", "true");
+    expect(await day("Thursday, December 31, December close, Hang the signs")).toHaveAttribute("tabindex", "-1");
     expect(await day("Saturday, December 26, nothing")).toBeInTheDocument();
     expect(screen.getByText("December 2026")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
     expect(asked()).toHaveLength(1);
     expect([asked()[0]!.get("from"), asked()[0]!.get("to"), asked()[0]!.getAll("kind")]).toEqual(["2026-11-30", "2027-01-03", ["work", "epic"]]);
     expect(screen.getByRole("status")).toHaveTextContent("5");
+  });
+
+  it.each([["month", "Thursday, December 31, One, Two, 2 more"], ["week", "Thursday, December 31, One, Two, Three, Four"]])("says the names that a day of a %s shows, and how many more there are", async (view, name) => {
+    show({ view }, answers(["One", "Two", "Three", "Four"].map((n) => item("2026-12-31", n))));
+    fireEvent.click(view === "week" ? await screen.findByRole("button", { name: "Next week" }) : await day(name));
+    const words = (text: string) => text.replace(/\W+/g, " ").trim();
+    expect(words(name)).toContain(words((await day(name)).textContent!));
   });
 
   it("lists the chosen day with its project, and opens an item", async () => {
@@ -91,12 +98,12 @@ describe("the calendar of Home (#3657)", () => {
     fireEvent.click(await day(/^Thursday, December 31/));
     fireEvent.keyDown(await day(/^Thursday, December 31/), { key: "ArrowRight" });
     expect(await screen.findByText("January 2027")).toBeInTheDocument();
-    const first = await day("Friday, January 1, 1 item");
+    const first = await day("Friday, January 1, Month-end export");
     expect(first).toHaveFocus();
     expect(first).toHaveAttribute("tabindex", "0");
     expect(screen.getAllByRole("button").filter((b) => b.dataset.day && b.tabIndex === 0)).toHaveLength(1);
     fireEvent.keyDown(first, { key: "ArrowUp" });
-    expect(await day("Friday, December 25, 1 item")).toHaveFocus();
+    expect(await day("Friday, December 25, Order the shelves")).toHaveFocus();
   });
 
   it("does not say that a day holds nothing before it is loaded, and says when it did not load", async () => {
@@ -161,11 +168,11 @@ describe("the calendar of Home (#3657)", () => {
 
 describe("today in another time zone", () => {
   // At the same moment it is the 27th in Los Angeles and the 28th in Auckland.
-  it.each([["America/Los_Angeles", /^Today, Sunday, December 27, 1 item/], ["Pacific/Auckland", /^Today, Monday, December 28, nothing/]])("is the day it is in %s, and a due date stays on its day", async (zone, today) => {
+  it.each([["America/Los_Angeles", /^Today, Sunday, December 27, Send the form/], ["Pacific/Auckland", /^Today, Monday, December 28, nothing/]])("is the day it is in %s, and a due date stays on its day", async (zone, today) => {
     vi.stubEnv("TZ", zone);
     show();
     expect(await day(today)).toHaveAttribute("aria-pressed", "true");
-    expect(await day(/Sunday, December 27, 1 item/)).toBeInTheDocument();
+    expect(await day(/Sunday, December 27, Send the form/)).toBeInTheDocument();
     await waitFor(() => expect(asked()[0]!.get("tz")).toBe(zone));
   });
 });
