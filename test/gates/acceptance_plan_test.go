@@ -294,6 +294,8 @@ func TestAPushAfterAFailedRunRunsWhatIsLeft(t *testing.T) {
 		{"a file beside a criteria file", nil, []string{"test/acceptance/issue_1_helper_test.go"}, nil, []string{"TestIssue1_A", "TestIssue1_B"}, "follow-up", nil},
 		{"a browser spec a criterion names", nil, []string{"ui/e2e/pictures/tile.spec.ts"}, nil, []string{"TestIssue2_A"}, "follow-up", []string{"viewer"}},
 		{"docs", nil, []string{"docs/server/tools.md", "README.md"}, nil, nil, "follow-up", nil},
+		{"the log of local recordings", nil, []string{"scripts/acceptance-runs.tsv"}, nil, nil, "follow-up", nil},
+		{"the plan itself", nil, []string{"scripts/acceptance-plan.py"}, nil, all, "full", []string{"e2e", "upgrade", "viewer"}},
 		{"a suite's own test", nil, []string{"test/e2e/search_test.go"}, nil, nil, "follow-up", []string{"e2e"}},
 		{"product code that names a ticket", nil, []string{"internal/project/pages.go"}, []string{"#9"}, []string{"TestIssue9_A"}, "follow-up", []string{"e2e", "upgrade", "viewer"}},
 		{"product code that affects nothing", nil, []string{"ui/src/app.tsx"}, []string{"none, only a label"}, nil, "follow-up", []string{"e2e", "upgrade", "viewer"}},
