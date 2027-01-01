@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 
-import { LINES_AT_MOST, readLines, useTimelineLines, type TimelineAsked, type TimelineLine, type TimelineSum } from "@/api/portal/hooks/projectTimeline";
+import { LINES_AT_MOST, MINE, readLines, useTimelineLines, type TimelineAsked, type TimelineLine, type TimelineSum } from "@/api/portal/hooks/projectTimeline";
 import { useReadNames } from "@/api/portal/hooks/names";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -40,11 +40,11 @@ export function TimeList(props: ListProps) {
     was.current = place;
   }, [place]);
   const sum = list.data?.pages[0]?.sum;
-  const title = cell ? `${kindOf(cell.kind).label}, ${saySpan(new Date(cell.from), new Date(cell.to))}` : "Activity";
+  const title = cell ? `${kindOf(cell.kind).label}, ${saySpan(new Date(cell.from), new Date(cell.to))}` : project === MINE ? "Notifications" : "Activity";
   return (
     <Card role="region" aria-label="Changes" className="gap-2 px-3.5 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 ref={heading} tabIndex={-1} className="scroll-mt-20 font-semibold outline-none">{title} {sum && !list.isPlaceholderData && <Sum sum={sum} />}</h2>
+        <h2 ref={heading} tabIndex={-1} className="scroll-mt-20 font-semibold outline-none">{title} {sum && !list.isPlaceholderData && <Sum sum={sum} one={project === MINE ? "notification" : "change"} />}</h2>
         <span className="flex items-center gap-2">
           {cell && <Button type="button" variant="link" onClick={onWhole}>Show all types</Button>}
           <CopyList project={project} asked={asked} runs={runs} />
@@ -55,8 +55,8 @@ export function TimeList(props: ListProps) {
   );
 }
 
-function Sum({ sum }: { sum: TimelineSum }) {
-  const { text, failed } = saySum(sum);
+function Sum({ sum, one }: { sum: TimelineSum; one: string }) {
+  const { text, failed } = saySum(sum, one);
   return <span role="status" className="text-xs font-normal text-muted-foreground">{text}{text && failed && ", "}{failed && <span className="font-semibold text-destructive">{failed}</span>}</span>;
 }
 

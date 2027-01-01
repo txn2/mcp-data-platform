@@ -133,7 +133,7 @@ var around = map[string]string{
 		moved.at IS NOT NULL, moved.at
 		FROM approval_requests r LEFT JOIN application_environments e ON e.application_id = r.application_id AND e.name = r.target
 		LEFT JOIN LATERAL (SELECT min(m.created_at) AS at FROM application_moves m WHERE m.application_id = r.application_id
-			AND m.environment = r.target AND m.created_at >= r.decided_at) moved ON TRUE
+			AND m.environment = r.target AND m.created_at >= r.decided_at AND (r.version = 0 OR m.to_release = r.version)) moved ON TRUE
 		WHERE r.id = ANY($1)`,
 	approval.PurposeApplicationRename: `SELECT r.id, 0, ` + noMore + `, ` + nobody + `, a.name, ` + noHosts + `, a.owner_email, a.name = r.target, ` + noMore + `
 		FROM approval_requests r JOIN applications a ON a.id = r.application_id WHERE r.id = ANY($1)`,

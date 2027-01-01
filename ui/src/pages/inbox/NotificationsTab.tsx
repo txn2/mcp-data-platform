@@ -1,4 +1,4 @@
-import { AtSign, BadgeCheck, BookOpen, CircleUser, FileText, Gauge, Hash, Mail, MailOpen, MessageSquare, Bell, Plug, SearchX, Share2, ShieldCheck, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
+import { AtSign, BadgeCheck, BookOpen, CircleUser, FileText, Gauge, Hash, Mail, MailOpen, MessageSquare, Bell, Plug, SearchX, Share2, ShieldCheck, TriangleAlert, UserCheck, Zap, type LucideIcon } from "lucide-react";
 
 import { useNames } from "@/api/portal/hooks/names";
 import { NOTICES_AT_ONCE, useMarkNotice, useNotices, useReadAll, useUnreadNotificationCount, type NotificationItem } from "@/api/portal/hooks/notifications";
@@ -8,7 +8,7 @@ import { openHere } from "@/components/ui/list-name";
 import { Say } from "@/components/ui/say";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { withoutMarks } from "@/lib/discussion";
-import { inApp, inBase } from "@/lib/inApp";
+import { inBase, wayOf, type Way } from "@/lib/inApp";
 import { EMPTY_LIST, isNarrowed, type ListState } from "@/lib/list";
 import { categoryLabel, NOTIFICATION_CATEGORIES } from "@/lib/notificationCategories";
 import { plural, sayCount } from "@/lib/values";
@@ -17,7 +17,7 @@ import type { TabProps } from "./listing";
 import { StreamBody, StreamRow, StreamRows, StreamSearch } from "./Stream";
 
 const ICONS: Record<string, LucideIcon> = {
-  share: Share2, comment: MessageSquare, mention: AtSign, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
+  share: Share2, comment: MessageSquare, mention: AtSign, assigned: UserCheck, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
   review_queue: BookOpen, verification: ShieldCheck, channel: Hash, message: FileText, account: CircleUser,
 };
 const SETTINGS = "/settings";
@@ -128,22 +128,6 @@ function Groups({ rows, find, ...opens }: { rows: NotificationItem[]; find: stri
       ))}
     </>
   );
-}
-
-interface Way {
-  href?: string;
-  /** The host of another site, which opens in a new tab. */
-  host?: string;
-  path?: string;
-}
-
-/** Where a notification leads. Only a page of the portal or a web address. */
-export function wayOf(link: string | undefined): Way {
-  const path = inApp(link);
-  if (path) return { path, href: inBase(path) };
-  if (!link || !URL.canParse(link, window.location.origin)) return {};
-  const url = new URL(link, window.location.origin);
-  return /^https?:$/.test(url.protocol) ? { href: url.href, host: url.host } : {};
 }
 
 /** Where what was shared is in the portal. The link of a share is its shared page, which a person without an account can open too. */

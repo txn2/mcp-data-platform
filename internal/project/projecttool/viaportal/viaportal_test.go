@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -135,25 +136,85 @@ func run(t *testing.T, tool *projecttool.Tool, args string) (string, bool) {
 // to its route, as the caller.
 func TestWhatEachCommandAsksThePortal(t *testing.T) {
 	for args, want := range map[string]string{
-		`{"command":"log_on","project":"prj_1","log":"time"}`:                             `PUT /projects/prj_1/logs/time {"on":true}`,
-		`{"command":"log_off","project":"prj_1","log":"time"}`:                            `PUT /projects/prj_1/logs/time {"on":false}`,
-		`{"command":"log_history","entry":"le_1"}`:                                        `GET /log-entries/le_1/history`,
-		`{"command":"log_restore","entry":"le_1"}`:                                        `POST /undo/step-le_1-dana@example.com`,
-		`{"command":"group_on","project":"prj_1","group":"planning","kind":"epic"}`:       `PUT /projects/prj_1/attribute-groups/planning {"kind":"epic","on":true}`,
-		`{"command":"group_off","project":"prj_1","group":"planning","kind":"work_item"}`: `PUT /projects/prj_1/attribute-groups/planning {"kind":"work_item","on":false}`,
-		`{"command":"page_remove","project":"prj_1","page":"kp_1"}`:                       `DELETE /projects/prj_1/pages/kp_1`,
-		`{"command":"page_remove","project":"prj_1","page":"kp_1","with_below":true}`:     `DELETE /projects/prj_1/pages/kp_1?below=delete`,
-		`{"command":"page_versions","project":"prj_1","page":"kp_1"}`:                     `GET /projects/prj_1/pages/kp_1/versions/list?offset=0`,
-		`{"command":"page_versions","project":"prj_1","page":"kp_1","version":3}`:         `GET /projects/prj_1/pages/kp_1/versions/3`,
-		`{"command":"log_on","project":"../admin","log":"a/b"}`:                           `PUT /projects/..%2Fadmin/logs/a%2Fb {"on":true}`,
-		`{"command":"comment_update","comment":"evt_1","body":"new"}`:                     `PATCH /threads/thr_1/events/evt_1 {"body":"new"}`,
-		`{"command":"comment_remove","comment":"evt_1"}`:                                  `DELETE /threads/thr_1/events/evt_1`,
+		`{"command":"log_on","project":"prj_1","log":"time"}`:                                                     `PUT /projects/prj_1/logs/time {"on":true}`,
+		`{"command":"log_off","project":"prj_1","log":"time"}`:                                                    `PUT /projects/prj_1/logs/time {"on":false}`,
+		`{"command":"log_history","entry":"le_1"}`:                                                                `GET /log-entries/le_1/history`,
+		`{"command":"log_restore","entry":"le_1"}`:                                                                `POST /undo/step-le_1-dana@example.com`,
+		`{"command":"group_on","project":"prj_1","group":"planning","kind":"epic"}`:                               `PUT /projects/prj_1/attribute-groups/planning {"kind":"epic","on":true}`,
+		`{"command":"group_off","project":"prj_1","group":"planning","kind":"work_item"}`:                         `PUT /projects/prj_1/attribute-groups/planning {"kind":"work_item","on":false}`,
+		`{"command":"page_remove","project":"prj_1","page":"kp_1"}`:                                               `DELETE /projects/prj_1/pages/kp_1`,
+		`{"command":"page_remove","project":"prj_1","page":"kp_1","with_below":true}`:                             `DELETE /projects/prj_1/pages/kp_1?below=delete`,
+		`{"command":"page_versions","project":"prj_1","page":"kp_1"}`:                                             `GET /projects/prj_1/pages/kp_1/versions/list?offset=0`,
+		`{"command":"page_versions","project":"prj_1","page":"kp_1","version":3}`:                                 `GET /projects/prj_1/pages/kp_1/versions/3`,
+		`{"command":"log_on","project":"../admin","log":"a/b"}`:                                                   `PUT /projects/..%2Fadmin/logs/a%2Fb {"on":true}`,
+		`{"command":"comment_update","comment":"evt_1","body":"new"}`:                                             `PATCH /threads/thr_1/events/evt_1 {"body":"new"}`,
+		`{"command":"comment_remove","comment":"evt_1"}`:                                                          `DELETE /threads/thr_1/events/evt_1`,
+		`{"command":"date_set","project":"prj_1","name":"Opening day","first":"2027-02-01"}`:                      `POST /projects/prj_1/dates {"first":"2027-02-01","name":"Opening day"}`,
+		`{"command":"date_set","project":"prj_1","date":"dat_1","last":"","link":"","note":"","base_version":3}`:  `PATCH /projects/prj_1/dates/dat_1 {"base_version":3,"last":"","link":"","note":"","restore":true}`,
+		`{"command":"date_set","project":"prj_1","date":"dat_1","name":"A","first":"2027-02-01","link":"WEB-42"}`: `PATCH /projects/prj_1/dates/dat_1 {"first":"2027-02-01","link":"WEB-42","name":"A","restore":true}`,
+		`{"command":"date_remove","project":"prj_1","date":"dat_1"}`:                                              `DELETE /projects/prj_1/dates/dat_1`,
 	} {
 		tool, p, _ := portalTool(t)
 		text, isErr := run(t, tool, args)
 		assert.False(t, isErr, "%s: %s", args, text)
 		assert.Equal(t, []string{want}, p.asked, args)
 		assert.NotContains(t, text, "undo", "taking it back is a person's own")
+	}
+}
+
+// day is a day so many days from now, as a date has it.
+func day(from int) string { return time.Now().UTC().AddDate(0, 0, from).Format(time.DateOnly) }
+
+// TestTheDatesOfAProject: dates answers all of them with where the portal has
+// them, and what an agent is told with a project is the ones that are not over,
+// twenty at most, or that they could not be read.
+func TestTheDatesOfAProject(t *testing.T) {
+	tool, p, via := portalTool(t)
+	list := append(make([]string, 0, 24),
+		`{"id":"over","first":"`+day(-9)+`"}`, `{"id":"passed","first":"`+day(-9)+`","last":"`+day(-2)+`"}`,
+		`{"id":"now","first":"`+day(-3)+`","last":"`+day(1)+`"}`,
+	)
+	for i := range 21 {
+		list = append(list, fmt.Sprintf(`{"id":"d%d","first":%q}`, i, day(i+2)))
+	}
+	p.answers["GET /projects/prj_1/dates"] = `{"dates":[` + strings.Join(list, ",") + `],"can_write":true}`
+	text, isErr := run(t, tool, `{"command":"dates","project":"prj_1"}`)
+	require.False(t, isErr, text)
+	var got viaportal.ProjectDates
+	require.NoError(t, json.Unmarshal([]byte(text), &got))
+	assert.Len(t, got.Dates, 24)
+	assert.Equal(t, "https://portal.example.com/portal/projects/prj_1/details", got.PortalURL)
+
+	ctx := mcpcontext.WithCaller(t.Context(), mcpcontext.Caller{UserID: "dana", Email: "dana@example.com"})
+	coming := via.ComingDates(ctx, "prj_1")
+	require.Len(t, coming.Coming, 20)
+	assert.Equal(t, []any{"now", 2}, []any{coming.Coming[0]["id"], coming.More})
+	p.answers["GET /projects/prj_1/dates"] = `{"dates":[` + list[0] + `]}`
+	assert.Nil(t, via.ComingDates(ctx, "prj_1"), "nothing to come")
+	p.status = http.StatusInternalServerError
+	assert.Contains(t, via.ComingDates(ctx, "prj_1").Unread, "try dates")
+	assert.Nil(t, (&viaportal.Commands{}).ComingDates(ctx, "prj_1"))
+}
+
+// TestARefusedDateIsAskedForOnce: whether a date that was deleted is put back is
+// decided by the route, with the change. Nothing else is asked for, so what it
+// refuses changed nothing.
+func TestARefusedDateIsAskedForOnce(t *testing.T) {
+	tool, p, _ := portalTool(t)
+	p.list = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"detail":"There is no such date in this project."}`)
+	})
+	text, isErr := run(t, tool, `{"command":"date_set","project":"prj_1","date":"dat_gone","first":"2027-02-02","base_version":4}`)
+	assert.True(t, isErr)
+	assert.Contains(t, text, "There is no such date in this project.")
+	assert.Equal(t, []string{`PATCH /projects/prj_1/dates/dat_gone {"base_version":4,"first":"2027-02-02","restore":true}`}, p.asked)
+	for args, want := range map[string]string{
+		`{"command":"dates"}`: "project is required", `{"command":"date_set","name":"A"}`: "project is required", `{"command":"date_remove","project":"prj_1"}`: "date is required",
+	} {
+		text, isErr = run(t, tool, args)
+		assert.True(t, isErr, args)
+		assert.Contains(t, text, want)
 	}
 }
 

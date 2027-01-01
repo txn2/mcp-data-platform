@@ -273,8 +273,8 @@ func HTTPReason(status int, err error) string {
 	return "http_" + strconv.Itoa(status/100) + "xx"
 }
 
-// NotSentError is a request that was not sent because nobody is signed in to
-// its connection. Its text is Err's.
+// NotSentError is a request that was not sent, because nobody is signed in to
+// its connection or it could not be signed. Its text is Err's.
 type NotSentError struct{ Err error }
 
 func (e *NotSentError) Error() string { return e.Err.Error() }

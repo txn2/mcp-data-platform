@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appgate"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
-	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 // Environments (#2696): a release lands in an application's first
@@ -49,7 +49,7 @@ type Promoted struct {
 	// Applied is the migrations the promote applied to the target's schema
 	// (#2709), [] for none.
 	Applied []int `json:"applied"`
-	// DecidedBy is how a person let an agent's promote go ahead (#2968),
+	// DecidedBy is how a person let the promote go ahead (#2968, #3753),
 	// empty when no decision was needed.
 	DecidedBy string `json:"decided_by,omitempty"`
 }
@@ -59,13 +59,16 @@ type Promoted struct {
 // done again: migrations of the release that are missing there, the grants of
 // its run role, and its sites (#3584).
 // looked is the release the actor looked at there: another one is a
-// basedon.NewerError and moves nothing, and 0 does not say.
+// basedon.NewerError and moves nothing, and 0 does not say. The owner of the
+// application promotes out of the first environment what an administrator
+// approved, and is answered a *MoveWaitingError until then (#3753).
 func (s *Service) Promote(ctx context.Context, actor application.Actor, ref, from string, looked int) (*Promoted, error) {
-	store, a, err := s.adminEnvironments(ctx, actor, ref)
+	store, err := s.envStore()
 	if err != nil {
 		return nil, err
 	}
-	ctx, done, err := s.held(ctx, &a)
+	var a *application.Application
+	ctx, done, err := s.heldFor(ctx, ref, &a, MayPromote(actor, from))
 	if err != nil {
 		return nil, err
 	}
@@ -74,26 +77,29 @@ func (s *Service) Promote(ctx context.Context, actor application.Actor, ref, fro
 	if err != nil {
 		return nil, err
 	}
-	src, dst, rel := p.src, p.dst, p.rel
-	decidedBy, err := s.gate(ctx, actor, a, dst, Move{Action: MovePromote, From: src.Name, Release: src.Release, Migrations: rel.MigrationVersion})
+	leave, err := s.gate().Promote(ctx, actor, a, p)
 	if err != nil {
 		return nil, err
 	}
-	out := &Promoted{From: src.Name, To: dst.Name, Release: src.Release, Replaced: dst.Release, Applied: []int{}, DecidedBy: decidedBy}
+	dst, rel := p.To, p.Release
+	out := &Promoted{From: p.From.Name, To: dst.Name, Release: rel.Number, Replaced: dst.Release, Applied: []int{}, DecidedBy: leave.By}
 	// The target's schema applies what the release recorded before the
 	// environment moves (#2709); a migration that fails there refuses the
 	// promote and leaves the target as it was.
 	if a.Schema != "" {
-		applied, err := s.applyToEnvironment(ctx, actor, a, dst, rel.MigrationVersion)
+		applied, err := s.applyToEnvironment(ctx, leave, a, dst, rel.MigrationVersion)
 		if err != nil {
 			return nil, fmt.Errorf("nothing was promoted: %w", err)
 		}
 		out.Applied = applied.Versions
 	}
-	move := application.Move{Environment: dst.Name, Number: src.Release, Expect: dst.Release, By: actor.Email, Action: application.MovePromote, From: src.Name}
+	move := application.Move{Environment: dst.Name, Number: rel.Number, Expect: dst.Release, By: actor.Email, Action: application.MovePromote, From: p.RunsIn(), Spend: leave.Spend}
 	ctx = context.WithoutCancel(ctx) // what it applied is recorded when its caller has gone
 	if err := s.setRelease(ctx, store, a.ID, move); err != nil {
 		return nil, application.Unrecorded(err, out.Applied, "were applied")
+	}
+	if s.MoveApprovals != nil && move.Number != move.Expect {
+		s.MoveApprovals.SettleMove(ctx, actor.Email, a.ID, dst.Name, rel.Number)
 	}
 	// The site parts calling the target move with it (#2709), to the site
 	// release the source ran this release with.
@@ -103,32 +109,56 @@ func (s *Service) Promote(ctx context.Context, actor application.Actor, ref, fro
 	return out, nil
 }
 
-// promotion is a release that goes from one environment to the next.
-type promotion struct {
-	src, dst *application.Environment
-	rel      *application.Release
+// MayPromote refuses a promotion from env to anyone who may neither make it
+// nor ask for it.
+func MayPromote(actor application.Actor, env string) func(*application.Application) error {
+	return func(a *application.Application) error {
+		_, i, err := application.EnvironmentOf(a, env)
+		if err != nil {
+			return err
+		}
+		_, err = application.AsksToPromote(a, actor, i)
+		return err
+	}
 }
 
 // promotable is where a promotion of from's release goes and the release,
-// refused when it is not the one that was looked at. An agent is refused what
-// runs there already where only people release: nothing moves, so there is
-// nothing to ask a person.
-func (s *Service) promotable(ctx context.Context, actor application.Actor, a *application.Application, from string, looked int) (promotion, error) {
+// refused when it is not the one that was looked at. The owner may still
+// promote a release that was approved and that from runs no more. An agent is
+// refused what runs there already where only people release, and so is the
+// owner: nothing moves, so there is nothing to ask a person.
+func (s *Service) promotable(ctx context.Context, actor application.Actor, a *application.Application, from string, looked int) (appgate.Promotion, error) {
 	src, dst, err := application.Promotion(a, from)
 	if err != nil {
-		return promotion{}, err
+		return appgate.Promotion{}, err
 	}
-	rel, err := s.releaseReadable(ctx, a, src.Release)
+	_, i, _ := a.EnvironmentNamed(src.Name)
+	asks, err := application.AsksToPromote(a, actor, i)
 	if err != nil {
-		return promotion{}, err
+		return appgate.Promotion{}, err
 	}
-	if err := application.Looked(src.Name, looked, *rel); err != nil {
-		return promotion{}, err
+	p := appgate.Promotion{From: src, To: dst, Asks: asks}
+	if s.approvedEarlier(ctx, a, p, looked) {
+		p.Release, err = s.releaseReadable(ctx, a, looked)
+		return p, err
 	}
-	if src.Release == dst.Release && approved(actor, a, dst) != nil {
-		return promotion{}, refused("%s already runs release %d", dst.Name, dst.Release)
+	if p.Release, err = s.releaseReadable(ctx, a, src.Release); err != nil {
+		return appgate.Promotion{}, err
 	}
-	return promotion{src: src, dst: dst, rel: rel}, nil
+	if err := application.Looked(src.Name, looked, *p.Release); err != nil {
+		return appgate.Promotion{}, err
+	}
+	if src.Release == dst.Release && (asks || appgate.OnlyPeople(actor, a, dst) != nil) {
+		return appgate.Promotion{}, refused("%s already runs release %d; an administrator promotes it again to apply a migration or move a site that is left", dst.Name, dst.Release)
+	}
+	return p, nil
+}
+
+// approvedEarlier reports whether the release the owner looked at was approved
+// and is not used yet, though the environment it comes from runs another one
+// now.
+func (s *Service) approvedEarlier(ctx context.Context, a *application.Application, p appgate.Promotion, looked int) bool {
+	return p.Asks && looked != 0 && looked != p.From.Release && s.gate().Earlier(ctx, a, p, looked) != nil
 }
 
 // held reads *a again once nothing else moves it (#3584): what the caller
@@ -193,23 +223,6 @@ func notRolledBack(err error) error {
 	return fmt.Errorf("nothing was rolled back: %w", err)
 }
 
-// adminEnvironments is the environment store and the application ref names,
-// for an administrator.
-func (s *Service) adminEnvironments(ctx context.Context, actor application.Actor, ref string) (application.EnvironmentStore, *application.Application, error) {
-	if !actor.Admin {
-		return nil, nil, errNeedsAdmin
-	}
-	store, err := s.envStore()
-	if err != nil {
-		return nil, nil, err
-	}
-	a, err := s.Find(ctx, ref)
-	if err != nil {
-		return nil, nil, err
-	}
-	return store, a, nil
-}
-
 // releaseReadable is release number, refused when its pins can no longer be
 // read.
 func (s *Service) releaseReadable(ctx context.Context, a *application.Application, number int) (*application.Release, error) {
@@ -217,7 +230,7 @@ func (s *Service) releaseReadable(ctx context.Context, a *application.Applicatio
 	if err != nil {
 		return nil, err
 	}
-	if err := s.pinsReadable(ctx, rel.Pins); err != nil {
+	if err := s.pinsReadable(ctx, "promoted", rel.Pins); err != nil {
 		return nil, err
 	}
 	return rel, nil
@@ -241,14 +254,8 @@ func (s *Service) Rollback(ctx context.Context, actor application.Actor, ref str
 // back when the environment runs another release now, or when it would take
 // back a migration that was not shown (#3584).
 func (s *Service) RollbackShown(ctx context.Context, actor application.Actor, ref, env string, back application.Back) (*application.Release, error) {
-	if !actor.Admin {
-		return nil, errNeedsAdmin
-	}
-	a, err := s.Find(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	ctx, done, err := s.held(ctx, &a)
+	var a *application.Application
+	ctx, done, err := s.heldFor(ctx, ref, &a, MayRollBack(actor, env))
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +294,7 @@ func (s *Service) gateBack(ctx context.Context, actor application.Actor, a *appl
 	if e == nil {
 		return "", nil
 	}
-	return s.gate(ctx, actor, a, e, Move{Action: MoveRollback, Release: target.Number, Name: target.Note})
+	return s.gate().Pass(ctx, actor, a, e, Move{Action: MoveRollback, Release: target.Number, Name: target.Note})
 }
 
 // rollbacks is what decides where a rollback goes.
@@ -306,7 +313,7 @@ func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *appli
 	if err != nil {
 		return nil, err
 	}
-	if err := s.pinsReadable(ctx, target.Pins); err != nil {
+	if err := s.pinsReadable(ctx, "rolled back", target.Pins); err != nil {
 		return nil, err
 	}
 	store, err := s.envStore()
@@ -317,6 +324,11 @@ func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *appli
 	if err != nil {
 		return nil, err
 	}
+	// Only the site parts calling this environment return with it (#2709).
+	sites := application.PinsCalling(a, application.RollbackSitePins(a, current, target), e.Name)
+	if err := s.mayPin(ctx, actor, sites); err != nil {
+		return nil, notRolledBack(err)
+	}
 	_, i, _ := a.EnvironmentNamed(e.Name)
 	reverted, _, err := s.revertEnvironment(ctx, actor, a, i, appschema.Back{To: target.MigrationVersion, Needs: target.MigrationVersion, From: current.MigrationVersion, Shown: back.Reverts})
 	if err != nil {
@@ -326,8 +338,7 @@ func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *appli
 	if err := s.setRelease(ctx, store, a.ID, application.Move{Environment: e.Name, Number: back.To, Expect: e.Release, By: actor.Email, Action: application.MoveRollback}); err != nil {
 		return nil, application.Unrecorded(err, reverted.Versions, "were taken back")
 	}
-	// Only the site parts calling this environment return with it (#2709).
-	if err := s.applySitePins(ctx, actor, application.PinsCalling(a, application.RollbackSitePins(a, current, target), e.Name), siteBack); err != nil {
+	if err := s.applySitePins(ctx, actor, sites, siteBack); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -337,11 +348,8 @@ func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *appli
 // first). It runs no release until one is promoted or released to it. An
 // application's one environment that was never released is first pinned at
 // what it runs (#3244), so a save that now lands in the new environment does
-// not reach it.
+// not reach it. An application's owner adds the first one before it (#3753).
 func (s *Service) AddEnvironment(ctx context.Context, actor application.Actor, ref string, e application.Environment, after string) (*application.Application, error) {
-	if !actor.Admin {
-		return nil, errEnvNeedsAdmin
-	}
 	store, err := s.envStore()
 	if err != nil {
 		return nil, err
@@ -349,11 +357,10 @@ func (s *Service) AddEnvironment(ctx context.Context, actor application.Actor, r
 	if err := application.CheckEnvironment(e); err != nil {
 		return nil, refused("%s", err.Error())
 	}
-	a, err := s.Find(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	ctx, done, err := s.held(ctx, &a)
+	var a *application.Application
+	ctx, done, err := s.heldFor(ctx, ref, &a, func(a *application.Application) error {
+		return application.MayAddEnvironment(a, actor, e, after)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -479,7 +486,7 @@ func (s *Service) SetEnvironmentRules(ctx context.Context, actor application.Act
 	// A rule an agent may not loosen is refused before a move, so a call is
 	// done whole or not at all.
 	if e.Loosens(r) {
-		if err := approved(actor, a, e); err != nil {
+		if err := appgate.OnlyPeople(actor, a, e); err != nil {
 			return nil, err
 		}
 	}
@@ -570,23 +577,10 @@ func (s *Service) variableTarget(ctx context.Context, actor application.Actor, r
 	return store, a, nil
 }
 
-// approvedLast is approved of what changes what /endpoints serves.
+// approvedLast is appgate.OnlyPeople of what changes what /endpoints serves.
 func approvedLast(actor application.Actor, a *application.Application) error {
 	if last := a.Last(); last != nil {
-		return approved(actor, a, last)
+		return appgate.OnlyPeople(actor, a, last)
 	}
 	return nil
-}
-
-// approved refuses an agent's move into an environment only people release
-// into (#2706, #2709, #2938). It is the one check every surface reaches: the
-// tool, the portal API a platform-admin connection or a managed script calls,
-// and anything added later.
-func approved(actor application.Actor, a *application.Application, target *application.Environment) error {
-	if !actor.Agent || target.WhoMayRelease != releasepolicy.People {
-		return nil
-	}
-	return fmt.Errorf("%w: only people release into environment %s of application %s, so an agent does not change what it runs or who may release there: a person "+
-		"does, on the application's page in the portal (Applications > %s, Overview)",
-		application.ErrApprovalRequired, target.Name, a.Name, a.Name)
 }

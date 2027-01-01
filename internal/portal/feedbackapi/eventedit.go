@@ -118,7 +118,7 @@ func (h *Handler) editThreadEvent(w http.ResponseWriter, r *http.Request) {
 		ThreadID: thread.ID, EventID: event.ID, Body: body, Metadata: metadata, EditorEmail: user.Email,
 		Files: files.Files, Dropped: files.dropped,
 	})
-	h.audit(r, c, "edit", err)
+	h.auditMessage(r, c, "edit", err)
 	if err != nil {
 		writeEventChangeError(w, err)
 		return
@@ -163,14 +163,14 @@ func (h *Handler) refile(w http.ResponseWriter, r *http.Request, c *eventChange,
 		has = append(has, f.ResourceID)
 	}
 	var ok bool
-	out.Attached, ok = h.attach(w, r, c.thread.KnowledgePageID, threads.Attaching{Body: body, References: references, Has: has})
+	out.Attached, ok = h.attach(w, r, c.thread.Place(), threads.Attaching{Body: body, References: references, Has: has})
 	return out, ok
 }
 
 // deleteThreadEvent handles DELETE /api/v1/portal/threads/{id}/events/{eventID}.
 //
 // @Summary      Delete a message
-// @Description  Deletes a message. Its author, the target's owner or editor, and an administrator may delete one; on a page of a project its author, a lead and an administrator. Its files stay in Resources: files_kept says how many the message had. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.
+// @Description  Deletes a message. Its author, the target's owner or editor, and an administrator may delete one; on a page of a project its author, a lead and an administrator. Its files stay in Resources: files_kept says how many the message had. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The first message of a topic answers 409: it is deleted with its topic. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id       path  string  true  "Thread ID"
@@ -195,7 +195,7 @@ func (h *Handler) deleteThreadEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	ticket := h.keepUndo(r.Context(), user, undoMessage, deleted{Thread: thread.ID, Event: event.ID, TargetType: thread.TargetType, TargetID: thread.TargetID(), Mine: isAuthor(event, user)})
 	threadDeleted, err := c.editor.DeleteEvent(r.Context(), thread.ID, event.ID, user.Email)
-	h.audit(r, c, "delete", err)
+	h.auditMessage(r, c, "delete", err)
 	if err != nil {
 		writeEventChangeError(w, err)
 		return
@@ -258,10 +258,7 @@ const noAuthor = "\x00"
 // isAuthor reports whether the user wrote the event: the id they signed in
 // with, or their address.
 func isAuthor(e *threads.ThreadEvent, user *access.User) bool {
-	if e.AuthorID != "" && e.AuthorID == user.UserID {
-		return true
-	}
-	return e.AuthorEmail != "" && strings.EqualFold(e.AuthorEmail, user.Email)
+	return user.Wrote(e.AuthorID, e.AuthorEmail)
 }
 
 // newlyMentioned returns the addresses in now that before did not hold.
@@ -292,10 +289,10 @@ func writeEventChangeError(w http.ResponseWriter, err error) {
 	}
 }
 
-// audit records a portal edit or delete as the manage_feedback call an agent
+// auditMessage records a portal edit or delete as the manage_feedback call an agent
 // would make. The parameters name the thread and the message, never the text:
 // a deleted message's text is in no route, the audit log's among them.
-func (h *Handler) audit(r *http.Request, c *eventChange, action string, opErr error) {
+func (h *Handler) auditMessage(r *http.Request, c *eventChange, action string, opErr error) {
 	h.auditThread(r, c.user, action, map[string]any{auditKeyThread: c.thread.ID, auditKeyEvent: c.event.ID}, opErr)
 }
 
@@ -337,6 +334,8 @@ func (d deleted) on() *threads.Thread {
 		t.PromptID = d.TargetID
 	case portaldomain.TargetTypeKnowledgePage:
 		t.KnowledgePageID = d.TargetID
+	case portaldomain.TargetTypeProject:
+		t.ProjectID = d.TargetID
 	}
 	return t
 }
@@ -510,7 +509,7 @@ func (h *Handler) undoStatusChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, thread := h.loadThreadForRead(w, r)
-	if thread == nil {
+	if thread == nil || notATopic(w, thread) {
 		return
 	}
 	eventID := r.PathValue(pathKeyEventID)
@@ -544,5 +543,10 @@ func writeUndoError(w http.ResponseWriter, err error) {
 // call an agent would make: a status change and its undo (#2532). The
 // parameters name the thread and the statuses, never text.
 func (h *Handler) auditThread(r *http.Request, user *access.User, action string, params map[string]any, opErr error) {
+	h.Audit(r, user, action, params, opErr)
+}
+
+// Audit is auditThread for the routes of a project's topics.
+func (h *Handler) Audit(r *http.Request, user *access.User, action string, params map[string]any, opErr error) {
 	feedbacktrail.Trail{Audit: h.cfg.Audit, PersonaName: h.cfg.PersonaName}.Record(r, user, action, params, opErr)
 }

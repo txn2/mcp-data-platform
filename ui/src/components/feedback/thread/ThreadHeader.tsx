@@ -6,7 +6,8 @@ import { ActionMenu, type Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
-import { whyNot } from "@/lib/discussion";
+import { topicPath, whyNot } from "@/lib/discussion";
+import { inBase } from "@/lib/inApp";
 import { useCopy } from "@/lib/useCopy";
 import { ThreadStatusBadge } from "../ThreadBadges";
 import { ThreadHead, type PanelFrame } from "../ThreadHead";
@@ -33,17 +34,23 @@ interface HeaderProps extends PanelFrame {
 export function ThreadHeader(props: HeaderProps) {
   const { thread, onBack, statusControl, sheet, onClose } = props;
   return (
-    <ThreadHead title={thread ? KIND_LABEL[thread.kind] : "Feedback"} onBack={onBack} sheet={sheet} onClose={onClose}>
-      {thread && (statusControl || <ThreadStatusBadge status={thread.status} className="pr-1" />)}
+    <ThreadHead title={thread ? kindOf(thread) : "Feedback"} onBack={onBack} sheet={sheet} onClose={onClose}>
+      {thread && (statusControl || <ThreadStatusBadge status={thread.status} about={thread.target_type} className="pr-1" />)}
       {thread && offersMore(props) && <More {...props} thread={thread} />}
     </ThreadHead>
   );
 }
 
+const kindOf = (thread: Thread) => (thread.target_type === "project" ? "Topic" : KIND_LABEL[thread.kind]);
+
 /** Someone who only reads gets no menu. */
 const offersMore = ({ mayModerate, onDelete, onLearn, ask }: HeaderProps) => mayModerate || Boolean(onDelete || onLearn || ask);
 
-export const linkTo = (thread: Thread) => `${window.location.origin}${window.location.pathname}#thread-${thread.id}`;
+/** The address of a thread: where it is shown now, and a topic's own page. */
+export const linkTo = (thread: Thread) =>
+  thread.project_id
+    ? `${window.location.origin}${inBase(topicPath(thread.project_id, thread.id))}`
+    : `${window.location.origin}${window.location.pathname}#thread-${thread.id}`;
 
 /** What can be done with a thread, in the order it is offered. */
 function actionsOf({ thread, mayModerate, onLearn, ask }: HeaderProps & { thread: Thread }, change: (next: Changes) => void, external: boolean, onCopy: () => void, onShow: () => void): Action[] {

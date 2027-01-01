@@ -47,7 +47,7 @@ function stale(x: { version: number; updated_at: string }, base?: number) {
 }
 
 const dueIn = (x: WorkItem): string[] => {
-  if (!x.due) return ["none"];
+  if (!x.due) return ["none", ...(x.start || x.state === "closed" ? [] : ["undated"])];
   if (x.state === "closed") return [];
   return [...(x.late ? ["late"] : []), ...(x.due === day(0) ? ["today"] : []), ...(!x.late && x.due <= day(6) ? ["7d"] : []), ...(!x.late && x.due <= day(29) ? ["30d"] : [])];
 };
@@ -267,6 +267,8 @@ export const projectWorkHandlers = [
     if (!x) return missing();
     const late = stale(x, patch.base_version);
     if (late) return late;
+    const [start, due] = [patch.start ?? x.start, patch.due ?? x.due];
+    if ((start !== x.start || due !== x.due) && start && due && start > due) return problem(400, `The start date, ${start}, is after the due date, ${due}.`);
     if (it) {
       const why = patchItem(it, patch);
       return why ? problem(400, why) : HttpResponse.json(viewOf(it));

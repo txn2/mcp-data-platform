@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { placeOf } from "@/api/portal/hooks/discussion";
 import type { FeedbackTarget } from "@/api/portal/types";
 import { LONGEST_MESSAGE } from "@/components/feedback/MentionTextarea";
 import { countCharacters } from "@/lib/documentMarkdown";
@@ -43,7 +44,7 @@ export function useWriting({ target, draft: key, start = "", plain = false, over
   const [kept] = useState(() => openKept(key, start));
   const [text, setText] = useState(kept.text);
   const [lost, setLost] = useState(kept.lost);
-  const page = target.type === "knowledge_page" ? target.id : "";
+  const page = placeOf(target);
   const files = useAttachments(page, kept.files);
   const { ready, moving, busy, failed } = files;
   // A picture that is there takes the place that was kept for it, also when a

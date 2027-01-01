@@ -27,6 +27,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprmoves"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/migrationstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
@@ -169,7 +170,7 @@ func Service(d Deps) *appsvc.Service {
 	}
 	svc.Lister = lister{scripts: scripts, db: d.DB}
 	if q, ok := d.RenameApprovals.(moveQueue); ok {
-		svc.MoveApprovals = moveApprovals{queue: q, personaOf: d.PersonaOf}
+		svc.MoveApprovals = moveApprovals{queue: q, approved: apprmoves.Store{DB: d.DB}, personaOf: d.PersonaOf}
 	}
 	if d.Identity != nil {
 		svc.Identity = &appidentity.Manager{Apps: svc, Service: d.Identity, Approvals: d.IdentityApprovals, PersonaOf: d.PersonaOf}

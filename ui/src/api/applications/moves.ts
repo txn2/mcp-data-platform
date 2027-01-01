@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useServerList } from "@/api/list";
 import { apiFetch } from "@/api/portal/client";
+import { approvalsKey } from "@/api/portal/hooks/approvals";
 import type { ListState } from "@/lib/list";
 import { startJob } from "./jobs";
 import { appKey, appPath } from "./one";
@@ -67,6 +68,18 @@ export interface ReleaseInput {
 export const startRelease = (app: string, input: ReleaseInput) => startJob(`${appPath(app)}/release`, input);
 /** `release` is the one the person was asked about. When `from` runs another one by then, nothing is promoted. */
 export const startPromotion = (app: string, from: string, release: number) => startJob(`${envPath(app, from)}/promote`, { release });
+/** The owner's promotion is a request that an administrator decides (#3753). It answers with the promotion itself when one was approved meanwhile. */
+export function useAskToPromote(app: string, from: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { release: number; reason: string }) => apiFetch<{ waiting?: { id: string } }>(`${envPath(app, from)}/promote`, { method: "POST", body: JSON.stringify({ ...input, ask: true }) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: appKey(app) });
+      void qc.invalidateQueries({ queryKey: approvalsKey });
+    },
+  });
+}
+
 /** Sends what the person was shown. When another release runs, or other migrations would be reversed by then, nothing is rolled back. */
 export const startRollback = (app: string, env: string, { release, running, migrations }: Move) =>
   startJob(`${envPath(app, env)}/rollback`, { to_release: release, running, reverts: (migrations.revert ?? []).map((m) => m.version) });

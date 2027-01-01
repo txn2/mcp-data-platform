@@ -24,6 +24,7 @@ export interface ThreadListFilter {
   collection_id?: string;
   prompt_id?: string;
   knowledge_page_id?: string;
+  project_id?: string;
   kind?: ThreadKind;
   status?: ThreadStatus;
   limit?: number;
@@ -165,6 +166,7 @@ export interface CreateThreadInput {
   collection_id?: string;
   prompt_id?: string;
   knowledge_page_id?: string;
+  project_id?: string;
   anchor?: ThreadAnchor;
   target_version?: number;
   title?: string;

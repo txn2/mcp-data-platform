@@ -10,9 +10,10 @@ signed-in person reaches it, and it opens on **Waiting for you**. Its tabs are:
 | Tab | What it lists |
 |-----|---------------|
 | **Waiting for you** | Everything that waits on you by name, newest first, each acted on where it is listed. Its count is on the tab and on Home. What anyone of a group can answer is listed below it. |
-| **Recent** | The latest activity on threads you can open: on assets, collections, prompts and knowledge pages. |
+| **Recent** | The latest activity on threads you can open: on assets, collections, prompts and knowledge pages, and the [topics](discussions.md) of your projects. |
 | **General** | The General (standalone) channel's threads. |
 | **Notifications** | Everything you were told, emailed or not, with an unread count. |
+| **Timeline** | What you were told by type and time, and your own work and dates ahead. See [Timeline](#timeline). |
 
 The number on **Inbox** in the bar is what waits for you (#3600). Your work items are on the [Work](projects-work.md#the-work-of-every-project) page, which has a number of its own (#3709); an old link to My work in the Inbox opens it.
 
@@ -160,6 +161,27 @@ Feedback you have not seen also reaches you outside the portal: an
 an agent session, which lists the unresolved threads other people left on assets
 you own.
 
+## Timeline
+
+The **Timeline** tab is a [project's Timeline](projects-work.md) for one person (#3598). You answer things in **Waiting for you**; here you see when they came and what is next.
+
+- **Planned** has the epics you own, the work items assigned to you, and the [dates](../server/projects.md) of your projects, each with the name of its project.
+- **Notifications** has one row for each type, with how many reached you in each piece of time. Selecting a number, or a type, lists them.
+- **Coming up** and the list by day are under it, as on a project. The time shown, the search and the list view work as they do there. The filters are the type and the person.
+
+Each notification is there once, at the time it reached you, and opens what it is about; an address of another site opens in a new tab. One about something you cannot open any more, such as an item of a project you left, is neither shown nor counted. Notifications are kept as long as in the **Notifications** tab, so the timeline goes back no further. With nothing to show, the tab says what appears in it.
+
+The page reads these routes, each answering only for the signed-in person:
+
+| Route | What it answers |
+|-------|-----------------|
+| `GET /api/v1/portal/my-timeline/table` | How many notifications of each kind reached them in each piece of `from` to `to` |
+| `GET /api/v1/portal/my-timeline/lines` | The notifications themselves, the newest first, a page at a time |
+| `GET /api/v1/portal/my-timeline/offered` | What the filters offer, and how far ahead something of theirs is planned |
+| `GET /api/v1/portal/my-timeline/planned` | Their epics, work items and dates between `from` and `to` |
+
+They take `kind`, `who` and `q` as a project's do, with the kinds of [notifications](../server/notifications.md).
+
 ## The feedback panel
 
 Open the **Feedback** button in an asset, collection, prompt, or knowledge-page viewer to open the feedback panel beside the item, or under it on a screen narrower than 1024px. Nothing lies over the item while it is open, so you can keep scrolling a document or paging a deck as you write, and what you have typed stays. The arrow keys page a deck unless your cursor is in a text box. It lists the threads on that item with their kind, status, author, and activity under **Open**, **Closed** and **All**, and says how many the owner still has to close. In markdown or plain-text content (an asset, a prompt, or a knowledge page), select a passage before pressing **Add**, or press **Select a passage** in the form, to attach your feedback to it. In the Knowledge hub, each knowledge-page card shows an open-thread badge so you can see where feedback is waiting.
@@ -204,7 +226,7 @@ In a project `#` offers its work items, and the number of one, such as WEB-42, i
 
 Every message has the same menu: **Copy link** where it has an address, **Quote**, and for its author **Change** and **Delete…**. People react to it with one of six signs; nobody is notified of a reaction.
 
-On a page of a project a message takes files, kept in the project's Resources. See [Work and My work](projects-work.md).
+On a page of a project and in a [topic](discussions.md) of one a message takes files, kept in the project's Resources. See [Work and My work](projects-work.md).
 
 ## Mentioning a teammate
 
@@ -222,7 +244,7 @@ Being mentioned is its own kind of notification, separate from Feedback, so some
 
 ## Who hears about a reply
 
-A message notifies the item's owner, the people it is shared with, and everyone the thread involves: its author, everyone who has written in it, and everyone it mentions (#2512). Nobody is told of their own message, and a person who can no longer open the item is told nothing: that is judged when the message is written and again when its email is sent. On a page of a project, its epics and work items among them, whoever follows it is told instead (#3596): the person who made it, its assignee or owner, everyone who wrote in it, and whoever chose **Follow**, without the ones who chose **Stop following**. What was said on a project's page leaves the Inbox of a person taken off the project's team, and comes back when they are added again. A notice names a message's files, at most five, and holds nothing of what is in them. Every notification is also in the **Notifications** tab of the Inbox, with an unread count on the tab and on the Inbox in the bar, so a reply or a mention reaches people whatever happens to its email.
+A message notifies the item's owner, the people it is shared with, and everyone the thread involves: its author, everyone who has written in it, and everyone it mentions (#2512). Nobody is told of their own message, and a person who can no longer open the item is told nothing: that is judged when the message is written and again when its email is sent. On a page of a project, its epics and work items among them, whoever follows it is told instead (#3596): the person who made it, its assignee or owner, everyone who wrote in it, and whoever chose **Follow**, without the ones who chose **Stop following**. In a [topic](discussions.md#who-is-told) of a project everyone who wrote in it is told of a reply, and a new topic is told to those who chose to be told of every one. What was said on a project's page or in a topic leaves the Inbox of a person taken off the project's team, and comes back when they are added again. A notice names a message's files, at most five, and holds nothing of what is in them. Every notification is also in the **Notifications** tab of the Inbox, with an unread count on the tab and on the Inbox in the bar, so a reply or a mention reaches people whatever happens to its email.
 
 A status change tells the thread's author and the others in it who can still open it, with a sentence naming the change ("resolved your feedback on ..."), when its 10-minute undo window closes (#2908). The notice that the status changed says who will be told and when ("Resolved. ann@example.com and 2 other people in this thread are told at 3:10 PM."), and an undo inside the window tells nobody. A person of an external persona is never told about an internal thread.
 

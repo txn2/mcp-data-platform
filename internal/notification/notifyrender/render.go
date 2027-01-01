@@ -251,7 +251,7 @@ func (r *Renderer) closing(ns []notification.Notification) closing {
 // settingNames are what the notification settings call each category.
 var settingNames = map[string]string{
 	notification.CategoryShare: "Shares", notification.CategoryComment: "Feedback", notification.CategoryMention: "Mentions",
-	notification.CategoryBudget:   "Budgets and goals",
+	notification.CategoryAssigned: "Assigned to you", notification.CategoryBudget: "Budgets and goals",
 	notification.CategoryApproval: "Approvals", notification.CategoryAlert: "Alerts", notification.CategoryScriptRun: "Automations",
 	notification.CategoryConnectionAuth: "Connections", notification.CategoryReviewQueue: "Knowledge review",
 	notification.CategoryVerification: "Verification", notification.CategoryChannel: "Channels", notification.CategoryMessage: "Messages",
@@ -426,6 +426,7 @@ var writers = map[string]func(notification.Notification, facts) letter{
 	notification.KindAccessRequest: accessLetter, notification.KindAccessDecision: admittedLetter,
 	notification.KindInsightDecision: insightLetter, notification.KindVerificationExpiring: verifyLetter,
 	notification.KindAssetGone: goneLetter, notification.KindAddressAdded: addressLetter, notification.KindBudget: budgetLetter,
+	notification.KindAssigned:               assignedLetter,
 	notification.KindVendorLibraryUntrusted: libraryLetter, notification.KindScriptRun: runLetter,
 	notification.KindConnectionAuth: connectionLetter, notification.KindMessage: messageLetter,
 	notification.KindChannel: documentLetter, notification.KindAlert: documentLetter,
@@ -461,8 +462,10 @@ func neutralLetter(n notification.Notification, _ facts) letter {
 // email, with the address of whoever did it in place of their name. The
 // administrator's list of deliveries and the Inbox show the same line, so that
 // a reader comparing them with the email they got sees one sentence.
-func Subject(n notification.Notification) string {
-	l := compose(n, facts{now: now()})
+func Subject(n notification.Notification) string { return subjectOf(n, facts{now: now()}) }
+
+func subjectOf(n notification.Notification, f facts) string {
+	l := compose(n, f)
 	if n.Payload.Kind == notification.KindMessage {
 		return l.Line
 	}
@@ -471,13 +474,36 @@ func Subject(n notification.Notification) string {
 
 // Excerpt returns what a person's Inbox row quotes from the email (#2906):
 // what a person wrote, else the start of what it says.
-func Excerpt(n notification.Notification) string {
-	l := compose(n, facts{now: now()})
+func Excerpt(n notification.Notification) string { return excerptOf(n, facts{now: now()}) }
+
+func excerptOf(n notification.Notification, f facts) string {
+	l := compose(n, f)
 	text := firstOf(l.Quote, l.Body)
+	if n.Payload.Kind == notification.KindAssigned {
+		text = l.Extra
+	}
 	if text == "" && !written(n.Payload.Kind) && !shares(n.Payload.Kind) {
 		text = l.plainWords()
 	}
 	return cut(strings.TrimSpace(text), quoteLength)
+}
+
+// Alert is how a computer shows a notification (#3752): the line the Inbox tells it
+// in, with the name of who did it, and what it quotes. Without the message it is
+// only who wrote, or for what nobody did what the settings call its type: the name
+// of an item says as much as a message can. The app shows alertTitle characters of a
+// title and more of a text than an excerpt has.
+func Alert(n notification.Notification, names map[string]string, message bool) (title, body string) {
+	f := facts{now: now(), people: names}
+	switch {
+	case message:
+		title, body = subjectOf(n, f), oneLine(excerptOf(n, f))
+	case n.Payload.Actor == "":
+		title = settingNames[n.Category]
+	default:
+		title = f.who(n.Payload.Actor)
+	}
+	return cut(oneLine(title), alertTitle-1), body
 }
 
 func shares(kind string) bool { return nouns[kind] != "" }

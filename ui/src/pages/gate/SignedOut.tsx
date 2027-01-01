@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { desktopApp } from "@/lib/desktopApp";
 import { buildLoginURL } from "@/lib/loginUrl";
 import { hasUnsavedChanges } from "@/lib/navigationGuard";
 import { useAuthStore } from "@/stores/auth";
@@ -42,7 +43,8 @@ export function SignedOut() {
   const loginOIDC = useAuthStore((s) => s.loginOIDC);
   useResume(open);
   const signIn = () => {
-    if (hasUnsavedChanges()) window.open(buildLoginURL(), "_blank", "noopener");
+    // The app signs in outside this page, which stays as it is.
+    if (hasUnsavedChanges() && !desktopApp()) window.open(buildLoginURL(), "_blank", "noopener");
     else loginOIDC();
   };
   return <SignedOutQuestion open={open} typed={open && hasUnsavedChanges()} onSignIn={signIn} />;

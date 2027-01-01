@@ -18,6 +18,7 @@ func TestValues(t *testing.T) {
 		"credential":          "token ",
 		"session_login_body":  " {\"a\": 1} ",
 		"static_headers":      map[string]any{"X-Key": " v "},
+		"aws_access_key_id":   " AKIDEXAMPLE\n", "aws_region": " eu-central-1", "aws_service": "sqs ", "aws_secret_access_key": " keep me ",
 	}
 	Values(cfg)
 	assert.Equal(t, "https://api.example.com", cfg["base_url"])
@@ -27,6 +28,7 @@ func TestValues(t *testing.T) {
 	assert.Equal(t, "30s", cfg["call_timeout"])
 	assert.Equal(t, 10, cfg["connect_timeout"], "a number is left as it is")
 	assert.Equal(t, " keep me ", cfg["oauth_client_secret"], "a secret is stored as sent")
+	assert.Equal(t, []any{"AKIDEXAMPLE", "eu-central-1", "sqs", " keep me "}, []any{cfg["aws_access_key_id"], cfg["aws_region"], cfg["aws_service"], cfg["aws_secret_access_key"]})
 	assert.Equal(t, "token ", cfg["credential"])
 	assert.Equal(t, " {\"a\": 1} ", cfg["session_login_body"])
 	assert.Equal(t, map[string]any{"X-Key": " v "}, cfg["static_headers"])

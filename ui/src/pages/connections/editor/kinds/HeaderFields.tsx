@@ -25,11 +25,14 @@ function signInHeaders({ way, config }: Pick<Editor, "way" | "config">): string[
   return way === "hmac" ? signingHeaders(config) : [];
 }
 
+/** The headers of AWS that name an operation, which a connection may fix. */
+const AWS_OPERATION = ["x-amz-target", "x-amz-invocation-type"];
+
 /** Why a header cannot be set here, or "". */
 export function wrongHeaderName(name: string, editor: Pick<Editor, "way" | "config">): string {
   const lower = name.toLowerCase();
   if (lower === "authorization") return "Authorization is set by the authentication method.";
-  if (signInHeaders(editor).some((h) => h.toLowerCase() === lower)) return "This header is set by the authentication method.";
+  if ((editor.way === "aws" && lower.startsWith("x-amz-") && !AWS_OPERATION.includes(lower)) || signInHeaders(editor).some((h) => h.toLowerCase() === lower)) return "This header is set by the authentication method.";
   return SET_AT_EACH_REQUEST.test(name) ? `${name} is set automatically.` : "";
 }
 

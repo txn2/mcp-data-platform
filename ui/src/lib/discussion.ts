@@ -200,3 +200,6 @@ const MARKS: [RegExp, string][] = [
 
 /** A message without the marks of its formatting, for a line or a quote that shows it as text. */
 export const withoutMarks = (text: string): string => MARKS.reduce((said, [mark, to]) => said.replace(mark, to), text);
+
+/** The page of a topic in the Discussions of a project (#3597). */
+export const topicPath = (project: string, id: string) => `/projects/${encodeURIComponent(project)}/discussions/${encodeURIComponent(id)}`;

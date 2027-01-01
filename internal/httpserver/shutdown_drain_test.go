@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/health"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
@@ -151,5 +152,68 @@ func waitFor(t *testing.T, ch <-chan struct{}, msg string) {
 	case <-ch:
 	case <-time.After(5 * time.Second):
 		t.Fatal(msg)
+	}
+}
+
+// TestListenAndServe_OpenStreamsDoNotHoldTheDrain (#3601): the live updates of an open
+// page end when the drain begins and not at the signal, so that the page comes back
+// once this replica is given no more requests; and the server does not wait for the
+// grace period, which a stream would last through.
+func TestListenAndServe_OpenStreamsDoNotHoldTheDrain(t *testing.T) {
+	entered, over := make(chan struct{}), make(chan struct{})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_ = http.NewResponseController(w).Flush()
+		close(entered)
+		<-over
+	})
+	hc := health.NewChecker()
+	var deregistered atomic.Bool
+	const grace = 30 * time.Second
+	hcfg := httpConfig{
+		shutdownCfg: platform.ShutdownConfig{GracePeriod: grace, PreShutdownDelay: time.Millisecond},
+		closeStreams: func() {
+			deregistered.Store(!hc.IsReady())
+			close(over)
+		},
+	}
+	ln := listenLocal(t)
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatalf("closing the probe listener: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errCh := make(chan error, 1)
+	go func() { errCh <- listenAndServe(ctx, addr, handler, hcfg, hc) }()
+
+	var stream *http.Response
+	for stream == nil {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr, http.NoBody)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			time.Sleep(10 * time.Millisecond)
+			continue
+		}
+		stream = res
+	}
+	defer func() { _ = stream.Body.Close() }()
+	waitFor(t, entered, "the stream never reached the handler")
+
+	began := time.Now()
+	cancel()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("listenAndServe: %v", err)
+		}
+	case <-time.After(grace):
+		t.Fatal("an open stream held the server")
+	}
+	if took := time.Since(began); took > grace/2 {
+		t.Errorf("with a stream open the server took %s to stop", took)
+	}
+	if !deregistered.Load() {
+		t.Error("the streams were ended while the replica was still given requests")
 	}
 }

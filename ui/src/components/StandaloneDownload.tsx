@@ -6,6 +6,7 @@ import { resolveRenderer } from "@/components/renderers/registry";
 import { DownloadControl } from "@/components/download/DownloadControl";
 import { DownloadStatus } from "@/components/download/DownloadStatus";
 import { failedWith, saveDownload, useDownload, type DownloadEnd, type MissingPart } from "@/components/download/useDownload";
+import { withSession } from "@/lib/desktopApp";
 import { fetchWithProgress, saveBlob, type DownloadProgress } from "@/lib/download";
 
 /**
@@ -109,7 +110,7 @@ export async function downloadStandalone(
   report: (p: DownloadProgress) => void = () => {},
   signal?: AbortSignal,
 ): Promise<StandaloneOutcome> {
-  const got = await fetchWithProgress(() => fetch(standaloneUrl, { credentials: "include", headers: headers(), signal }), report, true);
+  const got = await fetchWithProgress(() => withSession(() => fetch(standaloneUrl, { credentials: "include", headers: headers(), signal })), report, true);
   if (got.ok) {
     signal?.throwIfAborted();
     saveBlob(got.blob, standaloneFileName(name));
@@ -122,7 +123,7 @@ export async function downloadStandalone(
 
 /** A read of a URL with the page's own headers. */
 function opener(url: string, headers: AuthHeaders): (signal?: AbortSignal) => Promise<Response> {
-  return (signal) => fetch(url, { credentials: "include", headers: headers(), signal });
+  return (signal) => withSession(() => fetch(url, { credentials: "include", headers: headers(), signal }));
 }
 
 /**

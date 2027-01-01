@@ -190,10 +190,11 @@ func (s *Service) getRevisions(r *http.Request) (any, error) {
 // getFiles handles GET /api/v1/portal/threads/of-page/files.
 //
 // @Summary      List the files of an item
-// @Description  Everything attached to the discussion of a project's epic, work item or page that is still there and the caller can open, the newest first, each once. A file stays when the comment it came with is deleted. folder is where the discussion's files are kept in the project's library, work_key starts the numbers of its work items, and leads says that the caller may delete what others wrote there. A page of no project answers 404.
+// @Description  Everything attached to the discussion of a project's epic, work item or page, or with project_id in the topics of a project, that is still there and the caller can open, the newest first, each once. A file stays when the comment it came with is deleted. folder is where the discussion's files are kept in the project's library, work_key starts the numbers of its work items, and leads says that the caller may delete what others wrote there. A page of no project answers 404.
 // @Tags         Feedback
 // @Produce      json
-// @Param        knowledge_page_id  query  string  true  "The page, work item or epic, by id"
+// @Param        knowledge_page_id  query  string  false  "The page, work item or epic, by id"
+// @Param        project_id         query  string  false  "In its place, the project whose topics' files are listed"
 // @Success      200  {object}  PageFiles
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -201,7 +202,11 @@ func (s *Service) getRevisions(r *http.Request) (any, error) {
 // @Security     BearerAuth
 // @Router       /portal/threads/of-page/files [get]
 func (s *Service) getFiles(r *http.Request) (any, error) {
-	pg, err := s.opened(r.Context(), r.URL.Query().Get("knowledge_page_id"))
+	place := r.URL.Query().Get("knowledge_page_id")
+	if project := r.URL.Query().Get("project_id"); project != "" && place == "" {
+		place = threads.PlaceOfProject(project)
+	}
+	pg, err := s.opened(r.Context(), place)
 	if err != nil {
 		return nil, err
 	}
@@ -222,11 +227,19 @@ func (s *Service) getFiles(r *http.Request) (any, error) {
 // @Security     BearerAuth
 // @Router       /portal/threads/of-page/following [get]
 func (s *Service) getFollowing(r *http.Request) (any, error) {
-	pg, err := s.opened(r.Context(), r.URL.Query().Get("knowledge_page_id"))
-	if err != nil {
+	id := r.URL.Query().Get("knowledge_page_id")
+	if _, err := s.ofPage(s.opened(r.Context(), id)); err != nil {
 		return nil, err
 	}
-	return s.following(r.Context(), pg.id)
+	return s.following(r.Context(), id)
+}
+
+// ofPage is what was found, when it is a page: a project is not followed here.
+func (*Service) ofPage(pg *page, err error) (*page, error) {
+	if err == nil && pg.id == "" {
+		return nil, errGone
+	}
+	return pg, err
 }
 
 func (s *Service) following(ctx context.Context, pageID string) (Following, error) {
@@ -254,7 +267,7 @@ func (s *Service) following(ctx context.Context, pageID string) (Following, erro
 // @Router       /portal/threads/of-page/following [put]
 func (s *Service) putFollowing(r *http.Request) (any, error) {
 	ctx := r.Context()
-	pg, err := s.writable(ctx, r.URL.Query().Get("knowledge_page_id"))
+	pg, err := s.ofPage(s.writable(ctx, r.URL.Query().Get("knowledge_page_id")))
 	if err != nil {
 		return nil, err
 	}

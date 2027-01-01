@@ -19,11 +19,20 @@ export const mayEdit = (app: MockApp) => signedInAsAdmin() || app.application.ow
 const NOT_THERE = "There is no application with this name.";
 type Handle = (app: MockApp, request: Request, params: Record<string, string>) => Response | Promise<Response>;
 
-/** Finds the application of the address, and refuses who may not do it. */
-export const forApp = (who: "all" | "owner" | "admin", handle: Handle) => async ({ params, request }: { params: Record<string, unknown>; request: Request }) => {
+/** The owner releases into the first environment of two or more and rolls it back (#3753). */
+export function mayMove(app: MockApp, environment: string): boolean {
+  const list = app.application.environments;
+  return signedInAsAdmin() || (mayEdit(app) && list.length > 1 && list[0]!.name === environment);
+}
+
+const LATER = "Only an administrator can do this. The owner of an application can release into its first environment and roll it back when it has two or more.";
+
+/** Finds the application of the address, and refuses who may not do it. "first": its owner too, in the environment of the address or the first one. */
+export const forApp = (who: "all" | "owner" | "first" | "admin", handle: Handle) => async ({ params, request }: { params: Record<string, unknown>; request: Request }) => {
   const app = findApp(params.app);
   if (!app) return problem(404, NOT_THERE);
   if (who === "admin" && !signedInAsAdmin()) return problem(403, "Only an administrator can do this.");
+  if (who === "first" && !mayMove(app, String(params.env ?? app.application.environments[0]!.name))) return problem(403, LATER);
   if (who === "owner" && !mayEdit(app)) return problem(403, "Only the owner and administrators can do this.");
   return handle(app, request, params as Record<string, string>);
 };

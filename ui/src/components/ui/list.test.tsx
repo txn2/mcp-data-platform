@@ -54,7 +54,7 @@ it("stands under its days in the order of time, and says the day itself in any o
   unmount();
   render(<List from={{ sort: { key: "by", dir: "asc" } }} />);
   expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
-  expect(screen.getByRole("row", { name: /Email/ })).toHaveTextContent(/\w{3} \d+, 3:00\sPM/);
+  expect(screen.getByRole("row", { name: /Email/ })).toHaveTextContent(/\w{3} \d+(, \d{4})?, 3:00\sPM/); // with the year on the first day of one
 });
 
 it("does not say that the best match is first where it is not", () => {

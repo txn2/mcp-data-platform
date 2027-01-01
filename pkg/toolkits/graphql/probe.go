@@ -1,7 +1,9 @@
 package graphql
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/txn2/mcp-data-platform/internal/connprobe"
@@ -17,7 +19,8 @@ import (
 // because introspection is disabled — has proved the URL resolves, TLS
 // completes and the credential was accepted, which is everything a caller
 // wants to know before wiring work onto the connection. So a transport failure
-// is the only failure, and an endpoint refusing introspection is reported as a
+// is the only failure, but for AWS refusing the signature of an aws_sigv4
+// connection, which it says in the answer; and an endpoint refusing introspection is reported as a
 // success that says so, since that connection's schema comes from an upload or
 // a catalog rather than from the wire.
 //
@@ -32,6 +35,10 @@ func (t *Toolkit) ProbeConnection(ctx context.Context, name string) connprobe.Re
 		return connprobe.Failure(upstreamauth.UnreachedSubject(name, c.cfg.EndpointURL, err), err)
 	}
 	detail := upstreamauth.GrantDetail(c.auth) + fmt.Sprintf("%s answered with HTTP %d", c.cfg.EndpointURL, res.status)
+	if said, cause := upstreamauth.ReadRefusal(c.cfg.AuthMode, res.status, nil, bytes.NewReader(res.body)); cause != "" {
+		connprobe.RecordRefused(Kind, name, res.status)
+		return connprobe.Failure(detail+": "+cause, errors.New(said))
+	}
 	if err := introspectionFailure(res); err != nil {
 		detail += fmt.Sprintf("; it declines introspection (%s), so this connection's schema comes "+
 			"from an upload or a catalog rather than from the endpoint", err.Error())

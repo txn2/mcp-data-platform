@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,6 +67,8 @@ func (v *view) sentence(r *row) []Part {
 		return []Part{text("edited the attribute "), thing(r.note, "", gone), text(" of "), itemOf(r)}
 	case r.subject == projectevent.SubjectLogEntry:
 		return sentenceOfEntry(r)
+	case r.subject == projectevent.SubjectDate:
+		return sentenceOfDate(r)
 	}
 	switch r.action {
 	case projectevent.MemberAdded, projectevent.RoleChanged, projectevent.MemberGone:
@@ -197,7 +200,11 @@ func sentenceOfWork(r *row) []Part {
 	case projectevent.WorkAssigned, projectevent.EpicOwner:
 		return sentenceOfPerson(r, it)
 	case projectevent.WorkDue, projectevent.EpicDue:
-		return sentenceOfDay(r, the, it)
+		return sentenceOfDays("due date", the, it, oneDay(r.from), oneDay(r.to))
+	case projectevent.WorkStart, projectevent.EpicStart:
+		return sentenceOfDays("start date", the, it, oneDay(r.from), oneDay(r.to))
+	case projectevent.WorkDates, projectevent.EpicDates:
+		return sentenceOfDays("dates", the, it, bothDays(r.from), bothDays(r.to))
 	case projectevent.WorkRenamed, projectevent.EpicRenamed:
 		return []Part{text("renamed %s", the), it}
 	case projectevent.WorkDescribed, projectevent.EpicDescribed:
@@ -253,14 +260,63 @@ func sentenceOfState(r *row, the string, it Part) []Part {
 	return []Part{text("moved %s", the), it, text(" from %s to %s", stateWords(r.from), stateWords(r.to))}
 }
 
-func sentenceOfDay(r *row, the string, it Part) []Part {
+// sentenceOfDays is a date set, changed or cleared, or both dates of an item in
+// one change: which is what they are called.
+func sentenceOfDays(which, the string, it Part, from, to []Part) []Part {
 	switch {
-	case r.to == "":
-		return []Part{text("removed the due date "), {Day: r.from}, text(" from %s", the), it}
-	case r.from == "":
-		return []Part{text("set the due date of %s", the), it, text(" to "), {Day: r.to}}
+	case len(to) == 0:
+		return slices.Concat([]Part{text("removed the %s ", which)}, from, []Part{text(" from %s", the), it})
+	case len(from) == 0:
+		return slices.Concat([]Part{text("set the %s of %s", which, the), it, text(" to ")}, to)
 	}
-	return []Part{text("changed the due date of %s", the), it, text(" from "), {Day: r.from}, text(" to "), {Day: r.to}}
+	return slices.Concat([]Part{text("changed the %s of %s", which, the), it, text(" from ")}, from, []Part{text(" to ")}, to)
+}
+
+func oneDay(day string) []Part {
+	if day == "" {
+		return nil
+	}
+	return []Part{{Day: day}}
+}
+
+// bothDays is the dates a change of both holds: a start, a due date or the two.
+func bothDays(dates string) []Part {
+	start, due := projectevent.SplitDates(dates)
+	switch {
+	case start != "" && due != "":
+		return []Part{text("start "), {Day: start}, text(", due "), {Day: due}}
+	case start != "":
+		return []Part{text("start "), {Day: start}}
+	case due != "":
+		return []Part{text("due "), {Day: due}}
+	}
+	return nil
+}
+
+// sentenceOfDate is a date of the project added, changed, deleted or put back,
+// with the days it had before where they are others now.
+func sentenceOfDate(r *row) []Part {
+	it := thing(r.note, projectPath(r.project, "/details"), "a date "+gone)
+	switch {
+	case r.action == projectevent.DateAdded:
+		return slices.Concat([]Part{text("added the date "), it, text(", ")}, theDays(r.to))
+	case r.action == projectevent.DateRemoved:
+		return slices.Concat([]Part{text("deleted the date "), it, text(", ")}, theDays(r.to))
+	case r.action == projectevent.DateRestored:
+		return slices.Concat([]Part{text("restored the date "), it, text(", ")}, theDays(r.to))
+	case r.from == r.to:
+		return []Part{text("edited the date "), it}
+	}
+	return slices.Concat([]Part{text("moved the date "), it, text(" from ")}, theDays(r.from), []Part{text(" to ")}, theDays(r.to))
+}
+
+// theDays is a day, or the first and the last of several.
+func theDays(days string) []Part {
+	first, last := projectevent.SplitDates(days)
+	if last == "" {
+		return oneDay(first)
+	}
+	return []Part{{Day: first}, text("–"), {Day: last}}
 }
 
 // sentenceOfItem is a change to linked work, or to a page or file of the

@@ -83,18 +83,29 @@ func withoutValuesInEach(v any) any {
 
 // namesRoute reports whether a call through an API connection is to one of the
 // platform's own routes, by its path or its operation, in any spelling the
-// platform answers.
+// platform answers. A {} in a route stands for whatever is written there.
 func namesRoute(params map[string]any, routes []string) bool {
 	for _, key := range []string{pathKey, operationKey} {
 		written, _ := params[key].(string)
 		path := pathtemplate.ReadAddress(written).Path
 		for _, spelled := range append(pathtemplate.Readings(path), path, written) {
-			if slices.ContainsFunc(routes, func(r string) bool { return strings.Contains(spelled, r) }) {
+			if slices.ContainsFunc(routes, func(r string) bool { return holdsRoute(spelled, r) }) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func holdsRoute(path, route string) bool {
+	for part := range strings.SplitSeq(route, "{}") {
+		_, rest, found := strings.Cut(path, part)
+		if !found {
+			return false
+		}
+		path = rest
+	}
+	return true
 }
 
 // withoutValuesIn is a request's body or query, an object or a string of

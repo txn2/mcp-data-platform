@@ -47,6 +47,8 @@ export interface Branding {
   allow_api_key_login?: boolean;
   /** The scheme references are written under (#2776). */
   reference_scheme?: string;
+  /** The desktop app (#3720): whether it may be used here, what its tab is called, and the address it is set up with. */
+  desktop?: { version: number; enabled: boolean; name: string; url?: string };
 }
 
 export function useBranding() {

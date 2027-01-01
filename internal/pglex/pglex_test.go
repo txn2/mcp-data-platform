@@ -33,6 +33,14 @@ func TestSplit(t *testing.T) {
 			"CREATE PROCEDURE p() LANGUAGE sql BEGIN /* c */ ATOMIC INSERT INTO t VALUES (1); END; SELECT 1",
 			[]string{"CREATE PROCEDURE p() LANGUAGE sql BEGIN /* c */ ATOMIC INSERT INTO t VALUES (1); END", "SELECT 1"},
 		},
+		// PostgreSQL ends a name, a string and a comment here where a reader of
+		// ASCII and line feeds would not (#3753).
+		"carriage return":        {"SELECT 1 -- a\r; SELECT 2", []string{"SELECT 1 -- a", "SELECT 2"}},
+		"dollar tag not ASCII":   {"SELECT $é$ ' ; $é$; SELECT 2", []string{"SELECT $é$ ' ; $é$", "SELECT 2"}},
+		"name with a dollar":     {"SELECT 1 AS é$x$; SELECT 2 AS é$x$", []string{"SELECT 1 AS é$x$", "SELECT 2 AS é$x$"}},
+		"name that ends in $e":   {`SELECT a$e'\'; SELECT '2'`, []string{`SELECT a$e'\'`, "SELECT '2'"}},
+		"e-string on two lines":  {"SELECT E'a' -- '\n '\\';'; SELECT 2", []string{"SELECT E'a' -- '\n '\\';'", "SELECT 2"}},
+		"two strings on a line":  {`SELECT E'a' '\'; SELECT 2`, []string{`SELECT E'a' '\'`, "SELECT 2"}},
 		"begin is a transaction": {"BEGIN; SELECT 1; COMMIT", []string{"BEGIN", "SELECT 1", "COMMIT"}},
 		"case outside a body":    {"SELECT CASE WHEN x THEN 1 END; SELECT 2", []string{"SELECT CASE WHEN x THEN 1 END", "SELECT 2"}},
 		"words in identifiers":   {"SELECT end_at, case_id FROM begin_atomic; SELECT 2", []string{"SELECT end_at, case_id FROM begin_atomic", "SELECT 2"}},
@@ -40,6 +48,20 @@ func TestSplit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, Split(tc.sql))
 		})
+	}
+}
+
+func TestSpaceAndComments(t *testing.T) {
+	for _, blank := range []string{"", " \t\f\v\r\n", "-- a\r/* b /* c */ d */ -- e", "/* never closed"} {
+		assert.True(t, Blank(blank), "%q", blank)
+	}
+	for _, s := range []string{"1", ";", "-- a\rx", "/* a */ (", "é"} {
+		assert.False(t, Blank(s), "%q", s)
+	}
+	for sql, want := range map[string]string{
+		"/* a /* b */ 1 */ COMMIT": "commit", "\f COMMIT": "commit", "( -- x\r( Select 1))": "select", "-- only": "", "\"x\"": "", "": "",
+	} {
+		assert.Equal(t, want, FirstWord(sql), "%q", sql)
 	}
 }
 

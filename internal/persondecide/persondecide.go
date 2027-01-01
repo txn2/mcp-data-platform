@@ -53,6 +53,11 @@ type Move interface {
 // Request is a request a flow filed for a person to decide.
 type Request = approval.Request
 
+// forAdministrator is a Move that an administrator decides whoever asks for it
+// (#3753): the person whose client asks is not asked, since their yes decides
+// nothing.
+type forAdministrator interface{ ForAdministrator() bool }
+
 // Waiting is the error a change returns while it waits on the person.
 type Waiting interface {
 	error
@@ -120,6 +125,7 @@ func (f Flow) answer(req *mcp.CallToolRequest) (string, *mcp.ElicitResult) {
 const (
 	notAskedUnsupported = "this client does not support questions"
 	notAskedFailed      = "the question failed in this client"
+	notAskedNotTheirs   = "an administrator decides it, whoever asks"
 	notAskedUnknown     = "a client using MCP %s cannot be asked on this deployment; questions need MCP " + multiRoundTripVersion + " or later"
 )
 
@@ -130,6 +136,9 @@ const maxAskError = 200
 // ask asks the person through their client when it can be asked, and
 // otherwise files the request, saying why it was not asked (#3174).
 func (f Flow) ask(ctx context.Context, req *mcp.CallToolRequest, m Move, run func(string) (any, error)) *mcp.CallToolResult {
+	if theirs, ok := m.(forAdministrator); ok && theirs.ForAdministrator() {
+		return f.file(ctx, m, notAskedNotTheirs)
+	}
 	caps := clientCaps(req)
 	notAsked := unaskable(req, caps)
 	if caps != nil && caps.Elicitation != nil {
@@ -142,6 +151,11 @@ func (f Flow) ask(ctx context.Context, req *mcp.CallToolRequest, m Move, run fun
 		}
 		notAsked = why
 	}
+	return f.file(ctx, m, notAsked)
+}
+
+// file files the request the person decides in the portal.
+func (f Flow) file(ctx context.Context, m Move, notAsked string) *mcp.CallToolResult {
 	r, err := f.File(ctx, m)
 	if err != nil {
 		return errorResult(f.Message(err))

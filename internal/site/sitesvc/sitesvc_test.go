@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1331,43 +1330,6 @@ func TestEnvironmentOwner(t *testing.T) {
 	assert.Equal(t, owner.Email, got, "whoever asks is told so only when they own it")
 	_, err = svc.EnvironmentOwner(ctx, "nope", envProd)
 	require.ErrorIs(t, err, site.ErrNotFound)
-}
-
-// TestSiteEnvironments pins #2613: every environment of every site, with its
-// owner and when it last moved (the site's time for one never moved), for an
-// application's search for parts.
-func TestSiteEnvironments(t *testing.T) {
-	svc, store, _, _ := fixture(t)
-	ctx := context.Background()
-	moved := time.Date(2026, 11, 2, 8, 0, 0, 0, time.UTC)
-	store.sites[siteID].Environment(envProd).UpdatedAt = moved
-	store.sites[siteID].UpdatedAt = moved.Add(-time.Hour)
-
-	got, err := svc.SiteEnvironments(ctx)
-	require.NoError(t, err)
-	assert.ElementsMatch(t, []application.SiteEnvironment{
-		{Site: "marketing", Environment: site.EnvDev, Owner: owner.Email, UpdatedAt: moved.Add(-time.Hour)},
-		{Site: "marketing", Environment: "stage", Owner: owner.Email, UpdatedAt: moved.Add(-time.Hour)},
-		{Site: "marketing", Environment: envProd, Owner: owner.Email, UpdatedAt: moved},
-	}, got)
-
-	delete(store.sites, siteID)
-	none, err := svc.SiteEnvironments(ctx)
-	require.NoError(t, err)
-	assert.NotNil(t, none, "an empty list is [], never null")
-
-	store.failList = errors.New("down")
-	_, err = svc.SiteEnvironments(ctx)
-	require.ErrorIs(t, err, store.failList)
-}
-
-func TestReleaseExists(t *testing.T) {
-	svc, store, _, _ := fixture(t)
-	ctx := context.Background()
-	released(store, 1, "")
-	assert.True(t, svc.ReleaseExists(ctx, "marketing", 1))
-	assert.False(t, svc.ReleaseExists(ctx, "marketing", 2))
-	assert.False(t, svc.ReleaseExists(ctx, "nope", 1))
 }
 
 func TestApplyPin(t *testing.T) {

@@ -22,9 +22,10 @@ import { actions, toWork, type May, type Navigate } from "../../words";
 import { NewItemSheet, type ItemStart } from "../NewItemSheet";
 import { StateMenu } from "../StateMenu";
 import { useDesk, type Desk } from "../useDesk";
-import { capital, isShut, outcomeWord, sayDay, sayDue, short, stateOf, STATES, today } from "../workWords";
+import { capital, isShut, outcomeWord, sayBoth, sayDay, sayDue, short, stateOf, STATES, today } from "../workWords";
 import { AttributeFacts } from "./AttributeFacts";
 import { ItemStory } from "./ItemStory";
+import { datesOf } from "./story";
 import { TalkFacts } from "./TalkFacts";
 import { Fact, LateTag, OnlyRead, Tag, ThingBody, ThingHead } from "./ThingHead";
 import { News } from "./News";
@@ -157,6 +158,7 @@ function Facts({ item: x, can, desk, epics, onNavigate }: { item: WorkItem; can:
       <Fact label="Assignee" change={pencil("Change assignee", "who")} sub={x.assignee_off_team && <span className="text-warn">This person is no longer on the team. Assign the item to someone else.</span>}>
         {x.assignee ? <Person email={x.assignee} /> : <Unset>Unassigned</Unset>}
       </Fact>
+      <Fact label="Start" change={can && <Change label="Change start date" name="start" onClick={() => desk.open("due", x)} />}>{x.start ? sayDay(x.start) : <Unset>No start date</Unset>}</Fact>
       <Fact label="Due" change={pencil("Change due date", "due")} sub={isAfter(x, epic) && <span className="text-warn">After “{short(epic.title, 40)}” ends, {sayDay(epic.due!)}</span>}>
         {x.due ? <span className={x.late ? "font-medium text-destructive" : ""}>{capital(sayDue(x))}</span> : <Unset>No due date</Unset>}
       </Fact>
@@ -211,7 +213,7 @@ function Shelved({ item: x, boss, epics }: { item: WorkItem; boss: boolean; epic
 
 /** Puts one fact back to what it was before a change in the history. */
 function usePutBack(x: WorkItem, epics: Epic[], desk: Desk) {
-  const now: Record<string, string> = { title: x.title, description: x.text ?? "", state: stateOf(x.state).title, day: x.due ? sayDay(x.due) : "", epic: x.epic_title };
+  const now: Record<string, string> = { title: x.title, description: x.text ?? "", state: stateOf(x.state).title, day: x.due ? sayDay(x.due) : "", start: x.start ? sayDay(x.start) : "", dates: sayBoth(x), epic: x.epic_title };
   const changeOf = (e: HistoryEntry) => x.history?.find((c, i) => `change-${c.at}-${i}` === e.id);
   const toState = async (from: string) => {
     const to = STATES.find((s) => s.id === from)!.id;
@@ -225,6 +227,8 @@ function usePutBack(x: WorkItem, epics: Epic[], desk: Desk) {
       description: () => ({ text: e.before ?? "" }),
       epic: () => ({ epic: epics.find((p) => p.id === from)?.id ?? from }),
       day: () => ({ due: from }),
+      start: () => ({ start: from }),
+      dates: () => datesOf(from),
       assignee: () => ({ assignee: from }),
     };
     return e.what === "state" ? toState(from) : desk.set(x, (patch[e.what ?? ""] ?? patch.assignee!)());

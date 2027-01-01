@@ -66,6 +66,7 @@ const (
 	AuthModeOAuth2AuthorizationCode = upstreamauth.AuthModeOAuth2AuthorizationCode
 	AuthModeSignedJWT               = upstreamauth.AuthModeSignedJWT
 	AuthModeHMAC                    = upstreamauth.AuthModeHMAC
+	AuthModeAWSSigV4                = upstreamauth.AuthModeAWSSigV4
 	AuthModeMTLS                    = upstreamauth.AuthModeMTLS
 
 	CredentialPlacementHeader = upstreamauth.CredentialPlacementHeader
@@ -202,9 +203,7 @@ type Config struct {
 	// AuthModeSignedJWT, where the gateway mints a short-lived JWT per call
 	// from an identifier and a signing key issued out of band, and when
 	// the OAuth grant is jwt_bearer, where that assertion is exchanged
-	// at the token endpoint for an access token. Aliased
-	// straight from the shared seam rather than mirrored, because
-	// nothing in it is this toolkit's to define.
+	// at the token endpoint for an access token.
 	SignedJWT SignedJWTConfig
 	// Google is the connection's Google service account (#2061), when it
 	// authenticates as one: the stored secret holding its key file, when
@@ -213,6 +212,7 @@ type Config struct {
 	// HMAC carries the signing convention used when AuthMode is
 	// AuthModeHMAC (#1996). Empty otherwise.
 	HMAC    HMACConfig
+	AWS     upstreamauth.AWSConfig          // the access key of an auth_mode=aws_sigv4 connection (#3754)
 	Session upstreamauth.SessionLoginConfig // the sign-in of an auth_mode=session_login connection (#2015)
 	// StaticHeaders are operator-configured headers attached to every
 	// outbound request, in addition to whatever AuthMode contributes.
@@ -303,9 +303,7 @@ type Config struct {
 // an administrator's one-time browser sign-in persisted
 // (authorization_code), or by exchanging an assertion signed with the
 // connection's SignedJWT key (jwt_bearer), or by posting an API user's
-// username and password (password, #2689). It is internal/upstreamauth's own
-// type, so a field the shared seam adds reaches this kind with nothing to
-// copy across.
+// username and password (password, #2689).
 type OAuth2Config = upstreamauth.OAuth2Config
 
 // EndpointAuthStyle values, owned by internal/upstreamauth and aliased
@@ -316,14 +314,11 @@ const (
 )
 
 // SignedJWTConfig describes the assertion the gateway mints when
-// AuthMode is AuthModeSignedJWT. Defined by internal/upstreamauth,
-// which owns the mode for every HTTP-based connection kind; aliased
-// here because it is part of this toolkit's public API.
+// AuthMode is AuthModeSignedJWT.
 type SignedJWTConfig = upstreamauth.SignedJWTConfig
 
 // HMACConfig describes how the connection signs a request when AuthMode is
-// AuthModeHMAC. Defined by internal/upstreamauth, which every HTTP-based kind
-// shares.
+// AuthModeHMAC.
 type HMACConfig = upstreamauth.HMACConfig
 
 // The signing algorithms auth_mode=signed_jwt supports, and the

@@ -980,8 +980,9 @@ Thumbnails add `thumbnail_renderer_up`, `thumbnail_render_duration_seconds{kind}
 and `thumbnail_render_failures_total{kind,reason}`. The audit writer adds
 `audit_writer_queue_depth` and `audit_write_duration_seconds{result}`.
 
-The five LISTEN adapters (index jobs, notifications, script runs, the session
-broadcaster, and the thumbnail worker's `listen_thumbnail_due`, #2084) report `pg_listen_connected{loop}`,
+The LISTEN adapters (index jobs, notifications, script runs, the session
+broadcaster, the thumbnail worker's `listen_thumbnail_due`, #2084, and the portal's
+live updates, `listen_portal_live`, #3601) report `pg_listen_connected{loop}`,
 `pg_listen_reconnects_total{loop}` and
 `pg_listen_last_notification_age_seconds{loop}`. A connection whose peer is gone
 without a reset is not pinged: `pq.Listener.Ping` holds the listener's lock for

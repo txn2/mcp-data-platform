@@ -767,6 +767,13 @@ func TestCheckOne_AKindWithAContractOtherThanAnEndpoint(t *testing.T) {
 	assert.Empty(t, checkOne(Handler{ID: "x", Kind: "retired", Type: "retired"}, mainSource))
 }
 
+func offersOf(t *testing.T, svc *Service, sc *script.Script, c Caller) []Offer {
+	t.Helper()
+	offers, err := svc.Offers(context.Background(), sc, c)
+	require.NoError(t, err)
+	return offers
+}
+
 // TestOffers is what adding a handler offers each caller, and why not.
 func TestOffers(t *testing.T) {
 	w := newWorld()
@@ -795,17 +802,29 @@ func TestOffers(t *testing.T) {
 		return m
 	}
 	assert.Equal(t, with(map[string]string{
-		KindEndpoint: "An administrator adds an endpoint to a script that is not a form.", KindSchedule: "", KindWebhook: "", KindData: "",
-	}), reasons(svc.Offers(lookup, jane)))
-	assert.Equal(t, with(map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: ""}), reasons(svc.Offers(contact, jane)),
+		KindEndpoint: "An administrator adds an endpoint to a script that is not a form. This deployment keeps no applications.", KindSchedule: "", KindWebhook: "", KindData: "",
+	}), reasons(offersOf(t, svc, lookup, jane)))
+	assert.Equal(t, with(map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: ""}), reasons(offersOf(t, svc, contact, jane)),
 		"a form's owner adds its endpoint")
+	refusal := "release 5 in prod holds it"
+	svc.Endpoints.MayBind = func(_ context.Context, actor string, run bool, scriptID string) (string, error) {
+		assert.Equal(t, []any{"jane@example.com", false, "s1"}, []any{actor, run, scriptID})
+		return refusal, nil
+	}
+	assert.Equal(t, "An administrator adds an endpoint to a script that is not a form. Release 5 in prod holds it.",
+		reasons(offersOf(t, svc, lookup, jane))[KindEndpoint])
+	refusal = ""
+	assert.Empty(t, reasons(offersOf(t, svc, lookup, jane))[KindEndpoint], "the owner of its application, while only the first environment runs it")
+	svc.Endpoints.MayBind = func(context.Context, string, bool, string) (string, error) { return "", errDown }
+	_, err := svc.Offers(context.Background(), lookup, jane)
+	require.ErrorIs(t, err, errDown)
 	withProjects(t, &fakeProjects{})
 	assert.Equal(t, map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: "", KindPolicy: "", KindTransform: "", KindWatch: "", KindProject: ""},
-		reasons(svc.Offers(lookup, admin)))
-	for _, r := range reasons(svc.Offers(lookup, bob)) {
+		reasons(offersOf(t, svc, lookup, admin)))
+	for _, r := range reasons(offersOf(t, svc, lookup, bob)) {
 		assert.Equal(t, "Only the script's owner or an administrator adds its handlers.", r)
 	}
-	for _, r := range reasons(svc.Offers(lib, jane)) {
+	for _, r := range reasons(offersOf(t, svc, lib, jane)) {
 		assert.Equal(t, "A library is loaded by other scripts and never runs.", r)
 	}
 
@@ -815,7 +834,7 @@ func TestOffers(t *testing.T) {
 		KindEndpoint: "This deployment cannot bind scripts to endpoints.", KindSchedule: "", KindWebhook: "This deployment has no webhook sources.",
 		KindData:   "This deployment keeps no files.",
 		KindPolicy: noCalls, KindTransform: noCalls, KindWatch: noCalls, KindProject: "",
-	}, reasons(svc.Offers(lookup, admin)))
+	}, reasons(offersOf(t, svc, lookup, admin)))
 }
 
 // TestSourceNames is the webhook sources a caller may run a script for.

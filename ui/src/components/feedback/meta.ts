@@ -1,7 +1,7 @@
 import {
   BadgeCheck, CircleHelp, MessageSquare, MessageSquarePlus, Pencil, Star, ThumbsDown, type LucideIcon,
 } from "lucide-react";
-import type { ThreadKind, ThreadStatus } from "@/api/portal/types";
+import type { ThreadKind, ThreadStatus, ThreadTargetType } from "@/api/portal/types";
 import type { Tone } from "@/lib/status";
 import { sayWhen } from "@/lib/values";
 
@@ -45,6 +45,9 @@ export const STATUS_TONE: Record<ThreadStatus, Tone> = {
   resolved: "ok",
   wont_fix: "off",
 };
+
+/** Where a conversation stands. A topic of a project is open or closed (#3597). */
+export const statusWord = (about: ThreadTargetType, status: ThreadStatus): string => (about === "project" && isClosed(status) ? "Closed" : STATUS_LABEL[status]);
 
 /** The statuses in the order they are offered. */
 export const STATUSES: ThreadStatus[] = ["open", "answered", "acknowledged", "resolved", "wont_fix"];

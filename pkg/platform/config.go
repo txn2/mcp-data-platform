@@ -475,6 +475,7 @@ type PortalConfig struct {
 	LoginRedirect    bool                   `yaml:"login_redirect"`
 	AllowAPIKeyLogin *bool                  `yaml:"allow_api_key_login"`
 	Feedback         generalfeedback.Config `yaml:"feedback"` // who hears about a General feedback post (#2603)
+	Desktop          portalcfg.Desktop      `yaml:"desktop"`  // the desktop app (#3720)
 }
 
 // PortalExportConfig configures the trino_export tool.
@@ -569,10 +570,11 @@ type TLSConfig struct {
 
 // AuthConfig configures authentication.
 type AuthConfig struct {
-	OIDC           OIDCAuthConfig       `yaml:"oidc"`
-	APIKeys        APIKeyAuthConfig     `yaml:"api_keys"`
-	BrowserSession BrowserSessionConfig `yaml:"browser_session"`
-	AllowAnonymous bool                 `yaml:"allow_anonymous"` // default: false
+	OIDC           OIDCAuthConfig           `yaml:"oidc"`
+	APIKeys        APIKeyAuthConfig         `yaml:"api_keys"`
+	BrowserSession BrowserSessionConfig     `yaml:"browser_session"`
+	DesktopSession portalcfg.DesktopSession `yaml:"desktop_session"` // how long a sign-in of the desktop app lasts (#3720)
+	AllowAnonymous bool                     `yaml:"allow_anonymous"` // default: false
 }
 
 // OIDCAuthConfig configures OIDC authentication.
@@ -2087,7 +2089,7 @@ func (c *Config) Validate() error {
 	_, runBudget := c.Scripts.Worker.RunMemoryBudget(0)
 	_, thumbs := c.Thumbnails.Tuning()
 	_, thumbSources := c.Thumbnails.SourceLimits()
-	for _, err := range []error{admission, runBudget, thumbs, thumbSources, dbobs.CheckPoolSize(c.Database.MaxOpenConns), c.Scripts.SQL.Validate(), c.Scripts.Draft.Validate(), c.Webhooks.Validate(), c.Resources.Index.Validate(), c.Tools.ResultBudget.Validate(), c.Portal.AssetRefs.Validate(), c.Portal.Embeds.Validate(), c.FileScan.Validate(), c.Sites.Check(c.Portal.PublicBaseURL, c.Auth.BrowserSession.Domain), ratelimit.CheckTrustedProxies("server.trusted_proxies", c.Server.TrustedProxies), refscheme.Validate(c.Server.ReferenceScheme), c.Egress.Validate()} {
+	for _, err := range []error{admission, runBudget, thumbs, thumbSources, dbobs.CheckPoolSize(c.Database.MaxOpenConns), c.Scripts.SQL.Validate(), c.Scripts.Draft.Validate(), c.Webhooks.Validate(), c.Resources.Index.Validate(), c.Tools.ResultBudget.Validate(), c.Portal.AssetRefs.Validate(), c.Portal.Embeds.Validate(), c.FileScan.Validate(), c.Sites.Check(c.Portal.PublicBaseURL, c.Auth.BrowserSession.Domain), ratelimit.CheckTrustedProxies("server.trusted_proxies", c.Server.TrustedProxies), refscheme.Validate(c.Server.ReferenceScheme), c.Egress.Validate(), c.Portal.Desktop.Check(c.Auth.DesktopSession, portalcfg.DesktopNeeds{BrowserSession: c.Auth.BrowserSession.Enabled, Database: c.Database.DSN != "", PublicBaseURL: c.Portal.PublicBaseURL})} {
 		if err != nil {
 			errs = append(errs, err.Error())
 		}

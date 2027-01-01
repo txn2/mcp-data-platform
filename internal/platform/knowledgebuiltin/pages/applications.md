@@ -467,12 +467,30 @@ there.
    reads as a write to a table chosen when it runs, and a table no part is
    known to write is then reported with the scripts that may write it.
    Each of `findings` holds the parts its sentence names in `parts`.
-4. `release` (an administrator) applies the pending migrations to the first
+4. `release` applies the pending migrations to the first
    environment's schema and pins each script's newest version,
    and moves each coupled site environment calling the first environment,
    and each linked one `move_sites` names, to the release the environment
    before it serves (dev at the site's newest), as promoting it would. A
    migration that fails refuses the release and changes nothing.
+
+**Who does it.** Administrators release, promote and roll back everywhere. The
+application's owner, who is not one, has the first environment of two or more:
+
+- With one environment, the owner adds one before it (`add_environment
+  environment=dev`, no `after`, no rules) and then releases into dev.
+- `release` and `rollback environment=dev` are the owner's, and so is an endpoint
+  for signed-in people (`handler_set` with `auth_mode: authenticated`) while no
+  later environment's release holds the script.
+- `promote environment=dev release=<n>` files a request in Approvals and answers
+  `APPROVAL_REQUIRED`. An administrator decides it. Then send the same call again:
+  one approval promotes that one release once. A newer release in dev needs a
+  request of its own, and the approved one can still be promoted by its number.
+- The owner's migrations change and read nothing outside dev's schema: no table
+  or function of another schema, no `EXECUTE` in a function or a `DO` block, no
+  `SECURITY DEFINER`, no operator or cast, no new extension. A function's body is
+  written between `$$` and `$$`. The refusal names the
+  migration and what it reached; rewrite it, or ask an administrator to release.
 
 From then on the endpoints, the forms, the schedules, the events and
 `run_script` run the pinned script versions, and an asset that is a part is

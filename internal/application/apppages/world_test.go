@@ -115,6 +115,8 @@ type world struct {
 	vars   *variables
 	schema *schema
 	audit  *audit
+	// service is the one the pages ask.
+	service *appsvc.Service
 }
 
 // newWorld is the pages over the application shop: dev runs release 3 in a
@@ -139,8 +141,9 @@ func newWorld(t *testing.T) *world {
 			1: {Number: 1, Pins: script(1), MigrationVersion: 4}, 2: {Number: 2, Pins: script(2), MigrationVersion: 5}, 3: {Number: 3, Pins: script(3), MigrationVersion: 6},
 		},
 	}
+	w.service = &appsvc.Service{Store: w.store, Environments: w.vars}
 	cfg := Config{
-		DB: db, Service: &appsvc.Service{Store: w.store, Environments: w.vars}, Schema: w.schema, Audit: w.audit,
+		DB: db, Service: w.service, Schema: w.schema, Audit: w.audit,
 		Actor: func(r *http.Request) *application.Actor {
 			who := r.Header.Get("Who")
 			if who == "" {

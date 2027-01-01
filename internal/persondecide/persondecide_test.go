@@ -319,3 +319,45 @@ func TestRun_AnOlderClientOnASessionlessServerIsNotCalledUnsupported(t *testing.
 	}
 	assert.Len(t, filed, 2)
 }
+
+// theirs is a move an administrator decides whoever asks (#3753).
+type theirs struct{ move }
+
+func (theirs) ForAdministrator() bool { return true }
+
+type waitsOnTheirsError struct{ m theirs }
+
+func (*waitsOnTheirsError) Error() string   { return "APPROVAL_REQUIRED" }
+func (w *waitsOnTheirsError) Waiting() Move { return w.m }
+
+// A move only an administrator decides is filed at once: the person whose
+// client asks for it is not asked, since their yes would decide nothing.
+func TestRun_AnAdministratorsDecisionIsNotAskedOfTheCaller(t *testing.T) {
+	var filed []string
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "promote", InputSchema: map[string]any{"type": "object"}},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return flow(&filed).Run(ctx, req, func(string) (any, error) {
+				return nil, &waitsOnTheirsError{theirs{move{key: "promote"}}}
+			}), nil
+		})
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := server.Connect(ctx, st, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ss.Close() })
+	client := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, &mcp.ClientOptions{
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			t.Error("the caller was asked")
+			return &mcp.ElicitResult{Action: "accept"}, nil
+		},
+	})
+	cs, err := client.Connect(ctx, ct, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cs.Close() })
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "promote", Arguments: map[string]any{}})
+	require.NoError(t, err)
+	assert.True(t, res.IsError)
+	assert.Equal(t, []string{"test_move:promote"}, filed)
+	assert.Contains(t, text(t, res), "is filed, because an administrator decides it, whoever asks.")
+}

@@ -1,7 +1,6 @@
 package timeline
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"sort"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/span"
 
 	"github.com/lib/pq"
 
@@ -215,78 +215,6 @@ func (s *Service) failures(ctx context.Context, v *view, q *Query, out *Marks) e
 	})
 }
 
-// Limits of a table's columns.
-const (
-	usualColumns = 30
-	maxColumns   = 200
-	// finest is the longest time drawn in pieces shorter than a day: a week, one
-	// day of which may have 25 hours.
-	finest       = 7*24*time.Hour + time.Hour
-	monthsOfYear = 12
-
-	minutesOfHour = 60
-)
-
-// step is a length of time a table's columns have: minutes, days or months.
-type step struct {
-	name                  string
-	minutes, days, months int
-}
-
-var steps = []step{
-	{"15m", 15, 0, 0},
-	{"1h", 60, 0, 0},
-	{"3h", 180, 0, 0},
-	{"6h", 360, 0, 0},
-	{"1d", 0, 1, 0},
-	{"3d", 0, 3, 0},
-	{"7d", 0, 7, 0},
-	{"14d", 0, 14, 0},
-	{"1mo", 0, 0, 1},
-	{"3mo", 0, 0, 3},
-	{"4mo", 0, 0, 4},
-	{"6mo", 0, 0, 6},
-	{"1y", 0, 0, monthsOfYear},
-}
-
-// at is the start of the n-th column of a table from from: days begin at
-// midnight, months on the 1st and years in January, where the reader is, and
-// pieces of several hours at the same hours of every day, the one the clocks
-// change on too.
-func (s step) at(from time.Time, n int) time.Time {
-	switch {
-	case n == 0:
-		return from
-	case s.minutes > minutesOfHour:
-		return time.Date(from.Year(), from.Month(), from.Day(), from.Hour(), from.Minute()+n*s.minutes, 0, 0, from.Location())
-	case s.minutes > 0:
-		return from.Add(time.Duration(n*s.minutes) * time.Minute)
-	case s.days > 0:
-		return time.Date(from.Year(), from.Month(), from.Day()+n*s.days, 0, 0, 0, 0, from.Location())
-	case s.months == monthsOfYear:
-		return time.Date(from.Year()+n, time.January, 1, 0, 0, 0, 0, from.Location())
-	}
-	return time.Date(from.Year(), from.Month()+time.Month(n*s.months), 1, 0, 0, 0, 0, from.Location())
-}
-
-// cuts is where the columns of from to to start, and its end: the shortest step
-// that needs no more than room of them.
-func cuts(from, to time.Time, room int) (name string, out []time.Time) {
-	for _, s := range steps {
-		if s.minutes > 0 && to.Sub(from) > finest {
-			continue
-		}
-		name, out = s.name, out[:0]
-		for n := 0; len(out) <= room && s.at(from, n).Before(to); n++ {
-			out = append(out, s.at(from, n))
-		}
-		if len(out) <= room {
-			break
-		}
-	}
-	return name, append(out, to)
-}
-
 // Table is what happened by kind and piece of time (#3322).
 type Table struct {
 	Period
@@ -392,7 +320,7 @@ func (s *Service) Table(ctx context.Context, actor project.Actor, a Ask) (*Table
 		return nil, err
 	}
 	out := &Table{Period: s.period(sc), Rows: []TableRow{}, Searched: sc.searched}
-	out.Step, out.Cuts = cuts(sc.From.In(sc.Zone), sc.To.In(sc.Zone), min(cmp.Or(max(sc.Columns, 0), usualColumns), maxColumns))
+	out.Step, out.Cuts = span.Cuts(sc.From.In(sc.Zone), sc.To.In(sc.Zone), sc.Columns)
 	var changes, runs map[string][]Cell
 	err = both(ctx, func(ctx context.Context) (err error) {
 		changes, err = s.changeCells(ctx, sc, out.Cuts)

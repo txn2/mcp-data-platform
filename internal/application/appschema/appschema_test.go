@@ -23,6 +23,8 @@ type kit struct {
 	failAt    int // version Apply fails at; 0 never
 	revertErr error
 	statusErr error
+	// confined is what ran held to its schema.
+	confined []string
 }
 
 func (k *kit) Status(_ context.Context, _, _ string, ms []postgreskit.Migration) (*postgreskit.LedgerStatus, error) {
@@ -48,7 +50,19 @@ func (k *kit) PlanMigrations(context.Context, string, string, []postgreskit.Migr
 	return &postgreskit.Plan{}, k.planErr
 }
 
+func (k *kit) PlanConfined(context.Context, string, string, []postgreskit.Migration) (*postgreskit.Plan, error) {
+	k.confined = append(k.confined, "plan")
+	return &postgreskit.Plan{}, k.planErr
+}
+
+func (k *kit) held(o postgreskit.ApplyOptions, what string) {
+	if o.Confined {
+		k.confined = append(k.confined, what)
+	}
+}
+
 func (k *kit) Apply(_ context.Context, o postgreskit.ApplyOptions, ms []postgreskit.Migration) ([]postgreskit.Migration, error) {
+	k.held(o, "apply")
 	done := []postgreskit.Migration{}
 	for _, m := range ms {
 		if slices.Contains(k.applied, m.Version) {
@@ -66,6 +80,7 @@ func (k *kit) Apply(_ context.Context, o postgreskit.ApplyOptions, ms []postgres
 }
 
 func (k *kit) Revert(_ context.Context, o postgreskit.ApplyOptions, ms []postgreskit.Migration, to int) ([]postgreskit.Migration, error) {
+	k.held(o, "revert")
 	if k.revertErr != nil {
 		return nil, k.revertErr
 	}
@@ -368,4 +383,68 @@ func TestRollback_ToWhatTheSchemaDoesNotHave(t *testing.T) {
 	would, err := s.WouldRevert(context.Background(), Target{Connection: "c", Source: "orders", Schema: "orders"}, back)
 	require.NoError(t, err)
 	assert.Equal(t, []Named{{Version: 3, Reversible: true}}, would.Missing)
+}
+
+// What the owner of an application applies or takes back is held to the schema
+// in the trial, the apply, the way back from an apply that failed, and a
+// rollback; what an administrator does is not (#3753).
+func TestAConfinedTargetHoldsEveryStep(t *testing.T) {
+	ctx := context.Background()
+	for _, confined := range []bool{false, true} {
+		at := Target{Connection: "db", Source: "app", Schema: "app_dev", Confined: confined}
+		want := func(steps ...string) []string {
+			if !confined {
+				return nil
+			}
+			return steps
+		}
+		k := &kit{failAt: 2}
+		s := &Schema{Kit: func() Kit { return k }, Store: &store{ms: migs(true, 1, 2)}}
+		_, err := s.ApplyIn(ctx, at, "a", AllVersions)
+		require.Error(t, err)
+		assert.Equal(t, want("plan", "apply", "revert"), k.confined)
+		k = &kit{applied: []int{1, 2}}
+		_, err = s.RollbackIn(ctx, at, "a", Back{To: 1, From: 2, Needs: 1})
+		require.NoError(t, err)
+		assert.Equal(t, want("plan", "revert"), k.confined)
+	}
+}
+
+// The digest of a schema's migrations changes with the text of one a release
+// holds, and with no other (#3753).
+func TestDigestFollowsTheTextOfTheMigrations(t *testing.T) {
+	ctx, at := context.Background(), Target{Connection: "db", Source: "app"}
+	digest := func(ms []postgreskit.Migration, upTo int) string {
+		d, err := (&Schema{Store: &store{ms: ms}}).Digest(ctx, at, upTo)
+		require.NoError(t, err)
+		return d
+	}
+	ms, later, edited := migs(true, 1, 2), migs(true, 1, 2, 3), migs(true, 1, 2)
+	edited[1].Checksum = "another"
+	assert.Equal(t, digest(ms, 2), digest(later, 2))
+	assert.NotEqual(t, digest(ms, 2), digest(edited, 2))
+	assert.Equal(t, digest(ms, 1), digest(edited, 1))
+}
+
+// What an administrator approved is what is applied: a migration saved over
+// between the reading of the approval and the reading of the migrations is not
+// run with their rights (#3753).
+func TestApplyInRefusesAnotherTextThanTheApproved(t *testing.T) {
+	ctx, at := context.Background(), Target{Connection: "db", Source: "app", Schema: "app"}
+	stored := &store{ms: migs(true, 1, 2)}
+	k := &kit{}
+	s := &Schema{Kit: func() Kit { return k }, Store: stored}
+	var err error
+	at.Approved, err = s.Digest(ctx, at, 2)
+	require.NoError(t, err)
+	stored.ms = migs(true, 1, 2)
+	stored.ms[1].Checksum = "another"
+	_, err = s.ApplyIn(ctx, at, "a", 2)
+	require.ErrorIs(t, err, application.ErrApprovalRequired)
+	assert.Empty(t, k.applied)
+
+	stored.ms = migs(true, 1, 2, 3)
+	out, err := s.ApplyIn(ctx, at, "a", 2)
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 2}, out.Versions, "a later migration is no part of what was approved")
 }

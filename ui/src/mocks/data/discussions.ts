@@ -14,6 +14,8 @@ export function placeOfPage(id: string): { project: string; key: string; folder:
     const key = store.get(work.project)?.key ?? "PRJ";
     return { project: work.project, key, folder: `discussions/${key.toLowerCase()}-${work.number}` };
   }
+  const [, topics] = /^project:(.+)$/.exec(id) ?? [];
+  if (topics) return { project: topics, key: store.get(topics)?.key ?? "PRJ", folder: "discussions" };
   for (const [project, s] of store) {
     if (s.pages.some((p) => p.id === id)) return { project, key: s.key, folder: `discussions/${id}` };
   }

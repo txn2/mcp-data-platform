@@ -6,8 +6,8 @@ import { Button, IconButton } from "@/components/ui/button";
 import { FileName, FilePicture } from "@/components/ui/file";
 import { ProgressBar } from "@/components/ui/job";
 import { canDraw, fileKind } from "@/lib/file";
+import { contentOf, pageOf } from "@/lib/filePlace";
 import { formatBytes } from "@/lib/format";
-import { inBase } from "@/lib/inApp";
 import type { UploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 import type { Attachments } from "./attachments";
@@ -55,9 +55,6 @@ function Chip({ name, say, bad, onAgain, onDrop }: { name: string; say: React.Re
 }
 
 const GONE = { deleted: "This file was deleted", no_access: "You do not have access to this file" };
-/** The page of a file, which is its viewer. It opens only for who may read it. */
-export const pageOf = (f: Pick<EventFile, "resource_id">) => inBase(`/resources/${encodeURIComponent(f.resource_id)}`);
-export const contentOf = (f: Pick<EventFile, "resource_id">) => `/api/v1/resources/${encodeURIComponent(f.resource_id)}/content`;
 
 /** The files that came with a comment. A picture shows, any other file says what it is. */
 export function CommentFiles({ files: all = [], placed }: { files?: EventFile[]; /** The ones that stand in the text, which are seen there. */ placed: ReadonlySet<string> }) {
@@ -79,7 +76,7 @@ function OneFile({ file: f }: { file: EventFile }) {
       </span>
     );
   }
-  if (canDraw(f.name)) {
+  if (canDraw(f.name, f.mime_type)) {
     return (
       <Button asChild variant="outline" className="grid h-auto max-w-full gap-1 p-1 whitespace-normal">
         <a href={pageOf(f)} target="_blank" rel="noopener" aria-label={`Open ${f.name}`}>

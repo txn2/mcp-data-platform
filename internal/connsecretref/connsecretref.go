@@ -59,6 +59,7 @@ const (
 	// passwords.
 	keyPersonaRolePasswords = "persona_role_passwords" // #nosec G101 -- a config key, not a credential
 	keyPathSecret           = "path_secret"            // #nosec G101 -- a config key, not a credential
+	keyAWSSigning           = "aws_secret_access_key"
 	keyStaticHeaders        = "static_headers"
 	keyAuthMode             = "auth_mode"
 	keyConnectionName       = "connection_name"
@@ -82,6 +83,7 @@ var referenceKeys = map[string]bool{
 	keyUsername:                       true,
 	keyPassword:                       true,
 	keyPathSecret:                     true,
+	keyAWSSigning:                     true,
 	sessionlogin.ConfigKeyLoginBody:   true,
 	sessionlogin.ConfigKeyLoginSecret: true,
 }

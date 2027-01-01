@@ -21,7 +21,7 @@ import (
 // administrator delete -- and which events can be changed at all are decided
 // once, by the portal, for both surfaces.
 
-const eventIDRequired = "thread_id and event_id are required; action=get lists a thread's events with their ids"
+const eventIDRequired = "thread_id and event_id are required; action=get lists a thread's events with their ids; a topic of a project is deleted with thread_id and project_id"
 
 // handleEditMessage replaces the text of a message the caller wrote, and adds
 // the files it names.
@@ -39,8 +39,12 @@ func (t *Toolkit) handleEditMessage(ctx context.Context, input manageFeedbackInp
 	return t.changeMessage(ctx, input, http.MethodPatch, raw, "edit the message")
 }
 
-// handleDeleteMessage deletes a message.
+// handleDeleteMessage deletes a message, or a topic of the project it names
+// where it names no message (#3597).
 func (t *Toolkit) handleDeleteMessage(ctx context.Context, input manageFeedbackInput) (*mcp.CallToolResult, any, error) {
+	if input.ProjectID != "" && input.ThreadID != "" && input.EventID == "" {
+		return t.handleDeleteTopic(ctx, input)
+	}
 	return t.changeMessage(ctx, input, http.MethodDelete, nil, "delete the message")
 }
 

@@ -149,6 +149,15 @@ type Config struct {
 	Undo Undo
 }
 
+// Topics is the Discussions of projects (#3597), which write what is said in
+// them with a Handler. internal/portal/topics is one.
+type Topics interface {
+	Register(mux *http.ServeMux, write *Handler)
+	// Told is who is told of a message in a topic, whether it opened the topic or
+	// answers it.
+	Told(ctx context.Context, thread *threads.Thread, opened bool) ([]string, error)
+}
+
 // Handler serves the portal's feedback routes.
 type Handler struct {
 	cfg    Config

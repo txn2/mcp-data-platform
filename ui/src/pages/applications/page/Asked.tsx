@@ -39,7 +39,7 @@ export function Asked({ asked, ...props }: Shown & { asked: Ask }) {
   switch (asked.is) {
     case "project": return <AddToProjectDialog kind="application" items={[{ id: application.name, name: application.name }]} onClose={props.onClose} onNavigate={props.go} />;
     case "prepare": return <Suspense fallback={null}><PrepareSheet {...props} /></Suspense>;
-    case "promote": return <PromoteSheet key={asked.from} {...props} from={asked.from} />;
+    case "promote": return <PromoteSheet key={`${asked.from}-${asked.release}`} {...props} from={asked.from} release={asked.release} />;
     case "rollback": return <RollbackSheet key={`${environment}-${asked.to}`} {...props} environment={environment} to={(asked as Of<"rollback">).to} />;
     case "export": return <ExportSheet {...props} release={asked.release} />;
     default: return <EnvironmentList {...props} environment={environment} what={asked.is as "endpoints" | "automations"} />;

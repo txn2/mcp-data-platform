@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
@@ -112,5 +113,45 @@ func TestPersonaError(t *testing.T) {
 	want := `the admin API requires the persona "admin", which the roles [admin] reach; script:s presents [analyst]`
 	if err.Error() != want {
 		t.Errorf("Error() = %q", err.Error())
+	}
+}
+
+func TestCallerToken(t *testing.T) {
+	tok, err := callerToken(mcpcontext.WithAuthToken(context.Background(), "t1"), "kind", "c")
+	if err != nil || tok != "t1" {
+		t.Fatalf("with a token: %q, %v", tok, err)
+	}
+	_, err = callerToken(mcpcontext.WithSource(context.Background(), mcpcontext.SourceScript), "kind", "c")
+	if err == nil || !strings.HasPrefix(err.Error(), `kind: connection "c" sends each call with the caller's own sign-in token`) ||
+		!strings.Contains(err.Error(), "holds its own credentials") {
+		t.Errorf("a script's run: %v", err)
+	}
+	_, err = callerToken(context.Background(), "kind", "c")
+	if err == nil || err.Error() != "kind: identity passthrough requires an authenticated caller token, but none was present on the request" {
+		t.Errorf("no caller: %v", err)
+	}
+}
+
+// TestAsCaller: a token is forwarded; on a connection to the platform itself a
+// call with a caller and no token is marked to be served in process, and any
+// other call without a token is refused.
+func TestAsCaller(t *testing.T) {
+	fresh := func() *http.Request {
+		return httptest.NewRequestWithContext(context.Background(), http.MethodGet, "http://u/x", http.NoBody)
+	}
+	caller := mcpcontext.WithCaller(context.Background(), mcpcontext.Caller{UserID: "script:s"})
+	out, err := AsCaller(mcpcontext.WithAuthToken(caller, "tok"), fresh(), true, "k", "c")
+	if err != nil || out.Header.Get("Authorization") != "Bearer tok" {
+		t.Fatalf("with a token: %v %v", out, err)
+	}
+	marked, err := AsCaller(caller, fresh(), true, "k", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := From(marked.Context()); !ok || marked.Header.Get("Authorization") != "" {
+		t.Fatalf("the platform itself: %v", marked)
+	}
+	if _, err := AsCaller(caller, fresh(), false, "k", "c"); err == nil {
+		t.Fatal("a call without a token to another upstream was not refused")
 	}
 }

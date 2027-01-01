@@ -289,6 +289,8 @@ func TestWhatAMessageIsAbout_RealDB(t *testing.T) {
 	f := start(t)
 	f.exec(`INSERT INTO portal_assets (id, owner_id, name, s3_bucket, s3_key, content_type) VALUES ('as-1', 'u', 'Returns by reason', 'b', 'k', 'text/csv')`)
 	f.exec(`INSERT INTO portal_threads (id, kind, target_type, asset_id, title, author_id, author_email) VALUES ('th-1', 'question', 'asset', 'as-1', 'Why?', 'u', 'sam@example.com')`)
+	f.exec(`INSERT INTO projects (id, name, created_by) VALUES ('prj-1', 'Harbor Street', 'sam@example.com')`)
+	f.exec(`INSERT INTO portal_threads (id, kind, target_type, project_id, title, author_id, author_email) VALUES ('tp-1', 'comment', 'project', 'prj-1', 'Which slate', 'u', 'sam@example.com')`)
 	f.exec(`INSERT INTO connection_instances (kind, name, config) VALUES ('mcp', 'chat', '{}')`)
 	to := func(p notification.Payload) notification.Notification {
 		return notification.Notification{Recipient: "priya@example.com", Category: notification.CategoryShare, Payload: p}
@@ -299,6 +301,7 @@ func TestWhatAMessageIsAbout_RealDB(t *testing.T) {
 		want *About
 	}{
 		"a comment":          {to(notification.Payload{Kind: notification.KindComment, ItemID: "th-1", ItemTitle: "Why?"}), asset},
+		"a topic":            {to(notification.Payload{Kind: notification.KindComment, ItemID: "tp-1", ItemTitle: "Which slate"}), &About{Kind: "project", ID: "prj-1", Name: "Harbor Street"}},
 		"a message":          {to(notification.Payload{Kind: notification.KindMessage, ItemID: "as-1"}), asset},
 		"a connection":       {to(notification.Payload{Kind: notification.KindConnectionAuth, Connection: &notification.ConnectionAuth{Kind: "mcp", Name: "chat"}}), &About{Kind: "connection", ID: "mcp/chat", Name: "chat"}},
 		"a run that is gone": {post("ops-alerts", "Stock"), nil},

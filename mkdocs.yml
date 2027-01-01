@@ -129,6 +129,7 @@ nav:
         - API Keys: auth/api-keys.md
         - OAuth 2.1 Server (inbound): auth/oauth-server.md
         - OAuth to Upstream MCPs (outbound): auth/oauth-gateway.md
+      - Desktop App: server/desktop-app.md
       - Personas:
         - Overview: personas/overview.md
         - Tool Filtering: personas/tool-filtering.md
@@ -206,6 +207,7 @@ nav:
       - Home: portal/home.md
       - Assets: portal/assets.md
       - Collections: portal/collections.md
+      - Discussions: portal/discussions.md
       - Views: portal/views.md
       - Shared With Me: portal/shared.md
       - Resources: portal/resources.md

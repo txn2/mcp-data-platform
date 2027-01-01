@@ -28,6 +28,7 @@ var holds = map[string]string{
 	"connection_":               "Connections",
 	"content_producers":         "File sources",
 	"deleted_projects":          "Projects",
+	"desktop_":                  "Desktop app sign-ins",
 	"external_":                 "External users",
 	"feedback_":                 "Feedback requests",
 	"file_api_keys":             "API keys",

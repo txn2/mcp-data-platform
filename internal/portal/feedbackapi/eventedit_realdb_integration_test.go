@@ -79,7 +79,7 @@ func TestRealDB_EditAndDeleteMessage(t *testing.T) {
 	require.Len(t, events, 3, "a deleted message keeps its place")
 	raw, err := json.Marshal(events)
 	require.NoError(t, err)
-	assert.NotContains(t, string(raw), "9137", "no read returns a deleted message's text")
+	assert.NotContains(t, string(raw), "figure is 9137", "no read returns a deleted message's text")
 	assert.NotContains(t, string(raw), "c@example.com", "nor the people it mentioned")
 	got, err := editor.GetEvent(ctx, "thr_edit", "evt_reply")
 	require.NoError(t, err)

@@ -408,10 +408,10 @@ var actionTools = map[string]actionRule{
 		"create", "replace_content", "patch", "update", "copy", "move", "delete", "extract", "upload_link",
 	)},
 	// manage_feedback: create, reply, resolve, the two validation verbs,
-	// edit and delete of one message (#2514), and a report to the platform's
-	// operator (#2891) write.
+	// edit and delete of one message (#2514), a change to a topic (#3597), and
+	// a report to the platform's operator (#2891) write.
 	"manage_feedback": {arg: "action", reads: set("list", "get"), writes: set(
-		"create", "reply", "resolve", "request_validation", "respond_validation", "edit", "delete", "report",
+		"create", "reply", "resolve", "request_validation", "respond_validation", "edit", "update", "delete", "report",
 	)},
 	// memory_manage: the three listings read. An empty command renders the
 	// tool's help, which persists nothing.
@@ -438,16 +438,17 @@ var actionTools = map[string]actionRule{
 	// manage_project (#2892): every change to a project's record, team,
 	// links, relations and pages persists, and so does every change to its
 	// epics, work items and work key (#3259), its comments, following,
-	// logbooks and attribute groups (#3742).
+	// logbooks, attribute groups (#3742) and dates (#3592).
 	"manage_project": {arg: "command", reads: set(
 		"list", "get", "items", "knowledge", "read_page", "attributes", "projects_of", "timeline",
 		"epics", "work_list", "work_counts", "work_get", "standing", "my_work", "logs", "log_list", "report", "reports",
-		"help", "page_versions", "comments", "log_history",
+		"help", "page_versions", "comments", "log_history", "dates",
 	), writes: set(
 		"create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page", "update_page",
 		"epic_create", "epic_update", "work_create", "work_update", "work_archive", "work_restore", "set_key",
 		"log_add", "log_update", "log_remove", "log_restore", "log_on", "log_off", "log_close", "log_open", "group_on", "group_off", "page_move", "page_remove", "report_save", "report_remove",
 		"comment_add", "comment_update", "comment_remove", "comment_resolve", "comment_reopen", "follow", "unfollow",
+		"date_set", "date_remove",
 	)},
 	// manage_site (#2518): publish writes a release, promote and rollback
 	// move what an environment serves, crawl publishes a copied site, and

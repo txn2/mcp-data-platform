@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/libscope"
@@ -43,7 +42,7 @@ func Discussion(scanner Scanner, blobs resource.S3Client, bucket string) func(co
 		return nil
 	}
 	return func(ctx context.Context, res *resource.Resource) error {
-		if res.Scope != resource.ScopeProject || !strings.HasPrefix(res.Path, libscope.Discussions+"/") {
+		if res.Scope != resource.ScopeProject || !libscope.InDiscussions(res.Path) {
 			return nil
 		}
 		err := scanner.AdmitFile(ctx, filescan.SourceDiscussion, storedFile(blobs, bucket, res))

@@ -6,6 +6,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { AppShell } from "@/components/layout/AppShell";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { retryRead } from "@/lib/retryRead";
+import { DesktopPages, isDesktopPage } from "@/pages/desktop/DesktopPages";
 import { SignedOut } from "@/pages/gate/SignedOut";
 
 const queryClient = new QueryClient({
@@ -52,7 +53,7 @@ function AuthGate() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthGate />
+      {isDesktopPage() ? <DesktopPages /> : <AuthGate />}
     </QueryClientProvider>
   );
 }

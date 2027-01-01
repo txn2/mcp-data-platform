@@ -1,6 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 
 import { openFeedback } from "../screenshots/route-actions";
+import { connections } from "./states-connections";
+import { desktop } from "./states-desktop";
+import { discussions } from "./states-discussions";
+import { planning } from "./states-planning";
 
 /** One state of a page that was approved as a mockup, and what is done to get there. */
 export interface ApprovedState {
@@ -190,4 +194,4 @@ const events: ApprovedState[] = [
   { ticket: 3740, name: "automations-of-a-project", path: DETAILS, shows: "Add up the travel costs", height: 2600, tall: 4600, part: (page) => page.getByRole("region", { name: /^Automations/ }) },
 ];
 
-export const states: ApprovedState[] = [...comments, ...logbooks, ...timeline, ...sites, ...closing, ...budgets, ...requests, ...reports, ...folders, ...events];
+export const states: ApprovedState[] = [...comments, ...logbooks, ...timeline, ...sites, ...closing, ...budgets, ...requests, ...reports, ...folders, ...events, ...planning, ...discussions, ...desktop, ...connections];

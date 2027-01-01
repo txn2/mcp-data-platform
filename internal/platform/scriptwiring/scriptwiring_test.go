@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepart"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
@@ -119,5 +120,5 @@ func TestApplicationDeps(t *testing.T) {
 	sites := &sitewire.Runtime{Service: &sitesvc.Service{}}
 	with := applicationDeps(Deps{DB: db}, &epwire.Endpoints{Commands: &epcmd.Handler{}}, gate, sites)
 	assert.Same(t, gate, with.SaveGate, "an import saves each script through the layer's gate (#2476)")
-	assert.Same(t, sites.Service, with.Sites, "the application service reads the site service manage_site serves (#2613)")
+	assert.Equal(t, sitepart.Sites{Service: sites.Service}, with.Sites, "the application service reads the site service manage_site serves (#2613)")
 }

@@ -47,7 +47,7 @@ const AT_ONCE = 50;
 const SEARCHED = 10;
 
 /** The comments that were there when the page opened. What others write after that waits until it is asked for, so that nothing moves while someone reads. */
-function useShown({ conversations, loading }: ItemTalk) {
+export function useShown({ conversations, loading }: Pick<ItemTalk, "conversations" | "loading">) {
   const me = (useAuthStore((s) => s.user?.email) ?? "").toLowerCase();
   const [shown, setShown] = useState<ReadonlySet<string> | null>(null);
   const everything = useCallback(() => new Set(conversations.flatMap((c) => c.events.map((e) => e.id))), [conversations]);
@@ -59,7 +59,7 @@ function useShown({ conversations, loading }: ItemTalk) {
 }
 
 /** What the address names: `#comment-<id>` one comment, `#thread-<id>` the comment a notice is about. */
-function useSought(strands: Strand[]): Strand | undefined {
+export function useSought(strands: Strand[]): Strand | undefined {
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const look = () => setHash(window.location.hash);
@@ -80,7 +80,7 @@ function useSought(strands: Strand[]): Strand | undefined {
 }
 
 /** Whether the oldest stand first, as the person chose it last. */
-const useOldest = () => useRemembered(`discussion-oldest:${useAuthStore((s) => s.user?.email) ?? ""}`, false);
+export const useOldest = () => useRemembered(`discussion-oldest:${useAuthStore((s) => s.user?.email) ?? ""}`, false);
 
 /**
  * The discussion of a work item, an epic or a topic: comments with replies,
@@ -146,7 +146,7 @@ function Write({ page, talk, closed, shared, onSent }: DiscussionProps & { share
 }
 
 /** What others wrote while the page was read. It waits, so that nothing moves. */
-function Arrived({ count, oldest, onShow }: { count: number; oldest: boolean; onShow: () => void }) {
+export function Arrived({ count, oldest, onShow }: { count: number; oldest: boolean; onShow: () => void }) {
   const Way = oldest ? ArrowDown : ArrowUp;
   return <div role="status" className="grid empty:hidden">{count > 0 && <Button type="button" className="mx-auto w-fit" onClick={onShow}><Way aria-hidden />{plural(count, "new comment")}</Button>}</div>;
 }
@@ -173,7 +173,7 @@ function useShared({ names, closed, talk, href, onMakeItem }: DiscussionProps, t
   return { target, names, refs, leads: place?.leads ?? false, locked: Boolean(closed), near: writersOf(strands), talk, linkOf: (event) => `${href}#comment-${event}`, onMakeItem };
 }
 
-function Order({ oldest, onOldest }: { oldest: boolean; onOldest: (oldest: boolean) => void }) {
+export function Order({ oldest, onOldest }: { oldest: boolean; onOldest: (oldest: boolean) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button type="button" variant="ghost">{oldest ? "Oldest first" : "Newest first"}<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>

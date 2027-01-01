@@ -287,6 +287,8 @@ type Deps struct {
 	// Discussion is the files and reactions of messages, and what a project's
 	// page makes of the caller (#3595, #3596). nil has neither.
 	Discussion threads.Discussion
+	// Topics is the Discussions of projects (#3597). nil serves none.
+	Topics feedbackapi.Topics
 	// Authenticator resolves a logged-in user from a public (unauthenticated)
 	// request, for the shared links. Optional; nil reads everyone as anonymous.
 	Authenticator *Authenticator
@@ -481,6 +483,14 @@ func (deps Deps) AccessChecker() *access.Checker {
 	return access.New(cfg)
 }
 
+// registerTopics serves the Discussions of projects (#3597), which write what is
+// said in them with feedback.
+func (h *Handler) registerTopics(feedback *feedbackapi.Handler) {
+	if h.deps.Topics != nil {
+		h.deps.Topics.Register(h.mux, feedback)
+	}
+}
+
 // feedbackConfig projects the portal's dependencies onto the feedback seam's
 // narrower contract. The authorization core is passed rather than rebuilt, so
 // the seam and the routes that stayed here answer permission questions through
@@ -658,6 +668,7 @@ func (h *Handler) registerRoutes() {
 	feedback.Register(h.mux)
 	feedback.RegisterInsightCapture(h.mux)
 	h.deps.Waiting.Register(h.mux, feedback.WaitingSources()...)
+	h.registerTopics(feedback)
 
 	// Who is behind an asset and whom it is shared with (#2531) live in
 	// internal/portal/peopleapi.

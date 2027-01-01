@@ -44,7 +44,8 @@ export function FilesFact({ page, fact: Fact, onNavigate }: PartProps & { onNavi
   );
 }
 
-function OneFile({ file: f }: { file: PageFile }) {
+/** A file of a discussion, which opens in a tab of its own. */
+export function OneFile({ file: f }: { file: Pick<PageFile, "resource_id" | "name"> }) {
   return (
     <a href={inBase(`/resources/${encodeURIComponent(f.resource_id)}`)} target="_blank" rel="noopener" className="flex max-w-full min-w-0 items-center gap-1.5 rounded-sm text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring max-md:min-h-11">
       <FilePicture name={f.name} className="size-5" /><FileName name={f.name} />

@@ -52,7 +52,7 @@ func TestSendRefusesDataOverTheCap(t *testing.T) {
 	h, queue := testHandle(t, []notification.Channel{webhookChannel("events", "hook")}, []string{"hook"})
 	res, _, _ := h.handle(asAnalyst(t), notifyInput{
 		Action: "send", Channel: "events", Title: "t",
-		Data: strings.Repeat("x", notification.MaxDocumentDataBytes),
+		Data: strings.Repeat("x", 64*1024),
 	})
 	if !res.IsError || len(queue.rows) != 0 {
 		t.Fatalf("data over the cap was queued: %s", resultText(t, res))

@@ -66,14 +66,15 @@ type ReadAllResponse struct {
 // Mount serves the page behind wrap, the portal's authentication.
 func (a *ListAPI) Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
 	a.Steps.Register(readAllKind, undo.Route("POST", "/api/v1/portal/notifications/read-all"), undo.TheirOwn, a.unreadAgain)
-	mux.Handle("GET /api/v1/portal/notifications/list", wrap(a.mine(a.list)))
-	mux.Handle("POST /api/v1/portal/notifications/unread", wrap(a.mine(a.markUnread)))
-	mux.Handle("POST /api/v1/portal/notifications/read-all", wrap(a.mine(a.readAll)))
+	mux.Handle("GET /api/v1/portal/notifications/list", wrap(mine(a.UserEmail, a.list)))
+	mux.Handle("POST /api/v1/portal/notifications/unread", wrap(mine(a.UserEmail, a.markUnread)))
+	mux.Handle("POST /api/v1/portal/notifications/read-all", wrap(mine(a.UserEmail, a.readAll)))
 }
 
-func (a *ListAPI) mine(next func(http.ResponseWriter, *http.Request, string)) http.Handler {
+// mine gives next the address of who asks, and answers a request of nobody.
+func mine(who func(*http.Request) string, next func(http.ResponseWriter, *http.Request, string)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		email := notification.NormalizeAddress(a.UserEmail(r))
+		email := notification.NormalizeAddress(who(r))
 		if email == "" {
 			httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
 			return
@@ -85,22 +86,21 @@ func (a *ListAPI) mine(next func(http.ResponseWriter, *http.Request, string)) ht
 // shown is the caller's rows the Inbox shows: one still inside its undo window
 // is not there yet, and a persona without the Feedback area is shown nothing
 // about a conversation.
-func shown(r *http.Request, email string) sq.And {
+func shown(ctx context.Context, email string) sq.And {
 	out := sq.And{sq.Eq{"n.recipient": email}, sq.Expr("n.visible_at <= NOW()")}
-	if hidden := hiddenKinds(r); len(hidden) > 0 {
+	if hidden := hiddenKinds(ctx); len(hidden) > 0 {
 		out = append(out, sq.Expr("COALESCE(n.payload->>'kind', '') <> ALL(?::text[])", pq.Array(hidden)))
 	}
-	if reads := notifyqueue.Reached(r.Context(), "n"); reads != nil {
+	if reads := notifyqueue.Reached(ctx, "n"); reads != nil {
 		out = append(out, reads)
 	}
 	return out
 }
 
-func notifications(r *http.Request, email string) listquery.SQL {
+func notifications(ctx context.Context, email string) listquery.SQL {
 	return listquery.SQL{
-		From: `notifications n LEFT JOIN users u ON u.email = lower(n.payload->>'actor')
-			LEFT JOIN portal_thread_events e ON e.id = n.payload->>'event_id'`,
-		Reach:  shown(r, email),
+		From:   told,
+		Reach:  shown(ctx, email),
 		Search: func(text string) sq.Sqlizer { return listquery.Owned(text, did, saidIn...) },
 		Filters: map[string]listquery.Filter{
 			"category": {Column: "n.category"},
@@ -119,7 +119,7 @@ func notifications(r *http.Request, email string) listquery.SQL {
 // list answers a page of the caller's notifications.
 //
 // @Summary      List my notifications
-// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read.
+// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open.
 // @Tags         Notifications
 // @Produce      json
 // @Param        q           query  string    false  "Words"
@@ -136,7 +136,7 @@ func notifications(r *http.Request, email string) listquery.SQL {
 // @Security     BearerAuth
 // @Router       /portal/notifications/list [get]
 func (a *ListAPI) list(w http.ResponseWriter, r *http.Request, email string) {
-	l := notifications(r, email)
+	l := notifications(r.Context(), email)
 	req, err := listquery.Read(r, l.Fields())
 	out := ListPage{RetentionDays: int(a.Retention / (24 * time.Hour))}
 	if err == nil {
@@ -153,31 +153,9 @@ func (a *ListAPI) list(w http.ResponseWriter, r *http.Request, email string) {
 }
 
 func (a *ListAPI) items(ctx context.Context, l listquery.SQL, req listquery.Request) ([]ListItem, error) {
-	q, err := l.Rows(req, "n.id", "n.category", "COALESCE(n.channel, '')", "n.payload", "n.visible_at", "n.read_at IS NULL", "COALESCE(e.thread_id, '')")
-	if err != nil {
-		return nil, fmt.Errorf("asking for notifications: %w", err)
-	}
 	out := []ListItem{}
-	err = l.Read(ctx, a.DB, q, func(rows *sql.Rows) error {
-		var n notification.Notification
-		var payload []byte
-		var it ListItem
-		var unread bool
-		if err := rows.Scan(&n.ID, &n.Category, &n.Channel, &payload, &n.VisibleAt, &unread, &it.ThreadID); err != nil {
-			return fmt.Errorf("reading a notification: %w", err)
-		}
-		if err := json.Unmarshal(payload, &n.Payload); err != nil {
-			return fmt.Errorf("reading what a notification says: %w", err)
-		}
-		it.HistoryItem, it.Channel = historyItem(n), n.Channel
-		it.Unread = unread
-		out = append(out, it)
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading notifications: %w", err)
-	}
-	return out, nil
+	err := read(ctx, a.DB, l, req, func(s *Shown) { out = append(out, itemOf(s)) })
+	return out, err
 }
 
 // markUnread marks rows of the caller as not read.
@@ -245,7 +223,7 @@ func (a *ListAPI) markAll(r *http.Request, email string) (out ReadAllResponse, e
 	defer func() { _ = tx.Rollback() }()
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	query, args, err := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Update("notifications n").Set("read_at", at).
-		Where("n.read_at IS NULL").Where(shown(r, email)).ToSql()
+		Where("n.read_at IS NULL").Where(shown(ctx, email)).ToSql()
 	if err != nil {
 		return out, fmt.Errorf(markingAllFailed, err)
 	}

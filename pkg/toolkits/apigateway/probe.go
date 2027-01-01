@@ -40,6 +40,10 @@ const probePath = "/"
 // that fails is reported as such, so a GET that was answered at all means the
 // sign-in returned a session: the credential works, and the test says so.
 //
+// AWS answers a signature it refuses with 400 or 403 and says in the body which
+// of the key, the region, the service and the clock is wrong, so for an
+// aws_sigv4 connection the body is read (#3754).
+//
 // Implements connprobe.Prober.
 func (t *Toolkit) ProbeConnection(ctx context.Context, name string) connprobe.Result {
 	c, ok := t.lookup(name)
@@ -77,11 +81,13 @@ func (t *Toolkit) ProbeConnection(ctx context.Context, name string) connprobe.Re
 		return connprobe.Failure(upstreamauth.UnreachedSubject(name, c.cfg.BaseURL, err), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	connprobe.RecordGET(Kind, name, resp.StatusCode, declared)
-	return connprobe.JudgeGET(connprobe.GET{
+	asked := connprobe.GET{
 		Prefix: upstreamauth.GrantDetail(c.auth), Base: c.cfg.BaseURL, Path: path, Declared: declared,
-		SignedIn: c.cfg.AuthMode == upstreamauth.AuthModeSessionLogin, Status: resp.StatusCode,
-	})
+		SignedIn: c.cfg.AuthMode == upstreamauth.AuthModeSessionLogin, Status: resp.StatusCode, Unchecked: c.cfg.AuthMode == AuthModeAWSSigV4,
+	}
+	asked.Said, asked.Cause = upstreamauth.ReadRefusal(c.cfg.AuthMode, resp.StatusCode, resp.Header, resp.Body)
+	connprobe.RecordGET(Kind, name, asked)
+	return connprobe.JudgeGET(asked)
 }
 
 // cfgKeyProbePath names the authenticated read a connection's probe asks for

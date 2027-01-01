@@ -41,7 +41,7 @@ export function whyNotAdd({ handlers, add, max_per_kind: most = 0 }: HandlersOf,
   const offer = add.find((o) => o.kind === kind);
   if (!offer || offer.allowed) return undefined;
   if (most > 0 && handlers.filter((h) => h.kind === kind).length >= most) return `This automation already has ${most}, which is the limit.`;
-  if (!admin && kind === "endpoint") return "Only an administrator can add an endpoint";
+  if (!admin && kind === "endpoint") return "Only an administrator can add this endpoint. The owner can when the automation is in an application of theirs and only its first environment runs it";
   if (!admin && ON_CALLS.includes(kind)) return `Only an administrator can add a ${kind}, because it works on calls of other people`;
   return offer.reason;
 }
@@ -89,15 +89,28 @@ const ALL: May = { change: true, off: true, on: true, remove: true };
 /** Whether the form, or the file, that starts it is the reader's. */
 const isOwn = (h: OfHandler, me: string) => (h.type === "webhook" ? h.source?.kind === "form" : h.file_now?.owner === me);
 
+interface Reader {
+  admin: boolean;
+  me: string;
+  /** What the portal lets them add to the automation. */
+  add: HandlersOf["add"];
+}
+
 /** What the owner of the automation may do. Administrators may do everything. */
-export function mayOf(h: OfHandler, { admin, me, writes }: { admin: boolean; me: string; writes: boolean }): May {
-  const may = ofOwner(h, { admin, me });
+export function mayOf(h: OfHandler, { writes, ...reader }: Reader & { writes: boolean }): May {
+  const may = ofOwner(h, reader);
   return writes ? may : { ...may, change: false };
 }
 
-function ofOwner(h: OfHandler, { admin, me }: { admin: boolean; me: string }): May {
+/** An endpoint for signed-in people is the owner's while they may add one. */
+const isOwnersEndpoint = (h: OfHandler, add: Reader["add"]) => h.type === "endpoint" && h.auth_mode === "authenticated" && add.some((o) => o.kind === "endpoint" && o.allowed);
+
+/** What the owner of the automation adds and changes without an administrator. */
+const OWNERS: ReadonlySet<OfHandler["type"]> = new Set(["schedule", "form", "project"]);
+
+function ofOwner(h: OfHandler, { admin, me, add }: Reader): May {
   if (h.type === "integration") return NOTHING;
-  if (admin || h.type === "schedule" || h.type === "form" || h.type === "project") return ALL;
+  if (admin || OWNERS.has(h.type) || isOwnersEndpoint(h, add)) return ALL;
   if (h.type === "endpoint" || isOnCalls(h.type)) return { ...NOTHING, why: "Only an administrator can change it" };
   return isOwn(h, me) ? ALL : { change: false, off: true, on: false, remove: true, why: h.enabled ? undefined : "Only an administrator can turn it on" };
 }

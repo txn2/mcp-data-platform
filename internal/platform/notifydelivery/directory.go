@@ -34,13 +34,14 @@ SELECT q.kind, q.id FROM unnest($1::text[], $2::text[]) AS q(kind, id)
        WHEN 'asset' THEN NOT EXISTS (SELECT 1 FROM portal_assets i WHERE i.id = q.id AND i.deleted_at IS NULL)
        WHEN 'collection' THEN NOT EXISTS (SELECT 1 FROM portal_collections i WHERE i.id = q.id AND i.deleted_at IS NULL)
        WHEN 'knowledge_page' THEN NOT EXISTS (SELECT 1 FROM portal_knowledge_pages i WHERE i.id = q.id AND i.deleted_at IS NULL)
+       WHEN 'topic' THEN NOT EXISTS (SELECT 1 FROM portal_threads i WHERE i.id = q.id AND i.deleted_at IS NULL)
        WHEN 'resource' THEN NOT EXISTS (SELECT 1 FROM resources i WHERE i.id = q.id AND i.deleted_at IS NULL)
        ELSE FALSE END`
 
-// directory reads what an email says beside the notification it is about: the
+// Directory reads what an email says beside the notification it is about: the
 // names of the people in it, and which items were deleted since (#3538). It is
 // read once for an email, when it is sent.
-func directory(db *sql.DB) notifyrender.Directory {
+func Directory(db *sql.DB) notifyrender.Directory {
 	return notifyrender.Directory{
 		People: func(addresses []string) map[string]string {
 			names := map[string]string{}

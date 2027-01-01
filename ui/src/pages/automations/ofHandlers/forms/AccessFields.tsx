@@ -29,10 +29,11 @@ export interface Rights {
 const ONLY_ADMIN = "Only an administrator can select this.";
 
 function whyNot({ form, admin, now, inApplication, approved }: Rights, checks: number | undefined): Partial<Record<Access, string>> {
+  const approval = approved ? undefined : "An administrator has to approve the form first. Publish it for people who are signed in, then ask.";
   const never: Partial<Record<Access, string>> = {
     application: !inApplication ? "The automation has to be part of an application." : admin ? undefined : ONLY_ADMIN,
     bot_check: !admin ? ONLY_ADMIN : checks === 0 ? "No bot check is set up. An administrator adds one in Settings, Bot protection." : undefined,
-    public: !admin && form && !approved ? "An administrator has to approve the form first. Publish it for people who are signed in, then ask." : undefined,
+    public: admin ? undefined : form ? approval : ONLY_ADMIN,
   };
   return { ...never, ...(now && { [now]: undefined }) };
 }

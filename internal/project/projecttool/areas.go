@@ -66,7 +66,7 @@ var areas = []area{
 			"a sub-project's own entry for someone wins. Viewers read; members link, write pages and do the work; leads change the team, name, status, parent and attribute groups. " +
 			"get answers the project with brief, the page about it, its linked work by kind, resources_folder (pass its scope and scope_id to manage_resource, an export or a site's media mount to file the project's work there), " +
 			"uses (what the linked automations and applications use and the project does not link) and secrets (what the work relies on, never a value). " +
-			"timeline is what happened and when, newest first.",
+			"timeline is what happened and when, newest first. dates are the days and ranges the work is planned around, such as a launch or an audit, with those of the projects above; get answers the coming ones.",
 		commands: []command{
 			{CmdList, "Lists the projects you are on.", whoAnyone, "query status parent attributes", `{"query": "website"}`},
 			{CmdGet, "Reads a project with its page, team, linked work and what the work uses.", whoTeam, ofProject, aProject},
@@ -84,6 +84,12 @@ var areas = []area{
 				CmdTimeline, "Lists what happened in a project: its own changes, comments, and the releases, versions and runs of the linked work you may open.", whoTeam,
 				"project! from to kinds actions actor include_sub_projects limit cursor", `{"project": "prj_7c1f", "from": "2026-12-01"}`,
 			},
+			{viaportal.CmdDates, "Lists a project's dates, with those of the projects above it that you open.", whoTeam, ofProject, aProject},
+			{
+				viaportal.CmdDateSet, "Adds a date, or with date changes one, only what is sent. A date you deleted in the last ten minutes is put back.", whoMember,
+				"project! date name first last note link base_version", `{"project": "prj_7c1f", "name": "Opening day", "first": "2027-02-01"}`,
+			},
+			{viaportal.CmdDateRemove, "Deletes a date.", whoMember, "project! date!", `{"project": "prj_7c1f", "date": "dat_5b20"}`},
 		},
 	},
 	{
@@ -128,13 +134,13 @@ var areas = []area{
 	},
 	{
 		name: "work", says: "A project's epics hold its work items. Each is referenced by the project's key and a number, as WEB-42; two projects may share a key, and a reference both have is answered with both. " +
-			"Every project has the ongoing epic \"Ongoing work\", with no due date and never closed. A work item is backlog, todo, blocked (with a reason) or closed (done or dropped), and late past its due date. " +
+			"Every project has the ongoing epic \"Ongoing work\", with no due date and never closed. A work item is backlog, todo, blocked (with a reason) or closed (done or dropped), and late past its due date. start is the day work on an epic or an item is planned to begin, and start and due sent together are one change. " +
 			"An archived item is only read until it is restored. work_get also says how many comments an item has, how many are open and what the latest say; " +
 			"my_work is the work assigned to you and the comments that name you and wait for your answer.",
 		commands: []command{
 			{CmdEpics, "Lists a project's epics with how their work stands.", whoTeam, "project! open attributes", `{"project": "prj_7c1f", "open": true}`},
-			{CmdEpicCreate, "Adds an epic.", whoMember, "project! title! text owner due ongoing attributes", `{"project": "prj_7c1f", "title": "Survey launch", "due": "2027-02-01"}`},
-			{CmdEpicUpdate, "Changes an epic, only what is sent.", whoMember, "ref! project title text owner due epic_status sub_project attributes base_version", `{"ref": "WEB-3", "epic_status": "closed"}`},
+			{CmdEpicCreate, "Adds an epic.", whoMember, "project! title! text owner start due ongoing attributes", `{"project": "prj_7c1f", "title": "Survey launch", "start": "2027-01-04", "due": "2027-02-01"}`},
+			{CmdEpicUpdate, "Changes an epic, only what is sent.", whoMember, "ref! project title text owner start due epic_status sub_project attributes base_version", `{"ref": "WEB-3", "epic_status": "closed"}`},
 			{
 				CmdWorkList, "Lists work items of one project, or without project of every project you are on, a page at a time with total.", whoTeam,
 				"project projects include_sub_projects epic states assignee assignees late due_when query attributes archived limit offset", `{"assignee": "me", "states": ["todo", "blocked"]}`,
@@ -145,12 +151,12 @@ var areas = []area{
 			},
 			{CmdWorkGet, "Reads an epic or a work item with its text, its history and its latest comments.", whoTeam, "ref! project", anItem},
 			{
-				CmdWorkCreate, "Adds one work item, or many with work_items.", whoMember, "project! title epic text state assignee due blocked_reason blocked_by outcome attributes work_items",
+				CmdWorkCreate, "Adds one work item, or many with work_items.", whoMember, "project! title epic text state assignee start due blocked_reason blocked_by outcome attributes work_items",
 				`{"project": "prj_7c1f", "title": "Booking form", "assignee": "omar@example.com", "state": "todo"}`,
 			},
 			{
 				CmdWorkUpdate, "Changes one work item, or many with work_items, only what is sent.", whoMember,
-				"ref project title epic text state assignee due blocked_reason blocked_by outcome rank before after attributes base_version work_items", `{"ref": "WEB-42", "state": "closed", "outcome": "done"}`,
+				"ref project title epic text state assignee start due blocked_reason blocked_by outcome rank before after attributes base_version work_items", `{"ref": "WEB-42", "state": "closed", "outcome": "done"}`,
 			},
 			{
 				CmdArchive, "Takes closed and backlog items off the board: one, many with work_items, or with closed_before every item of a project closed before a day.", whoLead,

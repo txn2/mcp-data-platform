@@ -1,11 +1,14 @@
 package apphttp
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appanswer"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
+	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -13,7 +16,8 @@ import (
 
 // Environments and variables (#2696). The portal is the person: its promote
 // and rollback carry out the move in an environment only people release into,
-// which manage_application refuses an agent.
+// which manage_application refuses an agent. The owner's promotion out of the
+// first environment waits for an administrator (#3753).
 
 const (
 	pathEnv     = "env"
@@ -73,7 +77,7 @@ type (
 // addEnvironment adds an environment.
 //
 // @Summary      Add an application environment
-// @Description  Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. who_may_release people makes an agent's release, promote or rollback into it a person's to carry out; released_only makes it run only the script versions its release holds. On an application holding a schema it runs in a schema of its own (schema, default <schema>_<environment>), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators.
+// @Description  Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. who_may_release people makes an agent's release, promote or rollback into it a person's to carry out; released_only makes it run only the script versions its release holds. On an application holding a schema it runs in a schema of its own (schema, default <schema>_<environment>), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators, and for the owner of an application with one environment, who puts one before it with the usual rules (#3753).
 // @Param        app   path  string              true  "Application name or id"
 // @Param        body  body  environmentRequest  true  "The environment"
 // @Success      200  {object}  application.Application
@@ -159,17 +163,34 @@ func (h *handler) removeEnvironment(w http.ResponseWriter, r *http.Request) {
 type promoteRequest struct {
 	// Release is the one {env} ran when it was looked at. When it runs another
 	// one now, nothing is promoted. Without it, what {env} runs is promoted.
+	// The owner may name the one that an administrator approved.
 	Release int `json:"release,omitempty" example:"8"`
+	// Ask files a request in Approvals when the promotion waits for an
+	// administrator, and Reason is what they read with it.
+	Ask    bool   `json:"ask,omitempty" example:"true"`
+	Reason string `json:"reason,omitempty" example:"The stores need the photos on Monday."`
+}
+
+// promotionAsked is the answer of a promotion that waits for an administrator.
+type promotionAsked struct {
+	Waiting waitingRequest `json:"waiting"`
+}
+
+// waitingRequest is the request in Approvals.
+type waitingRequest struct {
+	ID       string `json:"id" example:"apr_1f3a..."`
+	Question string `json:"question" example:"The owner of the application asks to promote release 8 of application store from dev to prod, which runs release 6 now."`
 }
 
 // promote copies an environment's release to the next.
 //
 // @Summary      Promote an application environment
-// @Description  The environment after {env} runs the release {env} runs. The migrations of that release that the next environment's schema does not have are applied to it first, and applied lists them; when one fails, nothing is promoted and the environment keeps the release it ran. The sites that call the next environment move with it. GET .../environments/{env}/preview?action=promote answers all of it before. With release, the one that was looked at, nothing is promoted when {env} runs another one now: 409 with both. While another move of the application runs: 409, and nothing is changed. For administrators.
+// @Description  The environment after {env} runs the release {env} runs. The migrations of that release that the next environment's schema does not have are applied to it first, and applied lists them; when one fails, nothing is promoted and the environment keeps the release it ran. The sites that call the next environment move with it. GET .../environments/{env}/preview?action=promote answers all of it before. With release, the one that was looked at, nothing is promoted when {env} runs another one now: 409 with both. While another move of the application runs: 409, and nothing is changed. For administrators, and for the owner out of the first environment once an administrator approved it (#3753): with ask, a promotion nobody approved is filed in Approvals (202) and changes nothing; without it, it is refused (409 APPROVAL_REQUIRED). An approval is for one release and one environment and is used by the promotion; release names the approved one when {env} runs a newer one.
 // @Param        app   path  string          true   "Application name or id"
 // @Param        env   path  string          true   "The environment promoted from"
 // @Param        body  body  promoteRequest  false  "The release that was looked at"
 // @Success      200  {object}  appsvc.Promoted
+// @Success      202  {object}  promotionAsked
 // @Tags         Applications
 // @Accept       json
 // @Produce      json
@@ -191,14 +212,36 @@ func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.cfg.Service.Promote(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv), req.Release)
-	h.record(r, actor, apptool.CmdPromote, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv), "release": req.Release}, err)
+	var waits *promotionAsked
+	if req.Ask {
+		waits, err = h.askToPromote(r.Context(), actor, req.Reason, err)
+	}
+	h.record(r, actor, apptool.CmdPromote, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv), "release": req.Release, "asked": waits != nil}, err)
+	if waits != nil {
+		httpjson.WriteJSON(w, http.StatusAccepted, waits)
+		return
+	}
 	h.answer(w, p, err)
+}
+
+// askToPromote files the request of a promotion that was refused because it
+// waits for an administrator. Any other refusal stands.
+func (h *handler) askToPromote(ctx context.Context, actor application.Actor, reason string, refused error) (*promotionAsked, error) {
+	wait, ok := errors.AsType[*appsvc.MoveWaitingError](refused)
+	if !ok || !wait.Move.Asked {
+		return nil, refused
+	}
+	req, err := h.cfg.Service.RequestMove(ctx, actor, wait.Move, reason)
+	if err != nil {
+		return nil, err
+	}
+	return &promotionAsked{Waiting: waitingRequest{ID: req.ID, Question: wait.Move.Question()}}, nil
 }
 
 // rollbackEnvironment moves one environment back.
 //
 // @Summary      Roll back an application environment
-// @Description  {env} runs an earlier release: to_release, or the one before the release it runs. In the last environment it is the application's rollback, recorded as a release; in another it points the environment at the earlier release. The migrations the releases since applied are taken back when each has a down migration; one applied beside the releases never is: 422 names it, and so it does a migration the earlier release needs and the schema does not have. Right after a rollback of {env}, a second one names to_release, which is answered with the rollback that was made, or running; with neither it is refused (422), since it may be the same request sent again. With running and reverts, what the preview showed, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators.
+// @Description  {env} runs an earlier release: to_release, or the one before the release it runs. In the last environment it is the application's rollback, recorded as a release; in another it points the environment at the earlier release. The migrations the releases since applied are taken back when each has a down migration; one applied beside the releases never is: 422 names it, and so it does a migration the earlier release needs and the schema does not have. Right after a rollback of {env}, a second one names to_release, which is answered with the rollback that was made, or running; with neither it is refused (422), since it may be the same request sent again. With running and reverts, what the preview showed, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators, and for the owner in the first environment of two or more (#3753).
 // @Param        app   path  string           true  "Application name or id"
 // @Param        env   path  string           true  "Environment"
 // @Param        body  body  rollbackRequest  true  "The release"

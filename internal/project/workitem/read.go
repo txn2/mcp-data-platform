@@ -111,7 +111,7 @@ func scanItem(rows *sql.Rows) (Item, error) {
 	var key, state, blockedBy, outcome string
 	var epicN int
 	if err := rows.Scan(&it.ID, &it.Project, &it.ProjectName, &key, &it.Number, &it.Epic, &epicN, &it.EpicTitle, &it.Title, &it.Text,
-		&it.Version, &it.CreatedBy, &it.CreatedAt, &it.UpdatedAt, &state, &it.StateAt, &it.Assignee, &it.Due,
+		&it.Version, &it.CreatedBy, &it.CreatedAt, &it.UpdatedAt, &state, &it.StateAt, &it.Assignee, &it.Start, &it.Due,
 		&it.BlockedReason, &blockedBy, &outcome, &it.Rank, &it.ArchivedAt, &it.ArchivedBy); err != nil {
 		return it, fmt.Errorf("read work item: %w", err)
 	}
@@ -235,7 +235,7 @@ func scanEpic(rows *sql.Rows) (scannedEpic, error) {
 	var key, status string
 	c := &e.Counts
 	if err := rows.Scan(&e.ID, &e.Project, &e.ProjectName, &key, &e.Number, &e.Title, &e.Text, &e.Version, &e.Perpetual,
-		&e.subID, &status, &e.Owner, &e.Due, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt,
+		&e.subID, &status, &e.Owner, &e.Start, &e.Due, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt,
 		&c.Total, &c.Open, &c.Closed, &c.ClosedLately, &c.Late, &c.Blocked); err != nil {
 		return e, fmt.Errorf("read epic: %w", err)
 	}

@@ -168,7 +168,11 @@ const description = "Applications: one record naming what a system built on the 
 	"for the application, so only the application's own scripts read and write its schema. Everyone signed in " +
 	"reads an application; its owner and " +
 	"administrators edit it and add parts they own; administrators release, roll back, export and import, and " +
-	"alone take out a part the current release pins or delete a released application. " +
+	"alone take out a part the current release pins or delete a released application. THE OWNER (#3753), not an " +
+	"administrator, has the FIRST environment of an application with two or more: they release into it and roll it back, " +
+	"and promote out of it files a request in Approvals that an administrator decides (APPROVAL_REQUIRED); after the approval call promote " +
+	"again with the same release. The owner of an application with one environment adds one before it (add_environment with no after), " +
+	"then releases into that. Their migrations change and read nothing outside that environment's schema. " +
 	"export writes a release as a bundle (a managed resource) carrying no secret value, credential, data row or " +
 	"run history, and names the connections and secrets it uses; import reads a bundle, maps each name to one on " +
 	"this deployment (map), and creates or releases the application. Read the application-building knowledge " +
@@ -270,7 +274,7 @@ func baseSchema() map[string]any {
 			"own_schema":      map[string]any{keyType: typBool, keyDesc: "set_environment (true): move an environment that shares its schema onto <schema>_<env> of its own, built from the migrations with no rows; the rows stay with the last environment, which never moves. Refused while a job of the environment runs."},
 			keyVariable:       str("set_variable, delete_variable: the variable's NAME (uppercase letters, digits and underscores)."),
 			"value":           str("set_variable: the value, plain text up to 8 KiB; {{secret:<name>}} references a stored secret."),
-			"release": num("export: the release to export; the current release when omitted. promote: the release environment ran when you looked; when it runs another one now, nothing is promoted and the answer names both. " +
+			"release": num("export: the release to export; the current release when omitted. promote: the release environment ran when you looked; when it runs another one now, nothing is promoted and the answer names both, except for one an administrator approved. " +
 				"rollback: the release environment runs and you take back; the same call sent twice then goes back once."),
 			"bundle": str("import: the managed resource holding the bundle, by id or mcp:// URI. An import approves nothing: " +
 				"forms_waiting in the answer names each form for people without a sign-in whose version waits for an administrator to read and approve it."),

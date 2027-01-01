@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/accessreqwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
+	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/accessreq"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
@@ -72,8 +73,12 @@ func mount(t *testing.T) mounted {
 			h.ServeHTTP(w, r.WithContext(access.ContextWithUser(r.Context(), &access.User{UserID: who, Email: who, Roles: roles})))
 		})
 	}
+	notify, err := notifydelivery.New(notifydelivery.Config{DB: p.DB()})
+	require.NoError(t, err)
+	t.Cleanup(notify.Stop)
 	Mount(mux, p, Deps{
-		Wrap: wrap, AdminWrap: wrap, IsAdmin: func([]string) bool { return false }, Author: func(*http.Request) string { return "" },
+		Assigned: AssignedNotices(p, notify),
+		Wrap:     wrap, AdminWrap: wrap, IsAdmin: func([]string) bool { return false }, Author: func(*http.Request) string { return "" },
 		WritesKnowledge: func([]string) bool { return true }, Steps: steps,
 		Portal: func(roles []string) persona.PortalAccess {
 			per, _ := p.PersonaRegistry().GetForRoles(roles)

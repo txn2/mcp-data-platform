@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
+import { followRequests } from "../idle";
 
 // #2463: each case is one worked example from a built-in visual page, saved
 // as an asset by test/acceptance/issue_2463_test.go and named in
@@ -59,9 +60,10 @@ async function overflow(page: Page): Promise<string[]> {
 test("criterion phone: every worked example fits a 375-pixel screen on its asset page", async ({ browser }) => {
   const page = await signedIn(browser);
   const failures: string[] = [];
+  const requestsEnded = followRequests(page);
   for (const c of cases()) {
     await page.goto(`/portal/assets/${c.asset}`);
-    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    await requestsEnded(15_000).catch(() => {});
     // The document's own scripts lay it out after load.
     await page.waitForTimeout(3_000);
     const wide = await overflow(page);

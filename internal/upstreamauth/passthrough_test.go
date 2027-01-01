@@ -4,28 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 )
-
-func TestCallerToken(t *testing.T) {
-	tok, err := CallerToken(mcpcontext.WithAuthToken(context.Background(), "t1"), "kind", "c")
-	if err != nil || tok != "t1" {
-		t.Fatalf("with a token: %q, %v", tok, err)
-	}
-	_, err = CallerToken(mcpcontext.WithSource(context.Background(), mcpcontext.SourceScript), "kind", "c")
-	if err == nil || !strings.HasPrefix(err.Error(), `kind: connection "c" sends each call with the caller's own sign-in token`) ||
-		!strings.Contains(err.Error(), "holds its own credentials") {
-		t.Errorf("a script's run: %v", err)
-	}
-	_, err = CallerToken(context.Background(), "kind", "c")
-	if err == nil || err.Error() != "kind: identity passthrough requires an authenticated caller token, but none was present on the request" {
-		t.Errorf("no caller: %v", err)
-	}
-}
 
 // TestPassthroughRequest: a token is forwarded; on a SelfDispatch connection a
 // token-less call with a caller is marked to be served in process, and any

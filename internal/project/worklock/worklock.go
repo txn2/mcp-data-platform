@@ -39,6 +39,20 @@ func work(ctx context.Context, tx *sql.Tx, what string, ids []string) error {
 	return nil
 }
 
+// Dates locks the epic or work item page and reads the two dates it has now, each
+// "" for none, by the attributes they are held in.
+func Dates(ctx context.Context, tx *sql.Tx, page, startAttr, dueAttr string) (start, due string, err error) {
+	if err := work(ctx, tx, "dates", []string{page}); err != nil {
+		return "", "", err
+	}
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE(MAX(text_value) FILTER (WHERE attribute_id = $2), ''), COALESCE(MAX(text_value) FILTER (WHERE attribute_id = $3), '')
+		  FROM item_attribute_values WHERE item_kind = 'knowledge_page' AND item_id = $1 AND attribute_id IN ($2, $3)`, page, startAttr, dueAttr).Scan(&start, &due); err != nil {
+		return "", "", fmt.Errorf("read dates: %w", err)
+	}
+	return start, due, nil
+}
+
 // Project locks the row of a project, for a decision about all of its epics.
 func Project(ctx context.Context, tx *sql.Tx, id string) error {
 	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM projects WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {

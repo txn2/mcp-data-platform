@@ -19,6 +19,15 @@ type Header struct {
 	// Height is how many levels it and the projects below it take: a place
 	// for it has that many left of project.MaxDepth.
 	Height int `json:"height" example:"2"`
+	// Topics is left out for a reader who does not read discussions (#3597).
+	Topics *Topics `json:"topics,omitempty"`
+}
+
+// Topics is how many topics of a project's Discussions are open, and in how many
+// of those somebody else wrote since the reader opened them.
+type Topics struct {
+	Open int `json:"open" example:"12"`
+	New  int `json:"new" example:"3"`
 }
 
 // Tree is what the header reads of the project's place.
@@ -46,6 +55,15 @@ func (l *Lister) Header(ctx context.Context, actor project.Actor, id string, tre
 	out := &Header{Row: got.rows(actor)[0], Team: len(got.members[id]), SubProjects: []project.Ref{}, Height: 1}
 	if err := out.measure(ctx, id, below); err != nil {
 		return nil, err
+	}
+	if l.Topics != nil {
+		counted, reads, err := l.Topics(ctx, actor, id)
+		if err != nil {
+			return nil, fmt.Errorf("the topics of a project: %w", err)
+		}
+		if reads {
+			out.Topics = &counted
+		}
 	}
 	return out, nil
 }

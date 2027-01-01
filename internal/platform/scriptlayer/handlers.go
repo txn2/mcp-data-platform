@@ -20,7 +20,7 @@ import (
 func (h *Handle) caller(ctx context.Context) scripthandler.Caller {
 	c := scripthandler.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx), Roles: callerAuthor(ctx).Roles, Agent: true}
 	if pc := middleware.GetPlatformContext(ctx); pc != nil {
-		c.Persona = pc.PersonaName
+		c.Persona, c.Run = pc.PersonaName, pc.Source == middleware.SourceScript
 	}
 	return c
 }

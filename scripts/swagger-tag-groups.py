@@ -217,6 +217,10 @@ TAG_DESCRIPTIONS = {
         "What is waiting on the signed-in person: approvals, access requests, feedback, "
         "mentions, validations and insights, one list newest first, each with its source's record."
     ),
+    "Live updates": (
+        "One open stream per page that says what changed for the signed-in "
+        "person, so that the page shows it without being loaded again."
+    ),
     "Notifications": (
         "Email notification preferences, delivery history, and per-user unsubscribe. "
         "Mail-server settings live under Settings."
@@ -289,6 +293,7 @@ TAG_GROUPS = [
             "Inbox",
             "Knowledge",
             "Library",
+            "Live updates",
             "Logbooks",
             "Memory",
             "Portal",

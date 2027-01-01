@@ -1,7 +1,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { closeDays, closedDays, entries, seedLogs } from "@/mocks/data/logStore";
+import { closeDays, closedDays, entries, projectOf, seedLogs } from "@/mocks/data/logStore";
 import { store } from "@/mocks/data/projectStore";
 import { act, changes, endProjects, press, said, serveProjects, showProjects } from "@/test/projects";
 import { isoDay } from "../work/workWords";
@@ -26,7 +26,9 @@ describe("the days of a logbook", () => {
     showProjects(DETAILS);
     await press("Close days of Time");
     const form = await sheet();
-    const held = entries.filter((e) => e.log === "time" && e.day <= lastMonth).length;
+    // Of this project and those under it: on the 1st, yesterday's entry of another project is in the last month too.
+    const covered = (id?: string): boolean => !!id && (id === "prj_web" || covered(store.get(id)?.summary.parent_id));
+    const held = entries.filter((e) => e.log === "time" && e.day <= lastMonth && covered(projectOf(e.kind, e.item))).length;
     expect(await within(form).findByText(new RegExp(`^${held} entr(y|ies) up to ${dayName(lastMonth)}, `))).toBeInTheDocument();
     await act("Close days");
     await waitFor(() => expect(said()).toBe(`Time is closed up to ${dayName(lastMonth)}`));

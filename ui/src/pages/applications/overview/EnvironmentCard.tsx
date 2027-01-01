@@ -16,7 +16,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { copyText } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
 import { plural } from "@/lib/values";
-import { firstOf, lastOf, migrationsAt, sitesIn, waitingOf, type AppPage } from "../page/asks";
+import { asksToPromote, firstOf, lastOf, migrationsAt, sitesIn, waitingOf, type AppPage } from "../page/asks";
 import { byAssistant } from "../words";
 import { menuOf } from "./environmentMenu";
 
@@ -37,7 +37,7 @@ function Moved({ facts, first }: { facts: EnvironmentFacts; first: boolean }) {
 }
 
 /** Its release, and how that stands beside the environment before it. */
-function Tags({ release, facts: { behind, before, same, waiting, failed } }: { release: number; facts: EnvironmentFacts }) {
+function Tags({ release, facts: { behind, before, same, waiting, approved, failed } }: { release: number; facts: EnvironmentFacts }) {
   const beside = release > 0 && before;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -46,6 +46,7 @@ function Tags({ release, facts: { behind, before, same, waiting, failed } }: { r
       {beside && same && <Badge variant="secondary">Same as {before}</Badge>}
       {failed && <Badge variant="destructive">Migration failed</Badge>}
       {waiting && <Badge variant="outline">Waiting for approval</Badge>}
+      {approved && <Badge variant="outline">Approved</Badge>}
     </div>
   );
 }
@@ -69,7 +70,7 @@ function Standing({ environment, facts, ...page }: Props) {
     <>
       <Tags release={release} facts={facts} />
       <Moved facts={facts} first={!before} />
-      {waiting && <Note title={waiting.question}>It waits until a person allows it. <Button type="button" variant="link" size="text" onClick={() => page.go(`/approvals/${encodeURIComponent(waiting.id)}`)}>Open the request</Button></Note>}
+      {waiting && <Note title={waiting.question}>{asksToPromote(page, environment.name) ? "It waits until an administrator approves it." : "It waits until a person allows it."} <Button type="button" variant="link" size="text" onClick={() => page.go(`/approvals/${encodeURIComponent(waiting.id)}`)}>Open the request</Button></Note>}
       {failed && <Failed environment={environment} failed={failed} page={page} />}
     </>
   );
@@ -149,12 +150,20 @@ function FactsOf(props: Props) {
   );
 }
 
-/** The way on from the environment before this one. */
-function Promote({ environment: { name }, facts, admin, detail, ask }: Props) {
-  if (!admin || !facts?.promote || !facts.before) return null;
-  // After a failed migration the next step is to correct it, not to promote the same release again.
-  const next = waitingOf(detail) === 0 && firstOf(detail).release > 0 && !facts.failed;
-  return <Button type="button" variant={next ? "default" : "outline"} wrap className="justify-self-start max-md:w-full" reason={facts.waiting ? "This promotion is waiting for approval." : undefined} onClick={() => ask({ is: "promote", from: facts.before! })}>Promote release {facts.promote} to {name}…</Button>;
+/** The release that goes there next. An approval is for one release, also when a newer one came meanwhile. */
+const nextOf = ({ approved, promote }: EnvironmentFacts) => approved?.release ?? promote;
+
+/** Promoting is the next step. After a failed migration that is to correct it, not to promote the same release again. */
+const isNext = (detail: AppPage["detail"], { failed }: EnvironmentFacts) => waitingOf(detail) === 0 && firstOf(detail).release > 0 && !failed;
+
+const promoteVerb = (asks: boolean, { approved }: EnvironmentFacts) => (asks && !approved ? "Ask to promote" : "Promote");
+
+/** The way on from the environment before this one. The owner asks for it, until an administrator approved it. */
+function Promote({ environment: { name }, facts, ...page }: Props) {
+  const asks = asksToPromote(page, name);
+  const from = facts?.before;
+  if (!facts || !from || !nextOf(facts) || !(page.admin || asks)) return null;
+  return <Button type="button" variant={isNext(page.detail, facts) ? "default" : "outline"} wrap className="justify-self-start max-md:w-full" reason={facts.waiting ? "This promotion is waiting for approval." : undefined} onClick={() => page.ask({ is: "promote", from })}>{promoteVerb(asks, facts)} release {nextOf(facts)} to {name}…</Button>;
 }
 
 /** One place the application runs in: its release, and how it is set up. */

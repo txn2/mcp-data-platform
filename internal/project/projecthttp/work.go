@@ -128,6 +128,7 @@ type ItemRequest struct {
 	Text          string `json:"text,omitempty"`
 	State         string `json:"state,omitempty" example:"todo"`
 	Assignee      string `json:"assignee,omitempty" example:"sam@example.com"`
+	Start         string `json:"start,omitempty" example:"2026-12-14"`
 	Due           string `json:"due,omitempty" example:"2026-12-19"`
 	BlockedReason string `json:"blocked_reason,omitempty"`
 	BlockedBy     string `json:"blocked_by,omitempty" example:"WEB-41"`
@@ -139,7 +140,7 @@ type ItemRequest struct {
 // createItem handles POST /api/v1/portal/projects/{id}/work.
 //
 // @Summary      Add a work item
-// @Description  Adds a work item to an epic of the project, numbered after the project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome; the assignee must be able to open the project. A credential in the title, text, reason or a value is refused. attributes fills in the attributes the project has on for its work items.
+// @Description  Adds a work item to an epic of the project, numbered after the project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome; the assignee must be able to open the project. start is the day work begins and due the day it is due, start not after due (#3591). A credential in the title, text, reason or a value is refused. attributes fills in the attributes the project has on for its work items.
 // @Tags         Projects
 // @Accept       json
 // @Produce      json
@@ -160,7 +161,7 @@ func (a *API) createItem(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := a.Work.CreateItem(r.Context(), actor, workitem.ItemInput{
 		Project: r.PathValue(pathID), Epic: in.Epic, Title: in.Title, Text: in.Text, State: in.State, Assignee: in.Assignee,
-		Due: in.Due, BlockedReason: in.BlockedReason, BlockedBy: in.BlockedBy, Outcome: in.Outcome, Attributes: in.Attributes,
+		Start: in.Start, Due: in.Due, BlockedReason: in.BlockedReason, BlockedBy: in.BlockedBy, Outcome: in.Outcome, Attributes: in.Attributes,
 	})
 	if err != nil {
 		failWork(w, r, err)
@@ -259,8 +260,9 @@ type WorkPatch struct {
 	// them the person was shown, and another number now changes nothing.
 	MoveOpenTo string `json:"move_open_to,omitempty" example:"WEB-5"`
 	Open       int    `json:"open,omitempty" example:"7"`
-	// Both.
-	Due *string `json:"due,omitempty" example:"2027-01-15"`
+	// Both. Sent together, the two dates are one change (#3591).
+	Start *string `json:"start,omitempty" example:"2027-01-04"`
+	Due   *string `json:"due,omitempty" example:"2027-01-15"`
 	// Attributes is new values by the keys of a group and an attribute; null
 	// clears one and the ones left out stay (#3711).
 	Attributes json.RawMessage `json:"attributes,omitempty" swaggertype:"object"`
@@ -269,7 +271,7 @@ type WorkPatch struct {
 // changeWork handles PATCH /api/v1/portal/projects/{id}/work/{ref}.
 //
 // @Summary      Change an epic or a work item
-// @Description  Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. move_open_to closes or archives an epic with its open work items moved to another one, as one change: open is the number of them the caller was shown, and when there are more or fewer now nothing is changed (409); moved names them in the answer. Each change of state, assignee, owner, due date or epic is in the project's Timeline. attributes sets the values of the groups the project has on for it, checked by their types; the Timeline names each attribute changed and never its value. An archived work item is refused until a Lead restores it (#3575).
+// @Description  Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, start and due dates, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, start and due dates, sub-project, title and text. A start after the due date is refused; both dates sent together are one change (#3591). Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed and has no due date, and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. move_open_to closes or archives an epic with its open work items moved to another one, as one change: open is the number of them the caller was shown, and when there are more or fewer now nothing is changed (409); moved names them in the answer. Each change of state, assignee, owner, dates or epic is in the project's Timeline. attributes sets the values of the groups the project has on for it, checked by their types; the Timeline names each attribute changed and never its value. An archived work item is refused until a Lead restores it (#3575).
 // @Tags         Projects
 // @Accept       json
 // @Produce      json
@@ -299,7 +301,7 @@ func (a *API) changeWork(w http.ResponseWriter, r *http.Request) {
 	var out WorkView
 	if kind == workitem.KindEpic {
 		out.Epic, err = a.Work.UpdateEpic(ctx, actor, page, id, workitem.EpicChange{
-			Title: in.Title, Text: in.Text, BaseVersion: in.BaseVersion, Status: in.Status, Owner: in.Owner, Due: in.Due, SubProject: in.SubProject,
+			Title: in.Title, Text: in.Text, BaseVersion: in.BaseVersion, Status: in.Status, Owner: in.Owner, Start: in.Start, Due: in.Due, SubProject: in.SubProject,
 			MoveOpenTo: in.MoveOpenTo, Open: in.Open, Attributes: in.Attributes,
 		})
 	} else {
@@ -363,6 +365,7 @@ type EpicRequest struct {
 	Text  string `json:"text,omitempty"`
 	// Owner is the caller when left out.
 	Owner string `json:"owner,omitempty"`
+	Start string `json:"start,omitempty" example:"2027-01-04"`
 	Due   string `json:"due,omitempty" example:"2027-01-15"`
 	// Ongoing makes an epic with no due date that is never closed, active or
 	// archived, as Ongoing work is.
@@ -374,7 +377,7 @@ type EpicRequest struct {
 // createEpic handles POST /api/v1/portal/projects/{id}/epics.
 //
 // @Summary      Add an epic
-// @Description  Adds an epic to the project (#3259): dated, open until it is closed, or ongoing, active with no due date and never closed. Member or Lead. The owner must be able to open the project.
+// @Description  Adds an epic to the project (#3259): dated, open until it is closed, or ongoing, active with no due date and never closed. Either has a start date when one is given (#3591). Member or Lead. The owner must be able to open the project.
 // @Tags         Projects
 // @Accept       json
 // @Produce      json
@@ -394,7 +397,7 @@ func (a *API) createEpic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := a.Work.CreateEpic(r.Context(), actor, workitem.EpicInput{
-		Project: r.PathValue(pathID), Title: in.Title, Text: in.Text, Owner: in.Owner, Due: in.Due, Ongoing: in.Ongoing, Attributes: in.Attributes,
+		Project: r.PathValue(pathID), Title: in.Title, Text: in.Text, Owner: in.Owner, Start: in.Start, Due: in.Due, Ongoing: in.Ongoing, Attributes: in.Attributes,
 	})
 	if err != nil {
 		failWork(w, r, err)

@@ -41,7 +41,7 @@ const PAGE: MockAbout = { type: "knowledge_page", id: "kp-seed-2", name: "Revenu
 const GONE: MockAbout = { type: "asset", id: "ast-gone", name: "Returns by region", gone: true };
 const GENERAL: MockAbout = { type: "standalone" };
 
-const FIELD = { asset: "asset_id", collection: "collection_id", prompt: "prompt_id", knowledge_page: "knowledge_page_id" } as const;
+const FIELD = { asset: "asset_id", collection: "collection_id", prompt: "prompt_id", knowledge_page: "knowledge_page_id", project: "project_id" } as const;
 
 const starts: Start[] = [
   {

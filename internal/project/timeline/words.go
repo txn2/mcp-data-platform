@@ -129,6 +129,9 @@ func (v *view) ofProject(r *row) said {
 	if r.subject == projectevent.SubjectLogEntry {
 		return entryChange(r)
 	}
+	if r.subject == projectevent.SubjectDate {
+		return said{summary: capital(plain(sentenceOfDate(r))), name: r.note}.at(projectPath(r.project, "/details"), linkDetails)
+	}
 	return v.recordChange(r).at(projectPath(r.project, "/details"), linkDetails)
 }
 
@@ -335,7 +338,11 @@ func workChange(r *row) said {
 	case projectevent.WorkAssigned, projectevent.EpicOwner:
 		return about(name, personChange(r.action == projectevent.EpicOwner, r.from, r.to))
 	case projectevent.WorkDue, projectevent.EpicDue:
-		return about(name, dueChange(r.from, r.to))
+		return about(name, dayChange(" due ", r.from, r.to))
+	case projectevent.WorkStart, projectevent.EpicStart:
+		return about(name, dayChange(" starts ", r.from, r.to))
+	case projectevent.WorkDates, projectevent.EpicDates:
+		return about(name, dayChange(" planned for ", plain(bothDays(r.from)), plain(bothDays(r.to))))
 	case projectevent.WorkArchived:
 		return about(name, " archived")
 	case projectevent.WorkRestored:
@@ -374,14 +381,15 @@ func personChange(owner bool, from, to string) string {
 	return " " + role + to + " instead of " + from
 }
 
-func dueChange(from, to string) string {
+// dayChange is a date set, changed or cleared, before the words that name it.
+func dayChange(is, from, to string) string {
 	switch {
 	case to == "":
-		return " no longer due " + from
+		return " no longer" + is + from
 	case from == "":
-		return " due " + to
+		return is + to
 	}
-	return " due " + to + " instead of " + from
+	return is + to + " instead of " + from
 }
 
 // kindWords is one item of a kind, as a sentence names it.

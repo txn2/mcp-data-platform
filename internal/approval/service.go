@@ -689,6 +689,22 @@ type SubmitApplicationIdentity struct {
 	// approval holds for it alone.
 	Stamp  string
 	Reason string
+	// Release is the release a move is of, 0 for a provider.
+	Release int
+}
+
+// SettleMove withdraws the request that waits for a move into an environment
+// that has just moved without it: what it asks was about the release that ran
+// there before.
+func (s *Service) SettleMove(ctx context.Context, by, applicationID, environment string, release int) {
+	waits, err := s.pendingApplication(ctx, SubmitApplicationIdentity{ApplicationID: applicationID, Environment: environment, Purpose: PurposeApplicationRelease})
+	if err != nil {
+		if !errors.Is(err, ErrPending) {
+			slog.WarnContext(ctx, "approvals: reading the request of a move failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		}
+		return
+	}
+	s.withdraw(ctx, by, waits, fmt.Sprintf("Release %d was promoted to %s without this request, by %s", release, environment, by))
 }
 
 // SubmitApplicationIdentity files the request, or returns the one already
@@ -706,7 +722,7 @@ func (s *Service) SubmitApplicationIdentity(ctx context.Context, actor Actor, in
 	r := &Request{
 		ID: NewID(), SubjectKind: SubjectApplicationEnvironment, Purpose: purpose, SourceSHA256: in.Stamp,
 		RequesterEmail: actor.Email, RequesterPersona: actor.Persona, Reason: reason,
-		ApplicationID: in.ApplicationID, ApplicationName: in.Application, Target: in.Environment,
+		ApplicationID: in.ApplicationID, ApplicationName: in.Application, Target: in.Environment, Version: in.Release,
 	}
 	r.Rendering = in.Rendering
 	if purpose == PurposeApplicationRelease {

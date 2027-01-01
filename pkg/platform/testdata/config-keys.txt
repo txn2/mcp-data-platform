@@ -71,6 +71,9 @@ auth.browser_session.same_site
 auth.browser_session.secure
 auth.browser_session.signing_key
 auth.browser_session.ttl
+auth.desktop_session
+auth.desktop_session.idle
+auth.desktop_session.max
 auth.oidc
 auth.oidc.audience
 auth.oidc.client_id
@@ -297,6 +300,9 @@ portal.asset_refs.max
 portal.brand_name
 portal.brand_url
 portal.deleted_retention_days
+portal.desktop
+portal.desktop.enabled
+portal.desktop.name
 portal.embeds
 portal.embeds.hosts
 portal.enabled

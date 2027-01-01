@@ -182,6 +182,37 @@ def check_fixtures(configs: list[str]) -> None:
             sys.exit(1)
 
 
+RULE_ID = re.compile(r"^\s*- id:\s*(\S+)", re.MULTILINE)
+EXCEPTION = re.compile(r"nosemgrep:\s*([\w.,-]+(?:\s*,\s*[\w.-]+)*)")
+
+
+def short_exceptions(configs: list[str], files: list[str]) -> list[str]:
+    """Exceptions that name a rule of .semgrep/ without its `semgrep.` prefix.
+
+    The Semgrep release that CI's action runs honors an exception by the whole
+    name alone, and newer ones by the last part too, so a short name passes here
+    and fails there (#3759).
+    """
+    ids: set[str] = set()
+    for config in configs:
+        if os.path.normpath(config) != ".semgrep":
+            continue
+        for name in os.listdir(config):
+            if name.endswith(".yml"):
+                with open(os.path.join(config, name), encoding="utf-8") as f:
+                    ids.update(RULE_ID.findall(f.read()))
+    short = []
+    for path in files:
+        if path.endswith("_test.go"):  # Semgrep leaves test files out by itself
+            continue
+        with open(path, encoding="utf-8") as f:
+            for number, line in enumerate(f, 1):
+                if m := EXCEPTION.search(line):
+                    short += [f"{path}:{number}: write nosemgrep: semgrep.{i}"
+                              for i in re.split(r"\s*,\s*", m.group(1)) if i in ids]
+    return short
+
+
 def is_fixture(path: str) -> bool:
     """A rule fixture holds the refused shape on purpose."""
     return path.startswith(".semgrep")
@@ -208,6 +239,11 @@ def main() -> None:
     if not files:
         print(f"No changed Go files vs base {base[:12]}; nothing to scan.")
         return
+
+    if short := short_exceptions(args, files):
+        print("\n".join(short))
+        print("\nCI's Semgrep honors an exception by the rule's whole name alone.", file=sys.stderr)
+        sys.exit(1)
 
     hits = []
     for r in findings(args, files):

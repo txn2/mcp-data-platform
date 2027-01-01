@@ -209,6 +209,9 @@ func (c *conn) failure(ctx context.Context, err error) error {
 
 // failureOf reads err into the error a script is handed.
 func (c *conn) failureOf(ctx context.Context, err error) error {
+	if out, ok := errors.AsType[*pgmigration.OutsideError](err); ok {
+		return &RefusedError{Code: CodeOutsideSchema, msg: errPrefix + ": " + out.Error()}
+	}
 	if refused, ok := errors.AsType[*refusedInputError](err); ok {
 		return &RefusedError{Code: CodeInvalidStatement, msg: errPrefix + ": " + refused.err.Error()}
 	}

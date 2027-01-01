@@ -41,7 +41,7 @@ import (
 // emailCategories2906 is every category a person chooses email for. Account
 // is always emailed and is not among them.
 var emailCategories2906 = []string{
-	"share", "comment", "mention", "budget", "approval", "alert", "script_run",
+	"share", "comment", "mention", "assigned", "budget", "approval", "alert", "script_run",
 	"connection_auth", "review_queue", "verification", "channel", "message",
 }
 
@@ -652,7 +652,7 @@ func TestIssue2906_PreferencesSavedBeforeTheChangeReadBackPerCategory(t *testing
 	if err := dbmigrate.Steps(db, 1); err != nil {
 		t.Fatalf("applying the change: %v", err)
 	}
-	// Each revision that added a category since carries the choice to it (#3044, #3738).
+	// Each revision that added a category since carries the choice to it (#3044, #3738, #3756).
 	if err := dbmigrate.Run(db); err != nil {
 		t.Fatalf("applying the later categories: %v", err)
 	}

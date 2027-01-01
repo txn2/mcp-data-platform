@@ -35,6 +35,8 @@ type listFixture struct {
 	db  *sql.DB
 	mux *http.ServeMux
 	ids []int64
+	// planned is how far ahead something of everybody's is planned.
+	planned string
 }
 
 func newListFixture(t *testing.T) *listFixture {
@@ -69,6 +71,7 @@ func newListFixture(t *testing.T) *listFixture {
 		})
 	}
 	(&ListAPI{DB: f.db, Steps: steps, UserEmail: who, Retention: 90 * 24 * time.Hour}).Mount(f.mux, wrap)
+	(&MyTimeline{DB: f.db, UserEmail: who, NextDay: func(context.Context, string) (string, error) { return f.planned, nil }}).Mount(f.mux, wrap)
 	steps.Mount(f.mux, undo.Portal{SignedIn: wrap, Gate: undotest.Open, Who: who})
 	return f
 }
@@ -218,6 +221,12 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 		{with(about("budget", ""), func(p *notification.Payload) {
 			p.Budget = &notification.BudgetMark{Percent: 100, Of: "answers", Goal: true, Used: "500", Budget: "500"}
 		}), "reached 100% of its goal"},
+		{with(about("assigned", ""), func(p *notification.Payload) {
+			p.Assigned = &notification.AssignedWork{Items: []string{"kp1"}, Reference: "WEB-12", Projects: []string{"p1"}, Project: "Harbor Street"}
+		}), "WEB-12 Harbor Street"},
+		{with(about("assigned", ""), func(p *notification.Payload) {
+			p.ItemTitle, p.Assigned = "", &notification.AssignedWork{Items: []string{"kp1", "kp2"}, Projects: []string{"p1"}, Project: "Harbor Street"}
+		}), "2 work items Harbor Street"},
 		{with(about("alert", ""), func(p *notification.Payload) { p.Document = &notification.Document{Title: "Storage is almost full"} }), ""},
 		{with(about("channel", ""), func(p *notification.Payload) { p.Document = &notification.Document{Title: "Slow on Sunday"} }), ""},
 	}
@@ -250,6 +259,42 @@ func TestSearchFindsEverySentence_RealDB(t *testing.T) {
 			assert.Equal(t, 1, p.Total, "%s %s: %q", c.p.Kind, c.p.Status, q)
 		}
 	}
+}
+
+// TestWorkInAProjectSomebodyLeftIsNotTold_RealDB (#3756): the title of an item that
+// was assigned to a person is not in the Inbox, its count or its search once they do
+// not open the project.
+func TestWorkInAProjectSomebodyLeftIsNotTold_RealDB(t *testing.T) {
+	f := newListFixture(t)
+	in := knowledgepage.ProjectAccess{Projects: []string{"p1"}}
+	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess { return in })
+	t.Cleanup(func() { knowledgepage.SetProjectScope(nil) })
+	for _, q := range []string{
+		`INSERT INTO projects (id, name, created_by, work_key) VALUES ('p1', 'Stores', 'x', 'STO'), ('p2', 'Other', 'x', 'OTH')`,
+		`INSERT INTO portal_knowledge_pages (id, slug, title, body, project_id, work_kind) VALUES ('kp1', 'kp1', 'Order the tills', '', 'p1', 'work_item')`,
+		`INSERT INTO project_work (page_id, project_id, kind, number) VALUES ('kp1', 'p1', 'work_item', 12)`,
+		`INSERT INTO notifications (recipient, category, payload, visible_at, status) VALUES ('eve@example.com', 'assigned',
+			'{"kind":"assigned","item_id":"kp1","item_title":"Order the tills","actor":"dana@example.com","assigned":{"items":["kp1"],"projects":["p1"],"project":"Stores","reference":"STO-12"}}', NOW(), 'inbox')`,
+	} {
+		_, err := f.db.Exec(q)
+		require.NoError(t, err)
+	}
+	shown := func() (n int, body string) {
+		var p ListPage
+		require.Equal(t, 200, f.send(t, http.MethodGet, "eve@example.com", listPath+"?q=tills", nil, &p))
+		raw, err := json.Marshal(p)
+		require.NoError(t, err)
+		return p.Total, string(raw)
+	}
+	n, body := shown()
+	assert.Equal(t, 1, n)
+	assert.Contains(t, body, "dana@example.com assigned “Order the tills” to you")
+	assert.Contains(t, body, "STO-12 in Stores")
+	in = knowledgepage.ProjectAccess{Projects: []string{"p2"}}
+	n, body = shown()
+	assert.Zero(t, n)
+	assert.NotContains(t, body, "tills to you")
+	assert.NotContains(t, body, "STO-12")
 }
 
 // TestABudgetSomebodyMayNotReadIsNotTold_RealDB (#3738): its figures are not in

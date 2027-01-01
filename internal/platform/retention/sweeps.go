@@ -89,6 +89,7 @@ const (
 	lockFilesDeleted      int64 = 4713210114
 	lockDiscussionUploads int64 = 4713210115
 	lockFormSends         int64 = 4713210118
+	lockDesktopSessions   int64 = 4713210119
 )
 
 // FeedbackPrompts is the sweep that deletes the feedback prompt records
@@ -127,6 +128,16 @@ func DiscussionUploads(remove func(ctx context.Context) (int64, error)) []Sweep 
 		return nil
 	}
 	return []Sweep{{Name: "discussion_uploads", LockKey: lockDiscussionUploads, Run: remove}}
+}
+
+// DesktopSessions is the sweep that deletes the sign-ins of the desktop app
+// (#3720) that nobody finished and the ones that ended, run by remove. Nothing
+// without one.
+func DesktopSessions(remove func(ctx context.Context) (int64, error)) []Sweep {
+	if remove == nil {
+		return nil
+	}
+	return []Sweep{{Name: "desktop_sessions", LockKey: lockDesktopSessions, Run: remove}}
 }
 
 // PortalDeleted is the sweep that purges portal items deleted more than days

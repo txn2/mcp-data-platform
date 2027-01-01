@@ -38,7 +38,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/connlimit"
 	"github.com/txn2/mcp-data-platform/internal/hostlist"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/awsauth"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/googlekey"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/onsend"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/sessionlogin"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/tokenexpiry"
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
@@ -96,6 +98,9 @@ const (
 	// Tokens are refreshed automatically before expiry. Requires the
 	// platform's database (refresh-token state survives restarts).
 	AuthModeOAuth2AuthorizationCode = "oauth2_authorization_code" // #nosec G101 -- mode name, not a credential
+
+	// AuthModeAWSSigV4 signs every request with AWS Signature Version 4 (#3754).
+	AuthModeAWSSigV4 = awsauth.AuthMode
 
 	// AuthModeMTLS authenticates by presenting an X.509 client
 	// certificate during the TLS handshake per RFC 5246 / 8446. No
@@ -204,6 +209,10 @@ const (
 	cfgKeyTracePropagation = "trace_propagation"
 )
 
+// AWSConfig is the access key an aws_sigv4 connection signs with, and where its
+// signatures are good.
+type AWSConfig = awsauth.Config
+
 // Config is the authentication and transport slice of a connection's
 // configuration. A kind builds one from its own Config and hands it to
 // NewAuthenticator and NewHTTPClient.
@@ -262,6 +271,9 @@ type Config struct {
 	// HMAC carries the signing convention used when AuthMode is
 	// AuthModeHMAC. Empty otherwise.
 	HMAC HMACConfig
+	// AWS carries the access key and what it signs for when AuthMode is
+	// AuthModeAWSSigV4. Empty otherwise.
+	AWS AWSConfig
 	// Session carries the sign-in and the session it opens when AuthMode
 	// is AuthModeSessionLogin. Empty otherwise.
 	Session sessionlogin.Config
@@ -468,6 +480,8 @@ func Parse(kind, errPrefix, endpointURL string, cfg map[string]any) (Config, err
 		c.OAuth2.Password = cfgmap.String(cfg, cfgKeyOAuthPassword)
 	case c.AuthMode == AuthModeHMAC:
 		c.HMAC = parseHMAC(cfg)
+	case c.AuthMode == AuthModeAWSSigV4:
+		c.AWS = awsauth.Parse(cfg)
 	case c.AuthMode == AuthModeSessionLogin:
 		c.Session = sessionlogin.Parse(endpointURL, cfg)
 	}
@@ -477,8 +491,14 @@ func Parse(kind, errPrefix, endpointURL string, cfg map[string]any) (Config, err
 	c.TLSCABundlePEM = cfgmap.String(cfg, cfgKeyTLSCABundlePEM)
 	c.IdentityPassthrough = cfgmap.Bool(cfg, cfgKeyIdentityPassthrough)
 	c.SelfDispatch = cfgmap.Bool(cfg, cfgKeySelfDispatch)
-	c.PathSecret = cfgmap.String(cfg, cfgKeyPathSecret)
+	c.PathSecret = cfgmap.String(cfg, onsend.KeyPath)
 	return c, nil
+}
+
+// ValidatePathSecret refuses a path secret that would not be sent as path
+// segments.
+func (c Config) ValidatePathSecret() error {
+	return onsend.CheckPath(prefixOr(c.ErrPrefix), c.PathSecret)
 }
 
 // Validate runs every check this package owns, in the order a kind with
@@ -542,6 +562,8 @@ func (c Config) ValidateAuth() error {
 		return c.validateSignedJWTAuth()
 	case AuthModeHMAC:
 		return c.validateHMACAuth()
+	case AuthModeAWSSigV4:
+		return c.AWS.Validate(prefixOr(c.ErrPrefix))
 	case AuthModeSessionLogin:
 		return c.Session.Validate(prefixOr(c.ErrPrefix))
 	case AuthModeMTLS:
@@ -553,7 +575,7 @@ func (c Config) ValidateAuth() error {
 		// Config.AuthMode inspection.
 		return nil
 	default:
-		return c.errf("invalid auth_mode %q (want none, bearer, api_key, basic, signed_jwt, hmac, session_login, oauth, or mtls; an oauth connection carries its flow in %s)",
+		return c.errf("invalid auth_mode %q (want none, bearer, api_key, basic, signed_jwt, hmac, aws_sigv4, session_login, oauth, or mtls; an oauth connection carries its flow in %s)",
 			c.AuthMode, connoauth.ConfigKeyGrant)
 	}
 }

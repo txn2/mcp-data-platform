@@ -26,8 +26,15 @@ const (
 const Trash = "\x1ftrash"
 
 // Discussions is the folder of a project's library that holds the files of its
-// discussions, each in a folder of its own (#3595).
+// discussions: those of an item or a page in a folder of its own (#3595), and
+// those of the project's topics in the folder itself (#3597).
 const Discussions = "discussions"
+
+// InDiscussions reports whether a folder of a project's library holds files of
+// its discussions.
+func InDiscussions(path string) bool {
+	return path == Discussions || strings.HasPrefix(path, Discussions+"/")
+}
 
 // JSON is All as a JSON array, for a tool schema written as text.
 const JSON = `["` + User + `", "` + Persona + `", "` + Project + `", "` + Global + `"]`

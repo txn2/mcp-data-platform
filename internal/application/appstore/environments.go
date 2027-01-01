@@ -148,6 +148,11 @@ func (s *Store) SetEnvironmentRelease(ctx context.Context, applicationID string,
 		if err := runs(ctx, tx, applicationID, m); err != nil {
 			return err
 		}
+		if m.Spend != nil {
+			if err := m.Spend(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if err := runRelease(ctx, tx, applicationID, m); err != nil {
 			return err
 		}

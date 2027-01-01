@@ -247,12 +247,27 @@ func TestRealDB_EveryRequestSaysWhatItAsks(t *testing.T) {
 	for question, want := range map[string]string{
 		(appsvc.Move{App: "shift-planner", Action: appsvc.MoveRollback, Environment: "prod", Release: 7, Running: 8}).Question(): "Go back to version 7 of “shift-planner” on production",
 		// As releases before v1.200 stored it: without the number of the release it goes to.
-		"An agent asks to roll environment staging of application shift-planner back from release 8 to the release before it.":    "Go back to the previous version of “shift-planner” on production",
-		(appsvc.Move{App: "shift-planner", Environment: "prod", Release: 9, Running: 8, Detail: "guard at version 3"}).Question(): "Release version 9 of “shift-planner” to production",
+		"An agent asks to roll environment staging of application shift-planner back from release 8 to the release before it.":                                                               "Go back to the previous version of “shift-planner” on production",
+		(appsvc.Move{App: "shift-planner", Environment: "prod", Release: 9, Running: 8, Detail: "guard at version 3"}).Question():                                                            "Release version 9 of “shift-planner” to production",
+		(appsvc.Move{App: "shift-planner", Action: appsvc.MovePromote, Environment: "prod", From: "dev", Release: 5, Running: 4, Asked: true, Detail: "site a to its release 2"}).Question(): "Release version 5 of “shift-planner” to production",
 	} {
 		q.exec(`UPDATE approval_requests SET call_rendering = $2 WHERE id = $1`, q.id["move"], question)
 		assert.Equal(t, want, q.page(admin, "move").Asks)
 	}
+}
+
+// TestRealDB_APromotionIsMadeByItsOwnRelease: what an administrator approved is
+// carried out when that release goes there, not when another one does (#3753).
+func TestRealDB_APromotionIsMadeByItsOwnRelease(t *testing.T) {
+	q := seeded(t)
+	q.exec(`UPDATE approval_requests SET status = 'approved', decided_at = now() - interval '1 hour', version = 5 WHERE id = $1`, q.id["move"])
+	moved := func(release int) {
+		q.exec(`INSERT INTO application_moves (application_id, environment, action, to_release) VALUES ('app_1', 'prod', 'promote', $1)`, release)
+	}
+	moved(6)
+	assert.False(t, q.page(admin, "move").Facts.Done)
+	moved(5)
+	assert.True(t, q.page(admin, "move").Facts.Done)
 }
 
 // TestRealDB_ThePartsHoldWhatEachReaderMaySee compares the list with the rules

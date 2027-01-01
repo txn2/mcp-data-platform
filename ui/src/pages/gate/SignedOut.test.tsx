@@ -69,6 +69,20 @@ describe("signed out while a page is open", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("signs in through the browser in Plexara Desktop, and keeps what was typed", () => {
+    const signIn = vi.fn();
+    window.plexaraDesktop = { version: 1, renewSession: async () => false, signIn, setUnread: vi.fn(), notify: vi.fn(), onOpen: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    type("half a sentence");
+    signOut();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    delete window.plexaraDesktop;
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    expect(window.location.href).toBe("");
+    expect(screen.getByLabelText("Description")).toHaveValue("half a sentence");
+  });
+
   it("takes the page away and loads it again for another person", async () => {
     type("half a sentence");
     signOut();

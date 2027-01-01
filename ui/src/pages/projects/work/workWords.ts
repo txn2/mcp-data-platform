@@ -46,6 +46,15 @@ export function nearDay(day: string, now = new Date()): string {
   return { "-1": "yesterday", "0": "today", "1": "tomorrow" }[String(far)] ?? sayDay(day, now);
 }
 
+/** The start and the due date of something as one value: "start January 4, due January 15". */
+export const sayBoth = ({ start, due }: { start?: string; due?: string }) => [start && `start ${sayDay(start)}`, due && `due ${sayDay(due)}`].filter(Boolean).join(", ");
+
+/** After the dates of something were changed. */
+export function saidDates({ start, due }: { start: string; due: string }): string {
+  const said = [start && `starts ${nearDay(start)}`, due && `due ${nearDay(due)}`].filter(Boolean).join(", ");
+  return said ? capital(said) : "Dates removed";
+}
+
 /** "was due yesterday", "today", "Dec 28". */
 export const sayDue = (x: Pick<WorkItem, "due" | "late">) => (x.due ? `${x.late ? "was due " : ""}${nearDay(x.due)}` : "");
 
@@ -69,7 +78,7 @@ export const sayWait = (x: WorkItem) => (x.blocked_by ? `blocked by ${x.blocked_
 /* What is chosen for the board and the list, as the address holds it. */
 
 export type View = "board" | "list" | "archive";
-export type DueChoice = "" | "late" | "today" | "7d" | "30d" | "none";
+export type DueChoice = "" | "late" | "today" | "7d" | "30d" | "none" | "undated";
 
 export interface WorkFilter {
   q: string;
@@ -92,6 +101,16 @@ export const DUE_CHOICES: { value: DueChoice; label: string }[] = [
   { value: "none", label: "No due date" },
 ];
 
+/** What an address can ask for and the filter does not offer. */
+const LINKED: { value: DueChoice; said: string }[] = [
+  { value: "today", said: "Due: today" },
+  { value: "undated", said: "No dates" },
+];
+
+const DUE_VALUES = [...DUE_CHOICES, ...LINKED].map((c) => c.value);
+
+export const saidDue = (due: DueChoice) => LINKED.find((c) => c.value === due)?.said ?? `Due: ${DUE_CHOICES.find((c) => c.value === due)?.label.toLowerCase()}`;
+
 const query = (location: string) => new URLSearchParams(location.split("#")[0]!.split("?")[1] ?? "");
 
 export function readFilter(location: string): WorkFilter {
@@ -102,7 +121,7 @@ export function readFilter(location: string): WorkFilter {
     q: q.get("q") ?? "",
     epics: q.getAll("epic").filter(Boolean),
     people: q.getAll("assignee").filter(Boolean),
-    due: due === "today" ? due : (DUE_CHOICES.find((c) => c.value === due)?.value ?? ""),
+    due: DUE_VALUES.find((v) => v === due) ?? "",
     states: STATES.map((s) => s.id).filter((s) => q.getAll("state").includes(s)),
     attributes: q.getAll("attr").filter(Boolean),
   };
@@ -145,6 +164,7 @@ const DUE_FITS: Record<Exclude<DueChoice, "">, (x: WorkItem) => boolean> = {
   "7d": (x) => x.state !== "closed" && !x.late && Boolean(x.due) && x.due! <= dayFromNow(6),
   "30d": (x) => x.state !== "closed" && !x.late && Boolean(x.due) && x.due! <= dayFromNow(29),
   none: (x) => !x.due,
+  undated: (x) => x.state !== "closed" && !x.start && !x.due,
 };
 
 const isFor = (x: WorkItem, person: string, me: string) => (person === "none" ? !x.assignee : (person === "me" ? me : person) === x.assignee);

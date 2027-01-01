@@ -26,6 +26,7 @@ deployment sets nothing unless it wants a different age.
 | Planned script runs that did not start (`script_missed_fires`) | 400 days | (fixed) | |
 | Files uploaded for a comment in a project's discussion and never posted with one (#3595) | 1 day, then the next daily sweep | (fixed) | The file with its stored content and its picture. One that was moved out of the discussion's folder is kept |
 | Notifications and the delivery history | See [Email notifications](notifications.md) | `notifications.inbox_retention_days` for the Inbox | The record that a message was sent again goes with the message |
+| Sign-ins of the desktop app (`desktop_sessions`) that ended, and those nobody finished (`desktop_sign_ins`) (#3720) | Until they end, then the next daily sweep | `auth.desktop_session.idle` and `auth.desktop_session.max` | A computer that is removed or signed out is deleted at once |
 | Used single-use script tokens (`script_token_uses`) | Until the token expires, then the next daily sweep | The `ttl` the script minted the token with | Removed once the token could no longer verify, so a second use is refused by its expiry (#2175) |
 
 For each setting, `0` or unset takes the default shown and a negative value

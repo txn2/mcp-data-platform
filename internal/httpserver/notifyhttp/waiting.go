@@ -20,7 +20,7 @@ func (a *HistoryAPI) MentionSource() waiting.Source {
 func (a *HistoryAPI) waitingMentions(r *http.Request, _ *access.User, most int) (waiting.Found, error) {
 	// A persona without the Feedback area reads no thread, so it is shown no
 	// mention.
-	if a.UserEmail == nil || !readsThreads(r) {
+	if a.UserEmail == nil || !readsThreads(r.Context()) {
 		return waiting.Found{}, nil
 	}
 	email := notification.NormalizeAddress(a.UserEmail(r))

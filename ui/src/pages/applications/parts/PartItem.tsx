@@ -8,7 +8,7 @@ import { ItemLink } from "@/components/ui/values";
 import { copyLink } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
 import { KIND_ICON } from "../moves/Changes";
-import { neverReleased, type AppPage } from "../page/asks";
+import { mayAddEnvironment, neverReleased, type AppPage } from "../page/asks";
 import { pathOf, type PartRow } from "./partRows";
 
 export interface PartDoing {
@@ -51,8 +51,8 @@ function menuOf(row: PartRow, to: string, { detail, admin, mayEdit }: AppPage, {
   };
 }
 
-function Missing({ environment, admin, ask }: { environment: string } & Pick<AppPage, "admin" | "ask">) {
-  return <p className="text-xs">The application has no environment called {environment}. {admin ? <Button type="button" variant="link" size="text" onClick={() => ask({ is: "add-environment" })}>Add environment…</Button> : "An administrator can add it."}</p>;
+function Missing({ environment, ...page }: AppPage & { environment: string }) {
+  return <p className="text-xs">The application has no environment called {environment}. {mayAddEnvironment(page) ? <Button type="button" variant="link" size="text" onClick={() => page.ask({ is: "add-environment" })}>Add environment…</Button> : "An administrator can add it."}</p>;
 }
 
 /** One part of the application. */

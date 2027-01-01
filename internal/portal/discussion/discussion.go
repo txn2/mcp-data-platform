@@ -1,13 +1,14 @@
 // Package discussion is what the discussion of an epic, a work item or another
-// page of a project holds beside its text (#3595, #3596): the files attached to
-// it, the reactions, and who follows it.
+// page of a project, and a topic of a project (#3597), holds beside its text
+// (#3595, #3596): the files attached to it, the reactions, and who follows it.
 //
 // A file is an ordinary resource of the project's library. The rows here only
 // name it, so every read of one asks the library's own rule for the caller, and
 // a comment never carries a link that would open it without that. A file is
 // added through the one upload route of Resources, which asks Place where it
 // goes: anybody who opens the project may attach one, a Viewer too, into that
-// discussion's folder and nowhere else.
+// discussion's folder and nowhere else. The files of a project's topics are kept
+// together, in the folder of all its discussions.
 //
 // Who may call the routes: anyone who can open the page or the thread, decided
 // by internal/portal/threadreach on every request. A page or thread they cannot
@@ -33,8 +34,12 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
-// aboutPage is the kind of target a page's thread has.
-const aboutPage = "knowledge_page"
+// The kinds of target a thread with files and followers has: a page, and the
+// project of a topic.
+const (
+	aboutPage    = "knowledge_page"
+	aboutProject = "project"
+)
 
 // Config is what a Service reads from and asks.
 type Config struct {
@@ -67,8 +72,10 @@ func (s *Service) Keep(files resource.Deps, claims resource.ClaimsExtractor) {
 
 var _ threads.Discussion = (*Service)(nil)
 
-// page is a page a discussion is about.
+// page is what a discussion is about: a page, or a project with its topics.
 type page struct {
+	// id is the page's, "" for a project, and title its title or the project's
+	// name.
 	id, title string
 	// project is the project it belongs to, "" for a page of none, and key and
 	// number what an epic or a work item is called by.
@@ -77,16 +84,30 @@ type page struct {
 	archived     bool
 }
 
+// target is what a thread about it names.
+func (pg *page) target() (kind, id string) {
+	if pg.id == "" {
+		return aboutProject, pg.project
+	}
+	return aboutPage, pg.id
+}
+
 const pageSQL = `SELECT p.title, COALESCE(p.project_id, ''), COALESCE(pr.work_key, ''), COALESCE(w.number, 0), w.archived_at IS NOT NULL
 	FROM portal_knowledge_pages p
 	LEFT JOIN projects pr ON pr.id = p.project_id
 	LEFT JOIN project_work w ON w.page_id = p.id
 	WHERE p.id = $1`
 
-// find reads a page: nil for one that is not there.
-func (s *Service) find(ctx context.Context, id string) (*page, error) {
-	pg := page{id: id}
-	err := s.cfg.DB.QueryRowContext(ctx, pageSQL, id).Scan(&pg.title, &pg.project, &pg.key, &pg.number, &pg.archived)
+const projectSQL = `SELECT name, id, COALESCE(work_key, ''), 0, FALSE FROM projects WHERE id = $1`
+
+// find reads what a place (threads.Thread.Place) names: nil for a page or a
+// project that is not there.
+func (s *Service) find(ctx context.Context, place string) (*page, error) {
+	pg, read, id := page{id: place}, pageSQL, place
+	if project, ok := threads.ProjectOfPlace(place); ok {
+		pg, read, id = page{}, projectSQL, project
+	}
+	err := s.cfg.DB.QueryRowContext(ctx, read, id).Scan(&pg.title, &pg.project, &pg.key, &pg.number, &pg.archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, sql.ErrNoRows
 	}
@@ -105,8 +126,12 @@ func (pg *page) name() string {
 }
 
 // folder is the folder of the project's library that holds the files of the
-// discussion: discussions/ops-42, or a page's title.
+// discussion: discussions/ops-42, or a page's title, and discussions for the
+// topics of a project.
 func (pg *page) folder() string {
+	if pg.id == "" {
+		return libscope.Discussions
+	}
 	if seg, ok := resource.FolderSegment(pg.name()); ok {
 		return libscope.Discussions + "/" + seg
 	}
@@ -114,20 +139,31 @@ func (pg *page) folder() string {
 	return libscope.Discussions + "/" + seg
 }
 
-// Standing is what a page makes of the caller on ctx.
-func (s *Service) Standing(ctx context.Context, pageID string) (threads.Standing, error) {
-	pg, err := s.find(ctx, pageID)
+// Standing is what a place makes of the caller on ctx.
+func (s *Service) Standing(ctx context.Context, place string) (threads.Standing, error) {
+	pg, err := s.find(ctx, place)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && pg.project == "" {
-		return threads.Standing{}, nil
+		_, ofProject := threads.ProjectOfPlace(place)
+		return threads.Standing{Closed: ofProject}, nil // a project that is gone is open to nobody
 	}
 	if err != nil {
 		return threads.Standing{}, err
 	}
-	opens, err := s.cfg.Reach.CallerOpens(ctx, aboutPage, pageID)
+	opens, err := s.callerOpens(ctx, pg)
 	if err != nil {
-		return threads.Standing{}, fmt.Errorf("judging who opens a page: %w", err)
+		return threads.Standing{}, err
 	}
 	return threads.Standing{ProjectID: pg.project, Closed: !opens, Leads: opens && s.leads(ctx, pg.project)}, nil
+}
+
+// callerOpens reports whether the caller on ctx can open what pg is.
+func (s *Service) callerOpens(ctx context.Context, pg *page) (bool, error) {
+	kind, id := pg.target()
+	opens, err := s.cfg.Reach.CallerOpens(ctx, kind, id)
+	if err != nil {
+		return false, fmt.Errorf("judging who opens a %s: %w", kind, err)
+	}
+	return opens, nil
 }
 
 func (s *Service) leads(ctx context.Context, projectID string) bool {
@@ -139,18 +175,18 @@ func (s *Service) leads(ctx context.Context, projectID string) bool {
 // that was never there.
 var errGone = &threads.RefusedError{Status: http.StatusNotFound, Msg: "this was deleted or you do not have access to it"}
 
-// opened is a page of a project the caller on ctx can open.
-func (s *Service) opened(ctx context.Context, pageID string) (*page, error) {
-	pg, err := s.find(ctx, pageID)
+// opened is a page of a project, or a project, the caller on ctx can open.
+func (s *Service) opened(ctx context.Context, place string) (*page, error) {
+	pg, err := s.find(ctx, place)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && pg.project == "" {
 		return nil, errGone
 	}
 	if err != nil {
 		return nil, err
 	}
-	opens, err := s.cfg.Reach.CallerOpens(ctx, aboutPage, pageID)
+	opens, err := s.callerOpens(ctx, pg)
 	if err != nil {
-		return nil, fmt.Errorf("judging who opens a page: %w", err)
+		return nil, err
 	}
 	if !opens {
 		return nil, errGone
@@ -159,8 +195,8 @@ func (s *Service) opened(ctx context.Context, pageID string) (*page, error) {
 }
 
 // writable is opened for a change: an archived item is only read.
-func (s *Service) writable(ctx context.Context, pageID string) (*page, error) {
-	pg, err := s.opened(ctx, pageID)
+func (s *Service) writable(ctx context.Context, place string) (*page, error) {
+	pg, err := s.opened(ctx, place)
 	if err == nil && pg.archived {
 		return nil, archivedwork.ErrArchived
 	}

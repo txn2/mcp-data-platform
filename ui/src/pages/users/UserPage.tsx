@@ -14,6 +14,7 @@ import { inBase } from "@/lib/inApp";
 import { callsByPerson, nameOf, userPage } from "@/lib/peopleWords";
 import { isUnconfirmed } from "@/lib/person";
 import { sayWhen } from "@/lib/values";
+import { DevicesCard } from "./DevicesCard";
 import { AddressesCard, OwnsCard, PersonasCard, RolesCard, UseCard } from "./UserCards";
 import { Doing, type UserDoing } from "./UserDoing";
 import { UseTab } from "./UseTab";
@@ -39,7 +40,7 @@ function Whole({ user, frame, tab, go }: { user: OneUser; frame: React.Component
   const overview = (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-2">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5"><PersonasCard user={user} go={go} onDo={setDoing} /><RolesCard user={user} onDo={setDoing} /></div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5"><UseCard user={user} onOpen={toUse} /><AddressesCard user={user} onDo={setDoing} /><OwnsCard user={user} go={go} /></div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5"><UseCard user={user} onOpen={toUse} /><AddressesCard user={user} onDo={setDoing} /><DevicesCard user={user} /><OwnsCard user={user} go={go} /></div>
     </div>
   );
   return (

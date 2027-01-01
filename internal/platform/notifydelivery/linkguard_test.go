@@ -45,6 +45,7 @@ var kindLinks = map[string]string{
 	notification.KindMessage:                notification.PortalLink(guardBase, "/assets/a1"),
 	notification.KindAlert:                  notification.PortalLink(guardBase, "/admin/webhooks"),
 	notification.KindBudget:                 notification.PortalLink(guardBase, "/projects/p1/work/WEB-12"),
+	notification.KindAssigned:               notification.PortalLink(guardBase, "/projects/p1/work/WEB-12"),
 	notification.KindAccessRequest:          notification.PortalLink(guardBase, InboxWaitingRoute),
 	notification.KindAccessDecision:         notification.PortalLink(guardBase, "/collections/c1"),
 	notification.KindApprovalRequest:        approval.PortalLink(guardBase, "apr_1"),

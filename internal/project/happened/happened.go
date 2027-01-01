@@ -65,6 +65,7 @@ type Item struct {
 	Title     string `json:"title"`
 	State     string `json:"state,omitempty"`
 	Assignee  string `json:"assignee,omitempty"`
+	Start     string `json:"start,omitempty"`
 	Due       string `json:"due,omitempty"`
 	Epic      *Epic  `json:"epic,omitempty"`
 	URL       string `json:"url"`
@@ -261,8 +262,10 @@ func (t *telling) one(w *Row) (h Happened, ok bool) {
 // say adds what the kind of change has, and reports whether the actor reads it.
 func (t *telling) say(w *Row, h *Happened) bool {
 	switch w.Event {
-	case projectevent.OnState, projectevent.OnAssigned, projectevent.OnDue, projectevent.OnArchived:
+	case projectevent.OnState, projectevent.OnAssigned, projectevent.OnArchived:
 		h.Before, h.After = valueOf(w.From), valueOf(w.To)
+	case projectevent.OnDue:
+		h.Before, h.After = valueOf(w.due(w.From)), valueOf(w.due(w.To))
 	case projectevent.OnLate:
 		h.After = valueOf(w.To)
 	case projectevent.OnMoved:
@@ -403,6 +406,15 @@ var dids = map[string]string{
 	projectevent.LogEntryAdded: didAdd, projectevent.MemberAdded: didAdd, projectevent.Commented: didAdd, projectevent.Linked: didAdd,
 	projectevent.LogEntryRemoved: didRemove, projectevent.MemberGone: didRemove,
 	projectevent.BecameLate: didReach, projectevent.BudgetReached: didReach,
+}
+
+// due is the due date a value of the change holds, which has the start beside it
+// when both dates changed.
+func (w *Row) due(value string) string {
+	if w.Action == projectevent.WorkDates || w.Action == projectevent.EpicDates {
+		_, value = projectevent.SplitDates(value)
+	}
+	return value
 }
 
 // did is what was done, in a word of its own where one event has several.

@@ -40,7 +40,7 @@ func TestWorkAcrossProjectsRealDB(t *testing.T) {
 		require.NoError(t, err)
 	}
 	add(dana, workitem.ItemInput{Project: "prj_a", Title: "Rent a van", State: "todo", Assignee: dana, Due: "2020-01-02"})
-	add(dana, workitem.ItemInput{Project: "prj_a1", Title: "Print the signs", State: "blocked", BlockedReason: "The printer is shut", Assignee: sam})
+	add(dana, workitem.ItemInput{Project: "prj_a1", Title: "Print the signs", State: "blocked", BlockedReason: "The printer is shut", Assignee: sam, Start: "2020-01-01"})
 	add(dana, workitem.ItemInput{Project: "prj_b", Title: "Write the copy", Assignee: dana, Due: "2099-01-01"})
 	add(dana, workitem.ItemInput{Project: "prj_b", Title: "Pick a font"})
 	add(dana, workitem.ItemInput{Project: "prj_b", Title: "Choose a host", State: "closed", Outcome: "done", Assignee: sam})
@@ -86,6 +86,7 @@ func TestWorkAcrossProjectsRealDB(t *testing.T) {
 		"a project and those below":  {map[string]any{"project": "prj_a", "include_sub_projects": true}, []string{"Print the signs", "Rent a van"}},
 		"two projects":               {map[string]any{"projects": []any{"prj_a1", "prj_x"}}, []string{"Print the signs"}},
 		"overdue":                    {map[string]any{"late": true}, []string{"Rent a van"}},
+		"no dates at all, open":      {map[string]any{"due_when": "undated"}, []string{"Pick a font"}},
 		"no due date, open":          {map[string]any{"due_when": "none", "states": []any{"backlog", "todo", "blocked"}}, []string{"Print the signs", "Pick a font"}},
 		"words":                      {map[string]any{"query": "website copy"}, []string{"Write the copy"}},
 		"an epic":                    {map[string]any{"epic": "WEB-1", "project": "prj_b", "states": "closed"}, []string{"Choose a host"}},

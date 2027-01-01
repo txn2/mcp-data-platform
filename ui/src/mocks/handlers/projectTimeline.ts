@@ -1,11 +1,15 @@
 import { http, HttpResponse } from "msw";
 
-import type { RunDay, TimelineLine, TimelinePart, TimelineSum } from "@/api/portal/hooks/projectTimeline";
+import { MINE, type PlannedLine, type RunDay, type TimelineLine, type TimelinePart, type TimelinePlanned, type TimelineSum } from "@/api/portal/hooks/projectTimeline";
+import { mockNotifications } from "../data/inbox";
 import { entries, entryView, logOf } from "../data/logStore";
+import { plannedActivity } from "../data/planStore";
 import { store } from "../data/projectStore";
 import { mockDirectoryUsers } from "../data/users";
 import { MOCKUPS } from "../isMockups";
 import { bookingPages } from "../data/mockupFiles";
+import { epics, epicView, itemView, live } from "../data/workStore";
+import { datesOf } from "./projectPlan";
 import { projectsWithin } from "./projects";
 
 // A project's timeline (#3322), as internal/project/timeline answers it. The
@@ -88,13 +92,59 @@ function loggedIn(project: string): TimelineLine[] {
   });
 }
 
+/** What happened to the work items of a project with planned work: created, and closed. */
+function workedIn(project: string): TimelineLine[] {
+  return plannedActivity(project).flatMap((x) => {
+    const v = itemView(x);
+    const named = { name: `${v.reference} ${v.title}`, path: `/portal/projects/${project}/work/${v.reference}` };
+    const closed = v.state === "closed" ? [line(v.state_at, "work", "close", v.assignee ?? SARAH, [{ text: "closed " }, named, { text: " as done" }])] : [];
+    return [line(ago(29 - (v.number % 22), 9 + (v.number % 8), (v.number * 7) % 60), "work", "create", SARAH, [{ text: "created " }, named]), ...closed];
+  });
+}
+
+const spanOfPlan = (q: URLSearchParams): [string, string] => { const [a, b] = period(q); const say = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }; return [say(a), say(b - 1)]; };
+
+/** The projects a timeline is about: one with those below it, or all of the reader's that hold planned work. */
+const inPlan = (id: string, sub: boolean) => (id !== MINE ? projectsWithin(id, sub).map((p) => p.id) : mineIsEmpty() ? [] : [...store.values()].filter((s) => s.summary.status === "active" && !["prj_pier", "prj_names"].includes(s.summary.id)).map((s) => s.summary.id));
+const datesIn = (id: string, within: string[]) => (id !== MINE ? datesOf(id) : [...new Map(within.flatMap((p) => datesOf(p)).map((d) => [d.id, d])).values()].sort((a, b) => a.first.localeCompare(b.first)));
+
+/** The epics, work items and dates of the projects asked for that have a day in this time (#3594). */
+function planned(id: string, q: URLSearchParams): TimelinePlanned {
+  const within = inPlan(id, q.get("include_sub_projects") === "true");
+  const [first, last] = spanOfPlan(q);
+  const [kinds, who, text] = [q.getAll("kind"), q.getAll("who"), (q.get("q") ?? "").toLowerCase()];
+  if ((kinds.length && !kinds.includes("work")) || q.getAll("what").length || q.get("wrong") === "true") return { lines: [], dates: [], undated: 0 };
+  const isIn = (x: { start?: string; due?: string; state?: string; status?: string }) => {
+    const [from, to] = [x.start ?? x.due, x.due ?? x.start].sort();
+    const goesOn = !x.due && ![x.state, x.status].some((s) => s === "closed" || s === "archived");
+    return Boolean(from) && from! <= last && (goesOn || to! >= first);
+  };
+  const fits = (x: { title: string; assignee?: string }) => x.title.toLowerCase().includes(text) && (!who.length || who.includes(x.assignee ?? ""));
+  const mine = (who?: string) => id !== MINE || who === SARAH;
+  const own = within.flatMap((p) => live(p)).map((x) => itemView(x)).filter((x) => mine(x.assignee));
+  const items: PlannedLine[] = own.filter((x) => isIn(x) && fits(x)).map((x) => ({ id: x.id, kind: "work_item", reference: x.reference, title: x.title, path: `/portal/projects/${x.project}/work/${x.reference}`, start: x.start, due: x.due, state: x.state, assignee: x.assignee, epic: x.epic, late: x.late, project: x.project, project_name: store.get(x.project)!.summary.name }));
+  const over: PlannedLine[] = epics.filter((e) => within.includes(e.project)).map((e) => epicView(e)).filter((e) => mine(e.owner)).filter((e) => (isIn(e) && fits({ title: e.title, assignee: e.owner })) || items.some((x) => x.epic === e.id)).map((e) => ({ id: e.id, kind: "epic", reference: e.reference, title: e.title, path: `/portal/projects/${e.project}/work/${e.reference}`, start: e.start, due: e.due, assignee: e.owner, counts: { closed: e.counts.closed, total: e.counts.total }, ongoing: e.perpetual, closed: e.status === "closed", late: e.late, project: e.project, project_name: store.get(e.project)!.summary.name }));
+  const byStart = (a: PlannedLine, b: PlannedLine) => (a.start ?? a.due ?? "9999").localeCompare(b.start ?? b.due ?? "9999");
+  const chosen = kinds.length > 0 || who.length > 0;
+  const undated = chosen || text || id === MINE ? [] : own.filter((x) => x.state !== "closed" && !x.start && !x.due);
+  return { lines: [...over.sort(byStart), ...items.sort(byStart)], dates: chosen ? [] : datesIn(id, within).filter((d) => d.name.toLowerCase().includes(text) && d.first <= last && (d.last ?? d.first) >= first), undated: undated.length, undated_in: [...new Set(undated.map((x) => x.project))] };
+}
+
+/** The last day after today that something is planned for. */
+function plannedTo(id: string, sub: boolean): string | undefined {
+  const within = inPlan(id, sub);
+  const now = ago(0, 12).slice(0, 10);
+  const days = [...within.flatMap((p) => live(p)).filter((x) => x.state !== "closed").flatMap((x) => [x.start, x.due]), ...epics.filter((e) => within.includes(e.project) && e.status !== "closed").flatMap((e) => [e.start, e.due]), ...datesIn(id, within).flatMap((d) => [d.first, d.last])];
+  return days.filter((d): d is string => Boolean(d) && d! > now).sort().pop();
+}
+
 /** Every line of the projects asked for, the newest first, a project's creation the last of its own. */
 function linesOf(id: string, sub: boolean): TimelineLine[] {
   return projectsWithin(id, sub)
     .flatMap(({ id: at }) => {
       const s = store.get(at)!.summary;
-      const made = line(at === "prj_web" ? ago(29, 9) : s.created_at, "project", "create", SARAH, [{ text: `created ${at === id ? "the project" : "the sub-project"}` }]);
-      return [...(at === "prj_web" ? [...(MOCKUPS ? TALK : []), ...WEB] : []), ...loggedIn(at), { ...made, id: `made:${at}` }].map((l) => ({ ...l, project: at, project_name: s.name }));
+      const made = line(at === "prj_web" || plannedActivity(at).length > 0 ? ago(at === "prj_web" ? 29 : 30, 9) : s.created_at, "project", "create", SARAH, [{ text: `created ${at === id ? "the project" : "the sub-project"}` }]);
+      return [...(at === "prj_web" ? [...(MOCKUPS ? TALK : []), ...WEB] : []), ...loggedIn(at), ...workedIn(at), { ...made, id: `made:${at}` }].map((l) => ({ ...l, project: at, project_name: s.name }));
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
@@ -109,9 +159,17 @@ function period(q: URLSearchParams): [number, number] {
 const nameOf = (email = "") => { const u = mockDirectoryUsers.find((x) => x.email === email); return u ? `${u.first_name} ${u.last_name}` : ""; };
 const textOf = (l: TimelineLine) => `${l.runs?.name ?? ""} ${nameOf(l.actor)} ${(l.said ?? []).map((p) => `${p.text ?? ""}${p.name ?? ""}`).join("")} ${l.note ?? ""}`.toLowerCase();
 
+/** What the reader was told, as lines of their own timeline (#3598). */
+const toldLines = (): TimelineLine[] => (mineIsEmpty() ? [] : mockNotifications().map((x) => {
+  const by = x.actor && x.subject.startsWith(x.actor) ? x.actor : undefined;
+  const rest = by ? x.subject.slice(by.length).trim() : x.subject;
+  return line(x.received_at, x.category, "told", x.actor ?? "", [...(by ? [{ person: by }, { text: " " }] : []), { name: rest, path: x.link }], { whole: true, note: x.excerpt, project: MINE });
+}));
+const mineIsEmpty = () => { try { return localStorage.getItem("mock-plan") === "none"; } catch { return false; } };
+
 function within(id: string, q: URLSearchParams): TimelineLine[] {
   const [from, to] = period(q);
-  return linesOf(id, q.get("include_sub_projects") === "true").filter((l) => Date.parse(l.at) >= from && Date.parse(l.at) < to);
+  return (id === MINE ? toldLines() : linesOf(id, q.get("include_sub_projects") === "true")).filter((l) => Date.parse(l.at) >= from && Date.parse(l.at) < to);
 }
 
 function asked(id: string, q: URLSearchParams): TimelineLine[] {
@@ -159,9 +217,14 @@ const serving = <T extends object>(part: string, answer: (id: string, q: URLSear
     return store.has(id) ? HttpResponse.json(answer(id, new URL(request.url).searchParams)) : HttpResponse.json({ detail: "no project by that id that you are on the team of" }, { status: 404 });
   });
 
+/** And the same route of the reader's own timeline (#3598). */
+const both = <T extends object>(part: string, answer: (id: string, q: URLSearchParams) => T) =>
+  [http.get(`${PORTAL}/my-timeline/${part}`, ({ request }) => HttpResponse.json(answer(MINE, new URL(request.url).searchParams))), serving(part, answer)];
+
 export const projectTimelineHandlers = [
-  serving("table", table),
-  serving("lines", (id, q) => {
+  both("table", table),
+  both("planned", planned),
+  both("lines", (id, q) => {
     const all = asked(id, q);
     const every = q.get("all_runs") === "true" || q.get("q") || q.getAll("what").length > 0 || q.getAll("kind").includes("automation");
     const lines = every ? all : all.filter((l) => !l.runs || l.runs.failed > 0);
@@ -169,15 +232,15 @@ export const projectTimelineHandlers = [
     const [at, limit] = [Number(q.get("cursor") || 0), Number(q.get("limit") || 50)];
     return { lines: lines.slice(at, at + limit).map((l) => ({ ...l, what: l.what.split(":")[1]! })), ...(at + limit < lines.length && { next_cursor: String(at + limit) }), total: lines.length, sum: sumOf(all), quiet_runs: every ? 0 : all.reduce((x, l) => x + (l.runs && !l.runs.failed ? l.runs.runs : 0), 0), from: new Date(from).toISOString(), to: new Date(to).toISOString(), runs_kept_days: KEPT };
   }),
-  serving("offered", (id, q) => {
+  both("offered", (id, q) => {
     const lines = within(id, q);
-    const all = linesOf(id, q.get("include_sub_projects") === "true");
+    const all = id === MINE ? toldLines() : linesOf(id, q.get("include_sub_projects") === "true");
     const before = all.find((l) => Date.parse(l.at) < period(q)[0]);
-    return { kinds: counted(lines.map((l) => l.kind)), what: counted(lines.map((l) => l.what)), people: counted(lines.map((l) => l.actor || "-")), wrong: lines.filter((l) => l.wrong).length, before_at: before?.at, first_at: all[all.length - 1]?.at, all: all.length };
+    return { kinds: counted(lines.map((l) => l.kind)), what: id === MINE ? [] : counted(lines.map((l) => l.what)), people: counted(lines.map((l) => l.actor || "-")), wrong: lines.filter((l) => l.wrong).length, before_at: before?.at, first_at: all[all.length - 1]?.at, all: all.length, planned_to: plannedTo(id, q.get("include_sub_projects") === "true") };
   }),
   serving("runs", (id, q) => {
     const day = linesOf(id, true).find((l) => l.runs?.automation === q.get("automation") && l.runs.day === q.get("from"))?.runs;
     const runs = day ? runsOf(day) : [];
     return { runs, total: runs.length };
   }),
-];
+].flat();

@@ -126,7 +126,7 @@ func TestIntegrationKind(t *testing.T) {
 	_, err := svc.Set(context.Background(), SetRequest{Admin: true, Script: &script.Script{ID: "s"}, Kind: KindIntegration})
 	require.ErrorIs(t, err, ErrNotAllowed)
 	assert.Contains(t, err.Error(), "Admin > Settings > Integrations")
-	for _, o := range svc.Offers(&script.Script{OwnerEmail: "a@example.com"}, Caller{Admin: true}) {
+	for _, o := range offersOf(t, svc, &script.Script{OwnerEmail: "a@example.com"}, Caller{Admin: true}) {
 		assert.NotEqual(t, KindIntegration, o.Kind, "an integration is chosen in Settings, not offered as a handler")
 	}
 }

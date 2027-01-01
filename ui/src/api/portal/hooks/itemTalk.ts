@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useLiveItem } from "@/lib/live/items";
 import { apiFetch } from "../client";
 import { setConversationStatus, type FullConversation } from "./conversations";
 import { refreshThreads, useAppendThreadEvent, useCreateThread } from "./threads";
@@ -47,7 +48,8 @@ function together(all: Talk | undefined, latest: Talk | undefined): ItemConversa
 
 /**
  * Everything people say about one item, in no order. It is read whole, and
- * while the page is open the latest of it again every 20 seconds.
+ * while the page is open the latest of it again when the server says that
+ * something was said (#3601), and every 20 seconds in case it does not.
  */
 export function useItemTalk(item: string) {
   const qc = useQueryClient();
@@ -68,6 +70,9 @@ export function useItemTalk(item: string) {
     staleTime: EVERY_MS,
     retry: false,
   });
+  const { refetch: look } = latest;
+  useLiveItem("knowledge_page", item, () => void look());
+
   // A read of everything is newer than the last look at the latest when it ended later.
   const fresher = latest.data && latest.dataUpdatedAt >= all.dataUpdatedAt ? latest.data : undefined;
   const conversations = useMemo(() => together(all.data, fresher), [all.data, fresher]);

@@ -58,7 +58,15 @@ type issue2242Replica struct {
 // test ends.
 func issue2242Start(t *testing.T, redirect, allowKeys bool) *issue2242Replica {
 	t.Helper()
-	key := fmt.Sprintf("%t-%t", redirect, allowKeys)
+	return ownReplica(t, "2242", fmt.Sprintf("%t-%t", redirect, allowKeys),
+		fmt.Sprintf("DEV_PORTAL_LOGIN_REDIRECT=%t", redirect), fmt.Sprintf("DEV_PORTAL_ALLOW_API_KEY_LOGIN=%t", allowKeys))
+}
+
+// ownReplica starts a replica beside the stack, on its database, with settings
+// of dev/platform.yaml given as variables, and stops it when the test ends.
+// Its log is under build/<ticket>, named for key.
+func ownReplica(t *testing.T, ticket, key string, settings ...string) *issue2242Replica {
+	t.Helper()
 	bin, err := issue2121Bin()
 	if err != nil {
 		t.Fatal(err)
@@ -72,20 +80,18 @@ func issue2242Start(t *testing.T, redirect, allowKeys bool) *issue2242Replica {
 	public := issue2121Env("DEV_PUBLIC_API_PORT", issue2121Env("DEV_API_PORT", "8080"))
 	env := append(os.Environ(), "DEV_API_PORT="+api, "DEV_PUBLIC_API_PORT="+public, "OTEL_METRICS_ADDR=127.0.0.1:"+metrics,
 		"DEV_WEBHOOK_SPOOL_DIR="+t.TempDir(),
-		fmt.Sprintf("DEV_PORTAL_LOGIN_REDIRECT=%t", redirect),
-		fmt.Sprintf("DEV_PORTAL_ALLOW_API_KEY_LOGIN=%t", allowKeys),
 		"AWS_CA_BUNDLE="+filepath.Join(root, "dev", ".tls", "seaweedfs", "public.crt"),
 	)
-	env = append(env, issue2121DotEnv(filepath.Join(root, ".env"))...)
+	env = append(append(env, settings...), issue2121DotEnv(filepath.Join(root, ".env"))...)
 
-	if err := os.MkdirAll(filepath.Join(root, "build", "2242"), 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "build", ticket), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	r := &issue2242Replica{
 		// localhost, not 127.0.0.1: the stack's public address is localhost, and
 		// the OIDC state cookie set here has to reach its callback.
 		base: "http://localhost:" + api,
-		log:  filepath.Join(root, "build", "2242", "replica-"+key+"-"+strconv.FormatInt(time.Now().UnixNano(), 36)+".log"),
+		log:  filepath.Join(root, "build", ticket, "replica-"+key+"-"+strconv.FormatInt(time.Now().UnixNano(), 36)+".log"),
 	}
 	logFile, err := os.Create(r.log)
 	if err != nil {

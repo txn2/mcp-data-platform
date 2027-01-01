@@ -10,6 +10,7 @@ import { Note } from "@/components/ui/say";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { usePlaceName } from "@/lib/goBack";
 import { useOwnHeading } from "@/lib/pageHeading";
 import type { PROJECT_TABS } from "@/lib/portalRoutes";
@@ -26,6 +27,7 @@ export type Part = "overview" | (typeof PROJECT_TABS)[number];
 export const PARTS = [
   ["overview", "Overview", ""],
   ["work", "Work", "/work"],
+  ["discussions", "Discussions", "/discussions"],
   ["timeline", "Timeline", "/timeline"],
   ["reports", "Reports", "/reports"],
   ["knowledge", "Knowledge", "/knowledge"],
@@ -44,6 +46,7 @@ export function ProjectFrame({ id, part, thing, onNavigate, children }: {
   children: (project: ProjectHeader, may: May) => React.ReactNode;
 }) {
   const { data, error, isFetching, refetch } = useProjectHeader(id);
+  const { feedback } = usePortalAccess();
   usePlaceName(data?.name);
   if (error && !(data && isPassing(error))) return <ProjectLost deleted={projectDeleted(error)} missing={isMissing(error)} busy={isFetching} onAgain={() => void refetch()} onNavigate={onNavigate} />;
   return (
@@ -52,7 +55,7 @@ export function ProjectFrame({ id, part, thing, onNavigate, children }: {
       {data ? <Head project={data} part={part} thing={thing} onNavigate={onNavigate} /> : <Waiting part={part} onNavigate={onNavigate} />}
       <Tabs value={part} onValueChange={(to) => onNavigate(toProject(id, PARTS.find(([p]) => p === to)![2]))}>
         <TabsList aria-label="Project sections">
-          {PARTS.map(([p, label]) => <TabsTrigger key={p} value={p}>{label}<TabCount project={data} part={p} /></TabsTrigger>)}
+          {PARTS.filter(([p]) => p !== "discussions" || feedback).map(([p, label]) => <TabsTrigger key={p} value={p}>{label}<TabCount project={data} part={p} /></TabsTrigger>)}
         </TabsList>
         <TabsContent value={part} className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
           {data && children(data, mayDo(data.role))}
@@ -70,11 +73,22 @@ const isPassing = (e: unknown) => ![404, 410, 403].includes(statusOf(e));
 function TabCount({ project: p, part }: { project?: ProjectHeader; part: Part }) {
   if (!p) return null;
   if (part === "team") return <span className="font-normal text-muted-foreground">{sayCount(p.people)}<span className="sr-only"> people</span></span>;
+  if (part === "discussions") return <TopicCount topics={p.topics} />;
   if (part !== "work" || p.open === 0) return null;
   return (
     <>
       <span className="font-normal text-muted-foreground">{sayCount(p.open)}<span className="sr-only"> open</span></span>
       {p.late > 0 && <span className="text-xs font-semibold text-destructive">{sayCount(p.late)} overdue</span>}
+    </>
+  );
+}
+
+function TopicCount({ topics }: Pick<ProjectHeader, "topics">) {
+  if (!topics?.open) return null;
+  return (
+    <>
+      <span className="font-normal text-muted-foreground">{sayCount(topics.open)}<span className="sr-only"> open</span></span>
+      {topics.new > 0 && <span className="text-xs font-semibold text-link">{sayCount(topics.new)} new</span>}
     </>
   );
 }

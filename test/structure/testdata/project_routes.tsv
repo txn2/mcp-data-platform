@@ -55,6 +55,10 @@ POST	/portal/projects/{id}/knowledge	add_page
 GET	/portal/projects/{id}/knowledge/{page}	read_page
 POST	/portal/projects/{id}/links	link
 DELETE	/portal/projects/{id}/links	unlink
+GET	/portal/projects/{id}/dates	dates
+POST	/portal/projects/{id}/dates	date_set
+PATCH	/portal/projects/{id}/dates/{date}	date_set
+DELETE	/portal/projects/{id}/dates/{date}	date_remove
 GET	/portal/projects/{id}/logs	logs
 PUT	/portal/projects/{id}/logs/{log}	log_on, log_off
 GET	/portal/projects/{id}/logs/{log}/closed	log_close
@@ -85,6 +89,7 @@ GET	/portal/projects/{id}/timeline/filters	people: the choices of a filter; time
 GET	/portal/projects/{id}/timeline/lines	timeline
 GET	/portal/projects/{id}/timeline/marks	people: the drawing; timeline answers the entries
 GET	/portal/projects/{id}/timeline/offered	people: the choices of a filter; timeline answers the entries
+GET	/portal/projects/{id}/timeline/planned	timeline
 GET	/portal/projects/{id}/timeline/runs	people: the drawing of one automation; timeline answers the entries
 GET	/portal/projects/{id}/timeline/table	people: the drawing as a table; timeline answers the entries
 GET	/portal/projects/{id}/uses	get
@@ -93,6 +98,15 @@ POST	/portal/projects/{id}/work	work_create
 GET	/portal/projects/{id}/work-archive	work_list
 POST	/portal/projects/{id}/work-archive	work_archive
 GET	/portal/projects/{id}/work-archive/closed-before	work_archive
+POST	/portal/projects/{id}/topics	manage_feedback create
+GET	/portal/projects/{id}/topics/following	people: what the page says beside the choice; manage_feedback update with news answers it
+PUT	/portal/projects/{id}/topics/following	manage_feedback update
+GET	/portal/projects/{id}/topics/list	manage_feedback list
+GET	/portal/projects/{id}/topics/tags	people: the tags the form suggests; each topic of a list has its own
+GET	/portal/projects/{id}/topics/{topic}	manage_feedback get
+PATCH	/portal/projects/{id}/topics/{topic}	manage_feedback update
+DELETE	/portal/projects/{id}/topics/{topic}	manage_feedback delete
+PUT	/portal/projects/{id}/topics/{topic}/work/{reference}	manage_feedback update
 POST	/portal/projects/{id}/work-archive/closed-before	work_archive
 PUT	/portal/projects/{id}/work-key	set_key
 POST	/portal/projects/{id}/work-restore	work_restore
@@ -127,7 +141,7 @@ POST	/portal/threads/{id}/insight	people: memory_capture takes the thread an age
 POST	/portal/threads/{id}/read	people: what a person has seen is theirs to say
 POST	/portal/threads/{id}/validation	manage_feedback respond_validation
 POST	/portal/threads/{id}/validation-request	manage_feedback request_validation
-POST	/portal/undo/{id}	log_restore
+POST	/portal/undo/{id}	log_restore, date_set
 POST	/portal/work/bulk	work_update
 GET	/portal/work/list	work_list, my_work
 GET	/portal/work/summary	work_counts

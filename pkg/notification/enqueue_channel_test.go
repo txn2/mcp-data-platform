@@ -84,7 +84,7 @@ func TestNotifyChannel_EmailKindFansOutPerRecipient(t *testing.T) {
 		if n.Channel != "ops-email" {
 			t.Errorf("Channel = %q; a fanned-out row still names the channel it came from", n.Channel)
 		}
-		if strings.HasPrefix(n.Recipient, ChannelRecipientPrefix) {
+		if strings.HasPrefix(n.Recipient, channelRecipientPrefix) {
 			t.Errorf("Recipient = %q; an email channel's rows are addressed to people", n.Recipient)
 		}
 	}

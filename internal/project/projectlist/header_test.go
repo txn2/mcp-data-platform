@@ -3,6 +3,7 @@ package projectlist
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -38,6 +39,37 @@ func header(t *testing.T, tree opens, below map[string][]project.Project) (*Head
 		}
 		return out, nil
 	})
+}
+
+// The topics of a project are counted for a reader of its discussions (#3597).
+func TestHeader_Topics(t *testing.T) {
+	tree := opens{"prj_harbor": {Project: project.Project{ID: "prj_harbor", Name: "Harbor Street", Status: "active"}, Chain: []string{"prj_harbor"}, Role: "viewer"}}
+	for name, c := range map[string]struct {
+		reads   bool
+		err     error
+		want    *Topics
+		refused string
+	}{
+		"a reader":             {reads: true, want: &Topics{Open: 12, New: 3}},
+		"no reader of them":    {},
+		"they are not counted": {err: errors.New("the database stopped"), refused: "the database stopped"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := lister()
+			l.Facts = func(context.Context, []string, string) (map[string]Fact, error) { return map[string]Fact{}, nil }
+			l.Topics = func(_ context.Context, who project.Actor, id string) (Topics, bool, error) {
+				assert.Equal(t, []string{priya, "prj_harbor"}, []string{who.Email, id})
+				return Topics{Open: 12, New: 3}, c.reads, c.err
+			}
+			got, err := l.Header(context.Background(), project.Actor{Email: priya}, "prj_harbor", tree, func(context.Context, []string) ([]project.Project, error) { return nil, nil })
+			if c.refused != "" {
+				require.ErrorContains(t, err, c.refused)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got.Topics)
+		})
+	}
 }
 
 // The header of a project names the ones above it as far as its reader sees

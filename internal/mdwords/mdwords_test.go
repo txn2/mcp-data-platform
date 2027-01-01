@@ -7,6 +7,28 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestStart(t *testing.T) {
+	for source, want := range map[string]string{
+		"":                                       "",
+		"The doors open at nine.\nSam has keys.": "The doors open at nine. Sam has keys.",
+		"## What *I* found\n\nThe **desk** is":   "What I found The desk is",
+		"Two things:\n\n- the desk\n- the `door`":                                 "Two things: the desk; the door",
+		"1. First\n2. Second\n\nThen":                                             "First; Second Then",
+		"- one\n\n  more of it\n- two":                                            "one; more of it; two",
+		"I looked.\n\n| Room | Seats |\n| --- | --- |\n| A | 4 |\n\nThat is all.": "I looked. That is all.",
+		"| Room |\n| --- |\n| A |":                                                "",
+		"```sql\nselect 1\n  from t\n```":                                         "select 1 from t",
+		"![desk.png](mcp:resource:3f0c)\n\nSee":                                   "desk.png See",
+		"See [the plan](https://example.com/p).":                                  "See the plan.",
+		"@dana(example.com) WEB-12 is done":                                       "@dana(example.com) WEB-12 is done",
+	} {
+		assert.Equal(t, want, Start(source, 200), source)
+	}
+	assert.Equal(t, "éé…", Start("éééé", 3))
+	assert.Equal(t, "ééé", Start("ééé", 3))
+	assert.Len(t, []rune(Start(strings.Repeat("a b ", most), 200)), 200)
+}
+
 func TestFirst(t *testing.T) {
 	for source, want := range map[string]string{
 		"":                                           "",

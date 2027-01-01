@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
+	"github.com/txn2/mcp-data-platform/internal/pgplan"
 	"github.com/txn2/mcp-data-platform/internal/sqltag"
 )
 
@@ -15,7 +17,7 @@ import (
 func TestPlatformStatementsCarryTheTag(t *testing.T) {
 	for name, sql := range map[string]string{
 		"typeQuery": typeQuery, "attrQuery": attrQuery, "ownQuery": ownQuery, "lintTargetSQL": lintTargetSQL,
-		"planChangesSQL": planChangesSQL, "planLocksSQL": planLocksSQL, "claimsSQL": claimsSQL,
+		"planChangesSQL": pgplan.ChangesSQL, "planLocksSQL": pgplan.LocksSQL, "OutsideSQL": pgmigration.OutsideSQL, "TouchedSQL": pgmigration.TouchedSQL, "claimsSQL": claimsSQL,
 		"roleProbeSQL": roleProbeSQL, "outboxPrivilegeSQL": outboxPrivilegeSQL,
 		"describeTablesSQL": describeTablesSQL, "describeColumnsSQL": describeColumnsSQL,
 		"describeConstraintsSQL": describeConstraintsSQL, "describeIndexesSQL": describeIndexesSQL,

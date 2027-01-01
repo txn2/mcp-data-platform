@@ -9,8 +9,36 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
+
+type owning struct {
+	app *application.Application
+	err error
+}
+
+func (o owning) Owning(context.Context, string, string) (*application.Application, error) {
+	return o.app, o.err
+}
+
+func (owning) Release(context.Context, string, int) (*application.Release, error) {
+	return nil, application.ErrNotFound
+}
+
+func TestMayBind_ARefusalIsWordsAndAFailureAnError(t *testing.T) {
+	ctx := context.Background()
+	app := &application.Application{Name: "shop", OwnerEmail: "dana@example.com", Environments: []application.Environment{{Name: "dev"}, {Name: "prod"}}}
+	ask := mayBind(owning{app: app})
+	refusal, err := ask(ctx, "dana@example.com", false, "scr_1")
+	require.NoError(t, err)
+	assert.Empty(t, refusal)
+	refusal, err = ask(ctx, "dana@example.com", true, "scr_1")
+	require.NoError(t, err)
+	assert.Equal(t, "an automation never releases, and changes no environment; do it from your own session", refusal)
+	_, err = mayBind(owning{err: sqlmock.ErrCancelled})(ctx, "dana@example.com", false, "scr_1")
+	require.ErrorIs(t, err, sqlmock.ErrCancelled)
+}
 
 func TestBuild_NothingWithoutADatabase(t *testing.T) {
 	none := Build(Deps{})
@@ -26,6 +54,7 @@ func TestBuild_AssemblesOverOneDatabase(t *testing.T) {
 	require.NotNil(t, e)
 	assert.Same(t, e.Bindings, e.Runner.Bindings)
 	assert.Same(t, e.Bindings, e.Commands.Store)
+	assert.NotNil(t, e.Commands.MayBind)
 	assert.Equal(t, []byte("k"), e.Checker.Key)
 	assert.Equal(t, "https://data.example.com", e.Commands.BaseURL)
 	require.NotNil(t, e.FileScanner())

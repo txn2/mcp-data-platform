@@ -32,6 +32,15 @@ const FAILS: [string, CheckAnswer["state"], string][] = [
   ["down", "down", "dial tcp 203.0.113.7:443: i/o timeout"],
 ];
 
+/** What AWS says of a signature it does not accept: a secret access key has 40 characters, and the address names the region. */
+function refusedByAws({ config }: Sent): string {
+  if (config.auth_mode !== "aws_sigv4") return "";
+  const region = /\.([a-z]{2}(?:-[a-z]+)+-\d)\.amazonaws\.com/.exec(String(config.base_url ?? config.endpoint_url))?.[1];
+  if (region && region !== config.aws_region) return "SignatureDoesNotMatch: Credential should be scoped to a valid region.";
+  const key = String(config.aws_secret_access_key ?? "");
+  return key === HIDDEN || key.startsWith("{{") || key.length === 40 ? "" : "SignatureDoesNotMatch: The request signature we calculated does not match the signature you provided. Check your AWS Secret Access Key and signing method. Consult the service documentation for details.";
+}
+
 const TOOLS = ["send_message", "list_channels", "read_channel", "find_message", "add_reaction", "list_members", "create_channel", "archive_channel", "invite_member", "set_topic", "pin_message"];
 const SCHEMAS: Record<string, string[]> = { hive: ["finance", "sales", "stock"], lake: ["raw", "shop"], memory: ["default"] };
 const BUCKETS = ["reports-2025", "reports-2026", "reports-archive", "exports", "uploads", ...Array.from({ length: 12 }, (_, i) => `reports-store-${i + 1}`)];
@@ -71,6 +80,8 @@ function answerTo(sent: Sent): CheckAnswer {
   if (!saved && named(sent.config).length) return { state: "enter_again", detail: "Stored secrets are only sent to saved addresses. Save the connection first, or enter the secret here to test it.", at };
   const fails = FAILS.find(([sign]) => addressOf(sent).includes(sign));
   if (fails) return { state: fails[1], error: fails[2], at };
+  const aws = refusedByAws(sent);
+  if (aws) return { state: "refused", error: aws, at };
   const warnings = sent.kind === "api" && !sent.config.catalog_id ? ["No catalog is linked: api_discover returns no operations for this connection."] : undefined;
   return { state: "works", ...found(sent), warnings, at };
 }

@@ -97,6 +97,40 @@ func TestPGListen_ConsumeWakesOnEveryNotification(t *testing.T) {
 	}
 }
 
+// heard records what a receiver is given.
+type heard struct{ ch chan string }
+
+func (h heard) Receive(payload string) { h.ch <- payload }
+func (h heard) Missed()                { h.ch <- "(missed)" }
+
+// TestPGListen_AReceiverIsGivenWhatEachSays: the payloads come in their order,
+// and a reconnect is told apart from an empty payload.
+func TestPGListen_AReceiverIsGivenWhatEachSays(t *testing.T) {
+	h := heard{ch: make(chan string, 4)}
+	l := NewReceiver("dsn-unused", "probe-channel", h)
+	notifications := make(chan *pq.Notification, 4)
+	for _, n := range []*pq.Notification{{Extra: "first"}, {}, nil, {Extra: "last"}} {
+		notifications <- n
+	}
+	done := make(chan struct{})
+	go func() {
+		l.consume(notifications)
+		close(done)
+	}()
+	for _, want := range []string{"first", "", "(missed)", "last"} {
+		select {
+		case got := <-h.ch:
+			if got != want {
+				t.Fatalf("the receiver was given %q, want %q", got, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("the receiver was not given %q", want)
+		}
+	}
+	l.Stop()
+	<-done
+}
+
 // TestPGListen_AReconnectIsNotANotification: the nil lib/pq sends on a
 // reconnect wakes the workers but is not recorded as a notification, so a
 // connection that only ever reconnects shows no notification at all.

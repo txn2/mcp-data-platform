@@ -80,6 +80,10 @@ func TestPageArea(t *testing.T) {
 		"https://p.example.com/portal/admin/storage":         PageAdmin,
 		"https://p.example.com/portal/admin":                 PageAdmin,
 		"/portal/feedback#thread-th1":                        AreaFeedback,
+		"/portal/projects/prj_1/discussions/th1":             AreaFeedback,
+		"/portal/projects/prj_1/discussions":                 AreaFeedback,
+		"/portal/projects/prj_1/work/WEB-12":                 "",
+		"/portal/projects/prj_1":                             "",
 		"/portal":                                            "",
 		"/portalx/admin":                                     "",
 		"https://elsewhere.example.com/page":                 "",
@@ -99,7 +103,7 @@ func TestPageOpens(t *testing.T) {
 	full := persona.FullPortalAccess()
 	links := []string{
 		"/portal/resources/r1", "/portal/apis", "/portal/scratch-tables", "/portal/automations", "/portal/sites",
-		"/portal/prompts", "/portal/feedback#thread-t", "/portal/knowledge/pages/k", "/portal/admin/x",
+		"/portal/prompts", "/portal/feedback#thread-t", "/portal/projects/p/discussions/t", "/portal/knowledge/pages/k", "/portal/admin/x",
 	}
 	for _, link := range links {
 		assert.False(t, PageOpens(none, false, link), "no areas: %s", link)

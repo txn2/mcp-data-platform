@@ -315,6 +315,11 @@ the password replaced by `'[REDACTED]'`, inside an `EXECUTE` string as well;
 a body that builds the statement at run time has every literal it holds
 replaced.
 
+When the application's owner, who is not an administrator, releases or rolls
+back the first environment, each migration must also stay in that environment's
+schema (`outside_schema`): what it may hold is in
+mcp:knowledge_page:platform-applications, section 7.
+
 `status` also reports `schema_drift` for the schema: the applied migrations
 are built from zero on a throwaway database and compared with the live
 schema, and each object that differs (a table, column, constraint, index,

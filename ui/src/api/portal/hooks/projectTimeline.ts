@@ -1,7 +1,9 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { apiFetch } from "../client";
+import type { ProjectDate } from "./projectDates";
 import { PROJECTS, projectPath } from "./projectHeader";
+import type { WorkState } from "./work";
 
 // What happened to a project and its work (#3322): counted by kind and time,
 // and line by line. The server leaves out what the reader cannot open.
@@ -57,6 +59,8 @@ export interface TimelineLine {
   actor?: string;
   /** An assistant did it for the actor. */
   agent?: boolean;
+  /** What is said is the whole sentence, as a notification has it. */
+  whole?: boolean;
   said?: TimelinePart[];
   note?: string;
   wrong?: boolean;
@@ -105,6 +109,42 @@ export interface TimelineOffered {
   first_at?: string;
   /** How many changes there are in all time. */
   all: number;
+  /** The last day that something is planned for, where that is after today (#3594). */
+  planned_to?: string;
+}
+
+/** An epic or a work item with a start date, a due date or both (#3594). */
+export interface PlannedLine {
+  id: string;
+  kind: "epic" | "work_item";
+  reference: string;
+  title: string;
+  path: string;
+  start?: string;
+  due?: string;
+  /** Of a work item. */
+  state?: WorkState;
+  assignee?: string;
+  /** The epic of a work item. */
+  epic?: string;
+  /** Of an epic: how many of its work items are closed. */
+  counts?: { closed: number; total: number };
+  /** An epic without an end. */
+  ongoing?: boolean;
+  /** The epic is closed. */
+  closed?: boolean;
+  late: boolean;
+  project: string;
+  project_name: string;
+}
+
+export interface TimelinePlanned {
+  lines: PlannedLine[];
+  dates: ProjectDate[];
+  /** Open work items with no date at all, of the project and of those below it when they are included. */
+  undated: number;
+  /** The projects they are in. */
+  undated_in?: string[];
 }
 
 export interface TimelineRun {
@@ -128,6 +168,9 @@ export interface TimelineAsked {
   sub: boolean;
 }
 
+/** In place of a project: what the reader was told, and their own work and dates in every project (#3598). */
+export const MINE = "me";
+
 /** The changes made by no person. */
 export const AUTOMATIONS = "-";
 export const LINES_AT_MOST = 2000;
@@ -145,7 +188,7 @@ function query(asked: Partial<TimelineAsked>, more: Record<string, string | numb
 const NOW = { staleTime: 0 };
 
 const keyOf = (id: string, part: string, ...rest: unknown[]) => [...PROJECTS, id, "timeline", part, ...rest];
-const at = (id: string, part: string) => `${projectPath(id)}/timeline/${part}`;
+const at = (id: string, part: string) => (id === MINE ? `/my-timeline/${part}` : `${projectPath(id)}/timeline/${part}`);
 
 export const useTimelineTable = (id: string, asked: TimelineAsked, columns: number, enabled: boolean) =>
   useQuery({ queryKey: keyOf(id, "table", asked, columns), queryFn: () => apiFetch<TimelineTable>(`${at(id, "table")}?${query(asked, { columns })}`), placeholderData: keepPreviousData, enabled: enabled && columns > 0, ...NOW });
@@ -161,6 +204,10 @@ export const useTimelineLines = (id: string, asked: TimelineAsked, allRuns: bool
     placeholderData: keepPreviousData,
     ...NOW,
   });
+
+/** What is planned in a time, before and after today. */
+export const useTimelinePlanned = (id: string, asked: TimelineAsked) =>
+  useQuery({ queryKey: keyOf(id, "planned", asked), queryFn: () => apiFetch<TimelinePlanned>(`${at(id, "planned")}?${query(asked)}`), placeholderData: keepPreviousData, ...NOW });
 
 /** What there is to choose from in a time, whatever is chosen now. */
 export const useTimelineOffered = (id: string, { from, to, sub }: Pick<TimelineAsked, "from" | "to" | "sub">) =>

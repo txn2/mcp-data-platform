@@ -31,6 +31,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/internal/runwait"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -182,7 +183,7 @@ func (h *Handler) RegisterPortal(mux *http.ServeMux, wrap func(http.Handler) htt
 				if u == nil {
 					return scripthandler.Caller{}, false
 				}
-				return scripthandler.Caller{Email: u.Email, Admin: u.IsAdmin, Persona: u.Persona, Roles: u.Roles}, true
+				return scripthandler.Caller{Email: u.Email, Admin: u.IsAdmin, Persona: u.Persona, Roles: u.Roles, Run: selfcall.ByRun(r.Context())}, true
 			},
 			Tester: h.deps.CallTester,
 		}).Register(mux, wrap)

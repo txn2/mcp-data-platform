@@ -32,6 +32,8 @@ type session interface {
 	// Script runs SQL that may hold several statements, over the simple
 	// protocol.
 	Script(ctx context.Context, sql string) error
+	// Each runs SQL one statement at a time, each a command of its own.
+	Each(ctx context.Context, sql string) error
 	Release()
 }
 
@@ -41,6 +43,11 @@ type poolSession struct{ *pgxpool.Conn }
 // Script implements session.
 func (p poolSession) Script(ctx context.Context, sql string) error {
 	return pgmigration.RunScript(ctx, p.Conn.Conn().PgConn(), sql)
+}
+
+// Each implements session.
+func (p poolSession) Each(ctx context.Context, sql string) error {
+	return pgmigration.RunEach(ctx, p.Conn.Conn().PgConn(), sql)
 }
 
 // session takes a pooled connection, waiting at most pool_wait_timeout.
@@ -53,17 +60,6 @@ func (c *conn) session(ctx context.Context) (session, error) {
 		return nil, err
 	}
 	return poolSession{pc}, nil
-}
-
-// script runs SQL that may hold several statements in tx, over the simple
-// protocol. A transaction that runs scripts itself (a test's) is asked to.
-func script(ctx context.Context, tx pgx.Tx, sql string) error {
-	if s, ok := tx.(interface {
-		Script(ctx context.Context, sql string) error
-	}); ok {
-		return s.Script(ctx, sql)
-	}
-	return pgmigration.RunScript(ctx, tx.Conn().PgConn(), sql)
 }
 
 // ensureLedger creates the ledger on first use.
@@ -82,25 +78,15 @@ func (c *conn) prepareMigration(ctx context.Context, tx pgx.Tx, schema string, t
 	if timeout <= 0 {
 		timeout = c.cfg.StatementTimeout
 	}
-	settings := "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)"
+	settings := "SELECT pg_catalog.set_config('lock_timeout', $1, true), pg_catalog.set_config('statement_timeout', $2, true)"
 	if _, err := tx.Exec(ctx, settings, millis(migrationLockTimeout), millis(timeout)); err != nil {
 		return fmt.Errorf("bounding the migration: %w", err)
 	}
 	if _, err := tx.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+schema); err != nil {
-		return err //nolint:wrapcheck // read by its type
+		return err //nolint:wrapcheck // failureOf reads its type and answers with its text
 	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('search_path', $1, true)", migrationSearchPath(schema)); err != nil {
-		return fmt.Errorf("setting the search path: %w", err)
-	}
-	return nil
+	return pgmigration.SetPath(ctx, tx, pgmigration.SearchPath(schema), true)
 }
-
-// migrationSearchPath is the search_path a migration runs under: its schema,
-// then pg_temp last (#2719). A function a migration pins with SET search_path
-// FROM CURRENT, the form an application's migrations are told to use because
-// they may not name their schema, then keeps pg_temp last, and an
-// environment's clone rewrites the schema entry.
-func migrationSearchPath(schema string) string { return schema + ", pg_temp" }
 
 // Apply applies the pending migrations in version order, each in a
 // transaction of its own that also writes its ledger row, so a migration that
@@ -327,13 +313,8 @@ func (c *conn) takeApplyLock(ctx context.Context, pc session, o ApplyOptions) er
 	return nil
 }
 
-// execer runs a statement on a session or in a transaction.
-type execer interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-}
-
 // recordApplied writes a migration's ledger row.
-func (c *conn) recordApplied(ctx context.Context, q execer, o ApplyOptions, m Migration, took time.Duration) error {
+func (c *conn) recordApplied(ctx context.Context, q pgmigration.Execer, o ApplyOptions, m Migration, took time.Duration) error {
 	_, err := q.Exec(ctx, "INSERT INTO "+c.ledger()+" (schema_name, version, name, checksum, applied_by, duration_ms) "+
 		"VALUES ($1, $2, $3, $4, $5, $6)", o.Schema, m.Version, m.Name, m.Checksum, o.Actor, took.Milliseconds())
 	return err
@@ -359,10 +340,11 @@ func (c *conn) applyOne(ctx context.Context, pc session, o ApplyOptions, m Migra
 	if err := c.prepareMigration(ctx, tx, o.Schema, o.Timeout); err != nil {
 		return c.migrationFailed(ctx, m.Version, m.Up, err)
 	}
-	if err := script(ctx, tx, m.Up); err != nil {
+	if err := o.run(ctx, tx, m.Up); err != nil {
 		return c.migrationFailed(ctx, m.Version, m.Up, err)
 	}
-	if err := c.recordApplied(ctx, tx, o, m, time.Since(start)); err != nil {
+	record := func() error { return c.recordApplied(ctx, tx, o, m, time.Since(start)) }
+	if err := pgmigration.OwnStatement(ctx, tx, o.Schema, record); err != nil {
 		return c.migrationFailed(ctx, m.Version, m.Up, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -374,16 +356,53 @@ func (c *conn) applyOne(ctx context.Context, pc session, o ApplyOptions, m Migra
 // applyAlone runs a migration that cannot run in a transaction, then writes
 // its ledger row.
 func (c *conn) applyAlone(ctx context.Context, pc session, o ApplyOptions, m Migration, start time.Time) error {
+	if err := o.confinable(m, m.Up); err != nil {
+		return err
+	}
 	if err := c.prepareAlone(ctx, pc, o); err != nil {
 		return err
 	}
 	if _, err := pc.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+o.Schema); err != nil {
 		return err
 	}
-	if err := pc.Script(ctx, m.Up); err != nil {
+	if err := o.alone(ctx, pc, m.Up); err != nil {
 		return err
 	}
 	return c.recordApplied(ctx, pc, o, m, time.Since(start))
+}
+
+// confinable refuses a confined migration outside a transaction whose SQL
+// holds what nothing would show.
+func (o ApplyOptions) confinable(m Migration, sql string) error {
+	if !o.Confined {
+		return nil
+	}
+	return pgmigration.Confinable(o.Schema, sql, m.Transactional)
+}
+
+// run runs sql, a migration's up or down, in tx, held to its schema when o
+// asks for it.
+func (o ApplyOptions) run(ctx context.Context, tx pgx.Tx, sql string) error {
+	if o.Confined {
+		return pgmigration.RunConfined(ctx, tx, o.Schema, sql)
+	}
+	return pgmigration.Script(ctx, tx, sql)
+}
+
+// alone runs sql on the session, and leaves the session with OwnPath for the
+// platform's statements after it.
+func (o ApplyOptions) alone(ctx context.Context, pc session, sql string) error {
+	run := pc.Script
+	if o.Confined {
+		if err := pgmigration.PlainStrings(ctx, pc, false); err != nil {
+			return err
+		}
+		run = pc.Each
+	}
+	if err := run(ctx, sql); err != nil {
+		return err
+	}
+	return pgmigration.SetPath(ctx, pc, pgmigration.OwnPath, false)
 }
 
 // prepareAlone sets on the session what prepareMigration sets on a
@@ -393,9 +412,11 @@ func (c *conn) prepareAlone(ctx context.Context, pc session, o ApplyOptions) err
 	if timeout <= 0 {
 		timeout = c.cfg.StatementTimeout
 	}
-	_, err := pc.Exec(ctx, "SELECT set_config('lock_timeout', $1, false), set_config('statement_timeout', $2, false), "+
-		"set_config('search_path', $3, false)", millis(migrationLockTimeout), millis(timeout), migrationSearchPath(o.Schema))
-	return err
+	if _, err := pc.Exec(ctx, "SELECT pg_catalog.set_config('lock_timeout', $1, false), pg_catalog.set_config('statement_timeout', $2, false)",
+		millis(migrationLockTimeout), millis(timeout)); err != nil {
+		return err
+	}
+	return pgmigration.SetPath(ctx, pc, pgmigration.SearchPath(o.Schema), false)
 }
 
 // revertOne reverts one migration and deletes its ledger row. A migration
@@ -421,10 +442,10 @@ func (c *conn) revertOne(ctx context.Context, pc session, o ApplyOptions, m Migr
 	if err := c.prepareMigration(ctx, tx, o.Schema, o.Timeout); err != nil {
 		return c.migrationFailed(ctx, m.Version, m.Down, err)
 	}
-	if err := script(ctx, tx, m.Down); err != nil {
+	if err := o.run(ctx, tx, m.Down); err != nil {
 		return c.migrationFailed(ctx, m.Version, m.Down, err)
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM "+c.ledger()+" WHERE schema_name = $1 AND version = $2", o.Schema, m.Version); err != nil {
+	if err := pgmigration.OwnStatement(ctx, tx, o.Schema, func() error { return c.forgetApplied(ctx, tx, o, m) }); err != nil {
 		return c.migrationFailed(ctx, m.Version, m.Down, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -438,12 +459,20 @@ func (c *conn) revertOne(ctx context.Context, pc session, o ApplyOptions, m Migr
 // ledger still lists the migration and a later down runs it again, which is
 // why such a down is written with IF EXISTS.
 func (c *conn) revertAlone(ctx context.Context, pc session, o ApplyOptions, m Migration) error {
+	if err := o.confinable(m, m.Down); err != nil {
+		return err
+	}
 	if err := c.prepareAlone(ctx, pc, o); err != nil {
 		return err
 	}
-	if err := pc.Script(ctx, m.Down); err != nil {
+	if err := o.alone(ctx, pc, m.Down); err != nil {
 		return err
 	}
-	_, err := pc.Exec(ctx, "DELETE FROM "+c.ledger()+" WHERE schema_name = $1 AND version = $2", o.Schema, m.Version)
+	return c.forgetApplied(ctx, pc, o, m)
+}
+
+// forgetApplied deletes a migration's ledger row.
+func (c *conn) forgetApplied(ctx context.Context, q pgmigration.Execer, o ApplyOptions, m Migration) error {
+	_, err := q.Exec(ctx, "DELETE FROM "+c.ledger()+" WHERE schema_name = $1 AND version = $2", o.Schema, m.Version)
 	return err
 }

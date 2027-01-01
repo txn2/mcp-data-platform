@@ -49,7 +49,9 @@ import { projectItemHandlers } from "./handlers/projectItems";
 import { projectListHandlers } from "./handlers/projectLists";
 import { projectPageHandlers } from "./handlers/projectPages";
 import { projectSecretHandlers } from "./handlers/projectSecrets";
+import { projectPlanHandlers } from "./handlers/projectPlan";
 import { projectTimelineHandlers } from "./handlers/projectTimeline";
+import { projectTopicHandlers } from "./handlers/projectTopics";
 import { projectWorkHandlers } from "./handlers/projectWork";
 import { attributeWorkHandlers } from "./handlers/attributeWork";
 import { logHandlers } from "./handlers/logs";
@@ -88,6 +90,8 @@ import { sharedItemsHandlers } from "./handlers/sharedItems";
 import { viewHandlers } from "./handlers/views";
 import { bulkHandlers } from "./handlers/bulk";
 import { ownSettingsHandlers } from "./handlers/ownSettings";
+import { desktopHandlers } from "./handlers/desktop";
+import { mockDesktopOffer } from "./data/desktopStore";
 import { webhookEditorHandlers } from "./handlers/webhookEditor";
 import { webhookHandlers } from "./handlers/webhooks";
 import { endpointHandlers } from "./handlers/endpoints";
@@ -703,6 +707,7 @@ export const handlers = [
       oidc_enabled: false,
       login_redirect: false,
       allow_api_key_login: true,
+      ...mockDesktopOffer(mockSystemInfo.brand_name ?? ""),
     }),
   ),
 
@@ -1630,6 +1635,8 @@ export const handlers = [
   ...appHandlers,
   ...projectSecretHandlers,
   ...projectTimelineHandlers,
+  ...projectTopicHandlers,
+  ...projectPlanHandlers,
   ...projectWorkHandlers,
   ...calendarHandlers,
   ...projectListHandlers,
@@ -1656,6 +1663,7 @@ export const handlers = [
   ...webhookEditorHandlers,
   ...webhookHandlers,
   ...ownSettingsHandlers,
+  ...desktopHandlers,
   ...endpointHandlers,
   ...storageHandlers,
   ...catalogAdminHandlers,

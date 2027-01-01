@@ -82,7 +82,7 @@ The page is the one its owner opens.
 
 ![One script](../images/screenshots/light/admin-admin-script-detail-light.webp#only-light)![One script](../images/screenshots/dark/admin-admin-script-detail-dark.webp#only-dark)
 
-An administrator also gives an automation to another owner, on **Access**, and adds an endpoint that is not a form, a webhook, a policy, a transform or a watch.
+An administrator also gives an automation to another owner, on **Access**, and adds an endpoint that is not a form, a webhook, a policy, a transform or a watch. The owner of an application adds an endpoint for signed-in people while only its first environment runs the automation.
 
 ![Transferring a script](../images/screenshots/light/admin-admin-script-owner-light.webp#only-light)![Transferring a script](../images/screenshots/dark/admin-admin-script-owner-dark.webp#only-dark)
 

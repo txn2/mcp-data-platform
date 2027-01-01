@@ -53,6 +53,8 @@ interface MarkdownEditorProps {
   onPicture?: () => Promise<NewPicture | null>;
   /** The values that a prompt asks for, drawn as small signs in the preview. */
   values?: string[];
+  /** The preview loads nothing from elsewhere until the reader asks. */
+  asks?: boolean;
   /** For a page with buttons of its own that work on the text. */
   hold?: Ref<EditorHold>;
 }
@@ -79,7 +81,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
   );
 }
 
-function Writer({ value, onChange, minHeight = "400px", placeholder = "Enter text", label, max, saved, busy, onSave, recent, onPicture, values, hold }: MarkdownEditorProps) {
+function Writer({ value, onChange, minHeight = "400px", placeholder = "Enter text", label, max, saved, busy, onSave, recent, onPicture, values, asks, hold }: MarkdownEditorProps) {
   const { view, views, setView } = useViews();
   const viewRef = useRef<EditorView | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
@@ -113,7 +115,7 @@ function Writer({ value, onChange, minHeight = "400px", placeholder = "Enter tex
           />}
       </div>
       {writes && <Above help={help} find={find} onBack={() => viewRef.current?.focus()} />}
-      <Panes view={view} minHeight={minHeight} preview={<Preview value={value} refs={refs} values={values} beside={view === "both"} />}>
+      <Panes view={view} minHeight={minHeight} preview={<Preview value={value} refs={refs} values={values} asks={asks} beside={view === "both"} />}>
         <CodeMirror
           className="flex flex-[1_0_auto] flex-col"
           value={value}
@@ -294,11 +296,11 @@ function Help({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Preview({ value, refs, values, beside }: { value: string; refs: Map<string, ResolvedRef>; values?: string[]; beside: boolean }) {
+function Preview({ value, refs, values, asks, beside }: { value: string; refs: Map<string, ResolvedRef>; values?: string[]; asks?: boolean; beside: boolean }) {
   const text = useDeferredValue(value);
   return (
     <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-w-0 overflow-y-auto px-4 py-3.5 focus-visible:-outline-offset-2", beside && "border-l")}>
-      {text.trim() ? <MarkdownRenderer content={text} bare refs={refs.size > 0 ? refs : undefined} values={values} /> : <p className="text-muted-foreground">The preview appears here.</p>}
+      {text.trim() ? <MarkdownRenderer content={text} bare refs={refs.size > 0 ? refs : undefined} values={values} asks={asks} /> : <p className="text-muted-foreground">The preview appears here.</p>}
     </div>
   );
 }

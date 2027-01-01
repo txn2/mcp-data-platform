@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appgate"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
@@ -339,9 +340,9 @@ func TestStatus_EachEnvironmentsSchema(t *testing.T) {
 func TestApproved(t *testing.T) {
 	a := &application.Application{Name: "shop"}
 	gated := &application.Environment{Name: "prod", WhoMayRelease: releasepolicy.People}
-	require.NoError(t, approved(application.Actor{}, a, gated), "a person carries it out")
-	require.NoError(t, approved(application.Actor{Agent: true}, a, &application.Environment{Name: "dev"}))
-	err := approved(application.Actor{Agent: true}, a, gated)
+	require.NoError(t, appgate.OnlyPeople(application.Actor{}, a, gated), "a person carries it out")
+	require.NoError(t, appgate.OnlyPeople(application.Actor{Agent: true}, a, &application.Environment{Name: "dev"}))
+	err := appgate.OnlyPeople(application.Actor{Agent: true}, a, gated)
 	require.ErrorIs(t, err, application.ErrApprovalRequired)
 	assert.Contains(t, err.Error(), "APPROVAL_REQUIRED: only people release into environment prod of application shop")
 }

@@ -2,33 +2,22 @@ package pglex
 
 import "strings"
 
+// lowerBit is the bit an ASCII letter in lower case has and one in upper case
+// has not.
+const lowerBit = 0x20
+
 // FirstWord is the lowercased first word of sql after whitespace, comments
 // and opening parentheses: the keyword a statement is read by.
 func FirstWord(sql string) string {
-	s := strings.TrimLeft(sql, " \t\r\n(")
-	for {
-		switch {
-		case strings.HasPrefix(s, "--"):
-			if i := strings.IndexByte(s, '\n'); i >= 0 {
-				s = strings.TrimLeft(s[i+1:], " \t\r\n(")
-				continue
-			}
-			return ""
-		case strings.HasPrefix(s, "/*"):
-			if i := strings.Index(s, "*/"); i >= 0 {
-				s = strings.TrimLeft(s[i+2:], " \t\r\n(")
-				continue
-			}
-			return ""
-		}
-		end := strings.IndexFunc(s, func(r rune) bool {
-			return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
-		})
-		if end < 0 {
-			end = len(s)
-		}
-		return strings.ToLower(s[:end])
+	i := pastSpace(sql, 0)
+	for i < len(sql) && sql[i] == '(' {
+		i = pastSpace(sql, i+1)
 	}
+	j := i
+	for j < len(sql) && (sql[j]|lowerBit >= 'a' && sql[j]|lowerBit <= 'z') {
+		j++
+	}
+	return strings.ToLower(sql[i:j])
 }
 
 // RunsConcurrently reports whether sql holds a CREATE, DROP or REINDEX

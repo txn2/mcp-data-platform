@@ -155,11 +155,11 @@ func TestWorkCreateAnswersWithItsAddress(t *testing.T) {
 	tool, mock := workTool(t, project.Summary{ID: "prj_1", Name: "Acme website", Role: project.RoleMember})
 	tool.Work.NewID = func() string { return "kp_n" }
 	epicCols := []string{
-		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "due",
+		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "start", "due",
 		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked",
 	}
 	at := time.Now()
-	mock.ExpectQuery("pg.title").WillReturnRows(sqlmock.NewRows(epicCols).AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Ongoing work", "", 1, true, "", "ato_epic_active", "", "", "d", at, at, 0, 0, 0, 0, 0, 0))
+	mock.ExpectQuery("pg.title").WillReturnRows(sqlmock.NewRows(epicCols).AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Ongoing work", "", 1, true, "", "ato_epic_active", "", "", "", "d", at, at, 0, 0, 0, 0, 0, 0))
 	mock.ExpectBegin()
 	mock.ExpectExec("FOR UPDATE").WithArgs(`{"kp_e"}`).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT COALESCE").WithArgs("kp_e").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("ato_epic_active"))
@@ -171,10 +171,10 @@ func TestWorkCreateAnswersWithItsAddress(t *testing.T) {
 	mock.ExpectCommit()
 	itemCols := []string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "start", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 	}
 	mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(sqlmock.NewRows(itemCols).AddRow("kp_n", "prj_1", "Acme website", "WEB", 2, "kp_e", 1, "Ongoing work",
-		"Write the copy", "", 1, "dana@example.com", at, at, "ato_work_backlog", at, "", "", "", "", "", 3.0, nil, ""))
+		"Write the copy", "", 1, "dana@example.com", at, at, "ato_work_backlog", at, "", "", "", "", "", "", 3.0, nil, ""))
 	text, isErr := callWork(t, tool, map[string]any{"command": CmdWorkCreate, "project": "prj_1", "title": "Write the copy"})
 	require.False(t, isErr, text)
 	assert.Contains(t, text, `"reference":"WEB-2"`)
@@ -208,14 +208,14 @@ func TestWorkUpdateRefusesAStaleChange(t *testing.T) {
 	tool, mock := workTool(t, member)
 	itemCols := []string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "start", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 	}
 	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	stale := func(base int) {
 		mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(sqlmock.NewRows([]string{"page_id", "kind", "project_id", "name", "work_key", "number", "title"}).
 			AddRow("kp_a", "work_item", "prj_1", "Acme website", "WEB", 4, "A"))
 		mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(sqlmock.NewRows(itemCols).AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Ongoing work",
-			"A", "", 2, "dana@example.com", at, at, "ato_work_todo", at, "", "", "", "", "", 1.0, nil, ""))
+			"A", "", 2, "dana@example.com", at, at, "ato_work_todo", at, "", "", "", "", "", "", 1.0, nil, ""))
 		mock.ExpectQuery("SELECT COALESCE\\(MAX\\(rank\\)").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(3.0))
 		mock.ExpectBegin()
 		mock.ExpectQuery("UPDATE project_work SET version").WithArgs("kp_a", base, "dana@example.com", "work_state", "blocked").WillReturnRows(sqlmock.NewRows([]string{"v"}))
@@ -258,12 +258,12 @@ func object(v any) map[string]any {
 func TestArchiveCommands(t *testing.T) {
 	itemCols := []string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "start", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 	}
 	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	item := func(state string, archivedAt any) *sqlmock.Rows {
 		return sqlmock.NewRows(itemCols).AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Ongoing work",
-			"A", "", 2, "dana@example.com", at, at, "ato_work_"+state, at, "", "", "", "", "", 1.0, archivedAt, "")
+			"A", "", 2, "dana@example.com", at, at, "ato_work_"+state, at, "", "", "", "", "", "", 1.0, archivedAt, "")
 	}
 	located := func() *sqlmock.Rows {
 		return sqlmock.NewRows([]string{"page_id", "kind", "project_id", "name", "work_key", "number", "title"}).

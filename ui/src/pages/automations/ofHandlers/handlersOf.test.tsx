@@ -79,6 +79,35 @@ describe("adding one", () => {
   });
 });
 
+describe("an endpoint of an application's owner", () => {
+  const endpoint = (handler: string, auth_mode: string) => ({ handler, type: "endpoint", kind: "endpoint", enabled: true, endpoint: handler, auth_mode, methods: ["GET"], callers: ["*"], url: `https://data.example.com/endpoints/${handler}` });
+  const offers = (allowed: boolean) => http.get("*/portal/scripts/au-region/handlers", () => HttpResponse.json({
+    handlers: [endpoint("orders", "authenticated"), endpoint("prices", "public")],
+    add: [{ kind: "endpoint", allowed, reason: allowed ? undefined : "An administrator adds an endpoint to a script that is not a form." }],
+    asks_approval: "no", endpoint: { name: "region", is_form: false, runs_version: 3 }, sources: [], max_per_kind: 20, environments: ["development", "production"],
+  }));
+  const asOwner = () => { asAnalyst(); findAutomation("au-region")!.owner = "lisa.chang@example.com"; };
+
+  it("is theirs for signed-in people, and an administrator's for everyone else", async () => {
+    asOwner();
+    open("/automations/au-region/handlers", offers(true));
+    expect(await onOff("/endpoints/orders")).toBeEnabled();
+    expect(await onOff("/endpoints/prices")).toBeDisabled();
+    await chooseIn("Add handler…", /^Endpoint/);
+    expect(await screen.findByRole("radio", { name: /^People who are signed in, and API keys/ })).toBeEnabled();
+    for (const name of [/^Anyone, without a check.*Only an administrator/, /^Anyone, after a bot check.*Only an administrator/, /^People who are signed in to the application.*Only an administrator/])
+      expect(screen.getByRole("radio", { name })).toBeDisabled();
+  });
+
+  it("is an administrator's while another environment runs the automation, and says when it is not", async () => {
+    asOwner();
+    open("/automations/au-region/handlers", offers(false));
+    expect(await onOff("/endpoints/orders")).toBeDisabled();
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Add handler…" }), { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: /^Endpoint/ })).toHaveTextContent("The owner can when the automation is in an application of theirs and only its first environment runs it");
+  });
+});
+
 describe("the approval of a form for everyone", () => {
   const approvals = (requests: object[]) => http.get("*/portal/approvals", () => HttpResponse.json({ requests }));
   const openToAll = async () => {

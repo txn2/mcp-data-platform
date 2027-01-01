@@ -44,8 +44,13 @@ const (
 	worklistSME          = "/api/v1/portal/worklist/sme"
 
 	// The keys a thread's answers and the portal's message bodies carry.
-	keyThreadID = "thread_id"
-	keyBody     = "body"
+	keyThreadID          = "thread_id"
+	keyBody              = "body"
+	fieldStatus          = "status"
+	fieldValidationState = "validation_state"
+
+	// readingThread is what a call that reads a thread does, for its refusal.
+	readingThread = "read the thread"
 )
 
 // threadCaller is the signed-in caller a thread action is served as, or the
@@ -75,15 +80,19 @@ type portalCall struct {
 }
 
 // readPortal serves one request through the portal and decodes a 200 or 201
-// answer into out. On anything else it returns the refusal to report.
+// answer into out; a nil out takes a 204 as well, which has none. On anything
+// else it returns the refusal to report.
 func (t *Toolkit) readPortal(ctx context.Context, caller mcpcontext.Caller, call portalCall, out any) *mcp.CallToolResult {
 	method, path, body, what := call.method, call.path, call.body, call.what
 	status, answer, err := t.servePortal(ctx, caller, method, path, body)
 	if err != nil {
 		return toolkit.ErrorResult("could not " + what + ": " + err.Error())
 	}
-	if status != http.StatusOK && status != http.StatusCreated {
+	if status != http.StatusOK && status != http.StatusCreated && (out != nil || status != http.StatusNoContent) {
 		return toolkit.ErrorResult(portalcall.Refusal(what, status, answer))
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.Unmarshal(answer, out); err != nil {
 		return toolkit.ErrorResult("reading the portal's answer: " + err.Error())
@@ -109,6 +118,12 @@ func (t *Toolkit) handleListThreads(ctx context.Context, input manageFeedbackInp
 	caller, refusal := t.threadCaller(ctx, "listing feedback")
 	if refusal != nil {
 		return refusal, nil, nil
+	}
+	if input.ofProject() {
+		return t.handleListTopics(ctx, caller, input)
+	}
+	if f := topicField(input); f != "" {
+		return toolkit.ErrorResult(f + " is for the topics of a project, which project_id names"), nil, nil
 	}
 	// No target at all: the feedback waiting on the caller, as the portal's
 	// worklists list it (the discovery entry point).
@@ -138,8 +153,8 @@ func listQuery(input manageFeedbackInput) url.Values {
 	set(fieldCollectionID, input.CollectionID)
 	set("prompt_id", input.PromptID)
 	set("knowledge_page_id", input.KnowledgePageID)
-	set("status", input.Status)
-	set("validation_state", input.ValidationState)
+	set(fieldStatus, input.Status)
+	set(fieldValidationState, input.ValidationState)
 	if input.RequiresResolution != nil {
 		q.Set("requires_resolution", strconv.FormatBool(*input.RequiresResolution))
 	}
@@ -200,8 +215,15 @@ func (t *Toolkit) handleGetThread(ctx context.Context, input manageFeedbackInput
 		return toolkit.ErrorResult(threadIDRequired), nil, nil
 	}
 	var thread map[string]any
-	if res := t.readPortal(ctx, caller, portalCall{http.MethodGet, threadPath(input.ThreadID, ""), nil, "read the thread"}, &thread); res != nil {
+	if res := t.readPortal(ctx, caller, portalCall{http.MethodGet, threadPath(input.ThreadID, ""), nil, readingThread}, &thread); res != nil {
 		return res, nil, nil
+	}
+	if projectID, _ := thread[fieldProjectID].(string); projectID != "" {
+		topic, said, res := t.readTopic(ctx, caller, projectID, input.ThreadID)
+		if res != nil {
+			return res, nil, nil
+		}
+		return toolkit.JSONResultTyped(map[string]any{"thread": thread, "topic": topic, "events": said})
 	}
 	var events struct {
 		Data []json.RawMessage `json:"data"`
@@ -253,7 +275,12 @@ func (t *Toolkit) handleResolveThread(ctx context.Context, input manageFeedbackI
 	if input.ThreadID == "" {
 		return toolkit.ErrorResult(threadIDRequired), nil, nil
 	}
-	raw, err := wirejson.Marshal(map[string]string{"status": portal.ThreadStatusResolved})
+	if input.ProjectID != "" {
+		closed := true
+		input.Closed = &closed
+		return t.handleUpdateTopic(ctx, input)
+	}
+	raw, err := wirejson.Marshal(map[string]string{fieldStatus: portal.ThreadStatusResolved})
 	if err != nil {
 		return toolkit.ErrorResult("encoding the status: " + err.Error()), nil, nil
 	}
@@ -261,7 +288,7 @@ func (t *Toolkit) handleResolveThread(ctx context.Context, input manageFeedbackI
 	if res := t.readPortal(ctx, caller, portalCall{http.MethodPatch, threadPath(input.ThreadID, ""), raw, "resolve the thread"}, &changed); res != nil {
 		return res, nil, nil
 	}
-	out := map[string]any{keyThreadID: changed.ID, "status": changed.Status}
+	out := map[string]any{keyThreadID: changed.ID, fieldStatus: changed.Status}
 	if len(changed.StatusNotice) > 0 {
 		out["status_notice"] = changed.StatusNotice
 	}
@@ -280,7 +307,7 @@ func (t *Toolkit) handleRequestValidation(ctx context.Context, input manageFeedb
 	if res := t.readPortal(ctx, caller, portalCall{http.MethodPost, threadPath(input.ThreadID, "/validation-request"), nil, "ask for validation"}, &thread); res != nil {
 		return res, nil, nil
 	}
-	return toolkit.JSONResultTyped(map[string]any{keyThreadID: thread.ID, "validation_state": thread.ValidationState})
+	return toolkit.JSONResultTyped(map[string]any{keyThreadID: thread.ID, fieldValidationState: thread.ValidationState})
 }
 
 // handleRespondValidation records the author's answer to a validation
@@ -305,7 +332,7 @@ func (t *Toolkit) handleRespondValidation(ctx context.Context, input manageFeedb
 	if res := t.readPortal(ctx, caller, portalCall{http.MethodPost, threadPath(input.ThreadID, "/validation"), raw, "answer the validation request"}, &thread); res != nil {
 		return res, nil, nil
 	}
-	return toolkit.JSONResultTyped(map[string]any{keyThreadID: thread.ID, "validation_state": thread.ValidationState})
+	return toolkit.JSONResultTyped(map[string]any{keyThreadID: thread.ID, fieldValidationState: thread.ValidationState})
 }
 
 // LinkInsight implements the knowledge ThreadLinker bridge with authorization.
@@ -357,6 +384,6 @@ func (t *Toolkit) callerMayLinkThread(ctx context.Context, id string) bool {
 			ChangeStatus bool `json:"change_status"`
 		} `json:"permissions"`
 	}
-	return t.readPortal(ctx, caller, portalCall{http.MethodGet, threadPath(id, ""), nil, "read the thread"}, &view) == nil &&
+	return t.readPortal(ctx, caller, portalCall{http.MethodGet, threadPath(id, ""), nil, readingThread}, &view) == nil &&
 		view.Permissions.ChangeStatus
 }

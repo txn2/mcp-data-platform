@@ -4,8 +4,9 @@
 //
 // Who may call: anyone signed in whose persona has the Feedback area; the
 // portal's gate decides that before a request comes here. A person is shown
-// and counts the threads about what they have, what was shared with them and
-// the knowledge pages they read, by the rules those items' own pages use; a
+// and counts the threads about what they have, what was shared with them, the
+// knowledge pages they read and the projects they open, by the rules those
+// items' own pages use; a
 // person of an external persona only the shared ones among them. A thread they
 // may not know of answers as one that is not there. When somebody last read a
 // thread is told to nobody but them.
@@ -114,7 +115,7 @@ func (a *API) callerOf(ctx context.Context, u *access.User) caller {
 // recent answers a page of the conversations about items.
 //
 // @Summary      List the conversations about what I can open
-// @Description  The feedback threads about the caller's assets, collections and prompts, the ones shared with them, and the knowledge pages they read; General posts are not among them. The one written in last comes first. q searches every message, the names of the people who wrote, the name of the item and the kind. f.new=yes keeps those someone else wrote in since the caller last opened them, f.must=yes those somebody must still close, f.mine=yes those the caller wrote in; filters has the number of each. A thread about a deleted item stays, with about.gone.
+// @Description  The feedback threads about the caller's assets, collections and prompts, the ones shared with them, the knowledge pages they read, and the topics of the projects they can open; General posts are not among them. The one written in last comes first. q searches every message, the names of the people who wrote, the name of the item and the kind. f.new=yes keeps those someone else wrote in since the caller last opened them, f.must=yes those somebody must still close, f.mine=yes those the caller wrote in; filters has the number of each. A thread about a deleted item stays, with about.gone.
 // @Tags         Feedback
 // @Produce      json
 // @Param        q         query  string   false  "Words"

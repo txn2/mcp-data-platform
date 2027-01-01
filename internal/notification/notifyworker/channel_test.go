@@ -74,7 +74,7 @@ func chatRow(channel, title string) notification.Notification {
 	return notification.Notification{
 		// Every caller wants the same row id; what varies is where it goes.
 		ID:        1,
-		Recipient: notification.ChannelRecipientPrefix + channel,
+		Recipient: notification.Channel{Name: channel}.Recipient(),
 		Channel:   channel,
 		Category:  notification.CategoryChannel,
 		Payload: notification.Payload{

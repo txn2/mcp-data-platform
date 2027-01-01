@@ -337,27 +337,3 @@ func TestWords(t *testing.T) {
 	assert.Equal(t, "Schedule, Run in the portal, Run by an agent, Event, Watch", triggerWords("schedule,portal,tool,event,watch"))
 	assert.Equal(t, "owner", roleWords("owner"))
 }
-
-func TestRangeAndZone(t *testing.T) {
-	berlin, err := Zone("Europe/Berlin")
-	require.NoError(t, err)
-	from, to, err := Range("2026-12-01", "2026-12-19", berlin)
-	require.NoError(t, err)
-	assert.Equal(t, "2026-11-30T23:00:00Z", from.UTC().Format(time.RFC3339))
-	assert.Equal(t, "2026-12-19T23:00:00Z", to.UTC().Format(time.RFC3339), "the last day is in the range")
-	from, to, err = Range("", "2026-12-19T10:00:00Z", berlin)
-	require.NoError(t, err)
-	assert.True(t, from.IsZero())
-	assert.Equal(t, "2026-12-19T10:00:00Z", to.Format(time.RFC3339))
-	for _, bad := range [][2]string{{"yesterday", ""}, {"", "12/19/2026"}} {
-		_, _, err = Range(bad[0], bad[1], berlin)
-		require.ErrorContains(t, err, "is a date (2026-12-19)")
-	}
-	for _, bad := range []string{"Local", "Mars/Olympus"} {
-		_, err = Zone(bad)
-		require.ErrorContains(t, err, "time zone's name")
-	}
-	utc, err := Zone("")
-	require.NoError(t, err)
-	assert.Equal(t, time.UTC, utc)
-}

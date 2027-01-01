@@ -47,6 +47,12 @@ export interface CardProps {
   onMakeItem?: (text: string) => void;
   /** The conversation went with its last message. */
   onGone?: () => void;
+  /** Said beside the name: "Answer". */
+  tag?: React.ReactNode;
+  /** What else its menu offers. */
+  also?: Action[];
+  /** It is deleted only with the whole topic, whose first message it is. */
+  first?: boolean;
   /** What else can be done with it, beside the reactions. */
   children?: React.ReactNode;
 }
@@ -66,7 +72,7 @@ export function CommentCard({ event, ...given }: CardProps) {
 }
 
 function Card({ tasks, ...props }: CardProps & { tasks: ReturnType<typeof useTasksOf> }) {
-  const { event: e, names, locked = false, children } = props;
+  const { event: e, names, locked = false, tag, children } = props;
   const mine = useMyEmail() === e.author_email.toLowerCase() && e.author_email !== "";
   const [editing, setEditing] = useState(() => mine && !locked && readDraft(editDraft(e.id)) !== null);
   const name = nameIn(names, e.author_email);
@@ -79,6 +85,7 @@ function Card({ tasks, ...props }: CardProps & { tasks: ReturnType<typeof useTas
             <b className="min-w-0 truncate font-semibold" title={e.author_email && sayAddress(e.author_email)}><bdi>{name}</bdi></b>
             <When at={e.created_at} className="text-xs text-muted-foreground" />
             {e.edited_at && <Edited {...props} />}
+            {tag}
           </span>
           {!editing && <More {...props} mine={mine} onEdit={() => setEditing(true)} />}
         </div>
@@ -127,14 +134,14 @@ function usesOf({ event: { body: text = "" }, link, locked, onQuote, onMakeItem 
 
 function More({ onEdit, ...props }: CardProps & { mine: boolean; onEdit: () => void }) {
   const [deleting, setDeleting] = useState(false);
-  const { event, locked, leads, mine } = props;
+  const { event, locked, leads, mine, also = [], first } = props;
   const changes = !locked && event.event_type === "comment";
   return (
     <span className="-my-1.5">
       <ActionMenu
         label="More for this comment"
-        groups={[usesOf(props), present([changes && mine && { id: "edit", label: "Change", icon: Pencil, onSelect: onEdit }])]}
-        destructive={present([changes && (mine || leads) && { id: "delete", label: "Delete…", icon: Trash2, onSelect: () => setDeleting(true) }])}
+        groups={[also, usesOf(props), present([changes && mine && { id: "edit", label: "Change", icon: Pencil, onSelect: onEdit }])]}
+        destructive={present([changes && !first && (mine || leads) && { id: "delete", label: "Delete…", icon: Trash2, onSelect: () => setDeleting(true) }])}
       />
       {deleting && <DeleteSheet {...props} onClose={() => setDeleting(false)} />}
     </span>

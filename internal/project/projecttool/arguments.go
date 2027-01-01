@@ -74,7 +74,7 @@ var ofProjects = []argument{
 		says: "The project's id. With ref it is only needed to choose between two projects that share a key.",
 		more: "work_list and work_counts read every project you are on without it. For the logbook and report commands it is the project itself, with everything in it and below it where they add up.",
 	},
-	{name: "name", form: words(), says: "the name of the project or of the saved report."},
+	{name: "name", form: words(), says: "the name of the project, of the saved report, or of the date, at most 120 characters."},
 	{name: kDescription, form: words(), says: "what the project is for."},
 	{
 		name: "status", form: oneOf(project.StatusActive, project.StatusArchived, project.StatusAny),
@@ -101,7 +101,11 @@ var ofProjects = []argument{
 	{name: "label", form: words(), says: "how the projects are related, e.g. \"same client\"."},
 	{name: "label_other", form: words(), says: "what the other project reads when it is not the same words: label \"needs\", label_other \"is needed by\"."},
 	{name: "from", form: words(), says: "the first day, YYYY-MM-DD; timeline also takes a time (2026-12-01T09:00:00Z)."},
-	{name: "to", form: words(), says: "the last day, or for timeline the time entries are before."},
+	{name: "to", form: words(), says: "the last day, or for timeline the time entries are before: a time ahead adds what is planned, as entries with planned true."},
+	{name: "date", form: words(), says: "the date, by its id."},
+	{name: "first", form: words(), says: "the day, YYYY-MM-DD, or the first of several."},
+	{name: "last", form: words(), says: "the last day of a range; \"\" makes it one day."},
+	{name: "link", form: words(), says: "what the date is about: an epic or a work item, as WEB-42, or a page of the project by its id; \"\" for nothing."},
 	{name: "kinds", form: several(oneOf(timeline.Kinds...)), says: "only entries of these kinds."},
 	{name: "actions", form: several(oneOf(timeline.Actions...)), says: "only these actions."},
 	{name: "actor", form: words(), says: "only what this person, by email, or an agent for them did."},
@@ -134,7 +138,7 @@ var ofProjects = []argument{
 	{
 		name: "base_version", form: map[string]any{kType: tInteger, kMinimum: 1},
 		says: "the version you read. A change made since is refused, naming who made it, and nothing is written.",
-		more: "read_page, work_get, comments and log_list answer it.",
+		more: "read_page, work_get, comments, dates and log_list answer it.",
 	},
 	{name: "with_below", form: flag(), says: "delete the pages under it too."},
 	{name: "version", form: number(), says: "the version to read, with its text; the list of them when omitted."},
@@ -143,13 +147,17 @@ var ofProjects = []argument{
 var ofWork = []argument{
 	{name: kRef, form: words(), says: "The epic or work item, as WEB-42 or by its id."},
 	{name: "epic", form: words(), says: "the epic the item goes in, or the one to list, as WEB-3.", more: "work_create puts it in Ongoing work when omitted; work_update moves it to another epic of its project."},
-	{name: "text", form: words(), says: "the markdown text."},
+	{
+		name: "text", form: words(), says: "the markdown text. A picture stands in it with ![name](mcp:resource:<id>).",
+		more: "File the picture first with manage_resource in the project's Resources (get answers its scope and scope_id). A person who may not open the file reads the name.",
+	},
 	{name: "state", form: oneOf(workitem.States...), says: "blocked needs blocked_reason or blocked_by, closed needs outcome; backlog when created without one."},
 	{name: "blocked_reason", form: words(), says: "what it waits on, one line."},
 	{name: "blocked_by", form: words(), says: "the work item of the same project it waits on, as WEB-41."},
 	{name: "outcome", form: oneOf(workitem.OutcomeDone, workitem.OutcomeDropped), says: "how a closed item ended."},
 	{name: "assignee", form: words(), says: "the person assigned, by email, who must be able to open the project; \"\" unassigns. A list takes \"me\" and \"none\"."},
 	{name: "owner", form: words(), says: "the epic's owner, by email; you when omitted on create."},
+	{name: "start", form: words(), says: "the day work begins, YYYY-MM-DD, not after due; \"\" clears it."},
 	{name: "due", form: words(), says: "the due date, YYYY-MM-DD; \"\" clears it."},
 	{
 		name: "epic_status", form: oneOf(workitem.EpicOpen, workitem.EpicClosed, workitem.EpicActive, workitem.EpicArchived),
@@ -172,7 +180,7 @@ var ofWork = []argument{
 	{name: "assignees", form: several(words()), says: "only these people's items, by email, \"me\" for yours, \"none\" for unassigned."},
 	{name: "projects", form: several(words()), says: "only these projects, by id, in place of project."},
 	{name: "late", form: flag(), says: "only open items past their due date."},
-	{name: "due_when", form: oneOf("late", "today", "7d", "30d", "none"), says: "only open items past due, due today or in the next 7 or 30 days, or with no due date."},
+	{name: "due_when", form: oneOf("late", "today", "7d", "30d", "none", "undated"), says: "only open items past due, due today or in the next 7 or 30 days, with no due date, or (undated) open with no start date either."},
 	{name: "by", form: oneOf("person", "project"), says: "a row for each person (when omitted), with one for unassigned work, or for each project."},
 	{name: "closed_days", form: map[string]any{kType: tInteger, kMinimum: 1, kMaximum: longest}, says: "how many days back closed items are counted; 14 when omitted."},
 }
@@ -192,7 +200,7 @@ var ofLogbooks = []argument{
 	{name: "person", form: words(), says: "who the entry is of, by email; you when omitted. log_list: only this person's, \"me\" for yours."},
 	{name: "day", form: words(), says: "the day it was, YYYY-MM-DD; today when omitted from log_add. log_close: the last day to close."},
 	{name: "expected", form: map[string]any{kType: tInteger, kMinimum: 0}, says: "how many entries the close covers, as log_close answers without it. With another number by now it is refused."},
-	{name: "note", form: words(), says: "a note, at most 1000 characters. Never a credential: it is refused."},
+	{name: "note", form: words(), says: "a note, at most 1000 characters, and 500 on a date. Never a credential: it is refused."},
 	{
 		name: "values", form: orText(), says: "the entry's values by the field's key: a length of time as \"1h 30m\", an amount as \"185 USD\", a number, true or false, or an option's key.",
 		more: "An amount is also {\"amount\": 185, \"currency\": \"USD\"}. log_update keeps what is left out, and null clears a value.",
@@ -243,7 +251,7 @@ func editsForm() map[string]any {
 // are described there.
 func entryForm() map[string]any {
 	return map[string]any{
-		kRef: words(), "title": words(), "epic": words(), "text": words(), "state": oneOf(workitem.States...), "assignee": words(), "due": words(),
+		kRef: words(), "title": words(), "epic": words(), "text": words(), "state": oneOf(workitem.States...), "assignee": words(), "start": words(), "due": words(),
 		"blocked_reason": words(), "blocked_by": words(), "outcome": oneOf(workitem.OutcomeDone, workitem.OutcomeDropped),
 		"rank": map[string]any{kType: "number"}, "before": words(), "after": words(), kAttributes: orText(), "base_version": map[string]any{kType: tInteger},
 	}

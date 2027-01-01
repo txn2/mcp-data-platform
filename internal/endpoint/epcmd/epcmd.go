@@ -110,6 +110,9 @@ type Request struct {
 	Visible map[string]*script.Script
 	Admin   bool
 	Actor   string
+	// Run is whether an automation asks, which changes no endpoint that is not
+	// a form's.
+	Run bool
 	// Version is the version of a form whose code an administrator read, which
 	// opening the form to callers with no session approves. It is needed only
 	// when none is approved.
@@ -145,6 +148,11 @@ type Handler struct {
 	BaseURL string
 	// ScriptName names a script a listing found by id; nil leaves names out.
 	ScriptName func(ctx context.Context, scriptID string) string
+	// MayBind says why the actor may not bind an endpoint of a script that is
+	// no form, "" when they may: the owner of the application it is in, while
+	// only the first environment runs it (#3753). nil leaves these to
+	// administrators.
+	MayBind func(ctx context.Context, actor string, run bool, scriptID string) (refusal string, err error)
 	// Approvals says which version of a form is approved to be served to
 	// callers with no session (#2494); nil refuses making a form public.
 	Approvals Approvals
@@ -199,13 +207,50 @@ func (h *Handler) formSources() FormSources {
 	return nil
 }
 
-// MayWrite reports why the caller of req may not set, enable, disable or
-// delete an endpoint handler of its script, nil when they may.
-func MayWrite(req Request) error {
+// mayWrite reports why the caller of req may not set, enable, disable or
+// delete an endpoint handler of its script, nil when they may. bindings is what
+// it changes and what that becomes.
+func (h *Handler) mayWrite(ctx context.Context, req Request, bindings ...*epbinding.Binding) error {
 	if req.Admin {
 		return nil
 	}
-	return ownerMayWrite(req)
+	if err := ownerMayWrite(req); err != nil {
+		return err
+	}
+	if epform.DefinesSource(req.Script.Source) {
+		return nil
+	}
+	refusal, err := h.Unbindable(ctx, req.Script.ID, req.Actor, req.Run)
+	if err != nil {
+		return err
+	}
+	if refusal != "" {
+		return fmt.Errorf("the script %s is not a form: an administrator binds an endpoint that is not a form "+
+			"(a form defines form_spec(req) and form_submit(req, values)). %s: %w", req.Script.Name, refusal, epbinding.ErrNotAllowed)
+	}
+	for _, b := range bindings {
+		if b != nil && b.AuthMode != epbinding.AuthAuthenticated {
+			return fmt.Errorf("an endpoint with auth_mode %s answers people who are not signed in to this platform, so an administrator binds and changes it; "+
+				"you bind one for signed-in people (auth_mode authenticated): %w", b.AuthMode, epbinding.ErrNotAllowed)
+		}
+	}
+	return nil
+}
+
+// Unbindable is why actor, who owns the script, may not bind an endpoint of it
+// although it is no form, "" when they may.
+func (h *Handler) Unbindable(ctx context.Context, scriptID, actor string, run bool) (string, error) {
+	if h.MayBind == nil {
+		return "This deployment keeps no applications", nil
+	}
+	refusal, err := h.MayBind(ctx, actor, run, scriptID)
+	if err != nil {
+		return "", storeErr("failed to read the application of the script", err)
+	}
+	if refusal != "" {
+		refusal = strings.ToUpper(refusal[:1]) + refusal[1:]
+	}
+	return refusal, nil
 }
 
 // Set creates or changes one of the script's endpoint handlers and returns
@@ -213,7 +258,7 @@ func MayWrite(req Request) error {
 // req.Binding, else the script's handler with the name in req.Input, else
 // the script's only one when no name is sent; any other name makes a new one.
 func (h *Handler) Set(ctx context.Context, req Request) (map[string]any, error) {
-	if err := MayWrite(req); err != nil {
+	if err := h.mayWrite(ctx, req); err != nil {
 		return nil, err
 	}
 	sc := req.Script
@@ -235,6 +280,9 @@ func (h *Handler) Set(ctx context.Context, req Request) (map[string]any, error) 
 		IPRateLimit: in.IPRateLimit, Enabled: req.Enabled,
 	}, time.Now())
 	if err != nil {
+		return nil, err
+	}
+	if err := h.mayWrite(ctx, req, prev, b); err != nil {
 		return nil, err
 	}
 	approves, err := h.checkBinding(ctx, req, b)
@@ -447,7 +495,7 @@ func (h *Handler) formSource(ctx context.Context, req Request, b *epbinding.Bind
 // public form on by someone other than an administrator needs an approved
 // version, as making it public does.
 func (h *Handler) Enable(ctx context.Context, req Request, b *epbinding.Binding, enabled bool) (map[string]any, error) {
-	if err := MayWrite(req); err != nil {
+	if err := h.mayWrite(ctx, req, b); err != nil {
 		return nil, err
 	}
 	if enabled && !req.Admin {
@@ -470,7 +518,7 @@ func (h *Handler) Enable(ctx context.Context, req Request, b *epbinding.Binding,
 // answers nothing from then on, and its failed and refused requests go with
 // it. A form's webhook source, and the submissions stored in it, stay.
 func (h *Handler) Delete(ctx context.Context, req Request, b *epbinding.Binding) error {
-	if err := MayWrite(req); err != nil {
+	if err := h.mayWrite(ctx, req, b); err != nil {
 		return err
 	}
 	if err := h.Store.Delete(ctx, b.ID); err != nil && !errors.Is(err, epbinding.ErrNotFound) {
@@ -579,11 +627,10 @@ func (h *Handler) fields(scriptName string, b *epbinding.Binding) map[string]any
 	}
 }
 
-// ownerMayWrite is the rule a write by someone other than an administrator
-// passes (#2494): the script is theirs, and it is a form. A form's handlers
-// run under its author's persona, so an internal form can do nothing its
-// owner cannot already do by running the script; any other endpoint stays an
-// administrator's to publish.
+// ownerMayWrite refuses the script of somebody else. Of their own, an owner
+// binds a form (#2494): it runs under its author's persona, so an internal one
+// can do nothing its owner cannot already do by running the script. mayWrite
+// has the rule for the rest.
 func ownerMayWrite(req Request) error {
 	sc := req.Script
 	switch {
@@ -591,9 +638,6 @@ func ownerMayWrite(req Request) error {
 		return epbinding.ErrNotAllowed
 	case !sc.OwnedBy(req.Actor):
 		return fmt.Errorf("the script %s is not yours: its owner or an administrator binds its endpoint: %w", sc.Name, epbinding.ErrNotAllowed)
-	case !epform.DefinesSource(sc.Source):
-		return fmt.Errorf("the script %s is not a form: an administrator binds an endpoint that is not a form "+
-			"(a form defines form_spec(req) and form_submit(req, values)): %w", sc.Name, epbinding.ErrNotAllowed)
 	}
 	return nil
 }

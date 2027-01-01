@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appgate"
 	"github.com/txn2/mcp-data-platform/internal/application/appoutbox"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
@@ -49,6 +50,16 @@ func DefaultSchema(appSchema, env string) string {
 // schemaTarget is where e's migrations apply.
 func schemaTarget(a *application.Application, e *application.Environment) appschema.Target {
 	return appschema.Target{Connection: a.Connection, Source: a.Schema, Schema: application.EnvironmentSchema(a, e)}
+}
+
+// targetFor is schemaTarget for a move of actor's. A migration runs as the
+// connection's own user, who may own every schema there, so what someone who
+// is not an administrator applies is held to the schema of the environment
+// (#3753).
+func targetFor(actor application.Actor, a *application.Application, e *application.Environment) appschema.Target {
+	at := schemaTarget(a, e)
+	at.Confined = !actor.Admin
+	return at
 }
 
 // newEnvironmentSchema gives e, being added to a, its own schema (#2709):
@@ -265,11 +276,13 @@ func (s *Service) forgetEnvironmentSchema(ctx context.Context, a *application.Ap
 
 // applyToEnvironment applies the application's migrations to the schema e
 // runs in, through version upTo (appschema.AllVersions for every pending
-// one), and grants its run role what they made.
-func (s *Service) applyToEnvironment(ctx context.Context, actor application.Actor, a *application.Application, e *application.Environment, upTo int) (*appschema.Applied, error) {
-	at := schemaTarget(a, e)
+// one), and grants its run role what they made. It is done with the rights
+// and the approval of leave.
+func (s *Service) applyToEnvironment(ctx context.Context, leave appgate.Leave, a *application.Application, e *application.Environment, upTo int) (*appschema.Applied, error) {
+	at := targetFor(leave.Actor, a, e)
+	at.Approved = leave.Text
 	waiting := appoutbox.Waiting(ctx, s.Outboxes, a)
-	applied, err := s.Schema.ApplyIn(ctx, at, actorName(actor, a), upTo)
+	applied, err := s.Schema.ApplyIn(ctx, at, actorName(leave.Actor, a), upTo)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +307,7 @@ func (s *Service) revertEnvironment(ctx context.Context, actor application.Actor
 		e = &a.Environments[i]
 	}
 	back.To = max(back.To, a.SchemaAdoptedVersion)
-	rev, err = s.Schema.RollbackIn(ctx, schemaTarget(a, e), actorName(actor, a), back)
+	rev, err = s.Schema.RollbackIn(ctx, targetFor(actor, a, e), actorName(actor, a), back)
 	return rev, err == nil, err
 }
 

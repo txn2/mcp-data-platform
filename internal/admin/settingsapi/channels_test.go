@@ -470,7 +470,7 @@ func TestPutChannel_WebhookFormat(t *testing.T) {
 	store := newFakeChannels()
 	mux := testMux(Config{Channels: store, Mutable: true})
 	res := doJSON(t, mux, http.MethodPut, channelPath("hook"), map[string]any{"kind": "webhook", "connection": "hook"})
-	if res.Code != http.StatusOK || decodeChannel(t, res.Body.Bytes()).Format != notification.ChannelFormatText {
+	if res.Code != http.StatusOK || decodeChannel(t, res.Body.Bytes()).Format != "text" {
 		t.Fatalf("a webhook with no format: %d %s", res.Code, res.Body.String())
 	}
 	res = doJSON(t, mux, http.MethodPut, channelPath("hook"), map[string]any{"kind": "webhook", "connection": "hook", "format": "json"})

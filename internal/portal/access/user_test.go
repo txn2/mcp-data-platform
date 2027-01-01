@@ -30,3 +30,14 @@ func TestGetUserIgnoresAForeignKey(t *testing.T) {
 	ctx := context.WithValue(context.Background(), "portal_user", &User{UserID: "impostor"}) //nolint:staticcheck,revive // deliberately a bare string key
 	assert.Nil(t, GetUser(ctx))
 }
+
+// TestUserWrote: one person can sign in under two ids and keeps their address,
+// and somebody without either wrote nothing.
+func TestUserWrote(t *testing.T) {
+	ann := &User{UserID: "u1", Email: "Ann@example.com"}
+	assert.True(t, ann.Wrote("u1", ""))
+	assert.True(t, ann.Wrote("u9", "ann@example.com"))
+	assert.False(t, ann.Wrote("u9", "bob@example.com"))
+	assert.False(t, ann.Wrote("", ""))
+	assert.False(t, (&User{}).Wrote("", ""), "nobody is the author of what names none")
+}

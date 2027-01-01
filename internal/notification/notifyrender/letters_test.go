@@ -116,6 +116,12 @@ func letters() []sent {
 	status := func(s string, yours bool) []notification.Notification {
 		return thread(notification.Payload{Kind: notification.KindThreadStatus, Actor: priya, Status: s, Yours: yours})
 	}
+	topic := func(kind string, opened bool, message string) []notification.Notification {
+		return one(notification.CategoryComment, notification.Payload{
+			Kind: kind, Opened: opened, Message: message, ItemTitle: "Which slate", ItemID: "th1", Actor: marcus,
+			About: &notification.About{Kind: "project", ID: "p1"}, Link: portal + "/projects/p1/discussions/th1",
+		})
+	}
 	approve := func(kind, s, message string) []notification.Notification {
 		return one(notification.CategoryApproval, notification.Payload{
 			Kind: kind, Status: s, Message: message, ItemTitle: "update opening hours", Actor: priya,
@@ -146,6 +152,10 @@ func letters() []sent {
 		{"feedback", thread(notification.Payload{Kind: notification.KindFeedback, Actor: marcus, Message: look, About: about("asset", sam)})},
 		{"feedback on another's", thread(notification.Payload{Kind: notification.KindFeedback, Actor: marcus, Message: look, About: about("knowledge_page", lena)})},
 		{"mention", thread(notification.Payload{Kind: notification.KindMention, Actor: marcus, Message: "@sam.ortiz(example.com) " + look})},
+		{"topic", topic(notification.KindComment, true, "The dark one, or the light?")},
+		{"topic, reply", topic(notification.KindComment, false, "The dark one.")},
+		{"topic, named", topic(notification.KindMention, false, "@sam.ortiz(example.com) can you ask?")},
+		{"topic, files only", topic(notification.KindComment, false, "")},
 		{"received", thread(notification.Payload{Kind: notification.KindFeedbackReceived})},
 		{"resolved", status("resolved", true)},
 		{"resolved, others", status("resolved", false)},
@@ -231,6 +241,18 @@ func letters() []sent {
 		{"asset gone", one(notification.CategoryMessage, notification.Payload{
 			Kind: notification.KindAssetGone, ItemTitle: weekly, Message: "“Returns by region”, which it uses, was moved to Trash.",
 		})},
+		{"assigned, a work item", one(notification.CategoryAssigned, notification.Payload{
+			Kind: notification.KindAssigned, Actor: marcus, ItemTitle: "Send the survey text after the sale", About: about("work_item", ""), Link: portal + "/projects/p1/work/WEB-12",
+			Assigned: &notification.AssignedWork{Items: []string{"kp1"}, Reference: "WEB-12", Projects: []string{"p1"}, Project: "Customer survey"},
+		})},
+		{"assigned, several", one(notification.CategoryAssigned, notification.Payload{
+			Kind: notification.KindAssigned, Actor: marcus, Link: portal + "/projects/p1/work",
+			Assigned: &notification.AssignedWork{Items: make([]string, 20), Projects: []string{"p1"}, Project: "Customer survey"},
+		})},
+		{"assigned, several projects", one(notification.CategoryAssigned, notification.Payload{
+			Kind: notification.KindAssigned, Actor: marcus, Link: portal + "/work",
+			Assigned: &notification.AssignedWork{Items: make([]string, 3), Projects: []string{"p1", "p2"}},
+		})},
 		{"budget, a work item", one(notification.CategoryBudget, notification.Payload{
 			Kind: notification.KindBudget, ItemTitle: "Send the survey text after the sale", About: about("work_item", ""), Link: portal + "/projects/p1/work/WEB-12",
 			Budget: &notification.BudgetMark{Percent: 80, Of: "hours", Used: "32h", Budget: "40h", Left: "8h", Reference: "WEB-12"},
@@ -279,18 +301,31 @@ func days() []sent {
 	for i := range full {
 		full[i] = comment(marcus, "x"+strings.Repeat("i", i), "Report "+strings.Repeat("i", i+1), "Look.")
 	}
+	topic := func(id, title string) notification.Notification {
+		return one(notification.CategoryComment, notification.Payload{
+			Kind: notification.KindComment, Actor: marcus, ItemTitle: title, ItemID: id, Message: "What I found.",
+			About: &notification.About{Kind: "project", ID: "p1"}, Link: portal + "/projects/p1/discussions/" + id,
+		})[0]
+	}
 	strangers := []notification.Notification{gone, comment(marcus, "a1", "Weekly sales by store", "The March numbers look low.")}
 	strangers[0].Recipient, strangers[0].Payload.About = guest, nil
 	return []sent{
-		{"day", busy}, {"day, one item", many(10)}, {"day, more than ten", full}, {"day, one update", func() []notification.Notification {
+		{"day", busy},
+		{"day, one item", many(10)},
+		{"day, more than ten", full},
+		{"day, one update", func() []notification.Notification {
 			ns := many(1)
 			ns[0].Digest = true
 			return ns
-		}()}, {"day, no account", strangers}, {"day, a channel", func() []notification.Notification {
+		}()},
+		{"day, no account", strangers},
+		{"day, topics of one project", []notification.Notification{topic("th1", "Which slate"), topic("th2", "Rent"), topic("th1", "Which slate"), topic("old", "Deleted since")}},
+		{"day, a channel", func() []notification.Notification {
 			report := one(notification.CategoryChannel, notification.Payload{Kind: notification.KindChannel, Document: &notification.Document{Title: "Stock count", Body: "All **counted**."}})[0]
 			report.Channel, report.Digest = "Store operations", true
 			return []notification.Notification{report, report}
-		}()}, {"day, budgets", func() (ns []notification.Notification) {
+		}()},
+		{"day, budgets", func() (ns []notification.Notification) {
 			for _, of := range []string{"hours", "travel"} {
 				ns = append(ns, one(notification.CategoryBudget, notification.Payload{
 					Kind: notification.KindBudget, ItemTitle: "Booking launch", About: &notification.About{Kind: "epic", ID: "e1"},

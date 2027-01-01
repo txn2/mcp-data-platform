@@ -142,6 +142,19 @@ func ReadableJoined(ctx context.Context, idColumn string) sq.Sqlizer {
 	return sq.Or{sq.Expr(idColumn + " IS NULL"), sq.Expr("EXISTS (?)", vendorFilter(ctx, qb))}
 }
 
+// InOpenedProject is the projects' part of vendorPredicate for a statement that
+// reads something kept on a project itself (#3597): whether the project
+// idColumn names is one the caller may read, or nil when they read every
+// project. A null idColumn, which names no project, passes. idColumn is a column
+// name the calling store writes, never caller input.
+func InOpenedProject(ctx context.Context, idColumn string) sq.Sqlizer {
+	p := projectAccessFor(ctx)
+	if p.All {
+		return nil
+	}
+	return sq.Or{sq.Expr(idColumn + " IS NULL"), sq.Expr(idColumn+" = ANY(?)", pq.Array(p.Projects))}
+}
+
 // VendorAuthor is the author a vendor page's versions carry: the catalog it
 // came from.
 func VendorAuthor(catalog string) string { return "catalog:" + catalog }

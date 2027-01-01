@@ -296,7 +296,7 @@ func TestAudit_SkipsAChangeAnAgentMadeThroughTheTool(t *testing.T) {
 	r, err := http.NewRequestWithContext(
 		selfcall.With(context.Background(), mcpcontext.Caller{UserID: authorID}), http.MethodDelete, "/", http.NoBody)
 	require.NoError(t, err)
-	h.audit(r, &eventChange{user: authorUser, thread: &threads.Thread{ID: "thr_1"}, event: &threads.ThreadEvent{ID: "evt_1"}}, "delete", nil)
+	h.auditMessage(r, &eventChange{user: authorUser, thread: &threads.Thread{ID: "thr_1"}, event: &threads.ThreadEvent{ID: "evt_1"}}, "delete", nil)
 	assert.Empty(t, f.audit.events, "the tool call is the audit row")
 }
 

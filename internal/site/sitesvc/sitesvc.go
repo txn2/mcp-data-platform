@@ -5,7 +5,6 @@
 package sitesvc
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -570,7 +569,7 @@ type repoint struct {
 }
 
 func (s *Service) move(ctx context.Context, actor Actor, m repoint) error {
-	if err := undecided(actor, m.env.Name); err != nil {
+	if err := Undecided(actor, m.env.Name); err != nil {
 		return err
 	}
 	rendered, err := s.moveContent(ctx, m)
@@ -621,32 +620,6 @@ func (s *Service) EnvironmentOwner(ctx context.Context, ref, environment string)
 		return st.OwnerEmail, noEnvironment(environment)
 	}
 	return st.OwnerEmail, nil
-}
-
-// SiteEnvironments is every environment of every site, for an application's
-// search for parts to add, which chooses among them by its own rule (#2613).
-func (s *Service) SiteEnvironments(ctx context.Context) ([]application.SiteEnvironment, error) {
-	sites, err := s.Store.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("listing sites: %w", err)
-	}
-	out := []application.SiteEnvironment{}
-	for _, st := range sites {
-		for _, e := range st.Environments {
-			out = append(out, application.SiteEnvironment{Site: st.Name, Environment: e.Name, Owner: st.OwnerEmail, UpdatedAt: cmp.Or(e.UpdatedAt, st.UpdatedAt)})
-		}
-	}
-	return out, nil
-}
-
-// ReleaseExists reports whether a site has the numbered release.
-func (s *Service) ReleaseExists(ctx context.Context, ref string, number int) bool {
-	st, err := s.Find(ctx, ref)
-	if err != nil {
-		return false
-	}
-	_, err = s.Store.Release(ctx, st.ID, number)
-	return err == nil
 }
 
 // ApplyPin points an environment at the release an application's release or

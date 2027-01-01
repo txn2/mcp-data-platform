@@ -5,6 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
 
@@ -96,4 +99,37 @@ func TestThreadsProvider_SearchError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error to propagate")
 	}
+}
+
+// The feedback source answers the topics of projects beside the caller's own
+// feedback, the best of both first, as many as were asked for (#3597).
+func TestThreadsProvider_Topics(t *testing.T) {
+	own := &fakeThreadSearcher{threads: []threads.Thread{{ID: "thr_1"}, {ID: "thr_2"}}}
+	provider := NewThreadsProvider(own)
+	var asked Query
+	var down error
+	r := &Router{providers: []Provider{provider}}
+	r.AddTopics(func(_ context.Context, q Query) ([]Hit, error) {
+		asked = q
+		return []Hit{{Ref: "topic_1", Score: 1}, {Ref: "topic_2", Score: 0.1}}, down
+	})
+	(*Router)(nil).AddTopics(nil)
+	refs := func(limit int) (out []string) {
+		hits, err := provider.Search(context.Background(), Query{Intent: "slate", Caller: Caller{Email: "a@example.com"}, Limit: limit})
+		require.NoError(t, err)
+		for _, h := range hits {
+			out = append(out, h.Ref)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"thr_1", "topic_1", "thr_2", "topic_2"}, refs(10))
+	assert.Equal(t, []string{"thr_1", "topic_1"}, refs(2))
+	assert.Equal(t, "a@example.com", asked.Caller.Email)
+	down = errors.New("the database stopped")
+	_, err := provider.Search(context.Background(), Query{Intent: "slate", Caller: Caller{Email: "a@example.com"}})
+	require.ErrorIs(t, err, down)
+	asked = Query{}
+	_, err = provider.Search(context.Background(), Query{Intent: "slate"})
+	require.NoError(t, err)
+	assert.Empty(t, asked.Intent, "nobody asks, and nothing is read")
 }

@@ -1,11 +1,10 @@
 import { canDraw } from "@/lib/file";
-import { canonRef } from "@/lib/refScheme";
+import { placedId, refOfFile } from "@/lib/filePlace";
 import type { Ready } from "./attachments";
 
 // A picture that stands in the text of a message (#3731). The text names the
 // file, and the file goes with the message like any other.
 
-const REF = "mcp:resource:";
 const PICTURE = /!\[[^\]\n]*\]\(([a-z][a-z0-9-]*:resource:[\w-]+)\)/g;
 const words = (name: string) => name.replace(/[[\]\\\n]/g, "");
 
@@ -17,16 +16,9 @@ export function holdFor(name: string, taken: string): string {
   for (let n = 1; ; n++) if (!taken.includes(holds(name, n))) return holds(name, n);
 }
 
-export const placed = (f: Pick<Ready, "id" | "name">) => `![${words(f.name)}](${REF}${f.id})`;
+export const placed = (f: Pick<Ready, "id" | "name">) => `![${words(f.name)}](${refOfFile(f.id)})`;
 
 export const isPicture = (name: string) => canDraw(name);
-
-/** The file an address in a text names, written under any scheme of this platform. */
-export function placedId(address = ""): string | undefined {
-  const ref = canonRef(address);
-  const id = ref.startsWith(REF) ? ref.slice(REF.length) : "";
-  return /^[\w-]+$/.test(id) ? id : undefined;
-}
 
 /** The files that stand in a text, by id. */
 export const placedIn = (text = ""): Set<string> => new Set([...text.matchAll(PICTURE)].flatMap((m) => placedId(m[1]) ?? []));

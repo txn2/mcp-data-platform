@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The two ways a criterion measures time on a stack that shares its runner
+// The ways a criterion measures time on a stack that shares its runner
 // with the rest of the suite (#2857). A criterion that compares a measured
 // duration with a literal goes through one of them, or is listed with its
 // reason in timing-exempt.txt; TestAcceptanceTimingGoesThroughTheHelpers
@@ -26,6 +26,9 @@ import (
 //   - pollUntil: whether background or eventually-consistent work reaches a
 //     state within a bound. It asks again until the condition holds or the
 //     bound passes, and a failure names the last value it saw.
+//   - readWithin: whether a read over many seeded rows answers within the bound
+//     its ticket names. It counts the quickest of three: a busy runner holds one
+//     of them up, and a slow statement all of them.
 
 // latencySession is how long a session a compareLatency criterion opens may
 // run: its rounds take one to two minutes on a quiet stack and longer under
@@ -242,6 +245,23 @@ func pollUntil(t *testing.T, what string, within time.Duration, check func() (bo
 		}
 		time.Sleep(pollStep)
 	}
+}
+
+// readWithin runs read up to three times and fails when none of them ends within
+// bound. read checks its own answer.
+func readWithin(t *testing.T, what string, bound time.Duration, read func()) {
+	t.Helper()
+	var all []time.Duration
+	for range 3 {
+		began := time.Now()
+		read()
+		took := time.Since(began)
+		if all = append(all, took.Round(time.Millisecond)); took <= bound {
+			t.Logf("%s answered in %v", what, all)
+			return
+		}
+	}
+	t.Errorf("%s took %v, want one within %s", what, all, bound)
 }
 
 // syntheticLatency is a latencyCase over a made-up call: base plus jitter,

@@ -65,6 +65,12 @@ const ALLOWLIST = new Set<string>([
   // design and carries no swagger annotation; the reference panel's thumbnails
   // load through it (#1474, #1475).
   "GET /portal/refs/{}/{}",
+  // internal/desktop/http.go Register: the question the desktop app's sign-in
+  // asks in the browser (#3720). Beside the portal's own sign-in under
+  // /portal/auth/, outside the API and its description.
+  "GET /portal/auth/desktop/request",
+  "POST /portal/auth/desktop/confirm",
+  "POST /portal/auth/desktop/cancel",
 ]);
 
 // Spec routes, keyed by method + normalized path (basePath included in the key).

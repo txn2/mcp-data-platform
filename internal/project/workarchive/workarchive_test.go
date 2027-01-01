@@ -64,7 +64,7 @@ func located(id string) *sqlmock.Rows {
 func items(list ...item) *sqlmock.Rows {
 	r := sqlmock.NewRows([]string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "start", "due", "reason", "blocked_by", "outcome", "rank",
 		"archived_at", "archived_by",
 	})
 	for _, x := range list {
@@ -73,7 +73,7 @@ func items(list ...item) *sqlmock.Rows {
 			when = at
 		}
 		r.AddRow(x.id, "prj_1", "Acme website", "WEB", x.number, "kp_e", 1, "Survey", "A title", "", 1, "d", at, at,
-			"ato_work_"+x.state, at, "", "", "", "", "", 1.0, when, "")
+			"ato_work_"+x.state, at, "", "", "", "", "", "", 1.0, when, "")
 	}
 	return r
 }

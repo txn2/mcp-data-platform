@@ -134,8 +134,11 @@ func (h *Handler) viewOf(r *http.Request, user *access.User, thread *threads.Thr
 // moderator, or on a General thread a person the General feedback list
 // reaches now (#2908), who is told of every post and so handles it. On a page
 // of a project everyone who opens it resolves a thread and opens it again
-// (#3596).
+// (#3596). A topic is open or closed, and its own routes change that.
 func (h *Handler) canChangeStatus(ctx context.Context, user *access.User, thread *threads.Thread) bool {
+	if thread.IsTopic() {
+		return false
+	}
 	return h.canModerateThread(ctx, user, thread) || h.handlesGeneral(ctx, user, thread) || h.standing(ctx, thread).ProjectID != ""
 }
 
@@ -160,9 +163,16 @@ func (h *Handler) onGeneralList(ctx context.Context, user *access.User) bool {
 }
 
 // loadThreadForStatus loads the thread and verifies the caller may change
-// its status. It answers as loadThreadForModerate does.
+// its status. It answers as loadThreadForModerate does, and whoever opens a
+// topic of a project is told where that is changed.
 func (h *Handler) loadThreadForStatus(w http.ResponseWriter, r *http.Request) (*access.User, *threads.Thread) {
-	return h.loadThreadWhere(w, r, h.canChangeStatus)
+	user, thread := h.loadThreadWhere(w, r, func(ctx context.Context, u *access.User, t *threads.Thread) bool {
+		return t.IsTopic() || h.canChangeStatus(ctx, u, t)
+	})
+	if thread == nil || notATopic(w, thread) {
+		return nil, nil
+	}
+	return user, thread
 }
 
 // statusOnly refuses a PATCH from a person whose only standing is the General
@@ -199,12 +209,13 @@ func (h *Handler) withdrawStatus(ctx context.Context, eventID string) {
 // requestValidation handles POST /api/v1/portal/threads/{id}/validation-request.
 //
 // @Summary      Ask the author to validate
-// @Description  Asks a thread's author to confirm it was resolved correctly: the thread waits on their validation, is listed in their Inbox under Waiting on you as a validation, and they are told when the 10 minutes in which undo takes the request back are over. Allowed for anyone who may change the thread's status other than its author (its target's owner or editor, an administrator, or on a General thread a person on the General feedback list). Refused when the author can no longer open the thread's target. The MCP tool manage_feedback asks through this route with action=request_validation.
+// @Description  Asks a thread's author to confirm it was resolved correctly: the thread waits on their validation, is listed in their Inbox under Waiting on you as a validation, and they are told when the 10 minutes in which undo takes the request back are over. Allowed for anyone who may change the thread's status other than its author (its target's owner or editor, an administrator, or on a General thread a person on the General feedback list). Refused when the author can no longer open the thread's target. A topic of a project answers 400. The MCP tool manage_feedback asks through this route with action=request_validation.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id     path   string  true   "Thread ID"
 // @Param        after  query  string  false  "The newest event the caller has read; something newer by somebody else refuses with 409"
 // @Success      200  {object}  threadView
+// @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -357,8 +368,8 @@ func (h *Handler) loadThreadForValidationResponse(w http.ResponseWriter, r *http
 		return nil, nil
 	}
 	thread, err := h.cfg.Threads.GetThread(r.Context(), r.PathValue("id"))
-	if err != nil || thread == nil {
-		httpjson.WriteError(w, http.StatusNotFound, "thread not found")
+	if err != nil || thread == nil || h.standing(r.Context(), thread).Closed {
+		httpjson.WriteError(w, http.StatusNotFound, errThreadNotFound)
 		return nil, nil
 	}
 	if !h.userIsAdmin(user) && !isThreadAuthor(user, thread) {
@@ -372,8 +383,5 @@ func (h *Handler) loadThreadForValidationResponse(w http.ResponseWriter, r *http
 // id or case-insensitive email (the same predicate as the manage_feedback
 // respond_validation action, so the two surfaces agree on who the author is).
 func isThreadAuthor(user *access.User, thread *threads.Thread) bool {
-	if thread.AuthorID == user.UserID {
-		return true
-	}
-	return user.Email != "" && strings.EqualFold(thread.AuthorEmail, user.Email)
+	return user.Wrote(thread.AuthorID, thread.AuthorEmail)
 }

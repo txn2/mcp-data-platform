@@ -118,7 +118,7 @@ func projectSQL(a *Args) string {
 	managed, opens := "e.project_id "+Among(a.managed()), a.opens()
 	return `
 	SELECT 'p' || e.id, e.created_at, 'project', e.action, e.actor, e.by_agent, e.project_id, e.subject_id, e.subject_kind, CASE WHEN ` + ofItem + ` THEN 1 ELSE 0 END, 0,
-	       CASE WHEN ` + ofItem + ` THEN COALESCE(wp.title, '') ELSE ` + epicTitle("e.from_value") + ` END, ` + epicTitle("e.to_value") + `, COALESCE(at.label, g.label, wp.title, ''),
+	       CASE WHEN ` + ofItem + ` THEN COALESCE(wp.title, '') ELSE ` + epicTitle("e.from_value") + ` END, ` + epicTitle("e.to_value") + `, COALESCE(at.label, g.label, wp.title, pd.name, ''),
 	       CASE WHEN pw.page_id IS NULL THEN '' ELSE pj.work_key || '-' || pw.number END, CASE WHEN e.action = 'work_state' AND NOT EXISTS (
 	         SELECT 1 FROM project_events n WHERE n.subject_kind = e.subject_kind AND n.subject_id = e.subject_id AND n.action = e.action AND n.id > e.id) THEN COALESCE(oc.text_value, '') ELSE '' END
 	  FROM project_events e
@@ -128,6 +128,7 @@ func projectSQL(a *Args) string {
 	       AND wp.id = CASE WHEN e.subject_kind IN ('attribute', 'log_entry') THEN e.from_value ELSE e.subject_id END AND wp.project_id = e.project_id
 	       AND (wp.deleted_at IS NULL OR e.subject_kind = 'project_page')
 	  LEFT JOIN project_work pw ON pw.page_id = wp.id
+	  LEFT JOIN project_dates pd ON e.subject_kind = 'date' AND pd.id = e.subject_id AND pd.project_id = e.project_id
 	  JOIN projects pj ON pj.id = e.project_id` + worksql.ValueOf("oc", movedItem, stateSays) + `
 	 WHERE e.project_id = ANY(` + a.projects() + `)
 	   AND (NOT e.managers_only OR ` + managed + `)
@@ -311,9 +312,10 @@ func commentSQL(a *Args, kind, subject, ref, join string) string {
 }
 
 // notOfAComment leaves out the upload of a file f that a comment came with, or
-// is being written with: the line of the comment has it.
-const notOfAComment = `NOT (v.version = 1 AND f.scope = '` + libscope.Project + `' AND f.path LIKE '` + libscope.Discussions + `/%'
-	        AND (EXISTS (SELECT 1 FROM portal_thread_files tf WHERE tf.resource_id = f.id) OR EXISTS (SELECT 1 FROM portal_thread_uploads tu WHERE tu.resource_id = f.id)))`
+// a message is being written with: the line of the comment has it. A file of a
+// topic (#3597), which has no line, keeps its own.
+const notOfAComment = `NOT (v.version = 1 AND f.scope = '` + libscope.Project + `' AND (f.path = '` + libscope.Discussions + `' OR f.path LIKE '` + libscope.Discussions + `/%')
+	        AND (EXISTS (SELECT 1 FROM portal_thread_files tf WHERE tf.resource_id = f.id AND tf.page_id IS NOT NULL) OR EXISTS (SELECT 1 FROM portal_thread_uploads tu WHERE tu.resource_id = f.id)))`
 
 // savedBy joins b to a file's version v: the id of the automation that saved it,
 // "" where a person or their assistant did. The run that wrote the version names
@@ -351,4 +353,5 @@ func Lines(a *Args, zone *time.Location, kept string) string {
 
 // AlsoSQL is the other thing a line of versions is, beside a new version: a
 // filter for what was created finds it, when the first of them is in it.
-const AlsoSQL = `CASE WHEN c.action = 'saved' AND c.m > 1 AND c.to_value = '` + WithFirst + `' THEN CASE c.kind WHEN 'resource' THEN 'up' ELSE 'made' END ELSE '' END`
+const AlsoSQL = `CASE WHEN c.action = 'saved' AND c.m > 1 AND c.to_value = '` + WithFirst + `' THEN CASE c.kind WHEN 'resource' THEN 'up' ELSE 'made' END
+	WHEN c.action IN ('work_dates', 'epic_dates') THEN 'start' ELSE '' END`

@@ -47,7 +47,7 @@ function useRows({ one, of, onOver }: ListProps) {
   const open = at.get("open");
   const around: Around = { row: one.row, full: one.full, of };
   const row = (h: OfHandler) => {
-    const may = mayOf(h, { admin: one.admin, me, writes: one.writes });
+    const may = mayOf(h, { admin: one.admin, me, writes: one.writes, add: of.add });
     return (
       <HandlerRow
         key={h.handler}

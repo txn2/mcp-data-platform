@@ -1,20 +1,20 @@
 import { useMemo, useRef } from "react";
 
+import { conversationIn, INBOX, THREAD } from "@/lib/inboxAddress";
 import { inBase } from "@/lib/inApp";
 import { EMPTY_LIST, fromAddress, toAddress, type ListState } from "@/lib/list";
 
-export type InboxTab = "waiting" | "recent" | "general" | "notifications";
+export type InboxTab = "waiting" | "recent" | "general" | "notifications" | "timeline";
 export type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
-const INBOX = "/feedback";
 /** The parts of the Inbox, as its tabs name them. */
 export const INBOX_TABS: { id: InboxTab; label: string }[] = [
   { id: "waiting", label: "Waiting for you" },
   { id: "recent", label: "Recent" },
   { id: "general", label: "General" },
   { id: "notifications", label: "Notifications" },
+  { id: "timeline", label: "Timeline" },
 ];
-const THREAD = "thread";
 
 export interface InboxAddress {
   tab: InboxTab;
@@ -26,8 +26,6 @@ export interface InboxAddress {
 }
 
 const isTab = (name: string): name is InboxTab => INBOX_TABS.some((t) => t.id === name);
-/** `#thread-<id>` is how every email sent so far names a conversation. */
-const threadOf = (hash: string) => /^thread-([A-Za-z0-9_-]+)$/.exec(hash)?.[1] ?? "";
 
 /** Whether the reader has a tab: conversations come with the Feedback area. */
 export const hasTab = (tab: InboxTab, talks: boolean): boolean => talks || (tab !== "recent" && tab !== "general");
@@ -37,7 +35,7 @@ export function readInbox(path: string, talks: boolean): InboxAddress {
   const url = new URL(path, window.location.origin);
   const hash = url.hash.slice(1);
   const tab = isTab(hash) && hasTab(hash, talks) ? hash : "waiting";
-  const conversation = talks ? url.searchParams.get(THREAD) || threadOf(hash) : "";
+  const conversation = talks ? conversationIn(url) : "";
   return { tab, conversation, open: url.searchParams.get("open") ?? "", state: fromAddress(url.search) };
 }
 

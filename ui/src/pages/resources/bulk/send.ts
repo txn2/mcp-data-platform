@@ -10,6 +10,7 @@ import type { IndexPolicy } from "@/api/resources/types";
 
 import { applyCsrfHeader } from "@/api/csrf";
 import { BASE_URL } from "@/api/resources/client";
+import { renewSession } from "@/lib/desktopApp";
 import { useAuthStore } from "@/stores/auth";
 
 /**
@@ -94,7 +95,6 @@ function parseBody(text: string): { id?: string; outcome?: string; error?: strin
 /** settle turns a finished request into its result. */
 function settle(xhr: XMLHttpRequest, replaces: boolean): SendResult {
   const body = parseBody(xhr.responseText ?? "");
-  if (xhr.status === 401) useAuthStore.getState().expireSession();
   if (xhr.status >= 200 && xhr.status < 300) {
     const outcome = readOutcome(body);
     // Every create names what it did. An answer that names nothing is not one
@@ -108,9 +108,10 @@ function settle(xhr: XMLHttpRequest, replaces: boolean): SendResult {
 /**
  * sendFile uploads one form and reports progress as a fraction of the bytes
  * sent. It never rejects: a refusal and a dropped connection are both results,
- * so one file's failure is recorded against that file and nothing else.
+ * so one file's failure is recorded against that file and nothing else. In
+ * Plexara Desktop an upload whose session had ended is sent again (#3720).
  */
-export function sendFile(
+export async function sendFile(
   form: FormData,
   onProgress: (fraction: number) => void,
   makeRequest: () => XMLHttpRequest = () => new XMLHttpRequest(),
@@ -118,6 +119,14 @@ export function sendFile(
   /** The file that gets this as its new version. Without it: a new file. */
   replaces?: string,
 ): Promise<SendResult> {
+  const send = () => sendOnce(form, onProgress, makeRequest, signal, replaces);
+  let result = await send();
+  if (result.status === 401 && (await renewSession())) result = await send();
+  if (result.status === 401) useAuthStore.getState().expireSession();
+  return result;
+}
+
+function sendOnce(form: FormData, onProgress: (fraction: number) => void, makeRequest: () => XMLHttpRequest, signal?: AbortSignal, replaces?: string): Promise<SendResult> {
   return new Promise((resolve) => {
     const xhr = makeRequest();
     xhr.open("POST", replaces ? `${BASE_URL}/${encodeURIComponent(replaces)}/content` : BASE_URL);
@@ -135,6 +144,10 @@ export function sendFile(
       resolve({ ok: false, status: 0, error: "The connection was lost during the upload." });
     xhr.onabort = () => resolve({ ok: false, status: 0, error: "Stopped" });
     signal?.addEventListener("abort", () => xhr.abort());
+    if (signal?.aborted) {
+      resolve({ ok: false, status: 0, error: "Stopped" });
+      return;
+    }
     xhr.send(form);
   });
 }

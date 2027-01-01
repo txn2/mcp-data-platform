@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
+
+	"github.com/txn2/mcp-data-platform/internal/pgplan"
 )
 
 // fakeSession is a held connection for the migration code: it answers the
@@ -54,8 +56,8 @@ func (s *fakeSession) Begin(context.Context) (pgx.Tx, error) {
 		return nil, s.beginErr
 	}
 	tx := &fakeMigTx{fakeTx: &fakeTx{statements: map[string]fakeStatement{
-		planChangesSQL: {rows: [][]any{{"public.orders"}, {"public.orders.note"}}},
-		planLocksSQL:   {rows: [][]any{{"public.orders", "AccessExclusiveLock"}}},
+		pgplan.ChangesSQL: {rows: [][]any{{"public.orders"}, {"public.orders.note"}}},
+		pgplan.LocksSQL:   {rows: [][]any{{"public.orders", "AccessExclusiveLock"}}},
 	}, commitErr: s.txCommitErr}, scriptErr: s.txScriptErr[len(s.txs)]}
 	s.txs = append(s.txs, tx)
 	return tx, nil
@@ -65,6 +67,8 @@ func (s *fakeSession) Script(_ context.Context, sql string) error {
 	s.scripts = append(s.scripts, sql)
 	return s.scriptErr
 }
+
+func (s *fakeSession) Each(ctx context.Context, sql string) error { return s.Script(ctx, sql) }
 
 func (s *fakeSession) Release() { s.released = true }
 
@@ -79,6 +83,8 @@ func (x *fakeMigTx) Script(_ context.Context, sql string) error {
 	x.scripts = append(x.scripts, sql)
 	return x.scriptErr
 }
+
+func (x *fakeMigTx) Each(ctx context.Context, sql string) error { return x.Script(ctx, sql) }
 
 func liveToolkit(sess *fakeSession, cfg Config) *Toolkit {
 	cfg.ConnectionName = "shop"

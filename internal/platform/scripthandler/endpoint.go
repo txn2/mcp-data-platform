@@ -15,7 +15,7 @@ import (
 var errNoEndpoints = fmt.Errorf("this deployment cannot bind scripts to endpoints: %w", ErrInvalid)
 
 func endpointRequest(sc *script.Script, c Caller) epcmd.Request {
-	return epcmd.Request{Script: sc, Admin: c.Admin, Actor: c.Email, MaxBindings: MaxPerKind}
+	return epcmd.Request{Script: sc, Admin: c.Admin, Actor: c.Email, Run: c.Run, MaxBindings: MaxPerKind}
 }
 
 func (s *Service) setEndpoint(ctx context.Context, req SetRequest) (map[string]any, error) {

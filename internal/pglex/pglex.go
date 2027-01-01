@@ -5,7 +5,10 @@
 // admin console's statement lists read SQL through it (#2410, #2427).
 package pglex
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // Split cuts SQL into its top-level statements at the semicolons that end
 // them, skipping a semicolon inside a string literal (with an E-string's
@@ -75,15 +78,8 @@ func blockDepth(sql string, after int, word string, depth int) int {
 
 // nextWord is the word after i, past whitespace and comments.
 func nextWord(sql string, i int) string {
-	for i < len(sql) {
-		switch {
-		case sql[i] == ' ' || sql[i] == '\t' || sql[i] == '\n' || sql[i] == '\r':
-			i++
-		case SkipComment(sql, i) > i:
-			i = SkipComment(sql, i)
-		default:
-			return wordAt(sql, i)
-		}
+	if i = pastSpace(sql, i); i < len(sql) {
+		return wordAt(sql, i)
 	}
 	return ""
 }
@@ -113,14 +109,38 @@ func SkipLexeme(sql string, i int) int {
 // IsEString reports whether the quote at i opens an E'...' string, whose
 // backslashes escape.
 func IsEString(sql string, i int) bool {
-	return i > 0 && (sql[i-1] == 'E' || sql[i-1] == 'e') && (i < 2 || !IsIdentByte(sql[i-2]))
+	return i > 0 && (sql[i-1] == 'E' || sql[i-1] == 'e') && (i < 2 || (!IsIdentByte(sql[i-2]) && sql[i-2] != '$'))
+}
+
+// IsSpace reports whether PostgreSQL reads c as space between words.
+func IsSpace(c byte) bool {
+	return c == ' ' || (c >= '\t' && c <= '\r')
+}
+
+// Blank reports whether s holds nothing but space and comments.
+func Blank(s string) bool { return pastSpace(s, 0) == len(s) }
+
+// pastSpace is the index of the first byte from i on that is neither space nor
+// part of a comment.
+func pastSpace(s string, i int) int {
+	for i < len(s) {
+		next := SkipComment(s, i)
+		if next == i && IsSpace(s[i]) {
+			next++
+		}
+		if next == i {
+			break
+		}
+		i = next
+	}
+	return i
 }
 
 // SkipComment returns the index just past a comment starting at i, or i.
 func SkipComment(sql string, i int) int {
 	switch {
 	case strings.HasPrefix(sql[i:], "--"):
-		if j := strings.IndexByte(sql[i:], '\n'); j >= 0 {
+		if j := strings.IndexAny(sql[i:], "\r\n"); j >= 0 {
 			return i + j + 1
 		}
 		return len(sql)
@@ -131,7 +151,8 @@ func SkipComment(sql string, i int) int {
 }
 
 // SkipString skips a quoted run where a doubled quote is an escaped one and,
-// in an E-string, a backslash escapes the next byte.
+// in an E-string, a backslash escapes the next byte. An E-string goes on in a
+// quoted run that starts on a later line, where backslashes escape too.
 func SkipString(sql string, i int, backslash bool) int {
 	quote := sql[i]
 	for j := i + 1; j < len(sql); j++ {
@@ -141,11 +162,36 @@ func SkipString(sql string, i int, backslash bool) int {
 		case sql[j] != quote:
 		case j+1 < len(sql) && sql[j+1] == quote:
 			j++
+		case backslash && goesOn(sql, j+1) > 0:
+			j = goesOn(sql, j+1)
 		default:
 			return j + 1
 		}
 	}
 	return len(sql)
+}
+
+// goesOn is the index of the quote that takes up a string which ended before
+// i, on a later line with only space and line comments between; 0 for none.
+func goesOn(sql string, i int) int {
+	line := false
+	for i < len(sql) {
+		switch {
+		case sql[i] == '\'':
+			if line {
+				return i
+			}
+			return 0
+		case strings.HasPrefix(sql[i:], "--"):
+			i, line = SkipComment(sql, i), true
+		case IsSpace(sql[i]):
+			line = line || sql[i] == '\n' || sql[i] == '\r'
+			i++
+		default:
+			return 0
+		}
+	}
+	return 0
 }
 
 // skipBlockComment skips a /* */ comment, which nests in PostgreSQL.
@@ -186,7 +232,8 @@ func SkipDollarQuoted(sql string, i int) int {
 	return len(sql)
 }
 
-// IsIdentByte reports whether c may appear in an unquoted identifier.
+// IsIdentByte reports whether c may appear in an unquoted identifier. Every
+// byte of a letter outside ASCII does.
 func IsIdentByte(c byte) bool {
-	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+	return c == '_' || c >= utf8.RuneSelf || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 }

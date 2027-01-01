@@ -43,11 +43,12 @@ type Reaction struct {
 	By       []string `json:"by"`
 }
 
-// Standing is what a page of a project makes of the caller.
+// Standing is what a page of a project, or the project itself, makes of the
+// caller.
 type Standing struct {
 	// ProjectID is the project the page belongs to, "" for a page of none.
 	ProjectID string
-	// Closed is set when the caller cannot open the page: they left the team.
+	// Closed is set when the caller cannot open it: they left the team.
 	Closed bool
 	// Leads is set for a Lead of the project and an administrator.
 	Leads bool
@@ -58,11 +59,12 @@ type Standing struct {
 type Discussion interface {
 	// Fill adds the files and the reactions of events.
 	Fill(r *http.Request, events []ThreadEvent) error
-	// Attach is the files of a message the caller is about to write on a page.
-	// It is a *RefusedError when a file that is attached cannot be.
-	Attach(r *http.Request, pageID string, m Attaching) (Attached, error)
-	// Standing is what the page makes of the caller on ctx.
-	Standing(ctx context.Context, pageID string) (Standing, error)
+	// Attach is the files of a message the caller is about to write in the
+	// thread's place (Thread.Place). It is a *RefusedError when a file that is
+	// attached cannot be.
+	Attach(r *http.Request, place string, m Attaching) (Attached, error)
+	// Standing is what the place makes of the caller on ctx.
+	Standing(ctx context.Context, place string) (Standing, error)
 }
 
 // Attaching is a message whose files are looked for: the ones References name,
@@ -102,9 +104,9 @@ func attachTx(ctx context.Context, tx *sql.Tx, e *ThreadEvent) error {
 	ids := make([]string, len(e.Files))
 	for i, f := range e.Files {
 		ids[i] = f.ResourceID
-		if _, err := tx.ExecContext(ctx, `INSERT INTO portal_thread_files (page_id, event_id, resource_id, name, position, added_by)
-			SELECT t.knowledge_page_id, $1, $2, $3, $4 + COALESCE((SELECT MAX(f.position) + 1 FROM portal_thread_files f WHERE f.event_id = $1), 0), $5
-			  FROM portal_threads t WHERE t.id = $6 AND t.knowledge_page_id IS NOT NULL
+		if _, err := tx.ExecContext(ctx, `INSERT INTO portal_thread_files (page_id, project_id, event_id, resource_id, name, position, added_by)
+			SELECT t.knowledge_page_id, t.project_id, $1, $2, $3, $4 + COALESCE((SELECT MAX(f.position) + 1 FROM portal_thread_files f WHERE f.event_id = $1), 0), $5
+			  FROM portal_threads t WHERE t.id = $6 AND num_nonnulls(t.knowledge_page_id, t.project_id) = 1
 			ON CONFLICT (event_id, resource_id) DO NOTHING`,
 			e.ID, f.ResourceID, f.Name, i, e.AuthorEmail, e.ThreadID); err != nil {
 			return fmt.Errorf("attaching a file to a message: %w", err)

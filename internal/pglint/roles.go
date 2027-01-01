@@ -19,6 +19,7 @@ const (
 	kwCreate = "create"
 	kwDrop   = "drop"
 	kwRevoke = "revoke"
+	kwGrant  = "grant"
 	kwGroup  = "group"
 	kwWith   = "with"
 	// roleClausesFrom is where a CREATE ROLE's clauses start: past CREATE,
@@ -72,7 +73,7 @@ func namedRoles(ts toks) []string {
 		if ts[0].word == kwAlter && ts.at(1, "default") && ts.at(2, "privileges") {
 			return grantees(ts, true)
 		}
-	case "grant":
+	case kwGrant:
 		out := grantees(ts, false)
 		if ts.findWord("on") < 0 {
 			// GRANT role, ... TO ...: membership in the roles named.
@@ -195,7 +196,7 @@ const maxLiteralDepth = 4
 func namesRoleStatement(words []string) bool {
 	for i, w := range words {
 		switch w {
-		case "grant", kwRevoke:
+		case kwGrant, kwRevoke:
 			return true
 		case kwCreate, kwAlter, kwDrop:
 			if i+1 < len(words) && (roleWords[words[i+1]] || (w == kwAlter && words[i+1] == "default")) {
@@ -214,7 +215,7 @@ func namesRoles(ts toks) bool {
 	switch ts[0].word {
 	case kwCreate, kwAlter, kwDrop:
 		return roleWords[ts[1].word] || (ts[0].word == kwAlter && ts.at(1, "default"))
-	case "grant", kwRevoke:
+	case kwGrant, kwRevoke:
 		return true
 	}
 	return false

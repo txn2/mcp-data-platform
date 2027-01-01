@@ -15,6 +15,7 @@ const (
 	TargetTypeCollection    = "collection"
 	TargetTypePrompt        = "prompt"
 	TargetTypeKnowledgePage = "knowledge_page"
+	TargetTypeProject       = "project"
 	TargetTypeStandalone    = "standalone"
 )
 

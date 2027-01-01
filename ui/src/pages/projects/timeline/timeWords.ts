@@ -1,7 +1,8 @@
-import { BookOpen, Box, FileText, Folder, FolderKanban, Globe, MessageSquare, SquareCheck, Workflow, type LucideIcon } from "lucide-react";
+import { AtSign, BadgeCheck, Bell, BookOpen, Box, CircleUser, FileText, Folder, FolderKanban, Gauge, Globe, Hash, MessageSquare, Plug, Share2, ShieldCheck, SquareCheck, TriangleAlert, UserCheck, Workflow, Zap, type LucideIcon } from "lucide-react";
 
-import type { TimelineAsked, TimelineSum } from "@/api/portal/hooks/projectTimeline";
+import { MINE, type TimelineAsked, type TimelineSum } from "@/api/portal/hooks/projectTimeline";
 import { splitBody } from "@/lib/mentions";
+import { NOTIFICATION_CATEGORIES } from "@/lib/notificationCategories";
 import { plural, sayCount, sayHour, sayShortDate } from "@/lib/values";
 
 // What a timeline shows, as its address keeps it, and its times in words.
@@ -17,7 +18,14 @@ export const KINDS: { id: string; label: string; short?: string; icon: LucideIco
   { id: "resource", label: "Resources", short: "Files", icon: Folder },
   { id: "prompt", label: "Prompts", icon: MessageSquare },
 ];
-export const kindOf = (id: string) => KINDS.find((k) => k.id === id) ?? { id, label: "Other", icon: FileText };
+/** What a person is told of, for their own timeline (#3598). */
+const TOLD_ICONS: Record<string, LucideIcon> = {
+  share: Share2, comment: MessageSquare, mention: AtSign, assigned: UserCheck, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
+  review_queue: BookOpen, verification: ShieldCheck, channel: Hash, message: FileText, account: CircleUser,
+};
+export const TOLD = NOTIFICATION_CATEGORIES.map(({ value, label }) => ({ id: value, label, short: label.split(" ")[0]!, icon: TOLD_ICONS[value] ?? Bell }));
+export const kindsOf = (id: string) => (id === MINE ? TOLD : KINDS);
+export const kindOf = (id: string) => [...KINDS, ...TOLD].find((k) => k.id === id) ?? { id, label: "Other", icon: FileText };
 
 export type RangeKey = "7" | "30" | "90" | "all" | "own";
 export const RANGES: { value: RangeKey; label: string; short: string }[] = [
@@ -129,10 +137,16 @@ export interface Span {
   to: Date;
 }
 
-export function spanOf(look: Pick<TimeLook, "range" | "from" | "to">): Span {
+/** Where the timeline ends: today, or the last day that something is planned for (#3594). */
+export const lastOf = (planned?: string): Date => (planned && endOf(planned) > dayStart(1) ? endOf(planned) : dayStart(1));
+
+/** So many days back, and as many ahead while something is planned there. */
+export function spanOf(look: Pick<TimeLook, "range" | "from" | "to">, planned?: string): Span {
   if (look.range === "own") return { from: startOf(look.from), to: endOf(look.to) };
-  const to = dayStart(1);
-  return look.range === "all" ? { to } : { from: dayStart(1 - Number(look.range)), to };
+  const last = lastOf(planned);
+  if (look.range === "all") return { to: last };
+  const [n, ahead] = [Number(look.range), dayStart(Number(look.range))];
+  return { from: dayStart(1 - n), to: last < ahead ? last : ahead };
 }
 
 const isMidnight = (d: Date) => d.getTime() === dayStart(0, d).getTime();
@@ -144,9 +158,9 @@ export function spanWords({ from, to }: { from: Date; to: Date }): { from: strin
 }
 
 /** What the server is asked for. */
-export function askedOf(look: TimeLook): TimelineAsked {
+export function askedOf(look: TimeLook, planned?: string): TimelineAsked {
   const { kinds, what, who, wrong, q, sub } = look;
-  const { from, to } = spanOf(look);
+  const { from, to } = spanOf(look, planned);
   return { ...(from && spanWords({ from, to })), kinds, what, who, wrong, q: q.trim(), sub };
 }
 
@@ -159,22 +173,21 @@ export function saySpan(from: Date, to: Date): string {
   return a === b ? a : `${a} to ${b}`;
 }
 
-/** The same length of time, earlier or later. It never goes past today. */
-export function shifted(from: Date, to: Date, way: -1 | 1): { from: Date; to: Date } {
+/** The same length of time, earlier or later. It never goes past the end. */
+export function shifted(from: Date, to: Date, way: -1 | 1, end = dayStart(1)): { from: Date; to: Date } {
   const days = Math.round((to.getTime() - from.getTime()) / DAY);
   const move = (d: Date) => (days < 1 ? new Date(d.getTime() + way * (to.getTime() - from.getTime())) : new Date(d.getFullYear(), d.getMonth(), d.getDate() + way * days, d.getHours()));
-  const end = dayStart(1);
   const next = { from: move(from), to: move(to) };
   if (next.to <= end) return next;
   return { from: new Date(next.from.getTime() - (next.to.getTime() - end.getTime())), to: end };
 }
 
 /** "23 changes, 311 runs" and how many of them failed. */
-export function saySum({ changes, runs, failed }: TimelineSum): { text: string; failed: string } {
-  const text = [changes > 0 && plural(changes, "change"), runs > 0 && plural(runs, "run")].filter(Boolean).join(", ");
+export function saySum({ changes, runs, failed }: TimelineSum, one = "change"): { text: string; failed: string } {
+  const text = [changes > 0 && plural(changes, one), runs > 0 && plural(runs, "run")].filter(Boolean).join(", ");
   return { text: text || (failed ? "" : "Nothing"), failed: failed > 0 ? `${sayCount(failed)} failed` : "" };
 }
-export const plainSum = (s: TimelineSum) => { const { text, failed } = saySum(s); return [text, failed].filter(Boolean).join(", "); };
+export const plainSum = (s: TimelineSum, one?: string) => { const { text, failed } = saySum(s, one); return [text, failed].filter(Boolean).join(", "); };
 
 /** The people named in a text, and the text with their names in place of their addresses. */
 export const peopleIn = (text: string) => splitBody(text).flatMap((s) => (s.kind === "mention" ? [s.email] : []));

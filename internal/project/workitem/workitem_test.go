@@ -14,16 +14,16 @@ import (
 )
 
 func TestDates(t *testing.T) {
-	d, err := parseDue(" 2026-12-19 ")
+	d, err := parseDate(" 2026-12-19 ", "due")
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-19", d)
-	d, err = parseDue("2026-12-19T23:30:00-05:00")
+	d, err = parseDate("2026-12-19T23:30:00-05:00", "due")
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-20", d)
-	d, err = parseDue("")
+	d, err = parseDate("", "due")
 	require.NoError(t, err)
 	assert.Empty(t, d)
-	_, err = parseDue("next week")
+	_, err = parseDate("next week", "due")
 	var r *RefusedError
 	require.ErrorAs(t, err, &r)
 

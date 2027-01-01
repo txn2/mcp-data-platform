@@ -9,7 +9,7 @@ import { toAutomation } from "@/pages/automations/routes";
 import { today as dayToday } from "@/pages/projects/work/workWords";
 import { toWork } from "@/pages/projects/words";
 import { cn } from "@/lib/utils";
-import { plural, sayHour } from "@/lib/values";
+import { sayHour } from "@/lib/values";
 import { Folded, Nothing, Row } from "../Part";
 import { dayByKey, daysAhead, daysShown, inMonthOf, sayFullDay, sayHeading, sayShown, step, type Span, type Start } from "./calendarDays";
 import type { Go, Settings, Widget } from "./contract";
@@ -74,9 +74,14 @@ interface CellProps {
   onChoose: () => void;
 }
 
-const sayHeld = (items?: CalendarItem[]) => {
+/** What a day names where the calendar is wide enough, before "3 more". */
+const mostNames = (span: Span) => (span === "week" ? 5 : 2);
+
+/** What a day says to a screen reader: the names that it shows, in their order. */
+const sayHeld = (items: CalendarItem[] | undefined, most: number) => {
   if (!items) return "not loaded yet";
-  return items.length ? plural(items.length, "item") : "nothing";
+  if (items.length === 0) return "nothing";
+  return [...items.slice(0, most).map((x) => x.name), ...(items.length > most ? [`${items.length - most} more`] : [])].join(", ");
 };
 
 /** Up to three dots, for a calendar that is too narrow for names. */
@@ -87,7 +92,7 @@ const Dots = ({ n, late }: { n: number; late: boolean }) => (
 function Names({ items, most, today }: { items: CalendarItem[]; most: number; today: string }) {
   return (
     <span className="hidden min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 @min-[560px]:grid">
-      {items.slice(0, most).map((x) => <span key={`${x.kind}-${x.id}-${x.at ?? ""}`} className={cn("block truncate rounded-xs bg-muted px-1.25 text-xs leading-4.5", isLate(x, today) && "text-destructive")}>{x.name}</span>)}
+      {items.slice(0, most).map((x) => <React.Fragment key={`${x.kind}-${x.id}-${x.at ?? ""}`}><span className={cn("block truncate rounded-xs bg-muted px-1.25 text-xs leading-4.5", isLate(x, today) && "text-destructive")}>{x.name}</span>{" "}</React.Fragment>)}
       {items.length > most && <span className="pl-1.25 text-xs text-muted-foreground">{items.length - most} more</span>}
     </span>
   );
@@ -102,7 +107,7 @@ function Cell({ day, items, today, chosen, outside, span, onChoose }: CellProps)
       data-day={day}
       tabIndex={chosen ? 0 : -1}
       aria-pressed={chosen}
-      aria-label={`${sayFullDay(day, today)}, ${sayHeld(items)}`}
+      aria-label={`${sayFullDay(day, today)}, ${sayHeld(items, mostNames(span))}`}
       onClick={onChoose}
       className={cn(
         "grid h-auto min-h-11 min-w-0 shrink grid-cols-[minmax(0,1fr)] content-start justify-items-center gap-0.75 border-0 px-0.5 py-1 font-normal max-md:min-w-0",
@@ -111,9 +116,9 @@ function Cell({ day, items, today, chosen, outside, span, onChoose }: CellProps)
         chosen && "bg-selected ring-1 ring-primary ring-inset hover:bg-selected",
       )}
     >
-      <span className={cn("h-5.5 w-5.5 justify-self-center rounded-full text-center leading-5.5 @min-[560px]:justify-self-start", outside && "text-muted-foreground", day === today && "bg-primary font-semibold text-primary-foreground")}>{Number(day.slice(8))}</span>
+      <span className={cn("h-5.5 w-5.5 justify-self-center rounded-full text-center leading-5.5 @min-[560px]:justify-self-start", outside && "text-muted-foreground", day === today && "bg-primary font-semibold text-primary-foreground")}>{Number(day.slice(8))}</span>{" "}
       <Dots n={held.length} late={held.some((x) => isLate(x, today))} />
-      <Names items={held} most={span === "week" ? 5 : 2} today={today} />
+      <Names items={held} most={mostNames(span)} today={today} />
     </Button>
   );
 }

@@ -174,8 +174,9 @@ func TestABudgetLeavesOutAPartItsReaderDoesNotLeadRealDB(t *testing.T) {
 	}
 	assert.Equal(t, []string{"100.00 USD", "60.00 USD", "left 40.00 USD"}, spent(budgetOf(onOne(t, w, logtest.Dana, "project", logtest.Website))))
 
-	for who, role := range map[string]string{logtest.Olu.Email: project.RoleLead, logtest.Dana.Email: project.RoleViewer} {
-		_, err := w.Projects.SetMember(ctx, logtest.Admin, logtest.Shop, project.MemberInput{Email: who, Role: role}, nil)
+	// Olu first: a project keeps a Lead.
+	for _, in := range []project.MemberInput{{Email: logtest.Olu.Email, Role: project.RoleLead}, {Email: logtest.Dana.Email, Role: project.RoleViewer}} {
+		_, err := w.Projects.SetMember(ctx, logtest.Admin, logtest.Shop, in, nil)
 		require.NoError(t, err)
 	}
 	on := onOne(t, w, logtest.Dana, "project", logtest.Website)

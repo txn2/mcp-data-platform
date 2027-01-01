@@ -79,6 +79,8 @@ export interface Epic extends WithAttributes {
   owner?: string;
   perpetual: boolean;
   status: EpicStatus;
+  /** The day it is planned to start, on or before its due date. */
+  start?: string;
   due?: string;
   late: boolean;
   sub_project?: { id: string; name: string; status: string };
@@ -114,6 +116,7 @@ export interface WorkItem extends WithAttributes {
   outcome?: WorkOutcome;
   assignee?: string;
   assignee_off_team?: boolean;
+  start?: string;
   due?: string;
   late: boolean;
   state_at: string;
@@ -177,6 +180,7 @@ export interface NewItem {
   title: string;
   text?: string;
   assignee?: string;
+  start?: string;
   due?: string;
   attributes?: AttributeChanges;
 }
@@ -187,6 +191,7 @@ export interface NewEpic {
   text?: string;
   ongoing?: boolean;
   owner?: string;
+  start?: string;
   due?: string;
   attributes?: AttributeChanges;
 }
@@ -209,6 +214,7 @@ export interface WorkPatch {
   status?: EpicStatus;
   owner?: string;
   sub_project?: string;
+  start?: string;
   due?: string;
   /** Where the open items of an epic go when it is closed, and how many the reader was shown. */
   move_open_to?: string;

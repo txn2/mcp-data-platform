@@ -134,7 +134,7 @@ func New(cfg Config) (*Handle, error) {
 	if err != nil {
 		return nil, fmt.Errorf("building notification renderer: %w", err)
 	}
-	renderer.SetDirectory(directory(cfg.DB))
+	renderer.SetDirectory(Directory(cfg.DB))
 	if cfg.UnsubscribeURL != nil {
 		renderer.SetUnsubscribeURLFn(cfg.UnsubscribeURL)
 	}
@@ -168,7 +168,7 @@ func New(cfg Config) (*Handle, error) {
 		Attachments:    cfg.Attachments,
 		Address:        mailbox(cfg.DB),
 		KeepAddress:    queue.KeepAddress,
-		Told:           h.mayTell,
+		Told:           h.MayTell,
 		Withhold:       queue.Withhold,
 		PutBack:        queue.PutBack,
 		PurgeEvery:     PurgeInterval(os.Getenv(EnvPurgeInterval)),
@@ -196,7 +196,9 @@ func (h *Handle) TellOnly(who judge) {
 	h.told = append(h.told, who)
 }
 
-func (h *Handle) mayTell(ctx context.Context, n notification.Notification) (bool, error) {
+// MayTell reports whether a message may still be told to its recipient, as every
+// judge that TellOnly was given sees it now.
+func (h *Handle) MayTell(ctx context.Context, n notification.Notification) (bool, error) {
 	h.toldMu.RLock()
 	judges := slices.Clone(h.told)
 	h.toldMu.RUnlock()

@@ -28,8 +28,12 @@ func InstallRecipientGuard(base string, person PersonLookup, checker *access.Che
 }
 
 // aboutPage is what a notice about a knowledge page, a project's epic or work
-// item among them, names as its item's kind.
-const aboutPage = "knowledge_page"
+// item among them, names as its item's kind, and aboutProject what one about a
+// topic of a project does.
+const (
+	aboutPage    = "knowledge_page"
+	aboutProject = "project"
+)
 
 // SendingReach reports whether the person at an address can still open a target
 // when a message about it is sent, with an error for a check that could not
@@ -39,18 +43,18 @@ type SendingReach interface {
 }
 
 // StillOpens is the judgment of a message about to be sent (#3596): what was
-// said on a page is told to nobody who cannot open the page any more, a person
-// taken off the project's team since it was written.
+// said on a page or in a topic of a project is told to nobody who cannot open it
+// any more, a person taken off the project's team since it was written.
 func StillOpens(reach SendingReach) func(context.Context, notification.Notification) (bool, error) {
 	return func(ctx context.Context, n notification.Notification) (bool, error) {
 		about := n.Payload.About
-		if about == nil || about.Kind != aboutPage || !notification.IsThreadKind(n.Payload.Kind) {
+		if about == nil || (about.Kind != aboutPage && about.Kind != aboutProject) || !notification.IsThreadKind(n.Payload.Kind) {
 			return true, nil
 		}
 		if _, channel := notification.ChannelName(n.Recipient); channel {
 			return true, nil
 		}
-		return reach.StillOpens(ctx, n.Recipient, aboutPage, about.ID)
+		return reach.StillOpens(ctx, n.Recipient, about.Kind, about.ID)
 	}
 }
 

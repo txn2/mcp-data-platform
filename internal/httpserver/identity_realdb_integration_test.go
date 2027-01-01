@@ -254,6 +254,9 @@ func everyKind() map[string]taken {
 	report := func(who string) string {
 		return `{"id":"rep_` + who + `","owner":"` + who + `@example.com","name":"Hours","look":{},"shared":"","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}`
 	}
+	topic := func(who string) string {
+		return `{"project":"prj_` + who + `","topic":"tp_` + who + `","was":{"pinned":false},"now":{"pinned":true}}`
+	}
 	archived := inProject
 	archived.subject, archived.leesSubject = "prj_ada", "prj_lee"
 	return map[string]taken{
@@ -266,8 +269,9 @@ func everyKind() map[string]taken {
 		"record-own":       {subject: "mem_ada", leesSubject: "mem_lee", lees: record("mem_lee"), adas: record("mem_ada"), area: true},
 		"insight-decision": {subject: "mem_ada", leesSubject: "mem_lee", lees: record("mem_lee"), adas: record("mem_ada"), area: true},
 		"feedback-thread":  feedback, "feedback-message": feedback, "feedback-change": feedback,
-		"site":         {subject: "st_ada", leesSubject: "st_lee", lees: `{}`, adas: `{}`, area: true},
-		"site-domains": {subject: "st_ada", leesSubject: "st_lee", lees: `{}`, adas: `{}`, area: true},
+		"project-topic": {subject: "tp_ada", leesSubject: "tp_lee", lees: topic("lee"), adas: topic("ada"), area: true},
+		"site":          {subject: "st_ada", leesSubject: "st_lee", lees: `{}`, adas: `{}`, area: true},
+		"site-domains":  {subject: "st_ada", leesSubject: "st_lee", lees: `{}`, adas: `{}`, area: true},
 		"prompts": {
 			subject: "x", leesSubject: "x", area: true, lees: `{"prompts":[{"id":"22222222-2222-2222-2222-222222222222"}]}`,
 			adas: `{"prompts":[{"id":"33333333-3333-3333-3333-333333333333"}]}`,
@@ -275,6 +279,7 @@ func everyKind() map[string]taken {
 		"knowledge_page_confirmed": {subject: "x", leesSubject: "x", lees: `{}`, adas: `{}`, area: true},
 		"catalog-definition":       {subject: "urn:li:tag:x", leesSubject: "urn:li:tag:x", lees: `{}`, adas: `{}`, area: true},
 		"project_item_taken_out":   inProject, "project_work_created": inProject, "project_page_deleted": inProject, "project_work_archived": archived,
+		"project_date_added": inProject, "project_date_changed": inProject, "project_date_removed": inProject,
 		"log_entry_removed":         {subject: "ent_ada", leesSubject: "ent_lee", lees: entry("prj_lee"), adas: entry("prj_ada")},
 		"report_removed":            {subject: "rep_ada", leesSubject: "rep_lee", lees: report("lee"), adas: report("ada")},
 		"access-request-answer":     {subject: "ar_ada", leesSubject: "ar_lee", lees: `{}`, adas: `{}`},
@@ -317,6 +322,7 @@ func TestNoKindIsTakenBackWithoutTheRight_RealDB(t *testing.T) {
 			`INSERT INTO projects (id, name, created_by) VALUES ('prj_`+who+`', '`+who+`s', '`+mail+`')`,
 			`INSERT INTO project_members (project_id, email, role, added_by) VALUES ('prj_`+who+`', '`+mail+`', 'lead', '`+mail+`')`,
 			`INSERT INTO portal_threads (id, kind, target_type, asset_id, author_id, author_email) VALUES ('th_as_`+who+`', 'question', 'asset', 'as_`+who+`', 'sub-bo', 'bo@example.com')`,
+			`INSERT INTO portal_threads (id, kind, target_type, project_id, title, pinned, author_id, author_email) VALUES ('tp_`+who+`', 'comment', 'project', 'prj_`+who+`', 'Which slate', TRUE, 'sub-bo', 'bo@example.com')`,
 			`INSERT INTO access_requests (id, target_type, target_id, requester_id, requester_email, owner_email, message, status, expires_at)
 				VALUES ('ar_`+who+`', 'asset', 'as_`+who+`', 'sub-bo', 'bo@example.com', '`+mail+`', 'please', 'declined', NOW() + INTERVAL '1 day')`)
 	}

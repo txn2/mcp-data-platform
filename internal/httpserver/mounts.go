@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/changesethttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/livewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mentionhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/portalsearch"
@@ -26,9 +27,11 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/accessgate"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/adminwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/desktopwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/enrichwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/gatewayhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/httpauth"
+	"github.com/txn2/mcp-data-platform/internal/live"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/branding"
 	"github.com/txn2/mcp-data-platform/internal/platform/callcatchup"
@@ -486,6 +489,7 @@ func mountPortalUI(mux *http.ServeMux, p *platform.Platform, assetsAvailable boo
 	}
 	var spa http.Handler
 	spa = http.StripPrefix("/portal", ui.Handler())
+	desktopwire.MountPages(mux, spa) // open to everybody, so not gated below
 	if gated := gateSPAShell(p, spa); gated != nil {
 		spa = gated
 	}
@@ -804,16 +808,19 @@ func (e exampleWriter) DeleteExample(ctx context.Context, callRecordID string) e
 	return nil
 }
 
-// mountBrowserAuth registers the OIDC login/callback/logout routes.
-func mountBrowserAuth(mux *http.ServeMux, p *platform.Platform) {
+// mountBrowserAuth registers the OIDC login/callback/logout routes, and those
+// of the desktop app's sign-in, which shares the callback (#3720). A sign-out
+// ends the session's live updates (#3601).
+func mountBrowserAuth(mux *http.ServeMux, p *platform.Platform, desk *desktopwire.Desktop, updates *live.Hub) {
 	if p == nil || p.BrowserSessionFlow() == nil {
 		return
 	}
 	flow := p.BrowserSessionFlow()
 	flow.OnFailure(outsidebrand.SignInFailed(p))
 	mux.HandleFunc("/portal/auth/login", flow.LoginHandler)
-	mux.HandleFunc("/portal/auth/callback", flow.CallbackHandler)
-	mux.HandleFunc("/portal/auth/logout", flow.LogoutHandler)
+	mux.HandleFunc("/portal/auth/callback", desk.Callback(flow.CallbackHandler))
+	mux.HandleFunc("/portal/auth/logout", livewire.SignOut(updates, p, desk.Logout(flow.LogoutHandler)))
+	desk.MountSignIn(mux)
 	slog.Info("Browser auth enabled (OIDC login on /portal/auth/login)")
 }
 

@@ -1,6 +1,7 @@
 package apppages
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -14,6 +15,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/apppreview"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprmoves"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
 const admin = "admin@example.com"
@@ -92,6 +95,48 @@ func TestEnvironmentFacts(t *testing.T) {
 	assert.Nil(t, prod.Connections, "and so is what the variables name")
 }
 
+// approvals has one approved promotion, of whatever release it is told.
+type approvals struct {
+	appsvc.MoveApprovals
+	moves []apprmoves.Approved
+}
+
+func (a approvals) ApprovedMoves(context.Context, string, string) []apprmoves.Approved {
+	return a.moves
+}
+
+// kept is every version of every script.
+type kept struct{ appsvc.Scripts }
+
+func (kept) GetVersion(context.Context, string, int) (*script.Version, error) {
+	return &script.Version{}, nil
+}
+
+// The owner is told of the promotion an administrator approved, with its
+// release, while it fits what would be promoted (#3753).
+func TestEnvironmentFacts_Approved(t *testing.T) {
+	w := newWorld(t)
+	w.store.app.Schema = ""
+	w.service.Scripts = kept{}
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	_, err := w.service.Promote(context.Background(), application.Actor{Email: owner}, "shop", "dev", 2)
+	require.Error(t, err)
+	w.service.MoveApprovals = approvals{}
+	_, err = w.service.Promote(context.Background(), application.Actor{Email: owner}, "shop", "dev", 0)
+	var waits *appsvc.MoveWaitingError
+	require.ErrorAs(t, err, &waits)
+	w.service.MoveApprovals = approvals{moves: []apprmoves.Approved{
+		{ID: "apr_old", Stamp: "another", Release: 1, By: admin, At: at}, {ID: "apr_2", Stamp: waits.Move.Stamp, Release: 3, By: admin, At: at},
+	}}
+	for who, want := range map[string]*approvedMove{owner: {ID: "apr_2", Release: 3, By: admin, At: at}, stranger: nil, admin: nil} {
+		w.facts()
+		var got environments
+		w.ask(t, who, "GET "+shopPath+"/environment-facts", "", &got)
+		assert.Nil(t, got.Environments[0].Approved, who)
+		assert.Equal(t, want, got.Environments[1].Approved, who)
+	}
+}
+
 func TestEnvironmentFactsThatCannotBeRead(t *testing.T) {
 	w := newWorld(t)
 	w.mock.ExpectQuery("FROM application_environments e").WillReturnError(errLost)
@@ -136,13 +181,32 @@ func TestPreviewOfAPromotion(t *testing.T) {
 	assert.Contains(t, text, "nothing to promote it to")
 	status, _ = w.ask(t, admin, "GET "+shopPath+"/environments/prod/preview?action=delete", "", nil)
 	assert.Equal(t, http.StatusBadRequest, status)
-	status, _ = w.ask(t, owner, "GET "+shopPath+"/environments/dev/preview?action=promote", "", nil)
-	assert.Equal(t, http.StatusForbidden, status, "only administrators move releases")
+	status, _ = w.ask(t, stranger, "GET "+shopPath+"/environments/dev/preview?action=promote", "", nil)
+	assert.Equal(t, http.StatusForbidden, status, "only administrators move releases, and the owner asks for one (#3753)")
+	status, _ = w.ask(t, admin, "GET "+shopPath+"/environments/dev/preview?action=promote&release=two", "", nil)
+	assert.Equal(t, http.StatusBadRequest, status)
 
 	w.schema.err = errLost
 	status, text = w.ask(t, admin, "GET "+shopPath+"/environments/dev/preview?action=promote", "", nil)
 	assert.Equal(t, http.StatusServiceUnavailable, status)
 	assert.NotContains(t, text, errLost.Error(), "the words of the database stay in the log")
+}
+
+// The owner reads what their promotion out of the first environment would do,
+// of the release that was approved too, and what taking that one back would
+// (#3753). What the last environment would lose is an administrator's.
+func TestPreviewsForTheOwner(t *testing.T) {
+	w := newWorld(t)
+	var m apppreview.Move
+	for query, want := range map[string]int{"action=promote": 3, "action=promote&release=1": 1, "action=rollback": 2} {
+		w.names()
+		status, text := w.ask(t, owner, "GET "+shopPath+"/environments/dev/preview?"+query, "", &m)
+		require.Equal(t, http.StatusOK, status, text)
+		assert.Equal(t, want, m.Release, query)
+	}
+	status, text := w.ask(t, owner, "GET "+shopPath+"/environments/prod/preview?action=rollback", "", nil)
+	assert.Equal(t, http.StatusForbidden, status)
+	assert.Contains(t, text, "Its owner releases into dev and rolls it back")
 }
 
 func TestPreviewOfARollback(t *testing.T) {

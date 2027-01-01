@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 
 	"github.com/lib/pq"
@@ -117,7 +118,8 @@ func (s *Service) follows(ctx context.Context, pageID, reader string) ([]string,
 }
 
 // Followers is who is told of what is written about a page of a project, and
-// false for any other page, whose thread tells the people it involves.
+// false for any other page, whose thread tells the people it involves. Who is
+// told of a topic is decided by internal/portal/topics.
 func (s *Service) Followers(ctx context.Context, pageID string) (people []string, ofProject bool, err error) {
 	pg, err := s.find(ctx, pageID)
 	if err != nil || pg.project == "" {
@@ -125,6 +127,16 @@ func (s *Service) Followers(ctx context.Context, pageID string) (people []string
 	}
 	people, err = s.follows(ctx, pageID, "")
 	return people, true, err
+}
+
+// WorkAt is where the epic or the work item that a page is opens in the portal,
+// "" for any other page.
+func (s *Service) WorkAt(ctx context.Context, pageID string) string {
+	pg, err := s.find(ctx, pageID)
+	if err != nil || pg.project == "" || pg.number == 0 {
+		return ""
+	}
+	return "/projects/" + url.PathEscape(pg.project) + "/work/" + url.PathEscape(pg.name())
 }
 
 func (s *Service) follow(ctx context.Context, pageID, email string, on bool) error {

@@ -39,6 +39,7 @@ func (s *Statement) And() string {
 const (
 	State         = "atr_work_state"
 	Assignee      = "atr_work_assignee"
+	Start         = "atr_work_start"
 	Due           = "atr_work_due"
 	BlockedReason = "atr_work_blocked_reason"
 	BlockedBy     = "atr_work_blocked_by"
@@ -65,6 +66,7 @@ const (
 const (
 	EpicStatus   = "atr_epic_status"
 	EpicOwner    = "atr_epic_owner"
+	EpicStart    = "atr_epic_start"
 	EpicDue      = "atr_epic_due"
 	EpicClosed   = "ato_epic_closed"
 	EpicArchived = "ato_epic_archived"

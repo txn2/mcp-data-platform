@@ -14,7 +14,7 @@ import (
 // a change to how a person signs in is always emailed, so a change they did
 // not make reaches them.
 var EmailCategories = []string{
-	CategoryShare, CategoryComment, CategoryMention, CategoryBudget, CategoryApproval, CategoryAlert,
+	CategoryShare, CategoryComment, CategoryMention, CategoryAssigned, CategoryBudget, CategoryApproval, CategoryAlert,
 	CategoryScriptRun, CategoryConnectionAuth, CategoryReviewQueue, CategoryVerification,
 	CategoryChannel, CategoryMessage,
 }

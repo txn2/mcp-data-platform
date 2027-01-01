@@ -8,11 +8,15 @@ import { ThreadDetail } from "@/components/feedback/ThreadDetail";
 import { IconButton } from "@/components/ui/button";
 import { openHere } from "@/components/ui/list-name";
 import { Say } from "@/components/ui/say";
+import { topicPath } from "@/lib/discussion";
 import { inBase } from "@/lib/inApp";
 
 const PLACES: Record<string, [path: string, noun: string]> = { asset: ["/assets", "asset"], collection: ["/collections", "collection"], prompt: ["/prompts", "prompt"], knowledge_page: ["/knowledge/pages", "page"] };
 
 type About = FullConversation["about"];
+
+/** A topic that is closed is read, and answered once it is open again (#3597). */
+const isShut = ({ about, status }: FullConversation) => about.type === "project" && status === "resolved";
 
 /** One conversation beside the Inbox, with everything that can be done in it. */
 export function ConversationPanel({ id, onClose, onNavigate }: { id: string; onClose: () => void; onNavigate: (path: string) => void }) {
@@ -23,23 +27,32 @@ export function ConversationPanel({ id, onClose, onNavigate }: { id: string; onC
   return (
     <SlideOver title="Conversation" onClose={onClose}>
       <Top title={titleOf(about, missing)} onClose={onClose}>
-        {about && <OpenIt about={about} id={id} onNavigate={onNavigate} />}
+        {read.data && <OpenIt about={read.data.about} shut={isShut(read.data)} id={id} onNavigate={onNavigate} />}
       </Top>
       {missing
         ? <Say icon={SearchX} title="Conversation not found" className="px-4">It was deleted, or you do not have access to the item it is about.</Say>
-        : <div className="min-h-0 flex-1"><ThreadDetail threadId={id} canModerate={false} readOnly={about?.gone} onDeleted={onClose} /></div>}
+        : <div className="min-h-0 flex-1"><ThreadDetail threadId={id} canModerate={false} readOnly={about?.gone || (read.data && isShut(read.data))} onDeleted={onClose} /></div>}
     </SlideOver>
   );
 }
 
-/** The way to what it is about, or that it was deleted. */
-function OpenIt({ about, id, onNavigate }: { about: About; id: string; onNavigate: (path: string) => void }) {
+/** The page a conversation is on, and what that page is. */
+function placeOf(about: About, id: string): { to: string; noun: string } | null {
+  if (!about.id) return null;
+  if (about.type === "project") return { to: topicPath(about.id, id), noun: "topic" };
   const place = PLACES[about.type];
-  if (!place || !about.id) return null;
-  const [path, noun] = place;
+  return place ? { to: `${place[0]}/${encodeURIComponent(about.id)}#thread-${id}`, noun: place[1] } : null;
+}
+
+/** The way to what it is about, or that it was deleted. */
+function OpenIt({ about, shut, id, onNavigate }: { about: About; shut: boolean; id: string; onNavigate: (path: string) => void }) {
+  const place = placeOf(about, id);
+  if (!place) return null;
+  const { to, noun } = place;
   if (about.gone) return <p className="text-soft-foreground">The {noun} was deleted. You can still read the conversation, but not reply.</p>;
-  const to = `${path}/${encodeURIComponent(about.id)}#thread-${id}`;
-  return <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="inline-flex w-fit items-center text-link underline-offset-2 hover:underline max-md:min-h-11">Open {noun}</a>;
+  const link = <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="inline-flex w-fit items-center text-link underline-offset-2 hover:underline max-md:min-h-11">Open {noun}</a>;
+  if (!shut) return link;
+  return <><p className="text-soft-foreground">The topic is closed. You can still read the conversation, but not reply.</p>{link}</>;
 }
 
 function titleOf(about: About | undefined, missing: boolean): string {

@@ -47,10 +47,10 @@ const (
 // choice: the chat kinds post in their API's shape and email renders a
 // message.
 const (
-	// ChannelFormatText posts {"text": ...}, the incoming-webhook shape Slack
+	// channelFormatText posts {"text": ...}, the incoming-webhook shape Slack
 	// and Mattermost accept. The default, so a channel configured before
 	// formats existed delivers as it did.
-	ChannelFormatText = "text"
+	channelFormatText = "text"
 	// ChannelFormatJSON posts one envelope per notification for a system
 	// to receive: an id stable across retries, a type to route on, the
 	// source, and the sender's structured data.
@@ -124,11 +124,11 @@ const (
 // an email address.
 var channelNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-// ChannelRecipientPrefix marks a queue row addressed to a channel rather than
+// channelRecipientPrefix marks a queue row addressed to a channel rather than
 // to a person. The worker dispatches on it, and the enqueue path skips the
 // preference lookup for it: a channel has no preferences, and nothing about it
 // is a mailbox that could unsubscribe.
-const ChannelRecipientPrefix = "channel:"
+const channelRecipientPrefix = "channel:"
 
 // Channel is an operator-configured destination: what it is called, how it
 // delivers, and what its kind needs to deliver. It holds no credential of its
@@ -161,7 +161,7 @@ type Channel struct {
 	// MaxPerHour bounds the channel's outbound rate across replicas. Zero
 	// means DefaultChannelMaxPerHour.
 	MaxPerHour int `json:"max_per_hour,omitempty"`
-	// Format is the webhook kind's payload: ChannelFormatText (the default
+	// Format is the webhook kind's payload: channelFormatText (the default
 	// when empty) or ChannelFormatJSON. Empty for every other kind.
 	Format string `json:"format,omitempty"`
 	// DeliveryList marks an email channel whose recipients are a fixed list
@@ -186,13 +186,13 @@ type Channel struct {
 // as a person. An email channel has no single recipient — it fans out to one
 // row per address — so this is not the form its rows carry.
 func (c Channel) Recipient() string {
-	return ChannelRecipientPrefix + c.Name
+	return channelRecipientPrefix + c.Name
 }
 
 // ChannelName returns the channel a queue row was addressed to, and whether
 // the row was addressed to one at all. The worker dispatches on it.
 func ChannelName(recipient string) (string, bool) {
-	name, ok := strings.CutPrefix(recipient, ChannelRecipientPrefix)
+	name, ok := strings.CutPrefix(recipient, channelRecipientPrefix)
 	return name, ok && name != ""
 }
 
@@ -209,7 +209,7 @@ func (c Channel) RepeatWindow() time.Duration {
 // an unset one.
 func (c Channel) PayloadFormat() string {
 	if c.Format == "" {
-		return ChannelFormatText
+		return channelFormatText
 	}
 	return c.Format
 }
@@ -284,7 +284,7 @@ func ValidateChannel(c Channel) error {
 // validateChannelFormat refuses a format the channel's kind does not have.
 func validateChannelFormat(c Channel) error {
 	switch c.Format {
-	case "", ChannelFormatText:
+	case "", channelFormatText:
 		return nil
 	case ChannelFormatJSON:
 		if c.Kind != ChannelKindWebhook {
@@ -292,7 +292,7 @@ func validateChannelFormat(c Channel) error {
 		}
 		return nil
 	default:
-		return fmt.Errorf("channel format %q must be %q or %q", c.Format, ChannelFormatText, ChannelFormatJSON)
+		return fmt.Errorf("channel format %q must be %q or %q", c.Format, channelFormatText, ChannelFormatJSON)
 	}
 }
 

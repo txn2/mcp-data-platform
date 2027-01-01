@@ -17,6 +17,7 @@ const (
 	TargetCollection    = "collection"
 	TargetPrompt        = "prompt"
 	TargetKnowledgePage = "knowledge_page"
+	TargetProject       = "project"
 	TargetStandalone    = "standalone"
 )
 
@@ -76,8 +77,8 @@ type ListOptions struct {
 //     (portal.userCanViewPrompt)
 //   - the standalone channel: everyone, since it is open to any authenticated
 //     user
-//   - knowledge page: everyone here; the picker and the mention gate keep the
-//     people who can open the page (internal/portal/threadreach)
+//   - knowledge page and project: everyone here; the picker and the mention gate
+//     keep the people who can open it (internal/portal/threadreach)
 //
 // "Everyone" means the known-users directory rather than any address that
 // parses: a comment must not be able to send mail to an arbitrary recipient.
@@ -228,7 +229,7 @@ func (a *Audience) source(ctx context.Context, t Target) (query string, args []a
 		return q, params, nil
 	case TargetPrompt:
 		return a.promptSource(ctx, t.ID)
-	case TargetKnowledgePage, TargetStandalone:
+	case TargetKnowledgePage, TargetProject, TargetStandalone:
 		return directoryAudienceSQL, nil, nil
 	default:
 		return "", nil, fmt.Errorf("target type %q: %w", t.Type, ErrUnknownTarget)
@@ -241,7 +242,7 @@ func (a *Audience) source(ctx context.Context, t Target) (query string, args []a
 // mention audience does for an open target, because it answers a different
 // question -- who is attached to this item and should hear about activity on
 // it, not who is allowed to read it. Targets with no grant concept (knowledge
-// pages, the standalone channel) return nothing.
+// pages, projects, the standalone channel) return nothing.
 func (a *Audience) Grantees(ctx context.Context, targetType, targetID string) ([]string, error) {
 	source, args := grantSource(Target{Type: targetType, ID: targetID})
 	if source == "" {

@@ -25,6 +25,8 @@ export interface EnvironmentFacts {
   moved?: { action: MoveAction; by: string; by_agent: boolean; at: string };
   failed?: NamedMigration & { by: string; at: string };
   waiting?: { id: string; question: string; by: string; at: string };
+  /** An administrator allowed the promotion of this release, and it was not made yet. Told to the owner. */
+  approved?: { id: string; release: number; by: string; at: string };
 }
 
 export const useEnvironmentFacts = (app: string) =>
@@ -47,13 +49,14 @@ function useAgain(app: string) {
   return () => void qc.invalidateQueries({ queryKey: appKey(app) });
 }
 
-export function useAddEnvironment(app: string) {
+/** Only administrators remove an environment, so only they get an undo. */
+export function useAddEnvironment(app: string, admin: boolean) {
   const again = useAgain(app);
   return useMutation({
     mutationFn: (env: NewEnvironment) => apiFetch<Application>(`${appPath(app)}/environments`, { method: "POST", body: JSON.stringify(env) }),
     onSuccess: (_saved, { name }) => {
       again();
-      toastWithUndo(`${name} was added`, () => apiFetch(envPath(app, name), { method: "DELETE" }), again, `${name} was removed again`);
+      toastWithUndo(`${name} was added`, admin ? () => apiFetch(envPath(app, name), { method: "DELETE" }) : undefined, again, `${name} was removed again`);
     },
   });
 }

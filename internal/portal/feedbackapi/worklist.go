@@ -167,6 +167,9 @@ const (
 	// knowledgePagesRoute is the knowledge pages' list, whose area decides
 	// whether a page's threads are listed.
 	knowledgePagesRoute = "/api/v1/portal/knowledge-pages"
+	// topicsRoute is the topics of a project, whose area decides whether any
+	// project's are listed.
+	topicsRoute = "/api/v1/portal/projects/-/topics/list"
 	// threadLinkPrefix opens a thread in the Inbox, whatever it is on.
 	threadLinkPrefix = "/portal/feedback#thread-"
 )

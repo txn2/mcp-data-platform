@@ -241,7 +241,8 @@ func TestARunIsToldWhatItsAuthorReadsRealDB(t *testing.T) {
 	assert.Equal(t, []any{"values"}, runs[1][0]["left_out"])
 	told, err := json.Marshal(runs)
 	require.NoError(t, err)
-	for _, hidden := range []string{"margin", "Margin", "185", "rate"} {
+	// The rate with its point: its digits alone are in a time now and then.
+	for _, hidden := range []string{"margin", "Margin", "185.5", "rate"} {
 		assert.NotContains(t, string(told), hidden)
 	}
 

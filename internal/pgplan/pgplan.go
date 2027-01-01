@@ -222,3 +222,61 @@ func objects(ctx context.Context, q Querier, sql string, args ...any) ([]Object,
 	}
 	return out, nil
 }
+
+// Lock is a relation lock a planned migration took.
+type Lock struct {
+	Relation string `json:"relation"`
+	Mode     string `json:"mode"`
+}
+
+// ChangesSQL reads the relations and columns whose catalog rows the current
+// transaction wrote: what its DDL created or altered.
+const ChangesSQL = `/* mcp-data-platform */ SELECT n.nspname || '.' || c.relname AS object FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.xmin::text = (txid_current() % 4294967296)::text AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+UNION
+SELECT n.nspname || '.' || c.relname || '.' || a.attname FROM pg_attribute a
+JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE a.attnum > 0 AND a.xmin::text = (txid_current() % 4294967296)::text
+AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+ORDER BY 1`
+
+// LocksSQL reads the relation locks this session holds, outside the system
+// catalogs the reads themselves lock.
+const LocksSQL = `/* mcp-data-platform */ SELECT n.nspname || '.' || c.relname, l.mode FROM pg_locks l
+JOIN pg_class c ON c.oid = l.relation JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE l.pid = pg_backend_pid() AND l.locktype = 'relation' AND l.granted
+AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+ORDER BY 1, 2`
+
+// Effects reads the relations and columns the transaction created or altered
+// and the relation locks it holds.
+func Effects(ctx context.Context, tx Querier) (changed []string, locks []Lock, err error) {
+	if changed, err = all(ctx, tx, ChangesSQL, pgx.RowTo[string]); err != nil {
+		return nil, nil, fmt.Errorf("reading what the migrations changed: %w", err)
+	}
+	if locks, err = all(ctx, tx, LocksSQL, lockOf); err != nil {
+		return nil, nil, fmt.Errorf("reading the locks of the migrations: %w", err)
+	}
+	return changed, locks, nil
+}
+
+func lockOf(r pgx.CollectableRow) (l Lock, err error) {
+	if err := r.Scan(&l.Relation, &l.Mode); err != nil {
+		return l, fmt.Errorf("a lock: %w", err)
+	}
+	return l, nil
+}
+
+// all is every row of sql, [] for none.
+func all[T any](ctx context.Context, tx Querier, sql string, row pgx.RowToFunc[T]) ([]T, error) {
+	rows, err := tx.Query(ctx, sql)
+	if err != nil {
+		return nil, fmt.Errorf("the query: %w", err)
+	}
+	out, err := pgx.AppendRows([]T{}, rows, row)
+	if err != nil {
+		return nil, fmt.Errorf("its rows: %w", err)
+	}
+	return out, nil
+}

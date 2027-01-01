@@ -23,6 +23,8 @@ export type ThreadTargetType =
   | "collection"
   | "prompt"
   | "knowledge_page"
+  // A topic of the Discussions of a project (#3597).
+  | "project"
   | "standalone";
 
 export type ThreadStatus =
@@ -69,6 +71,7 @@ export interface Thread {
   collection_id?: string;
   prompt_id?: string;
   knowledge_page_id?: string;
+  project_id?: string;
   anchor?: ThreadAnchor;
   target_version?: number;
   title?: string;
@@ -202,4 +205,5 @@ export type FeedbackTarget =
   | { type: "collection"; id: string }
   | { type: "prompt"; id: string }
   | { type: "knowledge_page"; id: string }
+  | { type: "project"; id: string }
   | { type: "standalone" };

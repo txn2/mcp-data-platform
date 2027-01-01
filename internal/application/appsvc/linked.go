@@ -47,6 +47,9 @@ type ReleaseOptions struct {
 	// Force releases over a site part whose release does not work with the
 	// contract; the release records each such part.
 	Force bool
+
+	// mayForce is whether who releases may ask for Force.
+	mayForce bool
 }
 
 // ReleaseWith is Release with the options #2679 adds.
@@ -239,11 +242,15 @@ func (s *Service) releasePins(ctx context.Context, a *application.Application, o
 	broken := s.contractProblems(ctx, a, pins)
 	forced := contractTexts(broken)
 	if len(broken) > 0 && !o.Force {
+		last := "ask an administrator to release over it"
+		if o.mayForce {
+			last = "release with force"
+		}
 		return nil, &application.SiteRefusedError{
-			Code: application.SiteContract, CanForce: true, Sites: broken,
+			Code: application.SiteContract, CanForce: o.mayForce, Sites: broken,
 			Msg: fmt.Sprintf("nothing was released: contract %d breaks a site part: %s. Publish and promote a release "+
-				"whose _application file accepts it, move the part in this release, or release with force",
-				a.ContractVersion, strings.Join(forced, "; ")),
+				"whose _application file accepts it, move the part in this release, or %s",
+				a.ContractVersion, strings.Join(forced, "; "), last),
 		}
 	}
 	return &releasePlan{named: named, pins: pins, forced: forced}, nil

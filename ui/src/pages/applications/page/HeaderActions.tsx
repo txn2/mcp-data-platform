@@ -6,17 +6,19 @@ import { Button } from "@/components/ui/button";
 import { copyLink } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
 import { pageOf } from "../words";
-import { firstOf, lastOf, waitingOf, type AppPage } from "./asks";
+import { firstOf, lastOf, mayMove, waitingOf, type AppPage } from "./asks";
 
-/** Why nothing can be released now, or "". */
-function whyNotRelease({ detail }: AppPage): string {
+/** Why nothing can be released now, or "". The owner cannot change the tables of another environment. */
+function whyNotRelease({ detail, admin }: AppPage, shares: string[]): string {
+  if (!admin && shares.length > 0) return `${firstOf(detail).name} shares its tables with ${shares.join(" and ")}. An administrator can create separate tables.`;
   if ((detail.findings ?? []).some((f) => f.blocks)) return "Fix the problems that block the release first.";
   if (detail.parts.length === 0) return "It has no parts yet. Add parts first.";
   return waitingOf(detail) === 0 && firstOf(detail).release > 0 && !(detail.site_parts ?? []).some((s) => s.step !== s.serves) ? "Nothing has changed since the last release." : "";
 }
 
 function ReleaseButton(page: AppPage) {
-  const why = whyNotRelease(page);
+  const { data = [] } = useEnvironmentFacts(page.id);
+  const why = whyNotRelease(page, data.find((e) => e.name === firstOf(page.detail).name)?.shares_with ?? []);
   return <Button type="button" variant={why ? "outline" : "default"} reason={why || undefined} onClick={() => page.ask({ is: "release" })}><PackageCheck aria-hidden />Release…</Button>;
 }
 
@@ -32,7 +34,7 @@ export function HeaderActions(page: AppPage) {
   const { detail: { application: a }, id, admin, mayEdit, ask } = page;
   return (
     <>
-      {admin && <ReleaseButton {...page} />}
+      {mayMove(page, firstOf(page.detail).name) && <ReleaseButton {...page} />}
       <OpenButton {...page} />
       <ActionMenu
         label="More actions for this application"

@@ -1,3 +1,5 @@
+import { withSession } from "./desktopApp";
+
 /**
  * The PDF of an HTML document, printed by the platform's renderer (#1983).
  *
@@ -41,7 +43,7 @@ export function pdfFileName(disposition: string | null): string {
  * message is the server's own text, which says what to do (#1983).
  */
 export async function downloadPdf(url: string): Promise<void> {
-  const res = await fetch(url, { credentials: "same-origin" });
+  const res = await withSession(() => fetch(url, { credentials: "same-origin" }));
   if (!res.ok) {
     const text = (await res.text().catch(() => "")).trim();
     throw new Error(text && !text.startsWith("{") ? text : `The PDF could not be created (HTTP ${res.status}).`);

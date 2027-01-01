@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { hasUnsavedChanges } from "@/lib/navigationGuard";
 import { findMockConnection } from "@/mocks/data/connectionStore";
 import { enterAgain } from "@/mocks/handlers/connectionEditor";
-import { box, choose, press, said, secret, type } from "@/test/doing";
+import { box, choose, press, said, secret, type, typeSecret } from "@/test/doing";
 import type { SentRequest } from "@/test/serve";
 import { open, startWithMocks } from "../testConnections";
 
@@ -39,6 +39,22 @@ describe("adding a connection", () => {
     expect(hasUnsavedChanges()).toBe(false);
     await press("Open connection");
     await waitFor(() => expect(window.location.pathname).toMatch(/\/trino\/lake$/));
+  });
+
+  it("signs in to AWS with a region, a service and a pair of keys", async () => {
+    const sent = open("/new?kind=api");
+    await type(/^Name/, "order-queues");
+    await type(/^URL/, "https://sqs.eu-central-1.amazonaws.com");
+    await choose(/^Authentication/, /^AWS/);
+    await press("Add connection");
+    expect(saves(sent)).toHaveLength(0);
+    await choose(/^Region/, /^eu-central-1/);
+    await choose(/^Service/, /^sqs/);
+    await type(/^Access key ID/, "AKIAIOSFODNN7EXAMPLE");
+    await typeSecret("Secret access key", "an-invented-key");
+    await press("Add connection");
+    expect(await screen.findByText("“order-queues” was added")).toBeInTheDocument();
+    expect(saves(sent)[0]?.body).toMatchObject({ config: { auth_mode: "aws_sigv4", aws_region: "eu-central-1", aws_service: "sqs", aws_access_key_id: "AKIAIOSFODNN7EXAMPLE", aws_secret_access_key: "an-invented-key" } });
   });
 
   it("says what an API lacks without a catalog, in words for people", async () => {

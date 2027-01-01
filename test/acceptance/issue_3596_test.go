@@ -175,7 +175,7 @@ func inbox3596(t *testing.T, c *client, title string) []map[string]any {
 	t.Helper()
 	var out []map[string]any
 	for _, row := range rows(t, c.got("/api/v1/portal/notifications?per_page=200"), "data") {
-		if strings.Contains(asString(row["item_title"]), title) {
+		if row["item_title"] == title {
 			out = append(out, row)
 		}
 	}

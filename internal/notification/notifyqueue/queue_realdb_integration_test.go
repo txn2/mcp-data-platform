@@ -144,7 +144,7 @@ func TestQueuePurgeRealDB(t *testing.T) {
 		return id
 	}
 	const day = 24 * time.Hour
-	person, channel := "p@example.com", notification.ChannelRecipientPrefix+"ops"
+	person, channel := "p@example.com", notification.Channel{Name: "ops"}.Recipient()
 	oldSent := seed(person, notification.StatusSent, 40*day)
 	stalePending := seed(person, notification.StatusPending, 10*day)
 	oldInbox := seed(person, notification.StatusInbox, 40*day)

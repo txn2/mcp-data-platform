@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project/timeline/change"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline/discussed"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline/span"
 
 	"github.com/lib/pq"
 	"golang.org/x/sync/errgroup"
@@ -84,7 +85,10 @@ type Line struct {
 	Versions     []Version `json:"versions,omitempty"`
 	VersionCount int       `json:"version_count,omitempty" example:"1440"`
 	// Wrong marks failed runs and what was rolled back.
-	Wrong       bool   `json:"wrong,omitempty"`
+	Wrong bool `json:"wrong,omitempty"`
+	// Whole is a line whose sentence says who did it itself, as a notification's
+	// does (#3598).
+	Whole       bool   `json:"whole,omitempty"`
 	Project     string `json:"project" example:"prj_7c1f"`
 	ProjectName string `json:"project_name" example:"Acme website"`
 	BeforeLink  bool   `json:"before_link,omitempty"`
@@ -163,8 +167,7 @@ func (a *Ask) check() error {
 		a.Zone = time.UTC
 	}
 	if a.To.IsZero() {
-		now := time.Now().In(a.Zone)
-		a.To = time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, a.Zone)
+		a.To = span.EndOf(time.Now().In(a.Zone))
 	}
 	if a.Limit <= 0 {
 		a.Limit = defaultLimit

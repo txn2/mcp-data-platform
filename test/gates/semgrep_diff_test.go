@@ -257,6 +257,16 @@ func TestSemgrepChangedRefusesTheBranchsFindings(t *testing.T) {
 			write:  map[string]string{tracked: slogBase + "\nfunc other(ctx context.Context) { slog.WarnContext(ctx, \"x\") }\n"},
 			expect: expect{pass: true, mustNot: []string{"[slog-without-context"}},
 		},
+		{
+			name:   "an exception by the rule's last part alone, which CI's Semgrep does not honor, is refused",
+			write:  map[string]string{tracked: strings.Replace(slogWarnInCtx, "\tslog.Warn(", "\t// nosemgrep: slog-without-context-in-context-function -- a reason\n\tslog.Warn(", 1)},
+			expect: expect{want: []string{tracked + ":11: write nosemgrep: semgrep.slog-without-context-in-context-function"}},
+		},
+		{
+			name:   "an exception by the whole name passes",
+			write:  map[string]string{tracked: strings.Replace(slogWarnInCtx, "\tslog.Warn(", "\t// nosemgrep: semgrep.slog-without-context-in-context-function -- a reason\n\tslog.Warn(", 1)},
+			expect: expect{pass: true},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

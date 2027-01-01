@@ -488,7 +488,7 @@ A reference is `mcp:resource:<id>`, `mcp:asset:<id>`, or a resource's address (`
 - **The file is read as the caller.** One the caller cannot read is refused in the words a missing one is, `no such file`. A script's run sends what its person owns.
 - **The file is opened last**, after the persona's route rules, an approval the call needs, and a run's check of its writes have allowed the call. Nothing is read for a call that is refused.
 - **One version is sent.** The reference is resolved once, and every retry sends the same version, the [one a script's run makes after a 429](../scripts/running.md#failures) included, even when a newer version is saved between them.
-- **The connection's authentication applies as on any call.** An [HMAC](#hmac-signing) connection signs the file's bytes: it reads the file twice, once for the signature and once to send.
+- **The connection's authentication applies as on any call.** An [HMAC](#hmac-signing) connection signs the file's bytes: it reads the file twice, once for the signature and once to send. An [AWS](#aws-signature-version-4) connection does the same.
 - **A redirect is not followed**, so the file goes to the connection's own host.
 - **What the file holds is sent as it is.** A `{{secret:<name>}}` written inside a file is not filled, and a reference that arrives in an answer or a webhook event is a value like any other until a caller sends it.
 
@@ -637,6 +637,7 @@ A change to something a replica already holds is different. When a catalog's spe
 | `oauth` | OAuth 2.1. The grant is set separately in `oauth_grant` (`client_credentials`, `authorization_code`, `jwt_bearer` or `password`). `client_credentials` fetches a token at `oauth_token_url` and applies `Authorization: Bearer ...`; `authorization_code` adds a one-time browser sign-in with a persisted (encrypted) refresh token and silent refresh; `jwt_bearer` signs a short-lived assertion with a registered key and exchanges it at `oauth_token_url` (RFC 7523), described [below](#oauth-jwt-bearer-grant-rfc-7523); `password` posts an API user's username and password for an upstream that offers no other grant, described [below](#oauth-password-grant-legacy-upstreams). |
 | `signed_jwt` | `Authorization: Bearer <jwt the platform minted>`. For upstreams that issue an identifier and a signing key and expect the client to mint its own short-lived assertion — Sage X3 connected applications, Snowflake key-pair authentication, Apple App Store Connect and APNs, and internal services built the same way. There is no token endpoint and nothing is exchanged. See [Signed JWT upstreams](signed-jwt-auth.md). |
 | `hmac` | `<hmac_signature_header>: <prefix><HMAC of the request>`, with the timestamp and delivery id headers the scheme signs. For webhook receivers that verify the sender by an HMAC of the body: Standard Webhooks, GitHub, Stripe, and the platform's own [inbound webhook sources](webhooks.md). The credential is the signing secret. Described [below](#hmac-signing). |
+| `aws_sigv4` | `Authorization: AWS4-HMAC-SHA256 ...`, `X-Amz-Date` and `X-Amz-Content-Sha256`: an AWS Signature Version 4 of the request, made with an access key. For AWS services, for APIs behind API Gateway with IAM authorization, and for file stores that check the same signature. Described [below](#aws-signature-version-4). |
 | `session_login` | `<session_token_header>: <session_token_prefix><token>`, where the token is the one a sign-in with a stored credential returned. For upstreams that exchange a personal access token, an API key or a password for a short-lived session: Tableau, MicroStrategy, Veeva Vault. Described [below](#session-sign-in). |
 | `mtls` | No header. Authentication happens at the TLS handshake (RFC 5246 / 8446) via the configured client certificate. Used by upstreams that map the cert's subject DN to an internal user identity (service mesh peers, PKI-fronted internal APIs, healthcare integration engines, financial messaging endpoints, FedRAMP services, etc.). |
 
@@ -689,7 +690,40 @@ The keys mirror an [inbound webhook source's](webhooks.md#authentication) `auth`
 - A `GET` or `HEAD` with no body is refused when only the body is signed. Signing an empty body is allowed when the timestamp is signed too.
 - Rotating the secret is the connection's credential update. The sending side holds no overlap; the receiver does, as an inbound source does with `rotation_overlap_seconds`.
 
-Schemes that sign headers, the URL or the query string (AWS SigV4, HTTP Message Signatures, RFC 9421) are a different shape and are not covered by this mode.
+Schemes that sign headers, the URL or the query string are a different shape and are not covered by this mode. AWS has [its own](#aws-signature-version-4); HTTP Message Signatures (RFC 9421) are not supported.
+
+### AWS Signature Version 4
+
+`auth_mode: aws_sigv4` signs every request with an access key, the way AWS services check their callers (#3754). A [managed script](../scripts/running.md) or an assistant calls the service through `api_invoke_endpoint` as it calls any other API, and never sees the key.
+
+| Key | Meaning |
+|---|---|
+| `aws_region` | The region in the signature, such as `eu-central-1`. Usually part of `base_url`. Required. |
+| `aws_service` | The short name AWS gives the service in a signature, such as `execute-api` (API Gateway), `sqs`, `sns`, `ses`, `lambda`, `bedrock`, `es` or `s3`. Usually the first part of `base_url`. Required. |
+| `aws_access_key_id` | The access key ID. It is sent with every request and is not secret. Required. |
+| `aws_secret_access_key` | The secret access key. It signs and is not sent. Encrypted at rest, read back as `[REDACTED]`, and it may name a [stored secret](#a-secret-in-a-connections-configuration), which is read for each request. Required. |
+
+```json
+{"config": {
+  "base_url": "https://sqs.eu-central-1.amazonaws.com",
+  "auth_mode": "aws_sigv4",
+  "aws_region": "eu-central-1",
+  "aws_service": "sqs",
+  "aws_access_key_id": "AKIAIOSFODNN7EXAMPLE",
+  "aws_secret_access_key": "{{secret:order-queues-key}}",
+  "probe_path": "/?Action=ListQueues&Version=2012-11-05"
+}}
+```
+
+- The signature is the last thing that happens to a request. It covers the method, the path, the query, the body and every header but the ones a proxy may change (`User-Agent`, the trace headers and the headers of the connection itself).
+- A request that is sent again is signed again, with the time of that moment.
+- The query is sent in the one encoding AWS signs: a space as `%20`, every reserved character as `%XX`. For `s3` the path is too. The order of the parameters stays.
+- A call cannot set `Authorization` or an `X-Amz-*` header, and neither can `static_headers`, with two exceptions that name an operation and are signed with the rest: `X-Amz-Target` (DynamoDB, EventBridge, Secrets Manager) and `X-Amz-Invocation-Type` (Lambda, `Event` for a call that does not wait). Every operation of a service that uses `X-Amz-Target` is a `POST` to `/`, so the route rules of a persona cannot tell them apart: limit the key in IAM. SQS and SNS take the operation in the query or in a form (`Action=SendMessage`).
+- A stored file is sent as the body without being held in memory: it is read once for its hash and once to send. A body that can be read only once is refused with the reason, before anything is sent.
+- A redirect is not followed, so a signed request goes to the connection's own hosts.
+- Roles and temporary keys are not supported: a key ID that begins with `ASIA` needs a session token and is refused when the connection is saved. Give a user in IAM the permissions the connection needs and nothing more.
+
+The connection test reads what AWS answers and says which setting is wrong: the access key ID, the secret access key, the region, the service, or the clock of the platform's server, which AWS allows to be off by a few minutes. Many services answer `/` without looking at the signature, so set `probe_path` to a path that only reads; the test then proves the key too.
 
 ### Session sign-in
 
@@ -786,10 +820,10 @@ A connection's own credential can name a stored secret too, so it is held in one
 }
 ```
 
-- **Where it may be written.** On an `api` or `graphql` connection: `credential`, `username`, `password`, `path_secret`, `session_login_body`, `session_login_secret`, the values of `static_headers` and `session_login_headers`, and `oauth_client_id` and `oauth_client_secret` under the `client_credentials` grant. On an `mcp` connection: `credential`, and the OAuth client id and secret under `client_credentials`. On a `trino` connection: `password`. On an `s3` connection: `access_key_id`, `secret_access_key` and `session_token`. A reference anywhere else, a malformed one, and a `{{totp:<name>}}` are refused at save.
+- **Where it may be written.** On an `api` or `graphql` connection: `credential`, `username`, `password`, `path_secret`, `aws_secret_access_key`, `session_login_body`, `session_login_secret`, the values of `static_headers` and `session_login_headers`, and `oauth_client_id` and `oauth_client_secret` under the `client_credentials` grant. On an `mcp` connection: `credential`, and the OAuth client id and secret under `client_credentials`. On a `trino` connection: `password`. On an `s3` connection: `access_key_id`, `secret_access_key` and `session_token`. A reference anywhere else, a malformed one, and a `{{totp:<name>}}` are refused at save.
 - **Saving.** The portal and the admin API store the reference as written and read it back as written: a credential field holding only a reference is not shown as `[REDACTED]`. A body that names a stored secret needs no `session_login_secret`; one carried back from the portal as `[REDACTED]` is dropped. The built-in `platform-admin` connection sets `fill_secrets: false`, so a connection saved through it reaches the admin API with the reference intact. Any `api` connection can set the same key to send a call's placeholders as written.
 - **Scope.** The secret's `allow_connections` must list the connection and its `allow_personas` must be empty, since a connection's credential serves every persona that uses it. A save that names a missing secret, or one that may not be used by the connection, is refused naming both. A secret that exists and has [no value yet](#a-secret-whose-value-comes-later) is accepted.
-- **When it is read.** On `api`, `graphql` and `mcp` connections, each time the connection sends a request of its own: every call's credential and headers, every sign-in, every client-credentials token exchange, every signature under `auth_mode: hmac`. Rotating the secret changes the next request or sign-in, with no connection save. The value is redacted from the response like a call's own secret; on an `mcp` connection, from every forwarded tool result (its text, embedded resources and structured content) and error (#2357), and a failed client_credentials exchange reports only the token endpoint's status and error code. A `trino`, `s3` or `appdb` connection builds its client once, so its secret is read when the connection is built. Entering a new value builds the connections that use the secret again, on every replica. The platform's own clients over the same connection (the portal's bucket, the query provider) read it the same way. A secret that cannot be read is never replaced by an empty credential: the connection is not built, and the reason is logged naming the connection and the field.
+- **When it is read.** On `api`, `graphql` and `mcp` connections, each time the connection sends a request of its own: every call's credential and headers, every sign-in, every client-credentials token exchange, every signature under `auth_mode: hmac` and `aws_sigv4`. Rotating the secret changes the next request or sign-in, with no connection save. The value is redacted from the response like a call's own secret; on an `mcp` connection, from every forwarded tool result (its text, embedded resources and structured content) and error (#2357), and a failed client_credentials exchange reports only the token endpoint's status and error code. A `trino`, `s3` or `appdb` connection builds its client once, so its secret is read when the connection is built. Entering a new value builds the connections that use the secret again, on every replica. The platform's own clients over the same connection (the portal's bucket, the query provider) read it the same way. A secret that cannot be read is never replaced by an empty credential: the connection is not built, and the reason is logged naming the connection and the field.
 - **Not covered.** mTLS keys and signed-JWT private keys are read when the connection is built, so they are written in full.
 
 ### A secret whose value comes later
@@ -1095,6 +1129,7 @@ Header values are encrypted with AES-256-GCM via the platform's `FieldEncryptor`
 - Values cannot contain CR/LF/NUL (refused as a header-smuggling vector).
 - Cannot set `Authorization` (use `auth_mode`).
 - Cannot set the API-key header chosen by `auth_mode: api_key` (already managed).
+- Cannot set an `X-Amz-*` header with `auth_mode: aws_sigv4`, except `X-Amz-Target` and `X-Amz-Invocation-Type`.
 - Cannot set hop-by-hop headers Go's net/http manages itself: `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade`, `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`.
 
 The model is also blocked at request time from supplying a custom header whose name collides with any `static_headers` entry — the operator's header is authoritative.

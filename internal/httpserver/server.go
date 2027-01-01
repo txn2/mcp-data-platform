@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/automationwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/livewire"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
@@ -38,6 +39,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/consentwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/corshttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/desktopwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/discussionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/endpointwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/exportwire"
@@ -112,6 +114,10 @@ type httpConfig struct {
 	// (a managed-script run) is given the HTTP drain's budget to finish, from
 	// the moment the shutdown signal arrives (#2058). Nil without a platform.
 	drainBackground func(context.Context) error
+	// closeStreams ends the live updates of open pages (#3601) when the requests
+	// are about to be waited for: they end at no other time, and each page then
+	// opens another on a replica that stays. Nil without a platform.
+	closeStreams func()
 }
 
 func extractHTTPConfig(p *platform.Platform) httpConfig {
@@ -184,7 +190,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 		Name:           portalBrandName(p),
 		UnsubscribeURL: guestwire.UnsubscribeURL(p),
 	})
-	budgets := projectwire.BudgetNotices(p, notify)
+	budgets, assigned := projectwire.BudgetNotices(p, notify), projectwire.AssignedNotices(p, notify)
 	notify.Start(ctx)
 	defer notify.Stop()
 	stopBudgets := budgets.Start(ctx)
@@ -251,8 +257,9 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 		slog.InfoContext(ctx, "OAuth protected resource metadata enabled on /.well-known/oauth-protected-resource")
 	}
 
-	// Mount browser auth routes (OIDC login/callback/logout)
-	mountBrowserAuth(mux, p)
+	// Mount browser auth routes (OIDC login/callback/logout), and the desktop app's.
+	desk, updates := desktopwire.New(p, serverClientIPs), livewire.Build(p)
+	mountBrowserAuth(mux, p, desk, updates)
 
 	// Mount the no-login notification opt-out linked from email footers (#1001)
 	guestwire.MountUnsubscribe(mux, p, notify, portalBrandName(p))
@@ -325,7 +332,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// Mount portal API if enabled
 	discussions := &discussionwire.Discussions{}
 	holders := holderwire.Build(p, notify)
-	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, discussions: discussions, holders: holders, uiAvailable: ui.Available()}); err != nil {
+	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, discussions: discussions, holders: holders, desk: desk, live: updates, assigned: assigned, uiAvailable: ui.Available()}); err != nil {
 		return err
 	}
 	// People are reminded of the requests that wait on them (#3710), once every
@@ -393,7 +400,10 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	stopReading := readahead.Start(ctx, p) // what a page reads of the automations' sources, read before it asks (#3633)
 	defer stopReading()
 
-	hcfg.mcpServer, hcfg.observe.Mux = mcpServer, mux
+	stopUpdates := updates.Start(ctx) // what changes, told to open pages (#3601)
+	defer stopUpdates()
+
+	hcfg.mcpServer, hcfg.observe.Mux, hcfg.closeStreams = mcpServer, mux, updates.Close
 	// The observer is outermost (#1889): every request, a CORS preflight and a webhook included, is measured under its route template.
 	return listenAndServe(ctx, address, instanceheader.Middleware(instanceheader.HostName(address), httpobs.Middleware(hcfg.observe)(proof.Middleware(sites.Wrap(corshttp.WithoutHooks(refscheme.HTTP(endpointwire.Raw(p, mux)), corshttp.Gated(streetMaps.SiteCheck(), portalBaseURL(p))(refscheme.HTTP(basedon.Guard("/api/v1/", mux)))))))), hcfg, hc)
 }
@@ -507,6 +517,9 @@ func listenAndServe(ctx context.Context, addr string, handler http.Handler, hcfg
 			time.Sleep(preDelay)
 		}
 
+		if hcfg.closeStreams != nil {
+			hcfg.closeStreams()
+		}
 		slog.InfoContext(ctx, "shutdown: draining HTTP connections", "grace_period", gracePeriod)
 		drainHTTPServer(server, hcfg.mcpServer, gracePeriod)
 	}()

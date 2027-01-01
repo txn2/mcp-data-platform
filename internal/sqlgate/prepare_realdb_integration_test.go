@@ -84,9 +84,11 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/records"
 	"github.com/txn2/mcp-data-platform/internal/portal/shareditems"
+	"github.com/txn2/mcp-data-platform/internal/portal/topics"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
 	"github.com/txn2/mcp-data-platform/internal/project/happened"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/project/planned"
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist"
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
@@ -215,6 +217,7 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity":      {capacity.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":    {attrstore.SQLSamples, 5},
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter":     {linkfilter.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/project/planned":        {planned.SQLSamples, 5},
 	"github.com/txn2/mcp-data-platform/internal/project/projectlist":    {projectlist.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/project/projectpages":   {projectpages.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/project/happened":       {happened.SQLSamples, 3},
@@ -260,6 +263,7 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/portal/embeduse":                {embeduse.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/portal/graph":                   {graph.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/insights":                {insights.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/topics":                  {topics.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/portal/pages":                   {pages.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/records":                 {records.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/prompts/promptlist":             {promptlist.SQLSamples, 1},

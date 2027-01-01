@@ -79,6 +79,24 @@ func (b *Budget) Acquire(n int64) bool {
 	}
 }
 
+// Reserve tries to reserve the most that a buffered read of one HTTP response
+// can hold, and returns how much that is, which the caller releases, and whether
+// it was granted.
+//
+// When the upstream declares a Content-Length below readCap, only that many
+// bytes are reserved, so small (and empty) responses do not each tie up the full
+// per-request cap and falsely exhaust the budget. This is safe because Go's HTTP
+// client bounds a response's body to the declared Content-Length. An unknown
+// length (below 0) and one over the cap reserve the whole cap, which is what the
+// read may buffer.
+func (b *Budget) Reserve(contentLength, readCap int64) (reserved int64, ok bool) {
+	reserved = readCap
+	if contentLength >= 0 && contentLength < readCap {
+		reserved = contentLength
+	}
+	return reserved, b.Acquire(reserved)
+}
+
 // Release returns n bytes to the budget. It is safe to call on a nil
 // or disabled budget, and with n <= 0, in all of which cases it does
 // nothing. Release must be paired with a prior Acquire(n) that

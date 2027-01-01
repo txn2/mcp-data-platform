@@ -13,10 +13,11 @@ import (
 // the module's SQL (#1512).
 
 // AssignedTo keeps the items of a person whose address follows it, found once
-// by the index on a value's text, and WaitingFor the ones blocked by the item
-// whose id follows it; EndHeld ends each.
+// by the index on a value's text, OwnedBy the epics they own, and WaitingFor the
+// ones blocked by the item whose id follows it; EndHeld ends each.
 const (
 	AssignedTo = holding + Assignee + "' AND position = 0 AND text_value = "
+	OwnedBy    = holding + EpicOwner + "' AND position = 0 AND text_value = "
 	WaitingFor = holding + BlockedBy + "' AND position = 0 AND text_value = "
 	holding    = "w.page_id = ANY(ARRAY(SELECT item_id FROM item_attribute_values WHERE item_kind = 'knowledge_page' AND attribute_id = '"
 	EndHeld    = "))"
@@ -42,7 +43,7 @@ const (
 func itemValues(cond string) string {
 	var out strings.Builder
 	for _, v := range [][2]string{
-		{"st", State}, {"asg", Assignee}, {"due", Due}, {"brs", BlockedReason}, {"bby", BlockedBy}, {"oc", Outcome},
+		{"st", State}, {"asg", Assignee}, {"beg", Start}, {"due", Due}, {"brs", BlockedReason}, {"bby", BlockedBy}, {"oc", Outcome},
 	} {
 		if cond == "" || strings.Contains(cond, v[0]+".") {
 			_, _ = out.WriteString(Value(v[0], "w.page_id", v[1]))
@@ -70,7 +71,7 @@ func OpenCountSQL() string {
 // itemColumns is what an item row answers; %s is the body or ”.
 const itemColumns = `w.page_id, w.project_id, pr.name, pr.work_key, w.number, COALESCE(w.epic_id, ''), COALESCE(ew.number, 0),
 	       COALESCE(ep.title, ''), pg.title, %s, w.version, pg.created_by, pg.created_at, GREATEST(pg.updated_at, w.changed_at),
-	       COALESCE(st.text_value, ''), COALESCE(st.set_at, pg.created_at), COALESCE(asg.text_value, ''), COALESCE(due.text_value, ''),
+	       COALESCE(st.text_value, ''), COALESCE(st.set_at, pg.created_at), COALESCE(asg.text_value, ''), COALESCE(beg.text_value, ''), COALESCE(due.text_value, ''),
 	       COALESCE(brs.text_value, ''), COALESCE(bby.text_value, ''), COALESCE(oc.text_value, ''), w.rank, w.archived_at, w.archived_by`
 
 // StateOption is an item's state option: Backlog for one that holds none, and To
@@ -89,7 +90,7 @@ var epicFrom = `
 	  FROM project_work w
 	  JOIN projects pr ON pr.id = w.project_id
 	  JOIN portal_knowledge_pages pg ON pg.id = w.page_id AND pg.deleted_at IS NULL` +
-	Value("es", "w.page_id", EpicStatus) + Value("eo", "w.page_id", EpicOwner) + Value("ed", "w.page_id", EpicDue) + `
+	Value("es", "w.page_id", EpicStatus) + Value("eo", "w.page_id", EpicOwner) + Value("eb", "w.page_id", EpicStart) + Value("ed", "w.page_id", EpicDue) + `
 	  LEFT JOIN LATERAL (
 	       SELECT COUNT(*) AS n,
 	              COUNT(*) FILTER (WHERE COALESCE(s.text_value, '') <> 'ato_work_closed') AS open,
@@ -106,7 +107,8 @@ var epicFrom = `
 	 WHERE w.kind = 'epic' AND w.project_id = ANY($1)`
 
 const epicColumns = `w.page_id, w.project_id, pr.name, pr.work_key, w.number, pg.title, %s, w.version, w.perpetual,
-	       COALESCE(w.sub_project_id, ''), COALESCE(es.text_value, ''), COALESCE(eo.text_value, ''), COALESCE(ed.text_value, ''),
+	       COALESCE(w.sub_project_id, ''), COALESCE(es.text_value, ''), COALESCE(eo.text_value, ''), COALESCE(eb.text_value, ''),
+	       COALESCE(ed.text_value, ''),
 	       pg.created_by, pg.created_at, pg.updated_at, c.n + a.n, c.open, c.closed + a.n, c.lately, c.late, c.blocked`
 
 // epicOrder lists open epics first, then by due date, the perpetual last

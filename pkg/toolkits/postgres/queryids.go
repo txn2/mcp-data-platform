@@ -6,14 +6,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/internal/pgoutbox"
+	"github.com/txn2/mcp-data-platform/internal/pgplan"
 )
 
 // platformStatements is every statement the toolkit runs on an application
 // database for its own bookkeeping, each carrying sqltag.Platform, apart from
 // the ones it builds per connection (platformStatementsOf).
 var platformStatements = []string{
-	typeQuery, attrQuery, ownQuery, lintTargetSQL, planChangesSQL, planLocksSQL, claimsSQL, roleProbeSQL,
+	typeQuery, attrQuery, ownQuery, lintTargetSQL, pgplan.ChangesSQL, pgplan.LocksSQL, pgmigration.OutsideSQL, pgmigration.TouchedSQL, claimsSQL, roleProbeSQL,
 	outboxPrivilegeSQL, notifyProbeSQL, probeSQL, cursorOpenSQL, ledgerExistsSQL,
 	canCreateRoleSQL, roleExistsSQL, memberOfSQL, maintainableSQL,
 	describeTablesSQL, describeColumnsSQL, describeConstraintsSQL, describeIndexesSQL, describeServerSQL,

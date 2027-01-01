@@ -2,7 +2,9 @@ package access
 
 import (
 	"context"
+	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
@@ -43,11 +45,21 @@ type User struct {
 	EndpointEmail string
 }
 
+// Wrote reports whether u is who wrote something: by the id they signed in with,
+// or by their address, which stays when a person is given another id.
+func (u *User) Wrote(authorID, authorEmail string) bool {
+	return u.UserID != "" && authorID == u.UserID || u.Email != "" && strings.EqualFold(authorEmail, u.Email)
+}
+
 // GetUser returns the User from context, or nil if not set.
 func GetUser(ctx context.Context) *User {
 	u, _ := ctx.Value(portalUserKey).(*User)
 	return u
 }
+
+// ByAssistant reports whether what is done now is done for the user by an
+// assistant or an automation, and not by them in the portal.
+func ByAssistant(ctx context.Context) bool { return producedby.ByAgent(ctx) }
 
 // ContextWithUser returns a copy of ctx carrying the authenticated user, the
 // value GetUser reads. The key is unexported and lives here with the subject of

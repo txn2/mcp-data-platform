@@ -3,6 +3,8 @@ package membudget
 import (
 	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestMemBudgetAcquireRelease(t *testing.T) {
@@ -152,4 +154,42 @@ func TestMemBudgetConcurrentNeverOvercommits(t *testing.T) {
 	if b.InUse() != 0 {
 		t.Fatalf("all reservations released; InUse = %d, want 0", b.InUse())
 	}
+}
+
+// TestReserve pins the reservation rule that keeps a small
+// response from tying up the full per-request cap: a declared
+// Content-Length under the cap reserves only that much, while an
+// unknown length reserves the whole cap because that is what the read
+// may buffer.
+func TestReserve(t *testing.T) {
+	cases := []struct {
+		name          string
+		contentLength int64
+		readCap       int64
+		want          int64
+	}{
+		{"declared length under the cap", 100, 1024, 100},
+		{"declared length over the cap", 4096, 1024, 1024},
+		{"declared empty body", 0, 1024, 0},
+		{"unknown length reserves the cap", -1, 1024, 1024},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			budget := New(1 << 20)
+			reserved, ok := budget.Reserve(tc.contentLength, tc.readCap)
+			assert.True(t, ok)
+			assert.Equal(t, tc.want, reserved)
+			budget.Release(reserved)
+		})
+	}
+	t.Run("refused when the budget is exhausted", func(t *testing.T) {
+		budget := New(512)
+		_, ok := budget.Reserve(-1, 1024)
+		assert.False(t, ok)
+	})
+	t.Run("a nil budget always grants", func(t *testing.T) {
+		reserved, ok := (*Budget)(nil).Reserve(-1, 1024)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1024), reserved)
+	})
 }

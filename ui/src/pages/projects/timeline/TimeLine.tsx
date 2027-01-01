@@ -7,8 +7,8 @@ import { Marked } from "@/components/patterns/Marked";
 import { PersonName } from "@/components/patterns/Person";
 import { Button } from "@/components/ui/button";
 import { AuthImg } from "@/components/AuthImg";
-import { contentOf } from "@/components/discussion/Files";
-import { inApp } from "@/lib/inApp";
+import { contentOf } from "@/lib/filePlace";
+import { inApp, wayOf } from "@/lib/inApp";
 import { sayCount, sayDate, sayHour } from "@/lib/values";
 import { LinkTo } from "../parts";
 import type { Navigate } from "../words";
@@ -24,14 +24,19 @@ interface LineProps {
 }
 
 const LINK = "inline min-h-6 font-medium text-link wrap-anywhere hover:underline max-md:py-2";
+/** Of a line that is one link: on a phone all of the line is pressed. */
+const COVERS = "max-md:after:absolute max-md:after:inset-0 max-md:after:content-['']";
+const WHOLE = `${LINK} ${COVERS}`;
+/** What leads to another site, which a line of a notification can. It is drawn as what leads nowhere is, and says where it opens. */
+const AWAY = `font-medium wrap-anywhere hover:underline ${COVERS}`;
 
 /** One thing that happened, or what an automation ran on a day. */
 export function TimeLine(props: LineProps) {
   const { line } = props;
   const { label, icon: Icon } = kindOf(line.kind);
-  const beside = [line.project !== props.project && `In the sub-project “${line.project_name}”`, line.before_link && "Before the item was added to the project"].filter(Boolean).join(". ");
+  const beside = [line.project !== props.project && !line.whole && `In the sub-project “${line.project_name}”`, line.before_link && "Before the item was added to the project"].filter(Boolean).join(". ");
   return (
-    <li tabIndex={-1} data-line className="grid grid-cols-[4.5rem_1.25rem_minmax(0,1fr)] gap-x-2 border-t py-2 outline-none max-md:grid-cols-[auto_1fr]">
+    <li tabIndex={-1} data-line className={`grid grid-cols-[4.5rem_1.25rem_minmax(0,1fr)] gap-x-2 border-t py-2 outline-none max-md:grid-cols-[auto_1fr] ${line.whole ? "max-md:relative" : ""}`}>
       <span className="text-xs text-muted-foreground tabular-nums md:pt-0.5">{!line.runs && <time dateTime={line.at}>{sayHour(new Date(line.at))}</time>}</span>
       <span title={label} className={line.runs ? "max-md:col-start-1 max-md:row-start-1" : ""}><Icon aria-hidden className="size-4 text-muted-foreground" /><span className="sr-only">{label}: </span></span>
       <div className="min-w-0 max-md:col-span-2">
@@ -48,9 +53,9 @@ function Change({ line, typed, onNavigate }: LineProps) {
   return (
     <>
       <p className="wrap-anywhere">
-        <Who line={line} onNavigate={onNavigate} />
+        {!line.whole && <Who line={line} onNavigate={onNavigate} />}
         {line.agent && <span className="text-muted-foreground"> with an assistant</span>}{" "}
-        {line.said?.map((p, i) => <Part key={i} part={p} typed={typed} onNavigate={onNavigate} />)}
+        {line.said?.map((p, i) => <Part key={i} part={p} typed={typed} link={line.whole ? WHOLE : LINK} onNavigate={onNavigate} />)}
       </p>
       {line.note && <Note text={line.note} typed={typed} />}
       {line.pictures && <Pictures of={line.pictures} />}
@@ -68,7 +73,7 @@ function Note({ text, typed }: { text: string; typed: string }) {
   return (
     <>
       <p className={`whitespace-pre-line text-muted-foreground wrap-anywhere ${long && !all ? "line-clamp-3" : ""}`}>“<Marked text={said} find={typed} />”</p>
-      {long && <Button type="button" variant="link" className="-ml-1 px-1 md:h-6" onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
+      {long && <Button type="button" variant="link" className="relative -ml-1 px-1 md:h-6" onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );
 }
@@ -102,12 +107,15 @@ function Versions({ of, count = of.length, onNavigate }: { of: NonNullable<Timel
   );
 }
 
-function Part({ part, typed, onNavigate }: { part: TimelinePart; typed: string; onNavigate: Navigate }) {
+function Part({ part, typed, link, onNavigate }: { part: TimelinePart; typed: string; link: string; onNavigate: Navigate }) {
   if (part.person) return <PersonName email={part.person} you="you" />;
   if (part.day) return <>{sayDate(new Date(`${part.day}T12:00:00`))}</>;
   if (!part.name) return <>{part.text}</>;
   const name = <><Marked text={part.name} find={typed} />{part.detail && `, ${part.detail}`}</>;
-  return inApp(part.path) ? <LinkTo to={inApp(part.path)} onNavigate={onNavigate} className={LINK}>{name}</LinkTo> : <b className="font-medium">{name}</b>;
+  const { path, href, host } = wayOf(part.path);
+  if (path) return <LinkTo to={path} onNavigate={onNavigate} className={link}>{name}</LinkTo>;
+  if (!host) return <b className="font-medium">{name}</b>;
+  return <a href={href} target="_blank" rel="noopener noreferrer" title={`Opens ${host} in a new tab`} className={AWAY}>{name}</a>;
 }
 
 /** "ran 25 times. 3 failed, 9:00 AM to 11:00 AM" */

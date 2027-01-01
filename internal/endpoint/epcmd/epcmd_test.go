@@ -367,8 +367,8 @@ func TestMayWrite_RefusesANonAdministratorsWrite(t *testing.T) {
 	require.ErrorIs(t, err, epbinding.ErrNotAllowed, "disable")
 	require.ErrorIs(t, h.Delete(ctx, Request{Script: lookup}, b), epbinding.ErrNotAllowed, "delete")
 
-	require.NoError(t, MayWrite(Request{Admin: true}))
-	require.ErrorIs(t, MayWrite(Request{}), epbinding.ErrNotAllowed, "a request naming no script")
+	_, err = h.Set(ctx, Request{})
+	require.ErrorIs(t, err, epbinding.ErrNotAllowed, "a request naming no script")
 }
 
 func TestSet_Refusals(t *testing.T) {

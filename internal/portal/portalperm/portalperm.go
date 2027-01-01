@@ -59,13 +59,14 @@ const (
 // which run over what they can open (#2505), and what is waiting on them,
 // whose every source applies their areas (#2907), and taking back what they
 // did themselves (#3307), and the one list of what is shared with them, which
-// leaves out prompts for them (#3661). Every other portal route, one
-// added later included, is refused them.
+// leaves out prompts for them (#3661), and their notifications by time (#3598),
+// with no planned work, since they are on no project's team. Every other portal
+// route, one added later included, is refused them.
 var externalAllowed = map[string]bool{
 	"me": true, "assets": true, "collections": true, "shared-with-me": true, "shared-collections": true,
 	"shared-sites": true, "threads": true, "worklist": true, "feedback": true, "notification-prefs": true,
 	"notifications": true, "recents": true, "favorites": true, "views": true, "waiting": true,
-	"undo": true, "shared-items": true,
+	"undo": true, "shared-items": true, "my-timeline": true,
 }
 
 // externalFiles are the routes of Resources a person of an external persona
@@ -160,10 +161,19 @@ func Refused(a persona.PortalAccess, method, path string) string {
 			return ""
 		}
 	}
-	if s, ok := segmentAreas[segments[0]]; ok && !persona.On(s.on(a)) {
+	if s, ok := segmentAreas[governing(segments)]; ok && !persona.On(s.on(a)) {
 		return s.area
 	}
 	return ""
+}
+
+// governing is the segment that says which area a route belongs to: the first,
+// but for the topics of a project, which are read by who reads threads (#3597).
+func governing(segments []string) string {
+	if len(segments) > 2 && segments[0] == "projects" && segments[2] == "topics" {
+		return "threads"
+	}
+	return segments[0]
 }
 
 // oneRequest reports a route over one approval request: reading it, its page,

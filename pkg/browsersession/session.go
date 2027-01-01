@@ -34,6 +34,10 @@ type SessionClaims struct {
 	// EmailVerified is the identity provider's email_verified claim, nil when
 	// it does not send one (#2559).
 	EmailVerified *bool `json:"ev,omitempty"`
+	// Device is the desktop app's sign-in this session belongs to, and
+	// DeviceName its computer (#3720). Both are empty in a browser.
+	Device     string `json:"dev,omitempty"`
+	DeviceName string `json:"dvn,omitempty"`
 
 	// FirstName and LastName are derived from the id_token at login and used to
 	// record the person in the known-users directory (#614). They are NOT

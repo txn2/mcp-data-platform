@@ -28,7 +28,7 @@ func TestDirectory_RealDB(t *testing.T) {
 		_, err := db.ExecContext(t.Context(), q)
 		require.NoError(t, err)
 	}
-	d := directory(db)
+	d := Directory(db)
 	assert.Equal(t, map[string]string{"lena@example.com": "Lena Fischer", "l.fischer@example.org": "Lena Fischer", "sam@example.com": ""},
 		d.People([]string{"lena@example.com", "l.fischer@example.org", "sam@example.com", "nobody@example.com"}), "an account without a name is known, a stranger is left out")
 	assert.ElementsMatch(t, []notification.About{{Kind: "asset", ID: "trashed"}, {Kind: "collection", ID: "never"}, {Kind: "resource", ID: "r1"}, {Kind: "knowledge_page", ID: "k1"}},

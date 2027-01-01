@@ -19,7 +19,7 @@ import { actions } from "../words";
 import { afterEpic, DaySheet, EpicSheet, PersonSheet } from "./DeskSheets";
 import { BlockedSheet, ClosedSheet, type MoveAnswer } from "./MoveQuestions";
 import { useSayName, useWhy } from "./usePeople";
-import { nearDay, short, stateOf, STATES } from "./workWords";
+import { saidDates, short, stateOf, STATES } from "./workWords";
 
 export interface DeskOptions {
   mayWrite: (item: WorkItem) => boolean;
@@ -187,7 +187,7 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
     return actions(
       logAction(logs, write, item, () => open("log", item)),
       write && { id: "who", label: item.assignee ? "Change assignee…" : "Assign…", icon: User, onSelect: () => open("who", item) },
-      write && { id: "due", label: item.due ? "Change due date…" : "Set due date…", icon: CalendarDays, onSelect: () => open("due", item) },
+      write && { id: "due", label: datesLabel(item), icon: CalendarDays, onSelect: () => open("due", item) },
       write && item.state === "blocked" && { id: "reason", label: "Change reason…", icon: Pencil, onSelect: () => open("reason", item) },
       { id: "copy", label: `Copy ${item.reference}`, icon: Copy, onSelect: () => copyText(item.reference, "The number", `${item.reference} copied`) },
       mayArchive(item) && { id: "archive", label: "Archive…", icon: Archive, reason: rest ? undefined : "Available only in Closed or Backlog", onSelect: () => open("archive", item) },
@@ -208,6 +208,8 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
   };
 }
 
+const datesLabel = ({ start, due }: WorkItem) => (start || due ? "Change dates…" : "Set dates…");
+
 type Save = (item: WorkItem, patch: WorkPatch, said: string, back: WorkPatch) => void;
 
 function Sheets({ asked, epics, saving, onClose, onSave }: { asked: Ask; epics: Epic[]; saving: { busy: boolean; failure?: string }; onClose: () => void; onSave: Save }) {
@@ -227,7 +229,7 @@ function Sheets({ asked, epics, saving, onClose, onSave }: { asked: Ask; epics: 
     return <PersonSheet {...fact} title="Set assignee" project={item.project} value={item.assignee} onSave={(assignee) => onSave(item, { assignee }, assignee ? sayDoes(sayName(assignee, item.project)) : "Assignee removed", { assignee: item.assignee ?? "" })} />;
   }
   if (what === "due") {
-    return <DaySheet {...fact} title="Set due date" value={item.due} note={afterEpic(epics.find((e) => e.id === item.epic))} onSave={(due) => onSave(item, { due }, due ? `Due ${nearDay(due)}` : "Due date removed", { due: item.due ?? "" })} />;
+    return <DaySheet {...fact} title="Set dates" value={item} note={afterEpic(epics.find((e) => e.id === item.epic))} onSave={(to) => onSave(item, to, saidDates(to), { start: item.start ?? "", due: item.due ?? "" })} />;
   }
   if (what === "epic") {
     return <EpicSheet {...fact} title="Set epic" epics={epics} value={item.epic} onSave={(epic) => onSave(item, { epic }, `Moved to “${short(epics.find((e) => e.id === epic)?.title ?? "", 40)}”`, { epic: item.epic })} />;

@@ -12,6 +12,7 @@ import type { TabProps } from "./listing";
 import { NewPost } from "./NewPost";
 import { NotificationsTab } from "./NotificationsTab";
 import { RecentTab } from "./RecentTab";
+import { TimelineTab } from "./TimelineTab";
 import { hasTab, INBOX_TABS, useInboxAddress, type InboxTab, type Navigate } from "./address";
 import { WaitingTab } from "./waiting/WaitingTab";
 
@@ -44,6 +45,7 @@ export function InboxPage({ currentPath, onNavigate }: { currentPath: string; on
         <TabsContent value="recent"><RecentTab {...list} /></TabsContent>
         <TabsContent value="general"><GeneralTab {...list} onWrite={() => setWriting(true)} /></TabsContent>
         <TabsContent value="notifications"><NotificationsTab {...list} onNavigate={onNavigate} /></TabsContent>
+        <TabsContent value="timeline"><TimelineTab location={currentPath} onNavigate={onNavigate} /></TabsContent>
       </Tabs>
       {at.conversation && <ConversationPanel key={at.conversation} id={at.conversation} onClose={at.onClose} onNavigate={onNavigate} />}
       {writing && <NewPost onClose={() => setWriting(false)} onPosted={posted} hrefOf={at.hrefOf} />}

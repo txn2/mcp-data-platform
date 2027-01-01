@@ -51,6 +51,8 @@ export interface ProjectHeader extends ProjectRow {
   sub_projects: { id: string; name: string; status: ProjectStatus }[];
   /** How many levels the project and those below it take, of three. */
   height: number;
+  /** The open topics of its Discussions, and how many have something the reader has not seen (#3597). */
+  topics?: { open: number; new: number };
   /** The reader's own place on the team, and the line it comes from. */
   you: {
     role?: string;

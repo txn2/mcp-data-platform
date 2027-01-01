@@ -2,6 +2,7 @@ package apphttp
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,9 +15,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprmoves"
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -44,6 +48,11 @@ func (e *envs) RemoveEnvironment(_ context.Context, id, name string) error {
 
 func (e *envs) SetEnvironmentRelease(_ context.Context, id string, m application.Move) error {
 	env, _, _ := e.s.find(id).EnvironmentNamed(m.Environment)
+	if m.Spend != nil { // in the transaction of the move
+		if err := m.Spend(context.Background(), nil); err != nil {
+			return err
+		}
+	}
 	env.Release = m.Number
 	return nil
 }
@@ -265,4 +274,95 @@ func TestRollback_OfWhatWasLookedAt(t *testing.T) {
 	w := sv.do(t, "POST", Prefix+"/shop/environments/dev/rollback", `{"to_release":1,"running":3}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, 1, app.Environments[0].Release)
+}
+
+// requests is the queue of the owner's promotions.
+type requests struct {
+	filed    []appsvc.Move
+	reasons  []string
+	approved []apprmoves.Approved
+	refuse   error
+}
+
+func (q *requests) ApprovedMoves(context.Context, string, string) []apprmoves.Approved {
+	return q.approved
+}
+
+func (q *requests) UseMove(context.Context, *sql.Tx, string) error { q.approved = nil; return nil }
+
+func (*requests) SettleMove(context.Context, string, string, string, int) {}
+
+func (q *requests) FileMove(_ context.Context, _ application.Actor, m appsvc.Move, reason string) (*approval.Request, error) {
+	if q.refuse != nil {
+		return nil, q.refuse
+	}
+	q.filed, q.reasons = append(q.filed, m), append(q.reasons, reason)
+	return &approval.Request{ID: "apr_9"}, nil
+}
+
+// The owner's routes (#3753): they add the first environment and roll it back,
+// and their promotion is filed when they ask, answered 202, and made once it is
+// approved. An automation of theirs does none of it.
+func TestEnvironmentRoutes_TheOwner(t *testing.T) {
+	st := &store{apps: map[string]*application.Application{}}
+	q := &requests{}
+	sv := &server{mux: http.NewServeMux(), audit: &auditor{}, b: &bundles{}}
+	Register(sv.mux, func(h http.Handler) http.Handler { return h }, Config{
+		Service: &appsvc.Service{Store: st, Scripts: scripts{}, Environments: &envs{s: st}, MoveApprovals: q},
+		Bundles: sv.b, Actor: func(*http.Request) *application.Actor { return sv.who }, Audit: sv.audit,
+	})
+	jane, joe := &application.Actor{Email: "jane@example.com"}, &application.Actor{Email: "joe@example.com"}
+	sv.who = jane
+	require.Equal(t, http.StatusOK, sv.do(t, "POST", Prefix, `{"name":"shop","environments":["prod"]}`).Code)
+	sv.who = joe
+	assert.Equal(t, http.StatusForbidden, sv.do(t, "POST", Prefix+"/shop/environments", `{"name":"dev"}`).Code)
+	sv.who = jane
+	w := sv.do(t, "POST", Prefix+"/shop/environments", `{"name":"dev"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	app := st.find("app_shop")
+	require.Equal(t, "dev", app.Environments[0].Name)
+	app.Environments[0].Release, app.Environments[1].Release, app.CurrentRelease = 3, 2, 2
+	st.releases = []application.Release{{Number: 1}, {Number: 2}, {Number: 3}}
+
+	const promote = Prefix + "/shop/environments/dev/promote"
+	w = sv.do(t, "POST", promote, `{"release":3}`)
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Contains(t, w.Body.String(), "APPROVAL_REQUIRED: an administrator approves what goes into environment prod of application shop. Its owner releases into dev")
+	assert.Empty(t, q.filed, "nothing is filed for a caller who did not ask")
+	w = sv.do(t, "POST", promote, `{"release":3,"ask":true,"reason":"for Monday"}`)
+	assert.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"waiting":{"id":"apr_9","question":"The owner of the application asks to promote release 3 of application shop from dev to prod, which runs release 2 now."}}`, w.Body.String())
+	assert.Equal(t, []string{"for Monday"}, q.reasons)
+	assert.Equal(t, 2, app.Environments[1].Release)
+	last := sv.audit.events[len(sv.audit.events)-1]
+	assert.Equal(t, true, last.Parameters["asked"])
+	assert.True(t, last.Success)
+
+	q.refuse = &approval.RefusedError{Msg: "a reason has at most 2000 characters"}
+	w = sv.do(t, "POST", promote, `{"release":3,"ask":true}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+	assert.Contains(t, w.Body.String(), "at most 2000 characters")
+	sv.who = joe
+	assert.Equal(t, http.StatusForbidden, sv.do(t, "POST", promote, `{"release":3,"ask":true}`).Code)
+
+	sv.who = jane
+	q.approved = []apprmoves.Approved{{ID: "apr_9", Stamp: q.filed[0].Stamp, Release: 3}}
+	w = sv.do(t, "POST", promote, `{"release":3,"ask":true}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"decided_by":"approval"`)
+	assert.Equal(t, 3, app.Environments[1].Release)
+
+	run := selfcall.With(context.Background(), mcpcontext.Caller{UserID: "jane", AuthType: mcpcontext.AuthTypeScript})
+	for _, path := range []string{"/shop/release", "/shop/environments/dev/rollback", "/shop/environments/dev/promote"} {
+		rec := httptest.NewRecorder()
+		sv.mux.ServeHTTP(rec, httptest.NewRequestWithContext(run, "POST", Prefix+path, strings.NewReader(`{"to_release":1}`)))
+		assert.Equal(t, http.StatusForbidden, rec.Code, path)
+		assert.Contains(t, rec.Body.String(), "an automation never releases", path)
+	}
+	assert.Equal(t, 3, app.Environments[0].Release)
+	w = sv.do(t, "POST", Prefix+"/shop/environments/dev/rollback", `{"to_release":1}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, 1, app.Environments[0].Release)
+	w = sv.do(t, "POST", Prefix+"/shop/rollback", `{}`)
+	assert.Equal(t, http.StatusForbidden, w.Code)
 }

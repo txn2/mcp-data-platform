@@ -624,6 +624,8 @@ func TestFollowingRealDB(t *testing.T) {
 	_, ofProject, err := w.svc.Followers(context.Background(), "kp_free")
 	require.NoError(t, err)
 	assert.False(t, ofProject)
+	assert.Empty(t, w.svc.WorkAt(context.Background(), "kp_free"), "a page of no project is no work item")
+	assert.Equal(t, "/projects/p1/work/OPS-42", w.svc.WorkAt(context.Background(), "kp_item"))
 	status, _ := w.ask(viewer, http.MethodGet, ofPage("following", "kp_free"), nil)
 	assert.Equal(t, http.StatusNotFound, status, "a page of no project has no followers")
 }

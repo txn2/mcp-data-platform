@@ -47,6 +47,8 @@ interface TimeTableProps {
   onChoose: (row: string, column: number) => void;
   /** Shows one column alone. Left out where it is as fine as it gets. */
   onCloser?: (column: number) => void;
+  /** Rows of its own over the others, such as what is planned (#3594). The names get more room then. */
+  above?: React.ReactNode;
 }
 
 const OUTLINE = "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring";
@@ -121,13 +123,14 @@ function daysOf(columns: TimeColumn[]): { day: string; wide: number }[] {
 }
 
 /** One stop for the Tab key, and arrow keys from one place to the next. */
-export function TimeTable({ caption, columns, rows, every, chosen, onChoose, onCloser }: TimeTableProps) {
+export function TimeTable({ caption, columns, rows, every, chosen, onChoose, onCloser, above }: TimeTableProps) {
   const box = React.useRef<HTMLDivElement>(null);
   const focus = useFocusAfter(box);
   const [cursor, setCursor] = React.useState<Chosen>(null);
   const [head, setHead] = React.useState<number | null>(null);
   const stop = stopOf(rows, cursor);
   const last = columns.length - 1;
+  const names = above ? "w-28 md:w-64" : "w-22 md:w-32";
   const headStop = Math.min(head ?? last, last);
 
   const onKey = (e: React.KeyboardEvent, row: string, column: number) => {
@@ -156,12 +159,12 @@ export function TimeTable({ caption, columns, rows, every, chosen, onChoose, onC
         <thead>
           {columns.some((c) => c.day) && (
             <tr>
-              <td className="w-22 md:w-32" />
+              <td className={names} />
               {daysOf(columns).map((d) => <th key={d.day} scope="colgroup" colSpan={d.wide} className="border-l px-1 pt-0.5 text-left text-xs font-semibold"><span className="block truncate">{d.day}</span></th>)}
             </tr>
           )}
           <tr>
-            <td className="w-22 md:w-32" />
+            <td className={names} />
             {columns.map((c, i) => (
               <th key={c.id} scope="col" className={cn("relative h-11 p-0 text-xs font-medium md:h-7", c.now && "bg-selected")}>
                 <ColumnHead column={c} at={i} labeled={(last - i) % every === 0} atEdge={i === last && every > 1} stop={i === headStop} onKey={onHead} onCloser={onCloser} />
@@ -169,6 +172,7 @@ export function TimeTable({ caption, columns, rows, every, chosen, onChoose, onC
             ))}
           </tr>
         </thead>
+        {above}
         <tbody>
           {rows.map(({ id, label, short: brief, icon: Icon, places }) => (
             <tr key={id} className="border-t">

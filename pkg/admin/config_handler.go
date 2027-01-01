@@ -128,6 +128,9 @@ const (
 	sensKeyJWTPrivateKeyPEM   = "jwt_private_key_pem"  // #nosec G101 -- field name, not a credential
 	sensKeyPathSecret         = "path_secret"          // #nosec G101 -- field name, not a credential
 	sensKeySessionLoginSecret = "session_login_secret" // #nosec G101 -- field name, not a credential
+	// sensKeyAWSSigning is what an aws_sigv4 connection signs with
+	// (#3754).
+	sensKeyAWSSigning = "aws_secret_access_key"
 	// sensKeyGoogleServiceAccountJSON is a Google service account's whole
 	// key file (#2061).
 	sensKeyGoogleServiceAccountJSON = "google_service_account_json" // #nosec G101 -- field name, not a credential
@@ -173,6 +176,7 @@ var sensitiveKeys = []string{
 	sensKeyJWTPrivateKeyPEM,
 	sensKeyPathSecret,
 	sensKeySessionLoginSecret,
+	sensKeyAWSSigning,
 	sensKeyGoogleServiceAccountJSON,
 }
 

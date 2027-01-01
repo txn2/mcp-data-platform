@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/internal/pgproto"
 )
 
@@ -515,7 +516,7 @@ func (t *Toolkit) BuildSchema(ctx context.Context, connection, schema, ddl strin
 	if err := c.prepareMigration(ctx, tx, schema, 0); err != nil {
 		return c.failure(ctx, err)
 	}
-	if err := script(ctx, tx, ddl); err != nil {
+	if err := pgmigration.Script(ctx, tx, ddl); err != nil {
 		return c.failure(ctx, err)
 	}
 	if err := reachesOut(ctx, tx, schema, isolatedFrom); err != nil {
@@ -531,6 +532,9 @@ func (t *Toolkit) BuildSchema(ctx context.Context, connection, schema, ddl strin
 func reachesOut(ctx context.Context, tx pgx.Tx, schema string, others []string) error {
 	if len(others) == 0 {
 		return nil
+	}
+	if err := pgmigration.SetPath(ctx, tx, pgmigration.OwnPath, true); err != nil {
+		return err
 	}
 	rows, err := tx.Query(ctx, reachesOutSQL, schema, others)
 	if err != nil {

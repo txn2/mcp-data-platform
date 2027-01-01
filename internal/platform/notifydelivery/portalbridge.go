@@ -38,12 +38,16 @@ type PortalStores struct {
 	// fan-out to the owner, the thread author and the grantees.
 	Participants ThreadParticipants
 	// Followers lists who follows a page of a project (#3596), who are then
-	// the ones told of what is said about it. nil tells the people each thread
-	// involves.
+	// the ones told of what is said about it, and says where an epic or a work
+	// item opens. nil tells the people each thread involves.
 	Followers PageFollowers
+	// Topics lists who is told of a message in a topic of a project (#3597). nil
+	// tells the people it names and nobody else.
+	Topics TopicAudience
 	// Reach reports whether a person can open a thread's target now, by the
 	// rule the target's read applies (#2512). Every comment recipient passes
-	// it, so a person who lost access is told nothing. nil checks nobody.
+	// it, so a person who lost access is told nothing. nil checks nobody, and
+	// tells nobody of a topic.
 	Reach TargetReach
 	// General names who hears about a thread on the General (standalone)
 	// channel, which has no owner, and about a thread whose target's owner
@@ -77,9 +81,17 @@ type ChannelSender interface {
 }
 
 // PageFollowers lists who follows a page of a project, and false for any other
-// page. Satisfied by internal/portal/discussion.Service.
+// page, and says where an epic or a work item opens, "" for a page that is none.
+// Satisfied by internal/portal/discussion.Service.
 type PageFollowers interface {
 	Followers(ctx context.Context, pageID string) (people []string, ofProject bool, err error)
+	WorkAt(ctx context.Context, pageID string) string
+}
+
+// TopicAudience lists who is told of a message in a topic, whether the message
+// opened it or answers it. Satisfied by internal/portal/topics.Service.
+type TopicAudience interface {
+	Told(ctx context.Context, thread *threads.Thread, opened bool) ([]string, error)
 }
 
 // ThreadParticipants lists the people a thread involves. Satisfied by the
@@ -399,6 +411,7 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 		Link:      threadLink(target, thread.ID),
 		EventID:   msg.EventID,
 		About:     target.about(),
+		Opened:    startsTopic(msg),
 	}
 
 	// An event whose author has no resolvable address cannot be shown not to
@@ -412,14 +425,14 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 		route           generalRoute
 	)
 	if fanout {
-		candidates := notification.RecipientsExcluding(msg.ActorEmail, n.involved(ctx, thread, target.owner)...)
+		candidates := notification.RecipientsExcluding(msg.ActorEmail, n.involved(ctx, msg, target.owner)...)
 		general = n.reachable(ctx, thread, candidates)
 		route = n.routeFor(ctx, thread, target)
 		routed = notification.RecipientsExcluding(msg.ActorEmail, route.people...)
 	}
 
 	mentionPayload := payload
-	mentionPayload.Kind = notification.KindMention
+	mentionPayload.Kind, mentionPayload.Opened = notification.KindMention, false
 	// An internal thread mentions no external account, whatever path the
 	// message was written through (#2227).
 	notifiedByName := n.queueMentions(ctx,
@@ -448,6 +461,10 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 		n.openedGeneral(ctx, msg, payload, route, len(queued)+len(notifiedByName))
 	}
 }
+
+// startsTopic reports whether a message is the first of a topic of a project,
+// which its notice says.
+func startsTopic(msg threads.MessageNotice) bool { return msg.Opened && msg.Thread.IsTopic() }
 
 // maxNamed is how many files a notice names.
 const maxNamed = 5
@@ -483,10 +500,10 @@ type generalRoute struct {
 // routeFor reads the General feedback list for a thread that has no owner to
 // tell: one on the General channel, or one whose target's owner cannot be
 // found (a deleted item, a page with no recorded author). Any other thread
-// takes nothing from it.
+// takes nothing from it, a topic of a project among them: it is its team's.
 func (n *PortalNotifier) routeFor(ctx context.Context, thread *portal.Thread, target threadTargetInfo) generalRoute {
 	route := generalRoute{standalone: thread.TargetType == targetStandalone}
-	if n.stores.General == nil || (!route.standalone && target.owner != "") {
+	if n.stores.General == nil || thread.IsTopic() || (!route.standalone && target.owner != "") {
 		return route
 	}
 	route.people, route.channels, route.acknowledge = n.stores.General.Recipients(ctx)
@@ -554,8 +571,13 @@ func (n *PortalNotifier) followers(ctx context.Context, thread *portal.Thread) (
 
 // involved lists everyone attached to a thread: the target's owner, the
 // thread's author, its participants and the target's grantees; for a page of a
-// project, whoever follows it.
-func (n *PortalNotifier) involved(ctx context.Context, thread *portal.Thread, owner string) []string {
+// project, whoever follows it, and for one of its topics whoever its audience
+// is.
+func (n *PortalNotifier) involved(ctx context.Context, msg threads.MessageNotice, owner string) []string {
+	thread := msg.Thread
+	if thread.IsTopic() {
+		return n.toldOfTopic(ctx, msg)
+	}
 	if people, ofProject := n.followers(ctx, thread); ofProject {
 		return people
 	}
@@ -564,6 +586,19 @@ func (n *PortalNotifier) involved(ctx context.Context, thread *portal.Thread, ow
 	out := []string{owner, thread.AuthorEmail}
 	out = append(out, participants...)
 	return append(out, grantees...)
+}
+
+// toldOfTopic is who is told of a message in a topic beside the people it names.
+func (n *PortalNotifier) toldOfTopic(ctx context.Context, msg threads.MessageNotice) []string {
+	if n.stores.Topics == nil {
+		return nil
+	}
+	people, err := n.stores.Topics.Told(ctx, msg.Thread, msg.Opened)
+	if err != nil {
+		lookupFailed(ctx, "the people a topic is told to", err)
+		return nil
+	}
+	return people
 }
 
 // participants lists the people who wrote in the thread or are mentioned in
@@ -586,6 +621,9 @@ func (n *PortalNotifier) participants(ctx context.Context, thread *portal.Thread
 // them (an API key's caller is not in it) (#2603).
 func (n *PortalNotifier) reachable(ctx context.Context, thread *portal.Thread, recipients []string) []string {
 	if n.stores.Reach == nil {
+		if thread.IsTopic() {
+			return nil
+		}
 		return recipients
 	}
 	author := ""
@@ -701,6 +739,8 @@ type threadTargetInfo struct {
 	owner string
 	// kind and id name the item, empty for a General thread.
 	kind, id string
+	// whole says the link opens the thread itself.
+	whole bool
 }
 
 // about names the item for the email, nil for a General thread.
@@ -730,9 +770,10 @@ func (n *PortalNotifier) threadTarget(ctx context.Context, thread *portal.Thread
 // threadLink is the link a notification about a thread carries: the thread
 // on its item's page (#2906), which opens on it, so following the link opens
 // the thread and marks the reader's rows about it read. A General thread
-// already links to itself, and a target with no page gives no link.
+// already links to itself, as a topic does, which is a page of its own, and a
+// target with no page gives no link.
 func threadLink(target threadTargetInfo, threadID string) string {
-	if target.link == "" || strings.Contains(target.link, "#") {
+	if target.link == "" || target.whole || strings.Contains(target.link, "#") {
 		return target.link
 	}
 	return target.link + "#thread-" + threadID
@@ -753,8 +794,20 @@ func (n *PortalNotifier) resolveThreadTarget(ctx context.Context, thread *portal
 		return n.promptTarget(ctx, thread.PromptID)
 	case thread.KnowledgePageID != "":
 		return n.knowledgePageTarget(ctx, thread.KnowledgePageID)
+	case thread.IsTopic():
+		return n.topicTarget(thread)
 	}
 	return nil
+}
+
+// topicTarget is a topic, which goes by its own title and has a page of its own
+// in its project (#3597). It names the project as what it is about: who opens
+// that is who is told.
+func (n *PortalNotifier) topicTarget(thread *portal.Thread) *threadTargetInfo {
+	return &threadTargetInfo{
+		title: thread.Title, kind: aboutProject, id: thread.ProjectID, whole: true,
+		link: notification.PortalLink(n.baseURL, "/projects/"+thread.ProjectID+"/discussions/"+thread.ID),
+	}
 }
 
 // assetTarget resolves an asset-targeted thread.
@@ -808,9 +861,14 @@ func (n *PortalNotifier) knowledgePageTarget(ctx context.Context, id string) *th
 	if err != nil || page == nil {
 		return nil
 	}
+	at := "/knowledge/pages/" + page.ID
+	if n.stores.Followers != nil {
+		// The discussion of an epic or a work item is on its own page (#3596).
+		at = cmp.Or(n.stores.Followers.WorkAt(ctx, id), at)
+	}
 	return &threadTargetInfo{
 		title: page.Title,
-		link:  notification.PortalLink(n.baseURL, "/knowledge/pages/"+page.ID),
+		link:  notification.PortalLink(n.baseURL, at),
 		owner: page.CreatedEmail,
 		kind:  aboutPage, id: page.ID,
 	}

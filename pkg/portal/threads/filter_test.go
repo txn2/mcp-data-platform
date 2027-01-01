@@ -149,15 +149,17 @@ func TestApplyThreadFilterActivityAfter_AbsentWithoutAnInstant(t *testing.T) {
 }
 
 // A list and its count leave out the threads on pages the caller may not read,
-// and ask nothing more of a caller who reads every page.
-func TestOnReadablePages(t *testing.T) {
+// and the topics of projects they do not open, and ask nothing more of a caller
+// who reads everything.
+func TestOnReadable(t *testing.T) {
 	render := func() (string, []any) {
-		sql, args, err := onReadablePages(context.Background(), psq.Select("t.id").From("portal_threads t").Where("t.status = ?", "open")).ToSql()
+		sql, args, err := onReadable(context.Background(), psq.Select("t.id").From("portal_threads t").Where("t.status = ?", "open")).ToSql()
 		require.NoError(t, err)
 		return sql, args
 	}
 	sql, _ := render()
 	assert.NotContains(t, sql, "portal_knowledge_pages")
+	assert.NotContains(t, sql, "project_id")
 
 	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess {
 		return knowledgepage.ProjectAccess{Projects: []string{"prj_1"}}
@@ -165,7 +167,8 @@ func TestOnReadablePages(t *testing.T) {
 	t.Cleanup(func() { knowledgepage.SetProjectScope(nil) })
 	sql, args := render()
 	assert.Contains(t, sql, "t.knowledge_page_id IS NULL OR EXISTS (SELECT 1 FROM portal_knowledge_pages WHERE portal_knowledge_pages.id = t.knowledge_page_id AND (project_id IS NULL OR project_id = ANY($2)))")
-	assert.Len(t, args, 2)
+	assert.Contains(t, sql, "(t.project_id IS NULL OR t.project_id = ANY($3))")
+	assert.Len(t, args, 3)
 
 	knowledgepage.SetVendorScope(func(context.Context) knowledgepage.VendorAccess {
 		return knowledgepage.VendorAccess{Catalogs: []string{"vectorline"}}
@@ -174,5 +177,6 @@ func TestOnReadablePages(t *testing.T) {
 	sql, args = render()
 	assert.Contains(t, sql, "vendor_catalog = ANY($2)")
 	assert.Contains(t, sql, "project_id = ANY($3)")
-	assert.Len(t, args, 3)
+	assert.Contains(t, sql, "t.project_id = ANY($4)")
+	assert.Len(t, args, 4)
 }

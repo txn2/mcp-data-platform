@@ -123,7 +123,7 @@ type List struct {
 
 var kindNames = map[string]string{
 	notification.CategoryShare: "Share", notification.CategoryComment: "Feedback", notification.CategoryMention: "Mention",
-	notification.CategoryBudget:   "Budget or goal",
+	notification.CategoryAssigned: "Assigned to you", notification.CategoryBudget: "Budget or goal",
 	notification.CategoryApproval: "Approval", notification.CategoryAlert: "Alert", notification.CategoryScriptRun: "Automation",
 	notification.CategoryConnectionAuth: "Connection", notification.CategoryVerification: "Verification", notification.CategoryChannel: "Channel",
 	notification.CategoryMessage: "Message", notification.CategoryReviewQueue: "Knowledge review", notification.CategoryAccount: "Account",

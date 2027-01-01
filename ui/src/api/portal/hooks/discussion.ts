@@ -34,17 +34,27 @@ export interface Following {
   people: string[];
 }
 
-const ofPage = (part: string, page: string) => `/threads/of-page/${part}?${new URLSearchParams({ knowledge_page_id: page })}`;
+/** What keeps the files of a discussion: its page, or the project where it is one of the project's topics (#3597). "" where a message takes none. */
+export function placeOf(target: FeedbackTarget): string {
+  if (target.type === "project") return `project:${target.id}`;
+  return target.type === "knowledge_page" ? target.id : "";
+}
+
+function ofPage(part: string, page: string): string {
+  const [, project] = /^project:(.+)$/.exec(page) ?? [];
+  return `/threads/of-page/${part}?${new URLSearchParams(project ? { project_id: project } : { knowledge_page_id: page })}`;
+}
 const FOLLOWING = (page: string) => ["following", page];
 
 export const readPlace = (page: string) => apiFetch<DiscussionPlace>(ofPage("files", page));
 
 /**
- * The project's side of a discussion. Only a page of a project has one: a
- * discussion about anything else takes no files, and answers 404.
+ * The project's side of a discussion. Only a page of a project and a topic of
+ * its Discussions have one: a discussion about anything else takes no files,
+ * and answers 404.
  */
 export function useDiscussionPlace(target: FeedbackTarget): DiscussionPlace | undefined {
-  const page = target.type === "knowledge_page" ? target.id : "";
+  const page = placeOf(target);
   return useQuery({
     queryKey: ["threads", "place", page],
     queryFn: () => readPlace(page),

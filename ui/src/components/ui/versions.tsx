@@ -6,6 +6,7 @@ import { authHeaders } from "@/api/portal/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DownloadStatus } from "@/components/download/DownloadStatus";
 import { saveDownload, useDownload } from "@/components/download/useDownload";
+import { withSession } from "@/lib/desktopApp";
 import { completeVersion, findVersions, newestFirst, versionName, whyIncomplete, type VersionMarks } from "@/lib/documentVersions";
 import { sayWhen } from "@/lib/values";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,7 @@ export function useVersionDownload(file: StoredFile | undefined) {
   const download = useDownload();
   const get = (version: number) => {
     if (!file) return;
-    const open = () => fetch(versionContentUrl(file.id, version, file.kind), { credentials: "include", headers: authHeaders() });
+    const open = () => withSession(() => fetch(versionContentUrl(file.id, version, file.kind), { credentials: "include", headers: authHeaders() }));
     void download.run(file.name, saveDownload(open, file.name));
   };
   return { get, busy: download.busy, status: <DownloadStatus download={download} /> };

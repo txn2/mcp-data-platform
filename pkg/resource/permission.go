@@ -311,7 +311,7 @@ func externalFolder(c Claims, scope Scope, scopeID string) bool {
 // CanModifyResource's.
 func (c Claims) CanChange(r *Resource) bool {
 	return CanModifyResource(c, r) || r.Scope == ScopeProject &&
-		strings.HasPrefix(r.Path, libscope.Discussions+"/") && uploadedByCaller(c, r) && CanReadResource(c, r)
+		libscope.InDiscussions(r.Path) && uploadedByCaller(c, r) && CanReadResource(c, r)
 }
 
 // CanEditResource reports whether the caller may rename the resource, change

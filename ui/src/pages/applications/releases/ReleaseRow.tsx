@@ -11,7 +11,7 @@ import { copyLink } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
 import { plural } from "@/lib/values";
 import { ChangeList, KIND_ICON, type Line } from "../moves/Changes";
-import type { AppPage } from "../page/asks";
+import { mayMove, type AppPage } from "../page/asks";
 import { byAssistant, nameOfChange, pageOf, sayVersions } from "../words";
 
 const LONG_NOTE = 240;
@@ -30,9 +30,10 @@ export function linesOf({ changes }: Release, { parts }: Pick<ApplicationDetail,
 /** Every environment that runs a newer one can go back to it. */
 const backTo = ({ environments }: Application, number: number) => environments.filter((e) => e.release > number);
 
-function menuOf({ detail, id, admin, go, ask }: AppPage, { number }: Release): Action[][] {
+function menuOf(page: AppPage, { number }: Release): Action[][] {
+  const { detail, id, admin, go, ask } = page;
   return [
-    admin ? backTo(detail.application, number).map((e) => ({ id: `back-${e.name}`, label: `Roll back ${e.name} to release ${number}…`, icon: RotateCcw, onSelect: () => ask({ is: "rollback", environment: e.name, to: number }) })) : [],
+    backTo(detail.application, number).filter((e) => mayMove(page, e.name)).map((e) => ({ id: `back-${e.name}`, label: `Roll back ${e.name} to release ${number}…`, icon: RotateCcw, onSelect: () => ask({ is: "rollback", environment: e.name, to: number }) })),
     [
       { id: "flow", label: "Show the flow", icon: Workflow, onSelect: () => go(pageOf(id, "flow", `?version=${number}`)) },
       ...(admin ? [{ id: "export", label: "Export…", hint: "A file for another portal", icon: Download, onSelect: () => ask({ is: "export", release: number }) }] : []),

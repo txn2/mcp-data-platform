@@ -44,7 +44,7 @@ var routesUnmountedHere = []struct {
 	match  *regexp.Regexp
 	reason string
 }{
-	{regexp.MustCompile(`^/portal/auth/`), "mountBrowserAuth: no browser-session OIDC flow is configured"},
+	{regexp.MustCompile(`^((GET|POST) )?/portal/auth/`), "mountBrowserAuth: no browser-session OIDC flow is configured"},
 	{regexp.MustCompile(`^((GET|POST|PUT|PATCH|DELETE) /api/v1/admin/api-catalogs|POST /api/v1/admin/connection-instances/api/\{name\}/description-to-catalog$)`), "catalogapi.Register: no API catalog store (no apigateway toolkit)"},
 	{regexp.MustCompile(`^(GET /api/v1/portal/(vendor-templates|scripts/\{id\}/vendor-libraries)|POST /api/v1/portal/vendor-templates/)`), "apiknowledgewire.MountPortal: vendor templates need an API catalog store (no apigateway toolkit)"},
 	{regexp.MustCompile(`^(GET /api/v1/admin/connection-instances/api/\{name\}/(used-by|warnings)|(GET|POST|DELETE) /api/v1/admin/connection-instances/api/\{name\}/read-operations|(GET|PUT) /api/v1/admin/settings/api-changes)$`), "apichangewire.Build: no API catalog store (no apigateway toolkit)"},

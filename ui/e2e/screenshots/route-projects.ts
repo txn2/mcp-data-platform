@@ -85,6 +85,8 @@ export const projectRoutes: ScreenshotRoute[] = [
       await page.getByRole("button", { name: "Close", exact: true }).waitFor();
     },
   },
+  { slug: "project-discussions", path: "/portal/projects/prj_web/discussions", category: "user" },
+  { slug: "project-topic", path: "/portal/projects/prj_web/discussions/tpc-closed-location", category: "user" },
   { slug: "project-timeline", path: "/portal/projects/prj_web/timeline", category: "user" },
   { slug: "project-knowledge-list", path: "/portal/projects/prj_web/knowledge", category: "user" },
   { slug: "project-resources", path: "/portal/projects/prj_web/resources", category: "user" },
