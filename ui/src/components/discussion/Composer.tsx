@@ -153,7 +153,7 @@ function toEnd(el: HTMLTextAreaElement | null) {
 }
 
 /** Asks before a message that was not sent is lost. */
-function AskToDrop({ onKeep, onDrop }: { onKeep: () => void; onDrop: () => void }) {
+export function AskToDrop({ onKeep, onDrop }: { onKeep: () => void; onDrop: () => void }) {
   return (
     <Sheet
       open

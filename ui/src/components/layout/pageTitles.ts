@@ -19,6 +19,7 @@ export const pageTitles: Record<string, string> = {
   "/applications": "Applications",
   "/projects": "Projects",
   "/work": "Work",
+  "/chat": "Chat",
   "/sites": "Sites",
   "/approvals": "Approvals",
   "/collections": "Collections",
@@ -81,6 +82,8 @@ const detailTitles: readonly { prefix: string; title: string }[] = [
   { prefix: "/applications/", title: "Application" },
   // One project (#2892).
   { prefix: "/projects/", title: "Project" },
+  // One chat (#3602).
+  { prefix: "/chat/", title: "Chat" },
   // Everything with one value of an attribute (#3156), which the title leaves out.
   { prefix: "/attributes/", title: "Attribute" },
   // One approval request, from the Inbox or its email (#2907).

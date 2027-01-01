@@ -14,6 +14,7 @@ func TestReason(t *testing.T) {
 		named string
 	}{
 		{RunScript, nil, "run_script"},
+		{ManageChat, cmd("list"), "manage_chat"},
 		{ManageScript, cmd("create"), "manage_script create"},
 		{ManageScript, cmd("run_draft"), "manage_script run_draft"},
 		{ManageScript, map[string]any{"command": "state", "state_action": "set"}, "manage_script state set"},

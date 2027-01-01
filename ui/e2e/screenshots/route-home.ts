@@ -18,6 +18,12 @@ const first = async (page: Page) => {
 
 export const homeRoutes: ScreenshotRoute[] = [
   { slug: "home", path: "/portal/", category: "user", waitFor: "text=Waiting for you" },
+  { slug: "chat", path: "/portal/chat", category: "user", waitFor: "text=Lunch at 12:30?" },
+  { slug: "chat-of-a-project", path: "/portal/chat/prj_web", category: "user", waitFor: "text=I have the keys" },
+  { slug: "chat-with-a-person", path: "/portal/chat/cht-marcus", category: "user", waitFor: "text=Thank you for the numbers" },
+  { slug: "chat-thread", path: "/portal/chat/prj_web?thread=prj_web-m4", category: "user", waitFor: "text=They just called again." },
+  { slug: "chat-about", path: "/portal/chat/prj_web?about=1", category: "user", waitFor: "text=Alert me about" },
+  { slug: "chat-new-message", path: "/portal/chat?new=1", category: "user", waitFor: "role=dialog" },
   { slug: "home-edit", path: "/portal/", category: "user", waitFor: "text=Waiting for you", beforeCapture: press("Edit") },
   { slug: "home-settings", path: "/portal/", category: "user", waitFor: "text=Waiting for you", beforeCapture: press("Settings of Projects") },
   { slug: "home-add", path: "/portal/", category: "user", waitFor: "text=Waiting for you", beforeCapture: async (page) => {

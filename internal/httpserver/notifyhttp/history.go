@@ -94,7 +94,7 @@ func (a *HistoryAPI) Register(mux *http.ServeMux) {
 // @Description  Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).
 // @Tags         Notifications
 // @Produce      json
-// @Param        category  query  string   false  "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)"
+// @Param        category  query  string   false  "Filter by category (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)"
 // @Param        unread    query  boolean  false  "Only the notifications not yet read in the portal"
 // @Param        page      query  integer  false  "Page number, 1-based (default: 1)"
 // @Param        per_page  query  integer  false  "Results per page (default: 50, max: 200)"

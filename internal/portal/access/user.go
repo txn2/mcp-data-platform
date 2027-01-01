@@ -6,6 +6,8 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/savedat"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
 // contextKey is a private type for portal context keys.
@@ -55,6 +57,21 @@ func (u *User) Wrote(authorID, authorEmail string) bool {
 func GetUser(ctx context.Context) *User {
 	u, _ := ctx.Value(portalUserKey).(*User)
 	return u
+}
+
+// SignedIn reports whether u signed in with their account, in a browser or an app,
+// and not by a key.
+func (u *User) SignedIn() bool {
+	return u.FromCookie || u.AuthType == middleware.AuthTypeOIDC || u.AuthType == middleware.AuthTypeOAuth
+}
+
+// InPerson is the address, in lower case, of somebody who signed in with their
+// account and asks themselves, "" for a key, a tool and an automation.
+func InPerson(ctx context.Context) string {
+	if u := GetUser(ctx); u != nil && u.SignedIn() && !selfcall.ByTool(ctx) {
+		return strings.ToLower(strings.TrimSpace(u.Email))
+	}
+	return ""
 }
 
 // ByAssistant reports whether what is done now is done for the user by an

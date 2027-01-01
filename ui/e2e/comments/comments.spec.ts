@@ -160,6 +160,8 @@ test("somebody else's task box is only read", async ({ page }) => {
 test("every button is reached and pressed with the keyboard and has a name", async ({ page }) => {
   await openAt(page, given("COMMENTS_ITEM"));
   const row = composer(page).getByRole("toolbar", { name: "Formatting" });
+  // Image is there once it is known whose files the comment can have.
+  await hasItsButtons(composer(page));
   await tool(composer(page), "Bold").focus();
   for (const name of BUTTONS.slice(1)) {
     await page.keyboard.press("ArrowRight");

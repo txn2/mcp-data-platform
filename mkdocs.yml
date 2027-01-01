@@ -207,6 +207,7 @@ nav:
       - Home: portal/home.md
       - Assets: portal/assets.md
       - Collections: portal/collections.md
+      - Chat: portal/chat.md
       - Discussions: portal/discussions.md
       - Views: portal/views.md
       - Shared With Me: portal/shared.md

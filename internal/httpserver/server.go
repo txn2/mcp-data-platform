@@ -36,6 +36,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/appdbwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/assetwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/chatwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/consentwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/corshttp"
@@ -191,6 +192,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 		UnsubscribeURL: guestwire.UnsubscribeURL(p),
 	})
 	budgets, assigned := projectwire.BudgetNotices(p, notify), projectwire.AssignedNotices(p, notify)
+	chats := chatwire.Build(notify) // judges every notice of a chat, so it is there before the first is sent (#3602)
+	defer chats.Close()
 	notify.Start(ctx)
 	defer notify.Stop()
 	stopBudgets := budgets.Start(ctx)
@@ -332,7 +335,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// Mount portal API if enabled
 	discussions := &discussionwire.Discussions{}
 	holders := holderwire.Build(p, notify)
-	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, discussions: discussions, holders: holders, desk: desk, live: updates, assigned: assigned, uiAvailable: ui.Available()}); err != nil {
+	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, discussions: discussions, holders: holders, desk: desk, live: updates, assigned: assigned, chats: chats, uiAvailable: ui.Available()}); err != nil {
 		return err
 	}
 	// People are reminded of the requests that wait on them (#3710), once every

@@ -35,6 +35,7 @@ const (
 	toolManageApp      = "manage_application"
 	toolSaveAsset      = "save_asset"
 	toolManageProject  = "manage_project"
+	toolManageChat     = "manage_chat"
 	toolAPIInvoke      = "api_invoke_endpoint"
 )
 
@@ -208,6 +209,7 @@ const (
 	PageMaps                  = "platform-maps"
 	PageVisualLibraries       = "platform-visual-libraries"
 	PageProjects              = "platform-projects-and-attributes"
+	PageChat                  = "platform-chat"
 	PageAddingConnection      = "platform-adding-a-connection"
 	PageIndex                 = "platform-index"
 )
@@ -259,6 +261,10 @@ var baselinePages = []baselinePage{
 	{
 		toolManageProject, PageProjects,
 		"what a project is about, its work and the comments on it; finding work by a billing code, client or date",
+	},
+	{
+		toolManageChat, PageChat,
+		"writing to people for somebody, waiting for an answer, what is private",
 	},
 	{
 		toolSaveAsset, PageFitAnyScreen,

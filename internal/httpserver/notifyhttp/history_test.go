@@ -158,7 +158,7 @@ func TestHistoryReturnsTheRecipientView(t *testing.T) {
 	if resp.RetentionDays != 30 {
 		t.Errorf("retention_days = %d, want 30", resp.RetentionDays)
 	}
-	if resp.Total != 1 || resp.Page != 1 || resp.PerPage != notification.DefaultHistoryLimit {
+	if resp.Total != 1 || resp.Page != 1 || resp.PerPage != (notification.HistoryFilter{}).EffectiveLimit() {
 		t.Errorf("paging = %+v", resp)
 	}
 }

@@ -63,6 +63,8 @@ func TestPageArea(t *testing.T) {
 		"https://p.example.com/portal/feedback":              "",
 		"https://p.example.com/portal/feedback#waiting":      "",
 		"https://p.example.com/portal/feedback#thread-th1":   AreaFeedback,
+		"https://p.example.com/portal/chat":                  AreaFeedback,
+		"https://p.example.com/portal/chat/cht_1#message-m1": AreaFeedback,
 		"https://p.example.com/portal/approvals/apr_1":       "",
 		"https://p.example.com/portal/approvals":             AreaAutomations,
 		"https://p.example.com/portal/approvals?request=a1":  AreaAutomations,

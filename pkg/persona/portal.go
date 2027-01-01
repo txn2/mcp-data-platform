@@ -59,6 +59,10 @@ const ToolManageSite = "manage_site"
 // its own tools and a persona's rules grant or deny it.
 const ToolManageProject = "manage_project"
 
+// ToolManageChat is the chats' tool (#3605), registered on the platform wherever there
+// is a database, and named here as ToolManageProject is.
+const ToolManageChat = "manage_chat"
+
 // PortalGrants is tools, the persona's toolkit tools, with the platform-level
 // tool the portal's defaults also read from when the persona is allowed it.
 func PortalGrants(p *Persona, tools []string) []string {

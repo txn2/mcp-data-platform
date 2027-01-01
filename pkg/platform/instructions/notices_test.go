@@ -154,3 +154,19 @@ func TestConnectionKindsNote(t *testing.T) {
 		t.Error("no routable kind gave a note")
 	}
 }
+
+func TestChatsNoteSaysHowManyAndNotWhat(t *testing.T) {
+	for name, got := range map[string]string{
+		"nothing new":               ChatsNote([]string{"manage_chat"}, 0),
+		"a caller without the tool": ChatsNote([]string{"search"}, 3),
+	} {
+		if got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for n, want := range map[int]string{1: "in 1 chat (", 2: "in 2 chats ("} {
+		if got := ChatsNote([]string{"manage_chat"}, n); !strings.Contains(got, want) || !strings.Contains(got, "chats_with_new_messages") {
+			t.Errorf("%d new: %q", n, got)
+		}
+	}
+}

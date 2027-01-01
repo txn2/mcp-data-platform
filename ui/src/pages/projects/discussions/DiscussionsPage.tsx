@@ -10,6 +10,7 @@ import { plural } from "@/lib/values";
 import { StreamBody } from "@/pages/inbox/Stream";
 import { useAsked } from "../frame/useAsked";
 import type { PartProps } from "../words";
+import { ChatOrTopics } from "./ChatOrTopics";
 import { NewTopicSheet } from "./NewTopicSheet";
 import { TopicRow } from "./TopicRow";
 import { TopicTools } from "./TopicTools";
@@ -27,6 +28,7 @@ export function DiscussionsPage({ project, location, onNavigate }: PartProps) {
   const none = list.first !== undefined && list.all === 0;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-busy={list.searching || undefined}>
+      <ChatOrTopics project={project} value="topics" onNavigate={onNavigate} />
       {!none && <TopicTools project={project.id} state={state} counts={list.first?.filters} onState={onState} onNew={start} />}
       <StreamBody what="The topics" read={list.read} shown={list.rows.length} total={list.total} step={STEP} empty={none ? <NoTopics onNew={start} /> : <NoMatch state={state} closed={countOf(list.first?.filters["show"], "closed")} onState={onState} />}>
         <Topics project={project.id} rows={list.rows} onOpen={(id) => onNavigate(toTopic(project.id, id))} />

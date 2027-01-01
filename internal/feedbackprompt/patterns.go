@@ -60,7 +60,7 @@ var queryTools = map[string]bool{"trino_query": true, "trino_execute": true, "tr
 // is not a workaround.
 var neutralTools = map[string]bool{
 	"search": true, "fetch": true, "platform_info": true, "list_connections": true,
-	"manage_feedback": true, "memory_capture": true, "memory_manage": true, "trino_describe_table": true, "trino_browse": true,
+	"manage_feedback": true, "manage_chat": true, "memory_capture": true, "memory_manage": true, "trino_describe_table": true, "trino_browse": true,
 }
 
 // draftCommands are manage_script commands one cycle of drafting a script is

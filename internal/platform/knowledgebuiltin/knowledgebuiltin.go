@@ -91,6 +91,7 @@ const (
 	slugAppSecrets    = "platform-application-secrets"
 	slugAppEmail      = "platform-application-email"
 	slugProjects      = "platform-projects-and-attributes"
+	slugChat          = "platform-chat"
 	slugConnections   = "platform-adding-a-connection"
 	// The PostgreSQL design pages (#2448).
 	slugPGWrites    = "platform-postgres-write-patterns"
@@ -284,7 +285,14 @@ var pageMetas = []pageMeta{
 		slug:    slugProjects,
 		summary: "Working inside a project and recording facts about work: starting from the page about it, linking what you make, keeping its epics and work items and saying how it stands, the attribute groups an administrator defines, writing each type of value, adding and removing a group, and finding every project and item with one billing code, client or date.",
 		tags:    []string{"projects", "attributes", "search", "work"},
-		related: []string{slugWhyAssets, slugProvenance, slugApps, slugSites},
+		related: []string{slugWhyAssets, slugProvenance, slugApps, slugSites, slugChat},
+	},
+	{
+		file:    "chat.md",
+		slug:    slugChat,
+		summary: "Reading and writing the chats of the person you work for with manage_chat: naming a chat by its people or its project, asking before you write to somebody, waiting for an answer, working something out with another person's assistant, and who can read a direct chat.",
+		tags:    []string{"chat", "messages", "people"},
+		related: []string{slugProjects},
 	},
 	{
 		file:    "why-assets-live-in-the-platform.md",

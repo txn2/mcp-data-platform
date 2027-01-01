@@ -1,4 +1,4 @@
-import { AtSign, BadgeCheck, BookOpen, CircleUser, FileText, Gauge, Hash, Mail, MailOpen, MessageSquare, Bell, Plug, SearchX, Share2, ShieldCheck, TriangleAlert, UserCheck, Zap, type LucideIcon } from "lucide-react";
+import { AtSign, BadgeCheck, BookOpen, CircleUser, FileText, Gauge, Hash, Mail, MailOpen, MessageSquare, MessagesSquare, Bell, Plug, SearchX, Share2, ShieldCheck, TriangleAlert, UserCheck, Zap, type LucideIcon } from "lucide-react";
 
 import { useNames } from "@/api/portal/hooks/names";
 import { NOTICES_AT_ONCE, useMarkNotice, useNotices, useReadAll, useUnreadNotificationCount, type NotificationItem } from "@/api/portal/hooks/notifications";
@@ -17,7 +17,7 @@ import type { TabProps } from "./listing";
 import { StreamBody, StreamRow, StreamRows, StreamSearch } from "./Stream";
 
 const ICONS: Record<string, LucideIcon> = {
-  share: Share2, comment: MessageSquare, mention: AtSign, assigned: UserCheck, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
+  share: Share2, comment: MessageSquare, mention: AtSign, chat: MessagesSquare, assigned: UserCheck, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
   review_queue: BookOpen, verification: ShieldCheck, channel: Hash, message: FileText, account: CircleUser,
 };
 const SETTINGS = "/settings";

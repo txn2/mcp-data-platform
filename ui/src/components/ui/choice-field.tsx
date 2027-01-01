@@ -84,7 +84,7 @@ export function ChecksField<V extends string>({ value, onChange, options, ...fie
 
 /** One of a few choices, each with what it means. A choice may open fields of
  * its own under it. */
-export function RadioField<V extends string>({ value, onChange, options, under, check, beside, ...field }: FieldProps & {
+export function RadioField<V extends string>({ value, onChange, options, under, check, beside, plain = false, ...field }: FieldProps & {
   value: V | null;
   onChange: (value: V) => void;
   options: Option<V>[];
@@ -93,6 +93,8 @@ export function RadioField<V extends string>({ value, onChange, options, under, 
   check?: (value: V) => string;
   /** The options stand beside each other where their card has room for two. */
   beside?: boolean;
+  /** Without a frame around each, for a narrow place. */
+  plain?: boolean;
 }) {
   const wrong = value === null || !check ? "" : check(value);
   const { id, message, control } = useField({ ...field, error: wrong || field.error, blank: value === null, missing: "Select an option.", check: () => wrong });
@@ -100,11 +102,11 @@ export function RadioField<V extends string>({ value, onChange, options, under, 
   const at = options.findIndex((o) => o.value === value);
   return (
     <Field {...field} id={id} message={message} group>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} aria-required={control["aria-required"]} className={cn("grid grid-cols-[minmax(0,1fr)] gap-1", beside && "items-start @xl:grid-cols-2 @xl:gap-2")}>
+      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} aria-required={control["aria-required"]} className={cn("grid grid-cols-[minmax(0,1fr)]", !plain && "gap-1", beside && "items-start @xl:grid-cols-2 @xl:gap-2")}>
         {options.map((o, i) => {
           const on = o.value === value;
           return (
-            <div key={o.value} className={cn("min-w-0 rounded-md border bg-card px-3 md:py-1", on && "border-primary")}>
+            <div key={o.value} className={cn("min-w-0", !plain && "rounded-md border bg-card px-3 md:py-1", !plain && on && "border-primary")}>
               <label className={line}>
                 <input
                   type="radio"
@@ -115,7 +117,7 @@ export function RadioField<V extends string>({ value, onChange, options, under, 
                   checked={on}
                   onChange={() => onChange(o.value)}
                 />
-                <Words label={o.label} help={o.reason ?? o.help} strong />
+                <Words label={o.label} help={o.reason ?? o.help} strong={!plain} />
               </label>
               {on && under?.[o.value] && <div className="pb-3 pl-6">{under[o.value]}</div>}
             </div>

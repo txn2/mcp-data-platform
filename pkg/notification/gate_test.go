@@ -36,22 +36,22 @@ func TestGateFor(t *testing.T) {
 		{
 			"no key",
 			ChannelSend{Channel: ch, Document: Document{Title: "t"}},
-			ChannelGate{Channel: "ops", MaxPerHour: DefaultChannelMaxPerHour},
+			ChannelGate{Channel: "ops", MaxPerHour: defaultChannelMaxPerHour},
 		},
 		{
 			"key, the channel's default window",
 			ChannelSend{Channel: ch, Document: Document{Key: "k"}},
-			ChannelGate{Channel: "ops", MaxPerHour: DefaultChannelMaxPerHour, Key: "k", Window: DefaultChannelRepeatAfter},
+			ChannelGate{Channel: "ops", MaxPerHour: defaultChannelMaxPerHour, Key: "k", Window: DefaultChannelRepeatAfter},
 		},
 		{
 			"a longer repeat_after lengthens it",
 			ChannelSend{Channel: ch, Document: Document{Key: "k"}, RepeatAfter: 6 * time.Hour},
-			ChannelGate{Channel: "ops", MaxPerHour: DefaultChannelMaxPerHour, Key: "k", Window: 6 * time.Hour},
+			ChannelGate{Channel: "ops", MaxPerHour: defaultChannelMaxPerHour, Key: "k", Window: 6 * time.Hour},
 		},
 		{
 			"a shorter repeat_after is ignored",
 			ChannelSend{Channel: ch, Document: Document{Key: "k"}, RepeatAfter: time.Minute},
-			ChannelGate{Channel: "ops", MaxPerHour: DefaultChannelMaxPerHour, Key: "k", Window: DefaultChannelRepeatAfter},
+			ChannelGate{Channel: "ops", MaxPerHour: defaultChannelMaxPerHour, Key: "k", Window: DefaultChannelRepeatAfter},
 		},
 	}
 	for _, tc := range cases {

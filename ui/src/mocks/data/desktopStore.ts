@@ -31,7 +31,7 @@ const theirs = (): Record<string, DesktopDevice[]> => ({
 });
 
 const alerts = (): AlertSettings => ({
-  kinds: ["mention", "assigned", "comment", "approval", "message"],
+  kinds: ["mention", "chat", "assigned", "comment", "approval", "message"],
   quiet: { on: true, from: "19:00", to: "07:30", zone: kept("mock-alert-zone") ?? homeZone() },
   show_message: true,
 });

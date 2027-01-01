@@ -54,7 +54,7 @@ type Document struct {
 	// default. Empty leaves the deployment's portal.reply_to, if any. Only
 	// the email kind reads it, and NotifyChannel clears it for the others.
 	ReplyTo string `json:"reply_to,omitempty"`
-	// ReplyToFrom is ReplyToFromSender or ReplyToFromChannel: whose ReplyTo
+	// ReplyToFrom is ReplyToFromSender or replyToFromChannel: whose ReplyTo
 	// is. Empty when ReplyTo is.
 	ReplyToFrom string `json:"reply_to_from,omitempty"`
 	// ReplyToRefused is why the sender's reply_to was not used, completing
@@ -65,7 +65,7 @@ type Document struct {
 // Whose Reply-To a document carries.
 const (
 	ReplyToFromSender  = "sender"
-	ReplyToFromChannel = "channel"
+	replyToFromChannel = "channel"
 )
 
 // Attachment names one file a document carries: a portal asset or a managed

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
+import { chatsChange, writersChanged } from "@/api/portal/hooks/chats";
 import { unreadCountKey } from "@/api/portal/hooks/notifications";
 import { refreshWaiting } from "@/api/portal/hooks/waiting";
 import { desktopApp } from "@/lib/desktopApp";
@@ -23,14 +24,21 @@ export function useLiveUpdates() {
       void qc.invalidateQueries({ queryKey: unreadCountKey });
       refreshWaiting(qc);
     };
+    const chats = chatsChange(qc);
     const everything = () => {
       inbox();
+      chats.read();
       everyItemChanged();
     };
     const on: Record<string, (id: string, leads: boolean) => void> = {
       inbox,
       again: everything,
       discussion: itemChanged,
+      chat: (id) => {
+        itemChanged(`chat:${id}`);
+        chats.read();
+      },
+      chat_writing: (id) => writersChanged(qc, id),
       alert: (id, leads) => (leads ? void alertTo(id, tabs) : noteAlerted(id)),
       test: (id, leads) => leads && testAlert(id),
     };
@@ -44,6 +52,7 @@ export function useLiveUpdates() {
     const unfollow = followItems((items) => tabs.watch(items));
     return () => {
       unfollow();
+      chats.stop();
       tabs.stop();
     };
   }, [qc, who, how, expired]);

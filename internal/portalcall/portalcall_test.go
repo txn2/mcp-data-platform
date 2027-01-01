@@ -90,3 +90,18 @@ func TestWhatCannotBeAskedOrRead(t *testing.T) {
 		assert.False(t, errors.As(err, &r), name)
 	}
 }
+
+// A route of Resources answers its reason as error, and is quoted like the rest.
+func TestReasonOfEachRoute(t *testing.T) {
+	for answer, want := range map[string]string{
+		`{"detail":"no such chat","title":"Not Found"}`: "no such chat",
+		`{"title":"Not Found"}`:                         "Not Found",
+		`{"error":"the file is too large"}`:             "the file is too large",
+		`{}`:                                            "{}",
+		" plain ":                                       "plain",
+	} {
+		if got := Reason([]byte(answer)); got != want {
+			t.Errorf("Reason(%s) = %q, want %q", answer, got, want)
+		}
+	}
+}

@@ -8,7 +8,7 @@ import { IconButton } from "./button";
 // The one list of what formats Markdown, for a document and for a comment
 // (#3731). A button that is added here is in both.
 
-type ToolId = MarkdownTool | "link" | "picture" | "person";
+export type ToolId = MarkdownTool | "link" | "picture" | "person";
 
 interface Tool {
   id: ToolId;
@@ -40,6 +40,8 @@ interface MarkdownToolsProps {
   onPerson?: () => void;
   /** Small buttons without words, for a box in a page. */
   small?: boolean;
+  /** The few that a small box has. Without it there are all of them. */
+  only?: readonly ToolId[];
   /** One more button at the end. It gets what makes it a stop for the arrow keys. */
   last?: (stop: ReturnType<ReturnType<typeof useStops>["stop"]>) => ReactNode;
 }
@@ -50,12 +52,12 @@ function useStops() {
   return { stop: (id: string) => ({ "data-tool": id, tabIndex: at === id ? 0 : -1, onFocus: () => setAt(id) }) };
 }
 
-export function MarkdownTools({ onTool, onLink, onPicture, picture, onPerson, small = false, last }: MarkdownToolsProps) {
+export function MarkdownTools({ onTool, onLink, onPicture, picture, onPerson, small = false, only, last }: MarkdownToolsProps) {
   const row = useRef<HTMLDivElement>(null);
   const { stop } = useStops();
   const own: Partial<Record<ToolId, (() => void) | undefined>> = { link: onLink, picture: onPicture, person: onPerson };
   const press = (id: ToolId) => (id in own ? own[id]?.() : onTool(id as MarkdownTool));
-  const shown = TOOLS.map((group) => group.filter((t) => !(t.id in own) || own[t.id] || (t.id === "picture" && picture))).filter((group) => group.length > 0);
+  const shown = TOOLS.map((group) => group.filter((t) => !only || only.includes(t.id)).filter((t) => !(t.id in own) || own[t.id] || (t.id === "picture" && picture))).filter((group) => group.length > 0);
   return (
     <div ref={row} role="toolbar" aria-label="Formatting" className="flex flex-none items-center gap-px md:flex-wrap" onKeyDown={(e) => moveAlong(e, row)}>
       {shown.map((group, i) => (

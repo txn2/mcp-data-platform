@@ -64,6 +64,9 @@ func (s *Service) in(ctx context.Context, c *resource.Claims, pg *page, filename
 
 // attachedTo describes a file of the discussion where it is kept.
 func (pg *page) attachedTo() string {
+	if pg.chat {
+		return "Sent in the chat of " + pg.title
+	}
 	if pg.id == "" {
 		return "Attached to a topic of " + pg.title
 	}

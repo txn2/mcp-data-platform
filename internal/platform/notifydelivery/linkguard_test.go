@@ -37,6 +37,7 @@ var kindLinks = map[string]string{
 	notification.KindComment:                threadLink(threadTargetInfo{link: notification.PortalLink(guardBase, "/assets/a1")}, "th1"),
 	notification.KindFeedback:               notification.PortalLink(guardBase, "/knowledge/pages/k1"),
 	notification.KindMention:                threadLink(threadTargetInfo{link: notification.PortalLink(guardBase, "/collections/c1")}, "th1"),
+	notification.KindChat:                   notification.PortalLink(guardBase, "/chat/c1#message-m1"),
 	notification.KindReviewQueue:            notification.PortalLink(guardBase, "/knowledge#review"),
 	notification.KindApprovalQueue:          notification.PortalLink(guardBase, "/approvals"),
 	notification.KindScriptRun:              scriptincident.RunPage(guardBase, "s1", "r1"),

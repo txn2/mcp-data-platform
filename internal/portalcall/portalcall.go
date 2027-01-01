@@ -7,6 +7,7 @@ package portalcall
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -76,7 +77,7 @@ func Do(ctx context.Context, h http.Handler, caller mcpcontext.Caller, call Call
 	if call.Version != "" {
 		ctx = basedon.With(ctx, call.Version)
 	}
-	got, err := ask(ctx, h, caller, Request{call.Method, call.Path, body}, maxAnswer)
+	got, err := ask(ctx, h, caller, Request{Method: call.Method, Path: call.Path, Body: body}, maxAnswer)
 	if err != nil {
 		return err
 	}
@@ -110,11 +111,13 @@ type Request struct {
 	Method, Path string
 	// Body is JSON; nil sends none.
 	Body []byte
+	// Most is how many bytes of the answer are read, 0 for 16 MiB.
+	Most int64
 }
 
 // Serve serves one request as caller, whatever it is answered with.
 func Serve(ctx context.Context, h http.Handler, caller mcpcontext.Caller, asked Request) (*Answer, error) {
-	return ask(ctx, h, caller, asked, maxAnswer)
+	return ask(ctx, h, caller, asked, cmp.Or(asked.Most, maxAnswer))
 }
 
 func ask(ctx context.Context, h http.Handler, caller mcpcontext.Caller, asked Request, most int64) (*Answer, error) {
@@ -141,18 +144,18 @@ func ask(ctx context.Context, h http.Handler, caller mcpcontext.Caller, asked Re
 	return &Answer{Status: resp.StatusCode, Header: resp.Header, Body: out}, nil
 }
 
-// Reason is why a route refused: the detail of its problem document, or else
-// the start of what it answered.
+// Reason is why a route refused: the detail of its problem document, the error of
+// the routes of Resources, or else the start of what it answered.
 func Reason(answer []byte) string {
 	var problem struct {
 		Detail string `json:"detail"`
+		Error  string `json:"error"`
 		Title  string `json:"title"`
 	}
-	if json.Unmarshal(answer, &problem) == nil && (problem.Detail != "" || problem.Title != "") {
-		if problem.Detail != "" {
-			return problem.Detail
+	if json.Unmarshal(answer, &problem) == nil {
+		if said := cmp.Or(problem.Detail, problem.Error, problem.Title); said != "" {
+			return said
 		}
-		return problem.Title
 	}
 	text := strings.TrimSpace(string(answer))
 	if len(text) > maxQuote {

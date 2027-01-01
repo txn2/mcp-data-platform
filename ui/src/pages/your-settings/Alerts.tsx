@@ -14,7 +14,7 @@ import { SaveNote } from "./saves";
 import { useAlertChoices } from "./useAlertChoices";
 
 /** What is worth interrupting somebody for. The rest is in the Inbox and in emails. */
-const ALERTING: EmailCategory[] = ["mention", "assigned", "comment", "approval", "message", "share", "script_run"];
+const ALERTING: EmailCategory[] = ["mention", "chat", "assigned", "comment", "approval", "message", "share", "script_run"];
 const OPTIONS = ALERTING.map((id) => {
   const kind = KINDS.flatMap((g) => g.kinds).find((k) => k.id === id)!;
   return { value: id, label: kind.name, help: kind.what };

@@ -182,7 +182,7 @@ func signedInWith(r *http.Request) string {
 	switch {
 	case u == nil:
 		return "unknown"
-	case u.FromCookie, u.AuthType == middleware.AuthTypeOIDC, u.AuthType == middleware.AuthTypeOAuth:
+	case u.SignedIn():
 		return "account"
 	case u.AuthType == middleware.AuthTypeAPIKey:
 		return "api_key"

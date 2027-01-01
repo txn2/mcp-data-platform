@@ -89,8 +89,8 @@ func TestSettleReplyTo(t *testing.T) {
 		want, from, refuse string
 	}{
 		{"the sender's wins", email, "dana@example.org", "dana@example.org", ReplyToFromSender, ""},
-		{"none given takes the channel's", email, "", "web@example.com", ReplyToFromChannel, ""},
-		{"a refused one falls back to the channel's", email, "a@example.com\r\nBcc: x@example.com", "web@example.com", ReplyToFromChannel, "held a line break"},
+		{"none given takes the channel's", email, "", "web@example.com", replyToFromChannel, ""},
+		{"a refused one falls back to the channel's", email, "a@example.com\r\nBcc: x@example.com", "web@example.com", replyToFromChannel, "held a line break"},
 		{"a refused one with no default leaves none", noDefault, "a, b", "", "", "held more than one address"},
 		{"no sender, no default", noDefault, "", "", "", ""},
 		{"a chat channel carries none", Channel{Kind: ChannelKindSlack}, "dana@example.org", "", "", ""},
@@ -125,7 +125,7 @@ func TestNotifyChannel_QueuesTheSettledReplyTo(t *testing.T) {
 	}
 	for _, n := range queue.enqueued {
 		d := n.Payload.Document
-		if d.ReplyTo != "web@example.com" || d.ReplyToFrom != ReplyToFromChannel || d.ReplyToRefused != "held a line break" {
+		if d.ReplyTo != "web@example.com" || d.ReplyToFrom != replyToFromChannel || d.ReplyToRefused != "held a line break" {
 			t.Errorf("row for %s carries %q from %q refused %q", n.Recipient, d.ReplyTo, d.ReplyToFrom, d.ReplyToRefused)
 		}
 		if strings.Contains(d.ReplyTo, "victim") {

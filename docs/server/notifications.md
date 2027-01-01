@@ -1030,6 +1030,7 @@ Each kind has its own choice: **At once** (one email per event, the default),
 | Shares | `share` | An asset, collection, prompt, file or site shared with you. |
 | Feedback | `comment` | Comments, status changes, validation requests and their answers on threads about what you own or is shared with you, and on threads you took part in; comments on a project's page, epic or work item that you follow; and new topics of a project and replies in the topics you take part in. |
 | Mentions | `mention` | Someone names you with an @-mention. |
+| Chats | `chat` | A [chat](../portal/chat.md) has a message you did not read within 15 minutes: every one of a direct chat, and in a project's chat the ones that name you, or what you chose there (#3602, #3603). One email for what is new, which says who wrote and never what. |
 | Assigned to you | `assigned` | Someone, their agent or their automation, gave you a work item (#3756). See [Work given to a person](#work-given-to-a-person). |
 | Budgets and goals | `budget` | What is recorded on a project you lead, an epic you own or a work item assigned to you reached a percentage of its budget or goal (#3738). See [Budgets](projects.md#budgets). |
 | Approvals | `approval` | A request for you to decide (access to an item you own, an administrator's approval), the answer to yours (#2876), what a reviewer decided about an insight your assistant noted, and the approvals queue waiting past its threshold. |
@@ -1141,7 +1142,7 @@ same on all of their computers:
 
 | Choice | `desktop/alerts` field | At the start |
 |---|---|---|
-| Alert me about | `kinds`: `mention`, `assigned`, `comment`, `approval`, `message`, `share`, `script_run` | All but Shares and Automations |
+| Alert me about | `kinds`: `mention`, `chat`, `assigned`, `comment`, `approval`, `message`, `share`, `script_run` | All but Shares and Automations |
 | Quiet hours | `quiet`: `on`, `from` and `to` as times of day, `zone` as a time zone | Off, 19:00 to 07:30 |
 | Show the message in the alert | `show_message` | On |
 

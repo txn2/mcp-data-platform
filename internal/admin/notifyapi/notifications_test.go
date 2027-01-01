@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,8 +101,32 @@ func TestListNotificationsReturnsFailureDetail(t *testing.T) {
 	if row.Subject == "" || row.ItemTitle != "Q3 Revenue" {
 		t.Errorf("subject = %q, item_title = %q", row.Subject, row.ItemTitle)
 	}
-	if resp.Total != 1 || resp.Page != 1 || resp.PerPage != notification.DefaultHistoryLimit {
+	if resp.Total != 1 || resp.Page != 1 || resp.PerPage != (notification.HistoryFilter{}).EffectiveLimit() {
 		t.Errorf("paging = %+v", resp)
+	}
+}
+
+// Who writes to whom in a chat between people is not told to an administrator. Of a
+// project's chat it is, as of anything else of the project.
+func TestListNotificationsLeavesOutWhoWroteInADirectChat(t *testing.T) {
+	said := func(title string) notification.Notification {
+		return notification.Notification{Recipient: "bob@example.com", Category: notification.CategoryChat, Payload: notification.Payload{
+			Kind: notification.KindChat, ItemID: "cht_secret", ItemTitle: title, Actor: "alice@example.com", Link: "https://x.io/portal/chat/cht_secret",
+			Chat: &notification.ChatNews{Messages: 1, People: 2},
+		}}
+	}
+	w := serve(Config{History: &fakeHistory{rows: []notification.Notification{said("")}, total: 1}}, "/api/v1/admin/notifications")
+	for _, secret := range []string{"alice", "cht_secret"} {
+		if strings.Contains(w.Body.String(), secret) {
+			t.Errorf("the answer holds %q: %s", secret, w.Body.String())
+		}
+	}
+	if !strings.Contains(w.Body.String(), "bob@example.com") {
+		t.Errorf("who it was sent to is missing: %s", w.Body.String())
+	}
+	w = serve(Config{History: &fakeHistory{rows: []notification.Notification{said("Website")}, total: 1}}, "/api/v1/admin/notifications")
+	if !strings.Contains(w.Body.String(), "alice@example.com") {
+		t.Errorf("who wrote in a project's chat is missing: %s", w.Body.String())
 	}
 }
 

@@ -174,8 +174,8 @@ func TestChannelDefaults(t *testing.T) {
 	if got := ch.RepeatWindow(); got != DefaultChannelRepeatAfter {
 		t.Errorf("RepeatWindow() = %v, want the default %v", got, DefaultChannelRepeatAfter)
 	}
-	if got := ch.HourlyCap(); got != DefaultChannelMaxPerHour {
-		t.Errorf("HourlyCap() = %v, want the default %v", got, DefaultChannelMaxPerHour)
+	if got := ch.HourlyCap(); got != defaultChannelMaxPerHour {
+		t.Errorf("HourlyCap() = %v, want the default %v", got, defaultChannelMaxPerHour)
 	}
 	ch.RepeatAfter, ch.MaxPerHour = 30*time.Minute, 5
 	if got := ch.RepeatWindow(); got != 30*time.Minute {

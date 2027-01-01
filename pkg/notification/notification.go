@@ -87,6 +87,9 @@ const (
 	// CategoryAssigned covers a work item that somebody else made the recipient
 	// the assignee of (#3756). The settings page calls it Assigned to you.
 	CategoryAssigned = "assigned"
+	// CategoryChat covers messages of a chat that the recipient did not read yet
+	// (#3602, #3603). The settings page calls it Chats.
+	CategoryChat = "chat"
 	// CategoryMessage covers a message or a report another person, or their
 	// automation, sent the recipient by name (#3044). The settings page calls
 	// it Messages.
@@ -242,6 +245,11 @@ const (
 	// page in ItemID and About and its title in ItemTitle; one about several names
 	// none of them.
 	KindAssigned = "assigned"
+	// KindChat tells a person that somebody wrote in a chat (#3602, #3603). ItemID
+	// is the chat, EventID the message, Actor who wrote it and ItemTitle the
+	// project's name, empty for a chat between people. It says nothing of what was
+	// written. Chat holds the rest.
+	KindChat = "chat"
 )
 
 // threadKinds are the kinds about a feedback thread. A person whose persona
@@ -389,6 +397,19 @@ type AssignedWork struct {
 	Project  string   `json:"project,omitempty"`
 }
 
+// ChatNews is what a KindChat notification reports of its chat: everything its
+// recipient has not read there is one row.
+type ChatNews struct {
+	// Messages is how many messages the row stands for, and Seq the place of the
+	// newest, which reading the chat is compared with.
+	Messages int   `json:"messages"`
+	Seq      int64 `json:"seq"`
+	// Named is set where one of them names the recipient.
+	Named bool `json:"named,omitempty"`
+	// People is how many people a chat between people has, zero for a project's.
+	People int `json:"people,omitempty"`
+}
+
 // About names an item: its kind (asset, collection, prompt, resource, site,
 // knowledge_page, and project, epic and work_item for a budget or an
 // assignment), its id and its owner's address, which only the owner's own
@@ -473,6 +494,8 @@ type Payload struct {
 	Budget *BudgetMark `json:"budget,omitempty"`
 	// Assigned is the work a KindAssigned row reports, nil for every other kind.
 	Assigned *AssignedWork `json:"assigned,omitempty"`
+	// Chat is what a KindChat row reports, nil for every other kind.
+	Chat *ChatNews `json:"chat,omitempty"`
 	// Connection carries the revocation a KindConnectionAuth alert reports and
 	// is nil for every other kind.
 	Connection *ConnectionAuth `json:"connection,omitempty"`

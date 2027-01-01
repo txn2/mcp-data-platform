@@ -40,6 +40,8 @@ var commentRoutes = []string{"/portal/threads", "/portal/projects/{}/topics"}
 func SanitizeCall(tool string, params map[string]any) map[string]any {
 	out := SanitizeParameters(params)
 	switch {
+	case tool == chatTool:
+		return withoutChat(out)
 	case tool == feedbackTool:
 		return withoutTopicText(out)
 	case carriesComment(tool, params):

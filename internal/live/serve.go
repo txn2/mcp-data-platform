@@ -100,10 +100,10 @@ func (*answer) Write(b []byte) (int, error) { return len(b), nil }
 // serve handles GET /api/v1/portal/live.
 //
 // @Summary      Follow what changes
-// @Description  A stream of server-sent events for a page that is open. Each is a JSON object with a kind and, for some, an id, and never a text, a title or a name: the page reads what is new through the other routes. ready: the stream is open. again: something may have been missed, read what is shown again. inbox: the caller's notifications changed. discussion: something was said about the watched item named by id. alert: the desktop app alerts to the notification named by id. test: the caller sent themselves a test alert. An item that the caller cannot open can be watched and is never told of. The stream ends with the session it was opened with, and when this replica stops; open it again then. A person holds at most 12 on a replica.
+// @Description  A stream of server-sent events for a page that is open. Each is a JSON object with a kind and, for some, an id, and never a text, a title or a name: the page reads what is new through the other routes. ready: the stream is open. again: something may have been missed, read what is shown again. inbox: the caller's notifications changed. discussion: something was said about the watched item named by id. chat: the chat named by id changed, in what was said or in what the caller read of it elsewhere. chat_writing: who is writing changed in the watched chat named by id. alert: the desktop app alerts to the notification named by id. test: the caller sent themselves a test alert. An item that the caller cannot open can be watched and is never told of. The stream ends with the session it was opened with, and when this replica stops; open it again then. A person holds at most 12 on a replica.
 // @Tags         Live updates
 // @Produce      text/event-stream
-// @Param        watch  query  []string  false  "What the page shows, as type:id, at most 20: knowledge_page:kp_1"  collectionFormat(multi)
+// @Param        watch  query  []string  false  "What the page shows, as type:id, at most 20: knowledge_page:kp_1, chat:cht_1"  collectionFormat(multi)
 // @Param        app    query  string    false  "1: the page runs in the desktop app"
 // @Param        away   query  integer   false  "With app=1, for how many seconds the page had no stream before this one: it is told of the alerts of that time, of at most five minutes"
 // @Success      200  {object}  Event
@@ -149,6 +149,9 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 		reqlog.Failed(r, "live updates: what was missed could not be read", err)
 		httpjson.WriteError(w, http.StatusInternalServerError, "live updates could not be started; try again")
 		return
+	}
+	if err := a.Hub.sayHere(admitted.Context(), s.person); err != nil {
+		reqlog.Failed(r, "live updates: that the page is open was not saved", err) // said again by the loop
 	}
 	// Which build answers, by which an open page learns of a new one.
 	w.Header().Set(instanceheader.BuildHeader, gate.header.Get(instanceheader.BuildHeader))

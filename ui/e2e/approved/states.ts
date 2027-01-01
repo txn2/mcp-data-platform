@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import { openFeedback } from "../screenshots/route-actions";
+import { chats } from "./states-chat";
 import { connections } from "./states-connections";
 import { desktop } from "./states-desktop";
 import { discussions } from "./states-discussions";
@@ -194,4 +195,4 @@ const events: ApprovedState[] = [
   { ticket: 3740, name: "automations-of-a-project", path: DETAILS, shows: "Add up the travel costs", height: 2600, tall: 4600, part: (page) => page.getByRole("region", { name: /^Automations/ }) },
 ];
 
-export const states: ApprovedState[] = [...comments, ...logbooks, ...timeline, ...sites, ...closing, ...budgets, ...requests, ...reports, ...folders, ...events, ...planning, ...discussions, ...desktop, ...connections];
+export const states: ApprovedState[] = [...comments, ...logbooks, ...timeline, ...sites, ...closing, ...budgets, ...requests, ...reports, ...folders, ...events, ...planning, ...discussions, ...desktop, ...connections, ...chats];

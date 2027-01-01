@@ -24,6 +24,7 @@ import {
   Link2,
   MessageSquareText,
   MessageSquareWarning,
+  MessagesSquare,
   Network,
   PhoneCall,
   ScrollText,
@@ -59,6 +60,7 @@ export interface PortalSection extends NavItem {
 export const portalNavItems: PortalSection[] = [
   { path: "/", label: "Home", icon: House, group: "Your work", purpose: "Your pending tasks, recent items, favorites and drafts." },
   { path: "/feedback", label: "Inbox", icon: Inbox, group: "Your work", purpose: "Requests that need your answer, conversations and notifications." },
+  { path: "/chat", label: "Chat", icon: MessagesSquare, group: "Your work", purpose: "Messages with the people of your projects, or with anyone here." },
   { path: "/work", label: "Work", icon: SquareCheck, group: "Your work", purpose: "Your work items and those of everyone, in all your projects." },
   { path: "/approvals", label: "Approvals", icon: BadgeCheck, group: "Your work", purpose: "Requests for your approval and requests you sent." },
   { path: "/activity", label: "Activity", icon: History, group: "Your work", purpose: "Your sessions, queries and API calls, including those of your assistants." },

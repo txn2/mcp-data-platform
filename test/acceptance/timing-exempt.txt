@@ -42,3 +42,4 @@ issue_3716_test.go:TestIssue3716_ATypeListsWhatItsNumberCounted the claim is a l
 issue_3716_test.go:TestIssue3716_AnAnswerWithoutMeaningSaysSoAndTheNextHasIt the claim is a latency: with the embedder silent a search answers by its 10s limit
 issue_3729_test.go:TestIssue3729_APageWithoutAMapDoesNotWait the claim is that a still page is not given the seconds a map is: it takes about 2s, against the 15s a map may take
 issue_3751_test.go:next3751 the bound tells a free renderer (a few seconds) from one that the page before still holds (about 60s), and load adds seconds to the first, not half a minute
+issue_3605_test.go:TestIssue3605_AWaitAnswersWithinASecond a lower bound (a wait for nothing lasts the 2s it was given): load can only make it longer; the upper bounds go through readWithin

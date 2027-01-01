@@ -16698,7 +16698,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
+                        "description": "Filter by category (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -16747,7 +16747,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page of the messages the platform sent, or tried to. q searches the subject, the person's name and address, the channel and the error. reasons are the failures of the whole history by reason, whatever the filters. The total stops at 10,000, and capped says that more match.",
+                "description": "A page of the messages the platform sent, or tried to. q searches the subject, the person's name and address, the channel and the error. A message about a chat between people does not say who wrote, and is not found by that name. reasons are the failures of the whole history by reason, whatever the filters. The total stops at 10,000, and capped says that more match.",
                 "produces": [
                     "application/json"
                 ],
@@ -16954,7 +16954,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
+                        "description": "Filter by category (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -44941,6 +44941,1410 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/chats": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The chats the caller can open in which something was said, and those whose alerts they changed, the latest first: one for each project, and those between people. Each has its newest message, how many messages of others the caller has not read (at most 1000) and whether one of those names them. A chat between people is listed for the people in it, signed in themselves or by an API key they made for themselves, and for nobody else, an administrator included. An administrator is listed the chats of the projects whose team they are on, and those they took part in; they open the others by the project's ID. direct says whether the caller can have chats with people, and why not.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "List the caller's chats",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.List"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "An automation or another tool, a sign-in without an address, or an external person",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Answers the chat between the caller and one to seven others, by their addresses. The same people always have the same chat: 200 where they have it already, and 201 for a new one. Nobody is told of it, and it is in nobody's list, until something is said. Somebody who never signed in, who has no account any longer or who is from outside the organization is refused by name. Messages, file names and files of a chat between people are stored encrypted, so a platform without an encryption key has none and refuses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Open a chat with people",
+                "parameters": [
+                    {
+                        "description": "The people",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.StartRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Chat"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Chat"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Not signed in as a person",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/search": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The messages of the chats the caller can open that hold every word of q, in any case and order, the latest first and at most 50, each with its chat and the words around them. q has at least two characters. chat searches one chat. Of a project the caller sees only as an administrator, the chat is searched where it is named. A search of chats between people decrypts at most the latest 100,000 messages of the caller, and more says when it stopped there.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Search the caller's chats",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "What to search for",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "chat",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.SearchResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/unread": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How many messages of others the caller has not read, and how many chats they are in, over every chat the caller is alerted about.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Count the caller's new messages",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Unread"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One chat by its ID, or a project's chat by the project's ID, also one in which nothing was said yet.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Read a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID, or the ID of a project",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Chat"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/about": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everyone who can open the chat, the caller included, with who has the portal open now; the files of its messages, the latest 200; and the references of the work items its latest messages name that the caller can open.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "List who is in a chat and its files",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.About"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/changes": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every message and reply that was written, changed, reacted to or deleted after the change number since, as it is now. change is the number to ask from the next time. again says that too much changed to list, and the chat is to be read again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Read what changed in a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The highest change number the caller has",
+                        "name": "since",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Changes"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/files": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Keeps a file for a message that the caller is about to send, whose ID a message then names in files. One that is not sent within a day is deleted. In a project's chat it goes into the discussions folder of the project's Resources, by its upload limits; in a chat between people it is stored encrypted, at most 25 MB.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Upload a file for a message",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "The file",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/chat.File"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Nobody can write there",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "413": {
+                        "description": "The file is too large",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "The file scanner refused it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "This platform keeps no files",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/files/{file}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The content of a file that a message of the chat holds, or that the caller uploaded and did not send yet. A PNG, JPEG, GIF or WebP picture is answered to be shown in place, and anything else as a download. A file of a project's chat is in the project's Resources, where its href leads.",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Read a file of a chat between people",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "File ID",
+                        "name": "file",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat or file, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes a file the caller uploaded for a message and did not send.",
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Delete a file that was not sent",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "File ID",
+                        "name": "file",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat or file, or it was sent",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/level": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "all alerts them about every message, me about those that name them or answer them, and none about nothing. Without a choice it is me in a project's chat and all in one between people.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Set what a chat alerts the caller about",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The level",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.Level"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.Level"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/messages": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Some of the chat's messages, the oldest first, without the replies, which the thread of each holds. Without a place, the latest. before and after are the seq of a message, and around is the ID of one, which is answered with what is around it; of a reply, the message it answers. earlier and later say whether there are more on that side. text is Markdown. A deleted message has no text, files or reactions any longer.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Read messages of a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Messages before this seq",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Messages after this seq",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Messages around this message ID",
+                        "name": "around",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "How many, 50 without it",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat or message, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Writes a message into the chat, or with reply_to into the thread of one. Somebody is named with @local(domain), as in comments. Sending one again under the same key writes nothing and answers the message that is there with 200, so a send whose answer was lost is sent again safely. A chat of an archived project, or one in which nobody else is any longer, refuses with 409. Messages by assistants alone stop after 20 in a row until a person writes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Send a message",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The message",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.SendRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "It was sent before",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Message"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Message"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, message or file, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Nobody can write there, or the assistants are to wait for a person",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many at once",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/messages/{message}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes a message away for everyone: its writer does, and in a project's chat a Lead. The chat says that one was deleted, and by whom. Its text and files are erased once the time of the Trash is over.",
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Delete a message",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "message",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Somebody else wrote it, and the caller is no Lead",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat or message, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the text of a message that the caller wrote. It then says when it was changed. What it said before is not kept.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Change a message",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "message",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new text",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.EditRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Message"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Somebody else wrote it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat or message, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Nobody can write there",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/messages/{message}/reaction": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Gives the caller's reaction to a message, or takes it back with on false, and answers every reaction to it. Giving one twice changes nothing, and nobody is notified.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "React to a message of a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "message",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reaction",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.ReactRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.Reactions"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat or message, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Nobody can write there",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/messages/{message}/thread": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A message with the replies to it, the oldest first and at most the latest 500.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Read a thread of a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID of the message that starts the thread",
+                        "name": "message",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Conversation"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat or message, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/new": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The messages and replies of others after the message with the seq after, the oldest first and at most 50. seq is the place to ask from the next time, and more says that there are more after it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Read what others said in a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The seq of the last message the caller has",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.News"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/read": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Keeps how far the caller has read: up to the message with that seq. A lower one than before makes the later messages new again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Mark a chat as read",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "How far",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.ReadRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/replies": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Where the replies of others stand after the message with the seq after, the newest first and at most 200: those that name the caller, that are in a thread they wrote in, or all where they hear of every message. A page of the chat does not have them, and leads to their threads.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "List the replies for the caller in the threads of a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The seq up to which the caller read",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.Replies"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/wait": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For manage_chat alone: answers as soon as somebody else said something after the message with the seq after, or when the time is over, which is five seconds at most. It says only whether there is something, which /new then reads.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Wait for a message of a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The seq of the last message the caller has",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How long to wait in milliseconds, 5000 when omitted",
+                        "name": "ms",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Waited"
+                        }
+                    },
+                    "400": {
+                        "description": "Not asked by manage_chat",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/{id}/writing": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Who else said that they are writing in the last seconds.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "List who is writing in a chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chathttp.Writers"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tells whoever has the chat open that the caller is writing in it, for the next six seconds. A page says it again every three.",
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "Say that the caller is writing",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Chat ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/collections": {
             "get": {
                 "security": [
@@ -51963,7 +53367,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A stream of server-sent events for a page that is open. Each is a JSON object with a kind and, for some, an id, and never a text, a title or a name: the page reads what is new through the other routes. ready: the stream is open. again: something may have been missed, read what is shown again. inbox: the caller's notifications changed. discussion: something was said about the watched item named by id. alert: the desktop app alerts to the notification named by id. test: the caller sent themselves a test alert. An item that the caller cannot open can be watched and is never told of. The stream ends with the session it was opened with, and when this replica stops; open it again then. A person holds at most 12 on a replica.",
+                "description": "A stream of server-sent events for a page that is open. Each is a JSON object with a kind and, for some, an id, and never a text, a title or a name: the page reads what is new through the other routes. ready: the stream is open. again: something may have been missed, read what is shown again. inbox: the caller's notifications changed. discussion: something was said about the watched item named by id. chat: the chat named by id changed, in what was said or in what the caller read of it elsewhere. chat_writing: who is writing changed in the watched chat named by id. alert: the desktop app alerts to the notification named by id. test: the caller sent themselves a test alert. An item that the caller cannot open can be watched and is never told of. The stream ends with the session it was opened with, and when this replica stops; open it again then. A person holds at most 12 on a replica.",
                 "produces": [
                     "text/event-stream"
                 ],
@@ -51978,7 +53382,7 @@ const docTemplate = `{
                             "type": "string"
                         },
                         "collectionFormat": "multi",
-                        "description": "What the page shows, as type:id, at most 20: knowledge_page:kp_1",
+                        "description": "What the page shows, as type:id, at most 20: knowledge_page:kp_1, chat:cht_1",
                         "name": "watch",
                         "in": "query"
                     },
@@ -54105,6 +55509,7 @@ const docTemplate = `{
                                 "share",
                                 "comment",
                                 "mention",
+                                "chat",
                                 "assigned",
                                 "budget",
                                 "approval",
@@ -54609,7 +56014,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
+                        "description": "Filter by category (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -54670,7 +56075,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open.",
+                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open.",
                 "produces": [
                     "application/json"
                 ],
@@ -110110,6 +111515,697 @@ const docTemplate = `{
                 }
             }
         },
+        "chat.About": {
+            "type": "object",
+            "properties": {
+                "files": {
+                    "description": "Files is the files of its messages, the latest 200.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.SharedFile"
+                    }
+                },
+                "kept_days": {
+                    "description": "KeptDays is after how many days a message is removed, left out where messages\nare kept without limit.",
+                    "type": "integer",
+                    "example": 365
+                },
+                "people": {
+                    "description": "People is everyone in it, the caller included.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Person"
+                    }
+                },
+                "work": {
+                    "description": "Work is the work items that its last messages name and the caller can open,\nby their references.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "WEB-12"
+                    ]
+                }
+            }
+        },
+        "chat.Can": {
+            "type": "object",
+            "properties": {
+                "moderate": {
+                    "description": "Moderate is deleting what others wrote.",
+                    "type": "boolean"
+                },
+                "write": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "chat.Changes": {
+            "type": "object",
+            "properties": {
+                "again": {
+                    "description": "Again is set where too much changed: the chat is to be read again.",
+                    "type": "boolean"
+                },
+                "change": {
+                    "description": "Change is the newest change among them.",
+                    "type": "integer"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Message"
+                    }
+                }
+            }
+        },
+        "chat.Chat": {
+            "type": "object",
+            "properties": {
+                "can": {
+                    "$ref": "#/definitions/chat.Can"
+                },
+                "change": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "prj_0d6c1f"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "project",
+                        "direct"
+                    ]
+                },
+                "last": {
+                    "$ref": "#/definitions/chat.Last"
+                },
+                "level": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "me",
+                        "none"
+                    ]
+                },
+                "name": {
+                    "description": "Name is the project's, or the other people's.",
+                    "type": "string",
+                    "example": "Website"
+                },
+                "named": {
+                    "description": "Named is set where one of those names the caller.",
+                    "type": "boolean"
+                },
+                "people": {
+                    "description": "People is the others of a chat between people, and empty for a project's.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Person"
+                    }
+                },
+                "people_count": {
+                    "description": "PeopleCount is how many people are in it, the caller included. The list leaves\nit 0 for a project's chat.",
+                    "type": "integer"
+                },
+                "project": {
+                    "$ref": "#/definitions/chat.ProjectRef"
+                },
+                "read_seq": {
+                    "type": "integer"
+                },
+                "told": {
+                    "description": "Told is the place of the newest message that an unread notice of the caller is\nabout. Only one chat that is asked for has it.",
+                    "type": "integer"
+                },
+                "unread": {
+                    "description": "Unread is how many messages of others the caller has not read, at most 1000.",
+                    "type": "integer"
+                },
+                "why_not": {
+                    "description": "WhyNot is why nobody can write: archived, or left, where nobody else is there\nany longer.",
+                    "type": "string",
+                    "enum": [
+                        "archived",
+                        "left"
+                    ]
+                }
+            }
+        },
+        "chat.Conversation": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "$ref": "#/definitions/chat.Message"
+                },
+                "replies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Message"
+                    }
+                }
+            }
+        },
+        "chat.Deleted": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "$ref": "#/definitions/chat.Person"
+                }
+            }
+        },
+        "chat.Direct": {
+            "type": "object",
+            "properties": {
+                "on": {
+                    "type": "boolean"
+                },
+                "why": {
+                    "type": "string"
+                }
+            }
+        },
+        "chat.File": {
+            "type": "object",
+            "properties": {
+                "href": {
+                    "description": "Href is where its content is read.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "picture": {
+                    "description": "Picture is set for one that can be shown in place.",
+                    "type": "boolean"
+                },
+                "resource": {
+                    "description": "Resource is the file in the project's Resources, for a project's chat.",
+                    "type": "string"
+                },
+                "size": {
+                    "type": "integer"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "chat.Found": {
+            "type": "object",
+            "properties": {
+                "chat": {
+                    "description": "Chat is the chat without its newest message.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/chat.Chat"
+                        }
+                    ]
+                },
+                "excerpt": {
+                    "description": "Excerpt is the words around what was searched for, in one line.",
+                    "type": "string"
+                },
+                "message": {
+                    "$ref": "#/definitions/chat.Message"
+                }
+            }
+        },
+        "chat.Last": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "$ref": "#/definitions/chat.Person"
+                },
+                "files": {
+                    "type": "integer"
+                },
+                "mine": {
+                    "type": "boolean"
+                },
+                "seq": {
+                    "type": "integer"
+                },
+                "text": {
+                    "description": "Text is how it starts, in one line and without its formatting. It is empty for\na message with files alone.",
+                    "type": "string"
+                }
+            }
+        },
+        "chat.Message": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "$ref": "#/definitions/chat.Person"
+                },
+                "change": {
+                    "description": "Change is the number of its newest change, which rises for the whole chat.",
+                    "type": "integer"
+                },
+                "chat": {
+                    "type": "string"
+                },
+                "deleted": {
+                    "description": "Deleted is set for a message that was deleted, whose text and files are not\nsent any longer.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/chat.Deleted"
+                        }
+                    ]
+                },
+                "edited_at": {
+                    "type": "string"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.File"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "msg_9f31"
+                },
+                "key": {
+                    "description": "Key is what the caller's page named it, on their own messages.",
+                    "type": "string"
+                },
+                "mine": {
+                    "type": "boolean"
+                },
+                "reactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Reaction"
+                    }
+                },
+                "reply_to": {
+                    "type": "string"
+                },
+                "sent_with": {
+                    "description": "SentWith is what sent it for the person, such as Claude, and absent where they\nwrote it in the portal.",
+                    "type": "string"
+                },
+                "seq": {
+                    "type": "integer"
+                },
+                "text": {
+                    "description": "Text is Markdown.",
+                    "type": "string"
+                },
+                "thread": {
+                    "$ref": "#/definitions/chat.Thread"
+                }
+            }
+        },
+        "chat.News": {
+            "type": "object",
+            "properties": {
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Message"
+                    }
+                },
+                "more": {
+                    "description": "More is set where there are more after the last of them.",
+                    "type": "boolean"
+                },
+                "seq": {
+                    "description": "Seq is the place to ask from the next time.",
+                    "type": "integer"
+                }
+            }
+        },
+        "chat.Page": {
+            "type": "object",
+            "properties": {
+                "change": {
+                    "description": "Change is the newest change of the chat when they were read.",
+                    "type": "integer"
+                },
+                "earlier": {
+                    "description": "Earlier and Later are set where there are more on that side.",
+                    "type": "boolean"
+                },
+                "later": {
+                    "type": "boolean"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Message"
+                    }
+                }
+            }
+        },
+        "chat.Person": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "here": {
+                    "description": "Here is set where they have the portal open now.",
+                    "type": "boolean"
+                },
+                "left": {
+                    "description": "Left is set where they have no account any longer, or may not open the portal\nas somebody of the organization.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Dana Ruiz"
+                }
+            }
+        },
+        "chat.ProjectRef": {
+            "type": "object",
+            "properties": {
+                "archived": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "chat.Reaction": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reaction": {
+                    "type": "string",
+                    "enum": [
+                        "thumbs_up",
+                        "celebrate",
+                        "heart",
+                        "smile",
+                        "eyes",
+                        "thanks"
+                    ]
+                }
+            }
+        },
+        "chat.Reply": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "msg_a210"
+                },
+                "seq": {
+                    "type": "integer",
+                    "example": 41
+                },
+                "thread": {
+                    "description": "Thread is the message it answers.",
+                    "type": "string",
+                    "example": "msg_9f31"
+                }
+            }
+        },
+        "chat.SharedFile": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "$ref": "#/definitions/chat.Person"
+                },
+                "href": {
+                    "description": "Href is where its content is read.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "picture": {
+                    "description": "Picture is set for one that can be shown in place.",
+                    "type": "boolean"
+                },
+                "resource": {
+                    "description": "Resource is the file in the project's Resources, for a project's chat.",
+                    "type": "string"
+                },
+                "size": {
+                    "type": "integer"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "chat.Thread": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "last_at": {
+                    "type": "string"
+                },
+                "last_seq": {
+                    "type": "integer"
+                },
+                "people": {
+                    "description": "People is who wrote in it, at most three.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Person"
+                    }
+                }
+            }
+        },
+        "chat.Unread": {
+            "type": "object",
+            "properties": {
+                "chats": {
+                    "description": "Chats is how many chats they are in.",
+                    "type": "integer"
+                },
+                "unread": {
+                    "type": "integer"
+                }
+            }
+        },
+        "chat.Waited": {
+            "type": "object",
+            "properties": {
+                "new": {
+                    "description": "New is set where somebody else said something after the place.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "chathttp.EditRequest": {
+            "type": "object",
+            "required": [
+                "text"
+            ],
+            "properties": {
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "chathttp.Level": {
+            "type": "object",
+            "required": [
+                "level"
+            ],
+            "properties": {
+                "level": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "me",
+                        "none"
+                    ],
+                    "example": "me"
+                }
+            }
+        },
+        "chathttp.List": {
+            "type": "object",
+            "properties": {
+                "chats": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Chat"
+                    }
+                },
+                "direct": {
+                    "description": "Direct is whether the caller can have chats with people, and why not.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/chat.Direct"
+                        }
+                    ]
+                }
+            }
+        },
+        "chathttp.ReactRequest": {
+            "type": "object",
+            "required": [
+                "reaction"
+            ],
+            "properties": {
+                "on": {
+                    "description": "On gives the reaction; false takes it back.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "reaction": {
+                    "type": "string",
+                    "enum": [
+                        "thumbs_up",
+                        "celebrate",
+                        "heart",
+                        "smile",
+                        "eyes",
+                        "thanks"
+                    ],
+                    "example": "thumbs_up"
+                }
+            }
+        },
+        "chathttp.Reactions": {
+            "type": "object",
+            "properties": {
+                "reactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Reaction"
+                    }
+                }
+            }
+        },
+        "chathttp.ReadRequest": {
+            "type": "object",
+            "properties": {
+                "seq": {
+                    "description": "Seq is the newest message they read.",
+                    "type": "integer",
+                    "example": 120
+                }
+            }
+        },
+        "chathttp.Replies": {
+            "type": "object",
+            "properties": {
+                "replies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Reply"
+                    }
+                }
+            }
+        },
+        "chathttp.SearchResult": {
+            "type": "object",
+            "properties": {
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Found"
+                    }
+                },
+                "more": {
+                    "description": "More is set where more hold them than are answered.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "chathttp.SendRequest": {
+            "type": "object",
+            "required": [
+                "key"
+            ],
+            "properties": {
+                "files": {
+                    "description": "Files is at most 20: the IDs that /files answered, or references of files in\nResources that the sender can open.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "key": {
+                    "description": "Key names the message among those the sender writes, such as a UUID.",
+                    "type": "string",
+                    "example": "5f0c0ad5-6b0b-4f9e-8f0e-1d7d3f5d2a10"
+                },
+                "reply_to": {
+                    "description": "ReplyTo is the message that this one answers in a thread.",
+                    "type": "string"
+                },
+                "text": {
+                    "description": "Text is Markdown, at most 20,000 characters. It may be empty for a message with\nfiles.",
+                    "type": "string",
+                    "example": "The export is ready."
+                }
+            }
+        },
+        "chathttp.StartRequest": {
+            "type": "object",
+            "required": [
+                "people"
+            ],
+            "properties": {
+                "people": {
+                    "description": "People is the addresses of the others.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "dana@example.com"
+                    ]
+                }
+            }
+        },
+        "chathttp.Writers": {
+            "type": "object",
+            "properties": {
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Person"
+                    }
+                }
+            }
+        },
         "codetests.Results": {
             "type": "object",
             "properties": {
@@ -114215,6 +116311,7 @@ const docTemplate = `{
                     },
                     "example": [
                         "mention",
+                        "chat",
                         "assigned",
                         "comment",
                         "approval",
@@ -167113,7 +169210,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Live updates", "description": "One open stream per page that says what changed for the signed-in person, so that the page shows it without being loaded again."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Logbooks", "description": "What people record on a project, an epic or a work item in the logbooks an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, the days that are closed, and the reports over them with their CSV."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Live updates", "Logbooks", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Live updates", "description": "One open stream per page that says what changed for the signed-in person, so that the page shows it without being loaded again."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Chats", "description": "The signed-in person's chats: the chat of each project they can open and their direct chats, with the messages, threads, reactions and files of each, what is new in them, and what each is alerted about."}, {"name": "Logbooks", "description": "What people record on a project, an epic or a work item in the logbooks an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, the days that are closed, and the reports over them with their CSV."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Chats", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Live updates", "Logbooks", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

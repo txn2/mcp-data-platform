@@ -1,0 +1,17 @@
+UPDATE user_notification_prefs SET category_modes = category_modes - 'chat' WHERE category_modes ? 'chat';
+DELETE FROM notifications WHERE category = 'chat';
+DROP INDEX IF EXISTS idx_notifications_chat;
+DROP TABLE IF EXISTS portal_here;
+DROP TABLE IF EXISTS chat_files;
+DROP TABLE IF EXISTS chat_files_gone;
+DROP TABLE IF EXISTS chat_mentions;
+DROP TABLE IF EXISTS chat_reactions;
+DROP TABLE IF EXISTS chat_reads;
+DROP TABLE IF EXISTS chat_messages;
+DROP TABLE IF EXISTS chat_people;
+DROP TABLE IF EXISTS chats;
+DROP FUNCTION IF EXISTS portal_live_chat_read();
+DROP FUNCTION IF EXISTS portal_live_chat();
+DROP FUNCTION IF EXISTS chat_file_gone();
+DROP INDEX IF EXISTS idx_users_person_id;
+ALTER TABLE users DROP COLUMN IF EXISTS person_id;

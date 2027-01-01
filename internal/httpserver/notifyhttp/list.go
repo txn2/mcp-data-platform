@@ -119,7 +119,7 @@ func notifications(ctx context.Context, email string) listquery.SQL {
 // list answers a page of the caller's notifications.
 //
 // @Summary      List my notifications
-// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open.
+// @Description  The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open.
 // @Tags         Notifications
 // @Produce      json
 // @Param        q           query  string    false  "Words"

@@ -53,6 +53,8 @@ type Handle struct {
 	// waiting is where the requests that wait on the caller are read from;
 	// nil briefs none.
 	waiting WaitingSource
+	// chats is where the chats with something new are counted; nil counts none.
+	chats ChatsSource
 }
 
 // New builds the digest assembler over db and the portal stores. It returns nil
@@ -133,6 +135,9 @@ func (h *Handle) Build(ctx context.Context, pc *middleware.PlatformContext) *Dig
 	digest, complete := h.collect(ctx, c, since)
 	if digest.WaitingOn, digest.WaitingOnTotal, err = h.waitingOn(ctx, pc); err != nil {
 		slog.WarnContext(ctx, "platform_info: waiting requests unavailable", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
+	if digest.ChatsNew, err = h.newChats(ctx); err != nil {
+		slog.WarnContext(ctx, "platform_info: new chats unavailable", logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 	if digest.empty() {
 		return nil

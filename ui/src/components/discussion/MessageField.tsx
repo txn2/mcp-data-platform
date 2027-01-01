@@ -52,7 +52,7 @@ function pastedFiles(e: ClipboardEvent): Picked[] {
 }
 
 /** Files that are dropped on something or pasted into it. */
-function useGiven(attach: Attachments | undefined, add: (picked: Picked[]) => void) {
+export function useGiven(attach: Attachments | undefined, add: (picked: Picked[]) => void) {
   const { over, drop } = useFileDrop(add, !attach);
   const paste = (e: ClipboardEvent) => {
     const pasted = attach ? pastedFiles(e) : [];

@@ -207,6 +207,40 @@ func assignedLetter(n notification.Notification, f facts) letter {
 	return l
 }
 
+// chatLetter says that somebody wrote in a chat (#3602, #3603), and how much is not
+// read there. What they wrote is read in the chat alone: nothing here has it.
+func chatLetter(n notification.Notification, f facts) letter {
+	p, c := n.Payload, n.Payload.Chat
+	if c == nil {
+		c = &notification.ChatNews{}
+	}
+	who := f.who(p.Actor)
+	l := letter{Person: p.Actor, Button: "Open the chat", Do: openIt}
+	switch {
+	case p.ItemTitle != "" && c.Named:
+		l.Subject = who + " mentioned you in the chat of " + titled(p.ItemTitle, subjectName)
+	case p.ItemTitle != "":
+		l.Subject = who + " wrote in the chat of " + titled(p.ItemTitle, subjectName)
+	case c.Named && c.People > pair:
+		l.Subject = who + " mentioned you in a chat"
+	case c.People > pair:
+		l.Subject = who + " wrote in a chat with you"
+	default:
+		l.Subject = who + " wrote to you"
+	}
+	l.Heading = l.Subject
+	l.Extra = "You have not read it yet."
+	if c.Messages > 1 {
+		l.Extra = "You have " + count(c.Messages, "message") + " there that you have not read."
+	}
+	l.Pre = l.Extra
+	l.Paras = []para{say(l.Extra + " What is written in a chat is not sent by email.")}
+	return l
+}
+
+// pair is how many people a chat of two has.
+const pair = 2
+
 // budgetOf is what the budget is of, beginning a sentence.
 func budgetOf(p notification.Payload, b *notification.BudgetMark) string {
 	if b.Reference != "" {
@@ -226,4 +260,14 @@ func reached(b *notification.BudgetMark) string {
 		return "reached " + percent + " of its goal for " + b.Of
 	}
 	return "used " + percent + " of its " + b.Of + " budget"
+}
+
+// ForAdministrators is a payload as the lists of what was sent show it. One about a
+// chat between people (#3603) is without who wrote and without the way to the chat:
+// who writes to whom is not the administrators' to read.
+func ForAdministrators(p notification.Payload) notification.Payload {
+	if p.Kind == notification.KindChat && p.ItemTitle == "" {
+		p.Actor, p.Link = "", ""
+	}
+	return p
 }

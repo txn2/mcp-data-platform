@@ -90,10 +90,12 @@ function stripUndefined(p: PortalAccess): PortalAccess {
  * (#2892, #3709).
  */
 export function portalSectionVisible(path: string, p: ResolvedPortal): boolean {
-  if (path === "/projects" || path === "/work") return !p.external;
+  if (NOT_FROM_OUTSIDE.includes(path)) return !p.external;
   const visible = SECTION_VISIBLE[path];
   return visible ? visible(p) : true;
 }
+
+const NOT_FROM_OUTSIDE = ["/projects", "/work"];
 
 // SECTION_VISIBLE is each governed navigation section's rule.
 const SECTION_VISIBLE: Record<string, (p: ResolvedPortal) => boolean> = {
@@ -110,6 +112,8 @@ const SECTION_VISIBLE: Record<string, (p: ResolvedPortal) => boolean> = {
   // own area, so "/feedback" is governed by none.
   "/prompts": (p) => p.prompts,
   "/knowledge": (p) => p.knowledge !== "none" || p.catalog !== "none" || p.memory || p.search,
+  // Nobody of an external persona is in a chat (#3602).
+  "/chat": (p) => p.feedback && !p.external,
 };
 
 /**
@@ -121,7 +125,7 @@ const SECTION_VISIBLE: Record<string, (p: ResolvedPortal) => boolean> = {
  */
 export function portalSectionOf(route: string): string | null {
   if (/^\/approvals\/[^/]+$/.test(route)) return null;
-  for (const section of ["/resources", "/apis", "/scratch-tables", "/automations", "/applications", "/approvals", "/sites", "/prompts", "/knowledge"]) {
+  for (const section of ["/resources", "/apis", "/scratch-tables", "/automations", "/applications", "/approvals", "/sites", "/prompts", "/knowledge", "/chat"]) {
     if (route === section || route.startsWith(section + "/")) return section;
   }
   return null;

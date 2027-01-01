@@ -16,6 +16,7 @@ export const EMAIL_CATEGORIES = [
   "share",
   "comment",
   "mention",
+  "chat",
   "assigned",
   "budget",
   "approval",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBranding } from "@/api/portal/hooks";
+import { useOutbox } from "@/api/portal/hooks/chatTalk";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
@@ -108,8 +109,9 @@ export function AppShell() {
   useBranding();
 
   const sections = useMemo(() => portalNavItems.filter((s) => portalSectionVisible(s.path, portal)), [portal]);
-  const badges = useNavBadges(!portal.external);
+  const badges = useNavBadges(portalSectionVisible("/work", portal), portalSectionVisible("/chat", portal));
   useLiveUpdates();
+  useOutbox();
   useDesktopFrame(badges["/feedback"], navigate);
   const bar = useBar();
   const [bare, setBare] = useRemembered("sidebar-collapsed", false);

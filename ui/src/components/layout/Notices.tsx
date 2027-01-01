@@ -1,9 +1,10 @@
 import { MailWarning, RefreshCw, WifiOff, type LucideIcon } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { currentBuildWatch, readerIsBusy, type BuildWatch } from "@/lib/buildWatch";
 import { useLive } from "@/lib/liveUpdates";
+import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 
@@ -59,20 +60,6 @@ function Notice({ icon: Icon, warn, actions, children }: { icon: LucideIcon; war
     </div>
   );
 }
-
-/** Whether the browser says it has a network, followed as it changes. */
-const useOnline = () =>
-  useSyncExternalStore(
-    (changed) => {
-      window.addEventListener("online", changed);
-      window.addEventListener("offline", changed);
-      return () => {
-        window.removeEventListener("online", changed);
-        window.removeEventListener("offline", changed);
-      };
-    },
-    () => navigator.onLine,
-  );
 
 /** Shown while there is no connection. What is on the page stays. */
 export function OfflineNotice() {

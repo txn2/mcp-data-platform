@@ -45,3 +45,12 @@ export function dropDraft(key: string): void {
     // Storage is blocked, so nothing was kept.
   }
 }
+
+/** Tells when another tab kept or dropped the text, or signed out. */
+export function onDraftElsewhere(key: string, changed: () => void): () => void {
+  const heard = (e: StorageEvent) => {
+    if (e.key === null || e.key === placeOf(key)) changed();
+  };
+  window.addEventListener("storage", heard);
+  return () => window.removeEventListener("storage", heard);
+}

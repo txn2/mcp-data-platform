@@ -11,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/mcpobs"
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
 
@@ -108,7 +109,7 @@ func traceToolCall(
 	if status != observability.StatusOK {
 		span.SetAttributes(attribute.String(mcpobs.AttrErrorType, errorType(status, errCategory)))
 	}
-	observability.SetSpanStatus(span, status, withheldError(ctx, spanError(result, err)))
+	observability.SetSpanStatus(span, status, withheldError(ctx, pc.ToolName, spanError(result, err)))
 	return result, err
 }
 
@@ -138,9 +139,16 @@ func spanError(result mcp.Result, err error) error {
 
 // withheldError is err as a span may record it: for a call whose arguments are
 // not kept (#3183), a sentence in place of a message that can repeat them.
-func withheldError(ctx context.Context, err error) error {
-	if call := callargs.From(ctx); call != nil && err != nil {
+func withheldError(ctx context.Context, tool string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if call := callargs.From(ctx); call != nil {
 		return errors.New(call.Failure(0))
+	}
+	// As the audit record of the call keeps it: nothing that was said about a chat.
+	if said := audit.SaidOf(tool, err.Error()); said != err.Error() {
+		return errors.New(said)
 	}
 	return err
 }

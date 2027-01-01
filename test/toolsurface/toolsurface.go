@@ -80,6 +80,8 @@ var Annotations = map[string]Expectation{
 	"manage_site":         {Destructive: true},
 	// manage_project deletes a project and removes members and links (#2892).
 	"manage_project": {Destructive: true},
+	// manage_chat changes and deletes a message (#3605).
+	"manage_chat": {Destructive: true},
 
 	// Writes that only add. An export lands a new asset, or the next
 	// version of a managed resource with the earlier versions kept;

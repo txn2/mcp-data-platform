@@ -163,7 +163,7 @@ func (a *MyTimeline) read(ctx context.Context, q sq.SelectBuilder, one func(rows
 // @Produce      json
 // @Param        from    query  string    false  "The first day, or the time it starts at; since the first notification when omitted"
 // @Param        to      query  string    false  "The last day, or the time it ends before; the end of today when omitted"
-// @Param        kind    query  []string  false  "Only these kinds"  Enums(share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)
+// @Param        kind    query  []string  false  "Only these kinds"  Enums(share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)
 // @Param        who     query  []string  false  "Only what these people, by email, did; - is what nobody did"
 // @Param        q       query  string    false  "Words in the sentence, the message, or the name of a person, an automation or a channel"
 // @Param        limit   query  integer   false  "How many lines, 50 when omitted and at most 2000"

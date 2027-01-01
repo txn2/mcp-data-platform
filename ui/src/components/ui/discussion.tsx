@@ -53,7 +53,7 @@ function offersFor(query: MentionQuery | null, naming?: Naming): Offer[] {
 export const MESSAGE_MAX_HEIGHT = 320;
 
 /** As high as its text, from the height its rows give it up to a most. */
-function useGrow(area: React.RefObject<HTMLTextAreaElement | null>, value: string) {
+function useGrow(area: React.RefObject<HTMLTextAreaElement | null>, value: string, highest: number) {
   React.useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -62,9 +62,9 @@ function useGrow(area: React.RefObject<HTMLTextAreaElement | null>, value: strin
     const edges = el.offsetHeight - el.clientHeight;
     const wanted = el.scrollHeight + edges;
     if (wanted <= edges) return; // not laid out
-    el.style.height = `${Math.min(wanted, MESSAGE_MAX_HEIGHT)}px`;
-    el.style.overflowY = wanted > MESSAGE_MAX_HEIGHT ? "auto" : "hidden";
-  }, [area, value]);
+    el.style.height = `${Math.min(wanted, highest)}px`;
+    el.style.overflowY = wanted > highest ? "auto" : "hidden";
+  }, [area, value, highest]);
 }
 
 /** The name being written, who is offered for it, and choosing one of them. */
@@ -112,7 +112,7 @@ function namingKeys(named: ReturnType<typeof useNaming>) {
   return { ArrowDown: () => named.step(1), ArrowUp: () => named.step(-1), Enter: choose, Tab: choose, Escape: named.close };
 }
 
-const isSend = (e: React.KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey);
+const isSend = (e: React.KeyboardEvent, alone = false) => e.key === "Enter" && (e.metaKey || e.ctrlKey || (alone && !e.shiftKey && !e.altKey));
 
 export interface MessageBoxProps {
   value: string;
@@ -125,11 +125,19 @@ export interface MessageBoxProps {
   naming?: Naming;
   /** Ctrl or Command with Enter. Leave it out to send the form around it. */
   onSend?: () => void;
+  /** Enter by itself sends, as in a chat. Shift with Enter makes a new line. */
+  enterSends?: boolean;
   /** Escape, when no list of people is open. */
   onEscape?: () => void;
+  /** The arrow up, while nothing is written. */
+  onUp?: () => void;
+  /** The most it grows to before it scrolls. */
+  highest?: number;
   areaRef?: React.RefObject<HTMLTextAreaElement | null>;
   hidden?: boolean;
   required?: boolean;
+  /** The cursor goes here at once. */
+  autoFocus?: boolean;
   onPaste?: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
   /** Enter in a list. True where it did something else than a new line. */
   onEnter?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean;
@@ -139,25 +147,28 @@ export interface MessageBoxProps {
 }
 
 /** Where a message is written. An @ offers colleagues, who are told, and a # work items. */
-export function MessageBox({ value, onChange, label, placeholder, rows = 2, max, naming, onSend, onEscape, areaRef, hidden, required, onPaste, onEnter, onTab, className }: MessageBoxProps) {
+export function MessageBox({ value, onChange, label, placeholder, rows = 2, max, naming, onSend, enterSends, onEscape, onUp, highest = MESSAGE_MAX_HEIGHT, areaRef, hidden, required, autoFocus, onPaste, onEnter, onTab, className }: MessageBoxProps) {
   const own = React.useRef<HTMLTextAreaElement>(null);
   const area = areaRef ?? own;
   const id = React.useId();
   const named = useNaming(area, value, onChange, naming);
   const open = named.offers.length > 0;
-  useGrow(area, value);
+  useGrow(area, value, highest);
 
-  const keys = open ? namingKeys(named) : onEscape ? { Escape: onEscape } : {};
+  const keys = open ? namingKeys(named) : { Escape: onEscape, ArrowUp: value === "" ? onUp : undefined };
   const send = () => {
     named.close();
     if (onSend) onSend();
     else area.current?.form?.requestSubmit();
   };
   const press = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    const inList: Partial<Record<string, typeof onEnter>> = open || isSend(e) ? {} : { Enter: onEnter, Tab: onTab };
+    // Safari ends the composing before the key that ended it, which it names 229.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // Enter chooses while names are offered.
+    const sends = isSend(e, enterSends && !open);
+    const inList: Partial<Record<string, typeof onEnter>> = open || sends ? {} : { Enter: onEnter, Tab: onTab };
     if (inList[e.key]?.(e)) { e.preventDefault(); return; }
-    const act = isSend(e) ? send : (keys as Partial<Record<string, () => void>>)[e.key];
+    const act = sends ? send : (keys as Partial<Record<string, () => void>>)[e.key];
     if (!act) return;
     e.preventDefault();
     // A window around the box stays open.
@@ -176,6 +187,7 @@ export function MessageBox({ value, onChange, label, placeholder, rows = 2, max,
         rows={rows}
         maxLength={max}
         required={required}
+        autoFocus={autoFocus}
         value={value}
         aria-autocomplete={naming ? "list" : undefined}
         aria-controls={open ? `${id}-offers` : undefined}

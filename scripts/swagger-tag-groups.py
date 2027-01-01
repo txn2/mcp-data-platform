@@ -254,6 +254,11 @@ TAG_DESCRIPTIONS = {
         "pages, its linked work by kind, the secrets that work uses, its timeline, related "
         "projects and sub-projects."
     ),
+    "Chats": (
+        "The signed-in person's chats: the chat of each project they can open and their direct "
+        "chats, with the messages, threads, reactions and files of each, what is new in them, "
+        "and what each is alerted about."
+    ),
     "Logbooks": (
         "What people record on a project, an epic or a work item in the logbooks an administrator "
         "defines, such as time or expenses: the entries and what they add up to, what is used "
@@ -286,6 +291,7 @@ TAG_GROUPS = [
             "APIs",
             "Assets",
             "Attributes",
+            "Chats",
             "Collections",
             "Data Catalog",
             "Feedback",

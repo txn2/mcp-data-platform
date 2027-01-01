@@ -17723,6 +17723,507 @@ definitions:
         example: Nightly load finished late
         type: string
     type: object
+  chat.About:
+    properties:
+      files:
+        description: Files is the files of its messages, the latest 200.
+        items:
+          $ref: '#/definitions/chat.SharedFile'
+        type: array
+      kept_days:
+        description: |-
+          KeptDays is after how many days a message is removed, left out where messages
+          are kept without limit.
+        example: 365
+        type: integer
+      people:
+        description: People is everyone in it, the caller included.
+        items:
+          $ref: '#/definitions/chat.Person'
+        type: array
+      work:
+        description: |-
+          Work is the work items that its last messages name and the caller can open,
+          by their references.
+        example:
+        - WEB-12
+        items:
+          type: string
+        type: array
+    type: object
+  chat.Can:
+    properties:
+      moderate:
+        description: Moderate is deleting what others wrote.
+        type: boolean
+      write:
+        type: boolean
+    type: object
+  chat.Changes:
+    properties:
+      again:
+        description: 'Again is set where too much changed: the chat is to be read
+          again.'
+        type: boolean
+      change:
+        description: Change is the newest change among them.
+        type: integer
+      messages:
+        items:
+          $ref: '#/definitions/chat.Message'
+        type: array
+    type: object
+  chat.Chat:
+    properties:
+      can:
+        $ref: '#/definitions/chat.Can'
+      change:
+        type: integer
+      id:
+        example: prj_0d6c1f
+        type: string
+      kind:
+        enum:
+        - project
+        - direct
+        type: string
+      last:
+        $ref: '#/definitions/chat.Last'
+      level:
+        enum:
+        - all
+        - me
+        - none
+        type: string
+      name:
+        description: Name is the project's, or the other people's.
+        example: Website
+        type: string
+      named:
+        description: Named is set where one of those names the caller.
+        type: boolean
+      people:
+        description: People is the others of a chat between people, and empty for
+          a project's.
+        items:
+          $ref: '#/definitions/chat.Person'
+        type: array
+      people_count:
+        description: |-
+          PeopleCount is how many people are in it, the caller included. The list leaves
+          it 0 for a project's chat.
+        type: integer
+      project:
+        $ref: '#/definitions/chat.ProjectRef'
+      read_seq:
+        type: integer
+      told:
+        description: |-
+          Told is the place of the newest message that an unread notice of the caller is
+          about. Only one chat that is asked for has it.
+        type: integer
+      unread:
+        description: Unread is how many messages of others the caller has not read,
+          at most 1000.
+        type: integer
+      why_not:
+        description: |-
+          WhyNot is why nobody can write: archived, or left, where nobody else is there
+          any longer.
+        enum:
+        - archived
+        - left
+        type: string
+    type: object
+  chat.Conversation:
+    properties:
+      message:
+        $ref: '#/definitions/chat.Message'
+      replies:
+        items:
+          $ref: '#/definitions/chat.Message'
+        type: array
+    type: object
+  chat.Deleted:
+    properties:
+      at:
+        type: string
+      by:
+        $ref: '#/definitions/chat.Person'
+    type: object
+  chat.Direct:
+    properties:
+      "on":
+        type: boolean
+      why:
+        type: string
+    type: object
+  chat.File:
+    properties:
+      href:
+        description: Href is where its content is read.
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      picture:
+        description: Picture is set for one that can be shown in place.
+        type: boolean
+      resource:
+        description: Resource is the file in the project's Resources, for a project's
+          chat.
+        type: string
+      size:
+        type: integer
+      type:
+        type: string
+    type: object
+  chat.Found:
+    properties:
+      chat:
+        allOf:
+        - $ref: '#/definitions/chat.Chat'
+        description: Chat is the chat without its newest message.
+      excerpt:
+        description: Excerpt is the words around what was searched for, in one line.
+        type: string
+      message:
+        $ref: '#/definitions/chat.Message'
+    type: object
+  chat.Last:
+    properties:
+      at:
+        type: string
+      by:
+        $ref: '#/definitions/chat.Person'
+      files:
+        type: integer
+      mine:
+        type: boolean
+      seq:
+        type: integer
+      text:
+        description: |-
+          Text is how it starts, in one line and without its formatting. It is empty for
+          a message with files alone.
+        type: string
+    type: object
+  chat.Message:
+    properties:
+      at:
+        type: string
+      by:
+        $ref: '#/definitions/chat.Person'
+      change:
+        description: Change is the number of its newest change, which rises for the
+          whole chat.
+        type: integer
+      chat:
+        type: string
+      deleted:
+        allOf:
+        - $ref: '#/definitions/chat.Deleted'
+        description: |-
+          Deleted is set for a message that was deleted, whose text and files are not
+          sent any longer.
+      edited_at:
+        type: string
+      files:
+        items:
+          $ref: '#/definitions/chat.File'
+        type: array
+      id:
+        example: msg_9f31
+        type: string
+      key:
+        description: Key is what the caller's page named it, on their own messages.
+        type: string
+      mine:
+        type: boolean
+      reactions:
+        items:
+          $ref: '#/definitions/chat.Reaction'
+        type: array
+      reply_to:
+        type: string
+      sent_with:
+        description: |-
+          SentWith is what sent it for the person, such as Claude, and absent where they
+          wrote it in the portal.
+        type: string
+      seq:
+        type: integer
+      text:
+        description: Text is Markdown.
+        type: string
+      thread:
+        $ref: '#/definitions/chat.Thread'
+    type: object
+  chat.News:
+    properties:
+      messages:
+        items:
+          $ref: '#/definitions/chat.Message'
+        type: array
+      more:
+        description: More is set where there are more after the last of them.
+        type: boolean
+      seq:
+        description: Seq is the place to ask from the next time.
+        type: integer
+    type: object
+  chat.Page:
+    properties:
+      change:
+        description: Change is the newest change of the chat when they were read.
+        type: integer
+      earlier:
+        description: Earlier and Later are set where there are more on that side.
+        type: boolean
+      later:
+        type: boolean
+      messages:
+        items:
+          $ref: '#/definitions/chat.Message'
+        type: array
+    type: object
+  chat.Person:
+    properties:
+      email:
+        example: dana@example.com
+        type: string
+      here:
+        description: Here is set where they have the portal open now.
+        type: boolean
+      left:
+        description: |-
+          Left is set where they have no account any longer, or may not open the portal
+          as somebody of the organization.
+        type: boolean
+      name:
+        example: Dana Ruiz
+        type: string
+    type: object
+  chat.ProjectRef:
+    properties:
+      archived:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  chat.Reaction:
+    properties:
+      by:
+        items:
+          type: string
+        type: array
+      reaction:
+        enum:
+        - thumbs_up
+        - celebrate
+        - heart
+        - smile
+        - eyes
+        - thanks
+        type: string
+    type: object
+  chat.Reply:
+    properties:
+      message:
+        example: msg_a210
+        type: string
+      seq:
+        example: 41
+        type: integer
+      thread:
+        description: Thread is the message it answers.
+        example: msg_9f31
+        type: string
+    type: object
+  chat.SharedFile:
+    properties:
+      at:
+        type: string
+      by:
+        $ref: '#/definitions/chat.Person'
+      href:
+        description: Href is where its content is read.
+        type: string
+      id:
+        type: string
+      message:
+        type: string
+      name:
+        type: string
+      picture:
+        description: Picture is set for one that can be shown in place.
+        type: boolean
+      resource:
+        description: Resource is the file in the project's Resources, for a project's
+          chat.
+        type: string
+      size:
+        type: integer
+      type:
+        type: string
+    type: object
+  chat.Thread:
+    properties:
+      count:
+        type: integer
+      last_at:
+        type: string
+      last_seq:
+        type: integer
+      people:
+        description: People is who wrote in it, at most three.
+        items:
+          $ref: '#/definitions/chat.Person'
+        type: array
+    type: object
+  chat.Unread:
+    properties:
+      chats:
+        description: Chats is how many chats they are in.
+        type: integer
+      unread:
+        type: integer
+    type: object
+  chat.Waited:
+    properties:
+      new:
+        description: New is set where somebody else said something after the place.
+        type: boolean
+    type: object
+  chathttp.EditRequest:
+    properties:
+      text:
+        type: string
+    required:
+    - text
+    type: object
+  chathttp.Level:
+    properties:
+      level:
+        enum:
+        - all
+        - me
+        - none
+        example: me
+        type: string
+    required:
+    - level
+    type: object
+  chathttp.List:
+    properties:
+      chats:
+        items:
+          $ref: '#/definitions/chat.Chat'
+        type: array
+      direct:
+        allOf:
+        - $ref: '#/definitions/chat.Direct'
+        description: Direct is whether the caller can have chats with people, and
+          why not.
+    type: object
+  chathttp.ReactRequest:
+    properties:
+      "on":
+        description: On gives the reaction; false takes it back.
+        example: true
+        type: boolean
+      reaction:
+        enum:
+        - thumbs_up
+        - celebrate
+        - heart
+        - smile
+        - eyes
+        - thanks
+        example: thumbs_up
+        type: string
+    required:
+    - reaction
+    type: object
+  chathttp.Reactions:
+    properties:
+      reactions:
+        items:
+          $ref: '#/definitions/chat.Reaction'
+        type: array
+    type: object
+  chathttp.ReadRequest:
+    properties:
+      seq:
+        description: Seq is the newest message they read.
+        example: 120
+        type: integer
+    type: object
+  chathttp.Replies:
+    properties:
+      replies:
+        items:
+          $ref: '#/definitions/chat.Reply'
+        type: array
+    type: object
+  chathttp.SearchResult:
+    properties:
+      messages:
+        items:
+          $ref: '#/definitions/chat.Found'
+        type: array
+      more:
+        description: More is set where more hold them than are answered.
+        type: boolean
+    type: object
+  chathttp.SendRequest:
+    properties:
+      files:
+        description: |-
+          Files is at most 20: the IDs that /files answered, or references of files in
+          Resources that the sender can open.
+        items:
+          type: string
+        type: array
+      key:
+        description: Key names the message among those the sender writes, such as
+          a UUID.
+        example: 5f0c0ad5-6b0b-4f9e-8f0e-1d7d3f5d2a10
+        type: string
+      reply_to:
+        description: ReplyTo is the message that this one answers in a thread.
+        type: string
+      text:
+        description: |-
+          Text is Markdown, at most 20,000 characters. It may be empty for a message with
+          files.
+        example: The export is ready.
+        type: string
+    required:
+    - key
+    type: object
+  chathttp.StartRequest:
+    properties:
+      people:
+        description: People is the addresses of the others.
+        example:
+        - dana@example.com
+        items:
+          type: string
+        type: array
+    required:
+    - people
+    type: object
+  chathttp.Writers:
+    properties:
+      people:
+        items:
+          $ref: '#/definitions/chat.Person'
+        type: array
+    type: object
   codetests.Results:
     properties:
       failed:
@@ -20967,6 +21468,7 @@ definitions:
         description: Kinds is the types the app alerts to.
         example:
         - mention
+        - chat
         - assigned
         - comment
         - approval
@@ -74236,8 +74738,8 @@ paths:
         in: query
         name: status
         type: string
-      - description: Filter by category (share, comment, mention, assigned, budget,
-          approval, alert, script_run, connection_auth, review_queue, verification,
+      - description: Filter by category (share, comment, mention, chat, assigned,
+          budget, approval, alert, script_run, connection_auth, review_queue, verification,
           channel, message, account)
         in: query
         name: category
@@ -74310,9 +74812,10 @@ paths:
   /admin/notifications/list:
     get:
       description: A page of the messages the platform sent, or tried to. q searches
-        the subject, the person's name and address, the channel and the error. reasons
-        are the failures of the whole history by reason, whatever the filters. The
-        total stops at 10,000, and capped says that more match.
+        the subject, the person's name and address, the channel and the error. A message
+        about a chat between people does not say who wrote, and is not found by that
+        name. reasons are the failures of the whole history by reason, whatever the
+        filters. The total stops at 10,000, and capped says that more match.
       parameters:
       - description: Words
         in: query
@@ -74448,8 +74951,8 @@ paths:
         in: query
         name: recipient
         type: string
-      - description: Filter by category (share, comment, mention, assigned, budget,
-          approval, alert, script_run, connection_auth, review_queue, verification,
+      - description: Filter by category (share, comment, mention, chat, assigned,
+          budget, approval, alert, script_run, connection_auth, review_queue, verification,
           channel, message, account)
         in: query
         name: category
@@ -93673,6 +94176,949 @@ paths:
       summary: Send a message to a channel
       tags:
       - Notifications
+  /portal/chats:
+    get:
+      description: 'The chats the caller can open in which something was said, and
+        those whose alerts they changed, the latest first: one for each project, and
+        those between people. Each has its newest message, how many messages of others
+        the caller has not read (at most 1000) and whether one of those names them.
+        A chat between people is listed for the people in it, signed in themselves
+        or by an API key they made for themselves, and for nobody else, an administrator
+        included. An administrator is listed the chats of the projects whose team
+        they are on, and those they took part in; they open the others by the project''s
+        ID. direct says whether the caller can have chats with people, and why not.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chathttp.List'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: An automation or another tool, a sign-in without an address,
+            or an external person
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the caller's chats
+      tags:
+      - Chats
+    post:
+      consumes:
+      - application/json
+      description: 'Answers the chat between the caller and one to seven others, by
+        their addresses. The same people always have the same chat: 200 where they
+        have it already, and 201 for a new one. Nobody is told of it, and it is in
+        nobody''s list, until something is said. Somebody who never signed in, who
+        has no account any longer or who is from outside the organization is refused
+        by name. Messages, file names and files of a chat between people are stored
+        encrypted, so a platform without an encryption key has none and refuses.'
+      parameters:
+      - description: The people
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/chathttp.StartRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Chat'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/chat.Chat'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Not signed in as a person
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Open a chat with people
+      tags:
+      - Chats
+  /portal/chats/{id}:
+    get:
+      description: One chat by its ID, or a project's chat by the project's ID, also
+        one in which nothing was said yet.
+      parameters:
+      - description: Chat ID, or the ID of a project
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Chat'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read a chat
+      tags:
+      - Chats
+  /portal/chats/{id}/about:
+    get:
+      description: Everyone who can open the chat, the caller included, with who has
+        the portal open now; the files of its messages, the latest 200; and the references
+        of the work items its latest messages name that the caller can open.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.About'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List who is in a chat and its files
+      tags:
+      - Chats
+  /portal/chats/{id}/changes:
+    get:
+      description: Every message and reply that was written, changed, reacted to or
+        deleted after the change number since, as it is now. change is the number
+        to ask from the next time. again says that too much changed to list, and the
+        chat is to be read again.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The highest change number the caller has
+        in: query
+        name: since
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Changes'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read what changed in a chat
+      tags:
+      - Chats
+  /portal/chats/{id}/files:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Keeps a file for a message that the caller is about to send, whose
+        ID a message then names in files. One that is not sent within a day is deleted.
+        In a project's chat it goes into the discussions folder of the project's Resources,
+        by its upload limits; in a chat between people it is stored encrypted, at
+        most 25 MB.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The file
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/chat.File'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Nobody can write there
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "413":
+          description: The file is too large
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: The file scanner refused it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "503":
+          description: This platform keeps no files
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Upload a file for a message
+      tags:
+      - Chats
+  /portal/chats/{id}/files/{file}:
+    delete:
+      description: Deletes a file the caller uploaded for a message and did not send.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: File ID
+        in: path
+        name: file
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat or file, or it was sent
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete a file that was not sent
+      tags:
+      - Chats
+    get:
+      description: The content of a file that a message of the chat holds, or that
+        the caller uploaded and did not send yet. A PNG, JPEG, GIF or WebP picture
+        is answered to be shown in place, and anything else as a download. A file
+        of a project's chat is in the project's Resources, where its href leads.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: File ID
+        in: path
+        name: file
+        required: true
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat or file, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read a file of a chat between people
+      tags:
+      - Chats
+  /portal/chats/{id}/level:
+    put:
+      consumes:
+      - application/json
+      description: all alerts them about every message, me about those that name them
+        or answer them, and none about nothing. Without a choice it is me in a project's
+        chat and all in one between people.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The level
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/chathttp.Level'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chathttp.Level'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set what a chat alerts the caller about
+      tags:
+      - Chats
+  /portal/chats/{id}/messages:
+    get:
+      description: Some of the chat's messages, the oldest first, without the replies,
+        which the thread of each holds. Without a place, the latest. before and after
+        are the seq of a message, and around is the ID of one, which is answered with
+        what is around it; of a reply, the message it answers. earlier and later say
+        whether there are more on that side. text is Markdown. A deleted message has
+        no text, files or reactions any longer.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Messages before this seq
+        in: query
+        name: before
+        type: integer
+      - description: Messages after this seq
+        in: query
+        name: after
+        type: integer
+      - description: Messages around this message ID
+        in: query
+        name: around
+        type: string
+      - description: How many, 50 without it
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Page'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat or message, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read messages of a chat
+      tags:
+      - Chats
+    post:
+      consumes:
+      - application/json
+      description: Writes a message into the chat, or with reply_to into the thread
+        of one. Somebody is named with @local(domain), as in comments. Sending one
+        again under the same key writes nothing and answers the message that is there
+        with 200, so a send whose answer was lost is sent again safely. A chat of
+        an archived project, or one in which nobody else is any longer, refuses with
+        409. Messages by assistants alone stop after 20 in a row until a person writes.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The message
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/chathttp.SendRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: It was sent before
+          schema:
+            $ref: '#/definitions/chat.Message'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/chat.Message'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, message or file, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Nobody can write there, or the assistants are to wait for a
+            person
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "429":
+          description: Too many at once
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Send a message
+      tags:
+      - Chats
+  /portal/chats/{id}/messages/{message}:
+    delete:
+      description: 'Takes a message away for everyone: its writer does, and in a project''s
+        chat a Lead. The chat says that one was deleted, and by whom. Its text and
+        files are erased once the time of the Trash is over.'
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Somebody else wrote it, and the caller is no Lead
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat or message, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete a message
+      tags:
+      - Chats
+    patch:
+      consumes:
+      - application/json
+      description: Replaces the text of a message that the caller wrote. It then says
+        when it was changed. What it said before is not kept.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message
+        required: true
+        type: string
+      - description: The new text
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/chathttp.EditRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Message'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Somebody else wrote it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat or message, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Nobody can write there
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change a message
+      tags:
+      - Chats
+  /portal/chats/{id}/messages/{message}/reaction:
+    put:
+      consumes:
+      - application/json
+      description: Gives the caller's reaction to a message, or takes it back with
+        on false, and answers every reaction to it. Giving one twice changes nothing,
+        and nobody is notified.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message
+        required: true
+        type: string
+      - description: Reaction
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/chathttp.ReactRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chathttp.Reactions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat or message, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Nobody can write there
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: React to a message of a chat
+      tags:
+      - Chats
+  /portal/chats/{id}/messages/{message}/thread:
+    get:
+      description: A message with the replies to it, the oldest first and at most
+        the latest 500.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ID of the message that starts the thread
+        in: path
+        name: message
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Conversation'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat or message, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read a thread of a chat
+      tags:
+      - Chats
+  /portal/chats/{id}/new:
+    get:
+      description: The messages and replies of others after the message with the seq
+        after, the oldest first and at most 50. seq is the place to ask from the next
+        time, and more says that there are more after it.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The seq of the last message the caller has
+        in: query
+        name: after
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.News'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read what others said in a chat
+      tags:
+      - Chats
+  /portal/chats/{id}/read:
+    put:
+      consumes:
+      - application/json
+      description: 'Keeps how far the caller has read: up to the message with that
+        seq. A lower one than before makes the later messages new again.'
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: How far
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/chathttp.ReadRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Mark a chat as read
+      tags:
+      - Chats
+  /portal/chats/{id}/replies:
+    get:
+      description: 'Where the replies of others stand after the message with the seq
+        after, the newest first and at most 200: those that name the caller, that
+        are in a thread they wrote in, or all where they hear of every message. A
+        page of the chat does not have them, and leads to their threads.'
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The seq up to which the caller read
+        in: query
+        name: after
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chathttp.Replies'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the replies for the caller in the threads of a chat
+      tags:
+      - Chats
+  /portal/chats/{id}/wait:
+    get:
+      description: 'For manage_chat alone: answers as soon as somebody else said something
+        after the message with the seq after, or when the time is over, which is five
+        seconds at most. It says only whether there is something, which /new then
+        reads.'
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The seq of the last message the caller has
+        in: query
+        name: after
+        type: integer
+      - description: How long to wait in milliseconds, 5000 when omitted
+        in: query
+        name: ms
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Waited'
+        "400":
+          description: Not asked by manage_chat
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Wait for a message of a chat
+      tags:
+      - Chats
+  /portal/chats/{id}/writing:
+    get:
+      description: Who else said that they are writing in the last seconds.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chathttp.Writers'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List who is writing in a chat
+      tags:
+      - Chats
+    post:
+      description: Tells whoever has the chat open that the caller is writing in it,
+        for the next six seconds. A page says it again every three.
+      parameters:
+      - description: Chat ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Say that the caller is writing
+      tags:
+      - Chats
+  /portal/chats/search:
+    get:
+      description: The messages of the chats the caller can open that hold every word
+        of q, in any case and order, the latest first and at most 50, each with its
+        chat and the words around them. q has at least two characters. chat searches
+        one chat. Of a project the caller sees only as an administrator, the chat
+        is searched where it is named. A search of chats between people decrypts at
+        most the latest 100,000 messages of the caller, and more says when it stopped
+        there.
+      parameters:
+      - description: What to search for
+        in: query
+        name: q
+        required: true
+        type: string
+      - description: Chat ID
+        in: query
+        name: chat
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chathttp.SearchResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: No such chat, or the caller cannot open it
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Search the caller's chats
+      tags:
+      - Chats
+  /portal/chats/unread:
+    get:
+      description: How many messages of others the caller has not read, and how many
+        chats they are in, over every chat the caller is alerted about.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Unread'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Count the caller's new messages
+      tags:
+      - Chats
   /portal/collections:
     get:
       description: 'Returns paginated collections the current user can open in the
@@ -98440,14 +99886,17 @@ paths:
         or a name: the page reads what is new through the other routes. ready: the
         stream is open. again: something may have been missed, read what is shown
         again. inbox: the caller''s notifications changed. discussion: something was
-        said about the watched item named by id. alert: the desktop app alerts to
-        the notification named by id. test: the caller sent themselves a test alert.
-        An item that the caller cannot open can be watched and is never told of. The
-        stream ends with the session it was opened with, and when this replica stops;
-        open it again then. A person holds at most 12 on a replica.'
+        said about the watched item named by id. chat: the chat named by id changed,
+        in what was said or in what the caller read of it elsewhere. chat_writing:
+        who is writing changed in the watched chat named by id. alert: the desktop
+        app alerts to the notification named by id. test: the caller sent themselves
+        a test alert. An item that the caller cannot open can be watched and is never
+        told of. The stream ends with the session it was opened with, and when this
+        replica stops; open it again then. A person holds at most 12 on a replica.'
       parameters:
       - collectionFormat: multi
-        description: 'What the page shows, as type:id, at most 20: knowledge_page:kp_1'
+        description: 'What the page shows, as type:id, at most 20: knowledge_page:kp_1,
+          chat:cht_1'
         in: query
         items:
           type: string
@@ -99907,6 +101356,7 @@ paths:
           - share
           - comment
           - mention
+          - chat
           - assigned
           - budget
           - approval
@@ -100258,8 +101708,8 @@ paths:
         address is the only recipient queried, and there is no parameter to widen
         it. Kept for notifications.inbox_retention_days (90 by default).'
       parameters:
-      - description: Filter by category (share, comment, mention, assigned, budget,
-          approval, alert, script_run, connection_auth, review_queue, verification,
+      - description: Filter by category (share, comment, mention, chat, assigned,
+          budget, approval, alert, script_run, connection_auth, review_queue, verification,
           channel, message, account)
         in: query
         name: category
@@ -100305,8 +101755,8 @@ paths:
     get:
       description: The caller's notifications, the newest first. q searches the sentence,
         the message, the person, the automation and the channel. f.unread=yes keeps
-        those not read, f.category a kind (share, comment, mention, assigned, budget,
-        approval, alert, script_run, connection_auth, review_queue, verification,
+        those not read, f.category a kind (share, comment, mention, chat, assigned,
+        budget, approval, alert, script_run, connection_auth, review_queue, verification,
         channel, message, account), f.at a time. A caller without the Feedback area
         is shown, and counted, nothing about a conversation. A notification about
         a page of a project the caller can no longer open is left out, and so is one
@@ -123224,6 +124674,8 @@ tags:
     description: "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."
   - name: "Projects"
     description: "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."
+  - name: "Chats"
+    description: "The signed-in person's chats: the chat of each project they can open and their direct chats, with the messages, threads, reactions and files of each, what is new in them, and what each is alerted about."
   - name: "Logbooks"
     description: "What people record on a project, an epic or a work item in the logbooks an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, the days that are closed, and the reports over them with their CSV."
   - name: "Library"
@@ -123245,6 +124697,7 @@ x-tagGroups:
       - "APIs"
       - "Assets"
       - "Attributes"
+      - "Chats"
       - "Collections"
       - "Data Catalog"
       - "Feedback"

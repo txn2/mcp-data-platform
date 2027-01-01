@@ -44,6 +44,8 @@ type pending struct {
 	items        map[string]map[string]struct{}
 	notes        map[int64]struct{}
 	tests        []string
+	// chats are those that changed, and writing those in which somebody writes.
+	chats, writing map[string]struct{}
 }
 
 func newStream() *stream {
@@ -51,7 +53,10 @@ func newStream() *stream {
 }
 
 func (pending) empty() pending {
-	return pending{items: map[string]map[string]struct{}{}, notes: map[int64]struct{}{}}
+	return pending{
+		items: map[string]map[string]struct{}{}, notes: map[int64]struct{}{},
+		chats: map[string]struct{}{}, writing: map[string]struct{}{},
+	}
 }
 
 func (s *stream) finish() { s.once.Do(func() { close(s.end) }) }
@@ -127,7 +132,11 @@ func (h *Hub) eventsOf(ctx context.Context, s *stream, p pending) ([]Event, erro
 	if err != nil {
 		return nil, err
 	}
-	out = append(append(out, items...), alerts...)
+	chats, err := h.judgeChats(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	out = append(append(append(out, items...), chats...), alerts...)
 	for _, id := range p.tests {
 		out = append(out, Event{Kind: KindTest, ID: id})
 	}

@@ -131,6 +131,15 @@ func leadsOf(ctx context.Context, projects *project.Service, people roster.Read,
 	return out, nil
 }
 
+// Service is the discussions, whose files the chats of projects are kept with
+// (#3602), nil where there are none.
+func (d *Discussions) Service() *discussion.Service {
+	if d == nil {
+		return nil
+	}
+	return d.svc
+}
+
 // Mount serves the routes behind wrap.
 func (d *Discussions) Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
 	if d != nil && d.svc != nil {

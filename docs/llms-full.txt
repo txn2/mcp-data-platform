@@ -686,6 +686,7 @@ rate_limit:
 | `portal.s3_bucket` | string | `portal-assets` | S3 bucket for asset content |
 | `portal.s3_prefix` | string | `artifacts/` | Key prefix every asset object is written under: content and versions from the portal, the admin console, the asset tools, the exports and script outputs, and collection mosaics (`<prefix>collections/<id>/thumbnail.png`), all through `portaldomain.AssetContentKey` and `portaldomain.CollectionThumbnailKey` (#1903). Releases before that wrote portal and admin edits and mosaics under a fixed `portal/`; those objects keep the key their row recorded and stay where they are, and a mosaic moves under the prefix the next time it is drawn |
 | `portal.deleted_retention_days` | int | `30` | How long a soft-deleted asset, collection, feedback thread or knowledge page is kept before it is hard-purged with every version object, tile and mosaic it names, and its shares, collection places and threads (#1904). `0` = default, negative keeps them. A hidden built-in knowledge page is never purged. An asset whose object will not delete keeps its row for the next day's sweep |
+| `portal.chat_retention_days` | int | `0` | How many days a message of a chat is kept, in the chats of projects and in direct chats (#3602). An older one is removed with its files by the daily sweep, and About this chat says so. `0` or negative keeps messages without limit |
 | `portal.orphaned_producer_retention_days` | int | `90` | How long a `content_producers` row outlives its asset or resource (#1904). `0` = default, negative keeps them |
 | `portal.public_base_url` | string | `""` | Base URL for portal links in save_asset responses |
 | `portal.max_content_size` | int | `10485760` | Maximum asset size in bytes (10 MB) |
@@ -1357,6 +1358,8 @@ A built-in baseline replaces with `[REDACTED]`, at any depth of the arguments (#
 A call whose `topic` argument is `platform` (a `manage_feedback` platform feedback post) has its `trying_to`, `blocked_by`, `suggestion`, `observed`, `proposal` and `benefit` replaced with `[REDACTED]` (#2820, #2885): a platform feedback post is kept in its own table once it passes the content secret check, and a refused one leaves nothing behind.
 
 The text of a comment is not kept (#3742): of the comment commands of `manage_project`, of `manage_feedback` `create`, `reply`, `edit` and `update`, and of the same calls through an API connection, the row keeps what the comment is on, its id and its attachments, and `[REDACTED]` in place of its text, and of the title and the tags of a project's topic (#3597). The comment itself is in the discussion, with the text it had before each change.
+
+What is said in a chat is not kept either (#3605): of `manage_chat`, and of the same calls through an API connection, the row keeps the command, the chat and the message it is about, and `[REDACTED]` in place of the text, whom it is for, the names of files and the words searched for. Why the assistant called it is left out too.
 
 What a person records in a logbook of a project is not kept either (#3712): of `manage_project` `log_add`, `log_update` and `report`, and of the same calls through an API connection, the row keeps the logbook, the item and the names of the fields, and `[REDACTED]` in place of their values, the note, and the `row` and `column` of a report.
 
@@ -4526,6 +4529,97 @@ Administrators define logbooks in **Admin > Settings > Logbooks**. **New logbook
 The type of a field cannot change once an entry holds a value. **Remove**, in the menu of a field, stops it being filled in: entries keep what they hold, and **Use again** brings the field back. A field that no entry holds is deleted. A logbook is deleted only while it has no entries.
 
 **Budget** names the field and the attribute it is compared with. Both have to be of the same kind, such as a length of time with a length of time. An attribute that is in use already is connected as it is, with the values it holds. **Send a notification at** chooses the percentages at which people are told, 80% and 100% to begin with, or none.
+
+## Chat (#3602, #3603)
+Source: docs/portal/chat.md.
+
+The page **Chat** has every chat you are in, the one somebody wrote in last first. There are two kinds:
+
+- **A project's chat** (#3602). Every project has one. Everyone who can open the project reads it and writes in it, Viewers included, and nobody else does. It is also on the project's **Discussions** tab, under **Chat**, beside the topics.
+- **A direct chat** (#3603). It is between two to eight people, and nobody else reads it, an administrator included.
+
+A chat is for what is talked about now. What the team has to find later is better as a topic or a work item.
+
+A message appears at once for everyone who has the chat open. The number beside **Chat** in the navigation is how many messages you have not read, in the chats you are alerted about.
+
+### Starting a direct chat
+
+**New message** asks for the people. Any person with an account can be written to, except people of an external persona, who have no direct chats and are in no list of people. The same people always have the same chat: writing to them again opens it.
+
+Nobody is added to a direct chat later. To bring in someone else, start a new one with them; they do not see the first. Somebody who no longer has an account, or whose persona becomes external, is out at once: they read nothing of it any longer, and the others keep what was said.
+
+Messages, files and file names of a direct chat are encrypted where they are stored, with the key of the deployment (`ENCRYPTION_KEY`). A deployment without that key has no direct chats, and the page says so. Projects' chats work without it.
+
+### Writing
+
+A message has at most 20,000 characters and is Markdown. `@` names a person, `#` a work item. The paperclip attaches at most 20 files, and a picture is shown in the message.
+
+- **React** and **Reply in a thread** appear when you point at a message, and on a phone are in its menu. A thread answers a message beside the chat rather than in it. A new reply in a thread you wrote in, or one that names you, is announced above the box where you write, and its thread says **New** until you open it.
+- **Quote**, **Copy link** and **Copy text** are in the message's menu. A link opens only for people in the chat.
+- **Mark as new from here** makes the later messages count as unread again.
+- **Make a topic of it…**, in a project's chat, starts a topic with the message as its text.
+- **Change** is for your own messages. A changed one says so, and the earlier text is not kept.
+- **Delete…** is for your own messages, and for anybody's in the chat of a project you lead.
+
+What you write without a connection is kept in the page and sent when there is one. Until then you can delete it.
+
+The chat of an archived project is read and not written in.
+
+### When a message is deleted
+
+Its text and its files are gone at once for everyone in the chat; that somebody deleted a message stays visible. What is stored of it is erased when the Trash period (`portal.deleted_retention_days`) is over. A backup made before that holds it until the backup is gone.
+
+A file of a project's chat is in the project's Resources, in the folder `discussions/chat`. It can be opened there until it is erased with its message. One that somebody moved to another folder, or that another message or comment holds, is kept. A file of a direct chat is kept with the chat and has at most 25 MB. A file that was attached and never sent is deleted after a day.
+
+### How long messages are kept
+
+Without limit, unless the deployment sets `portal.chat_retention_days`. Then a message is removed after that many days, with its files, and **About this chat** says so. A message that started a thread with later replies stays as a deleted one until the last of them is removed.
+
+### Finding something
+
+The box above the list finds people, projects and the messages that have every word you type, in all of your chats. The platform's search finds the messages of projects' chats too, for those who can open the project and are shown Discussions, and leaves direct chats out. A search by an automation finds no messages.
+
+**About this chat** shows who is in it, its files and the work items named in it.
+
+### What you are told
+
+**Alert me about**, in **About this chat**, is **Every message**, **Only when I am named** or **Nothing**, for each chat. A direct chat starts with every message, a project's with the ones that name you.
+
+A message you did not see within a few seconds is in your Inbox, one entry for each chat. If you have not read it after 15 minutes you get an email, unless **Chats** is set otherwise in Settings. The entry, the email and the desktop alert say who wrote and where, and never what.
+
+### Your assistant in your chats
+
+Your assistant reads and writes the chats you are in, with `manage_chat` (#3605). What it sends stands there as yours, with the name of the assistant beside your own.
+
+- It asks you before it writes to somebody you did not tell it to write to, and before it sends a file you did not name. Telling it once is enough: "answer Dana once the numbers are there" needs no second question.
+- It can wait for an answer and go on with it. Two people's assistants can work something out this way. After 20 messages in a row from assistants the chat pauses until a person writes in it, or tells their assistant to go on.
+- It is told to keep what a direct chat says out of memory, insights, knowledge pages and projects unless you ask for it. This is an instruction to the assistant and not a block.
+- It works for as long as your session with it does. The platform starts no assistant when a message comes.
+
+What a program sends with an API key you made for yourself is marked "sent with an API key". Automations, and API keys that somebody else made for a person, have no direct chats, and neither has a key that is older than the account of the person it is for. A script cannot read or write any chat.
+
+### Who can read what
+
+| | A project's chat | A direct chat |
+|---|---|---|
+| The people in it, and their own assistants | Yes | Yes |
+| An administrator who is not in it | The chats of all projects, as they open all projects | No |
+| An automation | No | No |
+| The platform's search | Finds it for the people in it | No |
+| An email, an Inbox entry, an alert | Who wrote, and where | Who wrote |
+| The audit log | That a message was sent, by whom and in which chat | The same |
+| Whoever holds the database without the key | The text | Who is in which chat and when, and how much; no text, file or file name |
+| Whoever runs the server and holds the key | The text | They could decrypt it |
+
+There is no export of a direct chat. An administrator's list of sent notifications shows that a person was told of one, without who wrote or which chat it is.
+
+Whoever signs in as a person reads what that person reads. An administrator can add an address to a person (**Admin > People**), and who signs in with that address is that person. The person is emailed when it happens and the audit log has it.
+
+Messages are encrypted once, when they are written. After a change of the key keep the old one in `ENCRYPTION_KEY_PREVIOUS` for as long as you want the earlier direct chats to open.
+
+### The API
+
+The routes are under `/api/v1/portal/chats` and answer the signed-in person's own chats. A chat the caller is not in answers 404, as one that does not exist. A bearer token of a person, and an API key they made for themselves, open what the person opens.
 
 ## Discussions (#3597)
 Source: docs/portal/discussions.md.
@@ -7942,6 +8036,41 @@ A range is clauses of an operator (`>=`, `>`, `<=`, `<`, `=`) and a whole number
 
 `manage_application get` (and the portal's Parts tab) lists each site part under `site_parts` with its mode, the release it serves, the release a move would point it at, the range that release declares and whether it works with the contract. See [Sites and pages](sites.md).
 
+## manage_chat (#3605)
+
+`manage_chat` reads and writes the chats of the person the assistant works for (#3605): the chat of each project they can open, and their direct chats with two to eight people. What it sends stands there as that person's, marked with the assistant's name. It is registered wherever the platform has a database.
+
+| Command | Arguments | Does |
+|---|---|---|
+| `list` | `new`, `limit` | Their chats, the latest first, with how many messages are new in each. `new: true` leaves out those with nothing new |
+| `read` | `before`, `after`, `message`, `limit`, `wait_seconds` | The latest messages. `after` reads what came after a place in the chat (`seq`), replies included; `message` one message with its replies. `wait_seconds`, at most 300, answers as soon as somebody else writes, or with no messages when the time is over |
+| `search` | `query`, `limit` | The messages that hold every word, in all of their chats or the one that is named |
+| `send` | `text`, `files`, `reply_to`, `go_on` | A message, at most 20,000 characters and 20 files by their `mcp:resource:<id>` references. The chat is made when those people have none |
+| `edit`, `delete` | `message`, `text` | Changes or deletes a message they wrote; a Lead deletes any in the project's chat |
+| `react` | `message`, `reaction`, `on` | `thumbs_up`, `celebrate`, `heart`, `smile`, `eyes` or `thanks` |
+| `mark_read` | `seq` | Counts the chat as read, up to `seq` or to its end. Reading with this tool marks nothing as read |
+| `about` | | Who is in the chat, its files and the work items named in it |
+| `read_file` | `file` | A file of a direct chat. A file of a project's chat is a resource and is read by its reference |
+
+A chat is named by one of `chat` (its id), `people` (names or addresses, without the person themselves) and `project` (its id or name). A name that fits more than one person, or nobody, sends nothing: the answer says who it may be, for the assistant to ask.
+
+```json
+{"command": "send", "people": "marcus@example.com", "text": "The export fix is in process: WEB-42"}
+{"command": "read", "people": "marcus@example.com", "wait_seconds": 300}
+```
+
+The tool tells the assistant to ask before it writes to somebody it was not told to write to, and before it sends a file nobody named. Telling it once is enough, a standing request included.
+
+After 20 messages in a row from assistants a chat refuses the next one until a person writes there, or the assistant sends with `go_on: true` once its person said to go on.
+
+**Direct chats** open for the person signed in themselves, and for an API key they made for themselves. A key that somebody else made for them, one from the configuration file, and a request through an API connection to the platform are answered as if there were no such chat. `list` then has `no_direct_chats`, which says why.
+
+**A script cannot call it** (to tell somebody what a run did, call `platform.notify`), and neither can an assistant on **Run as** another persona.
+
+`platform_info` has `chats_with_new_messages`, the number of chats with something new, and nothing of what they say. The audit log keeps who called which command in which chat, and leaves out the text, the names of files and the words searched for.
+
+A persona that lists its tools by name needs `manage_chat` added to its list. The knowledge page `mcp:knowledge_page:platform-chat` is the built-in guide for assistants.
+
 ## manage_project and the attributes of an item
 
 `manage_project` reads and changes projects (#2892): a project's first page ("About" and the project's name, `brief` in the answers), its own knowledge pages and Resources folder, a team of people and personas as Lead, Member or Viewer (sub-projects take the team of the projects above them, and the nearest project that names someone sets their role), the attribute groups an administrator defined ([Attributes](attributes.md)), and links to the work made for it. Commands: `list`, `get`, `create`, `update`, `delete`, `set_member`, `remove_member`, `items`, `link`, `unlink`, `relate`, `unrelate`, `knowledge`, `read_page`, `add_page`, `update_page` (a whole body or anchored `edits`, with `base_version`, #3128), `page_move`, `page_remove`, `page_versions`, `attributes`, `group_on`, `group_off`, `projects_of`, `dates`, `date_set` and `date_remove` (the days and ranges the work is planned around, #3592) and `timeline` (what happened in the project and its linked work, newest first, only what the caller can open, #3159). `comments`, `comment_add`, `comment_update`, `comment_remove`, `comment_resolve`, `comment_reopen`, `follow` and `unfollow` read and write what people say about an epic, a work item or a page, as the portal does (#3742). `help` with `about` answers one command or area alone. Its answers carry `portal_url`, the portal address of the project or page (#3143). A caller who is not on the team gets the same answer as for a project that does not exist, a linked item is listed only to readers who can open it, `get` returns under `secrets` the stored secrets the project's work uses (by name to an administrator and to whoever may change the application each belongs to, as a count to anyone else, never a value), only an administrator links kind `secret` (#3158), and an attribute value holding a credential is refused. Its work commands (#3259, #3261) keep a project's epics and work items, with their attributes (#3711): `epics`, `epic_create`, `epic_update`, `work_list`, `work_get`, `work_create`, `work_update`, `work_archive` and `work_restore` (several at once with `work_items`), `standing`, `my_work` and `set_key`. See [Projects](projects.md).
@@ -9630,7 +9759,7 @@ connection.
 
 # Data Retention
 
-Source: docs/server/data-retention.md (#1904). Every table the platform writes that grows with use is removed on age, bounded by count, or kept on purpose. Removed on age: deleted assets, collections, files, saved views, threads and knowledge pages after `portal.deleted_retention_days` (30) with their objects, tiles and mosaics (until then they are in Trash and can be brought back; `permanent: true` of `manage_resource` and `manage_asset` skips Trash, and so does a file a managed script deletes unless it passes `permanent = False`); archived `memory_records` (forgotten memories and declined insights) after `memory.archived_retention_days` (90), counted from the record's last edit, which the platform's own writes about it (its embedding, the similar-record check) do not move (#2217); `content_producers` rows whose asset or resource is gone after `portal.orphaned_producer_retention_days` (90); unresolved failed `index_jobs` after `apigateway.embed_jobs.failed_retention_days` (90); expired `webhook_windows` records after `webhooks.compactor.expired_window_retention_days` (90); plus the existing audit with `audit_sessions` (90), call catalog (90), finished index jobs (14) and script runs (365), and exports run as MCP tasks (`call_tasks`) past their own expiry (`tasks.retention_days`, 7; #2009). Failed endpoint requests (`script_endpoint_failures`) are kept 7 days and answered bot check challenges (`bot_check_answers`) until the challenge expires (#2172, #2173); `form_sends` 2 days, pictures a person took of a site's pages 7 days (at most 100 for each person and site), `script_missed_fires` 400 days. For each, `0` takes the default and a negative value keeps rows forever. The portal, memory, producer and GraphQL sweeps live in `internal/platform/retention`: every `retention.every` (default 24h) on every replica, first run at startup, each under its own advisory lock; a sweep a later layer adds (the collection item sweep) runs in that first run as soon as it is added (#2757). Removed when superseded: `graphql_operation_embeddings` of a schema hash the connection no longer holds (`graphql_connection_schemas` is one row per connection). Bounded by count: asset versions (100), resource versions (10), script draft runs (20 per script and author). Kept on purpose: script, prompt and knowledge-page version history (product history), `config_changelog` and `knowledge_changesets` (administrative record, low volume). A file uploaded for a comment in a project's discussion and never posted with one is removed, content and picture included, by the daily sweep once it is a day old (#3595).
+Source: docs/server/data-retention.md (#1904). Every table the platform writes that grows with use is removed on age, bounded by count, or kept on purpose. Removed on age: deleted assets, collections, files, saved views, threads and knowledge pages after `portal.deleted_retention_days` (30) with their objects, tiles and mosaics and the text, reactions and files of deleted chat messages after the same time (until then they are in Trash and can be brought back; `permanent: true` of `manage_resource` and `manage_asset` skips Trash, and so does a file a managed script deletes unless it passes `permanent = False`); archived `memory_records` (forgotten memories and declined insights) after `memory.archived_retention_days` (90), counted from the record's last edit, which the platform's own writes about it (its embedding, the similar-record check) do not move (#2217); `content_producers` rows whose asset or resource is gone after `portal.orphaned_producer_retention_days` (90); unresolved failed `index_jobs` after `apigateway.embed_jobs.failed_retention_days` (90); expired `webhook_windows` records after `webhooks.compactor.expired_window_retention_days` (90); messages of chats after `portal.chat_retention_days`, which is unset by default and keeps them without limit; files attached to a chat message that was never sent after a day; plus the existing audit with `audit_sessions` (90), call catalog (90), finished index jobs (14) and script runs (365), and exports run as MCP tasks (`call_tasks`) past their own expiry (`tasks.retention_days`, 7; #2009). Failed endpoint requests (`script_endpoint_failures`) are kept 7 days and answered bot check challenges (`bot_check_answers`) until the challenge expires (#2172, #2173); `form_sends` 2 days, pictures a person took of a site's pages 7 days (at most 100 for each person and site), `script_missed_fires` 400 days. For each, `0` takes the default and a negative value keeps rows forever. The portal, memory, producer and GraphQL sweeps live in `internal/platform/retention`: every `retention.every` (default 24h) on every replica, first run at startup, each under its own advisory lock; a sweep a later layer adds (the collection item sweep) runs in that first run as soon as it is added (#2757). Removed when superseded: `graphql_operation_embeddings` of a schema hash the connection no longer holds (`graphql_connection_schemas` is one row per connection). Bounded by count: asset versions (100), resource versions (10), script draft runs (20 per script and author). Kept on purpose: script, prompt and knowledge-page version history (product history), `config_changelog` and `knowledge_changesets` (administrative record, low volume). A file uploaded for a comment in a project's discussion and never posted with one is removed, content and picture included, by the daily sweep once it is a day old (#3595).
 
 ---
 

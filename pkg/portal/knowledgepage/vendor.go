@@ -56,6 +56,10 @@ type ProjectAccess struct {
 	Writes []string
 	// Leads is the projects the caller leads; ignored when All is set.
 	Leads []string
+	// Person is the address of a caller who signed in with their account and asks
+	// themselves, "" for a key, a tool and an automation. What is a person's alone,
+	// a chat between people (#3603), is shown to nobody else.
+	Person string
 	// Err is why the caller's projects could not be read. None is listed then,
 	// which hides their pages and says nothing of whose they are.
 	Err error

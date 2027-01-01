@@ -34,6 +34,7 @@ mcp-data-platform provides tools from five integrated toolkits. Each tool can be
 | Platform | `manage_prompt` | Resolve and run prompts by any handle (`use`), plus create, update, delete, list, get, the script-reference commands (attach_script, detach_script), and the content verbs (patch, locate, get_content, outline, stats, diff) |
 | Platform | `manage_application` | Release an application built on the platform (schema, scripts, endpoints, forms, sources, assets) as a pinned set, roll it back, and move it between deployments |
 | Platform | `manage_project` | Keep a team's work together: a page about it, knowledge pages, a Resources folder, a team with roles, links to the sites, applications, automations, assets and connections made for it, its epics and work items, and what is logged on them |
+| Platform | `manage_chat` | Read and write the chats that the person has in the portal: the chat of each project and direct chats between people. Write to somebody, wait for an answer, search, react, and read a file that was sent |
 | Platform | `manage_approval` | Request an administrator's approval of a form's version for people who are not signed in, file a call a policy held, list requests, and decide one (an allowance of calls until a time for a held call) |
 | Platform | `manage_script` | Build and change automations. Author, validate, and dry-run managed scripts: small governed Starlark programs for a process whose logic is settled and will repeat, and the tool for a request to automate work or run it on a schedule |
 
@@ -1607,6 +1608,41 @@ A version of a file an automation needs approved is a request too (#2439): `kind
 ### manage_project
 
 `manage_project` reads and changes projects (#2892): a project's first page ("About" and the project's name, `brief` in the answers), its own knowledge pages and Resources folder, a team of people and personas as Lead, Member or Viewer (sub-projects take the team of the projects above them, and the nearest project that names someone sets their role), the attribute groups an administrator defined ([Attributes](attributes.md)), and links to the work made for it. Commands: `list`, `get`, `create`, `update`, `delete`, `set_member`, `remove_member`, `items`, `link`, `unlink`, `relate`, `unrelate`, `knowledge`, `read_page`, `add_page`, `update_page` (a whole body or anchored `edits`, with `base_version`, #3128), `page_move`, `page_remove`, `page_versions`, `attributes`, `group_on`, `group_off`, `projects_of`, `dates`, `date_set` and `date_remove` (the project's days and ranges, #3592) and `timeline` (what happened in the project and its linked work, newest first, only what the caller can open, #3159). `comments`, `comment_add`, `comment_update`, `comment_remove`, `comment_resolve`, `comment_reopen`, `follow` and `unfollow` read and write what people say about an epic, a work item or a page, as the portal does (#3742). `help` with `about` answers one command or area alone. Its answers carry `portal_url`, the portal address of the project or page (#3143). A caller who is not on the team gets the same answer as for a project that does not exist, a linked item is listed only to readers who can open it, `get` returns under `secrets` the stored secrets the project's work uses (by name to an administrator and to whoever may change the application each belongs to, as a count to anyone else, never a value), only an administrator links kind `secret` (#3158), and an attribute value holding a credential is refused. Its work commands take and return the attributes of epics and work items, and `work_list` and `epics` filter by them (#3711). `logs`, `log_add`, `log_update`, `log_remove`, `log_list` and `report` record and add up entries, such as time or expenses, in the logbooks an administrator defined, and answer what is left of a budget (#3712, #3713, #3714); `log_close` and `log_open` close the days of a logbook on a project and open them again, for a Lead (#3737). `report` also counts and adds up work items, and `reports`, `report_save` and `report_remove` keep a report's choices under a name (#3739). See [Projects](projects.md).
+
+### manage_chat
+
+`manage_chat` reads and writes the [chats](../portal/chat.md) of the person the assistant works for (#3605): the chat of each project they can open, and their direct chats with two to eight people. What it sends stands there as that person's, marked with the assistant's name. It is registered wherever the platform has a database.
+
+| Command | Arguments | Does |
+|---|---|---|
+| `list` | `new`, `limit` | Their chats, the latest first, with how many messages are new in each. `new: true` leaves out those with nothing new |
+| `read` | `before`, `after`, `message`, `limit`, `wait_seconds` | The latest messages. `after` reads what came after a place in the chat (`seq`), replies included; `message` one message with its replies. `wait_seconds`, at most 300, answers as soon as somebody else writes, or with no messages when the time is over |
+| `search` | `query`, `limit` | The messages that hold every word, in all of their chats or the one that is named |
+| `send` | `text`, `files`, `reply_to`, `go_on` | A message, at most 20,000 characters and 20 files by their `mcp:resource:<id>` references. The chat is made when those people have none |
+| `edit`, `delete` | `message`, `text` | Changes or deletes a message they wrote; a Lead deletes any in the project's chat |
+| `react` | `message`, `reaction`, `on` | `thumbs_up`, `celebrate`, `heart`, `smile`, `eyes` or `thanks` |
+| `mark_read` | `seq` | Counts the chat as read, up to `seq` or to its end. Reading with this tool marks nothing as read |
+| `about` | | Who is in the chat, its files and the work items named in it |
+| `read_file` | `file` | A file of a direct chat. A file of a project's chat is a resource and is read by its reference |
+
+A chat is named by one of `chat` (its id), `people` (names or addresses, without the person themselves) and `project` (its id or name). A name that fits more than one person, or nobody, sends nothing: the answer says who it may be, for the assistant to ask.
+
+```json
+{"command": "send", "people": "marcus@example.com", "text": "The export fix is in process: WEB-42"}
+{"command": "read", "people": "marcus@example.com", "wait_seconds": 300}
+```
+
+The tool tells the assistant to ask before it writes to somebody it was not told to write to, and before it sends a file nobody named. Telling it once is enough, a standing request included.
+
+After 20 messages in a row from assistants a chat refuses the next one until a person writes there, or the assistant sends with `go_on: true` once its person said to go on.
+
+**Direct chats** open for the person signed in themselves, and for an API key they made for themselves. A key that somebody else made for them, one from the configuration file, and a request through an API connection to the platform are answered as if there were no such chat. `list` then has `no_direct_chats`, which says why.
+
+**A script cannot call it** (to tell somebody what a run did, call `platform.notify`), and neither can an assistant on **Run as** another persona.
+
+`platform_info` has `chats_with_new_messages`, the number of chats with something new, and nothing of what they say. The audit log keeps who called which command in which chat, and leaves out the text, the names of files and the words searched for.
+
+A persona that lists its tools by name needs `manage_chat` added to its list. The knowledge page `mcp:knowledge_page:platform-chat` is the built-in guide for assistants.
 
 ### Attributes of an item
 

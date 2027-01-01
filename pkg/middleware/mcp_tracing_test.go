@@ -3,6 +3,8 @@ package middleware_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -99,6 +101,36 @@ func TestMCPTracingMiddleware_IntegrationRecordsSpan(t *testing.T) {
 	_, hasEmail := attrs["mcp.user_email"]
 	assert.False(t, hasEmail, "the address stays off the span unless OTEL_TRACES_INCLUDE_USER_EMAIL opts in (#1892)")
 	assert.Equal(t, "ok", attrs["status_category"], "outcome set by observability.SetSpanStatus")
+}
+
+// TestMCPTracingMiddleware_LeavesOutWhatAChatSays: why a call failed stands on its
+// span, and of a call about a chat only that it failed (#3605).
+func TestMCPTracingMiddleware_LeavesOutWhatAChatSays(t *testing.T) {
+	const why = "no message of Dana says the offer is 4 million"
+	for tool, told := range map[string]bool{"manage_chat": false, "manage_project": true} {
+		t.Run(tool, func(t *testing.T) {
+			tr, sr := recorderTracer(t)
+			server := mcp.NewServer(&mcp.Implementation{Name: "tracing-test", Version: "v0.0.0"}, nil)
+			server.AddTool(&mcp.Tool{Name: tool, InputSchema: json.RawMessage(`{"type":"object"}`)},
+				func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) { return nil, errors.New(why) })
+			server.AddReceivingMiddleware(middleware.MCPToolCallMiddleware(
+				&fakeAuthn{user: &middleware.UserInfo{UserID: "u1", Email: "u1@example.com"}}, &fakeAuthz{persona: "analyst"},
+				&fakeLookup{}, middleware.ToolCallConfig{Transport: "stdio", AdminPersona: "admin"},
+			))
+			server.AddReceivingMiddleware(middleware.MCPTracingMiddleware(tr))
+			sess := mustConnect(t.Context(), t, server)
+			defer func() { _ = sess.Close() }()
+			_, err := sess.CallTool(t.Context(), &mcp.CallToolParams{Name: tool})
+			require.ErrorContains(t, err, why, "who called is told")
+
+			require.NoError(t, tr.Shutdown(context.Background()))
+			require.Len(t, sr.Ended(), 1)
+			span := sr.Ended()[0]
+			assert.Equal(t, "Error", span.Status().Code.String())
+			kept := fmt.Sprint(span.Status(), span.Attributes(), span.Events())
+			assert.Equal(t, told, strings.Contains(kept, "4 million"), kept)
+		})
+	}
 }
 
 // TestMCPTracingMiddleware_DisabledIsNoop confirms a nil/disabled tracer

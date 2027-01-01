@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
 )
@@ -22,6 +23,8 @@ type Judge struct {
 	// Discussion reports whether the caller reads at least one of the threads
 	// about item.
 	Discussion func(ctx context.Context, item string, threads []string) (bool, error)
+	// Chat reports whether the caller opens the chat.
+	Chat func(ctx context.Context, chat string) (bool, error)
 	// Note reports whether the caller's Inbox shows them the notification, unread,
 	// and whether the desktop app alerts them to it now. alert is false when the
 	// question is not about an alert.
@@ -65,6 +68,7 @@ type Hub struct {
 	watchers map[string]map[*stream]struct{} // by what they watch
 	due      map[int64]*time.Timer
 	tests    map[string]*test
+	writing  map[string]map[string]time.Time // by chat and person, until when
 }
 
 // New returns a hub over db. dsn opens its own connection for LISTEN.
@@ -72,7 +76,7 @@ func New(db *sql.DB, dsn string) *Hub {
 	return &Hub{
 		db: db, dsn: dsn, slots: make(chan struct{}, atOnce),
 		streams: map[string]map[*stream]struct{}{}, watchers: map[string]map[*stream]struct{}{},
-		due: map[int64]*time.Timer{}, tests: map[string]*test{},
+		due: map[int64]*time.Timer{}, tests: map[string]*test{}, writing: map[string]map[string]time.Time{},
 	}
 }
 
@@ -97,7 +101,14 @@ func (h *Hub) Start(ctx context.Context) (stop func()) {
 		// What changed before that was not heard.
 		h.Missed()
 	})
+	stopHere := make(chan struct{})
+	var here sync.WaitGroup
+	here.Go(func() {
+		bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NamePortalHere, Every: hereEvery, Stop: stopHere, Body: h.sayAllHere})
+	})
 	return func() {
+		close(stopHere)
+		here.Wait()
 		l.Stop()
 		starting.Wait()
 		h.Close()
@@ -208,6 +219,8 @@ func (h *Hub) Receive(payload string) {
 		h.askTest(c)
 	case c.Heard != "":
 		h.heard(c)
+	case c.Chat != "":
+		h.chatted(c)
 	case c.On != "":
 		for _, s := range of(h.watchers, c.On) {
 			s.said(c.On, c.Thread)

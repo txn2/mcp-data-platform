@@ -10,21 +10,26 @@ const STORAGE_KEY = "portal-bar";
 export const BAR_HOLDS = 8;
 
 /** The bar of a reader who has not chosen (#3641). */
-const AT_FIRST = ["/", "/feedback", "/work", "/projects", "/assets", "/resources"];
+const AT_FIRST = ["/", "/feedback", "/chat", "/work", "/projects", "/assets", "/resources"];
+
+const WORK = "/work";
 
 /**
- * Work left the Inbox for a section of its own, and its number with it
- * (#3709). A bar chosen before then gets it once, where there is room, so that
- * the number is not lost: whoever takes it out does so for good.
+ * The sections with a number that came after the bar could be chosen: Work,
+ * which left the Inbox (#3709), and Chat (#3602). A bar chosen before then gets
+ * each of them once, where there is room, so that its number is seen: whoever
+ * takes it out does so for good.
  */
-const WORK = "/work";
-const WORK_KEY = "portal-bar-work";
+const CAME_LATER = [
+  { path: WORK, key: "portal-bar-work" },
+  { path: "/chat", key: "portal-bar-chat" },
+];
 
-/** Whether the bar was chosen before Work was a section. */
-function isFromBefore(): boolean {
-  const before = localStorage.getItem(WORK_KEY) === null;
-  if (before) localStorage.setItem(WORK_KEY, "1");
-  return before;
+/** The sections that came after the bar was chosen. Each is told of once. */
+function cameSince(): string[] {
+  const since = CAME_LATER.filter(({ key }) => localStorage.getItem(key) === null);
+  since.forEach(({ key }) => localStorage.setItem(key, "1"));
+  return since.map(({ path }) => path);
 }
 
 const known = new Set(portalNavItems.map((s) => s.path));
@@ -34,9 +39,10 @@ function readBar(): string[] {
     const kept: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
     if (!Array.isArray(kept)) return AT_FIRST;
     const bar = [...new Set(kept.map((p) => (p === "/my-work" ? WORK : p)))].filter((p): p is string => typeof p === "string" && known.has(p)).slice(0, BAR_HOLDS);
-    if (!isFromBefore() || bar.includes(WORK) || bar.length >= BAR_HOLDS) return bar;
-    writeBar([...bar, WORK]);
-    return [...bar, WORK];
+    const more = cameSince().filter((p) => !bar.includes(p)).slice(0, BAR_HOLDS - bar.length);
+    if (more.length === 0) return bar;
+    writeBar([...bar, ...more]);
+    return [...bar, ...more];
   } catch {
     return AT_FIRST;
   }
@@ -45,7 +51,7 @@ function readBar(): string[] {
 function writeBar(paths: string[]) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(paths));
-    localStorage.setItem(WORK_KEY, "1");
+    CAME_LATER.forEach(({ key }) => localStorage.setItem(key, "1"));
   } catch {
     // Storage is blocked: the choice lasts as long as the page.
   }

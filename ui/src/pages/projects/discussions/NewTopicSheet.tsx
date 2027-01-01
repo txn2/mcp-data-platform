@@ -21,10 +21,21 @@ interface TopicHead {
   tags: string[];
 }
 
+/** What a topic starts with that is made of something else, such as a message of the chat (#3602). */
+export interface TopicStart {
+  /** What it is made of: its text is kept apart from that of any other new topic. */
+  from: string;
+  title: string;
+  text: string;
+}
+
+/** What its drafts are kept under. */
+const aboutOf = (project: string, start?: TopicStart) => (start ? `${project}-${start.from}` : project);
+
 /** The title and the tags, kept in this browser with the message until the topic is posted. */
-function useTopicHead(project: string) {
-  const key = newDraft(`topic-head-of-${project}`);
-  const [head, setHead] = useState(() => readDraft<TopicHead>(key)?.value ?? { title: "", tags: [] });
+function useTopicHead(about: string, title: string) {
+  const key = newDraft(`topic-head-of-${about}`);
+  const [head, setHead] = useState(() => readDraft<TopicHead>(key)?.value ?? { title, tags: [] });
   const change = (to: Partial<TopicHead>) => {
     const next = { ...head, ...to };
     setHead(next);
@@ -34,11 +45,13 @@ function useTopicHead(project: string) {
 }
 
 /** Starts a topic: its title, the first message with its files, and tags. */
-export function NewTopicSheet({ project, onClose, onPosted }: { project: string; onClose: () => void; onPosted: (id: string) => void }) {
+export function NewTopicSheet({ project, start: made, onClose, onPosted }: { project: string; start?: TopicStart; onClose: () => void; onPosted: (id: string) => void }) {
   const [target] = useState<FeedbackTarget>({ type: "project", id: project });
-  const [{ title, tags }, change, forget] = useTopicHead(project);
+  const about = aboutOf(project, made);
+  const given = made?.title ?? "";
+  const [{ title, tags }, change, forget] = useTopicHead(about, given);
   const [empty, setEmpty] = useState(false);
-  const writing = useWriting({ target, draft: newDraft(`topics-of-${project}`) });
+  const writing = useWriting({ target, draft: newDraft(`topics-of-${about}`), start: made?.text });
   const box = useRef<HTMLDivElement>(null);
   const start = useStartTopic(project);
   const source = useTopicTagSource(project);
@@ -59,7 +72,7 @@ export function NewTopicSheet({ project, onClose, onPosted }: { project: string;
     <Sheet
       open
       title="New topic"
-      dirty={title !== "" || tags.length > 0 || writing.changed}
+      dirty={title !== given || tags.length > 0 || writing.changed}
       busy={start.isPending}
       question={{ title: "Discard this topic?", text: "It has not been posted.", leave: "Discard", stay: "Keep editing" }}
       onClose={() => { writing.giveUp(); forget(); onClose(); }}

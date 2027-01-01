@@ -63,6 +63,8 @@ UNION ALL SELECT thumbnail_s3_key FROM portal_collections WHERE COALESCE(thumbna
 UNION ALL SELECT s3_key FROM script_tiles WHERE COALESCE(s3_key, '') <> ''
 UNION ALL SELECT tile_key FROM site_tiles WHERE tile_key <> ''
 UNION ALL SELECT tile_key FROM site_release_pictures
+UNION ALL SELECT object_key FROM chat_files WHERE object_key IS NOT NULL
+UNION ALL SELECT object_key FROM chat_files_gone WHERE object_key IS NOT NULL
 UNION ALL SELECT converted_key FROM table_registrations WHERE source_kind = 'asset' AND converted_key <> ''`
 
 	resourceRefsQuery = `SELECT s3_key FROM resources WHERE s3_key <> ''

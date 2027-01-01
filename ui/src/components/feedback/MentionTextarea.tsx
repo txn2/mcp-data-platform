@@ -6,7 +6,7 @@ import type { FeedbackTarget } from "@/api/portal/types";
 import { Button } from "@/components/ui/button";
 import { MESSAGE_MAX_HEIGHT, MessageBox, type NamedPerson, type Naming } from "@/components/ui/discussion";
 import { LinkWindow, type NewLink } from "@/components/ui/document-link";
-import { MarkdownTools } from "@/components/ui/markdown-tools";
+import { MarkdownTools, type ToolId } from "@/components/ui/markdown-tools";
 import { addLink, countCharacters, markdownTools, pressEnter, pressTab, wordsToLink, type Writing } from "@/lib/documentMarkdown";
 import { showNumber } from "@/lib/quantity";
 import { scanMentions } from "@/lib/mentions";
@@ -152,7 +152,7 @@ function useReached(target: FeedbackTarget, value: string) {
 }
 
 /** Whether the message is seen as it will read. A box that has no way back to writing is written in, and so is one whose message was sent. */
-function usePreview(area: RefObject<HTMLTextAreaElement | null>, value: string, tools = false) {
+export function usePreview(area: RefObject<HTMLTextAreaElement | null>, value: string, tools = false) {
   const [on, setOn] = useState(false);
   const written = useRef(false);
   useEffect(() => {
@@ -205,7 +205,7 @@ export function MentionTextarea({ target, value, onChange, rows = 4, className, 
 }
 
 /** What pasting and the keys do in a text that is Markdown. */
-function useTyping(value: string, onChange: (value: string) => void, plain?: boolean) {
+export function useTyping(value: string, onChange: (value: string) => void, plain?: boolean) {
   const onPaste = useNamedPaste(value, onChange);
   return plain ? {} : { onPaste, onEnter: (e: AreaKey) => inList(e, onChange, pressEnter), onTab: (e: AreaKey) => inList(e, onChange, (w) => pressTab(w, e.shiftKey)) };
 }
@@ -219,15 +219,15 @@ const Under = ({ bare, value, reached }: { bare?: boolean; value: string; reache
 );
 
 /** How long it is, once it is nearly as long as it can be. */
-function Length({ value }: { value: string }) {
+export function Length({ value, what = "A comment" }: { value: string; what?: string }) {
   const length = countCharacters(value);
   if (length <= NEARLY) return null;
   const left = LONGEST_MESSAGE - length;
-  if (left < 0) return <p role="alert" className="text-right text-xs font-medium text-destructive tabular-nums">{plural(-left, "character")} too many. A comment has up to {showNumber(LONGEST_MESSAGE)}.</p>;
+  if (left < 0) return <p role="alert" className="text-right text-xs font-medium text-destructive tabular-nums">{plural(-left, "character")} too many. {what} has up to {showNumber(LONGEST_MESSAGE)}.</p>;
   return <p className="text-right text-xs text-muted-foreground tabular-nums">{showNumber(left)} characters left</p>;
 }
 
-function Seen({ value, mentions, refs }: { value: string; mentions: string[]; refs?: WorkRefs }) {
+export function Seen({ value, mentions, refs }: { value: string; mentions: string[]; refs?: WorkRefs }) {
   return (
     <div className="min-h-19 px-3 py-2" data-testid="comment-preview">
       {value.trim() ? <CommentBody body={value} mentions={mentions} refs={refs} /> : <p className="text-muted-foreground">Nothing to show yet.</p>}
@@ -244,6 +244,8 @@ interface ToolsProps {
   previewing: boolean;
   onPreview: (on: boolean) => void;
   picture?: (button: ReactNode) => ReactNode;
+  only?: readonly ToolId[];
+  className?: string;
 }
 
 /** Changes the text of a box and puts the cursor where the change leaves it. */
@@ -267,8 +269,8 @@ const nameSomeone = ({ text, from, to }: Writing): Writing => {
 };
 
 /** Writing or seeing the message as it will read, and the formatting. */
-function Tools(props: ToolsProps) {
-  const { previewing, onPreview, picture } = props;
+export function Tools(props: ToolsProps) {
+  const { previewing, onPreview, picture, only, className } = props;
   const { now, edit } = useTextEdit(props);
   const [linking, setLinking] = useState<string | null>(null);
   const link = (made: NewLink) => {
@@ -279,10 +281,10 @@ function Tools(props: ToolsProps) {
   const row = useRef<HTMLDivElement>(null);
   useRow(row);
   return (
-    <div ref={row} className={cn("flex items-center gap-1 border-b px-1.5 py-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 md:flex-wrap", FADES)}>
+    <div ref={row} className={cn("flex items-center gap-1 border-b px-1.5 py-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 md:flex-wrap", FADES, className)}>
       <Button type="button" size="xs" variant="ghost" className={TAB} aria-pressed={!previewing} onClick={() => onPreview(false)}>Write</Button>
       <Button type="button" size="xs" variant="ghost" className={TAB} aria-pressed={previewing} onClick={() => onPreview(true)}>Preview</Button>
-      {!previewing && <MarkdownTools small onTool={(tool) => edit(markdownTools[tool])} onLink={() => setLinking(wordsToLink(now()))} picture={picture} onPerson={() => edit(nameSomeone)} />}
+      {!previewing && <MarkdownTools small only={only} onTool={(tool) => edit(markdownTools[tool])} onLink={() => setLinking(wordsToLink(now()))} picture={picture} onPerson={() => edit(nameSomeone)} />}
       {linking !== null && <LinkWindow words={linking} onAdd={link} onClose={() => setLinking(null)} />}
     </div>
   );

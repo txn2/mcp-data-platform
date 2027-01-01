@@ -154,7 +154,7 @@ func TestChannelCap_The61stSendInAnHourIsRefused_RealDB(t *testing.T) {
 	store := NewPostgresStore(db)
 	ctx := context.Background()
 	ch := monitorChannel()
-	for i := range notification.DefaultChannelMaxPerHour {
+	for i := range (notification.Channel{}).HourlyCap() {
 		// An enqueuer per send keeps the per-actor rate limit, which is a
 		// separate in-process bound, out of what this test measures.
 		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
@@ -168,7 +168,7 @@ func TestChannelCap_The61stSendInAnHourIsRefused_RealDB(t *testing.T) {
 	_, err := e.NotifyChannel(ctx, notification.ChannelSend{Channel: ch, Document: notification.Document{Title: "t"}})
 	require.ErrorIs(t, err, notification.ErrChannelOverCap)
 	require.Contains(t, err.Error(), "cap of 60 messages in the last hour")
-	require.Equal(t, notification.DefaultChannelMaxPerHour, channelRows(t, ctx, store, "ops"))
+	require.Equal(t, notification.Channel{}.HourlyCap(), channelRows(t, ctx, store, "ops"))
 
 	// A send older than the hour does not count.
 	_, err = db.ExecContext(ctx, `UPDATE notifications SET created_at = NOW() - INTERVAL '61 minutes' WHERE id = (SELECT MIN(id) FROM notifications)`)
