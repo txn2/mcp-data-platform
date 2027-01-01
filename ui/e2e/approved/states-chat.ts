@@ -20,9 +20,30 @@ async function write(page: Page, text: string) {
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
 
-/** The picture of the chat is there. Before that the messages still move, and a press scrolls to where they were. */
-const drawn = (page: Page) =>
-  expect.poll(() => page.getByRole("log").locator("img").evaluateAll((all) => all.length > 0 && all.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+/** Nothing in the chat moves for a third of a second. */
+const holdsStill = (page: Page) =>
+  page.getByRole("log").evaluate((log) => new Promise<void>((done) => {
+    let was = "";
+    let since = 0;
+    const look = (now: number) => {
+      const is = `${log.scrollTop} ${log.scrollHeight} ${log.clientHeight}`;
+      if (is !== was) [was, since] = [is, now];
+      if (now - since > 333) done();
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }));
+
+/**
+ * The picture of the chat and the names of whom it names are there. Before that the
+ * messages still move, and a press that misses scrolls them somewhere else.
+ */
+async function drawn(page: Page) {
+  const log = page.getByRole("log");
+  await expect.poll(() => log.locator("img").evaluateAll((all) => all.length > 0 && all.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await expect(log.getByText(/@\S+@/)).toHaveCount(0);
+  await holdsStill(page);
+}
 
 async function menuOf(page: Page, text: string) {
   await drawn(page);

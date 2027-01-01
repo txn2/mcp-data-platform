@@ -262,8 +262,18 @@ def cached(key: str, tokens: list[str], d: str, keep_going: bool) -> int | None:
     return None
 
 
+def only_prints() -> bool:
+    """Whether make was told to print, ask or touch and not to run (-n, -q, -t).
+
+    Make runs a recipe line that holds $(MAKE) all the same, so this script runs
+    then too: its step would do nothing, exit 0 and be recorded as passed.
+    """
+    flags = os.environ.get("MAKEFLAGS", "").split(" ", 1)[0]
+    return flags.isalpha() and not set(flags).isdisjoint("nqt")
+
+
 def run_step(make: str, target: str, key: str, keep_going: bool) -> int:
-    if os.environ.get("VERIFY_STEP") == key:
+    if os.environ.get("VERIFY_STEP") == key or only_prints():
         return subprocess.call([make, "--no-print-directory", target])
     CACHE.mkdir(parents=True, exist_ok=True)
     tokens = table().get(key, ["-"])

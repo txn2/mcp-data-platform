@@ -84,8 +84,6 @@ What a program sends with an API key you made for yourself is marked "sent with 
 
 There is no export of a direct chat. An administrator's list of sent notifications shows that a person was told of one, without who wrote or which chat it is.
 
-Whoever signs in as a person reads what that person reads. An administrator can add an address to a person (**Admin > People**), and who signs in with that address is that person. The person is emailed when it happens and the audit log has it.
-
 Messages are encrypted once, when they are written. After a [change of the key](../server/deployment.md) keep the old one in `ENCRYPTION_KEY_PREVIOUS` for as long as you want the earlier direct chats to open.
 
 ## The API

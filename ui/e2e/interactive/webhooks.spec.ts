@@ -34,7 +34,8 @@ test("a source is turned off after a question, and on again with Undo", async ({
 test("a change that was not saved keeps what was typed", async ({ page }) => {
   await failing(page, "PUT", "/webhooks/sources/");
   await openAdmin(page, "webhooks/email-events/edit", "email-events");
-  await page.getByRole("button", { name: "Settings", exact: true }).last().click();
+  // The navigation has one of that name too, and it is there first.
+  await page.getByRole("main").getByRole("button", { name: "Settings", exact: true }).click();
   const most = page.getByLabel(/^Rate limit/);
   await most.fill("4321");
   await page.getByRole("button", { name: "Save", exact: true }).click();

@@ -390,12 +390,22 @@ func (s *Service) New(ctx context.Context, c Caller, chat string, seq int64) (*N
 	}
 	var out News
 	rows, out.More = upTo(rows, pageSize)
-	out.Seq = max(seq, o.seq)
-	if out.More {
-		out.Seq = rows[len(rows)-1].seq
-	}
+	out.Seq = readOnFrom(max(seq, o.seq), rows, out.More)
 	out.Messages, err = s.fill(ctx, c, o, rows)
 	return &out, err
+}
+
+// readOnFrom is the place after rows, where end was the newest before they were read.
+// One that came between is among them, and is not answered again.
+func readOnFrom(end int64, rows []stored, more bool) int64 {
+	if len(rows) == 0 {
+		return end
+	}
+	last := rows[len(rows)-1].seq
+	if more {
+		return last
+	}
+	return max(end, last)
 }
 
 var errWaitsAlone = refused(http.StatusBadRequest, "only manage_chat waits for a message; a page is told of one by the stream of live updates")

@@ -28,11 +28,11 @@ const (
 
 // at is the path of a chat's route.
 func at(id string, rest ...string) string {
-	path := chatsPath + "/" + url.PathEscape(id)
-	for _, r := range rest {
-		path += "/" + url.PathEscape(r)
+	parts := append([]string{id}, rest...)
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
 	}
-	return path
+	return chatsPath + "/" + strings.Join(parts, "/")
 }
 
 // names reports whether a call names a chat.
