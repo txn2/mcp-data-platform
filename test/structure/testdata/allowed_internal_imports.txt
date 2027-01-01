@@ -5095,6 +5095,7 @@ internal/portal/reachapi -> internal/httpjson
 internal/portal/reachapi -> internal/portal/access
 internal/portal/reachapi -> internal/portal/library
 internal/portal/reachapi -> internal/portal/portaldomain
+internal/portal/reachstore -> internal/listquery
 internal/portal/reachstore -> internal/portal/portaldomain
 internal/portal/records -> internal/bulkroute
 internal/portal/records -> internal/listquery

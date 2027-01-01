@@ -376,6 +376,16 @@ func (s *postgresCollectionStore) executeListQuery(ctx context.Context, qb sq.Se
 	return collections, nil
 }
 
+// assetTagsSQL reads the tags of the live assets of each collection.
+const assetTagsSQL = `
+	SELECT cs.collection_id, ARRAY_AGG(DISTINCT t.tag ORDER BY t.tag)
+	FROM portal_collection_sections cs
+	JOIN portal_collection_items ci ON ci.section_id = cs.id
+	JOIN portal_assets pa ON pa.id = ci.asset_id AND pa.deleted_at IS NULL
+	CROSS JOIN LATERAL jsonb_array_elements_text(` + listquery.TagsList + `) AS t(tag)
+	WHERE cs.collection_id = ANY($1)
+	GROUP BY cs.collection_id`
+
 // populateAssetTags fetches unique asset tags for a batch of collections in one query.
 func (s *postgresCollectionStore) populateAssetTags(ctx context.Context, collections []portaldomain.Collection) error {
 	if len(collections) == 0 {
@@ -387,17 +397,7 @@ func (s *postgresCollectionStore) populateAssetTags(ctx context.Context, collect
 		ids[i] = c.ID
 	}
 
-	query := `
-		SELECT cs.collection_id, ARRAY_AGG(DISTINCT t.tag ORDER BY t.tag)
-		FROM portal_collection_sections cs
-		JOIN portal_collection_items ci ON ci.section_id = cs.id
-		JOIN portal_assets pa ON pa.id = ci.asset_id AND pa.deleted_at IS NULL
-		CROSS JOIN LATERAL jsonb_array_elements_text(pa.tags) AS t(tag)
-		WHERE cs.collection_id = ANY($1)
-		GROUP BY cs.collection_id
-	`
-
-	tagRows, err := s.db.QueryContext(ctx, query, pq.Array(ids))
+	tagRows, err := s.db.QueryContext(ctx, assetTagsSQL, pq.Array(ids))
 	if err != nil {
 		return fmt.Errorf("querying asset tags: %w", err)
 	}

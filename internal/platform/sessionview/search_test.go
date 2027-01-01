@@ -31,7 +31,7 @@ func matchRow() *sqlmock.Rows {
 func TestSearch_ProjectsMatch(t *testing.T) {
 	store, mock := newMock(t)
 	nojittest.Opens(mock)
-	mock.ExpectQuery("FROM rolled r").
+	mock.ExpectQuery("FROM found f").
 		WithArgs("user-1", "q3 revenue", defaultSearchLimit).
 		WillReturnRows(matchRow())
 	mock.ExpectCommit()
@@ -88,7 +88,7 @@ func TestSearch_LimitBounds(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			store, mock := newMock(t)
 			nojittest.Opens(mock)
-			mock.ExpectQuery("FROM rolled r").
+			mock.ExpectQuery("FROM found f").
 				WithArgs("user-1", "revenue", tt.want).
 				WillReturnRows(sqlmock.NewRows(matchColumns))
 			mock.ExpectCommit()
@@ -103,7 +103,7 @@ func TestSearch_LimitBounds(t *testing.T) {
 func TestSearch_QueryError(t *testing.T) {
 	store, mock := newMock(t)
 	nojittest.Opens(mock)
-	mock.ExpectQuery("FROM rolled r").WillReturnError(errors.New("connection reset"))
+	mock.ExpectQuery("FROM found f").WillReturnError(errors.New("connection reset"))
 	mock.ExpectRollback()
 
 	_, err := store.Search(context.Background(), SearchQuery{Text: "revenue", UserID: "user-1"})
@@ -114,7 +114,7 @@ func TestSearch_QueryError(t *testing.T) {
 func TestSearch_ScanError(t *testing.T) {
 	store, mock := newMock(t)
 	nojittest.Opens(mock)
-	mock.ExpectQuery("FROM rolled r").WillReturnRows(
+	mock.ExpectQuery("FROM found f").WillReturnRows(
 		sqlmock.NewRows(matchColumns).AddRow(
 			testSessionID, testTime(), testTime(), testCallCount, 0,
 			"{}", "{}", "not-a-score",
@@ -130,7 +130,7 @@ func TestSearch_ScanError(t *testing.T) {
 func TestSearch_RowsError(t *testing.T) {
 	store, mock := newMock(t)
 	nojittest.Opens(mock)
-	mock.ExpectQuery("FROM rolled r").WillReturnRows(
+	mock.ExpectQuery("FROM found f").WillReturnRows(
 		matchRow().RowError(0, errors.New("read failed")),
 	)
 	mock.ExpectRollback()

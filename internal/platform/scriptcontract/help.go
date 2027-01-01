@@ -45,6 +45,16 @@ const LookedAt = "A failed run can be marked as looked at: mark_looked_at with i
 	"get_run and runs and on its page, where everyone who can open the run reads the note, so never put a password or " +
 	"key in it. The script stops counting as failing, and its next failed run is a new failure."
 
+// FailedRuns is the help command's account of who is told when a run fails that
+// nobody waits for (#3762).
+const FailedRuns = "The platform tells people when such a run fails, so a script needs no code for it. A failed run that a schedule, a " +
+	"webhook event, a new version of a file, a change in a project or an approval started alerts the script's owner, in their Inbox " +
+	"and by email as they chose, whatever the cause: a call that was refused, a limit on time or memory, a worker that stopped. The first failure " +
+	"is told, the ones after it are counted and send nothing, and the next run that succeeds says that it works again. A run started " +
+	"by hand alerts nobody, since whoever started it has the answer. An administrator adds people, personas and channels for every " +
+	"script under Admin, Settings, Failed runs. platform.notify is for what the script has to say, and not for its own failure: a run " +
+	"that is stopped cannot send it."
+
 // EndpointCall is the help command's account of handler_call (#3171).
 const EndpointCall = "handler_call sends one request to an endpoint as you (endpoint, environment, method, path, query, body) " +
 	"and returns its status, headers and body, or the type, size and SHA-256 of one that is not text (binary_body=true " +
@@ -91,3 +101,19 @@ const FileApprovals = "platform.require_approved(ref, approvers=[...]) answers t
 	"for each new version of a file, with run.data: reference, kind, name, version, approvers and handler. In a test, " +
 	"testing.set_run(data={...}) sets it and testing.answer(\"approval.require\", {}, {\"version\": 3}) approves. Do not run " +
 	"a waiting script again to get past the request: tell the person it waits, with the request_id."
+
+// Guidance is what the help command says in the same words on every deployment,
+// by the name it is answered under.
+func Guidance() map[string]any {
+	return map[string]any{
+		"overlap":        Overlap,
+		"failed_runs":    FailedRuns,
+		"looked_at":      LookedAt,
+		"handler_call":   EndpointCall,
+		"planned_runs":   Planned,
+		"file_approvals": FileApprovals,
+		"project_events": ProjectEvents,
+		"see_also":       KnowledgePages,
+		"read_a_page":    "Call fetch with the reference to read one in full.",
+	}
+}

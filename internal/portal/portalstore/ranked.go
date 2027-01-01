@@ -151,7 +151,7 @@ func buildFacets(filter portaldomain.AssetFilter) (facetStatements, error) {
 	byTag := filter
 	byTag.Tag, byTag.Tags = "", nil
 	tagInner, tagArgs, err := applyAssetFilter(psq.Select("tags").From("portal_assets"), byTag).
-		Where("deleted_at IS NULL").Where("jsonb_typeof(tags) = 'array'").ToSql()
+		Where("deleted_at IS NULL").ToSql()
 	if err != nil {
 		return facetStatements{}, fmt.Errorf("building tag facet: %w", err)
 	}
@@ -205,7 +205,7 @@ func (s *postgresAssetStore) AssetGroupCounts(ctx context.Context, filter portal
 		return out, fmt.Errorf("status counts: %w", err)
 	}
 	tagInner, tagArgs, err := applyAssetFilter(psq.Select("tags").From("portal_assets"), filter).
-		Where("deleted_at IS NULL").Where("jsonb_typeof(tags) = 'array'").ToSql()
+		Where("deleted_at IS NULL").ToSql()
 	if err != nil {
 		return out, fmt.Errorf("building tag counts: %w", err)
 	}

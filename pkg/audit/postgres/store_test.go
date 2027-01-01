@@ -580,6 +580,8 @@ func TestCleanup(t *testing.T) {
 			WillReturnResult(sqlmock.NewResult(0, 5))
 		mock.ExpectExec("DELETE FROM audit_sessions WHERE last_active_at").
 			WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("DELETE FROM audit_session_words").
+			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		err = store.Cleanup(context.Background())
 		assert.NoError(t, err)

@@ -33,8 +33,28 @@ const (
 	sessionsFillMark   = `UPDATE audit_sessions_fill SET added_from = $1`
 	sessionsFillDone   = `UPDATE audit_sessions_fill SET done = TRUE`
 	sessionsFillState  = `SELECT done FROM audit_sessions_fill`
-	// sessionsExpired removes the sessions whose last call is past retention.
+	// sessionsExpired removes the sessions whose last call is past retention,
+	// and wordsExpired what the ones removed were for.
 	sessionsExpired = `DELETE FROM audit_sessions WHERE last_active_at < $1`
+	wordsExpired    = `DELETE FROM audit_session_words w WHERE NOT EXISTS
+		(SELECT 1 FROM audit_sessions s WHERE s.session_id = w.session_id AND s.user_id = w.user_id)`
+
+	// wordsFillBatch is how many sessions' purposes are read from the audit log
+	// in one statement.
+	wordsFillBatch = 200
+	// wordsFill adds the purposes of the newest sessions that have stated one
+	// and have no row in audit_session_words, and answers how many it found
+	// (#3764). One that the trigger or another server adds first stays as it is.
+	wordsFill = `WITH missing AS (
+		SELECT s.session_id, s.user_id FROM audit_sessions s
+		 WHERE s.purpose <> '' AND NOT EXISTS
+		       (SELECT 1 FROM audit_session_words w WHERE w.session_id = s.session_id AND w.user_id = s.user_id)
+		 ORDER BY s.last_active_at DESC LIMIT $1),
+	added AS (
+		INSERT INTO audit_session_words (session_id, user_id, purposes)
+		SELECT session_id, user_id, audit_session_said(session_id, user_id) FROM missing
+		ON CONFLICT (session_id, user_id) DO NOTHING)
+	SELECT COUNT(*) FROM missing`
 )
 
 // SessionsFilled reports whether the calls from before the sessions were kept
@@ -47,21 +67,39 @@ func (s *Store) SessionsFilled(ctx context.Context) (bool, error) {
 	return done, nil
 }
 
-// fillSessions adds the older calls until none are left.
+// fillSessions adds the older calls, and what each session was for, until none
+// are left.
 func (s *Store) fillSessions(ctx context.Context) {
 	bgloop.Run(ctx, bgloop.Loop{
 		Name: bgloop.NameAuditSessionsFill, Every: sessionsFillEvery, Immediate: true,
 		Body: func(ctx context.Context) error {
-			err := s.fillSessionDays(ctx, sessionsFillWait)
+			err := errors.Join(s.fillSessionDays(ctx, sessionsFillWait), s.fillSessionWords(ctx))
 			if err != nil && ctx.Err() == nil {
 				slog.WarnContext(ctx, "audit: adding older sessions", slogKeyError, logsan.SanitizeForLog(err.Error()))
+			}
+			if err != nil {
+				return fmt.Errorf("adding older sessions: %w", err)
 			}
 			if done, err := s.SessionsFilled(ctx); err == nil && done {
 				return bgloop.ErrStop
 			}
-			return err
+			return nil
 		},
 	})
+}
+
+// fillSessionWords adds what the sessions were for that a release before
+// audit_session_words kept, a batch at a time from the newest.
+func (s *Store) fillSessionWords(ctx context.Context) error {
+	for {
+		var found int
+		if err := s.db.QueryRowContext(ctx, wordsFill, wordsFillBatch).Scan(&found); err != nil {
+			return fmt.Errorf("adding what older sessions were for: %w", err)
+		}
+		if found < wordsFillBatch {
+			return nil
+		}
+	}
 }
 
 // fillSessionDays adds day after day until none is left, or another server is

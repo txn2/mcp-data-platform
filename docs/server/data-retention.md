@@ -15,7 +15,7 @@ deployment sets nothing unless it wants a different age.
 | Failed indexing jobs nobody resolved | 90 days after they finished | `apigateway.embed_jobs.failed_retention_days` | |
 | Finished indexing jobs | 14 days | `apigateway.embed_jobs.retention_days` | |
 | Records of expired webhook windows | 90 days after expiry | `webhooks.compactor.expired_window_retention_days` | |
-| Audit log, and the list of sessions made from it (`audit_sessions`) | 90 days | `audit.retention_days` | |
+| Audit log, and the list of sessions made from it (`audit_sessions`, with what each was for in `audit_session_words`) | 90 days | `audit.retention_days` | |
 | Call catalog records nothing came of | 90 days | `calls.retention_days` | |
 | Managed-script runs | 365 days | `scripts.run_retention_days` | |
 | Exports run as MCP tasks (`call_tasks`) | 7 days after the call | `tasks.retention_days` | The export's asset or file is kept; only the record a client reads the task's outcome from is removed |

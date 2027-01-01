@@ -12,6 +12,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
@@ -76,8 +77,8 @@ func (r Retag) matchSet() []string {
 // the request path. It answers what each asset had and has.
 const retagSQL = `WITH was AS (
 	SELECT id, tags FROM portal_assets
-	WHERE jsonb_typeof(tags) = 'array' AND EXISTS (
-		SELECT 1 FROM jsonb_array_elements_text(tags) AS x(v) WHERE LOWER(x.v) = ANY($1) AND x.v <> $2)
+	WHERE EXISTS (
+		SELECT 1 FROM jsonb_array_elements_text(` + listquery.TagsList + `) AS x(v) WHERE LOWER(x.v) = ANY($1) AND x.v <> $2)
 	ORDER BY id FOR UPDATE
 ), done AS (
 	UPDATE portal_assets SET tags = (
@@ -91,6 +92,18 @@ const retagSQL = `WITH was AS (
 	FROM was WHERE was.id = portal_assets.id
 	RETURNING portal_assets.id, was.tags AS before, portal_assets.tags AS after
 ) SELECT COUNT(*), COALESCE(json_agg(json_build_object('id', id, 'before', before, 'after', after)), '[]') FROM done`
+
+// togetherSQL counts the live assets that have one of several tags.
+const togetherSQL = `SELECT COUNT(*) FROM portal_assets WHERE deleted_at IS NULL
+	AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(` + listquery.TagsList + `) AS x(v) WHERE LOWER(x.v) = ANY($1))`
+
+// allSQL reads each tag in its spellings, with how many live assets have it.
+const allSQL = `WITH e AS (SELECT DISTINCT a.id, t.v FROM portal_assets a
+		CROSS JOIN LATERAL jsonb_array_elements_text(` + listquery.TagsList + `) AS t(v)
+		WHERE a.deleted_at IS NULL AND t.v <> ''),
+	s AS (SELECT LOWER(v) AS k, v, COUNT(*) AS n FROM e GROUP BY LOWER(v), v),
+	c AS (SELECT LOWER(v) AS k, COUNT(DISTINCT id) AS n FROM e GROUP BY LOWER(v))
+	SELECT c.n, array_agg(s.v ORDER BY s.n DESC, s.v), array_agg(s.n ORDER BY s.n DESC, s.v) FROM s JOIN c USING (k) GROUP BY c.k, c.n`
 
 const undoKind = "assettags.change"
 
@@ -148,9 +161,7 @@ func (s *Store) restore(ctx context.Context, by, _ string, before json.RawMessag
 // Together counts the live assets that carry any of the tags, in any spelling.
 func (s *Store) Together(ctx context.Context, tags []string) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM portal_assets WHERE deleted_at IS NULL AND jsonb_typeof(tags) = 'array'
-		AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS x(v) WHERE LOWER(x.v) = ANY($1))`,
-		pq.Array(Retag{Sources: tags}.matchSet())).Scan(&n)
+	err := s.db.QueryRowContext(ctx, togetherSQL, pq.Array(Retag{Sources: tags}.matchSet())).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("counting the assets of several tags: %w", err)
 	}
@@ -159,12 +170,7 @@ func (s *Store) Together(ctx context.Context, tags []string) (int, error) {
 
 // All reads every tag on a live asset.
 func (s *Store) All(ctx context.Context) ([]Tag, error) {
-	rows, err := s.db.QueryContext(ctx, `WITH e AS (SELECT DISTINCT a.id, t.v FROM portal_assets a
-			CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(a.tags) = 'array' THEN a.tags ELSE '[]'::jsonb END) AS t(v)
-			WHERE a.deleted_at IS NULL AND t.v <> ''),
-		s AS (SELECT LOWER(v) AS k, v, COUNT(*) AS n FROM e GROUP BY LOWER(v), v),
-		c AS (SELECT LOWER(v) AS k, COUNT(DISTINCT id) AS n FROM e GROUP BY LOWER(v))
-		SELECT c.n, array_agg(s.v ORDER BY s.n DESC, s.v), array_agg(s.n ORDER BY s.n DESC, s.v) FROM s JOIN c USING (k) GROUP BY c.k, c.n`)
+	rows, err := s.db.QueryContext(ctx, allSQL)
 	if err != nil {
 		return nil, fmt.Errorf("reading every tag: %w", err)
 	}

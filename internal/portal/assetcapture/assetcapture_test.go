@@ -23,6 +23,8 @@ import (
 // fakeDrawer plays the page: a deck reports its slides as the step would.
 type fakeDrawer struct {
 	slides int
+	// on is the slide the deck says it is on, 0 for one that says nothing.
+	on     int
 	pages  []headless.Page
 	failed []headless.FailedFile
 	// height is the page's; a full page is drawn in parts down to it.
@@ -45,10 +47,13 @@ func (f *fakeDrawer) Shot(ctx context.Context, p headless.Page) (*headless.Shot,
 		if !ok || got.Status != http.StatusNoContent {
 			return nil, errors.New("the slide count was not answered")
 		}
+		if got, ok := p.Files(slidePath+strconv.Itoa(f.on), http.Header{}); !ok || got.Status != http.StatusNoContent {
+			return nil, errors.New("the slide it is on was not answered")
+		}
 	}
 	shot := &headless.Shot{
 		Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width + 10, PageHeight: max(f.height, 900),
-		Failed:  append([]headless.FailedFile{{URL: slidesPath + "3"}}, f.failed...),
+		Failed:  append([]headless.FailedFile{{URL: slidesPath + "3"}, {URL: slidePath + "1"}}, f.failed...),
 		ScrollY: f.report.ScrollY, Loaded: f.report.Loaded, Accessibility: f.report.Accessibility,
 		Unsettled: f.report.Unsettled, MapsUnfinished: f.report.MapsUnfinished,
 	}
@@ -152,7 +157,16 @@ func TestCapture_ADeck(t *testing.T) {
 	require.Len(t, got.Pictures, 1)
 	assert.Equal(t, 2, got.Pictures[0].Slide)
 
-	_, err = service(&fakeDrawer{slides: 3}).Capture(context.Background(), Request{Document: []byte(page), Slide: 7})
+	got, err = service(&fakeDrawer{slides: 3, on: 2}).Capture(context.Background(), Request{Document: []byte(page), Slide: 2})
+	require.NoError(t, err)
+	assert.NotContains(t, strings.Join(got.Pictures[0].Notes, " "), "was asked for")
+
+	got, err = service(&fakeDrawer{slides: 3, on: 1}).Capture(context.Background(), Request{Document: []byte(page), Slide: 2})
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Pictures[0].Slide, "the slide that is drawn (#3760)")
+	assert.Contains(t, got.Pictures[0].Notes, "Slide 2 was asked for and slide 1 is drawn: the deck moves itself back to it.")
+
+	_, err = service(&fakeDrawer{slides: 3, on: 3}).Capture(context.Background(), Request{Document: []byte(page), Slide: 7})
 	assert.EqualError(t, err, "the deck has 3 slides; slide is a number from 1 to 3")
 
 	d = &fakeDrawer{slides: MaxSlides + 5}

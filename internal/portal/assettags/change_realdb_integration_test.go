@@ -128,3 +128,26 @@ func TestRealDB_ListAll(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/admin/tags/count", bytes.NewBufferString(`{"tags":[]}`)))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
+
+// The tags are listed, counted and renamed with an asset whose tags are no list
+// among them (#3763).
+func TestRealDB_AnAssetWhoseTagsAreNoList(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	steps := undo.New(db)
+	s := New(db).WithUndo(steps, undo.SignedIn())
+	_, err := db.ExecContext(ctx, `ALTER TABLE portal_assets DROP CONSTRAINT portal_assets_tags_list`)
+	require.NoError(t, err)
+	tagged(t, db, "a", `["finance"]`)
+	tagged(t, db, "none", `null`)
+	n, err := s.Together(ctx, []string{"finance"})
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	all, err := s.All(ctx)
+	require.NoError(t, err)
+	assert.Len(t, all, 1)
+	_, err = s.Apply(ctx, Retag{Sources: []string{"finance"}, Target: "money", By: boss}, time.Now())
+	require.NoError(t, err)
+	assert.JSONEq(t, `["money"]`, tagsOf(t, db, "a"))
+	assert.Equal(t, `null`, tagsOf(t, db, "none"))
+}

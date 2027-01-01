@@ -357,6 +357,7 @@ func scan(rows *sql.Rows, c Caller) (*Row, error) {
 		n := int(keep.Int64)
 		a.MaxVersions = &n
 	}
+	a.Tags = orEmpty(a.Tags)
 	a.FinishMarks()
 	a.ThumbnailSkipped, a.ThumbnailSourceLimit = thumbtypes.Skipped(a.ContentType, a.SizeBytes)
 	a.Collections, r.Mine, r.Incomplete = f.Collections, f.Mine, f.Incomplete

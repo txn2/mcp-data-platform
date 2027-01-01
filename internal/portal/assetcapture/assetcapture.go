@@ -44,6 +44,8 @@ const (
 	// slidesPath is where the capture step reports how many slides a deck
 	// has: a request of the page's own origin, answered by the capture.
 	slidesPath = "/__capture/slides/"
+	// slidePath is where it reports the slide the deck is on (#3760).
+	slidePath = "/__capture/slide/"
 )
 
 // noRenderer is the refusal of a deployment whose renderer does not answer.
@@ -299,17 +301,11 @@ type screen struct {
 func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, sitecapture.DrawTimeout+pictureTimeout)
 	defer cancel()
-	var mu sync.Mutex
-	slides := 0
+	var told reports
 	page := headless.Page{
 		Document: WithCaptureStep(j.req.Document, n),
 		Files: func(p string, header http.Header) (headless.File, bool) {
-			if count, ok := strings.CutPrefix(p, slidesPath); ok {
-				if v, err := strconv.Atoi(count); err == nil && v >= 0 {
-					mu.Lock()
-					slides = v
-					mu.Unlock()
-				}
+			if told.take(p) {
 				return headless.File{Status: http.StatusNoContent, ContentType: "text/plain; charset=utf-8"}, true
 			}
 			return j.files(p, header)
@@ -335,14 +331,45 @@ func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
 	if err != nil {
 		return drawn{}, 0, drawFailed(ctx, err)
 	}
-	mu.Lock()
-	count := slides
-	mu.Unlock()
+	count, on := told.read()
 	pic := picture(shot, j.sc, j.req.Undeclared)
 	if count > 0 {
 		pic.Slide = n
+		if asked := min(n, count); on > 0 && on != asked {
+			pic.Slide = on
+			pic.Notes = append(pic.Notes, fmt.Sprintf("Slide %d was asked for and slide %d is drawn: the deck moves itself back to it.", asked, on))
+		}
 	}
 	return drawn{Picture: pic, shot: shot}, count, nil
+}
+
+// reports is what the capture step says of the deck it drives, by requests the
+// capture answers: how many slides the deck has, and the one it is on.
+type reports struct {
+	mu         sync.Mutex
+	slides, on int
+}
+
+// take notes the request for p when it is the step's.
+func (r *reports) take(p string) bool {
+	into, number := &r.slides, strings.TrimPrefix(p, slidesPath)
+	if number == p {
+		if into, number = &r.on, strings.TrimPrefix(p, slidePath); number == p {
+			return false
+		}
+	}
+	if v, err := strconv.Atoi(number); err == nil && v >= 0 {
+		r.mu.Lock()
+		*into = v
+		r.mu.Unlock()
+	}
+	return true
+}
+
+func (r *reports) read() (slides, on int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.slides, r.on
 }
 
 // platform answers what the page asks of the platform's own address: what a
@@ -370,7 +397,7 @@ func picture(shot *headless.Shot, sc screen, undeclared []string) Picture {
 		Failed: []headless.FailedFile{}, Notes: []string{}, Image: shot.Image, ContentType: shot.ContentType,
 	}
 	for _, f := range shot.Failed {
-		if !strings.HasPrefix(f.URL, slidesPath) {
+		if !strings.HasPrefix(f.URL, slidesPath) && !strings.HasPrefix(f.URL, slidePath) {
 			p.Failed = append(p.Failed, f)
 		}
 	}

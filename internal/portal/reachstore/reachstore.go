@@ -25,6 +25,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 )
 
@@ -168,7 +169,7 @@ func OwnersPredicate(column string, owners []string) sq.Sqlizer {
 func BuildTagFacet(inner string) string {
 	// #nosec G201 -- inner is builder-rendered with bound placeholders; the
 	// bound is a constant.
-	return fmt.Sprintf("SELECT t.tag, COUNT(*) FROM (%s) a CROSS JOIN LATERAL jsonb_array_elements_text(a.tags) AS t(tag) "+
+	return fmt.Sprintf("SELECT t.tag, COUNT(*) FROM (%s) a CROSS JOIN LATERAL jsonb_array_elements_text("+listquery.JSONList("a.tags")+") AS t(tag) "+
 		"WHERE t.tag <> '' GROUP BY t.tag ORDER BY COUNT(*) DESC, t.tag LIMIT %d", inner, portaldomain.MaxFacetValues)
 }
 

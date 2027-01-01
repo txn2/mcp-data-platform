@@ -173,7 +173,8 @@ var areas = []area{
 			"An address written as @omar@example.com tells that person, once.",
 		commands: []command{
 			{viaportal.CmdComments, "Lists the comments on an item with their replies, the one written in last first, with total and how many are open.", whoOpens, "ref project page open limit offset", `{"ref": "WEB-42", "open": true}`},
-			{viaportal.CmdCommentAdd, "Writes a comment, or a reply with reply_to.", whoOpens, "ref project page reply_to body! attachments", `{"ref": "WEB-42", "body": "@omar@example.com the form needs a phone number"}`},
+			{viaportal.CmdCommentAdd, "Writes a comment, or a reply with reply_to. News about the work goes here, and not in its text: what was done, what was found or decided, an answer to a question. " +
+				"Name who waits for it with @ and their address; who follows the item is told too.", whoOpens, "ref project page reply_to body! attachments", `{"ref": "WEB-42", "body": "@omar@example.com the form needs a phone number"}`},
 			{viaportal.CmdCommentUpdate, "Changes the text of your own comment or reply.", "Who wrote it.", "comment! body! attachments base_version", `{"comment": "evt_01HK", "body": "The form needs a phone number."}`},
 			{viaportal.CmdCommentRemove, "Deletes a comment or a reply. It cannot be put back by an agent.", "Who wrote it, and Leads of the project.", ofComment, aComment},
 			{viaportal.CmdCommentResolve, "Marks a comment with its replies as resolved.", whoOpens, ofComment, aComment},

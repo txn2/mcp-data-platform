@@ -136,6 +136,12 @@ func (s *stack) docker(args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// psql runs a statement in the platform's database and answers its rows.
+func (s *stack) psql(query string) string {
+	s.t.Helper()
+	return s.docker("exec", s.name+"-postgres", "psql", "-U", "platform", "-Atc", query)
+}
+
 // restoresFromADump puts a dump of the database into an empty one and fails on
 // the first statement that is refused, as a restore after a loss would.
 func (s *stack) restoresFromADump() {
@@ -274,7 +280,7 @@ func (s *stack) heard(answer []byte) {
 // schemaVersion is the migration the database is at.
 func (s *stack) schemaVersion() string {
 	s.t.Helper()
-	return s.docker("exec", s.name+"-postgres", "psql", "-U", "platform", "-Atc", "SELECT version FROM schema_migrations")
+	return s.psql("SELECT version FROM schema_migrations")
 }
 
 // searchForSecret fails when the stored secret, in any form a sink writes it

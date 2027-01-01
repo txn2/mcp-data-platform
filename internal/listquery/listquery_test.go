@@ -167,3 +167,8 @@ func TestDaysAreThoseOfTheCaller(t *testing.T) {
 	assert.Len(t, found, 2)
 	assert.ElementsMatch(t, []Value{{Value: "1h", Count: 1}, {Value: "24h", Count: 2}, {Value: "7d", Count: 2}}, counts.Filters["when"])
 }
+
+// TestJSONList: a column that holds no list opens as an empty one (#3763).
+func TestJSONList(t *testing.T) {
+	assert.Equal(t, "CASE WHEN jsonb_typeof(a.tags) = 'array' THEN a.tags ELSE '[]'::jsonb END", JSONList("a.tags"))
+}

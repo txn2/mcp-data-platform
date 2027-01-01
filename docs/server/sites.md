@@ -710,7 +710,7 @@ A page is given 45 seconds to settle at each size. A page still busy then, an
 animation or a script that never stops, is drawn as it stands: its animation-frame
 loops are stopped, the picture is taken, `settled` is `false` and a note says so
 (#3112). CSS animations and SVG SMIL animations are paused at their start or end
-before every picture.
+before every picture, with those that the end of another starts.
 
 A page that draws a map is taken once every map on it is drawn, with its tiles, data
 and labels, and again after `steps`, within the same 45 seconds (#3729). Nothing is
@@ -718,6 +718,8 @@ asked of the page: every map it makes with MapLibre's global `maplibregl` is fol
 in the page and in the frames of its own address that are shown. A map that is not
 finished by then, because its tiles do not arrive or it never stops moving, is taken as
 it stands: `settled` is `false` and a note says that a map was not finished.
+A page that has loaded MapLibre and has no map is given until no request has been
+outstanding for half a second, at most 8 seconds, to make one (#3765).
 
 A page being captured writes nothing, on `dev` as anywhere (#3693). A write to its own
 application's endpoint, to `/endpoints/<name>` at the platform's address, to another

@@ -291,3 +291,28 @@ func TestTheRowsAlone_RealDB(t *testing.T) {
 	assert.Nil(t, got.Items[0].Opens)
 	assert.Equal(t, http.StatusBadRequest, send(t, db, "ann", listOf+"only=counts").Code)
 }
+
+// One asset whose tags are JSON null, as the first releases wrote them for an
+// asset without any, is listed without tags, and the others with theirs (#3763).
+func TestAnAssetWhoseTagsAreNoList_RealDB(t *testing.T) {
+	db := shelves(t)
+	exec(t, db, `ALTER TABLE portal_assets DROP CONSTRAINT portal_assets_tags_list`)
+	exec(t, db, `UPDATE portal_assets SET tags = 'null' WHERE id = 'a3'`)
+	for user, path := range map[string]string{"ann": listOf, "root": listOf + "everyone=true"} {
+		code, got := ask(t, db, user, path)
+		require.Equal(t, http.StatusOK, code)
+		assert.Contains(t, got.ids(), "a3")
+		assert.Positive(t, got.count("tag")["weekly"], "the tags of the others are counted")
+	}
+	assert.NotContains(t, send(t, db, "ann", listOf).Body.String(), `"tags":null`)
+	for _, filter := range []string{"f.tag", "f.every_tag"} {
+		code, got := ask(t, db, "ann", listOf+filter+"=sales")
+		require.Equal(t, http.StatusOK, code, filter)
+		assert.ElementsMatch(t, []string{"a1", "b1"}, got.ids(), filter)
+	}
+	exec(t, db, `INSERT INTO portal_collection_items (id, section_id, asset_id, position) VALUES ('i9','s3','a3',2)`)
+	code, shelf := readJSON[assetlist.CollectionPage](t, db, "ann", collectionsOfAnn)
+	require.Equal(t, http.StatusOK, code)
+	assert.Contains(t, collectionIDs(shelf), "c3")
+	assert.Positive(t, numbers(shelf, "tag")["weekly"])
+}

@@ -43,6 +43,10 @@ func realDBFixture(t *testing.T) (*PostgresStore, context.Context) {
 	db := testdb.New(t)
 	ctx := context.Background()
 
+	// The calls below began before this database was made: they are counted as
+	// they are written, as on a deployment that was running then.
+	_, err := db.ExecContext(ctx, `UPDATE audit_sessions_fill SET kept_from = NOW() - INTERVAL '1 day'`)
+	require.NoError(t, err)
 	events := auditpg.New(db, auditpg.Config{RetentionDays: 30})
 	base := time.Now().Add(-time.Hour)
 
@@ -426,4 +430,47 @@ func sessionIDs(sessions []Summary) []string {
 		ids = append(ids, s.SessionID)
 	}
 	return ids
+}
+
+// TestSessionView_RealDB_SearchReadsNoCalls is #3764: a search answers the same
+// from what is kept of each session, with every call gone, so what it costs does
+// not grow with the audit log.
+func TestSessionView_RealDB_SearchReadsNoCalls(t *testing.T) {
+	store, ctx := realDBFixture(t)
+	asked := SearchQuery{Text: "revenue for the board deck", UserID: realDBUser}
+	before, err := store.Search(ctx, asked)
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+	_, err = store.db.ExecContext(ctx, `TRUNCATE audit_logs`)
+	require.NoError(t, err)
+	after, err := store.Search(ctx, asked)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
+// TestSessionView_RealDB_SearchOfASessionWithoutAPurpose: one that stated none
+// is found by what it saved, and another person's calls in a session of the
+// caller's are not in what the caller finds.
+func TestSessionView_RealDB_SearchOfASessionWithoutAPurpose(t *testing.T) {
+	store, ctx := realDBFixture(t)
+	events := auditpg.New(store.db, auditpg.Config{RetentionDays: 30})
+	for user, purpose := range map[string]string{realDBUser: "", "someone-else": "Restocking the harbor shop."} {
+		require.NoError(t, events.Log(ctx, *audit.NewEvent("save_asset").WithUser(user, user+"@example.com").
+			WithSessionID("dps_quiet").WithPurpose(purpose).WithResult(true, "", 1)))
+	}
+	require.NoError(t, portalstore.NewPostgresAssetStore(store.db, nil).Insert(ctx, portaldomain.Asset{
+		ID: "ast_quiet", OwnerID: realDBUser, OwnerEmail: "analyst@example.com", Name: "Lighthouse inventory",
+		ContentType: "text/csv", S3Bucket: "b", S3Key: "k", SessionID: "dps_quiet",
+	}))
+	got, err := store.Search(ctx, SearchQuery{Text: "lighthouse", UserID: realDBUser})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "dps_quiet", got[0].SessionID)
+	assert.Equal(t, 1, got[0].CallCount)
+	assert.Empty(t, got[0].Purposes)
+	assert.Positive(t, got[0].Score)
+
+	got, err = store.Search(ctx, SearchQuery{Text: "harbor", UserID: realDBUser})
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }

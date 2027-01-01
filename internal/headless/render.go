@@ -112,7 +112,12 @@ var freezeAnimations = []step{
 // An SVG's SMIL animations are not in getAnimations, and the stopped timeline
 // does not hold them (#3112): each SVG's are paused at their start, so the
 // picture is the same each time it is taken.
-const snapAnimations = `(()=>{for(const a of document.getAnimations()){try{const t=a.effect&&a.effect.getComputedTiming();if(t&&Number.isFinite(t.endTime)){a.currentTime=t.endTime}else{a.cancel()}}catch(e){}}` +
+//
+// One put at its end can start another, as the color of an element does that of
+// what is inside it, so they are looked at again until none is left, at most
+// ten times (#3765).
+const snapAnimations = `(()=>{for(let i=0;i<10;i++){const left=document.getAnimations().filter(a=>a.playState!=="finished");if(!left.length)break;` +
+	`for(const a of left){try{const t=a.effect&&a.effect.getComputedTiming();if(t&&Number.isFinite(t.endTime)){a.currentTime=t.endTime}else{a.cancel()}}catch(e){}}}` +
 	`for(const s of document.getElementsByTagName("svg")){try{if(s.pauseAnimations){s.pauseAnimations();s.setCurrentTime(0)}}catch(e){}}})()`
 
 // snapWorld names the isolated world snapAnimations runs in, which reaches a

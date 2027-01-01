@@ -3193,6 +3193,11 @@ A failed run carries its `cause` and whether it is `retryable`, meaning whether
 running it again unchanged is expected to succeed (#1859). The owner's failure
 email says the same thing in words.
 
+A script needs no code to tell anyone that it failed (#3762): the platform alerts
+its owner about a run that nobody waited for, and the people, personas and
+channels chosen in Admin > Settings > Failed runs
+([Scheduled run failures](../server/notifications.md#scheduled-run-failures)).
+
 | Cause | What failed | Retryable |
 |---|---|---|
 | `script` | The script: an evaluation error, `fail()`, an argument a binding refused, a step or time limit | no |

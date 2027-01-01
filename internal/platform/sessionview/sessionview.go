@@ -12,7 +12,8 @@
 //
 // Nothing here writes. The store owns aggregate reads over audit_logs plus the
 // two tables that record what a session left behind: the assets it saved and
-// the insights it captured.
+// the insights it captured. A search reads what triggers keep of each session
+// beside the log instead (audit_sessions, audit_session_words; #3764).
 package sessionview
 
 import (

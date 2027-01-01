@@ -148,7 +148,7 @@ var ofWork = []argument{
 	{name: kRef, form: words(), says: "The epic or work item, as WEB-42 or by its id."},
 	{name: "epic", form: words(), says: "the epic the item goes in, or the one to list, as WEB-3.", more: "work_create puts it in Ongoing work when omitted; work_update moves it to another epic of its project."},
 	{
-		name: "text", form: words(), says: "the markdown text. A picture stands in it with ![name](mcp:resource:<id>).",
+		name: "text", form: words(), says: "the markdown text, which says what the work is. Changing it tells nobody: news about the work is a comment (comment_add). A picture stands in it with ![name](mcp:resource:<id>).",
 		more: "File the picture first with manage_resource in the project's Resources (get answers its scope and scope_id). A person who may not open the file reads the name.",
 	},
 	{name: "state", form: oneOf(workitem.States...), says: "blocked needs blocked_reason or blocked_by, closed needs outcome; backlog when created without one."},

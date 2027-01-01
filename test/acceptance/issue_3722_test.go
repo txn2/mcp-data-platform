@@ -23,7 +23,10 @@ import (
 
 func TestIssue3722_ALongHistoryIsSearched(t *testing.T) {
 	p := newPlatform3698(t)
-	p.exec(t, `INSERT INTO audit_logs (id, timestamp, created_date, duration_ms, session_id, user_id, user_email, persona, tool_name, toolkit_kind, connection, purpose, parameters, success)
+	// As on a deployment that has run for a while: its older calls are counted
+	// as they are written (#3764).
+	p.exec(t, `UPDATE audit_sessions_fill SET done = TRUE`,
+		`INSERT INTO audit_logs (id, timestamp, created_date, duration_ms, session_id, user_id, user_email, persona, tool_name, toolkit_kind, connection, purpose, parameters, success)
 		SELECT 'acc3722-' || n, at, at::date, 40, 'acc3722-' || n % 500, 'STAFF', 'staff3698@example.com', 'staff',
 		       CASE n % 3 WHEN 0 THEN 'trino_query' WHEN 1 THEN 'search' ELSE 'fetch' END, CASE n % 3 WHEN 0 THEN 'trino' ELSE '' END, 'warehouse',
 		       'Comparing the quayside stock of each store, step ' || n % 9, '{"limit": 10}', n % 17 <> 0

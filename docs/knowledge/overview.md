@@ -339,7 +339,11 @@ the way a person does — by what it was for, not by an id it kept (#1322):
 
 - **`search`** carries a `sessions` source over the caller's own sessions,
   matched against the purposes their calls stated and the names of the assets
-  they saved. A hit carries an `mcp:session:<id>` reference.
+  they saved. A hit carries an `mcp:session:<id>` reference. The purposes are
+  kept in one row for each session (#3764), so the search takes as long whatever
+  the size of the audit log. After the upgrade to v1.202.1 the purposes of older
+  sessions are added in the background, the newest first, and a session is found
+  by them once its turn has come.
 - **`fetch mcp:session:<id>`** opens one: its summary, the assets and insights
   it produced (each as a reference to follow), and its call timeline in order.
   Every call carries the purpose stated for it, and a call the catalog recorded

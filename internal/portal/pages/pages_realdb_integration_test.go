@@ -454,3 +454,19 @@ func TestTheRowsAlone_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"moved"}, ids, "an update of the platform changes nothing here")
 	assert.Equal(t, http.StatusBadRequest, s.ask("ann", http.MethodGet, base+"/list?only=numbers", "", nil))
 }
+
+// A page whose tags are no list is listed without tags, and the others with
+// theirs (#3763).
+func TestAPageWhoseTagsAreNoList_RealDB(t *testing.T) {
+	s := open(t)
+	s.exec(`ALTER TABLE portal_knowledge_pages DROP CONSTRAINT portal_knowledge_pages_tags_list`)
+	s.exec(`UPDATE portal_knowledge_pages SET tags = 'null' WHERE id = 'old'`)
+	got, ids := s.list("ann", "")
+	assert.Contains(t, ids, "old")
+	assert.Equal(t, 2, counts(got, "tag")["sales"])
+	for _, p := range got.Items {
+		assert.NotNil(t, p.Tags, p.ID)
+	}
+	_, ids = s.list("ann", "f.tag=sales")
+	assert.ElementsMatch(t, []string{"sale", "team"}, ids)
+}

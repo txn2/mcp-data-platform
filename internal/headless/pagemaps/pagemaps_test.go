@@ -28,16 +28,19 @@ func answers(rests *int, given ...int) Page {
 
 // TestAwait holds #3729: a page with no map is not waited on, one whose maps
 // stay drawn is looked at once more, and one that began to draw again after
-// its data arrived is waited for again.
+// its data arrived is waited for again. One that has loaded the map runtime and
+// made no map is given the time to make one (#3765).
 func TestAwait(t *testing.T) {
 	for name, c := range map[string]struct {
 		given []int
 		rests int
 	}{
-		"no map":             {[]int{0}, 0},
+		"no map":             {[]int{0, 0}, 0},
+		"none came":          {[]int{0, 1, 0}, 1},
+		"one came late":      {[]int{0, 1, 1, 1, 0}, 2},
 		"drawn":              {[]int{2, 0}, 1},
 		"drawn once more":    {[]int{1, 1, 1, 0}, 2},
-		"the maps were gone": {[]int{1, 1, 0}, 1},
+		"the maps were gone": {[]int{1, 1, 0, 1, 0}, 2},
 	} {
 		rests := 0
 		require.NoError(t, Await(t.Context(), answers(&rests, c.given...)), name)
@@ -46,4 +49,5 @@ func TestAwait(t *testing.T) {
 	rests := 0
 	assert.Error(t, Await(t.Context(), answers(&rests)), "a page that does not answer")
 	assert.Error(t, Await(t.Context(), answers(&rests, 1)), "one that stops answering")
+	assert.Error(t, Await(t.Context(), answers(&rests, 0)), "one that stops before it says whether a map may come")
 }
