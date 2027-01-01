@@ -126,12 +126,12 @@ func (h *Hub) forgetWriters(now time.Time) {
 
 // Say tells every replica that person writes in chat.
 func (h *Hub) Say(ctx context.Context, chat, person string) error {
-	return h.say(ctx, change{Chat: chat, Writes: person})
+	return h.tell(ctx, change{Chat: chat, Writes: person})
 }
 
 // Stop tells every replica that person no longer writes in chat.
 func (h *Hub) Stop(ctx context.Context, chat, person string) error {
-	return h.say(ctx, change{Chat: chat, Writes: person, Stops: true})
+	return h.tell(ctx, change{Chat: chat, Writes: person, Stops: true})
 }
 
 // In is who writes in chat now, by address.

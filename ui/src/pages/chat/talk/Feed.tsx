@@ -157,17 +157,16 @@ const isIn = (box: Element, el: Element) => {
 };
 
 /** Where the chat opens: at the message that is asked for, at the first new one, or at its end. */
-function useArrival({ talk, rows, place: { box, to, toEnd }, sought, beside }: Pick<FeedProps, "talk" | "place" | "sought" | "beside"> & { rows: Row<Shown>[] }) {
+function useArrival({ talk, rows, place: { box, open, to, toEnd }, sought, beside }: Pick<FeedProps, "talk" | "place" | "sought" | "beside"> & { rows: Row<Shown>[] }) {
   const loaded = talk.data !== undefined;
   const arrived = useRef(false);
   const { mutate } = talk.go;
   useEffect(() => {
     if (!loaded || arrived.current) return;
     arrived.current = true;
-    toEnd();
-    const line = box.current?.querySelector<HTMLElement>("[data-new]");
-    if (!sought && line && line.getBoundingClientRect().top < box.current!.getBoundingClientRect().top) to(line, "start");
-  }, [loaded, sought, box, to, toEnd]);
+    if (sought) toEnd();
+    else open();
+  }, [loaded, sought, open, toEnd]);
   const tried = useRef("");
   const shown = useRef("");
   /** What the chat was opened at. The reader is back there once what was beside it is closed, wherever they scrolled. */

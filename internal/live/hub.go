@@ -298,8 +298,8 @@ func (h *Hub) slot(ctx context.Context) (free func(), err error) {
 	}
 }
 
-// say sends c to every replica, this one included.
-func (h *Hub) say(ctx context.Context, c change) error {
+// tell sends c to every replica, this one included.
+func (h *Hub) tell(ctx context.Context, c change) error {
 	payload, err := c.payload()
 	if err != nil {
 		return err

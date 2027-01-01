@@ -47,7 +47,7 @@ func (h *Hub) TestAlert(ctx context.Context, person string) ([]string, error) {
 		delete(h.tests, id)
 		h.mu.Unlock()
 	}()
-	if err := h.say(ctx, change{To: person, Test: id}); err != nil {
+	if err := h.tell(ctx, change{To: person, Test: id}); err != nil {
 		return nil, err
 	}
 	select {

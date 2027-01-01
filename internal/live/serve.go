@@ -271,7 +271,7 @@ func (o *open) tell(ctx context.Context) error {
 // answerTests says which computer a test alert went to.
 func (o *open) answerTests(ctx context.Context, tests []string) error {
 	for _, id := range tests {
-		if err := o.Hub.say(ctx, change{Heard: id, By: o.computer}); err != nil {
+		if err := o.Hub.tell(ctx, change{Heard: id, By: o.computer}); err != nil {
 			return err
 		}
 	}

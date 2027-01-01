@@ -4540,7 +4540,7 @@ The page **Chat** has every chat you are in, the one somebody wrote in last firs
 
 A chat is for what is talked about now. What the team has to find later is better as a topic or a work item.
 
-A message appears at once for everyone who has the chat open. The number beside **Chat** in the navigation is how many messages you have not read, in the chats you are alerted about.
+A chat opens at the first message that is new to you, under a line that says **New**, or at its end when they all fit on the screen. They count as read once the end of the chat has been on your screen for a moment; until then a button leads to those further down. A message appears at once for everyone who has the chat open. The number beside **Chat** in the navigation is how many messages you have not read, in the chats you are alerted about.
 
 ### Starting a direct chat
 

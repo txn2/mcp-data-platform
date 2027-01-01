@@ -5,6 +5,7 @@ import { useReadChat } from "@/api/portal/hooks/chats";
 import { newestSeq, wroteAfter, type Talk } from "@/lib/chat/talk";
 import { whyNot } from "@/lib/discussion";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/useDebounced";
 
 interface Reads {
   talk: Talk | undefined;
@@ -25,6 +26,12 @@ const reachOf = (messages: ChatMessage[] | undefined, answers: number, told: num
 const showsEnd = ({ talk, atEnd, looks }: Reads) => looks && atEnd && talk?.later === false;
 
 /**
+ * For how long it is there before it was read. As a page opens, what comes after the
+ * chat takes its space, and can push the end off the screen that it was on.
+ */
+const SEEN_AFTER_MS = 600;
+
+/**
  * Up to where the reader has read. What is new is read once the end of the chat
  * is on a screen that somebody looks at. The line above it stays where it was
  * for as long as the chat is open.
@@ -43,7 +50,8 @@ export function useReading(chat: Chat, reads: Reads) {
   /** Something new waits under the line. */
   const waits = useRef(true);
   const newest = reachOf(messages, reads.answers, told);
-  const reading = showsEnd(reads) && !held;
+  const shows = showsEnd(reads);
+  const reading = useDebounced(shows, SEEN_AFTER_MS) && shows && !held;
 
   // It can be read on another device too.
   useEffect(() => { done.current = Math.max(done.current, chat.read_seq); }, [chat.read_seq]);

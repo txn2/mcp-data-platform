@@ -40,6 +40,19 @@ async function choose(text: string, item: string | RegExp) {
   fireEvent.click(await screen.findByRole("menuitem", { name: item }));
 }
 
+/** jsdom lays nothing out: each message is 100 high here, and three of them are on the screen. */
+function layOut() {
+  const tall = (el: Element) => [...document.querySelectorAll("[data-message]")].indexOf(el);
+  const inLog = (el: Element) => el.getAttribute("role") === "log";
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return inLog(this) ? 300 : 0; });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return inLog(this) ? 100 * document.querySelectorAll("[data-message]").length : 0; });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const row = tall(this);
+    return new DOMRect(0, row < 0 ? 0 : row * 100 - screen.getByRole("log").scrollTop, 100, 100);
+  });
+}
+
 describe("reading", () => {
   it("shows the messages by day, with the line above what is new, which stays once it is read", async () => {
     const sent = serveChats();
@@ -63,6 +76,20 @@ describe("reading", () => {
     expect(sentTo(sent, "PUT", "/read")).toEqual([]);
     front = true;
     fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(sentTo(sent, "PUT", "/read")).toHaveLength(1));
+  });
+
+  it("is not read when its end was on the screen for less than a moment", async () => {
+    layOut();
+    const sent = serveChats();
+    showChats(WEB);
+    await screen.findByText(LAST);
+    const scrollTo = async (y: number) => { (await log()).scrollTop = y; fireEvent.scroll(await log()); };
+    await scrollTo(10_000);
+    await scrollTo(0);
+    await later(() => new Promise((done) => setTimeout(done, 900)));
+    expect(sentTo(sent, "PUT", "/read")).toEqual([]);
+    await scrollTo(10_000);
     await waitFor(() => expect(sentTo(sent, "PUT", "/read")).toHaveLength(1));
   });
 
@@ -115,16 +142,7 @@ describe("reading", () => {
   });
 
   it("leads to what is new further down, and says nothing of what was read there", async () => {
-    // jsdom lays nothing out: each message is 100 high here, and three of them are on the screen.
-    const tall = (el: Element) => [...document.querySelectorAll("[data-message]")].indexOf(el);
-    const inLog = (el: Element) => el.getAttribute("role") === "log";
-    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return inLog(this) ? 300 : 0; });
-    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return inLog(this) ? 100 * document.querySelectorAll("[data-message]").length : 0; });
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      const row = tall(this);
-      return new DOMRect(0, row < 0 ? 0 : row * 100 - screen.getByRole("log").scrollTop, 100, 100);
-    });
+    layOut();
     const sent = serveChats();
     showChats(WEB);
     await screen.findByText(LAST);

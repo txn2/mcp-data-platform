@@ -20,7 +20,7 @@ func (h *Hub) SignedOut(session string) {
 	// Not the request's context: the browser may be gone before the others know.
 	ctx, cancel := context.WithTimeout(context.Background(), judgeWithin)
 	defer cancel()
-	if err := h.say(ctx, change{Ended: session}); err != nil {
+	if err := h.tell(ctx, change{Ended: session}); err != nil {
 		slog.Warn("live updates: a sign-out was not announced; streams on other replicas end with their session",
 			"error", logsan.SanitizeForLog(err.Error()))
 	}

@@ -11,11 +11,14 @@ import (
 )
 
 // paced is a page that draws with WebGL on every frame, each frame costly in
-// software, and answers verdict once it has drawn 12 of them.
+// software, and answers verdict once it has drawn 12 of them. Of the time that
+// took, waited is what it spent at the start of its frames until the one before
+// was drawn. A fence does not say that in time: the browser reports it in a task
+// of its own, which on a busy machine comes after the next frame.
 func paced(kind, verdict string) Page {
 	return Page{
 		Document: []byte(`<!DOCTYPE html><html><body style="margin:0"><canvas id="c" width="1200" height="800"></canvas><script>
-var gl=document.getElementById("c").getContext("` + kind + `"),frames=0,behind=0,last=null;
+var gl=document.getElementById("c").getContext("` + kind + `"),frames=0,waited=0,pixel=new Uint8Array(4),began=performance.now();
 function shader(type,source){var s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);return s;}
 var p=gl.createProgram();
 gl.attachShader(p,shader(gl.VERTEX_SHADER,"attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}"));
@@ -24,10 +27,9 @@ gl.linkProgram(p);gl.useProgram(p);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 gl.enableVertexAttribArray(0);gl.bindAttribLocation(p,0,"a");gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
 var done=new Promise(function(resolve){requestAnimationFrame(function draw(){
-  if(last&&gl.getSyncParameter(last,gl.SYNC_STATUS)!==gl.SIGNALED)behind++;
+  var asked=performance.now();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);waited+=performance.now()-asked;
   if(frames===12)return resolve();
-  gl.uniform1f(gl.getUniformLocation(p,"t"),frames++);gl.drawArrays(gl.TRIANGLES,0,3);
-  if(gl.fenceSync){last=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();}
+  gl.uniform1f(gl.getUniformLocation(p,"t"),frames++);gl.drawArrays(gl.TRIANGLES,0,3);gl.flush();
   requestAnimationFrame(draw);
 });});
 </script></body></html>`),
@@ -49,7 +51,7 @@ func TestRendererIntegration_FramesAreNotQueued_RealDB(t *testing.T) {
 		require.NoError(t, err)
 	}
 	t.Run("each is drawn before the next is asked for", func(t *testing.T) {
-		render(t, paced("webgl2", `return behind?behind+" of 12 frames were asked for before the last was drawn":"";`))
+		render(t, paced("webgl2", `var all=performance.now()-began;return waited>all/2?"frames were asked for before the last was drawn: "+Math.round(waited)+" of "+Math.round(all)+" ms were spent waiting for it":"";`))
 	})
 	t.Run("the older kind", func(t *testing.T) {
 		render(t, paced("webgl", `return gl.getError()?"an error was left behind":"";`))
