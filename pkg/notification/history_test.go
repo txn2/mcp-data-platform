@@ -10,8 +10,8 @@ func TestHistoryFilterEffectiveLimit(t *testing.T) {
 		limit int
 		want  int
 	}{
-		"unset":         {0, DefaultHistoryLimit},
-		"negative":      {-5, DefaultHistoryLimit},
+		"unset":         {0, defaultHistoryLimit},
+		"negative":      {-5, defaultHistoryLimit},
 		"below default": {10, 10},
 		"at the cap":    {MaxHistoryLimit, MaxHistoryLimit},
 		"above the cap": {MaxHistoryLimit + 1, MaxHistoryLimit},

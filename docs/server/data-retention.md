@@ -10,6 +10,8 @@ deployment sets nothing unless it wants a different age.
 | What | Kept for | Setting | Removed with it |
 |---|---|---|---|
 | Deleted assets, collections, files, saved views, feedback threads and knowledge pages | 30 days after the delete | `portal.deleted_retention_days` | Every version object, tile and collection mosaic the item names; its shares, its places in collections and its feedback threads. For a file, its stored content with every version, its shares, attributes and project links |
+| Deleted messages of chats (#3602, #3603) | 30 days after the delete | `portal.deleted_retention_days` | The text, the reactions and the files. That there was a message, whose, and who deleted it stays. A file of a project's chat that was moved out of `discussions/chat`, or that another message or comment holds, is kept |
+| Files attached to a chat message that was never sent | 1 day, then the next daily sweep | (fixed) | The file with its stored content |
 | Archived memory records: forgotten memories and declined insights | 90 days after the delete or the decision | `memory.archived_retention_days` | The delete is the record's last edit. The platform's own writes about a record (its embedding, and the check of a new record against the ones like it) do not move it, so an archived record is not kept longer for having been indexed late (#2217) |
 | Records of what produced an asset or managed resource whose file is gone | 90 days after the last write | `portal.orphaned_producer_retention_days` | |
 | Failed indexing jobs nobody resolved | 90 days after they finished | `apigateway.embed_jobs.failed_retention_days` | |
@@ -81,6 +83,9 @@ A pruned version's content and tiles are deleted with it.
 
 These grow with use and have no retention, by decision:
 
+- **Messages of chats (`chat_messages`), with their files.** A chat is read back
+  long after it was written. `portal.chat_retention_days` sets a number of days
+  where a deployment wants one (#3602).
 - **Script, prompt and knowledge-page version history.** It is product history,
   the way a script's run history is: a person reading an old version or
   restoring one relies on it being there. Each row is the text of one version.

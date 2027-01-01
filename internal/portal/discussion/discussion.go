@@ -82,6 +82,8 @@ type page struct {
 	project, key string
 	number       int
 	archived     bool
+	// chat is set for the chat of the project.
+	chat bool
 }
 
 // target is what a thread about it names.
@@ -98,7 +100,10 @@ const pageSQL = `SELECT p.title, COALESCE(p.project_id, ''), COALESCE(pr.work_ke
 	LEFT JOIN project_work w ON w.page_id = p.id
 	WHERE p.id = $1`
 
-const projectSQL = `SELECT name, id, COALESCE(work_key, ''), 0, FALSE FROM projects WHERE id = $1`
+const (
+	projectSQL = `SELECT name, id, COALESCE(work_key, ''), 0, FALSE FROM projects WHERE id = $1`
+	chatSQL    = `SELECT name, id, COALESCE(work_key, ''), 0, status = 'archived' FROM projects WHERE id = $1`
+)
 
 // find reads what a place (threads.Thread.Place) names: nil for a page or a
 // project that is not there.
@@ -106,6 +111,8 @@ func (s *Service) find(ctx context.Context, place string) (*page, error) {
 	pg, read, id := page{id: place}, pageSQL, place
 	if project, ok := threads.ProjectOfPlace(place); ok {
 		pg, read, id = page{}, projectSQL, project
+	} else if project, ok := strings.CutPrefix(place, chatPlace); ok {
+		pg, read, id = page{chat: true}, chatSQL, project
 	}
 	err := s.cfg.DB.QueryRowContext(ctx, read, id).Scan(&pg.title, &pg.project, &pg.key, &pg.number, &pg.archived)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -129,6 +136,9 @@ func (pg *page) name() string {
 // discussion: discussions/ops-42, or a page's title, and discussions for the
 // topics of a project.
 func (pg *page) folder() string {
+	if pg.chat {
+		return chatFolder
+	}
 	if pg.id == "" {
 		return libscope.Discussions
 	}

@@ -106,6 +106,7 @@ export const KNOWN_ROUTES: readonly string[] = [
   "/scratch-tables",
   "/automations",
   "/applications",
+  "/chat",
   "/work",
   "/projects",
   "/sites",
@@ -150,6 +151,8 @@ export const KNOWN_ROUTES: readonly string[] = [
 // a page that loads and reports "no such record" is a better answer to a
 // mistyped id than a not-found page that never asked.
 const KNOWN_PATTERNS: readonly RegExp[] = [
+  // One chat (#3602).
+  /^\/chat\/[^/]+$/,
   // A site, one of its tabs, one release and one file (#2559, #2622).
   ...Object.values(SITE_ROUTES),
   /^\/assets\/.+$/,

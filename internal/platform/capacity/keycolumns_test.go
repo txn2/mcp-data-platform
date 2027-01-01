@@ -19,11 +19,13 @@ import (
 // A read-only table.
 var notObjectKeys = map[string]string{
 	"api_key":         "the name of the key that made a call",
+	"client_key":      "what a page or an assistant calls a message that it sends, so that it is kept once",
 	"idempotency_key": "a caller's retry token",
 	"import_key":      "what an import calls an entry of a log, so that it is recorded once",
 	"item_key":        "an integration item's identity within its operation",
 	"state_key":       "an alert condition's identity",
 	"user_key":        "a person's identifier in a watermark",
+	"people_key":      "a hash of who a chat is between, so that the same people have one",
 	"site_key":        "a bot-check provider's public site key",
 	"work_key":        "a project's reference prefix, as in WEB-42",
 }

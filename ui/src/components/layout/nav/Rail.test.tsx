@@ -30,14 +30,14 @@ describe("the bar on a phone", () => {
     render(<PhoneBar sections={sections} at="/work" badges={{ ...badges, "/work": { count: 3, label: "3 work items overdue or due today" } }} open={null} onOpen={vi.fn()} onGo={vi.fn()} onSearch={vi.fn()} />);
   const names = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/^\d+/, ""));
 
-  it("has Work beside the Inbox, with its number (#3709)", () => {
+  it("has Chat and Work beside the Inbox, with their numbers (#3709, #3602)", () => {
     phone();
-    expect(names().map((n) => n.split(/[ ,]/)[0])).toEqual(["Home", "Inbox", "Work", "Projects", "Search", "More"]);
+    expect(names().map((n) => n.split(/[ ,]/)[0])).toEqual(["Home", "Inbox", "Chat", "Work", "Projects", "Search", "More"]);
     expect(screen.getByRole("button", { name: /^Work ?, 3 work items overdue or due today$/ })).toHaveAttribute("aria-current", "page");
   });
 
-  it("has Assets for a person from outside, who has no Work", () => {
-    phone(portalNavItems.filter((s) => !["/work", "/projects"].includes(s.path)));
+  it("has Assets for a person from outside, who has no Work and no Chat", () => {
+    phone(portalNavItems.filter((s) => !["/work", "/chat", "/projects"].includes(s.path)));
     expect(names().map((n) => n.split(/[ ,]/)[0])).toEqual(["Home", "Inbox", "Assets", "Search", "More"]);
   });
 });

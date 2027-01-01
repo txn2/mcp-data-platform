@@ -48,6 +48,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/automation/codeversions"
 	"github.com/txn2/mcp-data-platform/internal/automation/runlist"
 	"github.com/txn2/mcp-data-platform/internal/automation/startable"
+	"github.com/txn2/mcp-data-platform/internal/chat"
 	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/connuse"
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
@@ -195,6 +196,7 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/platformfeedback":       {platformfeedback.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt":         {feedbackprompt.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/views":           {views.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/chat":                   {chat.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlist":       {assetlist.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/listquery":              {listquery.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/portal/filelist":        {filelist.SQLSamples, 1},

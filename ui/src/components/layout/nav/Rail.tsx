@@ -56,8 +56,8 @@ export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen
   );
 }
 
-const ON_A_PHONE = ["/", "/feedback", "/work", "/projects"];
-/** Someone outside the organization has no Work and no Projects. */
+const ON_A_PHONE = ["/", "/feedback", "/chat", "/work", "/projects"];
+/** Someone outside the organization has no Chat, no Work and no Projects. */
 const FROM_OUTSIDE = ["/", "/feedback", "/assets"];
 
 /** The badges of what is behind More, as one. */

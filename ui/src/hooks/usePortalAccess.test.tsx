@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { renderHook, screen } from "@testing-library/react";
 import { useAuthStore } from "@/stores/auth";
-import { FULL_PORTAL } from "@/lib/portalAccess";
+import { FULL_PORTAL, portalSectionOf, portalSectionVisible } from "@/lib/portalAccess";
 import { SectionHiddenNotice } from "@/components/layout/RouteFallbacks";
 import { SectionGate } from "@/components/layout/SectionGate";
 import { renderWithQuery as render } from "@/test/serve";
@@ -45,6 +45,15 @@ describe("usePortalAccess", () => {
     const first = result.current;
     rerender();
     expect(result.current).toBe(first);
+  });
+});
+
+describe("who has the page Chat", () => {
+  it("is everyone with feedback who is not of an external persona", () => {
+    expect(portalSectionOf("/chat/cht_1")).toBe("/chat");
+    expect(portalSectionVisible("/chat", FULL_PORTAL)).toBe(true);
+    expect(portalSectionVisible("/chat", { ...FULL_PORTAL, feedback: false })).toBe(false);
+    expect(portalSectionVisible("/chat", { ...FULL_PORTAL, external: true })).toBe(false);
   });
 });
 

@@ -3,13 +3,17 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BAR_HOLDS, inBar, useBar } from "./bar";
 import { portalNavItems } from "./navItems";
 
-beforeEach(() => localStorage.clear());
+// Chat (#3602) was told of already, except where a test is about it.
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem("portal-bar-chat", "1");
+});
 afterEach(() => localStorage.clear());
 
 describe("the bar on the left (#3290)", () => {
-  it("starts with six sections, in their own order (#3641, #3709)", () => {
+  it("starts with seven sections, in their own order (#3641, #3709, #3602)", () => {
     const { paths } = renderHook(() => useBar()).result.current;
-    expect(inBar(portalNavItems, paths, "/").map((s) => s.label)).toEqual(["Home", "Inbox", "Work", "Projects", "Assets", "Resources"]);
+    expect(inBar(portalNavItems, paths, "/").map((s) => s.label)).toEqual(["Home", "Inbox", "Chat", "Work", "Projects", "Assets", "Resources"]);
   });
 
   it("keeps a choice made before, with Work where My work was (#3709)", () => {
@@ -26,8 +30,18 @@ describe("the bar on the left (#3290)", () => {
     expect(renderHook(() => useBar()).result.current.paths).toEqual(["/", "/feedback", "/projects"]);
   });
 
-  it("does not push a section out of a full bar for it", () => {
-    const full = portalNavItems.map((s) => s.path).filter((p) => p !== "/work").slice(0, BAR_HOLDS);
+  it("adds Chat once in the same way, also beside Work (#3602)", () => {
+    localStorage.removeItem("portal-bar-chat");
+    localStorage.setItem("portal-bar", '["/", "/feedback", "/projects"]');
+    const { result } = renderHook(() => useBar());
+    expect(result.current.paths).toEqual(["/", "/feedback", "/projects", "/work", "/chat"]);
+    act(() => result.current.toggle("/chat"));
+    expect(renderHook(() => useBar()).result.current.paths).not.toContain("/chat");
+  });
+
+  it("does not push a section out of a full bar for them", () => {
+    localStorage.removeItem("portal-bar-chat");
+    const full = portalNavItems.map((s) => s.path).filter((p) => !["/work", "/chat"].includes(p)).slice(0, BAR_HOLDS);
     localStorage.setItem("portal-bar", JSON.stringify(full));
     expect(renderHook(() => useBar()).result.current.paths).toEqual(full);
   });

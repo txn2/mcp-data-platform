@@ -58,6 +58,7 @@ type notificationStatsResponse struct {
 
 // toRow projects a queue row onto the admin view model.
 func toRow(n notification.Notification) notificationRow {
+	n.Payload = notifyrender.ForAdministrators(n.Payload)
 	return notificationRow{
 		ID:         n.ID,
 		Recipient:  n.Recipient,
@@ -114,7 +115,7 @@ func parseFilter(r *http.Request) notification.HistoryFilter {
 // @Produce      json
 // @Param        recipient  query  string   false  "Filter by recipient email"
 // @Param        status     query  string   false  "Filter by status (pending, sending, sent, failed)"
-// @Param        category   query  string   false  "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)"
+// @Param        category   query  string   false  "Filter by category (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)"
 // @Param        channel    query  string   false  "Filter by notification channel name"
 // @Param        page       query  integer  false  "Page number, 1-based (default: 1)"
 // @Param        per_page   query  integer  false  "Results per page (default: 50, max: 200)"
@@ -159,7 +160,7 @@ func (h *handler) listNotifications(w http.ResponseWriter, r *http.Request) {
 // @Tags         Notifications
 // @Produce      json
 // @Param        recipient  query  string  false  "Filter by recipient email"
-// @Param        category   query  string  false  "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)"
+// @Param        category   query  string  false  "Filter by category (share, comment, mention, chat, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)"
 // @Param        channel    query  string  false  "Filter by notification channel name"
 // @Success      200  {object}  notificationStatsResponse
 // @Failure      500  {object}  httpjson.ProblemDetail

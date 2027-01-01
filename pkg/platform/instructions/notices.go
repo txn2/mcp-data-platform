@@ -77,6 +77,17 @@ func WaitingNote(count int) string {
 		"You cannot decide a request, take it, hand it to somebody or put it back.", pluralize(count, "request", "requests"))
 }
 
+// ChatsNote returns the runtime note for the chats in which there is something new to
+// the person, "" where there is none or the caller cannot read them.
+func ChatsNote(accessibleTools []string, count int) string {
+	if count == 0 || !toolSet(accessibleTools)[toolManageChat] {
+		return ""
+	}
+	return fmt.Sprintf("New in the chats of the person you are working for:\n"+
+		"There is something they have not read in %s (`chats_with_new_messages`). Say so in a few words when it fits what they ask, "+
+		"and read a chat with `manage_chat` once they want to know what it says.", pluralize(count, "chat", "chats"))
+}
+
 // blocksCarried names the response keys the briefing is in: notices holds
 // feedback and shares, and failing_automations sits beside it.
 func blocksCarried(noticed, automations int) string {

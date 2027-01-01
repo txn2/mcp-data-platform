@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import type { ChatFile } from "@/api/portal/chatTypes";
 import { resourceFetchRaw } from "@/api/resources/client";
 import { readPlace } from "@/api/portal/hooks/discussion";
 import { useUploadLimit } from "@/api/portal/hooks/uploadLimit";
@@ -28,6 +29,8 @@ export interface Ready {
   at: number;
   /** What stood for it in the text while it was on its way. */
   held?: string;
+  /** In a chat: the file as the server has it. */
+  chat?: ChatFile;
 }
 
 /** What of a kept draft is still there. */
@@ -76,23 +79,50 @@ export async function forget(page: string, files: Ready[]): Promise<void> {
   await Promise.all(uploaded.filter((f) => !posted.has(f.id)).map((f) => resourceFetchRaw(`/${encodeURIComponent(f.id)}`, { method: "DELETE" })));
 }
 
-let chosen = 0;
+interface Under {
+  signal: AbortSignal;
+  onProgress: (share: number) => void;
+}
+
+/** Where the files of a message go before it is sent. */
+export interface FilePlace {
+  /** Puts one there. Throws with the reason when it cannot be. */
+  upload: (file: UploadFile, under: Under) => Promise<Pick<Ready, "id" | "chat">>;
+  /** Takes out what nobody will send. */
+  forget: (files: Ready[]) => Promise<unknown>;
+  /** Nothing can be added here. */
+  off?: boolean;
+  /** The largest one that is taken, in bytes, where that is less than anywhere else. */
+  most?: number;
+}
 
 /** The files of the message that is being written about `page`. Only a page of a project takes any: "" for anything else. */
-export function useAttachments(page: string, kept: Ready[] = []) {
+export const useAttachments = (page: string, kept?: Ready[]) =>
+  useWaitingFiles({
+    off: page === "",
+    forget: (files) => forget(page, files),
+    upload: async (f, { signal, onProgress }) => {
+      const done = await sendFile(uploadForm(page, f.file!, f.name), onProgress, undefined, signal);
+      if (!done.ok || !done.id) throw new Error(done.error || "The file could not be added.");
+      return { id: done.id };
+    },
+  }, kept);
+
+let chosen = 0;
+
+/** The files of a message that is being written: each is uploaded as soon as it is chosen. */
+export function useWaitingFiles({ upload, forget, off = false, most = Infinity }: FilePlace, kept: Ready[] = []) {
   const [ready, setReady] = useState(() => stillThere(kept));
-  const maxSize = useUploadLimit(page !== "");
+  const maxSize = Math.min(useUploadLimit(!off), most);
   const [over, setOver] = useState(false);
-  const send = async (f: UploadFile, { signal, onProgress }: { signal: AbortSignal; onProgress: (share: number) => void }) => {
-    const done = await sendFile(uploadForm(page, f.file!, f.name), onProgress, undefined, signal);
-    if (!done.ok || !done.id) throw new Error(done.error || "The file could not be added.");
-    const { id } = done;
-    setReady((was) => [...was, { id, name: f.name, size: f.size, at: Date.now(), held: f.held }]);
+  const send = async (f: UploadFile, under: Under) => {
+    const there = await upload(f, under);
+    setReady((was) => [...was, { ...there, name: f.name, size: f.size, at: Date.now(), held: f.held }]);
     up.run.remove(f.id);
   };
   const up = useUpload({ rules: { maxSize, maxCount: MOST_FILES }, send });
   const moving = up.shown.files.filter((f) => f.state !== "done");
-  const forgetHere = (files: Ready[]) => void forget(page, files).catch(() => undefined);
+  const forgetHere = (files: Ready[]) => void forget(files).catch(() => undefined);
   const room = Math.max(0, MOST_FILES - ready.length - moving.length);
   /** Uploads files. Returns the ones that are on their way now. */
   const add = (picked: Picked[]): UploadFile[] => {
@@ -146,4 +176,4 @@ export function useAttachments(page: string, kept: Ready[] = []) {
   };
 }
 
-export type Attachments = ReturnType<typeof useAttachments>;
+export type Attachments = ReturnType<typeof useWaitingFiles>;

@@ -39,6 +39,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/attachhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/automationwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/changesethttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/chatwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/desktopwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/discussionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/embedwire"
@@ -123,6 +124,8 @@ type portalParts struct {
 	// assigned tells people of work that is assigned to them (#3756), nil without
 	// a database.
 	assigned *notifyassigned.Teller
+	// chats are made here (#3602).
+	chats *chatwire.Chats
 	// uiAvailable reports whether this binary carries a frontend build, so the
 	// portal application is actually served at /portal/. Passed in rather than
 	// read here for the same reason mountPortalUI takes it: it is a property of
@@ -317,11 +320,13 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 		SignedIn: portal.RequirePortalAuth(portalAuth), Gate: gate.Require, Who: portalEmail,
 		Record: adminchange.Trail{Audit: p.Audit().Logger()}.Undone(portalPerson(deps.PersonaResolver)),
 	})
-	built.desk.MountDevices(mux, wrap, adminAuthIfEnabled(p), adminEmail)                                                                  // a person's computers with the desktop app (#3720)
-	livewire.Mount(mux, p, built.live, livewire.Deps{Wrap: wrap, Notify: notify, Reach: reach, Device: p.BrowserSessionAuth().DeviceName}) // live updates and desktop alerts (#3601, #3752)
-	homelayout.Mount(mux, p.DB(), wrap, portalEmail)                                                                                       // how a person arranged Home (#3650)
-	listviews.Mount(mux, p.DB(), wrap, portalEmail)                                                                                        // a person's own views of the lists (#3584)
-	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), changesethttp.Audience{                                              // #2337
+	built.desk.MountDevices(mux, wrap, adminAuthIfEnabled(p), adminEmail) // a person's computers with the desktop app (#3720)
+	livewire.Mount(mux, p, built.live, livewire.Deps{                     // live updates and desktop alerts (#3601, #3752)
+		Wrap: wrap, Notify: notify, Reach: reach, Device: p.BrowserSessionAuth().DeviceName, Chat: built.chats.MayHear,
+	})
+	homelayout.Mount(mux, p.DB(), wrap, portalEmail)                                          // how a person arranged Home (#3650)
+	listviews.Mount(mux, p.DB(), wrap, portalEmail)                                           // a person's own views of the lists (#3584)
+	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), changesethttp.Audience{ // #2337
 		Shown: knowledgewire.ShownChanges(&deps, p), Resolver: deps.PersonaResolver, IsAdmin: isAdmin,
 	})
 	insightpageshttp.Mount(mux, p, adminAuthIfEnabled(p)) // #3042
@@ -337,6 +342,10 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 		Threads: p.PortalThreadStore(), Discussion: deps.Discussion, Reach: reach, Waiting: deps.Waiting, APIs: apis,
 	})
 	built.discussions.Mount(mux, wrap)
+	built.chats.Mount(mux, p, chatwire.Deps{ // chats (#3602, #3603)
+		Wrap: wrap, Notify: notify, Discussion: built.discussions.Service(), Live: built.live, Search: p.KnowledgeRouter(),
+		Portal: func(roles []string) persona.PortalAccess { return knowledge.Portal(&portal.User{Roles: roles}) },
+	})
 	generalfeedbackwire.Mount(mux, general, wrap, adminAuthIfEnabled(p), adminEmail)
 	// What agents report the platform could not do for them (#2820): bound to
 	// manage_feedback action=report, its settings and posts in the admin API.
@@ -347,7 +356,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 	// through (#2494, #2437).
 	formpublishwire.Mount(mux, p, formpublishwire.Deps{Wrap: wrap, IsAdmin: isAdmin, Notify: notify, Waiting: deps.Waiting, Holder: built.holders})
 	built.holders.Register(mux, wrap) // whose a waiting request is by hand (#3710)
-	platform.SetWaiting(p, holderwire.Briefing(deps.Waiting, knowledge.Portal, p.Config().Portal.PublicBaseURL))
+	platform.SessionNotices(p).SetWaiting(holderwire.Briefing(deps.Waiting, knowledge.Portal, p.Config().Portal.PublicBaseURL))
 	// Table registration serves both the portal's assets and the managed
 	// resources API, so it is mounted once here rather than beside each.
 	tablewire.Mount(mux, p, wrap, isAdmin, deps.PersonaResolver)

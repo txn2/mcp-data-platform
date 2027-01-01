@@ -134,7 +134,7 @@ func TestPutChannel_CreatesEachKind(t *testing.T) {
 			if !view.Enabled {
 				t.Error("a channel created without an enabled flag was disabled")
 			}
-			if view.MaxPerHour != notification.DefaultChannelMaxPerHour {
+			if view.MaxPerHour != (notification.Channel{}).HourlyCap() {
 				t.Errorf("MaxPerHour = %d, want the default", view.MaxPerHour)
 			}
 			if view.RepeatAfter != notification.DefaultChannelRepeatAfter.String() {

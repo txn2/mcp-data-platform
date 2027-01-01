@@ -31,6 +31,7 @@ var kinds = []struct {
 	on   bool
 }{
 	{notification.CategoryMention, true},
+	{notification.CategoryChat, true},
 	{notification.CategoryAssigned, true},
 	{notification.CategoryComment, true},
 	{notification.CategoryApproval, true},
@@ -42,7 +43,7 @@ var kinds = []struct {
 // Settings is a person's choices.
 type Settings struct {
 	// Kinds is the types the app alerts to.
-	Kinds []string `json:"kinds" example:"mention,assigned,comment,approval,message"`
+	Kinds []string `json:"kinds" example:"mention,chat,assigned,comment,approval,message"`
 	Quiet Quiet    `json:"quiet"`
 	// ShowMessage is off when an alert says who wrote and not what.
 	ShowMessage bool `json:"show_message" example:"true"`

@@ -6,6 +6,7 @@ import type { Navigate, PartProps } from "./words";
 import { OverviewPage } from "./overview/OverviewPage";
 import { DetailsPage } from "./details/DetailsPage";
 import { DiscussionsPage } from "./discussions/DiscussionsPage";
+import { ProjectChatPage } from "./discussions/ProjectChatPage";
 import { TopicPage } from "./discussions/topic/TopicPage";
 import { ReportsPage } from "./reports/ReportsPage";
 import { ResourcesPage } from "./resources/ResourcesPage";
@@ -37,6 +38,7 @@ export function ProjectRoutes({ route, location = route, onNavigate }: { route: 
 
 function Inside({ part, inside, ...props }: PartProps & { part: Part; inside: string }) {
   if (part === "work") return inside ? <ThingPage key={inside} reference={inside} {...props} /> : <WorkPage {...props} />;
+  if (part === "discussions" && inside === "chat") return <ProjectChatPage {...props} />;
   if (part === "discussions") return inside ? <TopicPage key={inside} topic={inside} {...props} /> : <DiscussionsPage {...props} />;
   if (part === "knowledge") return <KnowledgePage {...props} page={inside} />;
   const Page = PAGES[part];

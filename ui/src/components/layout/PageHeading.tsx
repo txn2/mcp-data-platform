@@ -76,7 +76,7 @@ function NameRow({ title }: { title?: string }) {
 
 function About({ name, text, onToggle }: { name: string; text: string; onToggle: () => void }) {
   return (
-    <div role="note" data-testid="about-this-page" className="mb-3.5 flex max-w-180 items-center gap-2.5 rounded-md bg-selected px-3 py-2">
+    <div role="note" data-testid="about-this-page" className="mb-3.5 flex max-w-180 [main:has([data-fills-page])_&]:m-3 items-center gap-2.5 rounded-md bg-selected px-3 py-2">
       <span className="min-w-0 flex-1"><b className="font-semibold">{name}.</b> {text}</span>
       <Button type="button" variant="link" className="px-0" onClick={onToggle}>Hide</Button>
     </div>

@@ -86,6 +86,7 @@ export const projectRoutes: ScreenshotRoute[] = [
     },
   },
   { slug: "project-discussions", path: "/portal/projects/prj_web/discussions", category: "user" },
+  { slug: "project-chat", path: "/portal/projects/prj_web/discussions/chat", category: "user", waitFor: "text=Which door do they use?" },
   { slug: "project-topic", path: "/portal/projects/prj_web/discussions/tpc-closed-location", category: "user" },
   { slug: "project-timeline", path: "/portal/projects/prj_web/timeline", category: "user" },
   { slug: "project-knowledge-list", path: "/portal/projects/prj_web/knowledge", category: "user" },

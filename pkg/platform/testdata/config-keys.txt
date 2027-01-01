@@ -299,6 +299,7 @@ portal.asset_refs
 portal.asset_refs.max
 portal.brand_name
 portal.brand_url
+portal.chat_retention_days
 portal.deleted_retention_days
 portal.desktop
 portal.desktop.enabled

@@ -21,6 +21,7 @@ export const KINDS: { title: string; kinds: Kind[] }[] = [
     kinds: [
       { id: "share", name: "Shares", what: "Someone shares an item with you." },
       { id: "mention", name: "Mentions", what: "Someone mentions you with @." },
+      { id: "chat", name: "Chats", what: "Someone writes in a chat you are alerted about, and you have not read it." },
       { id: "assigned", name: "Assigned to you", what: "Someone assigns a work item to you." },
       { id: "comment", name: "Feedback", what: "New replies, status changes and requests to confirm a fix, in feedback on your items, items shared with you, or conversations you take part in." },
       { id: "budget", name: "Budgets and goals", what: "A project you lead, or a work item or epic that is yours, reaches a percentage of its budget or goal." },

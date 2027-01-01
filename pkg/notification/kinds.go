@@ -22,6 +22,7 @@ var kindCategory = map[string]string{
 	KindMention:  CategoryMention,
 	KindBudget:   CategoryBudget,
 	KindAssigned: CategoryAssigned,
+	KindChat:     CategoryChat,
 
 	KindApprovalRequest:  CategoryApproval,
 	KindApprovalDecision: CategoryApproval,

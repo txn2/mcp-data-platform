@@ -71,6 +71,11 @@ func newWorld(t *testing.T) *world {
 			who, _ := ctx.Value(whoKey{}).(string)
 			return !is(w.shut, who+" "+item), nil
 		},
+		Chat: func(ctx context.Context, chat string) (bool, error) {
+			w.judged.Add(1)
+			who, _ := ctx.Value(whoKey{}).(string)
+			return !is(w.shut, who+" "+chat), nil
+		},
 		Note: func(_ context.Context, _ string, id int64, alert bool) (inbox, alerts bool, err error) {
 			w.judged.Add(1)
 			return id < 900, alert && id < 500, nil

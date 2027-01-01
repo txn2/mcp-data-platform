@@ -198,6 +198,13 @@ func (r *reporting) mount(mux *http.ServeMux, d Deps, caller func(context.Contex
 	}).Register(mux, d.Wrap, d.AdminWrap)
 }
 
+// As is the person at an address by each set of roles they hold, as they would be if
+// they signed in now, for who judges somebody other than the caller.
+func As(p *platform.Platform) func(ctx context.Context, email string) ([]project.Actor, error) {
+	reg := p.PersonaRegistry()
+	return teamJudge{rolesOf: externalfiles.NewStore(p.DB()).RolesOf, reg: reg, isAdmin: reg.AdminRule(p.Config().Admin.Persona)}.as
+}
+
 // byPlatform is who the platform's own act is audited as.
 const byPlatform = "platform"
 
@@ -212,11 +219,9 @@ func BudgetNotices(p *platform.Platform, notify *notifydelivery.Handle) *notifyb
 	svc := &project.Service{Repo: projectstore.New(p.DB())}
 	logs := logsOf(p, svc, nil, func(context.Context, project.Actor, string) bool { return false })
 	logs.Attributes = &attribute.Service{Repo: attrstore.New(p.DB())}
-	reg := p.PersonaRegistry()
-	judge := teamJudge{rolesOf: externalfiles.NewStore(p.DB()).RolesOf, reg: reg, isAdmin: reg.AdminRule(p.Config().Admin.Persona)}
 	record := recorderOf(p.Audit().Logger(), logsTool)
 	teller := &notifybudget.Teller{
-		DB: p.DB(), Logs: logs, Leads: svc.LeadLines, People: projectpagewire.Directory(p), As: judge.as,
+		DB: p.DB(), Logs: logs, Leads: svc.LeadLines, People: projectpagewire.Directory(p), As: As(p),
 		Notify: notify.Enqueuer(), BaseURL: p.Config().Portal.PublicBaseURL,
 		Record: func(ctx context.Context, detail map[string]any) {
 			record(ctx, project.Actor{Email: byPlatform}, "tell_budget", detail)
@@ -233,10 +238,8 @@ func AssignedNotices(p *platform.Platform, notify *notifydelivery.Handle) *notif
 	if p == nil || p.DB() == nil {
 		return nil
 	}
-	reg := p.PersonaRegistry()
-	judge := teamJudge{rolesOf: externalfiles.NewStore(p.DB()).RolesOf, reg: reg, isAdmin: reg.AdminRule(p.Config().Admin.Persona)}
 	teller := &notifyassigned.Teller{
-		DB: p.DB(), Projects: &project.Service{Repo: projectstore.New(p.DB())}, As: judge.as,
+		DB: p.DB(), Projects: &project.Service{Repo: projectstore.New(p.DB())}, As: As(p),
 		Notify: notify.Enqueuer(), BaseURL: p.Config().Portal.PublicBaseURL,
 	}
 	notify.TellOnly(teller.MayTell)

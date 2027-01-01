@@ -113,9 +113,9 @@ const (
 	// DefaultChannelRepeatAfter is the window a repeated key is suppressed
 	// for when a channel names none.
 	DefaultChannelRepeatAfter = time.Hour
-	// DefaultChannelMaxPerHour is the hourly send cap applied when a channel
+	// defaultChannelMaxPerHour is the hourly send cap applied when a channel
 	// names none.
-	DefaultChannelMaxPerHour = 60
+	defaultChannelMaxPerHour = 60
 )
 
 // channelNamePattern is the accepted channel name: lowercase, digit or
@@ -159,7 +159,7 @@ type Channel struct {
 	// DefaultChannelRepeatAfter.
 	RepeatAfter time.Duration `json:"repeat_after,omitempty"`
 	// MaxPerHour bounds the channel's outbound rate across replicas. Zero
-	// means DefaultChannelMaxPerHour.
+	// means defaultChannelMaxPerHour.
 	MaxPerHour int `json:"max_per_hour,omitempty"`
 	// Format is the webhook kind's payload: channelFormatText (the default
 	// when empty) or ChannelFormatJSON. Empty for every other kind.
@@ -218,7 +218,7 @@ func (c Channel) PayloadFormat() string {
 // an unset one.
 func (c Channel) HourlyCap() int {
 	if c.MaxPerHour <= 0 {
-		return DefaultChannelMaxPerHour
+		return defaultChannelMaxPerHour
 	}
 	return c.MaxPerHour
 }

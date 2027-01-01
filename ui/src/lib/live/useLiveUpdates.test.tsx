@@ -29,6 +29,9 @@ let onOpen: (path: string) => void;
 const setUnread = vi.fn();
 const app: PlexaraDesktop = { version: 1, renewSession: () => Promise.resolve(true), signIn: vi.fn(), setUnread, notify, onOpen: (f) => { onOpen = f; } };
 
+/** What is read again when a chat changed: the list, the number in the bar, and an open one. */
+const CHATS = [["chats", "list"], ["chats", "unread"], ["chats", "one"]];
+
 let client: QueryClient;
 const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 const tell = (kind: string, id?: string, leads = true) => act(async () => shared.o!.onEvent({ kind, id }, leads));
@@ -44,6 +47,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   delete window.plexaraDesktop;
   vi.clearAllMocks();
 });
@@ -67,9 +71,28 @@ it("reads the counts again when the Inbox changed, and a discussion when somethi
   // After a time without a connection everything is read, since anything may have come.
   stale.mockClear();
   await act(async () => shared.o!.onGap());
-  expect(stale).toHaveBeenCalledTimes(2);
+  expect(stale.mock.calls.map(([f]) => f!.queryKey)).toEqual([unreadCountKey, waitingKey, ...CHATS]);
   expect(read).toHaveBeenCalledTimes(2);
   expect(other).toHaveBeenCalledOnce();
+});
+
+it("reads a chat again when it changed, and the list of them at most once a second (#3602)", async () => {
+  vi.useFakeTimers();
+  const stale = vi.spyOn(client, "invalidateQueries");
+  const read = vi.fn();
+  renderHook(() => { useLiveUpdates(); useLiveItem("chat", "c1", read); }, { wrapper });
+  expect(shared.watched.slice(-1)).toEqual([["chat:c1"]]);
+  for (const id of ["c1", "c2", "c1"]) await tell("chat", id);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(stale.mock.calls.map(([f]) => f!.queryKey)).toEqual(CHATS);
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(stale).toHaveBeenCalledTimes(6);
+  await act(async () => vi.advanceTimersByTimeAsync(5_000));
+  expect(stale).toHaveBeenCalledTimes(6);
+  // That somebody writes changes nothing that is kept.
+  await tell("chat_writing", "c1");
+  expect(stale).toHaveBeenCalledTimes(7);
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
 it("watches an item while it is on the page, and has no stream without a session", () => {

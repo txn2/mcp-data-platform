@@ -45,6 +45,11 @@ const (
 	KindDiscussion = "discussion"
 	// KindAlert says that the desktop app should alert to the notification ID.
 	KindAlert = "alert"
+	// KindChat says that the chat ID changed: what was said in it, or what the
+	// reader read of it in another window.
+	KindChat = "chat"
+	// KindChatWriting says that who is writing in the chat ID changed.
+	KindChatWriting = "chat_writing"
 	// KindTest asks the desktop app for the alert that a person sends themselves.
 	KindTest = "test"
 )
@@ -73,6 +78,14 @@ type change struct {
 	Test  string `json:"test,omitempty"`
 	Heard string `json:"heard,omitempty"`
 	By    string `json:"by,omitempty"`
+	// Chat is a chat that changed. People are who may know of it, by address: the
+	// people of a chat between people, or whose reading of a chat changed. Without
+	// them it is a project's, which each stream is judged for. With Writes, one of
+	// its people is writing in it, or with Stops was until now.
+	Chat   string   `json:"chat,omitempty"`
+	People []string `json:"people,omitempty"`
+	Writes string   `json:"writes,omitempty"`
+	Stops  bool     `json:"stops,omitempty"`
 }
 
 func (c change) payload() (string, error) {

@@ -70,6 +70,7 @@ func (s *Service) sweepOne(ctx context.Context, id string) (deleted bool, err er
 	defer func() { _ = tx.Rollback() }()
 	var posted bool
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM portal_thread_files f WHERE f.resource_id = u.resource_id)
+			OR EXISTS (SELECT 1 FROM chat_files f WHERE f.resource_id = u.resource_id)
 		FROM portal_thread_uploads u WHERE u.resource_id = $1 FOR UPDATE OF u`, id).Scan(&posted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil

@@ -450,6 +450,10 @@ var actionTools = map[string]actionRule{
 		"comment_add", "comment_update", "comment_remove", "comment_resolve", "comment_reopen", "follow", "unfollow",
 		"date_set", "date_remove",
 	)},
+	// manage_chat (#3605): reading marks nothing as read.
+	"manage_chat": {arg: "command", reads: set("list", "read", "search", "about", "read_file"), writes: set(
+		"send", "edit", "delete", "react", "mark_read",
+	)},
 	// manage_site (#2518): publish writes a release, promote and rollback
 	// move what an environment serves, crawl publishes a copied site, and
 	// set_domain changes who a domain answers (#2619). typecheck queues a

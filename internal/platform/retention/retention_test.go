@@ -377,3 +377,25 @@ func TestAddAndCollectionItems(t *testing.T) {
 	assert.True(t, ran)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestChats(t *testing.T) {
+	assert.Empty(t, Chats(30, 90, nil))
+	for name, c := range map[string]struct{ deleted, kept int }{"neither": {0, -1}, "what was deleted": {30, 0}, "both": {30, 90}} {
+		var deleted, written time.Time
+		sweeps := Chats(c.deleted, c.kept, func(_ context.Context, d, w time.Time) (int64, error) {
+			deleted, written = d, w
+			return 7, nil
+		})
+		require.Len(t, sweeps, 1, name)
+		n, err := sweeps[0].Run(t.Context())
+		require.NoError(t, err, name)
+		assert.Equal(t, int64(7), n, name)
+		for days, at := range map[int]time.Time{c.deleted: deleted, c.kept: written} {
+			if days <= 0 {
+				assert.Zero(t, at, name)
+				continue
+			}
+			assert.WithinDuration(t, time.Now().AddDate(0, 0, -days), at, 2*time.Hour, name)
+		}
+	}
+}

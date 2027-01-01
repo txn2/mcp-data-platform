@@ -116,6 +116,24 @@ func TestVerifyStepSkipsAStepWhoseInputsPassed(t *testing.T) {
 	assertRuns(t, "a step that always runs", n, 7, out)
 }
 
+// TestVerifyStepRecordsNothingOfMakeThatOnlyPrints: make runs a line that holds
+// $(MAKE) under -n too. The step did nothing then, and a pass recorded of it had the
+// next run skip the lint, which failed in CI on #3767.
+func TestVerifyStepRecordsNothingOfMakeThatOnlyPrints(t *testing.T) {
+	t.Parallel()
+	root, runs := stepRepo(t)
+	good := []string{"./fake-make", "good"}
+	for i, flags := range []string{"n", "pn", "n -j4 --jobserver-auth=3,4", "q", "t"} {
+		out, _, n := step(t, root, runs, good, "MAKEFLAGS="+flags)
+		assertRuns(t, "make with "+flags, n, i+1, out)
+	}
+	// None of them was recorded, so the step runs, and then its pass is.
+	for _, flags := range []string{" --no-print-directory", "", "LINT=new", "--jobserver-auth=3,4 -j"} {
+		out, _, n := step(t, root, runs, good, "MAKEFLAGS="+flags)
+		assertRuns(t, "make with "+flags, n, 6, out)
+	}
+}
+
 // TestVerifyStepRunsAgainWhenItsOutputIsGone pins out: in the inputs column:
 // a step another step reads the output of (test writes coverage.out) is not
 // skipped once that output has changed or gone, since the reader would read

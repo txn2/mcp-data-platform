@@ -643,6 +643,14 @@ linters:
         linters:
           - revive
         text: "max-public-structs"
+      # A chat in the words people use for it (#3602): the chat, a message, its
+      # thread, files and reactions, a page of them, what a person is told of
+      # one, and what the routes answer with. Each is a value the service, the
+      # tool and the portal read.
+      - path: internal/chat/
+        linters:
+          - revive
+        text: "max-public-structs"
       # An administrator's page is one answer (#3584): the page, its rows,
       # their parts and the counts beside them. Each is a value a route hands
       # to the portal, and the route's description names it.

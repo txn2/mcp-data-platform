@@ -40,7 +40,7 @@ type HistoryFilter struct {
 	// leaving out the rows a recipient chose not to have emailed (#2906):
 	// the administrators' delivery history.
 	Emails bool
-	// Limit bounds the page; zero or negative means DefaultHistoryLimit.
+	// Limit bounds the page; zero or negative means defaultHistoryLimit.
 	// Values above MaxHistoryLimit are clamped.
 	Limit int
 	// Offset is the page start.
@@ -49,9 +49,9 @@ type HistoryFilter struct {
 
 // History listing bounds.
 const (
-	// DefaultHistoryLimit is the page size a listing uses when none is asked
+	// defaultHistoryLimit is the page size a listing uses when none is asked
 	// for.
-	DefaultHistoryLimit = 50
+	defaultHistoryLimit = 50
 	// MaxHistoryLimit caps a caller-supplied page size.
 	MaxHistoryLimit = 200
 )
@@ -59,7 +59,7 @@ const (
 // EffectiveLimit resolves the page size the store will apply.
 func (f HistoryFilter) EffectiveLimit() int {
 	if f.Limit <= 0 {
-		return DefaultHistoryLimit
+		return defaultHistoryLimit
 	}
 	if f.Limit > MaxHistoryLimit {
 		return MaxHistoryLimit

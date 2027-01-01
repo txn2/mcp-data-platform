@@ -76,6 +76,7 @@ const sentence = `CASE n.payload->>'kind'
 	WHEN 'message' THEN 'sent you'
 	WHEN 'assigned' THEN 'assigned ' || CASE WHEN jsonb_array_length(n.payload#>'{assigned,items}') > 1
 			THEN jsonb_array_length(n.payload#>'{assigned,items}') || ' work items ' ELSE '' END || 'to you'
+	WHEN 'chat' THEN CASE WHEN n.payload#>>'{chat,named}' = 'true' THEN 'mentioned you in' ELSE 'wrote to you in' END || ' a the chat of with you'
 	WHEN 'budget' THEN CASE n.payload#>>'{about,kind}' WHEN 'epic' THEN 'The epic ' ELSE '' END || 'has ' || CASE
 			WHEN n.payload#>>'{budget,goal}' = 'true' THEN 'reached ' || (n.payload#>>'{budget,percent}') || '% of its goal for ' || (n.payload#>>'{budget,of}')
 			ELSE 'used ' || (n.payload#>>'{budget,percent}') || '% of its ' || (n.payload#>>'{budget,of}') || ' budget' END

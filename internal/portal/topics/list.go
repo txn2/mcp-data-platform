@@ -10,6 +10,7 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/listquery"
@@ -212,21 +213,36 @@ func (c caller) each(ctx context.Context, db *sql.DB, l listquery.SQL, q sq.Sele
 	return out, nil
 }
 
-// read is the page of the list that req asks for.
+// read is the page of the list that req asks for. Its counts and its topics are
+// asked for at once: a search goes over every message for each of them.
 func (c caller) read(ctx context.Context, db *sql.DB, req listquery.Request) (*Page, error) {
 	l, out := c.topics(), &Page{}
-	var err error
-	if out.Counts, err = l.Count(ctx, db, req); err != nil {
-		return nil, fmt.Errorf("counting topics: %w", err)
-	}
 	q, err := l.Rows(req)
 	if err != nil {
 		return nil, fmt.Errorf("asking for topics: %w", err)
 	}
-	// Which topics, and then what each says: the columns of those before the page
-	// are not worked out.
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() (err error) {
+		if out.Counts, err = l.Count(ctx, db, req); err != nil {
+			return fmt.Errorf("counting topics: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() (err error) {
+		out.Items, err = c.page(ctx, db, l, q)
+		return err
+	})
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("reading a page of topics: %w", err)
+	}
+	return out, nil
+}
+
+// page is the topics of q: which they are, and then what each says. The columns of
+// those before the page are not worked out.
+func (c caller) page(ctx context.Context, db *sql.DB, l listquery.SQL, q sq.SelectBuilder) ([]Topic, error) {
 	ids := []string{}
-	err = l.Read(ctx, db, q.Columns(idColumn), func(rows *sql.Rows) error {
+	err := l.Read(ctx, db, q.Columns(idColumn), func(rows *sql.Rows) error {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			return fmt.Errorf("reading which topics: %w", err)
@@ -237,10 +253,7 @@ func (c caller) read(ctx context.Context, db *sql.DB, req listquery.Request) (*P
 	if err != nil {
 		return nil, fmt.Errorf("reading which topics: %w", err)
 	}
-	if out.Items, err = c.rows(ctx, db, ids...); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return c.rows(ctx, db, ids...)
 }
 
 // rows is these topics of the caller's project, in the order of ids.

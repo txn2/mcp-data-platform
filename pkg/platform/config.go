@@ -468,6 +468,7 @@ type PortalConfig struct {
 	// DeletedRetentionDays: days a deleted asset, collection, thread or page is
 	// kept before it is purged with its objects (#1904); 0 = 30, negative = forever.
 	DeletedRetentionDays int `yaml:"deleted_retention_days"`
+	ChatRetentionDays    int `yaml:"chat_retention_days"` // days a message of a chat is kept (#3602); 0 or less = without limit
 	// OrphanedProducerRetentionDays: days a producer record outlives its file
 	// (#1904); 0 = 90, negative = forever.
 	OrphanedProducerRetentionDays int `yaml:"orphaned_producer_retention_days"`

@@ -86,7 +86,7 @@ EVERYTHING = tuple(re.compile(p) for p in (
     r"^(pkg|internal)/(?!.*_test\.go$).*(auth|oidc|persona|signin|sessionlogin|browsersession|permission|visib|fieldcrypt|encrypt|access/|/access)",
     r"^(pkg|internal)/(?!.*_test\.go$).*(secret|apikey|token|grant|share|sqlgate|scriptgate|pathtemplate|routepolicy|hostlist|egressguard|pkg/session/|internal/selfcall/|approval/)",
     r"^go\.(mod|sum)$", r"^ui/package(-lock)?\.json$", r"^dev/", r"^docker-compose", r"^Dockerfile",
-    r"^scripts/(acceptance|release-acceptance)[^/]*$", r"^test/acceptance/(environments\.txt|(?!issue_\d)\w+_test\.go)$",
+    r"^scripts/(acceptance(?!-runs\.tsv$)|release-acceptance)[^/]*$", r"^test/acceptance/(environments\.txt|(?!issue_\d)\w+_test\.go)$",
     r"^\.github/workflows/(e2e-nightly|acceptance-run)\.yml$",
 ))
 NOTHING = tuple(re.compile(p) for p in (

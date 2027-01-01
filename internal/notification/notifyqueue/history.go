@@ -74,7 +74,7 @@ const reachedThreadsSQL = `NOT EXISTS (SELECT 1 FROM (SELECT
 // never caller input.
 func Reached(ctx context.Context, table string) sq.Sqlizer {
 	out := sq.And{}
-	for _, c := range []sq.Sqlizer{reachedThreads(ctx, table), reachedBudgets(ctx, table), reachedAssigned(ctx, table)} {
+	for _, c := range []sq.Sqlizer{reachedThreads(ctx, table), reachedBudgets(ctx, table), reachedAssigned(ctx, table), reachedChats(ctx, table)} {
 		if c != nil {
 			out = append(out, c)
 		}
@@ -140,6 +140,22 @@ func reachedAssigned(ctx context.Context, table string) sq.Sqlizer {
 		return nil
 	}
 	return sq.Expr(strings.ReplaceAll(assignedSQL, "{table}", table), notification.KindAssigned, pq.Array(in.Projects))
+}
+
+// chatsSQL finds whether a row is of a chat that the caller opens: of a project's,
+// which has the project's id, and of one between people that its recipient is in
+// now.
+const chatsSQL = `(COALESCE({table}.payload->>'kind', '') <> ?
+	OR CASE WHEN LEFT({table}.payload->>'item_id', 4) = 'cht_'
+		THEN {table}.recipient = ? AND {table}.payload->>'item_id' IN (SELECT m.chat_id FROM chat_people m JOIN users u ON u.person_id = m.person_id WHERE u.email = {table}.recipient)
+		ELSE ? OR {table}.payload->>'item_id' = ANY(?) END)`
+
+// reachedChats leaves out the rows about a chat the caller does not open now (#3602,
+// #3603). That somebody wrote in a chat between people is told to the person alone,
+// signed in themselves: to no key, to no tool and to no administrator.
+func reachedChats(ctx context.Context, table string) sq.Sqlizer {
+	in := knowledgepage.Projects(ctx)
+	return sq.Expr(strings.ReplaceAll(chatsSQL, "{table}", table), notification.KindChat, in.Person, in.All, pq.Array(in.Projects))
 }
 
 // reachedThreads leaves out the rows about what was said on a knowledge page

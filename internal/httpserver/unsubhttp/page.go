@@ -142,6 +142,7 @@ var words = map[string]string{
 	notification.CategoryShare:          "items shared with you",
 	notification.CategoryComment:        "feedback on your items",
 	notification.CategoryMention:        "mentions of you",
+	notification.CategoryChat:           "messages in your chats",
 	notification.CategoryAssigned:       "work assigned to you",
 	notification.CategoryBudget:         "budgets and goals",
 	notification.CategoryApproval:       "requests waiting for your approval",

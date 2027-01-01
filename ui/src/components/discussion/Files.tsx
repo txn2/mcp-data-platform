@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { FileX, RotateCcw, TriangleAlert, X } from "lucide-react";
 
 import type { EventFile } from "@/api/portal/types";
@@ -10,14 +11,16 @@ import { contentOf, pageOf } from "@/lib/filePlace";
 import { formatBytes } from "@/lib/format";
 import type { UploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
-import type { Attachments } from "./attachments";
+import { MOST_FILES, type Attachments } from "./attachments";
 
 const CHIP = "flex max-w-full min-w-0 items-center gap-2 rounded-md border bg-card px-2 py-1.5 text-left md:max-w-72";
 
 export const sayKind = (name: string, size?: number): string => [fileKind(name).word, size && formatBytes(size)].filter(Boolean).join(", ");
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** The files of a message that is being written: how far each is, and taking it out. */
-export function WaitingFiles({ files, placed, onDrop }: { files: Attachments; /** The ones that stand in the text, which are seen there. */ placed: ReadonlySet<string>; /** One that was still on its way was taken out. */ onDrop: (file: UploadFile) => void }) {
+export function WaitingFiles({ files, placed = NONE, onDrop, what = "comment" }: { files: Attachments; /** The ones that stand in the text, which are seen there. */ placed?: ReadonlySet<string>; /** One that was still on its way was taken out. */ onDrop?: (file: UploadFile) => void; what?: "comment" | "message" }) {
   const { moving, over } = files;
   const ready = files.ready.filter((f) => !placed.has(f.id));
   if (ready.length + moving.length === 0 && !over) return null;
@@ -27,9 +30,9 @@ export function WaitingFiles({ files, placed, onDrop }: { files: Attachments; /*
         {ready.map((f) => (
           <Chip key={f.id} name={f.name} say={`${sayKind(f.name, f.size)}${f.library ? ", from Resources" : ""}`} onDrop={() => files.drop(f.id)} />
         ))}
-        {moving.map((f) => <Moving key={f.id} file={f} onAgain={() => files.again(f.id)} onDrop={() => { files.drop(f.id); onDrop(f); }} />)}
+        {moving.map((f) => <Moving key={f.id} file={f} onAgain={() => files.again(f.id)} onDrop={() => { files.drop(f.id); onDrop?.(f); }} />)}
       </ul>
-      {over && <p role="alert" className="mt-1 text-xs text-destructive">A comment takes at most 20 files. The others were left out.</p>}
+      {over && <p role="alert" className="mt-1 text-xs text-destructive">A {what} takes at most {MOST_FILES} files. The others were left out.</p>}
     </div>
   );
 }
@@ -70,28 +73,51 @@ export function CommentFiles({ files: all = [], placed }: { files?: EventFile[];
 function OneFile({ file: f }: { file: EventFile }) {
   if (f.unavailable) {
     return (
-      <span className={cn(CHIP, "border-dashed text-muted-foreground")}>
-        <FileX aria-hidden className="size-4 shrink-0" />
-        <span className="grid min-w-0 grid-cols-[minmax(0,1fr)]"><span>{GONE[f.unavailable]}</span>{f.name && <FileName name={f.name} className="text-xs" />}</span>
-      </span>
+      <NoFile name={f.name}>{GONE[f.unavailable]}</NoFile>
     );
   }
-  if (canDraw(f.name, f.mime_type)) {
+  return <FileCard name={f.name} size={f.size_bytes} drawn={canDraw(f.name, f.mime_type) ? contentOf(f) : undefined} href={pageOf(f)} />;
+}
+
+interface FileCardProps {
+  name: string;
+  size?: number;
+  /** The content of a picture, which then shows. */
+  drawn?: string;
+  /** Where it opens, in a tab of its own. "" where it is not there any longer. */
+  href: string;
+  /** What a press does instead of opening it. */
+  onSave?: () => void;
+}
+
+/** A file that came with a message. */
+export function FileCard({ name, size, drawn, href, onSave }: FileCardProps) {
+  if (!href) return <NoFile name={name}>No longer available</NoFile>;
+  const link = { href, target: "_blank", rel: "noopener", "aria-label": `${onSave ? "Download" : "Open"} ${name}`, onClick: onSave && ((e: React.MouseEvent) => { e.preventDefault(); onSave(); }) };
+  if (drawn) {
     return (
       <Button asChild variant="outline" className="grid h-auto max-w-full gap-1 p-1 whitespace-normal">
-        <a href={pageOf(f)} target="_blank" rel="noopener" aria-label={`Open ${f.name}`}>
-          <AuthImg src={contentOf(f)} alt={f.name} loading="lazy" className="max-h-60 min-h-12 max-w-full rounded-sm object-contain md:max-w-90" />
-          <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs font-normal"><FileName name={f.name} /><span className="shrink-0 text-muted-foreground">{f.size_bytes ? formatBytes(f.size_bytes) : ""}</span></span>
+        <a {...link}>
+          <AuthImg src={drawn} alt={name} loading="lazy" className="max-h-60 min-h-12 max-w-full rounded-sm object-contain md:max-w-90" />
+          <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs font-normal"><FileName name={name} /><span className="shrink-0 text-muted-foreground">{size ? formatBytes(size) : ""}</span></span>
         </a>
       </Button>
     );
   }
   return (
     <Button asChild variant="outline" className={cn(CHIP, "h-auto font-normal")}>
-      <a href={pageOf(f)} target="_blank" rel="noopener" aria-label={`Open ${f.name}`}>
-        <FilePicture name={f.name} className="size-7" />
-        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]"><FileName name={f.name} className="font-medium" /><span className="text-xs text-muted-foreground">{sayKind(f.name, f.size_bytes)}</span></span>
+      <a {...link}>
+        <FilePicture name={name} className="size-7" />
+        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]"><FileName name={name} className="font-medium" /><span className="text-xs text-muted-foreground">{sayKind(name, size)}</span></span>
       </a>
     </Button>
   );
 }
+
+/** What is left of a file that is not there, and why. */
+const NoFile = ({ name, children }: { name?: string; children: ReactNode }) => (
+  <span className={cn(CHIP, "border-dashed text-muted-foreground")}>
+    <FileX aria-hidden className="size-4 shrink-0" />
+    <span className="grid min-w-0 grid-cols-[minmax(0,1fr)]"><span>{children}</span>{name && <FileName name={name} className="text-xs" />}</span>
+  </span>
+);

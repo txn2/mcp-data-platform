@@ -270,7 +270,7 @@ func SettleReplyTo(doc Document, ch Channel) Document {
 	}
 	doc.ReplyTo, doc.ReplyToFrom = "", ""
 	if def, err := ReplyTo(ch.ReplyTo); err == nil && def != "" {
-		doc.ReplyTo, doc.ReplyToFrom = def, ReplyToFromChannel
+		doc.ReplyTo, doc.ReplyToFrom = def, replyToFromChannel
 	}
 	return doc
 }

@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/txn2/mcp-data-platform/internal/chat/chattool"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -120,6 +121,7 @@ func actionToolServer(t *testing.T) *mcp.Server {
 	(&apprtool.Tool{Service: &approval.Service{}}).Register(server)
 	(&sitetool.Tool{Service: &sitesvc.Service{}}).Register(server)
 	(&projecttool.Tool{Service: &project.Service{}}).Register(server)
+	(&chattool.Tool{}).Register(server)
 
 	appdb := postgreskit.NewMulti(postgreskit.MultiConfig{})
 	appdb.SetMigrationStore(registrationMigrationStore{})

@@ -68,7 +68,7 @@ func TestQuietHours(t *testing.T) {
 func TestWhatAlerts(t *testing.T) {
 	day, evening := at(t, chicago, "2026-12-09 12:00"), at(t, chicago, "2026-12-09 21:00")
 	s := defaults(chicago)
-	assert.Equal(t, []string{"mention", "assigned", "comment", "approval", "message"}, s.Kinds)
+	assert.Equal(t, []string{"mention", "chat", "assigned", "comment", "approval", "message"}, s.Kinds)
 	assert.Equal(t, Quiet{From: "19:00", To: "07:30", Zone: chicago}, s.Quiet)
 	assert.True(t, s.ShowMessage)
 	for _, k := range kinds {
@@ -81,7 +81,7 @@ func TestWhatAlerts(t *testing.T) {
 	assert.False(t, s.alerts("mention", evening))
 	assert.Equal(t, "UTC", defaults("").Quiet.Zone)
 	assert.Equal(t, "UTC", defaults("nowhere").Quiet.Zone)
-	assert.Equal(t, []string{"assigned", "comment", "approval", "message", "share"}, chosen(map[string]bool{"mention": false, "share": true, "gone": true}),
+	assert.Equal(t, []string{"chat", "assigned", "comment", "approval", "message", "share"}, chosen(map[string]bool{"mention": false, "share": true, "gone": true}),
 		"a type that was added since starts as it does for everybody")
 	for _, k := range kinds {
 		assert.True(t, notification.EmailCategory(k.name), "%s is a type of the notification settings", k.name)

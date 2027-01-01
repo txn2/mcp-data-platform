@@ -123,7 +123,7 @@ type List struct {
 
 var kindNames = map[string]string{
 	notification.CategoryShare: "Share", notification.CategoryComment: "Feedback", notification.CategoryMention: "Mention",
-	notification.CategoryAssigned: "Assigned to you", notification.CategoryBudget: "Budget or goal",
+	notification.CategoryAssigned: "Assigned to you", notification.CategoryBudget: "Budget or goal", notification.CategoryChat: "Chat",
 	notification.CategoryApproval: "Approval", notification.CategoryAlert: "Alert", notification.CategoryScriptRun: "Automation",
 	notification.CategoryConnectionAuth: "Connection", notification.CategoryVerification: "Verification", notification.CategoryChannel: "Channel",
 	notification.CategoryMessage: "Message", notification.CategoryReviewQueue: "Knowledge review", notification.CategoryAccount: "Account",
@@ -167,8 +167,8 @@ func deliveries() listquery.SQL {
 		Reach: sq.Expr("n.status <> '" + notification.StatusInbox + "'"),
 		Search: func(text string) sq.Sqlizer {
 			// The three from the payload find a message of before its subject was kept.
-			return listquery.Contains(text, "n.subject", toColumn, "u.first_name", "u.last_name", "n.channel", "n.last_error",
-				"n.payload->>'item_title'", "n.payload->>'actor'", "n.payload#>>'{document,title}'")
+			return listquery.Contains(text, unlessDirect("n.subject"), toColumn, "u.first_name", "u.last_name", "n.channel", "n.last_error",
+				"n.payload->>'item_title'", unlessDirect("n.payload->>'actor'"), "n.payload#>>'{document,title}'")
 		},
 		Filters: map[string]listquery.Filter{
 			"at": {Time: createdColumn}, "st": {Column: statusColumn}, "to": {Column: toColumn}, kindKey: {Column: categoryColumn},
@@ -181,6 +181,13 @@ func deliveries() listquery.SQL {
 		},
 		Default: createdColumn + " DESC", Tie: "n.id DESC", Bound: Bound,
 	}
+}
+
+// unlessDirect is a column, and nothing for a message about a chat between people
+// (#3603): who writes to whom is not the administrators' to read, and not to find
+// out by a search either.
+func unlessDirect(column string) string {
+	return "CASE WHEN n.payload->>'kind' = '" + notification.KindChat + "' AND COALESCE(n.payload->>'item_title', '') = '' THEN '' ELSE " + column + " END"
 }
 
 var columns = []string{
@@ -201,6 +208,7 @@ func scan(rows *sql.Rows) (Item, error) {
 	if err := json.Unmarshal(payload, &n.Payload); err != nil {
 		return it, fmt.Errorf("reading what a message is about: %w", err)
 	}
+	n.Payload = notifyrender.ForAdministrators(n.Payload)
 	n.Channel = it.Channel
 	it.Subject, it.From, it.about = notifyrender.Subject(n), n.Payload.Actor, aboutOf(n.Payload)
 	it.Kind, it.KindName = n.Category, label(kindNames)(n.Category)
@@ -236,7 +244,7 @@ func Register(mux *http.ServeMux, auth func(http.Handler) http.Handler, c *Confi
 // list handles GET /api/v1/admin/notifications/list.
 //
 // @Summary      List what became of emails and channel messages
-// @Description  A page of the messages the platform sent, or tried to. q searches the subject, the person's name and address, the channel and the error. reasons are the failures of the whole history by reason, whatever the filters. The total stops at 10,000, and capped says that more match.
+// @Description  A page of the messages the platform sent, or tried to. q searches the subject, the person's name and address, the channel and the error. A message about a chat between people does not say who wrote, and is not found by that name. reasons are the failures of the whole history by reason, whatever the filters. The total stops at 10,000, and capped says that more match.
 // @Tags         Notifications
 // @Produce      json
 // @Param        q         query  string    false  "Words"

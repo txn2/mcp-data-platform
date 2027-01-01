@@ -290,6 +290,15 @@ func attributesOf(p *platform.Platform, svc *project.Service, linkable *items) a
 // with no persona-resolved identity (an internal read), none for a person of
 // an external persona, and otherwise the projects their team roles reach.
 func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) func(context.Context) knowledgepage.ProjectAccess {
+	projects := projectScope(reg, isAdmin, r)
+	return func(ctx context.Context) knowledgepage.ProjectAccess {
+		in := projects(ctx)
+		in.Person = access.InPerson(ctx)
+		return in
+	}
+}
+
+func projectScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) func(context.Context) knowledgepage.ProjectAccess {
 	return func(ctx context.Context) knowledgepage.ProjectAccess {
 		if id := authorizedFor(ctx); id != "" {
 			return knowledgepage.ProjectAccess{Projects: []string{id}, Writes: []string{id}}

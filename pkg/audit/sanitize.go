@@ -70,7 +70,7 @@ func SanitizeParameters(params map[string]any) map[string]any {
 	}
 	s := sanitizer{secretValue: callSetsSecret(params), platformFeedback: isPlatformReport(params)}
 	out, _ := s.value(params).(map[string]any)
-	return withoutCommentText(withoutLogValues(withoutAttributeValues(withoutEndpointRequest(withoutCopiedURLSecrets(out)))))
+	return withoutChatText(withoutCommentText(withoutLogValues(withoutAttributeValues(withoutEndpointRequest(withoutCopiedURLSecrets(out))))))
 }
 
 // endpointRequestKeys are what manage_script's handler_call sends an endpoint

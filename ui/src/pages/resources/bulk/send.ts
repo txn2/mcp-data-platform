@@ -83,26 +83,31 @@ function readOutcome(body: { outcome?: string }): UploadOutcome | undefined {
 }
 
 /** parseBody reads a JSON body, or an empty object for one that is not JSON. */
-function parseBody(text: string): { id?: string; outcome?: string; error?: string } {
+function parseBody(text: string): Posted["body"] {
   try {
     const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? (parsed as { outcome?: string; error?: string }) : {};
+    return parsed && typeof parsed === "object" ? (parsed as Posted["body"]) : {};
   } catch {
     return {};
   }
 }
 
-/** settle turns a finished request into its result. */
-function settle(xhr: XMLHttpRequest, replaces: boolean): SendResult {
-  const body = parseBody(xhr.responseText ?? "");
-  if (xhr.status >= 200 && xhr.status < 300) {
-    const outcome = readOutcome(body);
-    // Every create names what it did. An answer that names nothing is not one
-    // this client can report as stored, so it is shown as the failure it is.
-    if (!outcome && !replaces) return { ok: false, status: xhr.status, error: "The upload result is unknown. Check whether the file was added." };
-    return { ok: true, status: xhr.status, outcome, ...(body.id && { id: body.id }) };
-  }
-  return { ok: false, status: xhr.status, error: body.error || xhr.statusText || `HTTP ${xhr.status}` };
+/** What came back for a form that was sent. Nothing came back where the status is 0. */
+export interface Posted {
+  status: number;
+  body: { id?: string; outcome?: string; error?: string; detail?: string };
+  /** Why it did not arrive, or was refused. Undefined once it is there. */
+  why?: string;
+}
+
+/** settle turns what came back into the result of an upload into Resources. */
+function settle({ status, body, why }: Posted, replaces: boolean): SendResult {
+  if (why !== undefined) return { ok: false, status, error: why };
+  const outcome = readOutcome(body);
+  // Every create names what it did. An answer that names nothing is not one
+  // this client can report as stored, so it is shown as the failure it is.
+  if (!outcome && !replaces) return { ok: false, status, error: "The upload result is unknown. Check whether the file was added." };
+  return { ok: true, status, outcome, ...(body.id && { id: body.id }) };
 }
 
 /**
@@ -119,17 +124,30 @@ export async function sendFile(
   /** The file that gets this as its new version. Without it: a new file. */
   replaces?: string,
 ): Promise<SendResult> {
-  const send = () => sendOnce(form, onProgress, makeRequest, signal, replaces);
+  const to = replaces ? `${BASE_URL}/${encodeURIComponent(replaces)}/content` : BASE_URL;
+  return settle(await postForm(to, form, onProgress, makeRequest, signal), replaces !== undefined);
+}
+
+/** The same for a form that goes to any address of the platform. */
+export async function postForm(to: string, form: FormData, onProgress: (fraction: number) => void, makeRequest: () => XMLHttpRequest = () => new XMLHttpRequest(), signal?: AbortSignal): Promise<Posted> {
+  const send = () => postOnce(to, form, onProgress, makeRequest, signal);
   let result = await send();
   if (result.status === 401 && (await renewSession())) result = await send();
   if (result.status === 401) useAuthStore.getState().expireSession();
   return result;
 }
 
-function sendOnce(form: FormData, onProgress: (fraction: number) => void, makeRequest: () => XMLHttpRequest, signal?: AbortSignal, replaces?: string): Promise<SendResult> {
+/** What a finished request was answered with. */
+function answerOf(xhr: XMLHttpRequest): Posted {
+  const body = parseBody(xhr.responseText ?? "");
+  const taken = xhr.status >= 200 && xhr.status < 300;
+  return { status: xhr.status, body, ...(!taken && { why: body.error || body.detail || xhr.statusText || `HTTP ${xhr.status}` }) };
+}
+
+function postOnce(to: string, form: FormData, onProgress: (fraction: number) => void, makeRequest: () => XMLHttpRequest, signal?: AbortSignal): Promise<Posted> {
   return new Promise((resolve) => {
     const xhr = makeRequest();
-    xhr.open("POST", replaces ? `${BASE_URL}/${encodeURIComponent(replaces)}/content` : BASE_URL);
+    xhr.open("POST", to);
     xhr.withCredentials = true;
     const headers: Record<string, string> = {};
     const { apiKey, authMethod } = useAuthStore.getState();
@@ -139,13 +157,13 @@ function sendOnce(form: FormData, onProgress: (fraction: number) => void, makeRe
     xhr.upload.onprogress = (e: ProgressEvent) => {
       if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(settle(xhr, replaces !== undefined));
-    xhr.onerror = () =>
-      resolve({ ok: false, status: 0, error: "The connection was lost during the upload." });
-    xhr.onabort = () => resolve({ ok: false, status: 0, error: "Stopped" });
+    const lost = (why: string) => resolve({ status: 0, body: {}, why });
+    xhr.onload = () => resolve(answerOf(xhr));
+    xhr.onerror = () => lost("The connection was lost during the upload.");
+    xhr.onabort = () => lost("Stopped");
     signal?.addEventListener("abort", () => xhr.abort());
     if (signal?.aborted) {
-      resolve({ ok: false, status: 0, error: "Stopped" });
+      lost("Stopped");
       return;
     }
     xhr.send(form);

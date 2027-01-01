@@ -59,17 +59,21 @@ type Info struct {
 	// are. Both are absent when there are none.
 	WaitingOnYou      []notices.WaitingNotice `json:"waiting_on_you,omitempty"`
 	WaitingOnYouTotal int                     `json:"waiting_on_you_total,omitempty"`
-	Features          Features                `json:"features"`
-	ConfigVersion     ConfigVersionInfo       `json:"config_version"`
+	// ChatsWithNew is in how many chats of the caller there is something they have
+	// not read (#3605). What it says is read with manage_chat.
+	ChatsWithNew  int               `json:"chats_with_new_messages,omitempty"`
+	Features      Features          `json:"features"`
+	ConfigVersion ConfigVersionInfo `json:"config_version"`
 	// Limits is the ceilings this deployment puts on what the caller's tools
 	// return or write, with the key that sets each (#2057). Absent when the
 	// caller reaches no bounded tool.
 	Limits *Limits `json:"limits,omitempty"`
 }
 
-// SetWaiting sets where platform_info reads the requests that wait on a caller
-// (#3710), before the first session is served.
-func SetWaiting(p *Platform, src notices.WaitingSource) { p.portalStore.Notices().SetWaiting(src) }
+// SessionNotices is what platform_info tells a session at its start. Where it reads
+// what waits on a caller (#3710) and what is new in their chats (#3605) is set on it
+// before the first session is served.
+func SessionNotices(p *Platform) *notices.Handle { return p.portalStore.Notices() }
 
 // Notices is the caller's session-start digest, aliased so a library consumer
 // can name the type the Info field carries.
@@ -270,7 +274,7 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 	feedbackCount, shareCount, automationCount := digest.Counts()
 	waiting, waitingTotal := digest.Waiting()
 	notes = append(notes, instructions.NoticesNote(accessibleTools, feedbackCount, shareCount, automationCount),
-		instructions.WaitingNote(waitingTotal), instructions.CallerNote(ctx, caller))
+		instructions.WaitingNote(waitingTotal), instructions.ChatsNote(accessibleTools, digest.Chats()), instructions.CallerNote(ctx, caller))
 	agentInstructions := instructions.ComposeForCaller(
 		p.config.ServerAgentInstructions(ctx),
 		registeredTools,
@@ -309,6 +313,7 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 		BackgroundExports:       digest.Exports(),
 		WaitingOnYou:            waiting,
 		WaitingOnYouTotal:       waitingTotal,
+		ChatsWithNew:            digest.Chats(),
 		Features:                p.buildFeatures(ctx, accessibleTools),
 		Limits:                  p.buildLimits(accessibleTools),
 		ConfigVersion: ConfigVersionInfo{

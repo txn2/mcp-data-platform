@@ -2,42 +2,19 @@ package projecttool
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
+	"github.com/txn2/mcp-data-platform/internal/wirejson"
 )
 
 // CmdTimeline is a project's history (#3159).
 const CmdTimeline = "timeline"
 
-// names is a list of words as a caller sends it: an array, a string holding the
-// array as JSON, or one word.
-type names []string
-
-// UnmarshalJSON reads any of the three.
-func (n *names) UnmarshalJSON(raw []byte) error {
-	var one string
-	if json.Unmarshal(raw, &one) != nil {
-		return n.list(raw)
-	}
-	if s := strings.TrimSpace(one); strings.HasPrefix(s, "[") {
-		return n.list([]byte(s))
-	} else if s != "" {
-		*n = names{s}
-	}
-	return nil
-}
-
-func (n *names) list(raw []byte) error {
-	if err := json.Unmarshal(raw, (*[]string)(n)); err != nil {
-		return fmt.Errorf("a list of words: %w", err)
-	}
-	return nil
-}
+// names is a list of words as a caller sends it.
+type names = wirejson.Words
 
 // History is timeline's own arguments.
 type History struct {

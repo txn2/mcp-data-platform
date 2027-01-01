@@ -113,6 +113,7 @@ func TestThreadsProvider_Topics(t *testing.T) {
 		asked = q
 		return []Hit{{Ref: "topic_1", Score: 1}, {Ref: "topic_2", Score: 0.1}}, down
 	})
+	r.AddTopics(func(context.Context, Query) ([]Hit, error) { return []Hit{{Ref: "message_1", Score: 0.05}}, nil })
 	(*Router)(nil).AddTopics(nil)
 	refs := func(limit int) (out []string) {
 		hits, err := provider.Search(context.Background(), Query{Intent: "slate", Caller: Caller{Email: "a@example.com"}, Limit: limit})
@@ -122,7 +123,7 @@ func TestThreadsProvider_Topics(t *testing.T) {
 		}
 		return out
 	}
-	assert.Equal(t, []string{"thr_1", "topic_1", "thr_2", "topic_2"}, refs(10))
+	assert.Equal(t, []string{"thr_1", "topic_1", "thr_2", "topic_2", "message_1"}, refs(10))
 	assert.Equal(t, []string{"thr_1", "topic_1"}, refs(2))
 	assert.Equal(t, "a@example.com", asked.Caller.Email)
 	down = errors.New("the database stopped")

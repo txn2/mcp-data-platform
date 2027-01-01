@@ -333,7 +333,7 @@ client:
 | `catalog` | `none`, `read`, `write` | The portal catalog: `read` browses it, `write` curates it. |
 | `apis` | `none`, `browse` | The API browser (`/api/v1/apis`), still filtered by the persona's connections and API routes. |
 | `scratch_tables` | `none`, `list`, `register` | The scratch-table routes and the Scratch Tables page (#2257): `list` lists the tables registered on the persona's connections (`GET /api/v1/tables`, `GET /api/v1/table-connections`, a file's or asset's `GET .../tables`), `register` also registers and unregisters a table over a file. Registering over a resource also needs a `resources` level above `none`. The tables are still on the persona's connections, and SQL through `trino_execute` is a tool. |
-| `feedback` | `true`, `false` | Threads, comments, the feedback inbox and sign-off. |
+| `feedback` | `true`, `false` | Threads, comments, [chats](../portal/chat.md), the feedback inbox and sign-off. |
 | `prompts` | `true`, `false` | The prompt library. |
 | `automations` | `true`, `false` | Managed scripts in the portal. |
 | `search` | `true`, `false` | The portal's unified search. |

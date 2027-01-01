@@ -17,6 +17,7 @@ import { promptHandlers } from "./handlers/prompts";
 import { apiBrowseHandlers } from "./handlers/apis";
 import { sharedHandlers } from "./handlers/shared";
 import { changeHandlers } from "./handlers/changes";
+import { chatHandlers } from "./handlers/chats";
 import { textHandlers } from "./handlers/texts";
 import { dashboardHandlers } from "./handlers/dashboard";
 import { toolHandlers } from "./handlers/tools";
@@ -1636,6 +1637,7 @@ export const handlers = [
   ...projectSecretHandlers,
   ...projectTimelineHandlers,
   ...projectTopicHandlers,
+  ...chatHandlers,
   ...projectPlanHandlers,
   ...projectWorkHandlers,
   ...calendarHandlers,

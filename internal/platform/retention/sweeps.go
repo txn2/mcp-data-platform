@@ -90,6 +90,7 @@ const (
 	lockDiscussionUploads int64 = 4713210115
 	lockFormSends         int64 = 4713210118
 	lockDesktopSessions   int64 = 4713210119
+	lockChats             int64 = 4713210120
 )
 
 // FeedbackPrompts is the sweep that deletes the feedback prompt records
@@ -128,6 +129,25 @@ func DiscussionUploads(remove func(ctx context.Context) (int64, error)) []Sweep 
 		return nil
 	}
 	return []Sweep{{Name: "discussion_uploads", LockKey: lockDiscussionUploads, Run: remove}}
+}
+
+// Chats is the sweep that erases what was deleted from the chats (#3602, #3603) more
+// than deletedDays ago, removes what was written more than keptDays ago, and deletes
+// the files nobody sent, run by erase with the two times. Nothing without one. With 0
+// days a deleted message is kept, as everything in Trash is, and so is an old one.
+func Chats(deletedDays, keptDays int, erase func(ctx context.Context, deleted, written time.Time) (int64, error)) []Sweep {
+	if erase == nil {
+		return nil
+	}
+	since := func(days int) time.Time {
+		if days <= 0 {
+			return time.Time{}
+		}
+		return cutoff(days)
+	}
+	return []Sweep{{Name: "chats", LockKey: lockChats, Run: func(ctx context.Context) (int64, error) {
+		return erase(ctx, since(deletedDays), since(keptDays))
+	}}}
 }
 
 // DesktopSessions is the sweep that deletes the sign-ins of the desktop app

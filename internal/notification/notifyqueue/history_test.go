@@ -87,8 +87,8 @@ func TestHistoryFilterEffectiveLimit(t *testing.T) {
 		limit int
 		want  int
 	}{
-		"unset":     {0, notification.DefaultHistoryLimit},
-		"negative":  {-5, notification.DefaultHistoryLimit},
+		"unset":     {0, notification.HistoryFilter{}.EffectiveLimit()},
+		"negative":  {-5, notification.HistoryFilter{}.EffectiveLimit()},
 		"in range":  {10, 10},
 		"at cap":    {notification.MaxHistoryLimit, notification.MaxHistoryLimit},
 		"above cap": {notification.MaxHistoryLimit + 1, notification.MaxHistoryLimit},
@@ -144,7 +144,7 @@ func TestHistoryList(t *testing.T) {
 
 		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(`LIMIT $1 OFFSET $2`)).
-			WithArgs(notification.DefaultHistoryLimit, 0).
+			WithArgs(notification.HistoryFilter{}.EffectiveLimit(), 0).
 			WillReturnRows(notificationRows(t))
 		mock.ExpectCommit()
 
@@ -166,7 +166,7 @@ func TestHistoryList(t *testing.T) {
 
 		nojittest.Opens(mock)
 		mock.ExpectQuery(regexp.QuoteMeta(`LIMIT $1 OFFSET $2`)).
-			WithArgs(notification.DefaultHistoryLimit, 0).
+			WithArgs(notification.HistoryFilter{}.EffectiveLimit(), 0).
 			WillReturnRows(notificationRows(t))
 		mock.ExpectCommit()
 

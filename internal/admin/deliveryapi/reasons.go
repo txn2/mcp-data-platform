@@ -109,6 +109,8 @@ var refusalSQL = `CASE WHEN n.status <> 'failed' THEN 'not_failed'
 	WHEN ` + toChannel + ` AND c.name IS NULL THEN 'gone'
 	WHEN ` + toChannel + ` AND NOT c.enabled THEN 'off'
 	WHEN COALESCE(u.no_access, FALSE) THEN 'no_access'
+	WHEN n.payload->>'kind' = '` + notification.KindChat + `' THEN
+		CASE WHEN EXISTS (SELECT 1 FROM chat_messages m WHERE m.id = n.payload->>'event_id' AND m.deleted_at IS NULL) THEN '' ELSE 'message' END
 	WHEN COALESCE(n.payload->>'event_id', '') <> '' AND NOT EXISTS
 		(SELECT 1 FROM portal_thread_events e WHERE e.id = n.payload->>'event_id' AND e.deleted_at IS NULL) THEN 'message'
 	WHEN n.payload->>'kind' = '` + notification.KindApprovalRequest + `' AND NOT EXISTS

@@ -101,6 +101,7 @@ var segmentAreas = map[string]struct {
 }{
 	"threads":            {AreaFeedback, func(a persona.PortalAccess) *bool { return a.Feedback }},
 	"worklist":           {AreaFeedback, func(a persona.PortalAccess) *bool { return a.Feedback }},
+	"chats":              {AreaFeedback, func(a persona.PortalAccess) *bool { return a.Feedback }}, // #3602
 	"feedback":           {AreaFeedback, func(a persona.PortalAccess) *bool { return a.Feedback }},
 	"prompts":            {AreaPrompts, func(a persona.PortalAccess) *bool { return a.Prompts }},
 	"prompt-collections": {AreaPrompts, func(a persona.PortalAccess) *bool { return a.Prompts }},

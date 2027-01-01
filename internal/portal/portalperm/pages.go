@@ -39,6 +39,7 @@ var pageSections = []struct{ path, area string }{
 	{"/sites", AreaSites},
 	{"/prompts", AreaPrompts},
 	{"/knowledge", PageKnowledge},
+	{"/chat", AreaFeedback},
 }
 
 // PageArea is what governs the portal page link opens: "" when every

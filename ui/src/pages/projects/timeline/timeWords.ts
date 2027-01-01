@@ -1,4 +1,4 @@
-import { AtSign, BadgeCheck, Bell, BookOpen, Box, CircleUser, FileText, Folder, FolderKanban, Gauge, Globe, Hash, MessageSquare, Plug, Share2, ShieldCheck, SquareCheck, TriangleAlert, UserCheck, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { AtSign, BadgeCheck, Bell, BookOpen, Box, CircleUser, FileText, Folder, FolderKanban, Gauge, Globe, Hash, MessageSquare, MessagesSquare, Plug, Share2, ShieldCheck, SquareCheck, TriangleAlert, UserCheck, Workflow, Zap, type LucideIcon } from "lucide-react";
 
 import { MINE, type TimelineAsked, type TimelineSum } from "@/api/portal/hooks/projectTimeline";
 import { splitBody } from "@/lib/mentions";
@@ -20,7 +20,7 @@ export const KINDS: { id: string; label: string; short?: string; icon: LucideIco
 ];
 /** What a person is told of, for their own timeline (#3598). */
 const TOLD_ICONS: Record<string, LucideIcon> = {
-  share: Share2, comment: MessageSquare, mention: AtSign, assigned: UserCheck, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
+  share: Share2, comment: MessageSquare, mention: AtSign, chat: MessagesSquare, assigned: UserCheck, approval: BadgeCheck, alert: TriangleAlert, script_run: Zap, budget: Gauge, connection_auth: Plug,
   review_queue: BookOpen, verification: ShieldCheck, channel: Hash, message: FileText, account: CircleUser,
 };
 export const TOLD = NOTIFICATION_CATEGORIES.map(({ value, label }) => ({ id: value, label, short: label.split(" ")[0]!, icon: TOLD_ICONS[value] ?? Bell }));

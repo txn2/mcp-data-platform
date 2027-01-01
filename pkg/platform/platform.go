@@ -3224,8 +3224,10 @@ func (p *Platform) PlatformTools() []ToolInfo {
 			ToolInfo{Name: scriptlayer.ToolNameRunScript, Kind: kindPlatform},
 			ToolInfo{Name: apptool.ToolName, Kind: kindPlatform}, ToolInfo{Name: apprtool.ToolName, Kind: kindPlatform}, ToolInfo{Name: scriptwiring.ToolManageSite, Kind: kindPlatform})
 	}
-	if p.db != nil { // projects (#2892) are registered with the portal routes
-		tools = append(tools, ToolInfo{Name: persona.ToolManageProject, Kind: kindPlatform, Late: true})
+	if p.db != nil { // projects (#2892) and chats (#3605) are registered with the portal routes
+		tools = append(tools,
+			ToolInfo{Name: persona.ToolManageProject, Kind: kindPlatform, Late: true},
+			ToolInfo{Name: persona.ToolManageChat, Kind: kindPlatform, Late: true})
 	}
 	// notify is registered under wireNotify's condition, with no channels too: its
 	// list action says so, which a tool absent until a channel existed could not.

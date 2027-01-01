@@ -251,6 +251,7 @@ func (r *Renderer) closing(ns []notification.Notification) closing {
 // settingNames are what the notification settings call each category.
 var settingNames = map[string]string{
 	notification.CategoryShare: "Shares", notification.CategoryComment: "Feedback", notification.CategoryMention: "Mentions",
+	notification.CategoryChat:     "Chats",
 	notification.CategoryAssigned: "Assigned to you", notification.CategoryBudget: "Budgets and goals",
 	notification.CategoryApproval: "Approvals", notification.CategoryAlert: "Alerts", notification.CategoryScriptRun: "Automations",
 	notification.CategoryConnectionAuth: "Connections", notification.CategoryReviewQueue: "Knowledge review",
@@ -427,6 +428,7 @@ var writers = map[string]func(notification.Notification, facts) letter{
 	notification.KindInsightDecision: insightLetter, notification.KindVerificationExpiring: verifyLetter,
 	notification.KindAssetGone: goneLetter, notification.KindAddressAdded: addressLetter, notification.KindBudget: budgetLetter,
 	notification.KindAssigned:               assignedLetter,
+	notification.KindChat:                   chatLetter,
 	notification.KindVendorLibraryUntrusted: libraryLetter, notification.KindScriptRun: runLetter,
 	notification.KindConnectionAuth: connectionLetter, notification.KindMessage: messageLetter,
 	notification.KindChannel: documentLetter, notification.KindAlert: documentLetter,

@@ -18,6 +18,7 @@ const (
 	ManageSite        = "manage_site"
 	ManageApplication = "manage_application"
 	ManageApproval    = "manage_approval"
+	ManageChat        = "manage_chat"
 )
 
 // StartAnother is how one script starts another, said wherever a run is
@@ -47,7 +48,9 @@ const (
 	noAppRelease = "an automation never releases. A script changes data: rows in the application's tables, or a file in a resource folder a site " +
 		"mounts (manage_resource replace_content), which shows at once. Release from your own session."
 	noApproval = "a run never asks for or decides an approval. Do it from your own session."
-	onlyThese  = "a run may use only these commands of "
+	noChat     = "a chat is read and written by the people in it, each with their own assistant, and a run is nobody's. " +
+		"To tell somebody what a run did, call platform.notify."
+	onlyThese = "a run may use only these commands of "
 )
 
 // rule is what a run may do with one tool. Exactly one of allowed and refused
@@ -77,6 +80,9 @@ type valueRule struct {
 // A constant table.
 var rules = map[string]rule{
 	RunScript: {reason: noRun},
+	// A draft runs as the person who drafts, and keeps what it was answered: with a
+	// chat in it, what was said there would be kept outside the chat (#3603).
+	ManageChat: {reason: noChat},
 	// A run may read the script surface, because reading changes nothing. It
 	// may not author, edit, delete, schedule or cancel (#1419): a run that can
 	// create a script and set a cadence can start unbounded work across runs,

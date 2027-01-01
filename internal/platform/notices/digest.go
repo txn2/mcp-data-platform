@@ -74,6 +74,9 @@ type Digest struct {
 	// are carried at platform_info's top level.
 	WaitingOn      []WaitingNotice `json:"-"`
 	WaitingOnTotal int             `json:"-"`
+	// ChatsNew is in how many of the caller's chats there is something new (#3605),
+	// carried at platform_info's top level too.
+	ChatsNew int `json:"-"`
 }
 
 // FeedbackNotice is one unresolved feedback thread on an asset the caller owns,
@@ -166,7 +169,7 @@ func (d *Digest) Failing() (list []AutomationNotice, total int) {
 // delivered and the watermark does not move.
 func (d *Digest) empty() bool {
 	return len(d.Feedback) == 0 && len(d.NewShares) == 0 && len(d.FailingAutomations) == 0 &&
-		len(d.BackgroundExports) == 0 && len(d.WaitingOn) == 0
+		len(d.BackgroundExports) == 0 && len(d.WaitingOn) == 0 && d.ChatsNew == 0
 }
 
 // stamp formats a time for the digest's RFC3339 fields.

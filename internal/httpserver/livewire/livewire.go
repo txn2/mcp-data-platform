@@ -39,6 +39,8 @@ type Deps struct {
 	// Device is the name of the computer a request of the desktop app comes from,
 	// "" for any other request. Nil when the app's sessions carry no name.
 	Device func(*http.Request) string
+	// Chat reports whether the caller on ctx may know that a chat changed (#3602).
+	Chat func(ctx context.Context, chat string) (bool, error)
 }
 
 // Mount serves the stream and the desktop alerts.
@@ -72,7 +74,7 @@ func serve(mux *http.ServeMux, from source, hub *live.Hub, d Deps) {
 	}
 	talk := &conversations.API{DB: db, Reach: d.Reach}
 	hub.Judged(live.Judge{
-		Discussion: talk.MayHear,
+		Discussion: talk.MayHear, Chat: d.Chat,
 		Note: func(ctx context.Context, person string, id int64, alert bool) (shown, alerted bool, err error) {
 			if alert {
 				a, shown, err := alerts.Of(ctx, person, id)

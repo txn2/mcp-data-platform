@@ -26,6 +26,7 @@ const (
 	whyApp        = "The automations of an application run with the permissions of the people who own them, so an application cannot be changed with “Run as”. Choose your own access."
 	whySite       = "The pages of a site can call automations, and its preview image is created with the permissions of its owner, so a site cannot be changed or captured with “Run as”. Choose your own access."
 	whyApproval   = "An approval can start an automation, which runs with the permissions of the person who owns it, so approvals are not possible with “Run as”. Choose your own access."
+	whyChat       = "A chat belongs to the people in it and is read and written by each of them alone, so chats are not possible with “Run as”. Choose your own access."
 	whyUnknown    = "It is unknown which permissions this call would use, so it cannot be run with “Run as”. Choose your own access."
 )
 
@@ -102,6 +103,7 @@ var tools = map[string]rule{
 		"comments comment_add comment_update comment_remove comment_resolve comment_reopen follow unfollow",
 		"dates date_set date_remove",
 	)},
+	"manage_chat": {arg: argCommand, never: words("list read search send edit delete react mark_read about read_file"), why: whyChat},
 	"manage_resource": {
 		arg:  argAction,
 		only: words("get list download_link delete outline locate get_content stats diff"),

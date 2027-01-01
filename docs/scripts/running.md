@@ -210,7 +210,9 @@ operation](../server/api-gateway.md#walking-a-paginated-operation) for how the
 next page is found and where the walk stops.
 
 Some calls are refused to every run, whoever wrote the script: starting or changing a
-script, deciding an approval, and moving what a site or an application serves
+script, deciding an approval, reading or writing a [chat](../portal/chat.md)
+(`manage_chat`; to tell somebody what a run did, call `platform.notify`), and moving what
+a site or an application serves
 (`promote`, `rollback`, `release`, its domains and environments). A run may read a site,
 publish to and patch its `dev`, and [export a
 release](../server/sites.md#exporting-a-release) into a library its author may write to

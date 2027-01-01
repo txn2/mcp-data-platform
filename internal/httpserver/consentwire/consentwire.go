@@ -67,7 +67,7 @@ var (
 	readers = []string{"trino", "postgres", "s3", "api", "graphql"}
 	writers = []string{"trino_execute", "s3_object", "api_invoke_endpoint", "graphql_query"}
 	own     = []string{"manage_asset", "manage_resource", "manage_project"}
-	acts    = []string{"run_script", "notify"}
+	acts    = []string{"run_script", "notify", "manage_chat"}
 )
 
 func reachOf(report personaaccess.Report, connections []personaaccess.Connection) oauthconsent.Reach {

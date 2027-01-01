@@ -22,9 +22,9 @@ func TestSend_ReplyTo(t *testing.T) {
 		detail     string
 	}{
 		{"the caller's", emailChannel("forms"), "dana@example.org", "dana@example.org", notification.ReplyToFromSender, ""},
-		{"none given takes the channel's", withDefault, "", "web@example.com", notification.ReplyToFromChannel, ""},
+		{"none given takes the channel's", withDefault, "", "web@example.com", "channel", ""},
 		{
-			"a header injection falls back to the channel's", withDefault, "a@example.com\r\nBcc: victim@example.com", "web@example.com", notification.ReplyToFromChannel,
+			"a header injection falls back to the channel's", withDefault, "a@example.com\r\nBcc: victim@example.com", "web@example.com", "channel",
 			"reply_to held a line break, so it was not used; sent with the channel's Reply-To, web@example.com",
 		},
 		{
