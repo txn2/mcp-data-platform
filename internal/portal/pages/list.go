@@ -144,7 +144,7 @@ func list(ctx context.Context) listquery.SQL {
 			return sq.Expr("ts_rank_cd(p.search_fts, "+ftsquery.PrefixQuery("?")+", 33) DESC", prefixes)
 		},
 		Filters: map[string]listquery.Filter{
-			filterTag:  {Column: "ARRAY(SELECT jsonb_array_elements_text(p.tags))", Array: true},
+			filterTag:  {Column: "ARRAY(SELECT jsonb_array_elements_text(" + listquery.JSONList("p.tags") + "))", Array: true},
 			filterFrom: {Column: fromExpr},
 			filterFeedback: {Fixed: []string{yes}, Match: func(values []string) (sq.Sqlizer, error) {
 				for _, v := range values {
@@ -286,6 +286,9 @@ func (s *Store) rows(ctx context.Context, n *narrowed) ([]Row, error) {
 		}
 		if err := json.Unmarshal(tags, &r.Tags); err != nil {
 			return wrapped(err)
+		}
+		if r.Tags == nil {
+			r.Tags = []string{}
 		}
 		r.Passage = oneLine(r.Passage)
 		if of != "" {

@@ -47,6 +47,18 @@ window.__mapsDrawn=function(bound){
   return Promise.race([Promise.all(maps.map(drawn)),timeout]);
 };
 window.__pageMaps=pageMaps;
+// A page that has loaded the runtime may make its map later, when a slide opens
+// or its data has come.
+window.__pageMapsToCome=function(){
+  if(runtime)return 1;
+  for(var i=0;i<window.frames.length;i++){
+    try{
+      var f=window.frames[i];
+      if(f.frameElement.getClientRects().length&&f.__pageMapsToCome())return 1;
+    }catch(e){}
+  }
+  return 0;
+};
 window.__pageMapsDrawn=function(){
   var all=pageMaps();
   return Promise.all(all.map(drawn)).then(function(){return all.length;});

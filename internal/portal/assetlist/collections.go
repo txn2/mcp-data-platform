@@ -132,7 +132,7 @@ func (c Caller) collectionList() listquery.SQL {
 		Named: []string{"portal_collections.name"},
 		Filters: map[string]listquery.Filter{
 			filterScope: scopeFilter(c.ownsCollection()),
-			filterTag: {Array: true, Column: "ARRAY(SELECT DISTINCT LOWER(t) FROM (SELECT portal_assets.tags AS tags " + inside +
+			filterTag: {Array: true, Column: "ARRAY(SELECT DISTINCT LOWER(t) FROM (SELECT " + assetTags + " AS tags " + inside +
 				") held, jsonb_array_elements_text(held.tags) t WHERE t <> '' AND NOT starts_with(t, '_sys-'))"},
 			filterOwner: {Column: "LOWER(portal_collections.owner_email)"},
 			filterStarred: flag("EXISTS (SELECT 1 FROM portal_favorites fav WHERE fav.target_type = 'collection' AND fav.target_id = portal_collections.id AND fav.user_id = ?)",
@@ -237,7 +237,7 @@ func (c Caller) collectionFacts() string {
 			'content_type', portal_assets.content_type, 'thumbnail_version', portal_assets.thumbnail_version,
 			'thumbnail_dark_version', portal_assets.thumbnail_dark_version, 'has_thumbnail', portal_assets.thumbnail_s3_key <> '') AS one ` +
 		inside + ` ORDER BY cs.position, ci.position, ci.id LIMIT ` + firsts + `) f),
-		'tags', (SELECT COALESCE(json_agg(DISTINCT t), '[]') FROM (SELECT portal_assets.tags AS tags ` + inside + `) held,
+		'tags', (SELECT COALESCE(json_agg(DISTINCT t), '[]') FROM (SELECT ` + assetTags + ` AS tags ` + inside + `) held,
 			jsonb_array_elements_text(held.tags) t WHERE t <> '' AND NOT starts_with(t, '_sys-')),
 		'owner_state', ` + ownership.State("portal_collections") + `,
 		'mine', ` + t.mine + `, 'told', ` + told + `,

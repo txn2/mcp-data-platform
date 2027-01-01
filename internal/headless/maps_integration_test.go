@@ -101,6 +101,16 @@ func TestRendererIntegration_APictureWaitsForEveryMap_RealDB(t *testing.T) {
 			assert.Greater(t, green, 0.95, "map %d", i+1)
 		}
 	})
+	t.Run("one the page makes once it is asked about them", func(t *testing.T) {
+		for _, page := range []string{
+			`<div id="a"></div><script>addEventListener("load",function(){setTimeout(function(){new maplibregl.Map({container:"a",tile:"/tile"});},300);});</script>`,
+			`<div id="a"></div><script>fetch("/tile").then(function(){new maplibregl.Map({container:"a",tile:"/tile"});});</script>`,
+		} {
+			got := shoot(t, mapPage(t, page))
+			assert.False(t, got.Unsettled)
+			assert.Greater(t, drawnBands(t, got)[0], 0.95, page)
+		}
+	})
 	t.Run("one a step opens", func(t *testing.T) {
 		p := mapPage(t, first+`<div id="b"></div><button id="open">Open</button><script>
 document.getElementById("open").onclick=function(){new maplibregl.Map({container:"b",tile:"/tile"});};</script>`)
@@ -138,4 +148,21 @@ var mine=new Mine({container:"a",tile:"/tile"});
 return a instanceof maplibregl.Map&&maplibregl.Map.VERSION==="6"&&mine.name()==="mine"&&window.__mapCount()===2?"":"the runtime was changed";})()`)
 		shoot(t, p)
 	})
+}
+
+// TestRendererIntegration_ATransitionStartsAnother_RealDB holds #3765: an
+// element takes its color from the one it is in, so the transition of its color
+// starts only once the outer one has ended, and the picture shows both ended.
+func TestRendererIntegration_ATransitionStartsAnother_RealDB(t *testing.T) {
+	r := New(startRenderer(t, nil, nil), nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	got, err := r.Shot(ctx, Page{
+		Document: []byte(`<!DOCTYPE html><html><head><style>body{margin:0}div,b,i{transition:color 1s;display:block}div{color:rgb(200,0,0)}div.on{color:rgb(0,200,0)}i{height:300px;background:currentColor}</style></head>` +
+			`<body><div id="d"><b><i></i></b></div></body></html>`),
+		Width: 200, Height: 300, Scale: 1,
+		Ready: `new Promise(function(r){requestAnimationFrame(function(){document.getElementById("d").className="on";requestAnimationFrame(function(){r("");});});})`,
+	})
+	require.NoError(t, err)
+	assert.Greater(t, drawnBands(t, got)[0], 0.95, "the color the page changed to")
 }

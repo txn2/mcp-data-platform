@@ -140,6 +140,9 @@ when you name no epic.
 - `text` is Markdown. A picture stands in it as `![name](mcp:resource:<id>)`:
   file it first with `manage_resource` in the project's Resources, whose scope
   and scope_id `get` answers. Who may not open the file reads the name.
+- News about the work is a comment, and not a change of `text`: what was done,
+  what was found or decided, an answer to a question. The text says what the work
+  is, and changing it tells nobody.
 - `work_get` says how many comments an item has, how many are open and what
   the last ones say. `command=comments ref=WEB-42` lists them all with their
   replies, and `comment_add` writes one, or an answer with `reply_to`:

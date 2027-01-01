@@ -986,6 +986,20 @@ func TestHelp_PointsAtTheBuiltInPages(t *testing.T) {
 	assert.Contains(t, fields["read_a_page"], "fetch")
 }
 
+// TestHelp_SaysWhoAFailedRunAlerts: an agent reads before it writes a script
+// that the platform tells people of a failed run (#3762), and gets each of the
+// texts that are the same everywhere.
+func TestHelp_SaysWhoAFailedRunAlerts(t *testing.T) {
+	h, _ := newHandle()
+	fields := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdHelp}))
+
+	assert.Contains(t, fields["failed_runs"], "alerts the script's owner")
+	assert.Contains(t, fields["failed_runs"], "Admin, Settings, Failed runs")
+	for name := range scriptcontract.Guidance() {
+		assert.NotEmpty(t, fields[name], name)
+	}
+}
+
 // TestNilHandleIsSafe covers the deployment shapes that register nothing: no
 // handle at all, and a handle with no database to keep a script in.
 func TestNilHandleIsSafe(t *testing.T) {

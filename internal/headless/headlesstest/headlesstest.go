@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -20,12 +21,22 @@ const Image = "chromedp/headless-shell@sha256:2d349b544a1ea6b5b5fd7c0fe99215ff66
 // Start runs the renderer for the test and returns its DevTools address.
 func Start(t *testing.T) string {
 	t.Helper()
+	return StartWithCPUs(t, 0)
+}
+
+// StartWithCPUs is Start with the renderer held to so many CPUs, 0 for no
+// limit. It is deployed with 2.
+func StartWithCPUs(t *testing.T, cpus int64) string {
+	t.Helper()
 	ctx := context.Background()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image:        Image,
 			ExposedPorts: []string{"9222/tcp"},
 			WaitingFor:   wait.ForHTTP("/json/version").WithPort("9222/tcp").WithStartupTimeout(60 * time.Second),
+			HostConfigModifier: func(hc *container.HostConfig) {
+				hc.NanoCPUs = cpus * 1e9
+			},
 		},
 		Started: true,
 	})

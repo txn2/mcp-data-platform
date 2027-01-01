@@ -18,6 +18,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/undo"
@@ -56,9 +57,8 @@ func BuildList(q Query) (query string, args []any, err error) {
 	limit = min(limit, MaxLimit)
 	offset := max(q.Offset, 0)
 	inner := psq.Select("DISTINCT portal_assets.id AS asset_id", "t.v AS tag").
-		From("portal_assets CROSS JOIN LATERAL jsonb_array_elements_text(portal_assets.tags) AS t(v)").
-		Where("portal_assets.deleted_at IS NULL").
-		Where("jsonb_typeof(portal_assets.tags) = 'array'")
+		From("portal_assets CROSS JOIN LATERAL jsonb_array_elements_text(" + listquery.JSONList("portal_assets.tags") + ") AS t(v)").
+		Where("portal_assets.deleted_at IS NULL")
 	if q.Reach != nil {
 		inner = inner.Where(reachstore.AssetPredicate(q.Reach))
 	}

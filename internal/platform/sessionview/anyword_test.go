@@ -12,10 +12,10 @@ import (
 // it is ftsquery.AnyWord, and none is the every-word form alone.
 func TestSearchQueryMatchesAnyWord(t *testing.T) {
 	anyWord := ftsquery.AnyWord("$2")
-	if n := strings.Count(searchQuery, anyWord); n != 3 {
-		t.Fatalf("searchQuery holds %q %d times, want 3 (two candidate arms and the score)", anyWord, n)
+	if n := strings.Count(searchQuery, anyWord); n != 1 {
+		t.Fatalf("searchQuery holds %q %d times, want 1, which both arms and the score read", anyWord, n)
 	}
-	if strings.Count(searchQuery, ftsquery.AllWords("$2")) != 3 {
+	if strings.Count(searchQuery, ftsquery.AllWords("$2")) != 1 {
 		t.Fatal("searchQuery holds an every-word tsquery outside ftsquery.AnyWord")
 	}
 }

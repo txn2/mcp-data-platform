@@ -533,6 +533,9 @@ func (s *Store) Cleanup(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, sessionsExpired, cutoff); err != nil {
 		return fmt.Errorf("cleaning up sessions: %w", err)
 	}
+	if _, err := s.db.ExecContext(ctx, wordsExpired); err != nil {
+		return fmt.Errorf("cleaning up what sessions were for: %w", err)
+	}
 	return nil
 }
 

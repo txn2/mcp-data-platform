@@ -124,3 +124,28 @@ func itemAssets(s portaldomain.CollectionSection) []string {
 	}
 	return out
 }
+
+// A collection's tags are those of its assets, with one whose tags are no list
+// among them (#3763).
+func TestCollectionTags_RealDB_AnAssetWhoseTagsAreNoList(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	assets := &postgresAssetStore{db: db}
+	store := NewPostgresCollectionStore(db, nil)
+	for _, id := range []string{"a1", "a2"} {
+		a := newStampAsset(id, "asset "+id)
+		a.Tags = []string{"weekly"}
+		require.NoError(t, assets.Insert(ctx, a))
+	}
+	for _, q := range []string{`ALTER TABLE portal_assets DROP CONSTRAINT portal_assets_tags_list`, `UPDATE portal_assets SET tags = 'null' WHERE id = 'a2'`} {
+		_, err := db.Exec(q)
+		require.NoError(t, err)
+	}
+	require.NoError(t, store.Insert(ctx, portaldomain.Collection{ID: "coll-tags", OwnerID: stampOwner, OwnerEmail: "u@example.com", Name: "Board pack"}))
+	require.NoError(t, store.SetSections(ctx, "coll-tags", []portaldomain.CollectionSection{
+		{ID: "s-tags", Items: []portaldomain.CollectionItem{{ID: "i1", AssetID: "a1"}, {ID: "i2", AssetID: "a2"}}}}))
+	got, total, err := store.List(ctx, portaldomain.CollectionFilter{OwnerID: stampOwner})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	assert.Equal(t, []string{"weekly"}, got[0].AssetTags)
+}

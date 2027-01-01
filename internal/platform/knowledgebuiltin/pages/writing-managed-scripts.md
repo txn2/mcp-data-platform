@@ -152,6 +152,15 @@ back as `{"error": {...}}` (code, category, retryable, message, and Trino's own
 error type, name and SQLSTATE) instead of the run ending. A test reaches that
 branch with `testing.answer(tool, args, error = {...})`.
 
+When a run fails that nobody waits for, started by a schedule, a webhook event, a
+new version of a file, a change in a project or an approval, the platform alerts
+the script's owner. Write no alert of your own for it: a run stopped at a limit
+could not send one, and another failure would be told twice. The first failure is
+told, later ones are counted, and the next run that succeeds says that it works
+again. A run started by hand alerts nobody. An administrator adds people,
+personas and channels for every script under Admin, Settings, Failed runs.
+`platform.notify` is for what the script has to say.
+
 Once you know why a run failed, record it: `manage_script mark_looked_at` with
 its `run_id` and a `note` of what you found, readable by everyone who can open
 the run, so never a password or key. Only who may change the script may. The

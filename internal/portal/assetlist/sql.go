@@ -59,6 +59,9 @@ const (
 		WHERE ci.asset_id = portal_assets.id`
 )
 
+// assetTags is the tags of an asset as a list.
+var assetTags = listquery.JSONList("portal_assets.tags")
+
 // Caller is who the list is for.
 type Caller struct {
 	// Reach is what they can open, in every scope.
@@ -212,10 +215,10 @@ func (c Caller) list(chosen map[string][]string) listquery.SQL {
 			filterScope: scopeFilter(c.mine()),
 			filterKind:  {Column: filekind.SQL("portal_assets.content_type")},
 			filterType:  {Column: "portal_assets.content_type"},
-			filterTag: {Array: true, Column: "ARRAY(SELECT LOWER(t) FROM jsonb_array_elements_text(portal_assets.tags) t" +
+			filterTag: {Array: true, Column: "ARRAY(SELECT LOWER(t) FROM jsonb_array_elements_text(" + assetTags + ") t" +
 				" WHERE t <> '' AND NOT starts_with(t, '_sys-'))"},
 			filterEveryTag: {Match: func(tags []string) (sq.Sqlizer, error) {
-				return sq.Expr("ARRAY(SELECT LOWER(t) FROM jsonb_array_elements_text(portal_assets.tags) t) @> ?::text[]", pq.Array(lowered(tags))), nil
+				return sq.Expr("ARRAY(SELECT LOWER(t) FROM jsonb_array_elements_text("+assetTags+") t) @> ?::text[]", pq.Array(lowered(tags))), nil
 			}},
 			filterOwner:    {Column: "LOWER(portal_assets.owner_email)"},
 			filterStatus:   {Column: "COALESCE(st.status, 'none')"},

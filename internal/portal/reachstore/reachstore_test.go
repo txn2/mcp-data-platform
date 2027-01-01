@@ -97,7 +97,7 @@ func TestFacet(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
 
-	assert.Contains(t, BuildTagFacet("SELECT tags FROM t"), "jsonb_array_elements_text(a.tags)")
+	assert.Contains(t, BuildTagFacet("SELECT tags FROM t"), "jsonb_typeof(a.tags) = 'array'")
 	assert.Contains(t, BuildAuthorFacet("SELECT owner_email FROM t"), "a.owner_email <> ''")
 
 	mock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows([]string{"v", "c"}).AddRow("finance", 2))

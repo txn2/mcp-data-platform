@@ -2,6 +2,7 @@ package scriptlayer
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -56,17 +57,10 @@ func (h *Handle) handleHelp(ctx context.Context, _ manageScriptInput) (*mcp.Call
 			"draft_max_seconds":     int(h.longDrafts.Own(ctx, h.isAdminPersona(ctx), h.caller(ctx).Persona) / time.Second),
 			"note":                  scriptcontract.LimitsNote,
 		},
-		"overlap":         scriptcontract.Overlap,
-		"looked_at":       scriptcontract.LookedAt,
-		"handler_call":    scriptcontract.EndpointCall,
-		"planned_runs":    scriptcontract.Planned,
-		"file_approvals":  scriptcontract.FileApprovals,
-		"project_events":  scriptcontract.ProjectEvents,
 		"examples":        names,
 		"read_an_example": "Call get with name=" + scriptexamples.All[0].Name + " to read one.",
-		"see_also":        scriptcontract.KnowledgePages,
-		"read_a_page":     "Call fetch with the reference to read one in full.",
 	}
+	maps.Copy(out, scriptcontract.Guidance())
 	if vendor := scriptexamples.VendorTemplates(ctx); len(vendor) > 0 {
 		templates := make([]map[string]any, 0, len(vendor))
 		for _, ex := range vendor {

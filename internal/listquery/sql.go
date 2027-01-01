@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
@@ -18,6 +19,17 @@ import (
 // maxFacet is the most values one filter lists. A filter with more is searched
 // in its own picker.
 const maxFacet = 200
+
+// TagsList is the column tags, a list of type jsonb, as a statement opens it
+// with jsonb_array_elements_text. A value that is no list, JSON null among them,
+// reads as an empty one: opened as it is, one such row fails the statement for
+// every row in it (#3763).
+const TagsList = "CASE WHEN jsonb_typeof(tags) = 'array' THEN tags ELSE '[]'::jsonb END"
+
+// JSONList is TagsList for a column of another name, or one named with its table.
+func JSONList(column string) string {
+	return strings.ReplaceAll(TagsList, "tags", column)
+}
 
 // Filter is one filter of a list in the database. Column and the expressions
 // of Sorts are written in this program and never come from a request.

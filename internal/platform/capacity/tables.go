@@ -20,6 +20,7 @@ import (
 var Tables = []string{
 	"audit_logs",
 	"audit_sessions",
+	"audit_session_words",
 	"call_records",
 	"script_runs",
 	"script_versions",

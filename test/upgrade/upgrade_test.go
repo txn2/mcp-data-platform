@@ -153,6 +153,21 @@ func (w written) namesFirstPages(c *client) {
 	}
 }
 
+// isListedWithoutTags checks the asset whose tags were JSON null before the
+// upgrade, as the first releases wrote them (#3763): the list holds it, with no
+// tags, and the database takes no other like it.
+func (w written) isListedWithoutTags(c *client) {
+	s := c.p.stack
+	s.t.Helper()
+	if tags := s.psql(`SELECT tags FROM portal_assets WHERE id = '` + w.asset + `'`); strings.TrimSpace(tags) != "[]" {
+		s.t.Errorf("an asset whose tags were null has the tags %q", tags)
+	}
+	listed := c.rest(http.MethodGet, "/api/v1/portal/assets/list?everyone=true&q=Report", nil)
+	if !strings.Contains(fmt.Sprint(listed), w.asset) {
+		s.t.Errorf("the list does not hold the asset whose tags were null: %v", listed)
+	}
+}
+
 // saveScript saves the script with the test a save needs, which replays a
 // draft of it, as an author's client does.
 func (w written) saveScript(c *client) {
@@ -308,7 +323,7 @@ def test_the_page_is_read():
 	if err != nil {
 		t.Fatal(err)
 	}
-	named := c.p.stack.docker("exec", c.p.stack.name+"-postgres", "psql", "-U", "platform", "-Atc", string(query))
+	named := c.p.stack.psql(string(query))
 	if !strings.Contains(named, "script|"+k.name+"|") || !strings.Contains(named, "mcp:site:") {
 		t.Errorf("the notes' query does not name the script that reads a site: %q", named)
 	}
@@ -345,6 +360,7 @@ func TestUpgrade(t *testing.T) {
 	program := newProgram(c)
 	caller := savesRetiredCall(c)
 	was := surface(c)
+	s.psql(`UPDATE portal_assets SET tags = 'null' WHERE id = '` + w.asset + `'`)
 	old.stop()
 
 	restarted := time.Now()
@@ -355,6 +371,7 @@ func TestUpgrade(t *testing.T) {
 	write(c, "after").readBack(c)
 	program.isItself(next)
 	caller.isRefused(c)
+	w.isListedWithoutTags(c)
 
 	is := surface(c)
 	for name := range toolsurface.Annotations {

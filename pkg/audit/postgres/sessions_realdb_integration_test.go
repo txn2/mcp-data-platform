@@ -5,9 +5,13 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -260,4 +264,84 @@ func TestSessions_ABackgroundExportCountsAsItEnded_RealDB(t *testing.T) {
 	got = sessionOf(t, db, "dps_bg", "ann")
 	assert.Equal(t, 6, got.Calls)
 	assert.Equal(t, 4, got.Failed)
+}
+
+// wordsOf is what a session was for, as it is kept, nil for a session that has
+// no row.
+func wordsOf(t *testing.T, db *sql.DB, id, user string) []string {
+	t.Helper()
+	var out pq.StringArray
+	err := db.QueryRow(`SELECT purposes FROM audit_session_words WHERE session_id = $1 AND user_id = $2`, id, user).Scan(&out)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	require.NoError(t, err)
+	return out
+}
+
+// Each purpose of a session is kept once, in the order it was first stated, and
+// with the person who stated it (#3764).
+func TestSessionWords_KeptAsCallsAreWritten_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db, Config{RetentionDays: 90})
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	for i, c := range [][3]string{
+		{"dps_a", "ann", "Count the orders"}, {"dps_a", "ann", ""}, {"dps_a", "ann", "Compare the years"}, {"dps_a", "ann", "Count the orders"},
+		{"dps_a", "ben", "Not hers"}, {"", "ann", "No session"}, {"dps_b", "ann", ""}, {"dps_c", "", "Nobody named"},
+	} {
+		require.NoError(t, s.Log(t.Context(), call(fmt.Sprint("w", i), c[0], c[1], "search", c[2], t0.Add(time.Duration(i)*time.Second), true, "")))
+	}
+	assert.Equal(t, []string{"Count the orders", "Compare the years"}, wordsOf(t, db, "dps_a", "ann"))
+	assert.Equal(t, []string{"Not hers"}, wordsOf(t, db, "dps_a", "ben"))
+	assert.Equal(t, []string{"Nobody named"}, wordsOf(t, db, "dps_c", ""))
+	assert.Nil(t, wordsOf(t, db, "dps_b", "ann"), "a session that stated no purpose")
+	assert.Nil(t, wordsOf(t, db, "", "ann"))
+}
+
+// What a session is found by has an end: the calls after it are written and
+// counted all the same.
+func TestSessionWords_HaveAnEnd_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db, Config{RetentionDays: 90})
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	_, err := db.Exec(`INSERT INTO audit_logs (id, timestamp, created_date, session_id, user_id, tool_name, success, purpose)
+		SELECT 'l' || i, $1::timestamptz + i * INTERVAL '1 second', CURRENT_DATE, 'dps_long', 'ann', 'search', TRUE,
+		       (SELECT string_agg(md5(i || ' ' || k), ' ') FROM generate_series(1, 30) k) FROM generate_series(1, 1200) i`, t0)
+	require.NoError(t, err)
+	kept := wordsOf(t, db, "dps_long", "ann")
+	assert.Equal(t, 200000/990, len(kept), "30 words of 32 characters, 29 spaces and one between two purposes")
+	require.NoError(t, s.Log(t.Context(), call("after", "dps_long", "ann", "search", strings.Repeat("more ", 20), t0.Add(time.Hour), true, "")))
+	assert.Len(t, wordsOf(t, db, "dps_long", "ann"), len(kept))
+	assert.Equal(t, 1201, sessionOf(t, db, "dps_long", "ann").Calls)
+}
+
+// Sessions from before the table are added by the running server, and one that
+// goes on meanwhile keeps what it had stated.
+func TestSessionWords_OlderSessionsAreAdded_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db, Config{RetentionDays: 90})
+	ctx := t.Context()
+	_, err := db.Exec(`UPDATE audit_sessions_fill SET kept_from = NOW() - INTERVAL '30 days', added_from = NOW() - INTERVAL '30 days'`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO audit_logs (id, timestamp, created_date, session_id, user_id, tool_name, success, purpose)
+		SELECT 'b' || i || '_' || k, NOW() - INTERVAL '2 days' + (i * 10 + k) * INTERVAL '1 second', CURRENT_DATE - 2, 'dps_' || i, 'ann', 'search', TRUE, 'Reason ' || k
+		  FROM generate_series(1, $1::int) i, generate_series(1, 2) k`, wordsFillBatch+5)
+	require.NoError(t, err)
+	_, err = db.Exec(`DELETE FROM audit_session_words`)
+	require.NoError(t, err)
+	require.NoError(t, s.Log(ctx, call("now", "dps_7", "ann", "search", "Reason 3", time.Now(), true, "")))
+	assert.Equal(t, []string{"Reason 1", "Reason 2", "Reason 3"}, wordsOf(t, db, "dps_7", "ann"), "it goes on before its turn")
+
+	require.NoError(t, s.fillSessionWords(ctx))
+	var n int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM audit_session_words WHERE purposes = ARRAY['Reason 1','Reason 2']`).Scan(&n))
+	assert.Equal(t, wordsFillBatch+4, n)
+	assert.Len(t, wordsOf(t, db, "dps_7", "ann"), 3)
+	require.NoError(t, s.fillSessionWords(ctx), "a second round adds nothing")
+
+	_, err = db.Exec(`DELETE FROM audit_sessions WHERE session_id = 'dps_9'`)
+	require.NoError(t, err)
+	require.NoError(t, s.Cleanup(ctx))
+	assert.Nil(t, wordsOf(t, db, "dps_9", "ann"), "it goes with its session")
+	assert.NotNil(t, wordsOf(t, db, "dps_8", "ann"))
 }

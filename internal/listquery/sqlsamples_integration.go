@@ -13,7 +13,7 @@ func SQLSamples() map[string]string {
 		From: "portal_assets a", Reach: sq.Expr("a.deleted_at IS NULL"), Default: "a.created_at DESC",
 		Filters: map[string]Filter{
 			"kind": {Column: "a.content_type", Of: func(column string) string { return "split_part(" + column + ", ';', 1)" }},
-			"tag":  {Column: "ARRAY(SELECT jsonb_array_elements_text(a.tags))", Array: true},
+			"tag":  {Column: "ARRAY(SELECT jsonb_array_elements_text(" + JSONList("a.tags") + "))", Array: true},
 			"when": {Time: "a.updated_at"},
 			"none": {Match: func([]string) (sq.Sqlizer, error) { return sq.Expr("TRUE"), nil }},
 		},

@@ -415,8 +415,10 @@ link the email carries, and the alert still reaches their Inbox.
 
 ## Scheduled run failures
 
-A managed script's run that nobody was present for, a scheduled one or one an
-incoming webhook event started (#2332), that fails emails the script's owner:
+A managed script's run that nobody was present for, one that a schedule, an
+incoming webhook event (#2332), a new version of a file, a change in a project or
+an approval started, that fails emails the script's owner, also when it was
+stopped at its time limit and could have sent nothing itself:
 they are accountable for the automation and can fix it. The email names the
 script and what started the run (subject "Failed: ..."), why the run failed, the head of its error and
 the tail of its log, and links to the run's page. A run the platform refused

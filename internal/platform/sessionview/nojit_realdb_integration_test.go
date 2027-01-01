@@ -29,4 +29,5 @@ func TestSessionView_RealDB_ReadsAreNotCompiled(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Empty(t, compiled.Reading("audit_logs"))
+	assert.Empty(t, compiled.Reading("audit_sessions"))
 }

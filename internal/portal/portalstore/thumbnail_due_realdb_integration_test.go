@@ -134,7 +134,7 @@ func TestAssetThumbnailClaim_RealDB_ScaleIsTheDueRows(t *testing.T) {
 		INSERT INTO portal_assets (id, owner_id, owner_email, name, description, content_type, s3_bucket, s3_key, size_bytes, tags, provenance, current_version)
 		SELECT 'bench_' || g, $2, 'u@example.com', 'a' || g, '',
 		       (ARRAY['text/html','image/png','application/pdf','text/csv','application/zip'])[1 + g % 5],
-		       'portal-assets', 'k/' || g || '/content', 1000, '{}', '{}', 1
+		       'portal-assets', 'k/' || g || '/content', 1000, '[]', '{}', 1
 		  FROM generate_series(1, $1) g`, rows, pendingOwner)
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, `UPDATE portal_assets SET thumbnail_due_at = NULL`)
